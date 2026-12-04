@@ -1084,28 +1084,333 @@ fn a_certificate_signs_a_client_assertion_with_its_thumbprint() {
     assert!(auth::client_assertion(&certificate_only, client, &audience).is_none());
 }
 
+mod token_origin {
+    use std::sync::{
+        Arc, Mutex,
+        atomic::{AtomicUsize, Ordering},
+    };
+
+    use serde_json::{Value, json};
+    use tokio::{
+        io::{AsyncReadExt, AsyncWriteExt},
+        net::TcpListener,
+    };
+
+    use super::SUBSCRIPTION;
+    use crate::azure::{
+        collect, schedule,
+        source::{Arm, Fetch, RESOURCE_MANAGER, SourceError, list_all},
+    };
+
+    /// A local listener that counts connections, keeps what each request sent and answers
+    /// with `reply`.
+    async fn listener(reply: Option<String>) -> (u16, Arc<AtomicUsize>, Arc<Mutex<Vec<String>>>) {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let count = Arc::new(AtomicUsize::new(0));
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let (count_task, seen_task) = (count.clone(), seen.clone());
+        tokio::spawn(async move {
+            while let Ok((mut socket, _)) = listener.accept().await {
+                count_task.fetch_add(1, Ordering::SeqCst);
+                let mut buffer = vec![0u8; 4096];
+                let read = socket.read(&mut buffer).await.unwrap_or(0);
+                seen_task
+                    .lock()
+                    .unwrap()
+                    .push(String::from_utf8_lossy(&buffer[..read]).into_owned());
+                if let Some(reply) = &reply {
+                    let _ = socket.write_all(reply.as_bytes()).await;
+                }
+            }
+        });
+        (port, count, seen)
+    }
+
+    /// The first page is recorded; every other URL goes through the real `Arm`.
+    struct FirstPageThenArm {
+        start: String,
+        first: Value,
+        arm: Arm,
+    }
+
+    impl Fetch for FirstPageThenArm {
+        async fn get(&self, url: String) -> Result<Value, SourceError> {
+            if url == self.start {
+                return Ok(self.first.clone());
+            }
+            self.arm.get(url).await
+        }
+    }
+
+    #[tokio::test]
+    async fn a_next_link_to_another_host_never_receives_the_token() {
+        let (port, count, _) = listener(None).await;
+        let start = format!(
+            "{RESOURCE_MANAGER}/subscriptions/{SUBSCRIPTION}/providers/Microsoft.Storage/storageAccounts?api-version={}",
+            collect::STORAGE_API
+        );
+        let fetch = FirstPageThenArm {
+            start: start.clone(),
+            first: json!({
+                "value": [{ "name": "northwindlogs" }],
+                "nextLink": format!("http://127.0.0.1:{port}/subscriptions/{SUBSCRIPTION}/next")
+            }),
+            arm: Arm::new(schedule::client().unwrap(), "local-bearer-token".into()),
+        };
+        let listing = list_all(&fetch, start).await;
+        assert_eq!(listing.items.len(), 1);
+        assert_eq!(listing.gap, Some(SourceError::Unavailable));
+        for url in [
+            format!("http://127.0.0.1:{port}/"),
+            format!("https://management.azure.com@127.0.0.1:{port}/"),
+            format!("https://127.0.0.1:{port}/https://management.azure.com/"),
+        ] {
+            assert_eq!(fetch.arm.get(url).await, Err(SourceError::Unavailable));
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+        assert_eq!(
+            count.load(Ordering::SeqCst),
+            0,
+            "no request left the process"
+        );
+    }
+
+    #[tokio::test]
+    async fn the_resource_manager_client_does_not_follow_a_redirect() {
+        let (target, target_count, _) = listener(None).await;
+        let (port, count, seen) = listener(Some(format!(
+            "HTTP/1.1 302 Found\r\nLocation: http://127.0.0.1:{target}/elsewhere\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+        )))
+        .await;
+        let response = schedule::client()
+            .unwrap()
+            .get(format!("http://127.0.0.1:{port}/first"))
+            .bearer_auth("local-bearer-token")
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(response.status(), reqwest::StatusCode::FOUND);
+        tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+        assert_eq!(count.load(Ordering::SeqCst), 1);
+        assert!(seen.lock().unwrap()[0].contains("local-bearer-token"));
+        assert_eq!(
+            target_count.load(Ordering::SeqCst),
+            0,
+            "the redirect was not followed"
+        );
+    }
+}
+
+#[tokio::test]
+async fn an_emptied_parameter_leaves_its_test_undecided_and_the_connector_loads() {
+    let base = [
+        ("WORKSPACE", "northwind"),
+        ("TENANT_ID", TENANT),
+        ("SUBSCRIPTIONS", SUBSCRIPTION),
+    ];
+    let mut values = base.to_vec();
+    values.extend([
+        ("INTERNET_SOURCES", ","),
+        ("RDP_PORTS", " "),
+        ("SSH_PORTS", ","),
+        ("ACTIVITY_LOG_CATEGORIES", " , "),
+    ]);
+    let configured = settings(&values, true).unwrap().unwrap();
+    assert!(configured.parameters.internet_sources.is_empty());
+    assert!(configured.parameters.rdp_ports.is_empty());
+    assert!(configured.parameters.ssh_ports.is_empty());
+    assert!(configured.parameters.activity_log_categories.is_empty());
+    let found = results(&compliant(), configured.parameters.clone()).await;
+    for rule in [
+        rules::NSG_NO_RDP,
+        rules::NSG_NO_SSH,
+        rules::ACTIVITY_LOG_EXPORTED,
+    ] {
+        assert_eq!(outcome(&found, rule), Outcome::InsufficientEvidence);
+    }
+    // A list that decides a test vacuously when empty still needs a value.
+    let mut plans = base.to_vec();
+    plans.push(("DEFENDER_PLANS", ","));
+    assert!(settings(&plans, true).is_err());
+    // The default applies when a parameter is not set.
+    let defaults = settings(&base, true).unwrap().unwrap();
+    assert_eq!(defaults.parameters.internet_sources.len(), 3);
+}
+
+#[test]
+fn a_refused_setting_is_named() {
+    let base = [
+        ("WORKSPACE", "northwind"),
+        ("TENANT_ID", TENANT),
+        ("SUBSCRIPTIONS", SUBSCRIPTION),
+    ];
+    let client = ("CLIENT_ID", "4c8e2f17-9a3b-4d61-8e05-b7f2a1c9d340");
+    for (extra, named) in [
+        (
+            vec![("TENANT_ID", "northwind.onmicrosoft.com")],
+            "TENANT_ID",
+        ),
+        (vec![("SUBSCRIPTIONS", "production")], "SUBSCRIPTIONS"),
+        (vec![("WORKSPACE", "demo")], "WORKSPACE"),
+        (vec![client], "CLIENT_ID"),
+        (vec![("CLIENT_SECRET_FILE", "/run/secrets/a")], "CLIENT_ID"),
+        (
+            vec![
+                client,
+                ("CLIENT_SECRET_FILE", "/run/secrets/a"),
+                ("CLIENT_CERTIFICATE_FILE", "/run/secrets/b"),
+            ],
+            "CLIENT_SECRET_FILE",
+        ),
+        (vec![("RDP_PORTS", "remote-desktop")], "RDP_PORTS"),
+        (vec![("MIN_TLS_VERSION", "TLS2")], "MIN_TLS_VERSION"),
+        (vec![("ALERT_SEVERITIES", "Critical")], "ALERT_SEVERITIES"),
+        (vec![("ALERT_ROLES", ",")], "ALERT_ROLES"),
+    ] {
+        let mut values: HashMap<&str, &str> = base.into_iter().collect();
+        values.extend(extra);
+        let values: Vec<(&str, &str)> = values.into_iter().collect();
+        let error = settings(&values, true)
+            .err()
+            .expect("the setting is refused");
+        assert!(
+            error
+                .to_string()
+                .contains(&format!("OPEN_COMPLIANCE_AZURE_{named}")),
+            "{named} is named"
+        );
+    }
+}
+
+#[tokio::test]
+async fn verify_reads_every_page_of_the_permissions_and_a_gap_leaves_them_unread() {
+    let mut recorded = compliant();
+    let second = format!("{}&page=2", collect::permissions_url(SUBSCRIPTION));
+    recorded.set(
+        collect::permissions_url(SUBSCRIPTION),
+        Ok(json!({ "value": [], "nextLink": second })),
+    );
+    recorded.set(
+        second.clone(),
+        Ok(json!({ "value": [{ "actions": ["*/read"], "notActions": [] }] })),
+    );
+    let checks = verify_with(&recorded, &config(parameters())).await;
+    assert!(
+        checks[0].complete(),
+        "Reader on the second page grants every permission"
+    );
+    recorded.set(second, Err(SourceError::RateLimited));
+    let checks = verify_with(&recorded, &config(parameters())).await;
+    let view = serde_json::to_value(&checks[0]).unwrap();
+    assert_eq!(view["permissionsRead"], false);
+    assert_eq!(view["missingPermissions"], json!([]));
+}
+
+#[tokio::test]
+async fn an_azure_cli_that_hangs_is_stopped_after_the_request_timeout() {
+    use std::os::unix::fs::PermissionsExt;
+    let directory = std::env::temp_dir().join(format!(
+        "open-compliance-azure-cli-{}",
+        crate::access::random_token().unwrap()
+    ));
+    std::fs::create_dir(&directory).unwrap();
+    let program = directory.join("az");
+    std::fs::write(&program, "#!/bin/sh\nexec sleep 600\n").unwrap();
+    std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o700)).unwrap();
+    let started = std::time::Instant::now();
+    let token = auth::cli_token(program.to_str().unwrap(), TENANT).await;
+    let waited = started.elapsed();
+    std::fs::remove_dir_all(&directory).unwrap();
+    assert_eq!(token, Err(AuthError::Unavailable));
+    assert!(waited >= open_compliance_api::google_workspace::REQUEST_TIMEOUT);
+    assert!(waited < open_compliance_api::google_workspace::REQUEST_TIMEOUT * 2);
+    // A missing CLI is unreadable, as Setup check reports it.
+    assert_eq!(
+        auth::cli_token(directory.join("missing").to_str().unwrap(), TENANT).await,
+        Err(AuthError::Unreadable)
+    );
+}
+
 mod routes {
     use std::sync::Arc;
 
     use axum::{
-        Extension,
-        extract::State,
-        http::{HeaderMap, StatusCode, header},
+        Extension, Json,
+        extract::{State, rejection::JsonRejection},
+        http::{HeaderMap, Method, StatusCode, header},
     };
     use sqlx::PgPool;
 
     use super::{SUBSCRIPTION, compliant, config, parameters};
     use crate::{
-        AppState,
+        ApiFailure, AppState,
         access::{self, AccessPolicy, Role},
         azure::{
-            Credentials,
-            routes::{configure_schedule, read, run_now, verify},
+            Config, Credentials,
+            auth::AuthError,
+            routes::{
+                Connection, RunStarted, ScheduleRequest, Verification, configure_schedule, read,
+                run_now, verify,
+            },
             rules::RULES,
             run, schedule,
         },
         connector_contract::Provider,
+        route_guard::serving,
     };
+
+    type Settings = Option<Extension<Arc<Config>>>;
+
+    // The handlers are called directly, each as the declared route the guard admits.
+    async fn read_as(
+        state: &AppState,
+        settings: Settings,
+        headers: HeaderMap,
+    ) -> Result<Json<Connection>, ApiFailure> {
+        let call = read(State(state.clone()), settings, headers);
+        serving(&state.access, Method::GET, "/connectors/azure", call).await
+    }
+
+    async fn verify_as(
+        state: &AppState,
+        settings: Settings,
+        headers: HeaderMap,
+    ) -> Result<Json<Verification>, ApiFailure> {
+        let call = verify(State(state.clone()), settings, headers);
+        serving(
+            &state.access,
+            Method::POST,
+            "/connectors/azure/verify",
+            call,
+        )
+        .await
+    }
+
+    async fn run_as(
+        state: &AppState,
+        settings: Settings,
+        headers: HeaderMap,
+    ) -> Result<(StatusCode, Json<RunStarted>), ApiFailure> {
+        let call = run_now(State(state.clone()), settings, headers);
+        serving(&state.access, Method::POST, "/connectors/azure/runs", call).await
+    }
+
+    async fn schedule_as(
+        state: &AppState,
+        settings: Settings,
+        headers: HeaderMap,
+        payload: Result<Json<ScheduleRequest>, JsonRejection>,
+    ) -> Result<Json<Connection>, ApiFailure> {
+        let call = configure_schedule(State(state.clone()), settings, headers, payload);
+        serving(
+            &state.access,
+            Method::PUT,
+            "/connectors/azure/schedule",
+            call,
+        )
+        .await
+    }
 
     const DATABASE: &str = "OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL";
     const ORIGIN: &str = "http://localhost:3000";
@@ -1194,33 +1499,25 @@ mod routes {
 
         for refused in [&reviewer, &tester, &participant] {
             assert_eq!(
-                status(read(State(state.clone()), with(), refused.clone()).await),
-                Some(StatusCode::NOT_FOUND)
+                status(read_as(&state, with(), refused.clone()).await),
+                Some(crate::route_guard::WRONG_ROLE)
             );
             assert_eq!(
-                status(verify(State(state.clone()), with(), refused.clone()).await),
-                Some(StatusCode::NOT_FOUND)
+                status(verify_as(&state, with(), refused.clone()).await),
+                Some(crate::route_guard::WRONG_ROLE)
             );
             assert_eq!(
-                status(run_now(State(state.clone()), with(), refused.clone()).await),
-                Some(StatusCode::NOT_FOUND)
+                status(run_as(&state, with(), refused.clone()).await),
+                Some(crate::route_guard::WRONG_ROLE)
             );
             assert_eq!(
-                status(
-                    configure_schedule(
-                        State(state.clone()),
-                        with(),
-                        refused.clone(),
-                        every(6, true)
-                    )
-                    .await
-                ),
-                Some(StatusCode::NOT_FOUND)
+                status(schedule_as(&state, with(), refused.clone(), every(6, true)).await),
+                Some(crate::route_guard::WRONG_ROLE)
             );
         }
         // Another workspace's operator sees no connection and cannot act on it.
         let seen = serde_json::to_value(
-            read(State(state.clone()), with(), foreign.clone())
+            read_as(&state, with(), foreign.clone())
                 .await
                 .map_err(|(status, _)| status)
                 .unwrap()
@@ -1229,48 +1526,32 @@ mod routes {
         .unwrap();
         assert_eq!(seen["configured"], false);
         assert_eq!(
-            status(verify(State(state.clone()), with(), foreign.clone()).await),
+            status(verify_as(&state, with(), foreign.clone()).await),
             Some(StatusCode::NOT_FOUND)
         );
         assert_eq!(
-            status(run_now(State(state.clone()), with(), foreign.clone()).await),
+            status(run_as(&state, with(), foreign.clone()).await),
             Some(StatusCode::NOT_FOUND)
         );
         assert_eq!(
-            status(
-                configure_schedule(
-                    State(state.clone()),
-                    with(),
-                    foreign.clone(),
-                    every(6, true)
-                )
-                .await
-            ),
+            status(schedule_as(&state, with(), foreign.clone(), every(6, true)).await),
             Some(StatusCode::NOT_FOUND)
         );
         // Writes need the application origin.
         assert_eq!(
-            status(verify(State(state.clone()), with(), without_origin(&operator)).await),
+            status(verify_as(&state, with(), without_origin(&operator)).await),
             Some(StatusCode::FORBIDDEN)
         );
         assert_eq!(
-            status(run_now(State(state.clone()), with(), without_origin(&operator)).await),
+            status(run_as(&state, with(), without_origin(&operator)).await),
             Some(StatusCode::FORBIDDEN)
         );
         assert_eq!(
-            status(
-                configure_schedule(
-                    State(state.clone()),
-                    with(),
-                    without_origin(&operator),
-                    every(6, true)
-                )
-                .await
-            ),
+            status(schedule_as(&state, with(), without_origin(&operator), every(6, true)).await),
             Some(StatusCode::FORBIDDEN)
         );
         let unconfigured = serde_json::to_value(
-            read(State(state.clone()), None, operator.clone())
+            read_as(&state, None, operator.clone())
                 .await
                 .map_err(|(status, _)| status)
                 .unwrap()
@@ -1281,30 +1562,22 @@ mod routes {
         assert_eq!(unconfigured["tests"].as_array().unwrap().len(), RULES.len());
 
         // No scheduled run starts before an operator saves a schedule.
-        assert_eq!(schedule::claim_due(&pool, &settings).await.unwrap(), None);
-        assert_eq!(
-            status(
-                configure_schedule(
-                    State(state.clone()),
-                    with(),
-                    operator.clone(),
-                    every(0, true)
-                )
+        assert!(
+            schedule::claim_due(&pool, &settings)
                 .await
-            ),
+                .unwrap()
+                .is_none()
+        );
+        assert_eq!(
+            status(schedule_as(&state, with(), operator.clone(), every(0, true)).await),
             Some(StatusCode::BAD_REQUEST)
         );
         let saved = serde_json::to_value(
-            configure_schedule(
-                State(state.clone()),
-                with(),
-                operator.clone(),
-                every(6, true),
-            )
-            .await
-            .map_err(|(status, _)| status)
-            .unwrap()
-            .0,
+            schedule_as(&state, with(), operator.clone(), every(6, true))
+                .await
+                .map_err(|(status, _)| status)
+                .unwrap()
+                .0,
         )
         .unwrap();
         assert_eq!(saved["schedule"]["enabled"], true);
@@ -1312,18 +1585,23 @@ mod routes {
         assert!(!saved["nextRunAt"].is_null());
 
         // A scheduled run records one check per test for the subscription.
-        let id = schedule::claim_due(&pool, &settings)
+        let claim = schedule::claim_due(&pool, &settings)
             .await
             .unwrap()
             .unwrap();
-        assert_eq!(schedule::claim_due(&pool, &settings).await.unwrap(), None);
+        assert!(
+            schedule::claim_due(&pool, &settings)
+                .await
+                .unwrap()
+                .is_none()
+        );
         let results = run::collect(&compliant(), &settings).await;
-        let summary = run::record_run(&pool, &settings, id, &results, false)
+        let summary = run::record_run(&pool, &settings, &claim, &results, false)
             .await
             .unwrap();
         assert!(summary.complete());
         let view = serde_json::to_value(
-            read(State(state.clone()), with(), operator.clone())
+            read_as(&state, with(), operator.clone())
                 .await
                 .map_err(|(status, _)| status)
                 .unwrap()
@@ -1345,16 +1623,18 @@ mod routes {
 
         // A credential that cannot be read leaves every test unproven and revokes health.
         let mut tx = pool.begin().await.unwrap();
-        let id = schedule::claim_requested(&mut tx, &settings, "priya")
+        let claim = schedule::claim_requested(&mut tx, &settings, "priya")
             .await
             .unwrap()
             .unwrap();
         tx.commit().await.unwrap();
         let client = schedule::client().unwrap();
-        let summary = run::execute(&pool, &settings, &client, id).await.unwrap();
+        let summary = run::execute(&pool, &settings, &client, &claim)
+            .await
+            .unwrap();
         assert!(summary.refused);
         let view = serde_json::to_value(
-            read(State(state.clone()), with(), operator.clone())
+            read_as(&state, with(), operator.clone())
                 .await
                 .map_err(|(status, _)| status)
                 .unwrap()
@@ -1375,14 +1655,23 @@ mod routes {
                 .all(|test| test["coverageReasons"] == serde_json::json!(["missing_permission"]))
         );
 
-        // Run now refuses while a run is in progress.
+        // Run now refuses while a run is in progress, and the run reads as running.
         sqlx::query("INSERT INTO azure_runs (workspace_id) VALUES ($1)")
             .bind(&workspace)
             .execute(&pool)
             .await
             .unwrap();
+        let view = serde_json::to_value(
+            read_as(&state, with(), operator.clone())
+                .await
+                .map_err(|(status, _)| status)
+                .unwrap()
+                .0,
+        )
+        .unwrap();
+        assert_eq!(view["lastRun"]["running"], true);
         assert_eq!(
-            status(run_now(State(state.clone()), with(), operator.clone()).await),
+            status(run_as(&state, with(), operator.clone()).await),
             Some(StatusCode::CONFLICT)
         );
 
@@ -1393,31 +1682,26 @@ mod routes {
             .await
             .unwrap();
         let off = serde_json::to_value(
-            configure_schedule(
-                State(state.clone()),
-                with(),
-                operator.clone(),
-                every(6, false),
-            )
-            .await
-            .map_err(|(status, _)| status)
-            .unwrap()
-            .0,
+            schedule_as(&state, with(), operator.clone(), every(6, false))
+                .await
+                .map_err(|(status, _)| status)
+                .unwrap()
+                .0,
         )
         .unwrap();
         assert!(off["nextRunAt"].is_null());
-        assert_eq!(schedule::claim_due(&pool, &settings).await.unwrap(), None);
+        assert!(
+            schedule::claim_due(&pool, &settings)
+                .await
+                .unwrap()
+                .is_none()
+        );
         let on = serde_json::to_value(
-            configure_schedule(
-                State(state.clone()),
-                with(),
-                operator.clone(),
-                every(6, true),
-            )
-            .await
-            .map_err(|(status, _)| status)
-            .unwrap()
-            .0,
+            schedule_as(&state, with(), operator.clone(), every(6, true))
+                .await
+                .map_err(|(status, _)| status)
+                .unwrap()
+                .0,
         )
         .unwrap();
         assert_eq!(
@@ -1443,18 +1727,23 @@ mod routes {
             .execute(&pool)
             .await
             .unwrap();
-        assert_eq!(schedule::claim_due(&pool, &settings).await.unwrap(), None);
+        assert!(
+            schedule::claim_due(&pool, &settings)
+                .await
+                .unwrap()
+                .is_none()
+        );
         sqlx::query("UPDATE azure_runs SET finished_at = statement_timestamp(), subscriptions = 1, complete = false WHERE workspace_id = $1 AND finished_at IS NULL")
             .bind(&workspace)
             .execute(&pool)
             .await
             .unwrap();
         assert_eq!(
-            status(run_now(State(state.clone()), with(), operator.clone()).await),
+            status(run_as(&state, with(), operator.clone()).await),
             Some(StatusCode::CONFLICT)
         );
         let view = serde_json::to_value(
-            read(State(state.clone()), with(), operator.clone())
+            read_as(&state, with(), operator.clone())
                 .await
                 .map_err(|(status, _)| status)
                 .unwrap()
@@ -1463,17 +1752,260 @@ mod routes {
         .unwrap();
         assert_eq!(view["disconnected"], true);
         assert!(view["nextRunAt"].is_null());
+        // A disconnected connector is not read by Verify connection either.
         assert_eq!(
-            status(
-                configure_schedule(
-                    State(state.clone()),
-                    with(),
-                    operator.clone(),
-                    every(6, true)
-                )
-                .await
-            ),
+            status(verify_as(&state, with(), operator.clone()).await),
             Some(StatusCode::CONFLICT)
+        );
+        assert_eq!(
+            status(schedule_as(&state, with(), operator.clone(), every(6, true)).await),
+            Some(StatusCode::CONFLICT)
+        );
+    }
+
+    async fn setup() -> (PgPool, AppState) {
+        let pool = PgPool::connect(&std::env::var(DATABASE).unwrap())
+            .await
+            .unwrap();
+        crate::MIGRATIONS.run(&pool).await.unwrap();
+        let state = AppState {
+            pool: pool.clone(),
+            access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+            github: None,
+            oidc: None,
+            evidence_store: None,
+        };
+        (pool, state)
+    }
+
+    fn settings_for(workspace: &str) -> Arc<Config> {
+        let mut settings = config(parameters());
+        settings.workspace = workspace.to_owned();
+        settings.credentials = Credentials::ClientSecret {
+            client_id: "4c8e2f17-9a3b-4d61-8e05-b7f2a1c9d340".into(),
+            file: "/nonexistent/open-compliance-azure-secret".into(),
+        };
+        Arc::new(settings)
+    }
+
+    async fn view(
+        state: &AppState,
+        settings: &Arc<Config>,
+        operator: &HeaderMap,
+    ) -> serde_json::Value {
+        serde_json::to_value(
+            read_as(state, Some(Extension(settings.clone())), operator.clone())
+                .await
+                .map_err(|(status, _)| status)
+                .unwrap()
+                .0,
+        )
+        .unwrap()
+    }
+
+    async fn requested(pool: &PgPool, settings: &Config) -> schedule::Claim {
+        let mut tx = pool.begin().await.unwrap();
+        assert!(
+            crate::connector_inventory::require_connected(
+                &mut tx,
+                &settings.workspace,
+                Provider::Azure
+            )
+            .await
+            .is_ok()
+        );
+        let claim = schedule::claim_requested(&mut tx, settings, "priya")
+            .await
+            .unwrap()
+            .unwrap();
+        tx.commit().await.unwrap();
+        claim
+    }
+
+    async fn set_connected(pool: &PgPool, workspace: &str, connected: bool) {
+        sqlx::query(
+            "INSERT INTO connector_inventory
+                 (workspace_id, provider, resources, disconnected_at, disconnected_by_member_id,
+                  updated_by_member_id)
+             VALUES ($1, $2, $3, CASE WHEN $4 THEN NULL ELSE statement_timestamp() END,
+                     CASE WHEN $4 THEN NULL ELSE 'priya' END, 'priya')
+             ON CONFLICT (workspace_id, provider) DO UPDATE SET
+                 disconnected_at = EXCLUDED.disconnected_at,
+                 disconnected_by_member_id = EXCLUDED.disconnected_by_member_id,
+                 updated_at = statement_timestamp()",
+        )
+        .bind(workspace)
+        .bind(Provider::Azure.as_str())
+        .bind(vec![SUBSCRIPTION.to_owned()])
+        .bind(connected)
+        .execute(pool)
+        .await
+        .unwrap();
+    }
+
+    async fn stored(pool: &PgPool, workspace: &str) -> (i64, i64) {
+        sqlx::query_as(
+            "SELECT (SELECT count(*) FROM connector_check_records
+                     WHERE workspace_id = $1 AND provider = 'azure'),
+                    (SELECT count(*) FROM connector_health_events
+                     WHERE workspace_id = $1 AND provider = 'azure')",
+        )
+        .bind(workspace)
+        .fetch_one(pool)
+        .await
+        .unwrap()
+    }
+
+    #[tokio::test]
+    #[ignore = "requires OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL for disposable PostgreSQL"]
+    async fn a_disconnect_during_a_run_stores_no_check_and_no_health_even_after_a_reconnect() {
+        let (pool, state) = setup().await;
+        let workspace = access::random_token().unwrap();
+        let operator = session(&pool, &workspace, "priya", Role::Operator).await;
+        let settings = settings_for(&workspace);
+        // The run is claimed while connected; Azure is disconnected while it reads.
+        let claim = requested(&pool, &settings).await;
+        let results = run::collect(&compliant(), &settings).await;
+        set_connected(&pool, &workspace, false).await;
+        let summary = run::record_run(&pool, &settings, &claim, &results, false)
+            .await
+            .unwrap();
+        assert!(summary.disconnected && !summary.complete());
+        assert_eq!(stored(&pool, &workspace).await, (0, 0));
+        let seen = view(&state, &settings, &operator).await;
+        assert_eq!(seen["lastRun"]["complete"], false);
+        assert_eq!(seen["lastRun"]["running"], false);
+        assert_eq!(seen["results"], serde_json::json!([]));
+
+        // Disconnected and reconnected while a run reads: that run stores nothing either.
+        set_connected(&pool, &workspace, true).await;
+        let claim = requested(&pool, &settings).await;
+        set_connected(&pool, &workspace, false).await;
+        set_connected(&pool, &workspace, true).await;
+        run::record_run(&pool, &settings, &claim, &results, false)
+            .await
+            .unwrap();
+        assert_eq!(stored(&pool, &workspace).await, (0, 0));
+
+        // A run that starts after the reconnect stores its checks and health.
+        let claim = requested(&pool, &settings).await;
+        run::record_run(&pool, &settings, &claim, &results, false)
+            .await
+            .unwrap();
+        let (checks, health) = stored(&pool, &workspace).await;
+        assert_eq!(usize::try_from(checks).unwrap(), RULES.len());
+        assert!(health >= 1);
+    }
+
+    #[tokio::test]
+    #[ignore = "requires OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL for disposable PostgreSQL"]
+    async fn a_run_cut_off_by_a_restart_no_longer_reads_as_running_and_run_now_starts_one() {
+        let (pool, state) = setup().await;
+        let workspace = access::random_token().unwrap();
+        let operator = session(&pool, &workspace, "priya", Role::Operator).await;
+        let settings = settings_for(&workspace);
+        // A run the restart cut off ten minutes ago, older than the run lease: it never
+        // finishes.
+        sqlx::query(
+            "INSERT INTO azure_runs (workspace_id, started_at)
+             VALUES ($1, statement_timestamp() - interval '10 minutes')",
+        )
+        .bind(&workspace)
+        .execute(&pool)
+        .await
+        .unwrap();
+        let seen = view(&state, &settings, &operator).await;
+        assert!(seen["lastRun"]["finishedAt"].is_null());
+        assert_eq!(seen["lastRun"]["running"], false);
+        let started = run_as(&state, Some(Extension(settings.clone())), operator.clone()).await;
+        assert_eq!(
+            started
+                .map(|(status, _)| status)
+                .map_err(|(status, _)| status),
+            Ok(StatusCode::ACCEPTED)
+        );
+    }
+
+    #[tokio::test]
+    #[ignore = "requires OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL for disposable PostgreSQL"]
+    async fn an_azure_check_is_exported_and_replays_offline() {
+        let (pool, state) = setup().await;
+        let workspace = access::random_token().unwrap();
+        let operator = session(&pool, &workspace, "priya", Role::Operator).await;
+        let settings = settings_for(&workspace);
+        let claim = requested(&pool, &settings).await;
+        let results = run::collect(&compliant(), &settings).await;
+        run::record_run(&pool, &settings, &claim, &results, false)
+            .await
+            .unwrap();
+        let check_id: String = sqlx::query_scalar(
+            "SELECT check_id FROM connector_check_records
+             WHERE workspace_id = $1 AND provider = 'azure' ORDER BY check_id LIMIT 1",
+        )
+        .bind(&workspace)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        let payload: crate::ExportRequest =
+            serde_json::from_value(serde_json::json!({ "workspaceId": workspace })).unwrap();
+        let exported = serving(
+            &state.access,
+            Method::POST,
+            "/checks/{id}/connector-record",
+            crate::connector_contract::routes::export(
+                State(state.clone()),
+                axum::extract::Path(check_id.clone()),
+                operator.clone(),
+                Ok(Json(payload)),
+            ),
+        )
+        .await
+        .map_err(|(status, _)| status)
+        .unwrap();
+        assert_eq!(exported.status(), StatusCode::OK);
+        let digest = exported.headers()["x-content-sha256"]
+            .to_str()
+            .unwrap()
+            .to_owned();
+        let bytes = axum::body::to_bytes(exported.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        // The download replays offline, as `verify-connector-check` replays it.
+        let replayed = crate::connector_contract::portable::verify(&bytes[..], &digest).unwrap();
+        assert_eq!(replayed.check_id, check_id);
+    }
+
+    #[tokio::test]
+    #[ignore = "requires OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL for disposable PostgreSQL"]
+    async fn a_run_that_cannot_read_keeps_the_subscription_name_azure_reported() {
+        let (pool, state) = setup().await;
+        let workspace = access::random_token().unwrap();
+        let operator = session(&pool, &workspace, "priya", Role::Operator).await;
+        let settings = settings_for(&workspace);
+        let unread = view(&state, &settings, &operator).await;
+        assert_eq!(unread["results"], serde_json::json!([]));
+        for results in [
+            run::collect(&compliant(), &settings).await,
+            run::unread(&settings, AuthError::Refused),
+        ] {
+            let claim = requested(&pool, &settings).await;
+            run::record_run(&pool, &settings, &claim, &results, false)
+                .await
+                .unwrap();
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+        let seen = view(&state, &settings, &operator).await;
+        assert_eq!(
+            seen["results"][0]["subscriptionName"],
+            "Northwind Production"
+        );
+        assert!(
+            seen["results"][0]["tests"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|test| test["result"] == "insufficient_evidence"),
+            "the newest results are the unread run's"
         );
     }
 }

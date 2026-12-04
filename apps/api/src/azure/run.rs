@@ -2,13 +2,14 @@
 //! per test and subscription, then record the run and connection health.
 
 use chrono::Utc;
-use sqlx::PgPool;
+use sqlx::{PgConnection, PgPool};
 
 use super::{
     Config,
     auth::{self, AuthError},
     collect::{self, Refusal, Snapshot, Subscription},
     rules,
+    schedule::{self, Claim},
     source::{Arm, Fetch, SourceError},
 };
 use crate::connector_contract::{
@@ -25,11 +26,13 @@ pub(crate) struct Summary {
     pub(crate) gap: Option<CoverageReason>,
     /// Whether Azure refused the credential before anything was read.
     pub(crate) refused: bool,
+    /// Whether the connector was disconnected during the run, so nothing was stored.
+    pub(crate) disconnected: bool,
 }
 
 impl Summary {
     pub(crate) fn complete(&self) -> bool {
-        self.gap.is_none() && !self.refused
+        self.gap.is_none() && !self.refused && !self.disconnected
     }
 
     pub(crate) fn health(&self) -> HealthChange {
@@ -92,18 +95,12 @@ pub(crate) fn unread(config: &Config, error: AuthError) -> Vec<CheckResult> {
         .collect()
 }
 
-async fn record(
-    pool: &PgPool,
-    workspace: &str,
-    results: &[CheckResult],
-) -> Result<(), sqlx::Error> {
-    let mut connection = pool.acquire().await?;
+async fn record(connection: &mut PgConnection, workspace: &str, results: &[CheckResult]) {
     for result in results {
-        if let Err(error) = store::record(&mut connection, workspace, result).await {
+        if let Err(error) = store::record(&mut *connection, workspace, result).await {
             tracing::warn!(rule = result.collection().rule.id, %error, "Azure check was not stored");
         }
     }
-    Ok(())
 }
 
 /// Runs the tests once for the configured subscriptions and records the run, checks and
@@ -112,7 +109,7 @@ pub(crate) async fn execute(
     pool: &PgPool,
     config: &Config,
     client: &reqwest::Client,
-    run_id: i64,
+    claim: &Claim,
 ) -> Result<Summary, sqlx::Error> {
     let (results, refused) = match auth::token(client, &config.tenant_id, &config.credentials).await
     {
@@ -122,34 +119,53 @@ pub(crate) async fn execute(
         ),
         Err(error) => (unread(config, error), error != AuthError::Unavailable),
     };
-    record_run(pool, config, run_id, &results, refused).await
+    record_run(pool, config, claim, &results, refused).await
 }
 
-/// Stores the checks of a run, then finishes the run and records health.
+/// Stores the checks of a run, finishes the run and records health, in one transaction that
+/// first holds the connector's inventory row. When the connector was disconnected since the
+/// run started, even if it was reconnected, the run finishes incomplete and stores no check
+/// and no health.
 pub(crate) async fn record_run(
     pool: &PgPool,
     config: &Config,
-    run_id: i64,
+    claim: &Claim,
     results: &[CheckResult],
     refused: bool,
 ) -> Result<Summary, sqlx::Error> {
-    record(pool, &config.workspace, results).await?;
-    let summary = Summary {
-        subscriptions: config.subscriptions.len(),
-        gap: rules::first_gap(results),
-        refused,
+    let mut tx = pool.begin().await?;
+    let connected =
+        crate::connector_inventory::require_connected(&mut tx, &config.workspace, Provider::Azure)
+            .await
+            .is_ok()
+            && schedule::changed_at(&mut tx, &config.workspace).await? == claim.fence;
+    let summary = if connected {
+        record(&mut tx, &config.workspace, results).await;
+        Summary {
+            subscriptions: config.subscriptions.len(),
+            gap: rules::first_gap(results),
+            refused,
+            disconnected: false,
+        }
+    } else {
+        Summary {
+            subscriptions: config.subscriptions.len(),
+            gap: None,
+            refused: false,
+            disconnected: true,
+        }
     };
-    finish(pool, config, run_id, &summary).await?;
+    finish(&mut tx, config, claim.id, &summary).await?;
+    tx.commit().await?;
     Ok(summary)
 }
 
 async fn finish(
-    pool: &PgPool,
+    tx: &mut PgConnection,
     config: &Config,
     run_id: i64,
     summary: &Summary,
 ) -> Result<(), sqlx::Error> {
-    let mut tx = pool.begin().await?;
     sqlx::query(
         "UPDATE azure_runs SET finished_at = statement_timestamp(), subscriptions = $3, complete = $4
          WHERE workspace_id = $1 AND id = $2",
@@ -160,12 +176,14 @@ async fn finish(
     .bind(summary.complete())
     .execute(&mut *tx)
     .await?;
-    health::record_change(
-        &mut tx,
-        &config.workspace,
-        Provider::Azure,
-        summary.health(),
-    )
-    .await?;
-    tx.commit().await
+    if !summary.disconnected {
+        health::record_change(
+            &mut *tx,
+            &config.workspace,
+            Provider::Azure,
+            summary.health(),
+        )
+        .await?;
+    }
+    Ok(())
 }

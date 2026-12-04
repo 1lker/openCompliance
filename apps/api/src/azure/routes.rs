@@ -19,7 +19,7 @@ use super::{
     auth::{self, AuthError, CredentialSource},
     collect::{self, Refusal},
     rules, schedule,
-    source::{Arm, Fetch, SourceError},
+    source::{Arm, Fetch, SourceError, list_all},
 };
 use crate::{
     ApiError, ApiFailure, AppState,
@@ -30,7 +30,7 @@ use crate::{
         CoverageReason, CoverageState, Provider,
         health::{self, HealthChange, HealthState},
     },
-    github_schedule_store::INTERVAL_HOURS,
+    github_schedule_store::{INTERVAL_HOURS, LEASE_SECONDS},
 };
 
 /// The activity event an operator's schedule change records.
@@ -54,6 +54,9 @@ pub(crate) struct RunView {
     subscriptions: Option<i32>,
     /// True when an operator chose Run now.
     requested: bool,
+    /// True while the run is unfinished and within the run lease. A run cut off by a restart
+    /// is unfinished but no longer running, and Run now admits a new one.
+    running: bool,
 }
 
 /// The workspace's schedule as an operator saved it.
@@ -91,7 +94,7 @@ pub(crate) struct TestResult {
 #[schema(as = AzureSubscription)]
 pub(crate) struct SubscriptionResults {
     subscription_id: String,
-    /// The display name Azure reported at the latest run, or the ID when it was not read.
+    /// The newest display name Azure reported, or the ID when no run has read it.
     subscription_name: String,
     tests: Vec<TestResult>,
 }
@@ -141,6 +144,7 @@ struct RunRow {
     complete: Option<bool>,
     subscriptions: Option<i32>,
     requested: bool,
+    running: bool,
 }
 
 #[derive(FromRow)]
@@ -202,7 +206,7 @@ async fn disconnected(
     responses(
         (status = 200, description = "The Azure connection and the latest result of each test per subscription", body = Connection),
         (status = 401, description = "A session is required", body = ApiError),
-        (status = 404, description = "Only operators of a private workspace read the connection", body = ApiError)
+        (status = 404, description = "The public demo has no Azure connection", body = ApiError)
     )
 )]
 pub(crate) async fn read(
@@ -245,10 +249,13 @@ async fn describe(
     let workspace = &member.workspace_id;
     let last_run = sqlx::query_as::<_, RunRow>(
         "SELECT started_at, finished_at, complete, subscriptions,
-                requested_by_member_id IS NOT NULL AS requested
+                requested_by_member_id IS NOT NULL AS requested,
+                finished_at IS NULL
+                    AND started_at > statement_timestamp() - make_interval(secs => $2) AS running
          FROM azure_runs WHERE workspace_id = $1 ORDER BY id DESC LIMIT 1",
     )
     .bind(workspace)
+    .bind(f64::from(LEASE_SECONDS))
     .fetch_optional(&mut *tx)
     .await?;
     let disconnected = disconnected(&mut *tx, workspace).await?;
@@ -276,26 +283,40 @@ async fn describe(
     .bind(&config.subscriptions)
     .fetch_all(&mut *tx)
     .await?;
-    let mut results: BTreeMap<String, (DateTime<Utc>, SubscriptionResults)> = BTreeMap::new();
+    // A run that could not read a subscription records its ID as the name, so the heading
+    // keeps the newest name Azure itself reported.
+    let names: BTreeMap<String, String> = sqlx::query_as::<_, (String, String)>(
+        "SELECT DISTINCT ON (record.target_id) record.target_id, record.target_name
+         FROM connector_check_records record
+         JOIN checks ON (checks.workspace_id, checks.id) = (record.workspace_id, record.check_id)
+         WHERE record.workspace_id = $1 AND record.provider = $2 AND record.target_id = ANY($3)
+           AND record.target_name <> record.target_id
+         ORDER BY record.target_id, checks.checked_at DESC, record.check_id DESC",
+    )
+    .bind(workspace)
+    .bind(Provider::Azure.as_str())
+    .bind(&config.subscriptions)
+    .fetch_all(&mut *tx)
+    .await?
+    .into_iter()
+    .collect();
+    let mut results: BTreeMap<String, SubscriptionResults> = BTreeMap::new();
     for row in rows {
         let title = rules::RULES
             .iter()
             .find(|rule| rule.id == row.rule_id)
             .map_or_else(|| row.rule_id.clone(), |rule| rule.title.to_owned());
-        let (named_at, subscription) = results.entry(row.target_id.clone()).or_insert_with(|| {
-            (
-                row.checked_at,
-                SubscriptionResults {
+        let subscription =
+            results
+                .entry(row.target_id.clone())
+                .or_insert_with(|| SubscriptionResults {
+                    subscription_name: names
+                        .get(&row.target_id)
+                        .cloned()
+                        .unwrap_or_else(|| row.target_id.clone()),
                     subscription_id: row.target_id.clone(),
-                    subscription_name: row.target_name.clone(),
                     tests: Vec::new(),
-                },
-            )
-        });
-        if row.checked_at > *named_at {
-            *named_at = row.checked_at;
-            subscription.subscription_name = row.target_name.clone();
-        }
+                });
         subscription.tests.push(TestResult {
             rule_id: row.rule_id,
             title,
@@ -312,7 +333,7 @@ async fn describe(
     }
     let results = results
         .into_values()
-        .map(|(_, mut subscription)| {
+        .map(|mut subscription| {
             subscription.tests.sort_by_key(|test| order(&test.rule_id));
             subscription
         })
@@ -337,6 +358,7 @@ async fn describe(
             complete: run.complete,
             subscriptions: run.subscriptions,
             requested: run.requested,
+            running: run.running,
         }),
         next_run_at,
         results,
@@ -527,10 +549,14 @@ pub(crate) async fn verify_with(fetch: &impl Fetch, config: &Config) -> Vec<Subs
             Some(Refusal::OtherTenant) => SubscriptionAccess::OtherTenant,
             Some(Refusal::NotEnabled(_)) => SubscriptionAccess::NotEnabled,
         };
+        // Every page of the identity's permissions; a gap leaves them unread.
         let (permissions_read, missing) = if refusal.is_none() {
-            match fetch.get(collect::permissions_url(id)).await {
-                Ok(effective) => (true, missing_permissions(&effective, &required)),
-                Err(_) => (false, Vec::new()),
+            let listing = list_all(fetch, collect::permissions_url(id)).await;
+            if listing.gap.is_none() {
+                let effective = serde_json::json!({ "value": listing.items });
+                (true, missing_permissions(&effective, &required))
+            } else {
+                (false, Vec::new())
             }
         } else {
             (false, Vec::new())
@@ -589,7 +615,8 @@ pub(crate) fn verified_health(subscriptions: &[SubscriptionCheck]) -> HealthChan
         (status = 200, description = "Whether the identity can be used and which permissions each subscription lacks", body = Verification),
         (status = 401, description = "A session is required", body = ApiError),
         (status = 403, description = "Cross-origin request refused", body = ApiError),
-        (status = 404, description = "The connector is not configured for this workspace", body = ApiError)
+        (status = 404, description = "The connector is not configured for this workspace", body = ApiError),
+        (status = 409, description = "The connector is disconnected, or was disconnected while it was verified", body = ApiError)
     )
 )]
 pub(crate) async fn verify(
@@ -600,6 +627,24 @@ pub(crate) async fn verify(
     state.access.require_origin(&headers)?;
     let member = access::current_member(&state, &headers).await?;
     let config = configured_for(config, &member.workspace_id).ok_or_else(hidden)?;
+    // A disconnected connector is not read. The inventory row's change time fences the
+    // health write against a disconnect, or a disconnect and reconnect, during the reads.
+    let fence = {
+        let mut connection = state.pool.acquire().await.map_err(access::unavailable)?;
+        crate::connector_inventory::require_connected(
+            &mut connection,
+            &member.workspace_id,
+            Provider::Azure,
+        )
+        .await?;
+        crate::connector_inventory::changed_at(
+            &mut connection,
+            &member.workspace_id,
+            Provider::Azure,
+        )
+        .await
+        .map_err(access::unavailable)?
+    };
     let client = schedule::client()
         .map_err(|_| api_error(StatusCode::INTERNAL_SERVER_ERROR, "connector_unavailable"))?;
     let (credential, subscriptions) =
@@ -628,9 +673,18 @@ pub(crate) async fn verify(
             reason: Some(CoverageReason::MissingPermission),
         },
     };
-    // The reads ran with no transaction open; the write rechecks the member first.
+    // The reads ran with no transaction open; the write rechecks the member and the connector.
     let mut tx = state.pool.begin().await.map_err(access::unavailable)?;
     access::require_same_member(&mut tx, &state, &headers, &member).await?;
+    crate::connector_inventory::require_connected(&mut tx, &member.workspace_id, Provider::Azure)
+        .await?;
+    if crate::connector_inventory::changed_at(&mut tx, &member.workspace_id, Provider::Azure)
+        .await
+        .map_err(access::unavailable)?
+        != fence
+    {
+        return Err(api_error(StatusCode::CONFLICT, "connector_disconnected"));
+    }
     health::record_change(&mut tx, &member.workspace_id, Provider::Azure, change)
         .await
         .map_err(access::unavailable)?;
@@ -680,18 +734,19 @@ pub(crate) async fn run_now(
         .await?;
     let client = schedule::client()
         .map_err(|_| api_error(StatusCode::INTERNAL_SERVER_ERROR, "connector_unavailable"))?;
-    let id = schedule::claim_requested(&mut tx, &config, &member.member_id)
+    let claim = schedule::claim_requested(&mut tx, &config, &member.member_id)
         .await
         .map_err(access::unavailable)?
         .ok_or_else(|| api_error(StatusCode::CONFLICT, "azure_run_in_progress"))?;
     tx.commit().await.map_err(access::unavailable)?;
+    let run_id = claim.id.to_string();
     let pool = state.pool.clone();
-    tokio::spawn(async move { schedule::execute_logged(&pool, &config, &client, id).await });
+    tokio::spawn(async move { schedule::execute_logged(&pool, &config, &client, &claim).await });
     Ok((
         StatusCode::ACCEPTED,
         Json(RunStarted {
             access: member,
-            run_id: id.to_string(),
+            run_id,
         }),
     ))
 }

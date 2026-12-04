@@ -19,6 +19,15 @@ use crate::{
 /// Serializes run starts of one workspace across server instances.
 const LOCK_KEY: &str = "azure_runs:";
 
+/// A started run and the connector inventory row's change time when it started. The run
+/// stores its work only while the row is unchanged, so a disconnect during the run, even one
+/// followed by a reconnect, stores nothing.
+#[derive(Clone, Debug)]
+pub(crate) struct Claim {
+    pub(crate) id: i64,
+    pub(crate) fence: Option<DateTime<Utc>>,
+}
+
 /// The HTTP client of every Azure read, with the connectors' per-request timeout.
 pub(crate) fn client() -> reqwest::Result<reqwest::Client> {
     reqwest::Client::builder()
@@ -37,9 +46,13 @@ async fn lock(connection: &mut PgConnection, workspace: &str) -> Result<(), sqlx
 
 /// Starts a run when the workspace's schedule is on, the connector is connected and no run
 /// started within the schedule's interval. Returns the new run's ID.
-pub(crate) async fn claim_due(pool: &PgPool, config: &Config) -> Result<Option<i64>, sqlx::Error> {
+pub(crate) async fn claim_due(
+    pool: &PgPool,
+    config: &Config,
+) -> Result<Option<Claim>, sqlx::Error> {
     let mut tx = pool.begin().await?;
     lock(&mut tx, &config.workspace).await?;
+    let fence = changed_at(&mut tx, &config.workspace).await?;
     let id = sqlx::query_scalar(
         "INSERT INTO azure_runs (workspace_id)
          SELECT schedule.workspace_id FROM azure_check_schedules schedule
@@ -59,7 +72,15 @@ pub(crate) async fn claim_due(pool: &PgPool, config: &Config) -> Result<Option<i
     .fetch_optional(&mut *tx)
     .await?;
     tx.commit().await?;
-    Ok(id)
+    Ok(id.map(|id| Claim { id, fence }))
+}
+
+/// The inventory row's change time, held `FOR SHARE` until the caller's transaction ends.
+pub(crate) async fn changed_at(
+    connection: &mut PgConnection,
+    workspace: &str,
+) -> Result<Option<DateTime<Utc>>, sqlx::Error> {
+    crate::connector_inventory::changed_at(connection, workspace, Provider::Azure).await
 }
 
 /// Starts a run an operator asked for, unless one is still running within the run lease the
@@ -68,9 +89,10 @@ pub(crate) async fn claim_requested(
     connection: &mut PgConnection,
     config: &Config,
     member: &str,
-) -> Result<Option<i64>, sqlx::Error> {
-    lock(connection, &config.workspace).await?;
-    sqlx::query_scalar(
+) -> Result<Option<Claim>, sqlx::Error> {
+    lock(&mut *connection, &config.workspace).await?;
+    let fence = changed_at(&mut *connection, &config.workspace).await?;
+    let id = sqlx::query_scalar(
         "INSERT INTO azure_runs (workspace_id, requested_by_member_id)
          SELECT $1, $3 WHERE NOT EXISTS (
              SELECT 1 FROM azure_runs
@@ -82,7 +104,8 @@ pub(crate) async fn claim_requested(
     .bind(f64::from(LEASE_SECONDS))
     .bind(member)
     .fetch_optional(connection)
-    .await
+    .await?;
+    Ok(id.map(|id| Claim { id, fence }))
 }
 
 /// When the next scheduled run is due: one interval after the latest start. None while the
@@ -149,9 +172,12 @@ pub(crate) async fn execute_logged(
     pool: &PgPool,
     config: &Config,
     client: &reqwest::Client,
-    id: i64,
+    claim: &Claim,
 ) {
-    match run::execute(pool, config, client, id).await {
+    match run::execute(pool, config, client, claim).await {
+        Ok(summary) if summary.disconnected => {
+            tracing::info!("Azure run stored nothing: the connector was disconnected during it");
+        }
         Ok(summary) if summary.complete() => {
             tracing::info!(subscriptions = summary.subscriptions, "Azure run complete");
         }
@@ -178,7 +204,7 @@ pub(crate) async fn run(pool: PgPool, config: Arc<Config>) {
     loop {
         ticker.tick().await;
         match claim_due(&pool, &config).await {
-            Ok(Some(id)) => execute_logged(&pool, &config, &client, id).await,
+            Ok(Some(claim)) => execute_logged(&pool, &config, &client, &claim).await,
             Ok(None) => {}
             Err(_) => tracing::warn!("Azure schedule could not read its last run"),
         }

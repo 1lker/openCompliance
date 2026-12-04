@@ -1,5 +1,7 @@
 use std::time::Duration;
 
+use axum::http::Method;
+
 use super::harness::{github_connection, github_source, router, scratch_pool, signed_in_operator};
 use super::*;
 
@@ -7,22 +9,25 @@ const POLICY_DATABASE: &str = "OPEN_COMPLIANCE_WRITER_POLICY_TEST_DATABASE_URL";
 
 struct Writer {
     name: &'static str,
+    method: Method,
     path: &'static str,
     body: fn(&str, &str) -> Value,
     /// The audit event kind the writer records when it succeeds.
     event: Option<&'static str>,
 }
 
-fn writers() -> [Writer; 7] {
+fn writers() -> [Writer; 8] {
     [
         Writer {
             name: "capture one change",
+            method: Method::POST,
             path: "/api/connectors/github/capture",
             body: |workspace, _| json!({"workspaceId": workspace, "pullRequest": 10}),
             event: Some("github_evidence_captured"),
         },
         Writer {
             name: "capture a window",
+            method: Method::POST,
             path: "/api/connectors/github/window",
             body: |workspace, member| {
                 json!({
@@ -34,6 +39,7 @@ fn writers() -> [Writer; 7] {
         },
         Writer {
             name: "configure the schedule",
+            method: Method::POST,
             path: "/api/connectors/github/schedule",
             body: |workspace, member| {
                 json!({
@@ -45,6 +51,7 @@ fn writers() -> [Writer; 7] {
         },
         Writer {
             name: "assign a remediation",
+            method: Method::POST,
             path: "/api/remediations/github",
             body: |workspace, member| {
                 json!({
@@ -57,21 +64,31 @@ fn writers() -> [Writer; 7] {
         },
         Writer {
             name: "export a check",
+            method: Method::POST,
             path: "/api/checks/missing/export",
             body: |workspace, _| json!({"workspaceId": workspace}),
             event: Some("evidence_exported"),
         },
         Writer {
             name: "add a control",
+            method: Method::POST,
             path: "/api/controls",
             body: |workspace, member| json!({"workspaceId": workspace, "memberId": member}),
             event: None,
         },
         Writer {
             name: "add a member",
+            method: Method::POST,
             path: "/api/members",
             body: |workspace, member| json!({"workspaceId": workspace, "memberId": member}),
             event: None,
+        },
+        Writer {
+            name: "configure the Azure schedule",
+            method: Method::PUT,
+            path: "/api/connectors/azure/schedule",
+            body: |_, _| json!({"intervalHours": 6, "enabled": false}),
+            event: Some(crate::azure::routes::SCHEDULE_CONFIGURED),
         },
     ]
 }
@@ -220,7 +237,21 @@ async fn writers_hold_the_sign_in_policy_so_no_write_succeeds_under_the_old_mode
                 cookie.clone(),
                 (writer.body)(&workspace, &member),
             );
-            async move { post_fixture(&app, &cookie, writer.path, body).await }
+            async move {
+                app.oneshot(
+                    Request::builder()
+                        .method(writer.method)
+                        .uri(writer.path)
+                        .header(header::CONTENT_TYPE, "application/json")
+                        .header(header::ORIGIN, ORIGIN)
+                        .header(header::COOKIE, cookie)
+                        .body(Body::from(body.to_string()))
+                        .unwrap(),
+                )
+                .await
+                .unwrap()
+                .status()
+            }
         });
         let waiting = tokio::time::timeout(Duration::from_secs(5), async {
             loop {
@@ -244,7 +275,7 @@ async fn writers_hold_the_sign_in_policy_so_no_write_succeeds_under_the_old_mode
 
         finish_mode_change(change).await;
 
-        let (status, _) = request.await.unwrap();
+        let status = request.await.unwrap();
         if status != StatusCode::UNAUTHORIZED {
             failures.push(format!(
                 "{}: answered {status} instead of refusing once the mode changed",
