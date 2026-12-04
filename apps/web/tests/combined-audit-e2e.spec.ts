@@ -175,7 +175,7 @@ test("assigned tester reports and auditor reviews only selected evidence in Comp
     await opPage.getByRole("radio", { name: "External reports", exact: true }).click();
     await opPage.getByRole("button", { name: `Load reports for ${findingTitle}`, exact: true }).click();
     await expect(opPage.getByText(`e2e-retest-${suffix}.pdf · Resolved`, { exact: true })).toBeVisible();
-    await opPage.getByRole("checkbox", { name: /Revision 2 · 2026-01-18/ }).check();
+    await opPage.getByRole("checkbox", { name: /Revision 2 · 18 Jan 2026/ }).check();
 
     await expect(opPage.getByRole("heading", { name: /Pin evidence selections \(2 \/ 50\)/ })).toBeVisible();
     await opPage.getByRole("button", { name: "Create engagement", exact: true }).click();

@@ -11,6 +11,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { CheckTimestamp, evidenceHref } from "../WorkspaceOverview";
+import { formatDateTime } from "../ui/format";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { TabularTimestamp } from "./RemediationPrimitives";
 import type {
@@ -74,7 +75,7 @@ export function RemediationProofPanel({
     () => eligibleCandidates.map((candidate) => ({
       value: `${candidate.runId}:${candidate.checkId}`,
       label: `Run ${candidate.runId} · ${candidate.checkId}`,
-      description: `Passed · Observed ${candidate.observedAt}`,
+      description: `Passed · Observed ${formatDateTime(candidate.observedAt)}`,
     })),
     [eligibleCandidates],
   );

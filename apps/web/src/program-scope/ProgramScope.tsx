@@ -9,12 +9,12 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { ApiError, type WorkspaceAccess } from "../api";
 import { ControlApiError } from "../controls/transport";
 import { WorkspacePending } from "../WorkspaceFeedback";
+import { formatDate } from "../ui/format";
 import RetireScopeDialog from "./RetireScopeDialog";
 import { buildScopeSearch, parseScopeRoute, type ScopeRoute } from "./route";
 import ScopeEntryDetail, { type DetailState } from "./ScopeEntryDetail";
 import ScopeEntryForm from "./ScopeEntryForm";
 import { ScopePageActions } from "./ScopeRecords";
-import { formatScopeDay } from "./ScopeStatus";
 import ScopeTable from "./ScopeTable";
 import {
   createScopeEntry, listScopeRegister, listScopeRevisions, readScopeEntry, readScopeOpenWork, retireScopeEntry,
@@ -195,7 +195,7 @@ export default function ProgramScope({ access, search, verifyingNavigation, onNa
       (requestId, signal) => retireScopeEntry(access, target, input, requestId, signal),
       (entry) => {
         setRetiring(false);
-        setNotice(entry.status === "retired" ? `${entry.name} is retired.` : `${entry.name} retires on ${formatScopeDay(input.retiredOn)}.`);
+        setNotice(entry.status === "retired" ? `${entry.name} is retired.` : `${entry.name} retires on ${formatDate(input.retiredOn)}.`);
         records.remember(entry);
         focusDetail.current = true;
         void loadDetail(entry.id);

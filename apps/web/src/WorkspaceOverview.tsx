@@ -14,21 +14,8 @@ import "./workspace-overview.css";
 
 export { evidenceHref };
 
-const calendarDateFormatter = new Intl.DateTimeFormat("en-GB", {
-  day: "numeric",
-  month: "short",
-  year: "numeric",
-  timeZone: "UTC",
-});
-
-/** A calendar date recorded as YYYY-MM-DD, as text: "3 Dec 2026". */
-export function formatCalendarDate(value: string): string {
-  const date = new Date(`${value}T00:00:00Z`);
-  return Number.isNaN(date.getTime()) ? value : calendarDateFormatter.format(date);
-}
-
 export function CalendarDate({ value }: { value: string }) {
-  return <time dateTime={value}>{formatCalendarDate(value)}</time>;
+  return <DateText value={value} />;
 }
 
 /**

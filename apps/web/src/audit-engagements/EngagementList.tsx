@@ -5,8 +5,9 @@ import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import type { RefObject } from "react";
 import type { WorkspaceAccess } from "../api";
-import { CalendarDate, formatCalendarDate } from "../WorkspaceOverview";
+import { CalendarDate } from "../WorkspaceOverview";
 import { DateText } from "../ui/DateText";
+import { formatDate } from "../ui/format";
 import { EngagementLifecycleState, engagementStateText } from "./EngagementStates";
 import type { AuditEngagement } from "./types";
 
@@ -72,7 +73,7 @@ export function EngagementList({
                       aria-controls="engagement-detail"
                       label={[
                         engagement.title,
-                        `${formatCalendarDate(engagement.periodFrom)} to ${formatCalendarDate(engagement.periodUntil)}`,
+                        `${formatDate(engagement.periodFrom)} to ${formatDate(engagement.periodUntil)}`,
                         access.role === "operator" && teamSummary(engagement),
                         engagementStateText(engagement),
                       ].filter(Boolean).join(", ")}

@@ -9,6 +9,7 @@ import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { ApiError } from "./api";
 import { collectionRefusals } from "./connectors/CollectionNotice";
 import { ControlApiError } from "./controls/transport";
+import { DateText } from "./ui/DateText";
 import type { components } from "./generated/schema";
 
 type WindowRequest = components["schemas"]["WindowRequest"];
@@ -204,7 +205,7 @@ export default function GitHubWindow({
         {backfill ? (
           <>
             <Text as="p" color="secondary">This backfill uses the current GitHub connection.</Text>
-            <Text as="p" color="secondary">Choose a cutoff before <time dateTime={backfill.until}>{backfill.until}</time>.</Text>
+            <Text as="p" color="secondary">Choose a cutoff before <DateText value={backfill.until} withTime />.</Text>
           </>
         ) : <Text as="p" color="secondary">Calendar dates use midnight UTC.</Text>}
         {startCheckpoint || backfill ? (
@@ -212,7 +213,7 @@ export default function GitHubWindow({
             <Text type="label" weight="semibold">
               {startCheckpoint ? "From checkpoint (UTC, inclusive)" : "From run (UTC, inclusive)"}
             </Text>
-            <time dateTime={start}>{start}</time>
+            {start && <DateText value={start} withTime />}
             {startCheckpoint && (
               <Button label={backfill ? "Use run start" : "Choose a start date"}
                 variant="ghost" size="sm" isDisabled={busy} onClick={() => setStartCheckpoint(undefined)} />
@@ -249,7 +250,7 @@ export default function GitHubWindow({
             {result.checkpoint ? (
               <Text as="p">
                 {incomplete ? "Checkpoint stays at " : "Checkpoint is at "}
-                <time dateTime={result.checkpoint}>{result.checkpoint}</time>.
+                <DateText value={result.checkpoint} withTime />.
               </Text>
             ) : (
               <Text as="p">Checkpoint remains unset.</Text>
