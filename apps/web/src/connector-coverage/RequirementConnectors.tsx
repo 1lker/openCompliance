@@ -4,7 +4,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useCallback } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
-import { PROVIDER_LABELS } from "../test-catalog/display";
+import { providerDisplay } from "../connectors/providerDisplay";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { CONNECTOR_STATES, coverageHref } from "./display";
 import type { CoverageConnector, CoverageTest } from "./transport";
@@ -46,7 +46,7 @@ export default function RequirementConnectors({ access, framework, edition, iden
             return (
               <VStack gap={1} as="li" key={test.ruleId}>
                 <Text>
-                  <Link href={coverageHref(connector.provider)} hasUnderline>{PROVIDER_LABELS[connector.provider]}</Link>
+                  <Link href={coverageHref(connector.provider)} hasUnderline>{providerDisplay[connector.provider].label}</Link>
                   {" · "}{test.title}
                 </Text>
                 <ConnectorHealthText state={health} reason={detail} />

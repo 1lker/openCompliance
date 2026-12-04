@@ -16,8 +16,9 @@ import { views } from "../workspace-nav";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import ConnectorDrawer, { type DrawerTask } from "./ConnectorDrawer";
 import ConnectorTable, { type ConnectorAction } from "./ConnectorTable";
+import { providerDisplay } from "./providerDisplay";
 import {
-  providerLabels, type Connector, type ConnectorProvider, type ResourceCheck, type ResourceProblem, type Validation,
+  type Connector, type ConnectorProvider, type ResourceCheck, type ResourceProblem, type Validation,
 } from "./transport";
 import { isFailure, useConnectorInventory, type Failure } from "./useConnectorInventory";
 import { useActionToast } from "../ui/feedback";
@@ -41,7 +42,7 @@ type Result = { provider: ConnectorProvider; resources: ResourceCheck[] };
 function ValidationResult({ result }: { result: Result }) {
   return (
     <VStack gap={2} as="section" aria-labelledby="connector-validation">
-      <Heading level={2} id="connector-validation">{providerLabels[result.provider]} validation</Heading>
+      <Heading level={2} id="connector-validation">{providerDisplay[result.provider].label} validation</Heading>
       <VStack gap={1} as="ul">
         {result.resources.map((check) => (
           <li key={check.resource}>
@@ -103,7 +104,7 @@ export default function ConnectorInventory({ access, validateRequest, onAccessCh
       if (outcome.message) setError(outcome.message);
       return;
     }
-    toast.done(`${providerLabels[connector.provider]} is connected again.`);
+    toast.done(`${providerDisplay[connector.provider].label} is connected again.`);
   }
 
   async function save(apply: () => Promise<Connector | Validation | Failure>, done: string) {
@@ -155,7 +156,7 @@ export default function ConnectorInventory({ access, validateRequest, onAccessCh
       {task?.kind === "disconnect" && (
         <AlertDialog isOpen
           onOpenChange={(open) => { if (!open && !vm.busy) setTask(undefined); }}
-          title={`Disconnect ${providerLabels[task.connector.provider]}?`}
+          title={`Disconnect ${providerDisplay[task.connector.provider].label}?`}
           description={[
             task.error,
             "No new run starts, including scheduled runs. Every earlier run, check and receipt stays readable and exportable. You can reconnect later.",
@@ -165,7 +166,7 @@ export default function ConnectorInventory({ access, validateRequest, onAccessCh
           ].filter(Boolean).join(" ")}
           actionLabel="Disconnect" isActionLoading={vm.busy}
           onAction={() => void save(() => vm.setConnected(task.connector.provider, false),
-            `${providerLabels[task.connector.provider]} is disconnected.`)} />
+            `${providerDisplay[task.connector.provider].label} is disconnected.`)} />
       )}
     </VStack>
   );

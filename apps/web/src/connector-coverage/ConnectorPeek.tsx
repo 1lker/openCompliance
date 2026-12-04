@@ -5,7 +5,8 @@ import { Link } from "@astryxdesign/core/Link";
 import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
-import { PROVIDER_LABELS, PROVIDER_SETUP, testHref } from "../test-catalog/display";
+import { providerDisplay } from "../connectors/providerDisplay";
+import { testHref } from "../test-catalog/display";
 import { DateText } from "../ui/DateText";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
 import { Region } from "../ui/Region";
@@ -76,8 +77,8 @@ export default function ConnectorPeek({ connector, hasFrameworks, onClose }: {
   hasFrameworks: boolean;
   onClose: () => void;
 }) {
-  const label = PROVIDER_LABELS[connector.provider];
-  const setup = PROVIDER_SETUP[connector.provider];
+  const label = providerDisplay[connector.provider].label;
+  const setup = providerDisplay[connector.provider].setup;
   const { health, detail } = CONNECTOR_STATES[connector.state];
   return (
     <InfoDrawer title={label} subtitle="Connector" isOpen onClose={onClose}

@@ -4,22 +4,9 @@ import { VStack } from "@astryxdesign/core/VStack";
 import { RUN_REASONS } from "../collection-coverage/coverageText";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { LifecycleText } from "../ui/status/LifecycleText";
-import { views } from "../workspace-nav";
+import { providerDisplay } from "../connectors/providerDisplay";
 import type { CoverageReason, TestCadence, TestCatalogEntry, TestRequirement, TestScopeState } from "./transport";
 import { workspaceHref } from "../routes/paths";
-
-type Provider = TestCatalogEntry["provider"];
-
-export const PROVIDER_LABELS: Record<Provider, string> = {
-  github: "GitHub",
-  google_workspace: "Google Workspace",
-};
-
-/** Where an operator connects each source. */
-export const PROVIDER_SETUP: Record<Provider, { href: string; label: string }> = {
-  github: { href: workspaceHref("github"), label: "Open GitHub connection" },
-  google_workspace: { href: views["google-workspace"].href, label: "Open Google Workspace" },
-};
 
 const REASON_LABELS: Record<CoverageReason, string> = {
   missing_permission: "A permission is missing",
@@ -97,7 +84,7 @@ export function EntryState({ entry }: { entry: TestCatalogEntry }) {
     return (
       <VStack gap={1}>
         <LifecycleText kind="test" state="disabled" />
-        <Text type="supporting" color="secondary">{PROVIDER_LABELS[entry.provider]} is not connected</Text>
+        <Text type="supporting" color="secondary">{providerDisplay[entry.provider].label} is not connected</Text>
       </VStack>
     );
   }

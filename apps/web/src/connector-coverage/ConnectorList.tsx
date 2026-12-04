@@ -2,7 +2,7 @@ import { Link } from "@astryxdesign/core/Link";
 import { Table, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
-import { PROVIDER_LABELS } from "../test-catalog/display";
+import { providerDisplay } from "../connectors/providerDisplay";
 import { DateText } from "../ui/DateText";
 import { Region } from "../ui/Region";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
@@ -33,7 +33,7 @@ export default function ConnectorList({ connectors, opened, isNarrow }: {
   const name = (connector: CoverageConnector) => (
     <VStack gap={1}>
       <Link href={coverageHref(connector.provider)} hasUnderline aria-current={connector.provider === opened ? "true" : undefined}>
-        {PROVIDER_LABELS[connector.provider]}
+        {providerDisplay[connector.provider].label}
       </Link>
       {isNarrow && <Connection connector={connector} />}
       {isNarrow && <Text type="supporting" color="secondary">{testCount(connector)}</Text>}

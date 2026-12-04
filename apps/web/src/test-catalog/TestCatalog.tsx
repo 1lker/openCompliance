@@ -10,11 +10,12 @@ import { TextInput } from "@astryxdesign/core/TextInput";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useCallback, useMemo, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
+import { providerDisplay } from "../connectors/providerDisplay";
 import { useFrameworkResource, useIsNarrow } from "../framework-packs/useFrameworkPacks";
 import { DateText } from "../ui/DateText";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { CheckTimestamp } from "../WorkspaceOverview";
-import { EntryState, lastCompleteRun, PROVIDER_LABELS, requirementsByFramework, ScopeResult, testHref, versionLabel, cadenceText } from "./display";
+import { EntryState, lastCompleteRun, requirementsByFramework, ScopeResult, testHref, versionLabel, cadenceText } from "./display";
 import TestRecord from "./TestRecord";
 import { readCatalog, type TestCatalog as Catalog, type TestCatalogEntry, type UnknownTestRule } from "./transport";
 import "./test-catalog.css";
@@ -69,7 +70,7 @@ function UnknownRules({ rules, narrow }: { rules: UnknownTestRule[]; narrow: boo
             renderCell: (rule: UnknownTestRule) => (
               <VStack gap={1}>
                 <Text type="body" className="test-catalog-mono">{rule.ruleId}</Text>
-                <Text type="supporting" color="secondary">{PROVIDER_LABELS[rule.provider]} · Unknown rule</Text>
+                <Text type="supporting" color="secondary">{providerDisplay[rule.provider].label} · Unknown rule</Text>
                 {narrow && results(rule)}
               </VStack>
             ),
@@ -90,7 +91,7 @@ function CatalogList({ access, onAccessChange }: { access: WorkspaceAccess; onAc
   const rows = useMemo(() => {
     const needle = query.trim().toLowerCase();
     return needle
-      ? entries.filter((entry) => `${entry.title} ${entry.ruleId} ${PROVIDER_LABELS[entry.provider]}`.toLowerCase().includes(needle))
+      ? entries.filter((entry) => `${entry.title} ${entry.ruleId} ${providerDisplay[entry.provider].label}`.toLowerCase().includes(needle))
       : entries;
   }, [entries, query]);
 
@@ -105,7 +106,7 @@ function CatalogList({ access, onAccessChange }: { access: WorkspaceAccess; onAc
   const titleCell = (entry: TestCatalogEntry) => (
     <VStack gap={1}>
       <Link href={testHref(entry.ruleId)} hasUnderline>{entry.title}</Link>
-      <Text type="supporting" color="secondary">{PROVIDER_LABELS[entry.provider]} · {versionLabel(entry.version)}</Text>
+      <Text type="supporting" color="secondary">{providerDisplay[entry.provider].label} · {versionLabel(entry.version)}</Text>
       {narrow && <EntryState entry={entry} />}
       {narrow && <Text type="supporting" color="secondary">{cadenceText(entry.cadence)}</Text>}
     </VStack>
