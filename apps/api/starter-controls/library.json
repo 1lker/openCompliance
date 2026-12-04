@@ -378,6 +378,9 @@
       "scope": "Every system in program scope.",
       "evidenceType": "policy",
       "reviewInterval": "yearly",
+      "supportingRules": [
+        "azure-storage-no-public-blob-access@1"
+      ],
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -820,6 +823,9 @@
       "scope": "Production systems and the code and infrastructure that run them.",
       "evidenceType": "recurring_manual_evidence",
       "reviewInterval": "monthly",
+      "supportingRules": [
+        "azure-defender-plans-enabled@1"
+      ],
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -930,6 +936,11 @@
       "scope": "Production systems and the code and infrastructure that run them.",
       "evidenceType": "record",
       "reviewInterval": "yearly",
+      "supportingRules": [
+        "azure-storage-secure-transfer@1",
+        "azure-storage-min-tls@1",
+        "azure-keyvault-recoverable@1"
+      ],
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -995,6 +1006,9 @@
       "scope": "Production systems and the code and infrastructure that run them.",
       "evidenceType": "record",
       "reviewInterval": "yearly",
+      "supportingRules": [
+        "azure-storage-no-public-blob-access@1"
+      ],
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -1027,6 +1041,9 @@
       "scope": "Production systems and the code and infrastructure that run them.",
       "evidenceType": "recurring_manual_evidence",
       "reviewInterval": "quarterly",
+      "supportingRules": [
+        "azure-keyvault-recoverable@1"
+      ],
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -1083,6 +1100,11 @@
       "scope": "Production systems and the code and infrastructure that run them.",
       "evidenceType": "recurring_manual_evidence",
       "reviewInterval": "monthly",
+      "supportingRules": [
+        "azure-defender-plans-enabled@1",
+        "azure-defender-alert-notifications@1",
+        "azure-activitylog-diagnostic-setting@1"
+      ],
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -1117,6 +1139,11 @@
       "scope": "Production systems and the code and infrastructure that run them.",
       "evidenceType": "record",
       "reviewInterval": "yearly",
+      "supportingRules": [
+        "azure-nsg-no-rdp-from-internet@1",
+        "azure-nsg-no-ssh-from-internet@1",
+        "azure-sql-public-network@1"
+      ],
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -1202,6 +1229,10 @@
       "scope": "Every system in program scope.",
       "evidenceType": "policy",
       "reviewInterval": "yearly",
+      "supportingRules": [
+        "azure-defender-security-contact@1",
+        "azure-defender-alert-notifications@1"
+      ],
       "mappings": [
         {
           "framework": "aicpa-soc2-security",

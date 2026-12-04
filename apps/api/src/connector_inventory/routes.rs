@@ -21,11 +21,14 @@ use super::{
 use crate::{
     ApiError, ApiFailure, AppState,
     access::{self, Member},
-    api_error,
+    api_error, azure,
     connector_contract::{Provider, health},
     github_routes::{ActiveKey, Connection},
     google_routes,
 };
+
+/// How the inventory names the Azure CLI login, which has no secret file.
+const AZURE_CLI_LOGIN: &str = "Azure CLI login";
 
 const SCOPE_CHANGED: &str = "connector_scope_changed";
 const SECRET_ROTATED: &str = "connector_secret_rotated";
@@ -71,6 +74,7 @@ pub(crate) struct SecretReferenceRequest {
 }
 
 type GoogleConfig = Option<Extension<Arc<google_routes::Config>>>;
+type AzureConfig = Option<Extension<Arc<azure::Config>>>;
 
 fn not_found() -> ApiFailure {
     api_error(StatusCode::NOT_FOUND, "not_found")
@@ -110,6 +114,7 @@ async fn github_selection(
 fn bootstraps(
     state: &AppState,
     google: &GoogleConfig,
+    azure: &AzureConfig,
     workspace: &str,
     github_selected: Vec<String>,
 ) -> Vec<Bootstrap> {
@@ -134,6 +139,24 @@ fn bootstraps(
             secret_problem: None,
         });
     }
+    if let Some(config) = azure::routes::configured_for(azure.clone(), workspace) {
+        items.push(Bootstrap {
+            provider: Provider::Azure,
+            resources: config.subscriptions.clone(),
+            selected_by_id: false,
+            secret: match &config.credentials {
+                azure::Credentials::ClientSecret { file, .. }
+                | azure::Credentials::ClientCertificate { file, .. } => {
+                    SecretReference::file(file.display().to_string())
+                }
+                azure::Credentials::AzureCli => SecretReference::setting(AZURE_CLI_LOGIN),
+            },
+            runtime_changes: false,
+            collected: None,
+            rotatable: false,
+            secret_problem: None,
+        });
+    }
     items
 }
 
@@ -148,6 +171,7 @@ fn provider(value: &str) -> Result<Provider, ApiFailure> {
     match value {
         "github" => Ok(Provider::Github),
         "google_workspace" => Ok(Provider::GoogleWorkspace),
+        "azure" => Ok(Provider::Azure),
         _ => Err(not_found()),
     }
 }
@@ -156,11 +180,12 @@ async fn bootstrap_for(
     database: &mut PgConnection,
     state: &AppState,
     google: &GoogleConfig,
+    azure: &AzureConfig,
     workspace: &str,
     provider: Provider,
 ) -> Result<Bootstrap, ApiFailure> {
     let selected = github_selection(database, state, workspace).await?;
-    bootstraps(state, google, workspace, selected)
+    bootstraps(state, google, azure, workspace, selected)
         .into_iter()
         .find(|item| item.provider == provider)
         .ok_or_else(not_found)
@@ -221,17 +246,28 @@ async fn event(
 pub(crate) async fn list(
     State(state): State<AppState>,
     google: GoogleConfig,
+    azure: AzureConfig,
     headers: HeaderMap,
 ) -> Result<Json<Inventory>, ApiFailure> {
     let (mut tx, member) = access::member_manager(&state, &headers, false).await?;
     let mut connectors = Vec::new();
     let selected = github_selection(&mut tx, &state, &member.workspace_id).await?;
-    for bootstrap in bootstraps(&state, &google, &member.workspace_id, selected) {
-        connectors.push(
-            describe(&mut tx, &member.workspace_id, &bootstrap)
-                .await
-                .map_err(access::unavailable)?,
-        );
+    for bootstrap in bootstraps(&state, &google, &azure, &member.workspace_id, selected) {
+        let mut connector = describe(&mut tx, &member.workspace_id, &bootstrap)
+            .await
+            .map_err(access::unavailable)?;
+        // The Azure schedule runs one interval after the latest start while connected.
+        if bootstrap.provider == Provider::Azure
+            && connector.disconnected.is_none()
+            && let Some(config) = azure::routes::configured_for(azure.clone(), &member.workspace_id)
+        {
+            connector.next_run_at = Some(
+                azure::schedule::next_run_at(&mut tx, &config)
+                    .await
+                    .map_err(access::unavailable)?,
+            );
+        }
+        connectors.push(connector);
     }
     tx.commit().await.map_err(access::unavailable)?;
     Ok(Json(Inventory {
@@ -244,7 +280,7 @@ pub(crate) async fn list(
     post,
     path = "/api/connectors/inventory/{provider}/validate",
     operation_id = "validateConnector",
-    params(("provider" = String, Path, description = "github or google_workspace")),
+    params(("provider" = String, Path, description = "github, google_workspace or azure")),
     responses(
         (status = 200, description = "Which selected resources the current credential reaches and which permissions are missing", body = Validation),
         (status = 401, description = "A current session is required", body = ApiError),
@@ -257,6 +293,7 @@ pub(crate) async fn list(
 pub(crate) async fn validate(
     State(state): State<AppState>,
     google: GoogleConfig,
+    azure: AzureConfig,
     Path(provider_name): Path<String>,
     headers: HeaderMap,
 ) -> Result<Json<Validation>, ApiFailure> {
@@ -271,7 +308,15 @@ pub(crate) async fn validate(
             .await
             .map_err(access::unavailable)?;
     }
-    let bootstrap = bootstrap_for(&mut tx, &state, &google, &member.workspace_id, provider).await?;
+    let bootstrap = bootstrap_for(
+        &mut tx,
+        &state,
+        &google,
+        &azure,
+        &member.workspace_id,
+        provider,
+    )
+    .await?;
     let connection = changeable(&state, &bootstrap, &member.workspace_id)?;
     let row = store::read(&mut tx, &member.workspace_id, bootstrap.provider)
         .await
@@ -330,7 +375,7 @@ fn unreadable(error: ReferenceError) -> ApiFailure {
     put,
     path = "/api/connectors/inventory/{provider}/scope",
     operation_id = "changeConnectorScope",
-    params(("provider" = String, Path, description = "github or google_workspace")),
+    params(("provider" = String, Path, description = "github, google_workspace or azure")),
     request_body = ScopeRequest,
     responses(
         (status = 200, description = "The connector with its new resource selection", body = Change),
@@ -344,6 +389,7 @@ fn unreadable(error: ReferenceError) -> ApiFailure {
 pub(crate) async fn change_scope(
     State(state): State<AppState>,
     google: GoogleConfig,
+    azure: AzureConfig,
     Path(provider_name): Path<String>,
     headers: HeaderMap,
     payload: Result<Json<ScopeRequest>, JsonRejection>,
@@ -353,6 +399,7 @@ pub(crate) async fn change_scope(
         &mut tx,
         &state,
         &google,
+        &azure,
         &member.workspace_id,
         provider(&provider_name)?,
     )
@@ -415,7 +462,7 @@ pub(crate) async fn change_scope(
     put,
     path = "/api/connectors/inventory/{provider}/secret-reference",
     operation_id = "rotateConnectorSecretReference",
-    params(("provider" = String, Path, description = "github or google_workspace")),
+    params(("provider" = String, Path, description = "github, google_workspace or azure")),
     request_body = SecretReferenceRequest,
     responses(
         (status = 200, description = "The new reference passed a dry read and serves the next run; the replaced one is kept until then", body = Validation),
@@ -430,6 +477,7 @@ pub(crate) async fn change_scope(
 pub(crate) async fn rotate_secret_reference(
     State(state): State<AppState>,
     google: GoogleConfig,
+    azure: AzureConfig,
     Path(provider_name): Path<String>,
     headers: HeaderMap,
     payload: Result<Json<SecretReferenceRequest>, JsonRejection>,
@@ -440,6 +488,7 @@ pub(crate) async fn rotate_secret_reference(
         &mut tx,
         &state,
         &google,
+        &azure,
         &member.workspace_id,
         provider(&provider_name)?,
     )
@@ -532,6 +581,7 @@ pub(crate) async fn rotate_secret_reference(
 async fn set_connected(
     state: AppState,
     google: GoogleConfig,
+    azure: AzureConfig,
     provider_name: String,
     headers: HeaderMap,
     connected: bool,
@@ -541,6 +591,7 @@ async fn set_connected(
         &mut tx,
         &state,
         &google,
+        &azure,
         &member.workspace_id,
         provider(&provider_name)?,
     )
@@ -585,7 +636,7 @@ async fn set_connected(
     post,
     path = "/api/connectors/inventory/{provider}/disconnect",
     operation_id = "disconnectConnector",
-    params(("provider" = String, Path, description = "github or google_workspace")),
+    params(("provider" = String, Path, description = "github, google_workspace or azure")),
     responses(
         (status = 200, description = "Collection stopped; every earlier run, check and receipt stays readable and exportable", body = Change),
         (status = 401, description = "A current session is required", body = ApiError),
@@ -596,17 +647,18 @@ async fn set_connected(
 pub(crate) async fn disconnect(
     State(state): State<AppState>,
     google: GoogleConfig,
+    azure: AzureConfig,
     Path(provider_name): Path<String>,
     headers: HeaderMap,
 ) -> Result<Json<Change>, ApiFailure> {
-    set_connected(state, google, provider_name, headers, false).await
+    set_connected(state, google, azure, provider_name, headers, false).await
 }
 
 #[utoipa::path(
     post,
     path = "/api/connectors/inventory/{provider}/reconnect",
     operation_id = "reconnectConnector",
-    params(("provider" = String, Path, description = "github or google_workspace")),
+    params(("provider" = String, Path, description = "github, google_workspace or azure")),
     responses(
         (status = 200, description = "Collection may start again with the recorded selection and secret reference", body = Change),
         (status = 401, description = "A current session is required", body = ApiError),
@@ -617,8 +669,9 @@ pub(crate) async fn disconnect(
 pub(crate) async fn reconnect(
     State(state): State<AppState>,
     google: GoogleConfig,
+    azure: AzureConfig,
     Path(provider_name): Path<String>,
     headers: HeaderMap,
 ) -> Result<Json<Change>, ApiFailure> {
-    set_connected(state, google, provider_name, headers, true).await
+    set_connected(state, google, azure, provider_name, headers, true).await
 }

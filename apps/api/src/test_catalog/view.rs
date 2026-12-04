@@ -33,6 +33,8 @@ pub(crate) struct Viewer<'a> {
 pub(crate) struct Sources {
     pub(crate) health: Vec<(Provider, HealthState)>,
     pub(crate) github_interval_hours: Option<i32>,
+    /// The interval of the Azure schedule, when the connector is configured and connected.
+    pub(crate) azure_interval_hours: Option<i32>,
 }
 
 impl Sources {
@@ -458,9 +460,14 @@ fn entry(
     } else {
         RuleState::Run
     };
-    let cadence = match (provider, sources.github_interval_hours) {
-        (Provider::Github, Some(interval_hours)) => Cadence::Scheduled { interval_hours },
-        _ => Cadence::OnRequest,
+    let interval = match provider {
+        Provider::Github => sources.github_interval_hours,
+        Provider::Azure => sources.azure_interval_hours,
+        Provider::GoogleWorkspace => None,
+    };
+    let cadence = match interval {
+        Some(interval_hours) => Cadence::Scheduled { interval_hours },
+        None => Cadence::OnRequest,
     };
     CatalogEntry {
         rule_id: catalog_rule.rule.id,

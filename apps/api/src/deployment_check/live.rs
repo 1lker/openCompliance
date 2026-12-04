@@ -18,6 +18,7 @@ use crate::{
     oidc_routes::{self, ProviderSettings, setting},
 };
 
+mod azure;
 mod database;
 mod evidence;
 mod github;
@@ -51,6 +52,8 @@ pub(crate) enum ProbeId {
     GoogleClient,
     GoogleWorkspace,
     ProwlerWorkspace,
+    AzureConnection,
+    AzureWorkspace,
     TlsCertificate,
     EvidenceDirectory,
     ClockSkew,
@@ -214,6 +217,7 @@ pub(crate) struct Target {
     pub(crate) github: Setup<Connection>,
     pub(crate) google: Setup<Arc<google_routes::Config>>,
     pub(crate) prowler_workspace: Setup<String>,
+    pub(crate) azure: Setup<Arc<crate::azure::Config>>,
     pub(crate) evidence_directory: Option<PathBuf>,
     pub(crate) thresholds: Thresholds,
 }
@@ -232,6 +236,7 @@ impl Target {
             prowler_workspace: prowler::configure()
                 .map(|scope| scope.map(|scope| scope.workspace().to_owned()))
                 .into(),
+            azure: crate::azure::Config::load(policy, shared_oidc).into(),
             evidence_directory: setting("OPEN_COMPLIANCE_EVIDENCE_DIRECTORY").map(PathBuf::from),
             thresholds: Thresholds::from_environment(),
         }
@@ -244,10 +249,11 @@ pub(crate) async fn run(target: &Target, pool: Option<&PgPool>, scope: Scope<'_>
         Setup::Ready(settings) => Some(settings.issuer()),
         _ => None,
     };
-    let (oidc, github, google, tls, evidence, clock, operator, workspaces) = tokio::join!(
+    let (oidc, github, google, azure, tls, evidence, clock, operator, workspaces) = tokio::join!(
         oidc::probes(&target.oidc),
         github::probes(&target.github, pool, scope),
         google::probes(&target.google, scope),
+        azure::probes(&target.azure, scope),
         tls::certificate(&target.origin, target.thresholds.tls_warning_days),
         evidence::directory(
             target.evidence_directory.as_deref(),
@@ -262,6 +268,7 @@ pub(crate) async fn run(target: &Target, pool: Option<&PgPool>, scope: Scope<'_>
     probes.push(tls);
     probes.extend(github);
     probes.extend(google);
+    probes.extend(azure);
     probes.extend(workspaces);
     probes.push(evidence);
     probes.push(clock);

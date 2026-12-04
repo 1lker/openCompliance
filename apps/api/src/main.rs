@@ -2,6 +2,7 @@ mod access;
 mod approval_example;
 mod assignment_members;
 mod audit_engagement;
+mod azure;
 mod check_drafts;
 mod check_review;
 mod check_review_store;
@@ -297,7 +298,10 @@ pub(crate) struct AppState {
         vendors::reviews::for_risk,
         audit_engagement::handoff_history::list,
         handoff_package::routes::list,
-        handoff_package::routes::rotate
+        handoff_package::routes::rotate,
+        azure::routes::read,
+        azure::routes::verify,
+        azure::routes::run_now
     ),
     components(schemas(
         Health,
@@ -592,6 +596,10 @@ async fn main() -> Result<(), Box<dyn Error>> {
     let evidence_schedule =
         tokio::spawn(control_register::evidence_schedule::job::run(state.clone()));
     let google = google_routes::Config::load(&state.access, state.oidc.is_some())?;
+    let azure = azure::Config::load(&state.access, state.oidc.is_some())?;
+    let azure_schedule = azure
+        .clone()
+        .map(|config| tokio::spawn(azure::schedule::run(state.pool.clone(), config)));
     let notifier_config = notifications::config::configure(state.access.origin())?;
     let notifier = notifier_config
         .clone()
@@ -628,6 +636,9 @@ async fn main() -> Result<(), Box<dyn Error>> {
     if let Some(secret) = handoff_signing {
         router = router.layer(Extension(secret));
     }
+    if let Some(config) = azure {
+        router = router.layer(Extension(config));
+    }
     let result = axum::serve(listener, router)
         .with_graceful_shutdown(shutdown())
         .await;
@@ -640,6 +651,10 @@ async fn main() -> Result<(), Box<dyn Error>> {
     if let Some(notifier) = notifier {
         notifier.abort();
         let _ = notifier.await;
+    }
+    if let Some(schedule) = azure_schedule {
+        schedule.abort();
+        let _ = schedule.await;
     }
     result?;
     Ok(())
@@ -864,6 +879,9 @@ fn app(state: AppState, web_dist: &Path) -> Router {
             "/connectors/google-workspace/latest",
             get(google_routes::latest),
         )
+        .route("/connectors/azure", get(azure::routes::read))
+        .route("/connectors/azure/verify", post(azure::routes::verify))
+        .route("/connectors/azure/runs", post(azure::routes::run_now))
         .route("/connectors/github", get(github_routes::status))
         .route(
             "/connectors/inventory",

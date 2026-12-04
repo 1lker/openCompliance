@@ -640,7 +640,7 @@ async fn stored_google_receipts_gain_one_check_each_and_stay_unchanged() {
 
 #[test]
 fn stored_provider_coverage_and_reason_values_read_back_to_their_variant() {
-    for provider in [Provider::Github, Provider::GoogleWorkspace] {
+    for provider in [Provider::Github, Provider::GoogleWorkspace, Provider::Azure] {
         assert_eq!(Provider::parse(provider.as_str()), Some(provider));
     }
     for state in [

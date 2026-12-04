@@ -873,6 +873,7 @@ async fn a_connector_workspace_must_exist_and_other_workspaces_stay_out_of_a_sco
         github: Setup::Disabled,
         google: Setup::Disabled,
         prowler_workspace: Setup::Ready(workspace.to_owned()),
+        azure: Setup::Disabled,
         evidence_directory: None,
         thresholds: Thresholds::from_environment(),
     };
@@ -918,6 +919,7 @@ async fn a_connector_workspace_must_exist_and_other_workspaces_stay_out_of_a_sco
             ProbeId::TlsCertificate,
             ProbeId::GithubApp,
             ProbeId::GoogleClient,
+            ProbeId::AzureConnection,
             ProbeId::ProwlerWorkspace,
             ProbeId::EvidenceDirectory,
             ProbeId::ClockSkew,

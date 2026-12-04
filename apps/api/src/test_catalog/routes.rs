@@ -1,5 +1,7 @@
+use std::sync::Arc;
+
 use axum::{
-    Json,
+    Extension, Json,
     extract::{
         Path, Query, State,
         rejection::{PathRejection, QueryRejection},
@@ -15,7 +17,7 @@ use super::{
 use crate::{
     ApiError, ApiFailure, AppState,
     access::{self, Member, Role},
-    api_error,
+    api_error, azure,
     connector_contract::{
         Provider,
         health::{self, HealthState},
@@ -54,8 +56,11 @@ fn viewer(member: &Member) -> Viewer<'_> {
 /// disabled and no view calls it connected. A source that collects reads its recorded health;
 /// GitHub, configured by the deployment, reads as configured until a run or validation records
 /// one.
+type AzureConfig = Option<Extension<Arc<azure::Config>>>;
+
 async fn sources(
     state: &AppState,
+    azure: AzureConfig,
     tx: &mut Transaction<'static, Postgres>,
     workspace: &str,
 ) -> Result<Sources, ApiFailure> {
@@ -103,12 +108,39 @@ async fn sources(
     .fetch_optional(&mut **tx)
     .await
     .map_err(access::unavailable)?;
+    let azure = azure::routes::configured_for(azure, workspace);
+    let azure_health = match azure {
+        Some(_) => {
+            match connector_inventory::collection_state(tx, workspace, Provider::Azure, true)
+                .await
+                .map_err(access::unavailable)?
+            {
+                CollectionState::Connected => {
+                    match health::current(tx, workspace, Provider::Azure)
+                        .await
+                        .map_err(access::unavailable)?
+                    {
+                        HealthState::NotConfigured => HealthState::Configured,
+                        recorded => recorded,
+                    }
+                }
+                CollectionState::NotConfigured | CollectionState::Disconnected => {
+                    HealthState::NotConfigured
+                }
+            }
+        }
+        None => HealthState::NotConfigured,
+    };
     Ok(Sources {
         health: vec![
             (Provider::Github, github),
             (Provider::GoogleWorkspace, google),
+            (Provider::Azure, azure_health),
         ],
         github_interval_hours,
+        azure_interval_hours: azure
+            .filter(|_| azure_health != HealthState::NotConfigured)
+            .map(|config| config.interval_hours),
     })
 }
 
@@ -126,11 +158,12 @@ async fn sources(
 )]
 pub(crate) async fn list(
     State(state): State<AppState>,
+    azure: AzureConfig,
     headers: HeaderMap,
 ) -> Result<Json<Catalog>, ApiFailure> {
     let (mut tx, member) = reader(&state, &headers).await?;
     let library = library::shipped()?;
-    let sources = sources(&state, &mut tx, &member.workspace_id).await?;
+    let sources = sources(&state, azure, &mut tx, &member.workspace_id).await?;
     let mut catalog = view::catalog(&mut tx, viewer(&member), &sources, SHIPPED, library)
         .await
         .map_err(access::unavailable)?;
@@ -158,6 +191,7 @@ pub(crate) async fn list(
 )]
 pub(crate) async fn read(
     State(state): State<AppState>,
+    azure: AzureConfig,
     headers: HeaderMap,
     path: Result<Path<String>, PathRejection>,
     query: Result<Query<AfterQuery>, QueryRejection>,
@@ -166,7 +200,7 @@ pub(crate) async fn read(
     let Path(rule_id) = path.map_err(|_| not_found())?;
     let after = after_cursor(query)?;
     let library = library::shipped()?;
-    let sources = sources(&state, &mut tx, &member.workspace_id).await?;
+    let sources = sources(&state, azure, &mut tx, &member.workspace_id).await?;
     let mut detail = view::rule(
         &mut tx,
         viewer(&member),
