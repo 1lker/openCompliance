@@ -454,3 +454,147 @@ async fn a_proposal_whose_evidence_cannot_be_read_for_now_stays_pending_and_is_d
     assert_eq!(status, StatusCode::OK, "{decided}");
     assert_eq!(decided["exception"]["state"], "rejected");
 }
+
+impl Fixture {
+    /// Proposes an exception on `check` for 30 days and answers with the status and the body;
+    /// `renews` names the exception it renews.
+    async fn propose_exception(
+        &self,
+        check: &str,
+        operator: &str,
+        request: &str,
+        renews: Option<&str>,
+    ) -> (StatusCode, Value) {
+        let digest = self.digest(check, operator).await;
+        let mut proposal = json!({"workspaceId":self.workspace,"memberId":"operator","requestId":request,
+            "evidenceRevisionDigest":digest,"ownerMemberId":"owner",
+            "reason":"Hardware keys ship next month.",
+            "expiresAt":(Utc::now() + Duration::days(30)).to_rfc3339()});
+        if let Some(renews) = renews {
+            proposal["renewsExceptionId"] = json!(renews);
+        }
+        self.call(
+            &format!("/api/checks/{check}/exceptions"),
+            operator,
+            Some(proposal),
+        )
+        .await
+    }
+
+    async fn proposal_count(&self) -> i64 {
+        sqlx::query_scalar("SELECT count(*) FROM check_exception_proposals WHERE workspace_id = $1")
+            .bind(&self.workspace)
+            .fetch_one(&self.pool)
+            .await
+            .unwrap()
+    }
+}
+
+/// Two runs of one subject, the older with a proposal waiting for a decision: the operator's
+/// cookie, the older run, the newer run and the waiting proposal's ID.
+async fn subject_with_a_waiting_proposal(f: &Fixture) -> (String, String, String, String) {
+    let w = f.workspace.clone();
+    let operator = f.login(&w, "operator", Role::Operator, None).await;
+    f.login(&w, "owner", Role::Operator, None).await;
+    let now = Utc::now();
+    let older = f
+        .google_run("C03northwind", now - Duration::hours(3), &[false], None)
+        .await;
+    let newer = f
+        .google_run("C03northwind", now - Duration::hours(1), &[false], None)
+        .await;
+    let (status, proposed) = f
+        .propose_exception(&older, &operator, "propose-older", None)
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{proposed}");
+    let waiting = proposed["exception"]["id"].as_str().unwrap().to_owned();
+    (operator, older, newer, waiting)
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_waiting_proposal_whose_evidence_cannot_be_read_still_blocks_a_new_one_with_an_error_to_retry()
+ {
+    let f = fixture().await;
+    let (operator, older, newer, waiting) = subject_with_a_waiting_proposal(&f).await;
+    assert_eq!(f.proposal_count().await, 1);
+
+    f.evidence_unreadable(&older, true).await;
+    // Not being able to read the waiting proposal's evidence is no verdict on it: a new proposal
+    // or a renewal on a later run is not recorded, and the answer is the one to retry.
+    for (request, renews) in [
+        ("propose-newer", None),
+        ("renew-older", Some(waiting.as_str())),
+    ] {
+        let (status, failed) = f
+            .propose_exception(&newer, &operator, request, renews)
+            .await;
+        assert_eq!(
+            (status, failed["error"].as_str()),
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                Some("review_unavailable")
+            ),
+            "{request}"
+        );
+        assert_eq!(f.proposal_count().await, 1, "{request}");
+    }
+    // The page of the later run still answers, and says the proposal waits.
+    let digest = f.digest(&newer, &operator).await;
+    let (status, read) = f
+        .call(
+            &format!("/api/checks/{newer}/exceptions?evidenceRevisionDigest={digest}"),
+            &operator,
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{read}");
+    assert_eq!(read["proposalWaitsFor"], waiting.as_str());
+    assert_eq!(read["earlier"][0]["state"], "pending");
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn once_the_evidence_reads_again_a_waiting_proposal_blocks_until_it_can_no_longer_be_decided()
+{
+    let f = fixture().await;
+    let (operator, older, newer, waiting) = subject_with_a_waiting_proposal(&f).await;
+
+    f.evidence_unreadable(&older, true).await;
+    let (status, failed) = f
+        .propose_exception(&newer, &operator, "propose-unreadable", None)
+        .await;
+    assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR, "{failed}");
+
+    f.evidence_unreadable(&older, false).await;
+    // The proposal can be decided: it holds up a new proposal and a renewal as it always did.
+    for (request, renews) in [
+        ("propose-newer", None),
+        ("renew-older", Some(waiting.as_str())),
+    ] {
+        let (status, blocked) = f
+            .propose_exception(&newer, &operator, request, renews)
+            .await;
+        assert_eq!(
+            (status, blocked["error"].as_str()),
+            (StatusCode::CONFLICT, Some("exception_pending")),
+            "{request}"
+        );
+        assert_eq!(f.proposal_count().await, 1, "{request}");
+    }
+
+    // Once its evidence has moved it can no longer be decided, and a new proposal is the way on.
+    sqlx::query(
+        "INSERT INTO connector_health_events (workspace_id, provider, state, reason)
+         VALUES ($1, 'google_workspace', 'degraded', 'rate_limit')",
+    )
+    .bind(&f.workspace)
+    .execute(&f.pool)
+    .await
+    .unwrap();
+    let (status, proposed) = f
+        .propose_exception(&newer, &operator, "propose-after-move", None)
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{proposed}");
+    assert_eq!(f.proposal_count().await, 2);
+}
