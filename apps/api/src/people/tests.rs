@@ -1,8 +1,12 @@
+use axum::http::StatusCode;
 use serde_json::{Value, json};
 use sqlx::PgPool;
 
 use super::*;
-use crate::access::{self, Role};
+use crate::{
+    access::{self, Role},
+    control_register::tests::{ORIGIN, call, sign_in},
+};
 
 async fn person(pool: &PgPool, workspace: &str, member: Option<&str>) -> Value {
     sqlx::query_scalar::<_, Option<Value>>(&format!(
@@ -81,4 +85,295 @@ async fn people_are_named_from_their_own_workspace_only() {
     let named: PersonRef =
         serde_json::from_value(person(&pool, &other_workspace, Some("named")).await).unwrap();
     assert_eq!(named.display_name, "Someone Else");
+}
+
+/// Every person object in `value`: an object with a display name.
+fn people_in(value: &Value) -> Vec<&Value> {
+    match value {
+        Value::Object(map) => {
+            let own = map.contains_key("displayName").then_some(value);
+            own.into_iter()
+                .chain(map.values().flat_map(people_in))
+                .collect()
+        }
+        Value::Array(items) => items.iter().flat_map(people_in).collect(),
+        _ => Vec::new(),
+    }
+}
+
+async fn routes_app(pool: &PgPool) -> axum::Router {
+    crate::app(
+        crate::AppState {
+            pool: pool.clone(),
+            evidence_store: None,
+            access: access::AccessPolicy::new(ORIGIN, false, false).unwrap(),
+            oidc: None,
+            github: None,
+        },
+        std::path::Path::new("unused"),
+    )
+}
+
+async fn created(app: &axum::Router, path: &str, cookie: &str, body: Value) -> Value {
+    let (status, response) = call(app, path, Some(cookie), Some(body)).await;
+    assert_eq!(status, StatusCode::CREATED, "{path}: {response}");
+    response
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn every_route_names_people_from_the_session_workspace_only() {
+    let pool = PgPool::connect(
+        &std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap(),
+    )
+    .await
+    .unwrap();
+    sqlx::migrate!().run(&pool).await.unwrap();
+    let app = routes_app(&pool).await;
+    let w = access::random_token().unwrap();
+    let x = access::random_token().unwrap();
+    // Each member's name ends with their workspace, so a name read from any other workspace (this
+    // run's second one or one left by an earlier run) is caught.
+    let here = format!("of {w}");
+    let mut cookies = std::collections::HashMap::new();
+    for space in [&w, &x] {
+        for (member, role) in [
+            ("op", Role::Operator),
+            ("owner", Role::Operator),
+            ("tst", Role::Tester),
+            ("rev", Role::Reviewer),
+        ] {
+            let cookie = sign_in(&pool, &app, space, member, role).await;
+            if space == &w {
+                cookies.insert(member, cookie);
+            }
+            sqlx::query(
+                "INSERT INTO workspace_member_profiles (workspace_id, member_id, display_name)
+                 VALUES ($1, $2, $3)
+                 ON CONFLICT (workspace_id, member_id) DO UPDATE SET display_name = EXCLUDED.display_name",
+            )
+            .bind(space)
+            .bind(member)
+            .bind(format!("{member} of {space}"))
+            .execute(&pool)
+            .await
+            .unwrap();
+        }
+    }
+    let (op, tst, rev) = (&cookies["op"], &cookies["tst"], &cookies["rev"]);
+    let binding = |member: &str, request: &str| json!({"workspaceId": w, "memberId": member, "requestId": request});
+    let with = |mut body: Value, fields: Value| {
+        body.as_object_mut()
+            .unwrap()
+            .extend(fields.as_object().unwrap().clone());
+        body
+    };
+
+    let finding = created(
+        &app,
+        "/api/external-findings",
+        op,
+        with(
+            binding("op", "names-finding"),
+            json!({
+                "title": "Payment API penetration test", "scope": "Checkout API",
+                "testerMemberId": "tst", "remediationOwnerMemberId": "owner"
+            }),
+        ),
+    )
+    .await;
+    let finding_path = format!("/api/external-findings/{}", finding["id"].as_str().unwrap());
+    let report = created(
+        &app,
+        &format!("{finding_path}/reports"),
+        tst,
+        with(
+            binding("tst", "names-report"),
+            json!({
+                "assessedOn": "2026-01-10", "documentReference": "pentest-2026-01.pdf",
+                "documentDigest": format!("sha256:{}", "a".repeat(64)),
+                "summary": "Session tokens outlive sign-out", "outcome": "finding_confirmed"
+            }),
+        ),
+    )
+    .await;
+    let selection = json!({"kind": "report", "findingId": finding["id"], "reportId": report["id"]});
+    let engagement = created(
+        &app,
+        "/api/audit-engagements",
+        op,
+        with(
+            binding("op", "names-engagement"),
+            json!({
+                "title": "January sample", "periodFrom": "2026-01-01", "periodUntil": "2026-02-01",
+                "reviewerMemberId": "rev", "selections": [selection]
+            }),
+        ),
+    )
+    .await;
+    let engagement_path = format!(
+        "/api/audit-engagements/{}",
+        engagement["id"].as_str().unwrap()
+    );
+    created(&app, &format!("{engagement_path}/feedback"), rev, with(binding("rev", "names-follow-up"), json!({
+        "action": "follow_up", "selection": selection, "prompt": "Please confirm the report date."
+    })))
+    .await;
+    created(&app, "/api/controls", op, with(binding("op", "names-control"), json!({
+        "title": "Quarterly access review", "objective": "Review production access.",
+        "scope": "Production accounts", "ownerMemberId": "owner", "applicability": "applicable",
+        "nextReviewOn": "2026-01-02"
+    })))
+    .await;
+    let scope = created(
+        &app,
+        "/api/program/scope",
+        op,
+        with(
+            binding("op", "names-scope"),
+            json!({
+                "kind": "system", "name": "Checkout", "description": "Payment capture"
+            }),
+        ),
+    )
+    .await;
+    created(&app, "/api/program/risks", op, with(binding("op", "names-risk"), json!({
+        "title": "Delayed settlement", "riskStatement": "A provider outage could delay payouts.",
+        "ownerMemberId": "owner", "scopeEntryIds": [scope["entry"]["id"]],
+        "likelihood": "medium", "impact": "high",
+        "treatment": {"strategy": "accept", "rationale": "Review the exposure monthly."}
+    })))
+    .await;
+    created(
+        &app,
+        "/api/program/policies",
+        op,
+        with(
+            binding("op", "names-policy"),
+            json!({
+                "title": "Release approval policy", "content": "Record every release decision."
+            }),
+        ),
+    )
+    .await;
+
+    let report_path = format!(
+        "{engagement_path}/findings/{}/reports/{}",
+        finding["id"].as_str().unwrap(),
+        report["id"].as_str().unwrap()
+    );
+    let picker = format!("/api/workspace/members?workspaceId={w}&memberId=op&role=operator");
+    let routes: Vec<(&str, &String, Vec<String>)> = vec![
+        (
+            "operator",
+            op,
+            vec![
+                "/api/external-findings".into(),
+                finding_path.clone(),
+                "/api/audit-engagements".into(),
+                engagement_path.clone(),
+                format!("{engagement_path}/feedback"),
+                report_path.clone(),
+                "/api/controls".into(),
+                "/api/workspace/readiness/needs-attention".into(),
+                "/api/workspace/activity".into(),
+                "/api/program/scope".into(),
+                "/api/program/risks".into(),
+                "/api/program/policies".into(),
+                picker,
+            ],
+        ),
+        (
+            "tester",
+            tst,
+            vec!["/api/external-findings".into(), finding_path.clone()],
+        ),
+        (
+            "reviewer",
+            rev,
+            vec![
+                "/api/audit-engagements".into(),
+                engagement_path.clone(),
+                format!("{engagement_path}/feedback"),
+                report_path,
+            ],
+        ),
+    ];
+    for (role, cookie, paths) in routes {
+        for path in paths {
+            let (status, body) = call(&app, &path, Some(cookie), None).await;
+            assert_eq!(status, StatusCode::OK, "{role} {path}: {body}");
+            let people = people_in(&body);
+            assert!(
+                people
+                    .iter()
+                    .any(|person| person["displayName"].as_str().unwrap().ends_with(&here)),
+                "{role} {path} names nobody: {body}"
+            );
+            for person in people {
+                let name = person["displayName"].as_str().unwrap();
+                assert!(
+                    name.ends_with(&here),
+                    "{role} {path} named {person} from another workspace"
+                );
+                if person.get("id").is_some() {
+                    assert_eq!(
+                        person.get("active").is_some(),
+                        role == "operator",
+                        "{role} {path}: membership status of {person}"
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn an_owner_who_stays_as_a_reviewer_is_still_a_member() {
+    let pool = PgPool::connect(
+        &std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap(),
+    )
+    .await
+    .unwrap();
+    sqlx::migrate!().run(&pool).await.unwrap();
+    let app = routes_app(&pool).await;
+    let w = access::random_token().unwrap();
+    let op = sign_in(&pool, &app, &w, "op", Role::Operator).await;
+    for owner in ["keeper", "gone"] {
+        sign_in(&pool, &app, &w, owner, Role::Operator).await;
+        created(&app, "/api/controls", &op, json!({
+            "workspaceId": w, "memberId": "op", "requestId": format!("owned-by-{owner}"),
+            "title": format!("Control of {owner}"), "objective": "Review production access.",
+            "scope": "Production accounts", "ownerMemberId": owner, "applicability": "applicable",
+            "nextReviewOn": "2026-01-02"
+        }))
+        .await;
+        access::revoke(&pool, &w, owner).await.unwrap();
+    }
+    sign_in(&pool, &app, &w, "keeper", Role::Reviewer).await;
+
+    let (_, controls) = call(&app, "/api/controls", Some(&op), None).await;
+    let (_, attention) = call(
+        &app,
+        "/api/workspace/readiness/needs-attention",
+        Some(&op),
+        None,
+    )
+    .await;
+    for (owner, member) in [("keeper", true), ("gone", false)] {
+        let control = controls["controls"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|control| control["ownerMemberId"] == owner)
+            .unwrap();
+        assert_eq!(control["owner"]["active"], member, "{control}");
+        assert_eq!(control["ownerActive"], false, "{control}");
+        let row = people_in(&attention)
+            .into_iter()
+            .find(|person| person["id"] == owner)
+            .unwrap_or_else(|| panic!("{owner} missing from {attention}"));
+        assert_eq!(row["active"], member, "{attention}");
+    }
 }
