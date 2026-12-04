@@ -4279,7 +4279,10 @@ export interface components {
             id: string;
             overdue: boolean;
             owner: null | components["schemas"]["RemediationPerson"];
+            severity: null | components["schemas"]["Severity"];
             status: components["schemas"]["RemediationTaskStatus"];
+            /** @description True when the owner is no longer a current operator, so the item needs a new owner. */
+            unowned: boolean;
         };
         FindingRequestBinding: {
             memberId: string;

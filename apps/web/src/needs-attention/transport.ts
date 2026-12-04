@@ -138,7 +138,7 @@ export function attentionRowHref(row: AttentionRow): string | undefined {
     case "exception":
       return row.checkId ? renewalHref(row.checkId, row.id) : views.evidence.href;
     case "remediation":
-      return row.checkId ? evidenceHref(row.checkId) : row.vendorId ? vendorHref(row.vendorId) : undefined;
+      return row.checkId ? evidenceHref(row.checkId) : row.vendorId ? vendorHref(row.vendorId, row.id) : undefined;
     case "follow_up":
       return row.checkId ? evidenceHref(row.checkId) : views.evidence.href;
     case "risk":

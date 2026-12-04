@@ -7,14 +7,17 @@ import { Layout, LayoutContent, LayoutFooter } from "@astryxdesign/core/Layout";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { VStack } from "@astryxdesign/core/VStack";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import AssignTaskDrawer, { type AssignCopy } from "../connector-remediation/AssignTaskDrawer";
-import { assignTask, closeTask, loadDueDates, type DueDateDefaults } from "../connector-remediation/transport";
+import {
+  assignTask, closeTask, loadDueDates, type DueDateDefaults, type RemediationTask,
+} from "../connector-remediation/transport";
 import { failureOf, type Assignment, type WriteFailure } from "../connector-remediation/useConnectorRemediation";
 import { createRequestId } from "../external-findings/helpers";
 import { Person } from "../ui/Person";
 import { DueText } from "../ui/status/DueText";
+import { LifecycleText } from "../ui/status/LifecycleText";
 import { RemediationStatusText } from "../ui/status/RemediationStatusText";
 import type { VendorFinding } from "./transport";
 
@@ -29,23 +32,44 @@ const CLOSE_FAILURE: Record<"conflict" | "failed", string> = {
   failed: "The item could not be closed. Try again.",
 };
 
+/** What the line of an item shows, so that focus can wait for the state a save produced. */
+function stateOf(item: { id: string; status: string; owner: { id: string } | null } | null): string {
+  return item ? `${item.id}:${item.status}:${item.owner?.id ?? ""}` : "none";
+}
+
 /**
  * A vendor review finding with the remediation item it opened: status, owner and due date, or
- * for an operator the action to open one. No check run can close the item; an operator closes it
- * with a note.
+ * for an operator the action to open one. An open item can change owner; no check run can close
+ * it, so an operator closes it with a note. After a save, and when a link names the item, focus
+ * moves to the item's line.
  */
-export function FindingRemediation({ finding, access, onSaved, onAccessChange }: {
+export function FindingRemediation({ finding, access, linked, onSaved, onAccessChange }: {
   finding: VendorFinding;
   access: WorkspaceAccess;
+  /** The remediation item a link asked to bring into view. */
+  linked: string | null;
   onSaved: (message: string) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
-  const [drawer, setDrawer] = useState<"open" | "close" | null>(null);
-  const opener = useRef<HTMLButtonElement>(null);
+  const [drawer, setDrawer] = useState<"assign" | "close" | null>(null);
+  const [saved, setSaved] = useState<string | null>(null);
+  const line = useRef<HTMLElement>(null);
   const request = useRef<{ key: string; id: string } | null>(null);
   const operator = access.role === "operator";
   const item = finding.remediation;
   const open = item?.status === "open";
+  const shown = stateOf(item);
+  const named = item !== null && item.id === linked;
+
+  // The reload that follows a save replaces the controls, so focus waits for the state it produced.
+  useEffect(() => {
+    if (saved !== shown) return;
+    line.current?.focus();
+    setSaved(null);
+  }, [saved, shown]);
+  useEffect(() => {
+    if (named) line.current?.focus();
+  }, [named]);
 
   const authFailure = useCallback((error: unknown) => {
     if (error instanceof ApiError && (error.status === 401 || error.status === 403)) {
@@ -68,22 +92,18 @@ export function FindingRemediation({ finding, access, onSaved, onAccessChange }:
     const key = JSON.stringify([finding.id, choice.ownerMemberId, choice.severity, choice.dueOn, choice.dueReason]);
     if (request.current?.key !== key) request.current = { key, id: createRequestId() };
     try {
-      await assignTask(access, {
+      const task = await assignTask(access, {
         requestId: request.current.id, sourceKind: "vendor_finding", sourceId: finding.id, ...choice,
       });
       request.current = null;
-      onSaved("Remediation item opened.");
+      setSaved(stateOf(task));
+      onSaved(open ? "Owner changed." : "Remediation item opened.");
       return null;
     } catch (error) {
       if (authFailure(error)) return "failed";
       return failureOf(error);
     }
-  }, [access, authFailure, finding.id, onSaved]);
-
-  function close() {
-    setDrawer(null);
-    opener.current?.focus();
-  }
+  }, [access, authFailure, finding.id, onSaved, open]);
 
   return (
     <VStack gap={1} role="group" aria-label={finding.title}>
@@ -94,28 +114,45 @@ export function FindingRemediation({ finding, access, onSaved, onAccessChange }:
       {item ? (
         <VStack gap={1}>
           <HStack gap={3} vAlign="center" wrap="wrap">
-            <Text type="supporting" color="secondary">Remediation item</Text>
-            <RemediationStatusText status={item.status} closedByDecision />
-            <Person person={item.owner} secondary="Owner" />
-            {open && <DueText date={item.dueOn} state={item.overdue ? "overdue" : "none"} prefix="Due" />}
+            <HStack ref={line} tabIndex={-1} gap={3} vAlign="center" wrap="wrap">
+              <Text type="supporting" color="secondary">Remediation item</Text>
+              <RemediationStatusText status={item.status} closedByDecision />
+              {open && item.unowned ? (
+                <HStack gap={2} vAlign="center" wrap="wrap">
+                  {item.owner && <Person person={item.owner} secondary="Owner" />}
+                  <LifecycleText kind="remediation" state="needs_owner" />
+                </HStack>
+              ) : (
+                <Person person={item.owner} secondary="Owner" />
+              )}
+              {open && <DueText date={item.dueOn} state={item.overdue ? "overdue" : "none"} prefix="Due" />}
+            </HStack>
             {operator && open && (
-              <Button ref={opener} label="Close item" variant="secondary" onClick={() => setDrawer("close")} />
+              <HStack gap={2} vAlign="center" wrap="wrap">
+                <Button label="Change owner" variant="secondary" onClick={() => setDrawer("assign")} />
+                <Button label="Close item" variant="secondary" onClick={() => setDrawer("close")} />
+              </HStack>
             )}
           </HStack>
           {item.closureNote && <Text type="supporting" color="secondary">{item.closureNote}</Text>}
         </VStack>
       ) : operator && (
         <HStack>
-          <Button ref={opener} label="Open item" variant="secondary" onClick={() => setDrawer("open")} />
+          <Button label="Open item" variant="secondary" onClick={() => setDrawer("assign")} />
         </HStack>
       )}
-      {operator && !item && (
-        <AssignTaskDrawer isOpen={drawer === "open"} access={access} task={null} onClose={close}
+      {operator && drawer === "assign" && (!item || open) && (
+        <AssignTaskDrawer isOpen access={access} task={open ? item : null} onClose={() => setDrawer(null)}
           onAssign={assign} loadDueDates={dueDates} onAccessChange={onAccessChange} copy={OPEN_COPY} />
       )}
       {operator && item && drawer === "close" && (
-        <CloseItemDrawer taskId={item.id} access={access} onClose={close} onAccessChange={onAccessChange}
-          onClosed={() => { setDrawer(null); onSaved("Remediation item closed."); }} />
+        <CloseItemDrawer taskId={item.id} access={access} onClose={() => setDrawer(null)}
+          onAccessChange={onAccessChange}
+          onClosed={(closed) => {
+            setDrawer(null);
+            setSaved(stateOf(closed));
+            onSaved("Remediation item closed.");
+          }} />
       )}
     </VStack>
   );
@@ -126,7 +163,7 @@ function CloseItemDrawer({ taskId, access, onClose, onClosed, onAccessChange }: 
   taskId: string;
   access: WorkspaceAccess;
   onClose: () => void;
-  onClosed: () => void;
+  onClosed: (task: RemediationTask) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
   const [note, setNote] = useState("");
@@ -139,8 +176,7 @@ function CloseItemDrawer({ taskId, access, onClose, onClosed, onAccessChange }: 
     setBusy(true);
     setFailure(null);
     try {
-      await closeTask(access, taskId, note.trim());
-      onClosed();
+      onClosed(await closeTask(access, taskId, note.trim()));
     } catch (error) {
       setBusy(false);
       if (error instanceof ApiError && (error.status === 401 || error.status === 403)) {
@@ -168,11 +204,11 @@ function CloseItemDrawer({ taskId, access, onClose, onClosed, onAccessChange }: 
         )}
         footer={(
           <LayoutFooter hasDivider>
-            <HStack gap={2} wrap="wrap" vAlign="center">
+            <HStack gap={2} justify="end" vAlign="center" wrap="wrap">
+              {missing && <Text type="supporting" color="secondary">{missing}</Text>}
+              <Button label="Cancel" variant="ghost" isDisabled={busy} onClick={onClose} />
               <Button label="Close item" variant="primary" isDisabled={missing !== null || busy} isLoading={busy}
                 onClick={() => void submit()} />
-              <Button label="Cancel" variant="ghost" isDisabled={busy} onClick={onClose} />
-              {missing && <Text type="supporting">{missing}</Text>}
             </HStack>
           </LayoutFooter>
         )}

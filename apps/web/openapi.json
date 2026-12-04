@@ -23432,6 +23432,8 @@
           "id",
           "status",
           "owner",
+          "unowned",
+          "severity",
           "dueOn",
           "overdue",
           "closureNote"
@@ -23466,8 +23468,23 @@
               }
             ]
           },
+          "severity": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Severity",
+                "description": "Fixed when the item was opened; a new owner is recorded under the same severity."
+              }
+            ]
+          },
           "status": {
             "$ref": "#/components/schemas/RemediationTaskStatus"
+          },
+          "unowned": {
+            "type": "boolean",
+            "description": "True when the owner is no longer a current operator, so the item needs a new owner."
           }
         }
       },

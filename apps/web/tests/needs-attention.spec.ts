@@ -90,7 +90,7 @@ const populated = attention({
     ],
   },
   overdueRemediations: {
-    total: 2,
+    total: 3,
     partial: false,
     rows: [
       row({ recordKind: "remediation", id: "51", label: "Super admin 2-Step Verification", since: "2026-11-28",
@@ -98,6 +98,8 @@ const populated = attention({
         revision: null }),
       row({ recordKind: "remediation", id: "52", label: "Vendor penetration test finding", since: "2026-11-27",
         checkId: null, sourceKind: "external_finding", sourceId: "77", revision: null }),
+      row({ recordKind: "remediation", id: "53", label: "No breach notice window in the contract", since: "2026-11-26",
+        checkId: null, sourceKind: "vendor_finding", sourceId: "54", vendorId: "9", revision: null }),
     ],
   },
   missingOwners: {
@@ -195,7 +197,7 @@ test("lists each non-empty group with counts and exact record links", async ({ p
   await page.goto("/");
   const attentionSection = section(page);
   await expect(attentionSection.getByRole("heading", { level: 3 })).toHaveCount(4);
-  await expect(attentionSection.getByRole("link")).toHaveCount(35);
+  await expect(attentionSection.getByRole("link")).toHaveCount(36);
 
   const reviewLink = attentionSection.getByRole("link", { name: /Production change approval/ }).first();
   await expect(reviewLink).toHaveAttribute("href", "/?view=controls&control=701&revision=2");
@@ -207,6 +209,9 @@ test("lists each non-empty group with counts and exact record links", async ({ p
   await expect(attentionSection.getByRole("link", { name: /Super admin 2-Step Verification/ }))
     .toHaveAttribute("href", "/?view=evidence&check=google-directory-2sv-run-2");
   await expect(attentionSection.getByRole("link", { name: /Vendor penetration test finding/ })).toHaveCount(0);
+  // A vendor finding's item links to its place on the vendor page.
+  await expect(attentionSection.getByRole("link", { name: /No breach notice window in the contract/ }))
+    .toHaveAttribute("href", "/?view=vendors&vendor=9&item=53");
   await expect(attentionSection.getByRole("listitem").filter({ hasText: "Vendor penetration test finding" })).toHaveCount(1);
   await expect(attentionSection.locator('time[datetime="2026-12-02T08:00:00Z"]')).toHaveCount(1);
 

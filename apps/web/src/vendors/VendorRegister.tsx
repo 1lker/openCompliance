@@ -244,7 +244,10 @@ function VendorRecord({ route, state, access, onTask, onRetry, onSaved, onBack, 
   const operator = access.role === "operator";
   const detail = state.data;
   const vendorId = detail?.vendor.id;
-  useEffect(() => { if (vendorId) heading.current?.focus(); }, [vendorId]);
+  // A link to a remediation item brings that item into view; the heading takes focus otherwise.
+  const itemShown = !!route.item && !!detail?.reviews.some((review) =>
+    review.findings.some((finding) => finding.remediation?.id === route.item));
+  useEffect(() => { if (vendorId && !itemShown) heading.current?.focus(); }, [vendorId, itemShown]);
   const crumbs = (
     <Breadcrumbs label="Vendor navigation">
       <BreadcrumbItem href={buildVendorSearch({ ...route, vendorId: null })}
@@ -313,7 +316,7 @@ function VendorRecord({ route, state, access, onTask, onRetry, onSaved, onBack, 
         <Tab value="history" label="History" />
       </TabList>
       {route.tab === "reviews" && (
-        <Reviews detail={detail} access={access} onRecord={() => onTask(vendor.tier ? "review" : "tier")}
+        <Reviews detail={detail} access={access} item={route.item} onRecord={() => onTask(vendor.tier ? "review" : "tier")}
           onSaved={onSaved} onAccessChange={onAccessChange} />
       )}
       {route.tab === "details" && <Details vendor={vendor} tiering={detail.tiering} />}
@@ -325,9 +328,10 @@ function VendorRecord({ route, state, access, onTask, onRetry, onSaved, onBack, 
   );
 }
 
-function Reviews({ detail, access, onRecord, onSaved, onAccessChange }: {
+function Reviews({ detail, access, item, onRecord, onSaved, onAccessChange }: {
   detail: VendorDetail;
   access: WorkspaceAccess;
+  item: string | null;
   onRecord: () => void;
   onSaved: (message: string) => void;
   onAccessChange: (error?: ApiError) => void;
@@ -344,15 +348,17 @@ function Reviews({ detail, access, onRecord, onSaved, onAccessChange }: {
   return (
     <List aria-label="Reviews" hasDividers>
       {detail.reviews.map((review) => (
-        <ReviewItem key={review.id} review={review} access={access} onSaved={onSaved} onAccessChange={onAccessChange} />
+        <ReviewItem key={review.id} review={review} access={access} item={item} onSaved={onSaved}
+          onAccessChange={onAccessChange} />
       ))}
     </List>
   );
 }
 
-function ReviewItem({ review, access, onSaved, onAccessChange }: {
+function ReviewItem({ review, access, item, onSaved, onAccessChange }: {
   review: VendorReview;
   access: WorkspaceAccess;
+  item: string | null;
   onSaved: (message: string) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
@@ -388,8 +394,8 @@ function ReviewItem({ review, access, onSaved, onAccessChange }: {
             <VStack gap={2}>
               <Heading level={4}>Findings</Heading>
               {review.findings.map((finding) => (
-                <FindingRemediation key={finding.id} finding={finding} access={access} onSaved={onSaved}
-                  onAccessChange={onAccessChange} />
+                <FindingRemediation key={finding.id} finding={finding} access={access} linked={item}
+                  onSaved={onSaved} onAccessChange={onAccessChange} />
               ))}
             </VStack>
           )}

@@ -35,6 +35,9 @@ export const SEVERITY_LABEL: Record<Severity, string> = {
   low: "Low",
 };
 
+/** What the drawer needs of a recorded task: who owns it now and what was fixed when it was recorded. */
+export type AssignableTask = Pick<RemediationTask, "owner" | "unowned" | "severity" | "dueOn">;
+
 /** The drawer's title for a new task, its subtitle and where the default due date counts from. */
 export type AssignCopy = { openTitle: string; subtitle: string; severityDescription: string };
 
@@ -56,7 +59,7 @@ export default function AssignTaskDrawer({
 }: {
   isOpen: boolean;
   access: WorkspaceAccess;
-  task: RemediationTask | null;
+  task: AssignableTask | null;
   onClose: () => void;
   onAssign: (choice: Assignment) => Promise<WriteFailure | null>;
   loadDueDates: (signal: AbortSignal) => Promise<DueDateDefaults | null>;

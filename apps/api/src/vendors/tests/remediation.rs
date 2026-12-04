@@ -457,3 +457,45 @@ async fn the_database_refuses_a_second_item_for_the_same_vendor_finding() {
         .flatten();
     assert_eq!(violated.as_deref(), Some(ONE_TASK_PER_VENDOR_FINDING));
 }
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn an_open_item_whose_owner_left_shows_as_unowned_and_takes_a_new_owner() {
+    let fx = fixture(None).await;
+    sign_in(&fx.pool, &fx.app, &fx.workspace, "omar", Role::Operator).await;
+    let (vendor, finding) = fx.vendor_with_finding("Orphaned vendor").await;
+    let mut opening = fx.opening("open", &finding);
+    opening["ownerMemberId"] = json!("omar");
+    let (status, task) = fx.post(TASKS, opening).await;
+    assert_eq!(status, StatusCode::OK, "{task}");
+    let id = task["id"].as_str().unwrap().to_owned();
+    let linked = &fx.read(&vendor).await["reviews"][0]["findings"][0]["remediation"];
+    assert_eq!(linked["unowned"], false, "{linked}");
+    assert_eq!(linked["severity"], "high");
+    let mut tx = fx.pool.begin().await.unwrap();
+    crate::members::store::deactivate(&mut tx, &fx.workspace, "omar", "priya")
+        .await
+        .ok()
+        .unwrap();
+    tx.commit().await.unwrap();
+    let linked = &fx.read(&vendor).await["reviews"][0]["findings"][0]["remediation"];
+    assert_eq!(linked["unowned"], true, "{linked}");
+    assert_eq!(linked["status"], "open");
+    // Needs attention lists the item and names the vendor it belongs to.
+    let (_, attention) = call(&fx.app, ATTENTION, Some(&fx.operator), None).await;
+    let row = attention["groups"]["missingOwners"]["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|row| row["recordKind"] == "remediation" && row["id"] == id.as_str())
+        .unwrap_or_else(|| panic!("{attention}"));
+    assert_eq!(row["vendorId"], vendor["id"]);
+    // The same route gives the open item a new owner; severity and due date stay as recorded.
+    let (status, again) = fx.post(TASKS, fx.opening("new-owner", &finding)).await;
+    assert_eq!(status, StatusCode::OK, "{again}");
+    assert_eq!(again["id"], id.as_str());
+    assert_eq!(again["owner"]["id"], "priya");
+    assert_eq!(again["dueOn"], task["dueOn"]);
+    let linked = &fx.read(&vendor).await["reviews"][0]["findings"][0]["remediation"];
+    assert_eq!(linked["unowned"], false, "{linked}");
+}

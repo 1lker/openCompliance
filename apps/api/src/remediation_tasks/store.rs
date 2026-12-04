@@ -238,6 +238,11 @@ pub(crate) struct FindingRemediation {
     status: RemediationTaskStatus,
     #[schema(required = true)]
     owner: Option<RemediationPerson>,
+    /// True when the owner is no longer a current operator, so the item needs a new owner.
+    unowned: bool,
+    /// Fixed when the item was opened; a new owner is recorded under the same severity.
+    #[schema(required = true)]
+    severity: Option<Severity>,
     #[schema(required = true)]
     due_on: Option<NaiveDate>,
     overdue: bool,
@@ -308,8 +313,8 @@ pub(crate) fn finding_remediation_json(finding: &str) -> String {
         "(SELECT jsonb_build_object(
              'id', task.id::text,
              'status', CASE WHEN {TASK_OPEN} THEN 'open' ELSE 'verified' END,
-             'owner', {owner}, 'dueOn', task.due_on,
-             'overdue', COALESCE({TASK_OPEN} AND {overdue}, false),
+             'owner', {owner}, 'unowned', NOT {OPERATOR_MEMBER}, 'severity', task.severity,
+             'dueOn', task.due_on, 'overdue', COALESCE({TASK_OPEN} AND {overdue}, false),
              'closureNote', task.closure_note)
           FROM remediation_tasks task
           WHERE (task.workspace_id, task.id) = ({finding}.workspace_id, {finding}.remediation_task_id))",
