@@ -253,7 +253,11 @@ async fn spf_lookups_are_counted_through_every_include() {
         .map(|n| format!("include:s{n}.example.net"))
         .collect::<Vec<_>>()
         .join(" ");
-    let within = recorded_with(&[("example.com", Some(&format!("v=spf1 {ten} -all")))]);
+    let root = format!("v=spf1 {ten} -all");
+    let targets: Vec<String> = (1..=10).map(|n| format!("s{n}.example.net")).collect();
+    let mut published: Vec<(&str, Option<&str>)> = vec![("example.com", Some(root.as_str()))];
+    published.extend(targets.iter().map(|name| (name.as_str(), Some("v=spf1 -all"))));
+    let within = recorded_with(&published);
     assert_outcome(
         sending(),
         &within,
@@ -380,9 +384,17 @@ async fn rsa_keys_below_2048_bits_fail_and_key_material_is_never_recorded() {
         name,
         Some("v=DKIM1; k=ed25519; p=11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo="),
     )]);
+    // An Ed25519 key has one fixed, sound size: there is nothing below a minimum to find.
     assert_outcome(
         sending(),
         &ed25519,
+        &[(Rule::DkimKeyStrength, Outcome::Passed)],
+    )
+    .await;
+    let unknown = recorded_with(&[(name, Some("v=DKIM1; k=future; p=bm90IGEga2V5"))]);
+    assert_outcome(
+        sending(),
+        &unknown,
         &[(Rule::DkimKeyStrength, Outcome::InsufficientEvidence)],
     )
     .await;
@@ -1028,16 +1040,17 @@ async fn only_operators_reach_the_routes_and_each_workspace_sees_only_its_domain
         (Method::POST, "/api/email-domains/run", None),
         (Method::DELETE, "/api/email-domains/example.com", None),
     ];
-    for (member, role) in [
-        ("reviewer", Role::Reviewer),
-        ("tester", Role::Tester),
-        ("participant", Role::Participant),
+    // Participants are not told these surfaces exist: they get the same 404 as everywhere else.
+    for (member, role, refused) in [
+        ("reviewer", Role::Reviewer, StatusCode::FORBIDDEN),
+        ("tester", Role::Tester, StatusCode::FORBIDDEN),
+        ("participant", Role::Participant, StatusCode::NOT_FOUND),
     ] {
         let cookie = session(&test.pool, &test.router, &test.workspace, member, role).await;
         for (method, path, body) in routes.clone() {
             assert_eq!(
                 call(&test.router, &cookie, method, path, body).await.0,
-                StatusCode::FORBIDDEN,
+                refused,
                 "{member} {path}"
             );
         }

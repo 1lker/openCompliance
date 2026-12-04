@@ -335,8 +335,9 @@ impl DkimKey {
         u32::try_from(bits).ok()
     }
 
-    /// Whether the key type is one this check can measure.
-    pub(crate) fn measurable(&self) -> bool {
-        self.key_type == "rsa"
+    /// Whether the key type has one fixed strength that is sound by design (RFC 8463), so
+    /// there is no size to measure.
+    pub(crate) fn fixed_strength(&self) -> bool {
+        self.key_type == "ed25519"
     }
 }

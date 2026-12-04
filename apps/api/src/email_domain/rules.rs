@@ -481,7 +481,7 @@ fn dkim_key_strength(tally: &mut Tally<'_>, domain: &Domain) -> (Outcome, String
             Keys::Found(found) => {
                 for (key, _) in found.iter().filter(|(key, _)| !key.public_key.is_empty()) {
                     seen = true;
-                    if !key.measurable() {
+                    if key.fixed_strength() {
                         continue;
                     }
                     match key.rsa_bits() {
@@ -717,7 +717,7 @@ fn dmarc_report_authorised(tally: &mut Tally<'_>, domain: &str) -> (Outcome, Str
             let (mut missing, mut unreadable) = (false, false);
             for destination in &destinations {
                 for name in &destination.names {
-                    tally.read("Report authorisation", name, |texts| joined(texts));
+                    tally.read("Report authorisation", name, joined);
                 }
                 let detail = match &destination.status {
                     Authorisation::Internal => {
