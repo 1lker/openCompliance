@@ -32,17 +32,19 @@ type Props = {
   onAccessChange: (error?: ApiError) => void;
   /** Opens the starter controls flow, as the requirement gaps offer it. */
   onAddStarter: () => void;
+  /** Changes when the starter flow added controls, so a framework's requirements are read again. */
+  additions: number;
 };
 
 type StateFilter = "all" | "active" | "inactive";
 
-export default function FrameworkPacks({ access, search, onNavigateSearch, onAccessChange, onAddStarter }: Props) {
+export default function FrameworkPacks({ access, search, onNavigateSearch, onAccessChange, onAddStarter, additions }: Props) {
   const params = new URLSearchParams(search);
   const selected = parsePackKey(params.get("pack"));
   if (selected) {
     return (
       <GapView access={access} pack={selected} requirement={params.get("requirement")}
-        onNavigateSearch={onNavigateSearch} onAccessChange={onAccessChange} onAddStarter={onAddStarter} />
+        onNavigateSearch={onNavigateSearch} onAccessChange={onAccessChange} onAddStarter={onAddStarter} additions={additions} />
     );
   }
   return <PackCatalogue access={access} onAccessChange={onAccessChange} />;

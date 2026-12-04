@@ -345,7 +345,7 @@ test("closing the review on Frameworks returns focus to the header button", asyn
 const requirementCounts = (page: Page) => page.getByLabel("Framework summary");
 
 for (const leave of ["Close", "See the requirements"] as const) {
-  test(`${leave} on the review of a flow opened from a framework's requirements leaves that view counting the new controls`, async ({ page }) => {
+  test(`${leave} on the review of a flow opened from a framework's requirements leaves that view counting the new controls with focus on its opener`, async ({ page }) => {
     await mockWorkspace(page, ["aicpa-soc2-security"]);
     await page.goto(SOC2_REQUIREMENTS);
     await expect(requirementCounts(page)).toContainText(/No control\s*33/);
@@ -362,6 +362,7 @@ for (const leave of ["Close", "See the requirements"] as const) {
     await expect(page).toHaveURL(/\/frameworks\?pack=shipped%2Faicpa-soc2-security%2F2017$/);
     await expect(requirementCounts(page)).toContainText(/No control\s*9/);
     await expect(requirementCounts(page)).toContainText(/Mapped\s*24/);
+    await expect(bodyOpener(page)).toBeFocused();
   });
 }
 

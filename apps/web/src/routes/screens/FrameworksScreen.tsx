@@ -11,14 +11,14 @@ export default function FrameworksScreen() {
   const { starterRequest } = useShellActions();
   const isOperator = access?.role === "operator";
   const starter = useStarterFlow({ isEnabled: isOperator, search, isVerifying: verifyingNavigation, request: starterRequest, onNavigateSearch });
-  /** Counts the times the flow added controls, so the frameworks and their requirement view load the new counts instead of showing what they had. */
+  /** Counts the times the flow added controls, so the requirement view reads its counts again instead of showing what it had. */
   const [additions, setAdditions] = useState(0);
   if (!isOperator) return <OverviewFallback overview={overview} />;
   return verifyingNavigation ? (
     <WorkspacePending view="frameworks" />
   ) : (
     <>
-      <FrameworkPacks key={`${sessionKey}:${additions}`} access={access} search={search} onNavigateSearch={onNavigateSearch}
+      <FrameworkPacks key={sessionKey} access={access} search={search} additions={additions} onNavigateSearch={onNavigateSearch}
         onAccessChange={onAccessChange} onAddStarter={starter.open} />
       <StarterControlsDrawer key={sessionKey} access={access} search={search} openOn={starter.openOn}
         onClose={({ created }) => { starter.close(); if (created) setAdditions((count) => count + 1); }}

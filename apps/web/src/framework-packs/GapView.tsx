@@ -108,7 +108,7 @@ function MappedControls({ requirement, narrow, onMap }: { requirement: Requireme
   );
 }
 
-export default function GapView({ access, pack, requirement, onNavigateSearch, onAccessChange, onAddStarter }: {
+export default function GapView({ access, pack, requirement, onNavigateSearch, onAccessChange, onAddStarter, additions }: {
   access: WorkspaceAccess;
   pack: PackKey;
   requirement: string | null;
@@ -116,8 +116,10 @@ export default function GapView({ access, pack, requirement, onNavigateSearch, o
   onAccessChange: (error?: ApiError) => void;
   /** Opens the starter controls flow with this framework chosen. */
   onAddStarter: () => void;
+  /** Changes when the starter flow added controls, so the requirements are read again behind the open view. */
+  additions: number;
 }) {
-  const read = useCallback((signal: AbortSignal) => readGaps(access, pack, signal), [access, pack.origin, pack.framework, pack.edition]);
+  const read = useCallback((signal: AbortSignal) => readGaps(access, pack, signal), [access, pack.origin, pack.framework, pack.edition, additions]);
   const gaps = useFrameworkResource<Gaps>(read, onAccessChange);
   const toast = useActionToast();
   const narrow = useIsNarrow();
