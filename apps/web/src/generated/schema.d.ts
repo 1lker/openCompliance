@@ -2733,13 +2733,21 @@ export interface components {
             auditEngagementTitle?: string | null;
             auditItemId: string | null;
             checkId: string | null;
+            /** @description Title of the check the event is about. */
+            checkTitle?: string | null;
             controlId: string | null;
             /** Format: int32 */
             controlRevision: number | null;
+            /** @description Title of the control the event is about, in the revision the event names. */
+            controlTitle?: string | null;
             documentId?: string | null;
+            /** @description Title of the evidence document the event is about. */
+            documentTitle?: string | null;
             /** Format: int32 */
             documentVersion?: number | null;
             externalFindingId: string | null;
+            /** @description Title of the external finding the event is about. */
+            externalFindingTitle?: string | null;
             id: string;
             kind: string;
             /** @description The recorded member by display name. */
@@ -2749,6 +2757,8 @@ export interface components {
             policyId?: string | null;
             /** Format: int32 */
             policyRevision?: number | null;
+            /** @description Title of the policy the event is about, in the revision the event names. */
+            policyTitle?: string | null;
             previousMember: null | components["schemas"]["PersonRef"];
             /** @description Member whose session an example role switch ended. */
             previousMemberId?: string | null;
@@ -2760,6 +2770,8 @@ export interface components {
             /** @description Display name of the reviewer an audit team invitation or removal is about. */
             reviewerDisplayName?: string | null;
             role?: null | components["schemas"]["Role"];
+            /** @description Title of the applicability statement the event is about. */
+            statementTitle?: string | null;
             /** @description Name of the vendor an audit reviewer's vendor read is about. */
             vendorName?: string | null;
         };
@@ -3116,7 +3128,7 @@ export interface components {
             prowlerEvidence?: components["schemas"]["SelectedProwlerEvidence"][];
             /** @description The audit team. Reviewers see the current team; operators also see removed reviewers. */
             reviewers: components["schemas"]["EngagementReviewer"][];
-            selections: components["schemas"]["AuditSelection"][];
+            selections: components["schemas"]["PinnedSelection"][];
             vendorIds?: string[];
         };
         AuditEngagementPage: {
@@ -5394,6 +5406,24 @@ export interface components {
         };
         /** @enum {string} */
         PinnedExceptionCheckResult: "failed";
+        /** @description A selected check revision or external report with the title people know it by. */
+        PinnedSelection: {
+            checkId: string;
+            evidenceRevisionDigest: string;
+            /** @enum {string} */
+            kind: "check";
+            /** @description The check's title in the pinned revision. */
+            title: string;
+        } | {
+            findingId: string;
+            /** @enum {string} */
+            kind: "report";
+            reportId: string;
+            /** Format: int32 */
+            revisionNumber: number;
+            /** @description The title of the finding the report belongs to. */
+            title: string;
+        };
         PolicyAcknowledgementAssignment: {
             /** Format: date-time */
             acknowledgedAt: string | null;

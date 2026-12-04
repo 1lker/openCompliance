@@ -159,6 +159,30 @@ pub(crate) enum AuditSelection {
     },
 }
 
+/// A selected check revision or external report with the title people know it by.
+#[derive(Serialize, ToSchema)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub(crate) enum PinnedSelection {
+    Check {
+        #[serde(rename = "checkId")]
+        check_id: String,
+        #[serde(rename = "evidenceRevisionDigest")]
+        evidence_revision_digest: String,
+        /// The check's title in the pinned revision.
+        title: String,
+    },
+    Report {
+        #[serde(rename = "findingId")]
+        finding_id: String,
+        #[serde(rename = "reportId")]
+        report_id: String,
+        /// The title of the finding the report belongs to.
+        title: String,
+        #[serde(rename = "revisionNumber")]
+        revision_number: i32,
+    },
+}
+
 #[derive(Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct CreateAuditEngagement {
@@ -285,7 +309,7 @@ pub(crate) struct AuditEngagementDetail {
     engagement: AuditEngagement,
     /// The audit team. Reviewers see the current team; operators also see removed reviewers.
     reviewers: Vec<team::EngagementReviewer>,
-    selections: Vec<AuditSelection>,
+    selections: Vec<PinnedSelection>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     manual_evidence_selections: Vec<manual_evidence::ManualEvidenceSelection>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -534,11 +558,11 @@ pub(crate) async fn read(
 ) -> Result<Json<AuditEngagementDetail>, ApiFailure> {
     let (mut tx, member) = actor(&state, &headers, AccessMode::Read).await?;
     let mut engagement = engagement_in_scope(&mut tx, &member, &id, false).await?;
-    let selections = selections(
+    let selections = named_selections(
         &mut tx,
         &member.workspace_id,
         &id,
-        Some((MAX_SELECTIONS + 1) as i64),
+        (MAX_SELECTIONS + 1) as i64,
     )
     .await?;
     let manual_evidence_selections = manual_evidence::selections(&mut tx, &engagement).await?;
@@ -588,6 +612,71 @@ pub(crate) async fn read(
         vendor_ids,
         document_versions,
     }))
+}
+
+/// The selected check revisions and external reports, each with its title, in the order
+/// `selections` lists them.
+async fn named_selections(
+    connection: &mut PgConnection,
+    workspace_id: &str,
+    engagement_id: &str,
+    limit: i64,
+) -> Result<Vec<PinnedSelection>, ApiFailure> {
+    let checks = sqlx::query_as::<_, (String, String, String)>(
+        "SELECT pin.check_id, pin.evidence_revision_digest,
+                COALESCE(receipt.evidence->>'title', pin.check_id)
+         FROM audit_engagement_checks pin
+         JOIN review_evidence_receipts receipt
+           ON (receipt.workspace_id, receipt.check_id, receipt.evidence_revision_digest)
+            = (pin.workspace_id, pin.check_id, pin.evidence_revision_digest)
+         WHERE pin.workspace_id = $1 AND pin.engagement_id = $2
+         ORDER BY pin.check_id, pin.evidence_revision_digest LIMIT $3",
+    )
+    .bind(workspace_id)
+    .bind(engagement_id)
+    .bind(limit)
+    .fetch_all(&mut *connection)
+    .await
+    .map_err(access::unavailable)?;
+    let reports = sqlx::query_as::<_, (String, String, String, i32)>(
+        "SELECT pin.finding_id, pin.report_id, finding.title, report.revision_number
+         FROM audit_engagement_reports pin
+         JOIN external_finding_reports report
+           ON (report.workspace_id, report.finding_id, report.id)
+            = (pin.workspace_id, pin.finding_id, pin.report_id)
+         JOIN external_findings finding
+           ON (finding.workspace_id, finding.id) = (report.workspace_id, report.finding_id)
+         WHERE pin.workspace_id = $1 AND pin.engagement_id = $2
+         ORDER BY pin.finding_id, pin.report_id LIMIT $3",
+    )
+    .bind(workspace_id)
+    .bind(engagement_id)
+    .bind(limit)
+    .fetch_all(&mut *connection)
+    .await
+    .map_err(access::unavailable)?;
+    Ok(checks
+        .into_iter()
+        .map(
+            |(check_id, evidence_revision_digest, title)| PinnedSelection::Check {
+                check_id,
+                evidence_revision_digest,
+                title,
+            },
+        )
+        .chain(
+            reports
+                .into_iter()
+                .map(
+                    |(finding_id, report_id, title, revision_number)| PinnedSelection::Report {
+                        finding_id,
+                        report_id,
+                        title,
+                        revision_number,
+                    },
+                ),
+        )
+        .collect())
 }
 
 async fn selections(
