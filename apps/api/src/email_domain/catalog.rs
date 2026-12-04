@@ -203,8 +203,8 @@ pub(crate) const CATALOG: [CatalogRule; 12] = [
         versions: &[RuleVersion {
             version: DMARC_PUBLISHED.version,
             checks: "Reads _dmarc.<domain> and, when it holds no valid record, each parent domain in turn (the tree walk of RFC 9989, at most eight reads).",
-            passes_when: "Exactly one DMARC record is found at the domain or its nearest parent, and it has a valid p tag.",
-            fails_when: "No domain on the walk publishes a DMARC record, one name publishes several (receivers discard all of them), or the record has no valid p tag.",
+            passes_when: "The domain's own DMARC record or, when it has none, its Organizational Domain's record (as RFC 9989 picks it) applies, and it has a valid p tag.",
+            fails_when: "Neither the domain nor its Organizational Domain publishes a DMARC record (a public suffix's record, psd=y, does not count, and a name with several records is discarded), or the record has no valid p tag.",
             insufficient_when: "A DNS lookup failed.",
         }],
     },
