@@ -203,7 +203,7 @@ Use a config-scoped read-only service token for noninteractive deployments and k
 
 ## Azure setup
 
-The Azure connector reads the subscriptions you list with a read-only identity and runs its tests on a schedule, one check per test and subscription. Configure [shared OIDC sign-in with MFA](../README.md#shared-sign-in-with-oidc) first: the connector refuses to start without it and in the public demo, and the setup check names that reason. The identity needs only the built-in **Reader** role on each subscription; the connector sends no request other than an Azure Resource Manager read, and it does not read Microsoft Graph or Entra ID.
+The Azure connector reads the subscriptions you list with a read-only identity and runs its tests on a schedule, one check per test and subscription. Configure [shared OIDC sign-in with MFA](../README.md#shared-sign-in-with-oidc) first: the server refuses to start without it and in the public demo, with an error that names the reason. Any other setting it refuses is named in that error too, and the setup check reports the Azure configuration as invalid. The identity needs only the built-in **Reader** role on each subscription; the connector sends no request other than an Azure Resource Manager read, and it does not read Microsoft Graph or Entra ID.
 
 ### Create the read-only identity
 
@@ -214,7 +214,7 @@ az login
 deploy/azure/setup-read-only.sh <subscription-id> [<subscription-id> ...]
 ```
 
-It creates the app registration `open-compliance-read-only` and its service principal, assigns Reader on each subscription, writes a new client secret to `./open-compliance-azure-client-secret` with mode 0600 without printing it, and prints the settings to add. It refuses a subscription of another tenant and never overwrites an existing secret file. `--name` and `--secret-file` change the defaults. The client secret expires after the Azure CLI's default lifetime; run the script again before then to add a new one.
+It creates the app registration `open-compliance-read-only` and its service principal, assigns Reader on each subscription, writes a new client secret to `./open-compliance-azure-client-secret` with mode 0600 without printing it, and prints the settings to add. It refuses a subscription of another tenant, never overwrites an existing secret file and leaves no secret file when Azure refuses to create the secret. It reuses an app registration of that name only when there is exactly one and you own it; otherwise it asks for another `--name`. `--name` and `--secret-file` change the defaults. The client secret expires after the Azure CLI's default lifetime; run the script again before then to add a new one.
 
 The same steps as plain commands:
 
@@ -248,7 +248,7 @@ Each run asks the tenant's token endpoint for a short-lived Azure Resource Manag
 
 ### Test parameters
 
-Thresholds come from the audited research or from the provider document linked in the table. A setting replaces its default list; include the default values you want to keep.
+Thresholds come from the audited research or from the provider document linked in the table. A setting replaces its default list; include the default values you want to keep. To empty the internet sources, the RDP or SSH ports or the Activity Log categories, set the list to a single comma: the test then records insufficient evidence and names the parameter, until you set values again. The other lists need at least one value.
 
 | Setting | Test | Default |
 | --- | --- | --- |
@@ -263,7 +263,7 @@ Thresholds come from the audited research or from the provider document linked i
 | `OPEN_COMPLIANCE_AZURE_ACTIVITY_LOG_CATEGORIES` | Activity Log exported | `Administrative,Alert,Policy,Security` (CIS Microsoft Azure Foundations 2.0.0, 5.1.2, [recommendation text](https://raw.githubusercontent.com/turbot/steampipe-mod-azure-compliance/main/cis_v200/docs/cis_v200_5_1_2.md)) |
 | `OPEN_COMPLIANCE_AZURE_ACTIVITY_LOG_DESTINATIONS` | Activity Log exported | Any. Destination kinds a setting must use: `workspace`, `storage`, `event_hub` |
 
-The app refuses to start when a setting is malformed.
+The app refuses to start when a setting is malformed, and the error names the setting.
 
 ### What the tests read
 
@@ -282,7 +282,7 @@ Every run also reads the subscription itself (`Microsoft.Resources/subscriptions
 ### Check it works
 
 1. Start the server with the settings above and open **Azure connection** from the evidence workspace as an operator. Without the settings the screen says the connector is not set up.
-2. Choose **Verify connection**. It gets a token from the credential source in use and, for each subscription, confirms it is readable and in the configured tenant, then reads the identity's effective permissions there and names each permission the tests need that is missing. The **Setup check** reports the same as one probe that names the credential source.
-3. Choose **Run now**. The run reads each subscription and records one check per test.
+2. Choose **Verify connection**. It gets a token from the credential source in use and, for each subscription, confirms it is readable and in the configured tenant, then reads the identity's effective permissions there and names each permission the tests need that is missing. The **Setup check** reports the same as one probe; when it passes, it says which credential source signs in: the client secret file, the certificate file or the Azure CLI login. Verify connection refuses a connector disconnected on **Connectors**.
+3. Choose **Run now**. The run reads each subscription and records one check per test. A run cut off by a server restart shows when it started and that it stopped, and **Run again** starts a new one.
 4. Choose **Enable schedule**, keep or change the interval (1 to 168 hours; the form starts at 24) and save. Scheduled runs then follow every interval; a run that cannot read records insufficient evidence and the schedule keeps running. Only an operator turns it off (`PUT /api/connectors/azure/schedule` with `intervalHours` and `enabled`).
 5. The results appear per subscription on **Azure connection**, each test in **Test catalog** with its cadence, and the connector on **Connectors** with its health and run times. Disconnecting it there stops every new run until it is reconnected.
