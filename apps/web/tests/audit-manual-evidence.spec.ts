@@ -165,6 +165,9 @@ test("assigned reviewer opens a manual feedback thread and inspects its exact cu
   expect(reads).toEqual([]);
   const ledger = page.getByRole("region", { name: "Feedback ledger" });
   await expect(ledger.getByText(followUp.message)).toBeVisible();
+  // The entry's author arrives as a member ID with no person: the ledger says so, never the ID.
+  await expect(ledger.getByText("Unknown member")).toBeVisible();
+  await expect(ledger.getByText(reviewer.memberId, { exact: true })).toHaveCount(0);
   await ledger.getByRole("button", { name: "Open thread 71" }).click();
   await expect(page.getByRole("button", { name: "Resolve follow-up", exact: true })).toBeVisible();
   await ledger.getByRole("button", { name: `Inspect ${ledgerLabel}` }).click();
