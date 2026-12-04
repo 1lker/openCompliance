@@ -3,7 +3,9 @@ import type { components, operations } from "../generated/schema";
 
 export type AssignmentRole = components["schemas"]["Role"];
 export type Member = components["schemas"]["Member"];
-export type MemberPage = components["schemas"]["MemberPage"];
+/** A member the picker can offer, by display name (empty when the member set none). */
+export type AssignmentMember = { memberId: string; displayName: string };
+export type MemberPage = Omit<components["schemas"]["MemberPage"], "members"> & { members?: AssignmentMember[] };
 export type ListAssignmentMembersQuery =
   operations["listAssignmentMembers"]["parameters"]["query"];
 
@@ -44,12 +46,20 @@ function isMember(value: unknown): value is Member {
     && isRole(value.role);
 }
 
-function isMemberPage(value: unknown): value is MemberPage {
-  return isRecord(value)
-    && isMember(value.access)
-    && Array.isArray(value.memberIds)
-    && value.memberIds.every(isValidMemberId)
-    && (value.nextAfter === null || isValidMemberId(value.nextAfter));
+function isAssignmentMember(value: unknown): value is AssignmentMember {
+  return isRecord(value) && isValidMemberId(value.memberId) && typeof value.displayName === "string";
+}
+
+function decodeMemberPage(value: unknown): MemberPage | null {
+  if (!isRecord(value)
+    || !isMember(value.access)
+    || !Array.isArray(value.memberIds)
+    || !value.memberIds.every(isValidMemberId)
+    || !(value.nextAfter === null || isValidMemberId(value.nextAfter))) return null;
+  const memberIds = value.memberIds as string[];
+  const members = value.members ?? [];
+  if (!Array.isArray(members) || !members.every(isAssignmentMember)) return null;
+  return { access: value.access, memberIds, members, nextAfter: value.nextAfter as string | null };
 }
 
 async function parseErrorResponse(response: Response): Promise<AssignmentMembersApiError> {
@@ -67,7 +77,7 @@ async function parseErrorResponse(response: Response): Promise<AssignmentMembers
 
 /**
  * Fetches one cursor-paginated slice of provisioned workspace members for an assignment role.
- * Omits `prefix` and `after` when empty so backend `valid_id` validation is not tripped.
+ * `prefix` matches the start of a member ID or display name; empty `prefix` and `after` are omitted.
  */
 export async function listAssignmentMembers(
   query: ListAssignmentMembersQuery,
@@ -94,9 +104,9 @@ export async function listAssignmentMembers(
     throw await parseErrorResponse(response);
   }
 
-  const payload: unknown = await response.json();
-  if (!isMemberPage(payload)) {
+  const page = decodeMemberPage(await response.json());
+  if (!page) {
     throw new Error("Invalid assignment members page response");
   }
-  return payload;
+  return page;
 }

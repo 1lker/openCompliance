@@ -12,6 +12,10 @@ export type ActivityEvent = components["schemas"]["ActivityEvent"] & {
   documentId: string | null;
   documentVersion: number | null;
   previousMemberId: string | null;
+  auditEngagementTitle: string | null;
+  reviewerDisplayName: string | null;
+  accessChangeReason: string | null;
+  accessEndsOn: string | null;
 };
 export const statementExported = "applicability_statement_exported";
 export const auditStatementRead = "audit_applicability_statement_read";
@@ -100,6 +104,24 @@ function decodePreviousMember(kind: string, { previousMemberId }: Record<string,
   throw new Error("Invalid activity previous member");
 }
 
+function optionalText(value: unknown): string | null {
+  if (value === undefined || value === null) return null;
+  if (typeof value === "string" && value.trim() !== "") return value;
+  throw new Error("Invalid activity detail");
+}
+
+/** Names and the recorded reason the server adds to audit engagement events. */
+function decodeAuditDetails({ auditEngagementTitle, reviewerDisplayName, accessChangeReason, accessEndsOn }: Record<string, unknown>) {
+  const endsOn = optionalText(accessEndsOn);
+  if (endsOn !== null && !/^\d{4}-\d{2}-\d{2}$/.test(endsOn)) throw new Error("Invalid activity detail");
+  return {
+    auditEngagementTitle: optionalText(auditEngagementTitle),
+    reviewerDisplayName: optionalText(reviewerDisplayName),
+    accessChangeReason: optionalText(accessChangeReason),
+    accessEndsOn: endsOn,
+  };
+}
+
 function decodeEvent(value: unknown): ActivityEvent {
   if (!isRecord(value)) throw new Error("Invalid activity event");
   const { id, recordedAt, kind, memberId, checkId, externalFindingId, auditEngagementId, auditItemId, applicabilityStatementId } = value;
@@ -139,6 +161,7 @@ function decodeEvent(value: unknown): ActivityEvent {
     id, recordedAt, kind, memberId, checkId, externalFindingId, auditEngagementId, auditItemId, ...control, ...policy, ...document,
     applicabilityStatementId: typeof applicabilityStatementId === "string" ? applicabilityStatementId : null,
     previousMemberId,
+    ...decodeAuditDetails(value),
   };
 }
 

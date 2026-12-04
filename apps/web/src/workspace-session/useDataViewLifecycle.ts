@@ -37,6 +37,7 @@ export function useDataViewLifecycle({
   discardScope,
   onFailure,
   onInvalidEvidenceCursor,
+  landAfterSignIn,
   setAccess,
   setSessionResolved,
   setVerifiedNavRevision,
@@ -71,6 +72,8 @@ export function useDataViewLifecycle({
   onFailure: (error: unknown) => void;
   /** Called when the server refuses the page cursor in the Evidence URL; the caller drops it from the URL. */
   onInvalidEvidenceCursor: () => void;
+  /** Called with the session just read after a code sign-in; true when it opened the reviewer's engagements instead. */
+  landAfterSignIn: (admitted: WorkspaceAccess, attempt: number) => boolean;
   setAccess: Dispatch<SetStateAction<WorkspaceAccess | undefined>>;
   setSessionResolved: Dispatch<SetStateAction<boolean>>;
   setVerifiedNavRevision: Dispatch<SetStateAction<number>>;
@@ -191,7 +194,7 @@ export function useDataViewLifecycle({
           if (!(failure instanceof ApiError && failure.status === 404)) throw failure;
         }
         if (isSuperseded()) return;
-        if (admitted?.role === "participant") {
+        if (admitted && (landAfterSignIn(admitted, attempt) || admitted.role === "participant")) {
           settleInFlight();
           resetScopeWatermarks();
           clearReviewScope();
@@ -258,6 +261,7 @@ export function useDataViewLifecycle({
     minGateDataSeqRef,
     onInvalidEvidenceCursor,
     pendingSessionDenialRef,
+    landAfterSignIn,
     resetScopeWatermarks,
     scopeRevision,
     sessionGateActiveRef,

@@ -16,9 +16,17 @@ use utoipa::ToSchema;
 
 use crate::{
     ApiError, ApiFailure, AppState, access, api_error,
+    audit_engagement::team::access_ended,
     oidc_provider::{Config, Provider},
     oidc_store,
 };
+
+/// Where an identity sign-in lands when the reviewer's audit access has ended. The sign-in
+/// screen explains it; no session starts.
+const ACCESS_ENDED_REDIRECT: &str = "/?signIn=access_ended";
+
+/// Where a reviewer lands after signing in: the engagements they were invited to review.
+const REVIEWER_START: &str = "/?view=engagements";
 
 #[derive(Serialize, ToSchema)]
 pub(crate) struct AuthOptions {
@@ -316,7 +324,7 @@ pub(crate) async fn start(
     get,
     path = "/api/oidc/callback",
     responses(
-        (status = 303, description = "App session created"),
+        (status = 303, description = "App session created (a reviewer lands on their engagements), or no session because the reviewer's audit access has ended (redirects to the sign-in screen with `signIn=access_ended`)"),
         (status = 401, description = "Identity sign-in was invalid or unavailable", body = ApiError),
         (status = 404, description = "OIDC is unavailable", body = ApiError)
     )
@@ -368,6 +376,16 @@ pub(crate) async fn callback(
     .await
     .map_err(access::unavailable)?
     .ok_or_else(failed)?;
+    if access_ended::has_ended(&mut tx, &member.workspace_id, &member.member_id)
+        .await
+        .map_err(access::unavailable)?
+    {
+        let mut response = Redirect::to(ACCESS_ENDED_REDIRECT).into_response();
+        response
+            .headers_mut()
+            .append(header::SET_COOKIE, flow_cookie(&state.access, "", 0)?);
+        return Ok(response);
+    }
     let token = access::random_token()
         .map_err(|_| api_error(StatusCode::INTERNAL_SERVER_ERROR, "access_unavailable"))?;
     let digest = access::digest_token(&token).expect("Generated token is valid");
@@ -414,7 +432,12 @@ pub(crate) async fn callback(
     .map_err(access::unavailable)?;
     tx.commit().await.map_err(access::unavailable)?;
 
-    let mut response = Redirect::to("/").into_response();
+    let landing = if member.role == access::Role::Reviewer {
+        REVIEWER_START
+    } else {
+        "/"
+    };
+    let mut response = Redirect::to(landing).into_response();
     let [(name, value)] = state.access.cookie(&token, 8 * 60 * 60);
     response.headers_mut().append(name, value);
     response

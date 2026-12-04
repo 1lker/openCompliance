@@ -10,6 +10,11 @@ function riskPin(risk: Risk) {
   return `${risk.id}:${risk.revision}`;
 }
 
+/** A revision read can omit the check exceptions the list loaded; they name the risk, not one revision. */
+function keepListedExceptions(latest: Risk, listed?: Risk): Risk {
+  return latest.exceptions.length > 0 || !listed ? latest : { ...latest, exceptions: listed.exceptions };
+}
+
 export function useRiskRegister(access: WorkspaceAccess, onAccessChange: (error?: ApiError) => void) {
   const read = useCallback((before: string | null, signal: AbortSignal) => listRisks(access, before, signal), [access]);
   const accessFailure = useCallback((failure: unknown) => {
@@ -28,6 +33,10 @@ export function useRiskRegister(access: WorkspaceAccess, onAccessChange: (error?
   const initial = form === "new" ? undefined : form;
   const conflict = initial ? stale.current.has(riskPin(initial)) : false;
   const history = records.page?.items.find(({ id }) => id === historyId);
+
+  function remember(risk: Risk) {
+    records.remember(keepListedExceptions(risk, records.page?.items.find(({ id }) => id === risk.id)));
+  }
 
   async function act(run: (signal: AbortSignal) => Promise<unknown>, onFailure: (failure: unknown) => void) {
     const signal = records.mutationSignal();
@@ -56,7 +65,7 @@ export function useRiskRegister(access: WorkspaceAccess, onAccessChange: (error?
 
   async function reloadRisk(reference: Risk, signal: AbortSignal) {
     const latest = await readLatest(reference, reference.revision + 1, signal);
-    if (!signal.aborted) records.remember(latest);
+    if (!signal.aborted) remember(latest);
   }
 
   async function confirmReceipt(saved: Receipt, signal: AbortSignal) {
@@ -66,7 +75,7 @@ export function useRiskRegister(access: WorkspaceAccess, onAccessChange: (error?
       const minimum = Math.max(saved.risk.revision, current?.revision ?? 0);
       const latest = await readLatest(saved.risk, minimum, signal);
       if (signal.aborted) return;
-      records.remember(latest);
+      remember(latest);
       setConfirmation(saved.confirmation);
       setReceipt(undefined);
     } catch (failure) {
@@ -93,7 +102,7 @@ export function useRiskRegister(access: WorkspaceAccess, onAccessChange: (error?
       if (result.status === 200) {
         await confirmReceipt({ risk: result.risk, confirmation: message, state: "loading" }, signal);
       } else {
-        records.remember(result.risk);
+        remember(result.risk);
         setConfirmation(message);
       }
     }, (failure) => {
@@ -114,7 +123,7 @@ export function useRiskRegister(access: WorkspaceAccess, onAccessChange: (error?
     return act(async (signal) => {
       const latest = await readLatest(initial, initial.revision + 1, signal);
       if (signal.aborted) return;
-      records.remember(latest);
+      remember(latest);
       stale.current.delete(riskPin(initial));
       setForm(latest);
     }, () => setError("Could not load the latest risk revision. Try again."));

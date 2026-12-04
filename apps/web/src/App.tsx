@@ -10,7 +10,7 @@ import { useState, type ReactNode } from "react";
 import WorkspaceActivity from "./activity/WorkspaceActivity";
 import ApplicabilityStatements from "./applicability-statements/ApplicabilityStatements";
 import { AppearanceMenu, useAppearance } from "./appearance";
-import AuditEngagements from "./AuditEngagements";
+import AuditEngagements, { CREATE_ENGAGEMENT_BUTTON_ID } from "./AuditEngagements";
 import ControlRegister from "./controls/ControlRegister";
 import EvidenceDocuments from "./evidence-documents/EvidenceDocuments";
 import { EvidenceSections, UploadDocumentAction } from "./evidence-documents/EvidenceSections";
@@ -94,6 +94,7 @@ function WorkspaceApp({
     restoreSelectionFocus,
     clearSelectionFocus,
     refresh,
+    signedIn,
     endSession,
     navigate,
     onNavigateSearch,
@@ -103,6 +104,7 @@ function WorkspaceApp({
     onAccessChange,
   } = useWorkspaceSession();
   const [memberAddRequest, setMemberAddRequest] = useState(0);
+  const [engagementCreateRequest, setEngagementCreateRequest] = useState(0);
   const [connectorValidateRequest, setConnectorValidateRequest] = useState(0);
   const roleSwitch = (layout: "rail" | "collapsed" | "topbar") => access && <ExampleRoleMenu access={access} layout={layout} />;
   const [googleHeaderAction, setGoogleHeaderAction] = useState<ReactNode>(null);
@@ -122,7 +124,7 @@ function WorkspaceApp({
     return <WorkspaceEntryPending appearanceMenu={appearanceMenu} />;
   }
   if (isProtectedView(view) && state.kind === "sign_in") {
-    return <WorkspaceSignIn view={view} onSuccess={refresh} appearanceMenu={appearanceMenu} />;
+    return <WorkspaceSignIn view={view} onSuccess={signedIn} appearanceMenu={appearanceMenu} />;
   }
   if (access?.role === "participant") {
     return (
@@ -244,6 +246,7 @@ function WorkspaceApp({
         access={access}
         search={search}
         verifyingNavigation={verifyingNavigation}
+        createRequest={engagementCreateRequest}
         onNavigateSearch={onNavigateSearch}
         onAccessChange={onAccessChange}
       />
@@ -443,6 +446,9 @@ function WorkspaceApp({
           <Button label="Program overview" href={views.overview.href} variant="secondary" />
         ) : access?.role === "operator" && view === "members" && !roleRestricted && !verifyingNavigation ? (
           <Button id={ADD_MEMBER_BUTTON_ID} label="Add member" variant="primary" onClick={() => setMemberAddRequest((count) => count + 1)} />
+        ) : access?.role === "operator" && view === "engagements" && !roleRestricted && !verifyingNavigation ? (
+          <Button id={CREATE_ENGAGEMENT_BUTTON_ID} label="Create engagement" variant="primary"
+            onClick={() => setEngagementCreateRequest((count) => count + 1)} />
         ) : access?.role === "operator" && view === "connectors" && !roleRestricted && !verifyingNavigation ? (
           <Button id={VALIDATE_CONNECTORS_BUTTON_ID} label="Validate GitHub" variant="primary"
             onClick={() => setConnectorValidateRequest((count) => count + 1)} />

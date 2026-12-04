@@ -44,7 +44,7 @@ fn input(workspace: &str, request: &str, records: &[Value]) -> Value {
     check.extend(report);
     json!({
         "workspaceId":workspace, "memberId":"operator", "requestId":request, "title":"Period sample",
-        "periodFrom":FROM, "periodUntil":UNTIL, "reviewerMemberId":"auditor", "selections":check,
+        "periodFrom":FROM, "accessStartsOn":"2026-01-01", "accessEndsOn":"2999-12-31", "periodUntil":UNTIL, "reviewerMemberId":"auditor", "selections":check,
         "manualEvidenceSelections":manual, "prowlerEvidenceSelections":prowler
     })
 }

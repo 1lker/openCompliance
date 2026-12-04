@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { MemberPage } from "../src/assignment-members/transport";
 import { scanAccessibility } from "./support/accessibility";
+import { releasedTeam } from "./support/auditTeam";
 import { routeChecks } from "./support/checkRoutes";
 
 const operatorAccess: WorkspaceAccess = {
@@ -74,7 +75,7 @@ async function expectNoHorizontalOverflow(page: Page) {
   expect(layout.scrollWidth).toBeLessThanOrEqual(layout.clientWidth);
 }
 
-test("sends exact query params, validates runtime responses, handles loading/empty/error retries, and guards invalid literal prefixes", async ({ page }) => {
+test("sends exact query params, validates runtime responses, handles loading/empty/error retries, and labels members by name", async ({ page }) => {
   await setupBaseRoutes(page);
 
   const memberRequests: Array<Record<string, string | null>> = [];
@@ -118,6 +119,22 @@ test("sends exact query params, validates runtime responses, handles loading/emp
           json: {
             access: operatorAccess,
             memberIds: ["alpha-tester-1", "alpha-tester-2"],
+            members: [
+              { memberId: "alpha-tester-1", displayName: "Ada Lovelace" },
+              { memberId: "alpha-tester-2", displayName: "" },
+            ],
+            nextAfter: null,
+          } satisfies MemberPage,
+        });
+        return;
+      }
+
+      if (params.prefix === "Ada L") {
+        await route.fulfill({
+          json: {
+            access: operatorAccess,
+            memberIds: ["alpha-tester-1"],
+            members: [{ memberId: "alpha-tester-1", displayName: "Ada Lovelace" }],
             nextAfter: null,
           } satisfies MemberPage,
         });
@@ -173,22 +190,29 @@ test("sends exact query params, validates runtime responses, handles loading/emp
   await page.getByRole("button", { name: "Retry", exact: true }).click();
   await expect(page.getByRole("alert").filter({ hasText: "Could not load workspace members. Try again." })).toBeVisible();
   await page.getByRole("button", { name: "Retry", exact: true }).click();
-  await expect(page.getByRole("option", { name: "alpha-tester-1", exact: true })).toBeVisible();
+  // Members with a name are labelled by it; a member ID never labels a named member.
+  const listbox = page.getByRole("listbox", { name: "Available tester members" });
+  await expect(listbox.getByRole("option")).toHaveCount(2);
+  await expect(listbox.getByRole("option", { name: "Ada Lovelace", exact: true })).toBeVisible();
+  await expect(listbox.getByRole("option", { name: /alpha-tester/ })).toHaveCount(0);
 
-  // Invalid literal prefix (uppercase/spaces) must NOT send a 400 network request.
-  const countBeforeInvalidPrefix = memberRequests.length;
-  const searchInput = page.getByLabel("Filter tester member IDs");
-  await searchInput.fill("Alpha !");
-  await expect(page.getByText(/No tester IDs match "Alpha !"/)).toBeVisible();
-  expect(memberRequests).toHaveLength(countBeforeInvalidPrefix);
+  // The prefix matches the start of a display name and may contain a space.
+  const searchInput = page.getByLabel("Filter tester members");
+  await searchInput.fill("Ada L");
+  await expect(listbox.getByRole("option")).toHaveCount(1);
+  await expect(listbox.getByRole("option", { name: "Ada Lovelace", exact: true })).toBeVisible();
+  expect(memberRequests.some((entry) => entry.prefix === "Ada L" && entry.role === "tester")).toBe(true);
 
-  // Valid literal prefix with no results distinguishes prefix empty state.
+  // A prefix with no results shows the empty status and no options.
   await searchInput.fill("missing-prefix");
-  await expect(page.getByText('No tester IDs match prefix "missing-prefix".')).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: "missing-prefix" })).toBeVisible();
+  await expect(page.getByRole("option")).toHaveCount(0);
 
   // Valid literal prefix matching alpha-tester-2.
+  // A member ID prefix still matches; a member whose name is known to be empty is not labelled by the ID.
   await searchInput.fill("alpha-tester-2");
-  await expect(page.getByRole("option", { name: "alpha-tester-2", exact: true })).toBeVisible();
+  await expect(listbox.getByRole("option")).toHaveCount(1);
+  await expect(listbox.getByRole("option", { name: "alpha-tester-2" })).toHaveCount(0);
   await page.keyboard.press("Escape");
   await expect(testerTrigger).toBeFocused();
 
@@ -282,7 +306,7 @@ test("supports keyboard search, Load more paging + retry, Escape focus restore, 
   await testerTrigger.click();
 
   // Type literal prefix while initial request is still in flight -> stale response must be discarded!
-  const searchInput = page.getByLabel("Filter tester member IDs");
+  const searchInput = page.getByLabel("Filter tester members");
   await searchInput.fill("alpha");
   await expect(page.getByRole("option", { name: "alpha-tester-01", exact: true })).toBeVisible();
   releaseSlowInitial();
@@ -305,7 +329,7 @@ test("supports keyboard search, Load more paging + retry, Escape focus restore, 
 
   // Reopen, search "alpha", tab to Load more -> initial loadMore error preserves loaded items -> Retry succeeds.
   await testerTrigger.click();
-  await page.getByLabel("Filter tester member IDs").fill("alpha");
+  await page.getByLabel("Filter tester members").fill("alpha");
   await expect(page.getByRole("option", { name: "alpha-tester-01", exact: true })).toBeVisible();
 
   const loadMoreBtn = page.getByRole("button", { name: "Load more", exact: true });
@@ -403,7 +427,7 @@ test("enforces returned-member-only submission, requestId idempotency, immediate
         id: "eng-new",
         workspaceId: "alpha",
         title: body.title,
-        reviewerMemberId: body.reviewerMemberId,
+        ...releasedTeam, accessStartsOn: body.accessStartsOn, accessEndsOn: body.accessEndsOn,
         periodFrom: body.periodFrom,
         periodUntil: body.periodUntil,
         createdByMemberId: "alpha-operator",
@@ -421,7 +445,7 @@ test("enforces returned-member-only submission, requestId idempotency, immediate
         id: "eng-new",
         workspaceId: "alpha",
         title: "Picker engagement",
-        reviewerMemberId: "alpha-auditor",
+        ...releasedTeam,
         periodFrom: "2026-01-10",
         periodUntil: "2026-01-20",
         createdByMemberId: "alpha-operator",
@@ -455,28 +479,22 @@ test("enforces returned-member-only submission, requestId idempotency, immediate
   expect(findingRequests[0]?.requestId).toBe(findingRequests[1]?.requestId);
   await expect(page.getByRole("heading", { name: "Assign external finding", exact: true })).toHaveCount(0);
 
-  // 2. New engagement blocks operator-as-reviewer, requires returned reviewer, preserves requestId & retires immediately.
+  // 2. A new engagement preserves its requestId across a retry and retires its drawer immediately.
   await page.goto("/?view=engagements");
-  await page.getByRole("button", { name: "New engagement", exact: true }).click();
-  await page.getByLabel("Engagement title").fill("Picker engagement");
-  await page.getByLabel("Period start (UTC, inclusive)").fill("2026-01-10");
-  await page.getByLabel("Period end (UTC, exclusive)").fill("2026-01-20");
-  await page.getByRole("button", { name: "Select Production change approval" }).click();
-
-  const reviewerTrigger = page.getByRole("combobox", { name: /Reviewer member ID/i });
-  await reviewerTrigger.click();
-  await page.getByRole("option", { name: "alpha-operator", exact: true }).click();
-  await expect(page.getByText("Reviewer must be a different member from the operator.").first()).toBeVisible();
-  await expect(page.getByRole("button", { name: "Create engagement", exact: true })).toBeDisabled();
-
-  await reviewerTrigger.click();
-  await page.getByRole("option", { name: "alpha-auditor", exact: true }).click();
   await page.getByRole("button", { name: "Create engagement", exact: true }).click();
-  await expect(page.getByText("Could not create the audit engagement. Try again.")).toBeVisible();
-  await page.getByRole("button", { name: "Create engagement", exact: true }).click();
+  const drawer = page.getByRole("dialog", { name: "Create audit engagement" });
+  await drawer.getByLabel("Engagement title").fill("Picker engagement");
+  await drawer.getByLabel("Audit period start").fill("2026-01-10");
+  await drawer.getByLabel("Audit period end").fill("2026-01-20");
+  await drawer.getByLabel("Access starts").fill("2026-12-01");
+  await drawer.getByLabel("Access ends").fill("2027-12-31");
+  await drawer.getByRole("button", { name: "Select Production change approval" }).click();
+  await drawer.getByRole("button", { name: "Create engagement", exact: true }).click();
+  await expect(drawer.getByText("Could not create the audit engagement. Try again.")).toBeVisible();
+  await drawer.getByRole("button", { name: "Create engagement", exact: true }).click();
   expect(engagementRequests).toHaveLength(2);
   expect(engagementRequests[0]?.requestId).toBe(engagementRequests[1]?.requestId);
-  await expect(page.getByRole("heading", { name: "Create audit engagement", exact: true })).toHaveCount(0);
+  await expect(drawer).toHaveCount(0);
 });
 
 test("discards cached records and clears selections on 401, 403, and access mismatch", async ({ page }) => {

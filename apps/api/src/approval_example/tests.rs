@@ -288,7 +288,7 @@ async fn every_example_role_starts_with_assigned_content() {
         .as_array()
         .unwrap()
         .iter()
-        .find(|engagement| engagement["reviewerMemberId"] == roster::REVIEWER)
+        .find(|engagement| engagement["state"] == "in_review")
         .unwrap();
     let detail = json_body(
         send(

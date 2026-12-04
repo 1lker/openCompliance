@@ -513,11 +513,16 @@ async fn finished_and_withdrawn_work_leaves_the_queue_and_a_deactivated_member_h
     sqlx::query("UPDATE audit_engagements SET revoked_at=statement_timestamp(),revoked_by_member_id='engagement-owner' WHERE workspace_id=$1 AND id=$2")
         .bind(&workspace).bind(&engagement).execute(&pool).await.unwrap();
     seed::acknowledge(&pool, &workspace, assignment).await;
-    for cookie in [&priya, &ines, &sofia] {
+    for cookie in [&priya, &sofia] {
         let (status, body) = call(&app, MY_WORK, Some(cookie), None).await;
         assert_eq!(status, StatusCode::OK, "{body}");
         assert!(flat(&body).is_empty(), "{body}");
     }
+    // The reviewer's only engagement is revoked, so their audit access has ended.
+    assert_eq!(
+        call(&app, MY_WORK, Some(&ines), None).await,
+        (StatusCode::UNAUTHORIZED, json!({"error":"access_ended"}))
+    );
 
     seed::acknowledgement(&pool, &workspace, "sofia-rossi", "Data retention policy").await;
     assert_eq!(

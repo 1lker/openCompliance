@@ -233,7 +233,7 @@ pub(crate) async fn detail(
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Origin or actor binding refused", body = ApiError),
         (status = 404, description = "Engagement or window unavailable in this scope", body = ApiError),
-        (status = 409, description = "Window or sample unavailable, or a different sample is pinned", body = ApiError),
+        (status = 409, description = "Window or sample unavailable, a different sample is pinned, or the engagement is completed", body = ApiError),
         (status = 500, description = "Window sample could not be recorded", body = ApiError)
     )
 )]
@@ -267,6 +267,7 @@ pub(crate) async fn attach(
         if engagement.revoked_at.is_some() {
             return Err(conflict("engagement_revoked"));
         }
+        super::team::require_not_completed(&engagement)?;
         let saved = pin(&state, &mut tx, &member, &engagement, selection).await?;
         (StatusCode::CREATED, saved)
     };

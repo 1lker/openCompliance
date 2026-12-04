@@ -22,6 +22,7 @@ use crate::{
     ApiError, ApiFailure, AppState,
     access::{self, Member, Role},
     api_error,
+    audit_engagement::team_open,
     control_register::{
         ControlQuery, PAGE_SIZE, TEXT_MAX, TITLE_MAX, TODAY_UTC, invalid, not_found, positive_id,
         text,
@@ -645,7 +646,8 @@ async fn vendor_member(
 }
 
 /// SQL predicate: the engagement of row `source` (its `workspace_id` and `engagement_id`) is open
-/// and the member at `reviewer` reviews it.
+/// to its audit team, as `team_open!` defines it, and the member at `reviewer` is still on that
+/// team. Each engagement is judged on its own.
 fn reviewed_by(source: &str, reviewer: &str) -> String {
     format!(
         "EXISTS (
@@ -653,8 +655,9 @@ fn reviewed_by(source: &str, reviewer: &str) -> String {
             JOIN audit_engagement_reviewers reviewer
               ON (reviewer.workspace_id,reviewer.engagement_id)=(engagement.workspace_id,engagement.id)
             WHERE (engagement.workspace_id,engagement.id)=({source}.workspace_id,{source}.engagement_id)
-              AND engagement.revoked_at IS NULL AND reviewer.member_id={reviewer}
-        )"
+              AND {open} AND reviewer.member_id={reviewer} AND reviewer.removed_at IS NULL
+        )",
+        open = team_open!(engagement),
     )
 }
 

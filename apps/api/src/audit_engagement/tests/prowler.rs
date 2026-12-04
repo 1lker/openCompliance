@@ -73,7 +73,7 @@ async fn scoped_retained_prowler_selections_are_exact_bounded_and_durable() {
     .await;
     let draft = |req: &str, selections: &[Value]| {
         json!({"workspaceId":ws,"memberId":"operator","requestId":req,
-        "title":"Audit","reviewerMemberId":"reviewer","periodFrom":"2026-01-01","periodUntil":"2026-02-01",
+        "title":"Audit","reviewerMemberId":"reviewer","periodFrom":"2026-01-01","accessStartsOn":"2026-01-01", "accessEndsOn":"2999-12-31", "periodUntil":"2026-02-01",
         "selections":[],"prowlerEvidenceSelections":selections})
     };
     let hidden = (StatusCode::NOT_FOUND, json!({"error":"not_found"}));
@@ -126,6 +126,7 @@ async fn scoped_retained_prowler_selections_are_exact_bounded_and_durable() {
         .0,
         StatusCode::CONFLICT
     );
+    release(&app, &op, &created).await;
     let root = format!("{ENGAGEMENTS}/{}", created["id"].as_str().unwrap());
     let export = format!("{root}/export");
     let bind = |workspace: &str, member: &str| json!({"workspaceId":workspace,"memberId":member});
@@ -215,6 +216,7 @@ async fn scoped_retained_prowler_selections_are_exact_bounded_and_durable() {
     );
     let (status, full) = call(&app, ENGAGEMENTS, &op, Some(draft("max", &candidates))).await;
     assert_eq!(status, StatusCode::CREATED, "{full}");
+    release(&app, &op, &full).await;
     let attach_window = format!(
         "{ENGAGEMENTS}/{}/github-window-sample",
         full["id"].as_str().unwrap()

@@ -15,14 +15,11 @@ import {
   type ReviewFollowUp,
 } from "./types";
 
-export const dispositionSpecs: Record<
-  ReviewDisposition,
-  { label: string; icon: IconName; variant: BadgeVariant }
-> = {
-  pending_review: { label: "Pending review", icon: "clock", variant: "neutral" },
-  accepted: { label: "Accepted", icon: "checkDouble", variant: "green" },
-  follow_up_requested: { label: "Follow-up requested", icon: "info", variant: "blue" },
-  exception_noted: { label: "Exception noted", icon: "warning", variant: "purple" },
+export const dispositionSpecs: Record<ReviewDisposition, { label: string; icon: IconName }> = {
+  pending_review: { label: "Pending review", icon: "clock" },
+  accepted: { label: "Accepted", icon: "checkDouble" },
+  follow_up_requested: { label: "Follow-up requested", icon: "info" },
+  exception_noted: { label: "Exception noted", icon: "warning" },
 };
 
 export const followUpSpecs: Record<

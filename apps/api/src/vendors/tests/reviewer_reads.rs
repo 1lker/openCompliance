@@ -44,31 +44,27 @@ fn read(member: &str, kind: &str, engagement: &str, vendor: &Value) -> VendorRea
     )
 }
 
-/// An engagement of the operator's workspace that selects `vendors` for `reviewer`.
+/// An engagement of the operator's workspace, released to the audit team, that selects `vendors`
+/// for `reviewer`.
 async fn engage(fx: &Fixture, request: &str, reviewer: &str, vendors: &[&Value]) -> String {
-    let (status, created) = call(
-        &fx.app,
-        ENGAGEMENTS,
-        Some(&fx.operator),
-        Some(json!({
-            "workspaceId":fx.workspace,"memberId":"priya","requestId":request,"title":"2026 SOC 2 audit",
-            "reviewerMemberId":reviewer,"periodFrom":"2026-01-01","periodUntil":"2027-01-01",
-            "selections":[],"vendorIds":vendors.iter().map(|vendor| vendor["id"].clone()).collect::<Vec<_>>()
-        })),
-    )
-    .await;
+    let (status, created) = fx
+        .engagement(
+            json!({
+                "workspaceId":fx.workspace,"memberId":"priya","requestId":request,"title":"2026 SOC 2 audit",
+                "reviewerMemberId":reviewer,"periodFrom":"2026-01-01","periodUntil":"2027-01-01",
+                "selections":[],"vendorIds":vendors.iter().map(|vendor| vendor["id"].clone()).collect::<Vec<_>>()
+            }),
+            true,
+        )
+        .await;
     assert_eq!(status, StatusCode::CREATED, "{created}");
     created["id"].as_str().unwrap().to_owned()
 }
 
 async fn revoke(fx: &Fixture, engagement: &str) {
-    let (status, revoked) = call(
-        &fx.app,
-        &format!("{ENGAGEMENTS}/{engagement}/revoke"),
-        Some(&fx.operator),
-        Some(json!({"workspaceId":fx.workspace,"memberId":"priya"})),
-    )
-    .await;
+    let (status, revoked) = fx
+        .engagement_command(&json!({"id":engagement}), "revoke")
+        .await;
     assert_eq!(status, StatusCode::OK, "{revoked}");
 }
 
@@ -147,9 +143,10 @@ async fn recorded_for_reviewers_only(suffix: &str, kind: &str) {
     assert_eq!(status, StatusCode::OK);
     expected.push(read("auditor", kind, &second, &selected));
     assert_reads(&fx, &expected).await;
+    // Their last engagement ends their audit sign-in, so there is no one left to read.
     revoke(&fx, &second).await;
     let (status, _) = call(&fx.app, &path(&selected), Some(&reviewer), None).await;
-    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
     assert_reads(&fx, &expected).await;
 }
 
@@ -300,18 +297,17 @@ async fn downloading_an_examined_document_is_recorded_against_the_engagement() {
     )
     .await;
     assert_eq!(status, StatusCode::CREATED, "{pinned}");
-    let (status, engagement) = call(
-        &fx.app,
-        ENGAGEMENTS,
-        Some(&fx.operator),
-        Some(json!({
-            "workspaceId":fx.workspace,"memberId":"priya","requestId":"audit","title":"Supplier audit",
-            "reviewerMemberId":"auditor","periodFrom":"2026-01-10","periodUntil":"2026-01-20",
-            "selections":[],"vendorIds":[vendor["id"]],
-            "documentVersionSelections":[{"controlId":control,"pinId":pinned["pin"]["id"]}]
-        })),
-    )
-    .await;
+    let (status, engagement) = fx
+        .engagement(
+            json!({
+                "workspaceId":fx.workspace,"memberId":"priya","requestId":"audit","title":"Supplier audit",
+                "reviewerMemberId":"auditor","periodFrom":"2026-01-10","periodUntil":"2026-01-20",
+                "selections":[],"vendorIds":[vendor["id"]],
+                "documentVersionSelections":[{"controlId":control,"pinId":pinned["pin"]["id"]}]
+            }),
+            true,
+        )
+        .await;
     assert_eq!(status, StatusCode::CREATED, "{engagement}");
     let engagement = engagement["id"].as_str().unwrap().to_owned();
 
