@@ -4,7 +4,7 @@ import type { Control } from "../src/controls/transport";
 import type { components } from "../src/generated/schema";
 import { scanAccessibility } from "./support/accessibility";
 import { fieldError } from "./support/fields";
-import { dismissToasts, notifications } from "./support/toast";
+import { expectToastsClearedByForm, notifications } from "./support/toast";
 
 type Catalog = components["schemas"]["TestCatalog"];
 type Entry = components["schemas"]["TestCatalogEntry"];
@@ -295,11 +295,11 @@ test("asks one evidence question whose follow-up fields belong to the chosen typ
   await expect(detail.getByText("Automated test", { exact: true })).toBeVisible();
 
   await detail.getByRole("button", { name: "Edit control", exact: true }).click();
+  await expectToastsClearedByForm(page);
   await form.getByRole("combobox", { name: "Automated test" }).click();
   await page.getByRole("option", { name: /Super admin 2-Step Verification/ }).click();
   const accessibility = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
   expect(accessibility.violations.map(({ id }) => id)).toEqual([]);
-  await dismissToasts(page);
   await save.click();
   await expect.poll(() => submissions.length).toBe(2);
   await expect(notifications(page).getByText("Control revision saved.").last()).toBeVisible();

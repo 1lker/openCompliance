@@ -54,6 +54,22 @@ export interface ActionToast {
 /** Dismiss functions of the error toasts on screen, by toast ID. Error toasts never hide on their own. */
 const failures = new Map<string, () => void>();
 
+/** Dismiss functions of every toast on screen, by toast ID. */
+const shown = new Map<string, () => void>();
+
+/**
+ * Closes every toast on screen. A form drawer calls it as it opens: a toast sits in the corner where the
+ * drawer's pinned footer is, so it would cover Cancel and the primary action.
+ */
+export function clearToasts() {
+  const open = [...shown.values()];
+  shown.clear();
+  failures.clear();
+  requestAnimationFrame(() => {
+    for (const dismiss of open) dismiss();
+  });
+}
+
 /**
  * The one way a screen reports the outcome of an action: a toast from the viewport that LayerProvider
  * mounts in App.tsx, announced through its live region. Duration and placement are Astryx defaults.
@@ -94,7 +110,8 @@ export function useActionToast(): ActionToast {
           : options.href
             ? createElement(Button, { label: "View", variant: "ghost", href: options.href })
             : undefined;
-        dismiss.current = showToast({ body: message, endContent, uniqueID });
+        dismiss.current = showToast({ body: message, endContent, uniqueID, onHide: () => shown.delete(uniqueID) });
+        shown.set(uniqueID, dismiss.current);
         if (options.undo) held.current.set(uniqueID, dismiss.current);
         else held.current.delete(uniqueID);
       },
@@ -102,7 +119,8 @@ export function useActionToast(): ActionToast {
         const uniqueID = `failed:${message}`;
         const dismiss = { current: () => {} };
         const endContent = options.retry ? action("Retry", options.retry, dismiss) : undefined;
-        dismiss.current = showToast({ body: message, type: "error", endContent, uniqueID });
+        dismiss.current = showToast({ body: message, type: "error", endContent, uniqueID, onHide: () => shown.delete(uniqueID) });
+        shown.set(uniqueID, dismiss.current);
         held.current.set(uniqueID, dismiss.current);
         failures.set(uniqueID, dismiss.current);
       },
