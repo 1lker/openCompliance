@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 import { scanAccessibility } from "./support/accessibility";
 import { connector, disconnected, routeInventory } from "./support/connectorInventory";
 import { routeChecks } from "./support/checkRoutes";
+import { reportOf, routeRepositories } from "./support/githubRepositories";
 import { dismissToasts, expectOneToastOnly } from "./support/toast";
 
 const connectionPath = "**/api/connectors/github";
@@ -31,6 +32,11 @@ const reachable = {
   memberId: "operator",
   reachability: "reachable",
 };
+
+// These specs cover the connection, capture and verification; the repositories have their own spec.
+test.beforeEach(async ({ page }) => {
+  await routeRepositories(page, () => reportOf([]));
+});
 
 test("records one scoped pull request and opens its exact evidence", async ({ page }) => {
   await page.route(connectionPath, (route) => route.fulfill({
@@ -255,6 +261,8 @@ test("cancels a held verification when the configured operator changes", async (
   const finishedVerification = new Promise<void>((resolve) => { finishVerification = resolve; });
 
   await page.route(connectionPath, (route) => route.fulfill({ json: connection }));
+  // Nothing is decided for either operator, so the configured repository stays in the header.
+  await routeRepositories(page, () => ({ ...reportOf([]), memberId: connection.memberId }));
   await page.route(verificationPath, async (route) => {
     const requested = route.request().postDataJSON();
     if (requested.memberId === "replacement") {
@@ -318,6 +326,7 @@ test("hides prior verification when the workspace session changes ahead of the c
   await page.route(verificationPath, (route) => route.fulfill({
     json: { ...reachable, coverage: { checkpoint, lastWindow: completeWindow } },
   }));
+  await routeRepositories(page, () => ({ ...reportOf([]), workspaceId: access.workspaceId, memberId: access.memberId }));
 
   try {
     await page.goto("/?view=github");

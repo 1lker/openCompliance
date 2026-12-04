@@ -2,10 +2,17 @@ use base64::Engine;
 use sha2::{Digest, Sha256};
 
 use super::*;
-use crate::handoff_package::{
-    signing::{KEY_CREATED, KEY_ROTATED},
-    tests::{files, manifest, signed_app},
-    verify::verify,
+use std::sync::Arc;
+
+use crate::{
+    github_routes::Connection,
+    github_transport::{AppCredentials, GitHubTransport},
+    handoff_package::{
+        format::HANDOFF_FILE,
+        signing::{KEY_CREATED, KEY_ROTATED},
+        tests::{files, manifest, signed_app},
+        verify::verify,
+    },
 };
 
 const DATABASE: &str = "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL";
@@ -20,14 +27,35 @@ struct Fixture {
     engagement: String,
 }
 
-fn state(pool: &PgPool) -> AppState {
+fn state(pool: &PgPool, github: Option<Arc<Connection>>) -> AppState {
     AppState {
         pool: pool.clone(),
         evidence_store: None,
         access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
         oidc: None,
-        github: None,
+        github,
     }
+}
+
+/// The workspace's GitHub App connection, for installation 2. The export reads only what the
+/// database recorded for it, so its source is never called.
+fn github_connection(workspace: &str) -> Connection {
+    let key = std::process::Command::new("openssl")
+        .args([
+            "genpkey",
+            "-algorithm",
+            "RSA",
+            "-pkeyopt",
+            "rsa_keygen_bits:2048",
+        ])
+        .output()
+        .unwrap();
+    assert!(key.status.success());
+    let credentials =
+        AppCredentials::new(NonZeroU64::MIN, NonZeroU64::new(2).unwrap(), &key.stdout).unwrap();
+    let transport =
+        GitHubTransport::with_api(url::Url::parse("http://127.0.0.1:9/").unwrap()).unwrap();
+    Connection::fixture(workspace.to_owned(), credentials, transport)
 }
 
 async fn name(pool: &PgPool, workspace: &str, member: &str, display_name: &str) {
@@ -44,15 +72,21 @@ async fn name(pool: &PgPool, workspace: &str, member: &str, display_name: &str) 
 
 /// An engagement released to its lead reviewer, on a server with or without signing set up.
 async fn fixture(signing: bool) -> Fixture {
+    fixture_with(signing, false).await
+}
+
+/// `fixture`, on a server with or without a GitHub connection for the workspace.
+async fn fixture_with(signing: bool, github: bool) -> Fixture {
     let pool = PgPool::connect(&std::env::var(DATABASE).unwrap())
         .await
         .unwrap();
     sqlx::migrate!().run(&pool).await.unwrap();
     let workspace = access::random_token().unwrap();
+    let github = github.then(|| Arc::new(github_connection(&workspace)));
     let app = if signing {
-        signed_app(state(&pool), Path::new("unused"))
+        signed_app(state(&pool, github), Path::new("unused"))
     } else {
-        crate::app(state(&pool), Path::new("unused"))
+        crate::app(state(&pool, github), Path::new("unused"))
     };
     let operator = sign_in(&app, &pool, &workspace, "operator", Role::Operator, None).await;
     let auditor = sign_in(&app, &pool, &workspace, "auditor", Role::Reviewer, None).await;
@@ -611,4 +645,50 @@ async fn two_first_exports_at_once_sign_with_one_key() {
     .unwrap();
     assert_eq!((keys, linked), (1, 1));
     assert_eq!(f.events(KEY_CREATED).await, 0);
+}
+
+#[tokio::test]
+#[ignore = "requires openssl and OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn the_package_carries_repository_coverage_without_membership_state() {
+    let f = fixture_with(true, true).await;
+    let entry: i64 = sqlx::query_scalar(
+        "INSERT INTO program_scope_entries
+             (workspace_id, kind, name, description, created_by_member_id, request_id)
+         VALUES ($1, 'system', 'Payments platform', 'The services that move money', 'operator', 'scope-1')
+         RETURNING id",
+    )
+    .bind(&f.workspace)
+    .fetch_one(&f.pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO github_repositories
+             (workspace_id, installation_id, repository_id, full_name, accessible, observed_at,
+              decision, scope_entry_id, decided_name, decided_by_member_id, decided_at)
+         VALUES ($1, 2, 101, 'northwind/payments-api', true, statement_timestamp(),
+                 'selected', $2, 'northwind/payments-api', 'operator', statement_timestamp()),
+                ($1, 2, 102, 'northwind/website', true, statement_timestamp(),
+                 NULL, NULL, NULL, NULL, NULL)",
+    )
+    .bind(&f.workspace)
+    .bind(entry)
+    .execute(&f.pool)
+    .await
+    .unwrap();
+
+    let (status, package, _) = f.export(&f.auditor, "auditor").await;
+    assert_eq!(status, StatusCode::OK);
+    let (_, handoff) = files(&package)
+        .into_iter()
+        .find(|(name, _)| name == HANDOFF_FILE)
+        .unwrap();
+    let handoff: Value = serde_json::from_slice(&handoff).unwrap();
+    let repositories = &handoff["githubRepositories"];
+    assert_eq!(
+        repositories["rollUp"],
+        json!({"complete": 0, "selected": 1, "notCovered": 1})
+    );
+    let decided_by = &repositories["repositories"][0]["decidedBy"];
+    assert_eq!(decided_by["displayName"], "Priya Shah", "{repositories}");
+    assert!(decided_by.get("active").is_none(), "{decided_by}");
 }

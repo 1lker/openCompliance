@@ -140,6 +140,38 @@ pub(crate) struct WindowSource {
     token: String,
 }
 
+impl WindowSource {
+    /// The repository's current `owner/name`, as GitHub reported it for its ID.
+    pub(crate) fn full_name(&self) -> &str {
+        &self.repository_name
+    }
+
+    pub(crate) fn repository(&self) -> Option<Repository<'_>> {
+        let (owner, name) = self.repository_name.split_once('/')?;
+        let repository = Repository { owner, name };
+        repository.valid().then_some(repository)
+    }
+}
+
+/// Which repositories an installation token reaches.
+pub(crate) enum TokenScope<'a> {
+    /// One repository by its `name`: the bootstrap's configured repository before its ID is
+    /// known.
+    Name(&'a str),
+    /// Repositories by their immutable IDs: always and only selected ones.
+    Ids(&'a [NonZeroU64]),
+    /// Every repository of the installation, with metadata permission only, to list them.
+    Listing,
+}
+
+/// A repository the installation reaches, as GitHub lists it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct InstalledRepository {
+    pub(crate) id: NonZeroU64,
+    pub(crate) full_name: String,
+    pub(crate) archived: bool,
+}
+
 pub(crate) struct WindowCaptures {
     pub(crate) repository_id: NonZeroU64,
     pub(crate) captures: Vec<(NonZeroU64, Capture)>,
@@ -211,42 +243,80 @@ impl GitHubTransport {
             return Err(SourceError::Configuration);
         }
         let token = self
-            .installation_token(credentials, repository.name, false)
+            .installation_token(credentials, TokenScope::Name(repository.name), false)
             .await?;
         self.read_snapshot(&token.token, &repository, number, None)
+            .await
+    }
+
+    /// Captures one pull request of a repository a window source was prepared for.
+    pub(crate) async fn capture_from(
+        &self,
+        source: &WindowSource,
+        number: NonZeroU64,
+    ) -> Result<Capture, SourceError> {
+        let repository = source.repository().ok_or(SourceError::InvalidResponse)?;
+        self.read_snapshot(&source.token, &repository, number, None)
             .await
     }
 
     async fn installation_token(
         &self,
         credentials: &AppCredentials,
-        repository: &str,
+        scope: TokenScope<'_>,
         needs_metadata: bool,
     ) -> Result<InstallationToken, SourceError> {
         #[derive(Serialize)]
         struct Restrictions<'a> {
-            repositories: [&'a str; 1],
+            #[serde(skip_serializing_if = "Option::is_none")]
+            repositories: Option<[&'a str; 1]>,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            repository_ids: Option<Vec<u64>>,
             permissions: Permissions,
         }
         #[derive(Serialize)]
         struct Permissions {
-            pull_requests: &'static str,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            pull_requests: Option<&'static str>,
             #[serde(skip_serializing_if = "Option::is_none")]
             metadata: Option<&'static str>,
         }
+        let restrictions = match scope {
+            TokenScope::Name(name) => Restrictions {
+                repositories: Some([name]),
+                repository_ids: None,
+                permissions: Permissions {
+                    pull_requests: Some("read"),
+                    metadata: needs_metadata.then_some("read"),
+                },
+            },
+            TokenScope::Ids(ids) if !ids.is_empty() => Restrictions {
+                repositories: None,
+                repository_ids: Some(ids.iter().map(|id| id.get()).collect()),
+                permissions: Permissions {
+                    pull_requests: Some("read"),
+                    metadata: needs_metadata.then_some("read"),
+                },
+            },
+            TokenScope::Ids(_) => return Err(SourceError::Configuration),
+            // Listing what the installation reaches needs metadata only, and reads no
+            // pull request.
+            TokenScope::Listing => Restrictions {
+                repositories: None,
+                repository_ids: None,
+                permissions: Permissions {
+                    pull_requests: None,
+                    metadata: Some("read"),
+                },
+            },
+        };
         let installation = credentials.installation_id().to_string();
         let endpoint = self.url(&["app", "installations", &installation, "access_tokens"]);
         let request = self
             .client
             .post(endpoint)
             .bearer_auth(credentials.assertion()?)
-            .json(&Restrictions {
-                repositories: [repository],
-                permissions: Permissions {
-                    pull_requests: "read",
-                    metadata: needs_metadata.then_some("read"),
-                },
-            });
+            .json(&restrictions);
         let response = self.send(request, false).await?;
         let result: InstallationToken = decode(response).await?;
         if result.token.is_empty() {

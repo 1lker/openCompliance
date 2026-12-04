@@ -13,6 +13,7 @@ import { ApiError, loadSession, type WorkspaceAccess } from "./api";
 import type { components } from "./generated/schema";
 import { CollectionCoverageText } from "./collection-coverage/CollectionCoverageText";
 import { isCoverageLag, RUN_REASONS } from "./collection-coverage/coverageText";
+import { decodeRollUp } from "./github-connection/repositories";
 import GitHubWindow from "./GitHubWindow";
 import ScheduleDrawer, { isInterval } from "./github-schedule/ScheduleDrawer";
 import type { ScheduleSnapshot } from "./overview-workflow/workflowState";
@@ -100,6 +101,7 @@ async function readSummary(signal: AbortSignal, before?: string, update?: Update
     requiresScopeRefresh: payload.requiresScopeRefresh,
     schedule: payload.schedule,
     coverage: payload.coverage ?? null,
+    repositories: decodeRollUp(payload.repositories),
     runs: payload.runs,
     nextBefore: payload.nextBefore,
   };
@@ -437,6 +439,13 @@ export default function GitHubSchedule({
                   <CollectionCoverageText coverage={summary.coverage} />
                 </MetadataListItem>
               )}
+              {summary.repositories && (
+                <MetadataListItem label="Repositories">
+                  <Text type="body" hasTabularNumbers>
+                    {summary.repositories.complete} of {summary.repositories.selected} selected repositories complete
+                  </Text>
+                </MetadataListItem>
+              )}
             </MetadataList>
           )}
           {error && !editing && <Banner status="error" role="alert" title={error} />}
@@ -447,7 +456,12 @@ export default function GitHubSchedule({
                 workspaceId={workspaceId}
                 memberId={memberId}
                 signal={backfillSignal}
-                backfill={{ runId: backfill.id, from: backfill.windowFrom, until: backfill.windowUntil }}
+                backfill={{
+                  runId: backfill.id,
+                  from: backfill.windowFrom,
+                  until: backfill.windowUntil,
+                  repositoryId: backfill.sourceScope?.repositoryId,
+                }}
                 onAccessFailure={(failure) => {
                   if (!isAccessError(failure)) return false;
                   const signal = lifetime.current?.signal;

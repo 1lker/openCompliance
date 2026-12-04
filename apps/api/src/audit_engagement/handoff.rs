@@ -64,6 +64,10 @@ pub(crate) struct Handoff {
     statement_receipt_links: Vec<applicability_statement::StatementReceiptLink>,
     #[serde(skip_serializing_if = "Option::is_none")]
     github_window_sample: Option<github_window_sample::GitHubWindowSample>,
+    /// GitHub repository coverage when the handoff was exported: N of M selected repositories
+    /// complete, each repository, and those not covered.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    github_repositories: Option<crate::github_repositories::Report>,
     /// Selected document versions. Each one's exact bytes are a file of the package, listed in its manifest.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     document_versions: Vec<HandoffDocumentVersion>,
@@ -219,6 +223,23 @@ pub(crate) async fn export(
     } else {
         Vec::new()
     };
+    let github_repositories = match state
+        .github
+        .as_deref()
+        .filter(|connection| connection.workspace() == member.workspace_id)
+    {
+        Some(connection) => Some(
+            crate::github_repositories::report(
+                &mut tx,
+                &member.workspace_id,
+                connection.installation_id(),
+            )
+            .await
+            .map_err(access::unavailable)?
+            .for_handoff(),
+        ),
+        None => None,
+    };
     let state_at_export = if engagement.completed_at.is_some() {
         "completed"
     } else if engagement.revoked_at.is_some() {
@@ -278,6 +299,7 @@ pub(crate) async fn export(
         applicability_statement,
         statement_receipt_links,
         github_window_sample,
+        github_repositories,
         document_versions,
     };
     // Everything but the selected documents' bytes shares the serialized JSON limit. Each

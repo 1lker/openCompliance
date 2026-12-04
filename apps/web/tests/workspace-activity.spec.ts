@@ -542,3 +542,22 @@ test("opens Activity through workspace navigation and ignores an older page afte
   await expect(page.getByRole("heading", { name: "No checks yet", exact: true })).toBeVisible();
   await expect(activityList(page)).toHaveCount(0);
 });
+
+test("names the GitHub repository each repository decision is about", async ({ page }) => {
+  await mockSession(page, () => operator);
+  const decision = {
+    ...first, kind: "github_repository_out_of_scope", memberId: "fixture-operator",
+    member: person("fixture-operator", "Priya Shah"), actor: null, previousMember: null,
+  };
+  await page.route(activityPath, (route) => route.fulfill({ json: { access: operator, events: [
+    { ...decision, githubRepositoryName: "northwind/archive-2019" },
+    { ...decision, id: "9007199254740994", kind: "github_repository_selected", githubRepositoryName: "northwind/payments-api" },
+  ], nextBefore: null } }));
+
+  await page.goto("/?view=activity");
+  const rows = activityList(page).getByRole("listitem");
+  await expect(rows).toHaveCount(2);
+  await expect(rows.nth(0).locator("code")).toHaveText("northwind/archive-2019");
+  await expect(rows.nth(1).locator("code")).toHaveText("northwind/payments-api");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
+});

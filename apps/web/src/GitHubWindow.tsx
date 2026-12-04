@@ -7,11 +7,12 @@ import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
-import { ApiError } from "./api";
+import { ApiError, isRecord } from "./api";
 import { collectionRefusals } from "./connectors/CollectionNotice";
 import { ControlApiError } from "./controls/transport";
 import { DateText } from "./ui/DateText";
 import type { components } from "./generated/schema";
+import { repositoryTarget, RepositorySelect, type SelectedRepository } from "./github-connection/RepositorySelect";
 
 type WindowRequest = components["schemas"]["WindowRequest"];
 type WindowResult = components["schemas"]["WindowResult"];
@@ -38,6 +39,7 @@ async function collectWindow(
   until: string,
   signal: AbortSignal,
   backfillRunId?: string,
+  repositoryId?: string,
 ): Promise<WindowResult> {
   const request: WindowRequest = {
     workspaceId,
@@ -45,6 +47,7 @@ async function collectWindow(
     from,
     until,
     ...(backfillRunId !== undefined ? { backfillRunId } : {}),
+    ...(repositoryId !== undefined ? { repositoryId } : {}),
   };
   const response = await fetch("/api/connectors/github/window", {
     method: "POST",
@@ -53,7 +56,10 @@ async function collectWindow(
     body: JSON.stringify(request),
     signal,
   });
-  if (!response.ok && response.status !== 409) throw new ApiError(response.status);
+  if (!response.ok && response.status !== 409) {
+    const body: unknown = await response.json().catch(() => undefined);
+    throw new ControlApiError(response.status, isRecord(body) && typeof body.error === "string" ? body.error : undefined);
+  }
 
   const payload: unknown = await response.json();
   if (typeof payload !== "object" || payload === null) {
@@ -119,6 +125,7 @@ export default function GitHubWindow({
   memberId,
   signal,
   blocked = false,
+  repositories = [],
   onAccessFailure,
   backfill,
 }: {
@@ -126,9 +133,12 @@ export default function GitHubWindow({
   memberId: string;
   signal: AbortSignal;
   blocked?: boolean;
+  /** The selected repositories a date window can be collected from. A backfill belongs to one run's repository. */
+  repositories?: SelectedRepository[];
   onAccessFailure: (error: unknown) => boolean | Promise<boolean>;
-  backfill?: { runId: string; from: string; until: string };
+  backfill?: { runId: string; from: string; until: string; repositoryId?: string };
 }) {
+  const [chosen, setChosen] = useState("");
   const [from, setFrom] = useState<ISODateString>();
   const [until, setUntil] = useState<ISODateString>();
   const [cutoff, setCutoff] = useState("");
@@ -150,6 +160,8 @@ export default function GitHubWindow({
   const valid = typeof startInstant === "bigint" && typeof endInstant === "bigint"
     && startInstant < endInstant && endInstant <= BigInt(Date.now()) * 1_000_000n
     && (!backfill || (typeof originalEnd === "bigint" && endInstant < originalEnd));
+  const repositoryId = backfill ? backfill.repositoryId : repositoryTarget(repositories, chosen);
+  const choosing = !backfill && repositories.length > 1;
   const today = new Date().toISOString().slice(0, 10) as ISODateString;
 
   useEffect(() => {
@@ -171,7 +183,8 @@ export default function GitHubWindow({
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const localSignal = lifetime.current?.signal;
-    if (!localSignal || signal.aborted || localSignal.aborted || submitting.current || !start || !end || !valid || blocked) return;
+    if (!localSignal || signal.aborted || localSignal.aborted || submitting.current || !start || !end || !valid || blocked
+      || (choosing && repositoryId === undefined)) return;
     const requestSignal = AbortSignal.any([signal, localSignal]);
     restoreFocus.current = document.activeElement instanceof HTMLElement
       && event.currentTarget.contains(document.activeElement)
@@ -182,7 +195,7 @@ export default function GitHubWindow({
     setError("");
     setResult(undefined);
     try {
-      const result = await collectWindow(workspaceId, memberId, start, end, requestSignal, backfill?.runId);
+      const result = await collectWindow(workspaceId, memberId, start, end, requestSignal, backfill?.runId, repositoryId);
       if (!requestSignal.aborted) setResult(result);
     } catch (failure) {
       if (!requestSignal.aborted && !(await onAccessFailure(failure)) && !requestSignal.aborted) {
@@ -209,6 +222,7 @@ export default function GitHubWindow({
             <Text as="p" color="secondary">Choose a cutoff before <DateText value={backfill.until} withTime />.</Text>
           </>
         ) : <Text as="p" color="secondary">Calendar dates use midnight UTC.</Text>}
+        {!backfill && <RepositorySelect selected={repositories} value={chosen} onChange={setChosen} isDisabled={busy} />}
         {startCheckpoint || backfill ? (
           <VStack gap={2} hAlign="start">
             <Text type="label" weight="semibold">
@@ -240,7 +254,7 @@ export default function GitHubWindow({
         )}
         {error && <Banner status="error" role="alert" title={error} />}
         <Button type="submit" label={backfill ? "Collect backfill window" : "Collect date window"}
-          isLoading={busy} isDisabled={!valid || blocked} />
+          isLoading={busy} isDisabled={!valid || blocked || (choosing && repositoryId === undefined)} />
         {result && (
           <VStack gap={2} role="status" hAlign="start">
             <Text as="p" weight="semibold">

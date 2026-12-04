@@ -18,6 +18,7 @@ mod framework_packs;
 mod github_approval;
 mod github_remediation;
 mod github_remediation_store;
+mod github_repositories;
 mod github_routes;
 mod github_schedule;
 mod github_schedule_store;
@@ -190,6 +191,9 @@ pub(crate) struct AppState {
         github_routes::verify,
         github_routes::capture,
         github_routes::capture_window,
+        github_repositories::routes::list,
+        github_repositories::routes::verify,
+        github_repositories::routes::decisions,
         github_schedule::history,
         github_schedule::configure,
         github_remediation::history,
@@ -892,6 +896,19 @@ fn app(state: AppState, web_dist: &Path) -> Router {
         .route(
             "/connectors/github/verify",
             post(github_routes::verify).layer(DefaultBodyLimit::max(1024)),
+        )
+        .route(
+            "/connectors/github/repositories",
+            get(github_repositories::routes::list),
+        )
+        .route(
+            "/connectors/github/repositories/verify",
+            post(github_repositories::routes::verify).layer(DefaultBodyLimit::max(1024)),
+        )
+        .route(
+            "/connectors/github/repositories/decisions",
+            post(github_repositories::routes::decisions)
+                .layer(DefaultBodyLimit::max(control_register::BODY_LIMIT)),
         )
         .route(
             "/connectors/github/capture",

@@ -180,7 +180,14 @@ async fn operator_captures_scoped_evidence_and_advances_only_complete_contiguous
                 |headers: HeaderMap, Json(restrictions): Json<Value>| async move {
                     let assertion = headers[header::AUTHORIZATION].to_str().unwrap();
                     assert!(assertion.starts_with("Bearer ") && assertion.split('.').count() == 3);
-                    assert_eq!(restrictions["repositories"], json!(["app"]));
+                    // By name before the repository is selected, by its ID once it is.
+                    assert!(
+                        (restrictions["repositories"] == json!(["app"])
+                            && restrictions.get("repository_ids").is_none())
+                            || (restrictions["repository_ids"] == json!([987])
+                                && restrictions.get("repositories").is_none()),
+                        "{restrictions}"
+                    );
                     let permissions = &restrictions["permissions"];
                     assert!(
                         permissions == &json!({"pull_requests": "read"})

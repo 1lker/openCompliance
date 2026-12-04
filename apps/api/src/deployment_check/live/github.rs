@@ -19,7 +19,7 @@ pub(super) async fn probes(
         Setup::Ready(connection) if scope.includes(connection.workspace()) => {
             let (transport, repository) = connection.verification_parts();
             let probe = match key_in_force(connection, pool).await.credentials {
-                Ok(credentials) => app(transport, &credentials, &repository).await,
+                Ok(credentials) => app(transport, &credentials, repository.as_ref()).await,
                 Err(problem) => unreadable_key(problem),
             };
             vec![probe]
@@ -54,14 +54,22 @@ fn unreadable_key(problem: SecretProblem) -> Probe {
 }
 
 /// Mints a repository-scoped installation token and reads the repository, the same way the
-/// connector's verify route does.
+/// connector's verify route does. Without a bootstrap repository it lists the repositories
+/// the installation reaches, as repository verification does.
 pub(super) async fn app(
     transport: &GitHubTransport,
     credentials: &AppCredentials,
-    repository: &Repository<'_>,
+    repository: Option<&Repository<'_>>,
 ) -> Probe {
-    match transport.verify_repository(credentials, repository).await {
-        Ok(_) => Probe::ok(ProbeId::GithubApp, "repository_visible"),
+    let outcome = match repository {
+        Some(repository) => transport
+            .verify_repository(credentials, repository)
+            .await
+            .map(|_| ()),
+        None => transport.list_installation(credentials).await.map(|_| ()),
+    };
+    match outcome {
+        Ok(()) => Probe::ok(ProbeId::GithubApp, "repository_visible"),
         Err(SourceError::Authentication) => Probe::failed(
             ProbeId::GithubApp,
             "invalid_app_credentials",
