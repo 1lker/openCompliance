@@ -95,7 +95,7 @@ test("reads activity only after authorization and retries history by exact curso
   }
   await expect(page.getByRole("alert")).toContainText("Could not load activity");
   const navigation = await workspaceNavigation(page);
-  await expect(navigation.getByRole("link", { name: "Activity", exact: true })).toHaveAttribute("href", "/?view=activity");
+  await expect(navigation.getByRole("link", { name: "Activity", exact: true })).toHaveAttribute("href", "/activity");
   if ((page.viewportSize()?.width ?? 1440) < 1024) {
     await page.keyboard.press("Escape");
     await expect(navigation).toBeHidden();
@@ -566,7 +566,7 @@ test("opens Activity through workspace navigation and ignores an older page afte
   await expect(page.getByRole("heading", { name: "No checks yet", exact: true })).toBeVisible();
   expect(activityReads).toBe(0);
   await (await workspaceNavigation(page)).getByRole("link", { name: "Activity", exact: true }).click();
-  await expect(page).toHaveURL("/?view=activity");
+  await expect(page).toHaveURL("/activity");
   await expect(activityList(page)).toContainText(first.memberId);
   const olderRequest = page.waitForRequest((request) => new URL(request.url()).searchParams.has("before"));
   await page.getByRole("button", { name: "Load older activity", exact: true }).click();
@@ -599,5 +599,28 @@ test("names the GitHub repository each repository decision is about", async ({ p
   await expect(rows).toHaveCount(2);
   await expect(rows.nth(0).locator("code")).toHaveText("northwind/archive-2019");
   await expect(rows.nth(1).locator("code")).toHaveText("northwind/payments-api");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
+});
+
+test("names the Google administrator, the roster decision and its reason", async ({ page }) => {
+  await mockSession(page, () => operator);
+  const decision = {
+    ...first, kind: "google_roster_changed", memberId: "fixture-operator", auditItemId: "41",
+    member: person("fixture-operator", "Priya Shah"), actor: null, previousMember: null,
+  };
+  await page.route(activityPath, (route) => route.fulfill({ json: { access: operator, events: [
+    { ...decision, googleAdministrator: "it-helpdesk@northwind.example", googleRosterDecision: "excluded",
+      googleRosterReason: "Break-glass account kept offline" },
+    { ...decision, id: "9007199254740994", googleAdministrator: "marcus.chen@northwind.example",
+      googleRosterDecision: "added" },
+  ], nextBefore: null } }));
+
+  await page.goto("/?view=activity");
+  const rows = activityList(page).getByRole("listitem");
+  await expect(rows).toHaveCount(2);
+  await expect(rows.nth(0)).toContainText("it-helpdesk@northwind.example");
+  await expect(rows.nth(0).getByText("Break-glass account kept offline")).toBeVisible();
+  await expect(rows.nth(1)).toContainText("marcus.chen@northwind.example");
+  await expect(rows.nth(1)).not.toContainText("Break-glass account kept offline");
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
 });

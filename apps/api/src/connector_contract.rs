@@ -125,6 +125,9 @@ pub(crate) enum CoverageReason {
     RateLimit,
     SourceUnavailable,
     OutOfLicence,
+    /// The source names records the operator has not yet accepted into or excluded from the
+    /// expected population.
+    UnconfirmedRoster,
 }
 
 impl CoverageReason {
@@ -135,6 +138,7 @@ impl CoverageReason {
             Self::RateLimit => "rate_limit",
             Self::SourceUnavailable => "source_unavailable",
             Self::OutOfLicence => "out_of_licence",
+            Self::UnconfirmedRoster => "unconfirmed_roster",
         }
     }
 

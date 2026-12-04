@@ -25,6 +25,8 @@ pub(crate) const SETTING: &str = "OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE";
 pub(crate) enum Purpose {
     /// The workspaces' private handoff signing keys.
     HandoffSigningKey,
+    /// The Google Workspace refresh tokens that unattended collection uses.
+    GoogleRefreshToken,
     /// The Slack user tokens that scheduled Slack tests use.
     SlackUserToken,
 }
@@ -34,6 +36,7 @@ impl Purpose {
     fn info(self) -> &'static [u8] {
         match self {
             Self::HandoffSigningKey => b"open-compliance/handoff-signing-key/v1",
+            Self::GoogleRefreshToken => b"open-compliance/google-refresh-token/v1",
             Self::SlackUserToken => b"open-compliance/slack-user-token/v1",
         }
     }

@@ -149,7 +149,7 @@ test("lists the setup check last in the operator navigation", async ({ page }) =
   const navigation = page.getByRole("navigation", { name: "Workspace navigation" }).or(page.getByRole("dialog", { name: "Navigation" }));
   const links = navigation.getByRole("link");
   await expect(links.last()).toHaveText("Setup check");
-  await expect(links.last()).toHaveAttribute("href", "/?view=setup-check");
+  await expect(links.last()).toHaveAttribute("href", "/setup-check");
   await expect(links.last()).toHaveAttribute("aria-current", "page");
   await expect(navigation.getByText("success", { exact: true })).toHaveCount(0);
 });
@@ -174,7 +174,7 @@ test("runs again on request, keeps the last result when the refresh fails and le
   await page.getByRole("button", { name: "Retry", exact: true }).click();
   await expect(banner).toHaveCount(0);
   await expect(page.getByText("9 items tested, none need attention.")).toBeVisible();
-  await expect(page.getByRole("link", { name: "Open the GitHub connection" })).toHaveAttribute("href", "/?view=github");
+  await expect(page.getByRole("link", { name: "Open the GitHub connection" })).toHaveAttribute("href", "/github");
   expect(requests).toBe(3);
   await expectAccessible(page);
 });
@@ -183,7 +183,7 @@ test("points to the evidence once checks exist", async ({ page }) => {
   await mockSession(page, operator);
   await page.route(setupCheckPath, (route) => route.fulfill({ json: report(working, "open_evidence") }));
   await page.goto("/?view=setup-check");
-  await expect(page.getByRole("link", { name: "Open evidence" })).toHaveAttribute("href", "/?view=evidence");
+  await expect(page.getByRole("link", { name: "Open evidence" })).toHaveAttribute("href", "/evidence");
 });
 
 test("shows a retry banner when the first run cannot be completed", async ({ page }) => {

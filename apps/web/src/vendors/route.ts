@@ -1,3 +1,4 @@
+import { hrefForViewSearch } from "../routes/paths";
 import type { VendorView } from "./transport";
 
 export type VendorTab = "reviews" | "details" | "history";
@@ -40,5 +41,5 @@ export function buildVendorSearch(route: VendorRoute): string {
 
 /** URL of one vendor record, or of one remediation item of its findings. */
 export function vendorHref(id: string, item: string | null = null): string {
-  return `/${buildVendorSearch({ view: "all", search: "", vendorId: id, tab: "reviews", item })}`;
+  return hrefForViewSearch(buildVendorSearch({ view: "all", search: "", vendorId: id, tab: "reviews", item }));
 }

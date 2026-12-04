@@ -1,5 +1,9 @@
 import { ApiError, isConnectorHealth, type WorkspaceAccess } from "../api";
+import { isPersonOf } from "../people/personRecord";
 import type {
+  GoogleAdministrator,
+  GoogleAdministratorRoles,
+  GoogleAdminCoverageReason,
   GoogleConsentStartContract,
   GoogleDirectoryEvaluation,
   GoogleDirectoryExportContract,
@@ -8,20 +12,43 @@ import type {
   GoogleDirectorySourceError,
   GoogleLatestRunContract,
   GoogleRecordedRunContract,
+  GoogleRosterDecision,
+  GoogleRosterDecisionEntry,
+  GoogleRosterDifferenceKind,
+  GoogleRosterDifferenceView,
+  GoogleRosterEntry,
+  GoogleWorkspaceStatus,
+  NarrowedGoogleAdminReceipt,
   NarrowedGoogleLatestRun,
   NarrowedGoogleReceipt,
   NarrowedGoogleRecordedRun,
+  NarrowedGoogleSelectedListRun,
   VerifiedGoogleDirectoryExport,
 } from "./types";
 
 export const GOOGLE_DIRECTORY_RULE_VERSION = "google-workspace.selected-super-admin-2sv@1";
+export const GOOGLE_ADMIN_RULE_VERSION = "google-workspace.selected-super-admin-2sv@2";
 export const GOOGLE_DIRECTORY_READ_SCOPE = "https://www.googleapis.com/auth/admin.directory.user.readonly";
+export const GOOGLE_ROLE_READ_SCOPE = "https://www.googleapis.com/auth/admin.directory.rolemanagement.readonly";
+export const GOOGLE_GROUP_MEMBER_READ_SCOPE = "https://www.googleapis.com/auth/admin.directory.group.member.readonly";
+/** The read-only scopes consent asks for, in the order the server sends them. */
+export const GOOGLE_SCOPES = [GOOGLE_DIRECTORY_READ_SCOPE, GOOGLE_ROLE_READ_SCOPE, GOOGLE_GROUP_MEMBER_READ_SCOPE] as const;
+/** What each read-only scope lets collection read, in words. */
+export const GOOGLE_SCOPE_NAMES: Readonly<Record<string, string>> = {
+  [GOOGLE_DIRECTORY_READ_SCOPE]: "Read users",
+  [GOOGLE_ROLE_READ_SCOPE]: "Read administrator roles",
+  [GOOGLE_GROUP_MEMBER_READ_SCOPE]: "Read group members",
+};
 export const GOOGLE_DIRECTORY_CALLBACK_PATH = "/api/connectors/google-workspace/callback";
 export const GOOGLE_DIRECTORY_EXPORT_FORMAT = "open-compliance.google-directory-run.v1";
 export const GOOGLE_DIRECTORY_EXPORT_FILENAME = "google-directory-run.json" as const;
 
 const LATEST_PATH = "/api/connectors/google-workspace/latest";
 const START_PATH = "/api/connectors/google-workspace/start";
+const STATUS_PATH = "/api/connectors/google-workspace/status";
+const SCHEDULE_PATH = "/api/connectors/google-workspace/schedule";
+const DISCONNECT_PATH = "/api/connectors/google-workspace/disconnect";
+const ROSTER_PATH = "/api/connectors/google-workspace/roster";
 const MAX_EXPORT_BYTES = 64 * 1024;
 const MAX_SELECTED_ACCOUNTS = 25;
 const MAX_ID_LENGTH = 128;
@@ -40,6 +67,19 @@ const VALID_SOURCE_ERRORS = new Set<string>([
   "unavailable",
   "invalid_response",
 ]);
+
+const VALID_COVERAGE = new Set<string>(["complete", "partial", "unknown"]);
+const VALID_COVERAGE_REASONS = new Set<string>([
+  "missing_permission",
+  "pagination_gap",
+  "rate_limit",
+  "source_unavailable",
+  "out_of_licence",
+  "unconfirmed_roster",
+]);
+const VALID_DIFFERENCE_KINDS = new Set<string>(["new", "removed", "unexpected"]);
+const VALID_HEALTH = new Set<string>(["not_configured", "configured", "verified", "degraded", "revoked"]);
+const SCOPE_SET = new Set<string>(GOOGLE_SCOPES);
 
 export const SOURCE_ERROR_DESCRIPTIONS: Record<GoogleDirectorySourceError, string> = {
   configuration: "The collection settings on the server do not match this Google Workspace.",
@@ -117,16 +157,29 @@ function isValidOperatorAccess(access: WorkspaceAccess): boolean {
   );
 }
 
+function decodeAccountName(value: unknown): GoogleDirectoryObservation["name"] {
+  if (
+    !isPlainRecord(value)
+    || Object.keys(value).some((key) => key !== "fullName")
+    || (value.fullName !== undefined && typeof value.fullName !== "string")
+  ) {
+    throw new GooglePayloadError("Invalid Google Directory account name");
+  }
+  return value.fullName === undefined ? {} : { fullName: value.fullName };
+}
+
 function decodeObservation(
   value: unknown,
   expectedCustomerId: string,
 ): GoogleDirectoryObservation {
-  if (!isPlainRecord(value) || Object.keys(value).length !== 7) {
+  if (!isPlainRecord(value)) {
     throw new GooglePayloadError("Invalid Google Directory account observation");
   }
-  const { id, customerId, isAdmin, suspended, archived, isEnrolledIn2Sv, isEnforcedIn2Sv } = value;
+  const { id, customerId, isAdmin, suspended, archived, isEnrolledIn2Sv, isEnforcedIn2Sv, primaryEmail, name } = value;
+  const optional = Number(primaryEmail !== undefined) + Number(name !== undefined);
   if (
-    !isValidDirectoryId(id)
+    Object.keys(value).length !== 7 + optional
+    || !isValidDirectoryId(id)
     || !isValidDirectoryId(customerId)
     || customerId !== expectedCustomerId
     || typeof isAdmin !== "boolean"
@@ -134,6 +187,7 @@ function decodeObservation(
     || typeof archived !== "boolean"
     || typeof isEnrolledIn2Sv !== "boolean"
     || typeof isEnforcedIn2Sv !== "boolean"
+    || (primaryEmail !== undefined && typeof primaryEmail !== "string")
   ) {
     throw new GooglePayloadError("Invalid Google Directory account observation fields");
   }
@@ -145,6 +199,8 @@ function decodeObservation(
     archived,
     isEnrolledIn2Sv,
     isEnforcedIn2Sv,
+    ...(primaryEmail === undefined ? {} : { primaryEmail }),
+    ...(name === undefined ? {} : { name: decodeAccountName(name) }),
   };
 }
 
@@ -227,6 +283,135 @@ export function decodeGoogleReceipt(value: unknown): NarrowedGoogleReceipt {
   };
 }
 
+function isIdList(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every(isValidDirectoryId) && new Set(value).size === value.length;
+}
+
+function isSourceError(value: unknown): value is GoogleDirectorySourceError | null {
+  return value === null || (typeof value === "string" && VALID_SOURCE_ERRORS.has(value));
+}
+
+function isPart(value: unknown): value is { satisfied: number; total: number } {
+  return (
+    isPlainRecord(value)
+    && Object.keys(value).length === 2
+    && Number.isSafeInteger(value.satisfied)
+    && Number.isSafeInteger(value.total)
+    && (value.satisfied as number) >= 0
+    && (value.satisfied as number) <= (value.total as number)
+  );
+}
+
+function isScopeList(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every((scope) => typeof scope === "string" && SCOPE_SET.has(scope));
+}
+
+function decodeAdministrator(value: unknown): GoogleAdministrator {
+  if (
+    !isPlainRecord(value)
+    || Object.keys(value).length !== 4
+    || !isValidDirectoryId(value.userId)
+    || typeof value.superAdmin !== "boolean"
+    || typeof value.delegated !== "boolean"
+    || typeof value.viaGroup !== "boolean"
+  ) {
+    throw new GooglePayloadError("Invalid Google administrator");
+  }
+  return { userId: value.userId, superAdmin: value.superAdmin, delegated: value.delegated, viaGroup: value.viaGroup };
+}
+
+function decodeDifference(value: unknown): { userId: string; kind: GoogleRosterDifferenceKind } {
+  if (
+    !isPlainRecord(value)
+    || Object.keys(value).length !== 2
+    || !isValidDirectoryId(value.userId)
+    || typeof value.kind !== "string"
+    || !VALID_DIFFERENCE_KINDS.has(value.kind)
+  ) {
+    throw new GooglePayloadError("Invalid Google roster difference");
+  }
+  return { userId: value.userId, kind: value.kind as GoogleRosterDifferenceKind };
+}
+
+const ADMIN_RECEIPT_KEYS = [
+  "customerId",
+  "rosterUserIds",
+  "coverage",
+  "coverageReasons",
+  "sourceErrors",
+  "missingScopes",
+  "check",
+  "enrollment",
+  "enforcement",
+  "suspendedUserIds",
+  "archivedUserIds",
+  "administrators",
+  "differences",
+  "observations",
+] as const;
+
+/** A collection of the confirmed administrator roster, with enrollment and enforcement kept apart. */
+export function decodeGoogleAdminReceipt(value: unknown): NarrowedGoogleAdminReceipt {
+  if (!isPlainRecord(value) || !hasExactKeys(value, ADMIN_RECEIPT_KEYS)) {
+    throw new GooglePayloadError("Invalid Google administrator receipt");
+  }
+  const { customerId, rosterUserIds, coverage, coverageReasons, sourceErrors, missingScopes, check } = value;
+  if (
+    !isValidDirectoryId(customerId)
+    || customerId === "my_customer"
+    || !isIdList(rosterUserIds)
+    || typeof coverage !== "string"
+    || !VALID_COVERAGE.has(coverage)
+    || !Array.isArray(coverageReasons)
+    || !coverageReasons.every((reason) => typeof reason === "string" && VALID_COVERAGE_REASONS.has(reason))
+    || !isPlainRecord(sourceErrors)
+    || Object.keys(sourceErrors).length !== 2
+    || !isSourceError(sourceErrors.discovery)
+    || !isSourceError(sourceErrors.accounts)
+    || !isScopeList(missingScopes)
+    || !isPlainRecord(check)
+    || Object.keys(check).length !== 2
+    || check.ruleVersion !== GOOGLE_ADMIN_RULE_VERSION
+    || typeof check.outcome !== "string"
+    || !VALID_OUTCOMES.has(check.outcome)
+    || !isPart(value.enrollment)
+    || !isPart(value.enforcement)
+    || !isIdList(value.suspendedUserIds)
+    || !isIdList(value.archivedUserIds)
+    || !Array.isArray(value.administrators)
+    || !Array.isArray(value.differences)
+    || !Array.isArray(value.observations)
+  ) {
+    throw new GooglePayloadError("Invalid Google administrator receipt fields");
+  }
+  // A passing check needs complete coverage: anything else is a payload this screen must not show.
+  if (check.outcome === "passed" && coverage !== "complete") {
+    throw new GooglePayloadError("A passing Google administrator check must have complete coverage");
+  }
+  return {
+    kind: "administrators",
+    customerId,
+    rosterUserIds: [...rosterUserIds],
+    coverage: coverage as NarrowedGoogleAdminReceipt["coverage"],
+    coverageReasons: coverageReasons as GoogleAdminCoverageReason[],
+    sourceErrors: { discovery: sourceErrors.discovery, accounts: sourceErrors.accounts },
+    missingScopes: [...missingScopes],
+    check: { ruleVersion: check.ruleVersion, outcome: check.outcome as GoogleDirectoryOutcome },
+    enrollment: { ...value.enrollment },
+    enforcement: { ...value.enforcement },
+    suspendedUserIds: [...value.suspendedUserIds],
+    archivedUserIds: [...value.archivedUserIds],
+    administrators: value.administrators.map(decodeAdministrator),
+    differences: value.differences.map(decodeDifference),
+    observations: value.observations.map((item) => decodeObservation(item, customerId)),
+  };
+}
+
+/** Whether a run is of the earlier selected-list collection, which has its own export. */
+export function isSelectedListRun(run: NarrowedGoogleRecordedRun): run is NarrowedGoogleSelectedListRun {
+  return !("kind" in run.receipt);
+}
+
 export function decodeGoogleRecordedRun(value: unknown): NarrowedGoogleRecordedRun {
   if (!isPlainRecord(value) || !hasExactKeys(value, GOOGLE_RECORDED_RUN_KEYS)) {
     throw new GooglePayloadError("Invalid Google Directory recorded run");
@@ -239,12 +424,10 @@ export function decodeGoogleRecordedRun(value: unknown): NarrowedGoogleRecordedR
   ) {
     throw new GooglePayloadError("Invalid Google Directory run metadata");
   }
-  return {
-    id,
-    recordedAt,
-    receipt: decodeGoogleReceipt(receipt),
-    checkId,
-  };
+  if (isPlainRecord(receipt) && "rosterUserIds" in receipt) {
+    return { id, recordedAt, receipt: decodeGoogleAdminReceipt(receipt), checkId };
+  }
+  return { id, recordedAt, receipt: decodeGoogleReceipt(receipt), checkId };
 }
 
 export function decodeGoogleLatestRun(value: unknown): NarrowedGoogleLatestRun {
@@ -349,7 +532,7 @@ async function computeSha256Header(bytes: Uint8Array<ArrayBuffer>): Promise<stri
 function verifyExportBundleText(
   text: string,
   expectedWorkspaceId: string,
-  expectedRun: NarrowedGoogleRecordedRun,
+  expectedRun: NarrowedGoogleSelectedListRun,
 ): GoogleDirectoryExportContract {
   let raw: unknown;
   try {
@@ -449,7 +632,7 @@ export async function startGoogleWorkspaceConsent(
 
 export async function exportGoogleDirectoryRun(
   access: WorkspaceAccess,
-  expectedRun: NarrowedGoogleRecordedRun,
+  expectedRun: NarrowedGoogleSelectedListRun,
   signal: AbortSignal,
 ): Promise<VerifiedGoogleDirectoryExport> {
   if (!isValidOperatorAccess(access) || !isValidRunId(expectedRun.id)) {
@@ -510,4 +693,249 @@ export async function exportGoogleDirectoryRun(
     runId: verifiedBundle.runId,
     workspaceId: verifiedBundle.workspaceId,
   };
+}
+
+function decodeSchedule(value: unknown): GoogleWorkspaceStatus["schedule"] {
+  if (value === null) return null;
+  if (
+    !isPlainRecord(value)
+    || Object.keys(value).length !== 3
+    || typeof value.enabled !== "boolean"
+    || !Number.isSafeInteger(value.intervalHours)
+    || (value.nextRunAt !== null && !isValidTimestamp(value.nextRunAt))
+  ) {
+    throw new GooglePayloadError("Invalid Google Workspace schedule");
+  }
+  return { enabled: value.enabled, intervalHours: value.intervalHours as number, nextRunAt: value.nextRunAt };
+}
+
+function decodeGrant(value: unknown): GoogleWorkspaceStatus["grant"] {
+  if (value === null) return null;
+  if (
+    !isPlainRecord(value)
+    || Object.keys(value).length !== 3
+    || !isValidTimestamp(value.consentedAt)
+    || !isPlainRecord(value.consentedBy)
+    || !isPersonOf(value.consentedBy, typeof value.consentedBy.id === "string" ? value.consentedBy.id : null)
+    || !isScopeList(value.grantedScopes)
+  ) {
+    throw new GooglePayloadError("Invalid Google Workspace grant");
+  }
+  return { consentedAt: value.consentedAt, consentedBy: value.consentedBy, grantedScopes: [...value.grantedScopes] };
+}
+
+const ROSTER_STATES: ReadonlySet<string> = new Set(["expected", "excluded", "removed"]);
+
+function isOptionalText(value: unknown): value is string | null {
+  return value === null || (typeof value === "string" && value.length > 0);
+}
+
+function decodeRoles(value: unknown): GoogleAdministratorRoles {
+  if (
+    !isPlainRecord(value)
+    || Object.keys(value).length !== 3
+    || typeof value.superAdmin !== "boolean"
+    || typeof value.delegated !== "boolean"
+    || typeof value.viaGroup !== "boolean"
+  ) {
+    throw new GooglePayloadError("Invalid Google administrator roles");
+  }
+  return { superAdmin: value.superAdmin, delegated: value.delegated, viaGroup: value.viaGroup };
+}
+
+const RECORDED_DECISIONS: ReadonlySet<string> = new Set(["added", "removed", "excluded", "returned"]);
+const NEW_CAUSES: ReadonlySet<string> = new Set(["became_administrator", "roles_changed", "returned", "found_at_upgrade"]);
+
+function decodeDecisionHistory(value: unknown): GoogleRosterDecisionEntry[] {
+  if (!Array.isArray(value)) throw new GooglePayloadError("Invalid Google roster decisions");
+  return value.map((record: unknown) => {
+    if (
+      !isPlainRecord(record)
+      || Object.keys(record).length !== 4
+      || typeof record.decision !== "string"
+      || !RECORDED_DECISIONS.has(record.decision)
+      || typeof record.reason !== "string"
+      || record.reason.length === 0
+      || !isValidTimestamp(record.decidedAt)
+      || !isPlainRecord(record.decidedBy)
+      || !isPersonOf(record.decidedBy, typeof record.decidedBy.id === "string" ? record.decidedBy.id : null)
+    ) {
+      throw new GooglePayloadError("Invalid Google roster decision");
+    }
+    return {
+      decision: record.decision as GoogleRosterDecisionEntry["decision"],
+      reason: record.reason,
+      decidedAt: record.decidedAt,
+      decidedBy: record.decidedBy as GoogleRosterDecisionEntry["decidedBy"],
+    };
+  });
+}
+
+function decodeRosterEntry(value: unknown): GoogleRosterEntry {
+  if (
+    !isPlainRecord(value)
+    || Object.keys(value).length !== 9
+    || !isValidDirectoryId(value.userId)
+    || !isOptionalText(value.email)
+    || !isOptionalText(value.name)
+    || typeof value.state !== "string"
+    || !ROSTER_STATES.has(value.state)
+    || (value.state === "excluded") === (value.excludedRoles === null)
+    || !isValidTimestamp(value.decidedAt)
+    || (value.decidedBy !== null
+      && !(isPlainRecord(value.decidedBy)
+        && isPersonOf(value.decidedBy, typeof value.decidedBy.id === "string" ? value.decidedBy.id : null)))
+    || (value.reason !== null && typeof value.reason !== "string")
+    || (value.state !== "expected" && value.reason === null)
+  ) {
+    throw new GooglePayloadError("Invalid Google roster entry");
+  }
+  return {
+    userId: value.userId,
+    email: value.email,
+    name: value.name,
+    state: value.state as GoogleRosterEntry["state"],
+    excludedRoles: value.excludedRoles === null ? null : decodeRoles(value.excludedRoles),
+    decidedAt: value.decidedAt,
+    decidedBy: value.decidedBy as GoogleRosterEntry["decidedBy"],
+    reason: value.reason,
+    decisions: decodeDecisionHistory(value.decisions),
+  };
+}
+
+function decodeDifferenceView(value: unknown): GoogleRosterDifferenceView {
+  if (
+    !isPlainRecord(value)
+    || Object.keys(value).length !== 8
+    || !isOptionalText(value.email)
+    || !isOptionalText(value.name)
+    || (value.cause !== null && (typeof value.cause !== "string" || !NEW_CAUSES.has(value.cause)))
+    || (value.kind === "new") === (value.cause === null)
+  ) {
+    throw new GooglePayloadError("Invalid Google roster difference");
+  }
+  const { userId, kind } = decodeDifference({ userId: value.userId, kind: value.kind });
+  const administrator = value.administrator === null ? null : decodeAdministrator(value.administrator);
+  const exclusion = value.exclusion === null ? null : decodeRosterEntry(value.exclusion);
+  if (
+    (administrator !== null && administrator.userId !== userId)
+    || (exclusion !== null && (exclusion.userId !== userId || exclusion.state !== "excluded"))
+  ) {
+    throw new GooglePayloadError("Google roster difference names another administrator");
+  }
+  return {
+    userId,
+    email: value.email,
+    name: value.name,
+    kind,
+    administrator,
+    exclusion,
+    cause: value.cause as GoogleRosterDifferenceView["cause"],
+    decisions: decodeDecisionHistory(value.decisions),
+  };
+}
+
+/** The connection, schedule and roster of the workspace's Google Workspace connector. */
+export function decodeGoogleWorkspaceStatus(value: unknown): GoogleWorkspaceStatus {
+  if (!isPlainRecord(value) || Object.keys(value).length !== 7) {
+    throw new GooglePayloadError("Invalid Google Workspace status");
+  }
+  const { unattended, requestedScopes, missingScopes, health, roster } = value;
+  if (
+    (unattended !== "available" && unattended !== "not_set_up")
+    || !isScopeList(requestedScopes)
+    || !isScopeList(missingScopes)
+    || typeof health !== "string"
+    || !VALID_HEALTH.has(health)
+    || !isPlainRecord(roster)
+    || Object.keys(roster).length !== 4
+    || !Array.isArray(roster.entries)
+    || !Array.isArray(roster.differences)
+    || (roster.seededAt !== null && !isValidTimestamp(roster.seededAt))
+    || (roster.discoveredAt !== null && !isValidTimestamp(roster.discoveredAt))
+  ) {
+    throw new GooglePayloadError("Invalid Google Workspace status fields");
+  }
+  return {
+    unattended,
+    requestedScopes: [...requestedScopes],
+    grant: decodeGrant(value.grant),
+    missingScopes: [...missingScopes],
+    health: health as GoogleWorkspaceStatus["health"],
+    schedule: decodeSchedule(value.schedule),
+    roster: {
+      entries: roster.entries.map(decodeRosterEntry),
+      differences: roster.differences.map(decodeDifferenceView),
+      seededAt: roster.seededAt,
+      discoveredAt: roster.discoveredAt,
+    },
+  };
+}
+
+async function requestJson(
+  access: WorkspaceAccess,
+  path: string,
+  method: "GET" | "POST" | "PUT",
+  signal: AbortSignal,
+  body?: object,
+): Promise<unknown> {
+  if (!isValidOperatorAccess(access)) {
+    throw new ApiError(404);
+  }
+  const response = await fetch(path, {
+    method,
+    mode: "same-origin",
+    credentials: "same-origin",
+    redirect: "error",
+    cache: "no-store",
+    headers: body ? { "Content-Type": "application/json" } : undefined,
+    body: body ? JSON.stringify(body) : undefined,
+    signal,
+  });
+  if (!response.ok) {
+    throw new ApiError(response.status);
+  }
+  const mime = response.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase();
+  if (mime !== "application/json") {
+    throw new GooglePayloadError("Expected JSON from the Google Workspace connector");
+  }
+  return response.json();
+}
+
+export async function loadGoogleWorkspaceStatus(
+  access: WorkspaceAccess,
+  signal: AbortSignal,
+): Promise<GoogleWorkspaceStatus> {
+  return decodeGoogleWorkspaceStatus(await requestJson(access, STATUS_PATH, "GET", signal));
+}
+
+export async function saveGoogleWorkspaceSchedule(
+  access: WorkspaceAccess,
+  schedule: { enabled: boolean; intervalHours: number },
+  signal: AbortSignal,
+): Promise<GoogleWorkspaceStatus> {
+  return decodeGoogleWorkspaceStatus(await requestJson(access, SCHEDULE_PATH, "PUT", signal, schedule));
+}
+
+export async function decideGoogleRosterDifference(
+  access: WorkspaceAccess,
+  userId: string,
+  decision: { decision: GoogleRosterDecision; reason: string; shownRoles: GoogleAdministratorRoles | null },
+  signal: AbortSignal,
+): Promise<GoogleWorkspaceStatus> {
+  if (!isValidDirectoryId(userId)) throw new ApiError(404);
+  return decodeGoogleWorkspaceStatus(
+    await requestJson(access, `${ROSTER_PATH}/${encodeURIComponent(userId)}`, "POST", signal, decision),
+  );
+}
+
+export async function disconnectGoogleWorkspace(
+  access: WorkspaceAccess,
+  signal: AbortSignal,
+): Promise<{ revokedAtGoogle: boolean; status: GoogleWorkspaceStatus }> {
+  const payload = await requestJson(access, DISCONNECT_PATH, "POST", signal);
+  if (!isPlainRecord(payload) || Object.keys(payload).length !== 2 || typeof payload.revokedAtGoogle !== "boolean") {
+    throw new GooglePayloadError("Invalid Google Workspace disconnect response");
+  }
+  return { revokedAtGoogle: payload.revokedAtGoogle, status: decodeGoogleWorkspaceStatus(payload.status) };
 }

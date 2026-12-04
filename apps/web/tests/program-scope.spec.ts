@@ -79,7 +79,7 @@ test("records a scope entry with an exact canonical retry and reads older entrie
   const compact = page.viewportSize()!.width < 1024;
   if (compact) await page.getByRole("button", { name: "Open navigation" }).press("Enter");
   const nav = compact ? page.getByRole("dialog", { name: "Navigation" }) : page.getByRole("navigation", { name: "Workspace navigation" });
-  await expect(nav.getByRole("link", { name: "Program scope", exact: true })).toHaveAttribute("href", "/?view=program-scope");
+  await expect(nav.getByRole("link", { name: "Program scope", exact: true })).toHaveAttribute("href", "/program-scope");
   if (compact) {
     await page.keyboard.press("Escape");
     await expect(nav).toBeHidden();
@@ -395,7 +395,7 @@ test("keeps the filter and selected entry in the URL, opens them on load and ret
 
   await page.getByRole("combobox", { name: /^Show/ }).click();
   await page.getByRole("option", { name: "Active and upcoming", exact: true }).click();
-  await expect(page).toHaveURL(/[?&]view=program-scope$/);
+  await expect(page).toHaveURL(/\/program-scope$/);
   const table = page.getByRole("table", { name: "Scope entries" });
   const row = table.getByRole("button", { name: system.name });
   await row.click();
@@ -407,7 +407,7 @@ test("keeps the filter and selected entry in the URL, opens them on load and ret
   if (await back.isVisible()) {
     await expect(heading).toBeFocused();
     await back.click();
-    await expect(page).toHaveURL(/[?&]view=program-scope$/);
+    await expect(page).toHaveURL(/\/program-scope$/);
     await expect(row).toBeFocused();
   } else {
     await expect(row).toHaveAttribute("aria-current", "true");

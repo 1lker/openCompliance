@@ -5265,6 +5265,66 @@
         }
       }
     },
+    "/api/connectors/google-workspace/disconnect": {
+      "post": {
+        "tags": [
+          "google_routes::screen"
+        ],
+        "operationId": "disconnectGoogleWorkspaceGrant",
+        "responses": {
+          "200": {
+            "description": "The token was revoked at Google where Google answered, the sealed token deleted and the schedule stopped; every earlier run and check stays",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GoogleDisconnect"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Operator access required, or the connector is not set up for this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "No grant is stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/connectors/google-workspace/latest": {
       "get": {
         "tags": [
@@ -5287,6 +5347,97 @@
           },
           "404": {
             "description": "Operator access required"
+          }
+        }
+      }
+    },
+    "/api/connectors/google-workspace/roster/{userId}": {
+      "post": {
+        "tags": [
+          "google_routes::screen"
+        ],
+        "operationId": "decideGoogleRosterDifference",
+        "parameters": [
+          {
+            "name": "userId",
+            "in": "path",
+            "description": "Permanent Google user ID of the difference",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GoogleRosterDecisionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The difference was accepted or excluded, or the excluded account returned to the roster; the decision is kept",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GoogleWorkspaceStatus"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid decision or reason",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Operator access required, or the connector is not set up for this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "No open difference for this account, and it is not an excluded account to return; or, for an exclusion, the account's roles changed since they were shown",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         }
       }
@@ -5345,6 +5496,86 @@
         }
       }
     },
+    "/api/connectors/google-workspace/schedule": {
+      "put": {
+        "tags": [
+          "google_routes::screen"
+        ],
+        "operationId": "configureGoogleWorkspaceSchedule",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GoogleScheduleRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The schedule was changed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GoogleWorkspaceStatus"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid interval",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Operator access required, or the connector is not set up for this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Unattended collection is not set up, no grant is stored, or the connector is disconnected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/connectors/google-workspace/start": {
       "post": {
         "tags": [
@@ -5373,6 +5604,46 @@
           },
           "409": {
             "description": "The connector is disconnected"
+          }
+        }
+      }
+    },
+    "/api/connectors/google-workspace/status": {
+      "get": {
+        "tags": [
+          "google_routes::screen"
+        ],
+        "operationId": "getGoogleWorkspaceStatus",
+        "responses": {
+          "200": {
+            "description": "Unattended collection, the stored grant without its token, schedule, health and the administrator roster with its differences",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GoogleWorkspaceStatus"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Operator access required, or the connector is not set up for this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         }
       }
@@ -5446,7 +5717,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Collection stopped; every earlier run, check and receipt stays readable and exportable",
+            "description": "Collection stopped; for Google Workspace the stored token is also revoked at Google where Google answers and deleted. Every earlier run, check and receipt stays readable and exportable",
             "content": {
               "application/json": {
                 "schema": {
@@ -18991,6 +19262,27 @@
             ],
             "description": "Current `owner/name` of the GitHub repository a repository decision is about."
           },
+          "googleAdministrator": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The Google administrator a roster decision is about: the primary email, else the user ID."
+          },
+          "googleRosterDecision": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The roster decision: added, removed, excluded or returned."
+          },
+          "googleRosterReason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The reason the operator gave for the roster decision."
+          },
           "id": {
             "type": "string"
           },
@@ -21620,7 +21912,8 @@
           "pagination_gap",
           "rate_limit",
           "source_unavailable",
-          "out_of_licence"
+          "out_of_licence",
+          "unconfirmed_roster"
         ]
       },
       "ConnectorDisconnection": {
@@ -21775,7 +22068,7 @@
             "items": {
               "type": "string"
             },
-            "description": "Repositories for GitHub; the customer and selected users for Google Workspace."
+            "description": "Repositories for GitHub; the customer for Google Workspace."
           },
           "rotatedAt": {
             "type": [
@@ -26046,6 +26339,167 @@
           }
         }
       },
+      "GoogleAdminReceipt": {
+        "type": "object",
+        "description": "The receipt of one administrator collection.",
+        "required": [
+          "customerId",
+          "rosterUserIds",
+          "coverage",
+          "coverageReasons",
+          "sourceErrors",
+          "missingScopes",
+          "check",
+          "enrollment",
+          "enforcement",
+          "suspendedUserIds",
+          "archivedUserIds",
+          "administrators",
+          "differences",
+          "observations"
+        ],
+        "properties": {
+          "administrators": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GoogleDirectoryAdministrator"
+            },
+            "description": "Administrators role assignments named; empty when discovery did not finish."
+          },
+          "archivedUserIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "check": {
+            "$ref": "#/components/schemas/GoogleAdminRunCheck"
+          },
+          "coverage": {
+            "$ref": "#/components/schemas/ConnectorCoverage"
+          },
+          "coverageReasons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConnectorCoverageReason"
+            }
+          },
+          "customerId": {
+            "type": "string"
+          },
+          "differences": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GoogleRosterDifference"
+            }
+          },
+          "enforcement": {
+            "$ref": "#/components/schemas/GoogleTwoStepPart"
+          },
+          "enrollment": {
+            "$ref": "#/components/schemas/GoogleTwoStepPart"
+          },
+          "missingScopes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Read-only scopes the grant lacked."
+          },
+          "observations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GoogleDirectoryObservation"
+            }
+          },
+          "rosterUserIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The confirmed roster the run evaluated."
+          },
+          "sourceErrors": {
+            "$ref": "#/components/schemas/GoogleAdminRunErrors"
+          },
+          "suspendedUserIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "GoogleAdminRunCheck": {
+        "type": "object",
+        "required": [
+          "ruleVersion",
+          "outcome"
+        ],
+        "properties": {
+          "outcome": {
+            "$ref": "#/components/schemas/GoogleDirectoryOutcome"
+          },
+          "ruleVersion": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "GoogleAdminRunErrors": {
+        "type": "object",
+        "required": [
+          "discovery",
+          "accounts"
+        ],
+        "properties": {
+          "accounts": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/GoogleDirectorySourceError",
+                "description": "Why the account reads did not finish."
+              }
+            ]
+          },
+          "discovery": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/GoogleDirectorySourceError",
+                "description": "Why role-assignment discovery did not finish."
+              }
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "GoogleAdministratorRoles": {
+        "type": "object",
+        "description": "The roles an administrator holds, as an exclusion records them.",
+        "required": [
+          "superAdmin",
+          "delegated",
+          "viaGroup"
+        ],
+        "properties": {
+          "delegated": {
+            "type": "boolean"
+          },
+          "superAdmin": {
+            "type": "boolean"
+          },
+          "viaGroup": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
       "GoogleConsentCallback": {
         "type": "object",
         "required": [
@@ -26072,20 +26526,45 @@
           }
         }
       },
-      "GoogleDirectoryEvaluation": {
+      "GoogleDirectoryAccountName": {
         "type": "object",
+        "properties": {
+          "fullName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "GoogleDirectoryAdministrator": {
+        "type": "object",
+        "description": "One administrator as role assignments name them.",
         "required": [
-          "ruleVersion",
-          "outcome"
+          "userId",
+          "superAdmin",
+          "delegated",
+          "viaGroup"
         ],
         "properties": {
-          "outcome": {
-            "$ref": "#/components/schemas/GoogleDirectoryOutcome"
+          "delegated": {
+            "type": "boolean",
+            "description": "Holds a delegated administrator role."
           },
-          "ruleVersion": {
+          "superAdmin": {
+            "type": "boolean",
+            "description": "Holds the super admin role."
+          },
+          "userId": {
             "type": "string"
+          },
+          "viaGroup": {
+            "type": "boolean",
+            "description": "Holds a role through a group rather than only directly."
           }
-        }
+        },
+        "additionalProperties": false
       },
       "GoogleDirectoryExportReceiptV1": {
         "type": "object",
@@ -26191,6 +26670,23 @@
           "isEnrolledIn2Sv": {
             "type": "boolean"
           },
+          "name": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/GoogleDirectoryAccountName"
+              }
+            ]
+          },
+          "primaryEmail": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The account's primary email, so operators recognise the person. Receipts recorded before\nit was read have none."
+          },
           "suspended": {
             "type": "boolean"
           }
@@ -26239,6 +26735,22 @@
           "invalid_response"
         ]
       },
+      "GoogleDisconnect": {
+        "type": "object",
+        "required": [
+          "revokedAtGoogle",
+          "status"
+        ],
+        "properties": {
+          "revokedAtGoogle": {
+            "type": "boolean",
+            "description": "Whether Google confirmed the token is revoked. When it did not, the stored token is\nstill deleted and the administrator removes the access from their Google account."
+          },
+          "status": {
+            "$ref": "#/components/schemas/GoogleWorkspaceStatus"
+          }
+        }
+      },
       "GoogleLatestRun": {
         "type": "object",
         "required": [
@@ -26262,49 +26774,15 @@
           }
         }
       },
-      "GoogleReceipt": {
-        "type": "object",
-        "required": [
-          "customerId",
-          "selectedUserIds",
-          "coverage",
-          "sourceError",
-          "check",
-          "observations"
-        ],
-        "properties": {
-          "check": {
-            "$ref": "#/components/schemas/GoogleDirectoryEvaluation"
-          },
-          "coverage": {
-            "type": "string"
-          },
-          "customerId": {
-            "type": "string"
-          },
-          "observations": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/GoogleDirectoryObservation"
-            }
-          },
-          "selectedUserIds": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "sourceError": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/GoogleDirectorySourceError"
-              }
-            ]
-          }
-        }
+      "GoogleNewAdministratorCause": {
+        "type": "string",
+        "description": "Why an administrator is a new difference.",
+        "enum": [
+          "became_administrator",
+          "roles_changed",
+          "returned",
+          "found_at_upgrade"
+        ]
       },
       "GoogleRecordedRun": {
         "type": "object",
@@ -26326,13 +26804,310 @@
             "type": "string"
           },
           "receipt": {
-            "$ref": "#/components/schemas/GoogleReceipt"
+            "$ref": "#/components/schemas/GoogleRunReceipt"
           },
           "recordedAt": {
             "type": "string",
             "format": "date-time"
           }
         }
+      },
+      "GoogleRoster": {
+        "type": "object",
+        "required": [
+          "entries",
+          "differences",
+          "seededAt",
+          "discoveredAt"
+        ],
+        "properties": {
+          "differences": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GoogleRosterDifferenceView"
+            },
+            "description": "Open differences; coverage is complete only when there are none."
+          },
+          "discoveredAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "The latest complete role-assignment discovery."
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GoogleRosterEntry"
+            },
+            "description": "Accounts in the checked population, then accounts kept out of it."
+          },
+          "seededAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the upgrade seeded the roster from the retired environment list."
+          }
+        }
+      },
+      "GoogleRosterDecision": {
+        "type": "string",
+        "description": "What an operator decides about one difference, or about an excluded account.",
+        "enum": [
+          "accept",
+          "exclude"
+        ]
+      },
+      "GoogleRosterDecisionEntry": {
+        "type": "object",
+        "description": "One kept roster decision: what was decided, why, who decided and when.",
+        "required": [
+          "decision",
+          "reason",
+          "decidedBy",
+          "decidedAt"
+        ],
+        "properties": {
+          "decidedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "decidedBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "decision": {
+            "$ref": "#/components/schemas/GoogleRosterDecisionRecord"
+          },
+          "reason": {
+            "type": "string"
+          }
+        }
+      },
+      "GoogleRosterDecisionRecord": {
+        "type": "string",
+        "description": "What a kept roster decision did.",
+        "enum": [
+          "added",
+          "removed",
+          "excluded",
+          "returned"
+        ]
+      },
+      "GoogleRosterDecisionRequest": {
+        "type": "object",
+        "required": [
+          "decision",
+          "reason"
+        ],
+        "properties": {
+          "decision": {
+            "$ref": "#/components/schemas/GoogleRosterDecision"
+          },
+          "reason": {
+            "type": "string",
+            "description": "Why, as Activity and the roster record it."
+          },
+          "shownRoles": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/GoogleAdministratorRoles",
+                "description": "The roles the operator was shown for the difference, null for a removed administrator.\nAn exclusion is refused when discovery found other roles since."
+              }
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "GoogleRosterDifference": {
+        "type": "object",
+        "required": [
+          "userId",
+          "kind"
+        ],
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/GoogleRosterDifferenceKind"
+          },
+          "userId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "GoogleRosterDifferenceKind": {
+        "type": "string",
+        "description": "How the discovered administrators differ from the operator-confirmed roster.",
+        "enum": [
+          "new",
+          "removed",
+          "unexpected"
+        ]
+      },
+      "GoogleRosterDifferenceView": {
+        "type": "object",
+        "required": [
+          "userId",
+          "email",
+          "name",
+          "kind",
+          "administrator",
+          "exclusion",
+          "cause",
+          "decisions"
+        ],
+        "properties": {
+          "administrator": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/GoogleDirectoryAdministrator",
+                "description": "The roles discovery found; null for a removed administrator."
+              }
+            ]
+          },
+          "cause": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/GoogleNewAdministratorCause",
+                "description": "Why a new difference is new; null for a removed or unexpected one."
+              }
+            ]
+          },
+          "decisions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GoogleRosterDecisionEntry"
+            },
+            "description": "Every decision kept for this account, newest first."
+          },
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The primary email the latest account read returned."
+          },
+          "exclusion": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/GoogleRosterEntry",
+                "description": "The earlier exclusion a role the account gained since reopened; null otherwise."
+              }
+            ]
+          },
+          "kind": {
+            "$ref": "#/components/schemas/GoogleRosterDifferenceKind"
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The name the latest account read returned."
+          },
+          "userId": {
+            "type": "string"
+          }
+        }
+      },
+      "GoogleRosterEntry": {
+        "type": "object",
+        "description": "One roster account as operators see it.",
+        "required": [
+          "userId",
+          "email",
+          "name",
+          "state",
+          "excludedRoles",
+          "decidedAt",
+          "decidedBy",
+          "reason",
+          "decisions"
+        ],
+        "properties": {
+          "decidedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "decidedBy": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PersonRef",
+                "description": "Null for an account the upgrade seeded from the retired environment list."
+              }
+            ]
+          },
+          "decisions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GoogleRosterDecisionEntry"
+            },
+            "description": "Every decision kept for this account, newest first."
+          },
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The primary email the latest account read returned."
+          },
+          "excludedRoles": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/GoogleAdministratorRoles",
+                "description": "The roles an exclusion still covers; null unless the account is excluded."
+              }
+            ]
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The name the latest account read returned."
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "state": {
+            "$ref": "#/components/schemas/GoogleRosterEntryState"
+          },
+          "userId": {
+            "type": "string"
+          }
+        }
+      },
+      "GoogleRosterEntryState": {
+        "type": "string",
+        "description": "Where a roster account stands.",
+        "enum": [
+          "expected",
+          "excluded",
+          "removed"
+        ]
       },
       "GoogleRun": {
         "type": "object",
@@ -26350,7 +27125,172 @@
             "type": "string"
           },
           "receipt": {
-            "$ref": "#/components/schemas/GoogleReceipt"
+            "$ref": "#/components/schemas/GoogleAdminReceipt"
+          }
+        }
+      },
+      "GoogleRunReceipt": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/GoogleAdminReceipt"
+          },
+          {
+            "$ref": "#/components/schemas/GoogleDirectoryExportReceiptV1"
+          }
+        ],
+        "description": "A stored run receipt: an administrator collection, or a collection of the earlier selected\nsuper-admin list."
+      },
+      "GoogleScheduleRequest": {
+        "type": "object",
+        "required": [
+          "intervalHours",
+          "enabled"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "intervalHours": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false
+      },
+      "GoogleTwoStepPart": {
+        "type": "object",
+        "description": "How many of the evaluated administrators satisfy one part of the rule.",
+        "required": [
+          "satisfied",
+          "total"
+        ],
+        "properties": {
+          "satisfied": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false
+      },
+      "GoogleUnattendedCollection": {
+        "type": "string",
+        "description": "Whether this server can keep a refresh token for collection without a browser.",
+        "enum": [
+          "available",
+          "not_set_up"
+        ]
+      },
+      "GoogleWorkspaceGrant": {
+        "type": "object",
+        "description": "The stored grant as operators see it: never the token.",
+        "required": [
+          "consentedAt",
+          "consentedBy",
+          "grantedScopes"
+        ],
+        "properties": {
+          "consentedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "consentedBy": {
+            "$ref": "#/components/schemas/PersonRef",
+            "description": "The operator whose Google consent the stored token carries."
+          },
+          "grantedScopes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The read-only scopes Google granted."
+          }
+        }
+      },
+      "GoogleWorkspaceSchedule": {
+        "type": "object",
+        "required": [
+          "enabled",
+          "intervalHours",
+          "nextRunAt"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "intervalHours": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "nextRunAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Null while the schedule is off."
+          }
+        }
+      },
+      "GoogleWorkspaceStatus": {
+        "type": "object",
+        "required": [
+          "unattended",
+          "requestedScopes",
+          "grant",
+          "missingScopes",
+          "health",
+          "schedule",
+          "roster"
+        ],
+        "properties": {
+          "grant": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/GoogleWorkspaceGrant",
+                "description": "The stored grant; null when none is stored."
+              }
+            ]
+          },
+          "health": {
+            "$ref": "#/components/schemas/ConnectorHealth",
+            "description": "Connection health, separate from coverage and every check result."
+          },
+          "missingScopes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Requested scopes the stored grant lacks."
+          },
+          "requestedScopes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The read-only scopes consent asks for."
+          },
+          "roster": {
+            "$ref": "#/components/schemas/GoogleRoster"
+          },
+          "schedule": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/GoogleWorkspaceSchedule"
+              }
+            ]
+          },
+          "unattended": {
+            "$ref": "#/components/schemas/GoogleUnattendedCollection"
           }
         }
       },

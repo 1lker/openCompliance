@@ -5,6 +5,7 @@ import type { components } from "../generated/schema";
 import { exceptionHref } from "../needs-attention/transport";
 import { evidenceRequestHref } from "../overdue-evidence/transport";
 import { evidenceHref } from "../overview-workflow/workflowState";
+import { hrefForViewSearch } from "../routes/paths";
 import { scopedControlHref } from "../scoped-control-evidence/transport";
 import { vendorHref } from "../vendors/route";
 import { views } from "../workspace-nav";
@@ -194,9 +195,9 @@ export function workItemHref(item: WorkItem): string {
     case "policy_acknowledgement":
       return views["assigned-policies"].href;
     case "finding":
-      return `/${buildFindingsSearch(item.id)}`;
+      return hrefForViewSearch(buildFindingsSearch(item.id));
     case "engagement":
-      return `/${buildEngagementsSearch({ engagementId: item.id })}`;
+      return hrefForViewSearch(buildEngagementsSearch({ engagementId: item.id }));
     case "vendor_review":
     case "vendor_certificate":
       return vendorHref(item.id);
