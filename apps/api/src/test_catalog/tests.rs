@@ -239,6 +239,8 @@ fn account(id: &str) -> AccountObservation {
         archived: false,
         enrolled: true,
         enforced: true,
+        primary_email: None,
+        name: None,
     }
 }
 
@@ -558,7 +560,7 @@ fn a_catalog_that_disagrees_with_the_library_refuses_to_start_naming_the_rule_an
 
     // A catalog rule no library entry names.
     let mut library = shipped_library().clone();
-    naming_entry_mut(&mut library, google::RULE.version).automated_rule = None;
+    naming_entry_mut(&mut library, google::ADMIN_RULE.version).automated_rule = None;
     assert_eq!(
         validate(SHIPPED, &library),
         Err(vec![CatalogProblem::UnnamedRule(GOOGLE)])
@@ -566,7 +568,7 @@ fn a_catalog_that_disagrees_with_the_library_refuses_to_start_naming_the_rule_an
 
     // A code the library gives a rule that no shipped pack has.
     let mut library = shipped_library().clone();
-    let entry = naming_entry_mut(&mut library, google::RULE.version);
+    let entry = naming_entry_mut(&mut library, google::ADMIN_RULE.version);
     let gdpr = entry
         .mappings
         .iter_mut()
@@ -612,7 +614,9 @@ fn a_library_file_that_disagrees_with_the_catalog_stops_the_start_naming_the_ent
     assert!(ensure_valid(SHIPPED, library::SHIPPED).is_ok());
     let shipped = shipped_library();
     let github_entry = naming_entry(shipped, github::RULE.version).id.as_str();
-    let google_entry = naming_entry(shipped, google::RULE.version).id.as_str();
+    let google_entry = naming_entry(shipped, google::ADMIN_RULE.version)
+        .id
+        .as_str();
     let refusal = |file: String, named: &[&str]| {
         let refused = ensure_valid(SHIPPED, &file).unwrap_err().to_string();
         for named in named {
@@ -638,7 +642,7 @@ fn a_library_file_that_disagrees_with_the_catalog_stops_the_start_naming_the_ent
     // A catalog rule that no entry names: its entry became a record control.
     refusal(
         library_file_with(|file| {
-            let entry = file_entry(file, google::RULE.version);
+            let entry = file_entry(file, google::ADMIN_RULE.version);
             entry["evidenceType"] = "record".into();
             entry.as_object_mut().unwrap().remove("automatedRule");
         }),
@@ -648,7 +652,7 @@ fn a_library_file_that_disagrees_with_the_catalog_stops_the_start_naming_the_ent
     // A code the library gives a rule that no shipped pack has.
     refusal(
         library_file_with(|file| {
-            let mappings = file_entry(file, google::RULE.version)["mappings"]
+            let mappings = file_entry(file, google::ADMIN_RULE.version)["mappings"]
                 .as_array_mut()
                 .unwrap();
             let gdpr = mappings
@@ -668,7 +672,7 @@ fn a_library_file_that_disagrees_with_the_catalog_stops_the_start_naming_the_ent
         library_file_with(|file| {
             file_entry(file, github::RULE.version)["automatedRule"] =
                 "github.change-approval@9".into();
-            let entry = file_entry(file, google::RULE.version);
+            let entry = file_entry(file, google::ADMIN_RULE.version);
             entry["mappings"][0]["requirements"]
                 .as_array_mut()
                 .unwrap()
@@ -1561,7 +1565,7 @@ async fn adopted_starter_controls_are_each_rules_intended_controls_apart_from_pi
     let shipped = shipped_library();
     let rules = [
         (GITHUB, github::RULE.version),
-        (GOOGLE, google::RULE.version),
+        (GOOGLE, google::ADMIN_RULE.version),
     ];
 
     // Before adoption each rule names the starter entries that would give it a control.
@@ -1674,7 +1678,7 @@ async fn an_adopted_entry_is_not_offered_again_when_its_control_stops_naming_the
     let operator = sign_in(&pool, &app, &workspace, "operator", Role::Operator).await;
     let other_operator = sign_in(&pool, &app, &other, "operator", Role::Operator).await;
     let shipped = shipped_library();
-    let entry = naming_entry(shipped, google::RULE.version);
+    let entry = naming_entry(shipped, google::ADMIN_RULE.version);
     let (status, body) = post(
         &app,
         &format!("/api/framework-packs/shipped/{}/{}/activation", SOC2.0, SOC2.1),
@@ -1751,7 +1755,7 @@ async fn an_adopted_entry_is_not_offered_again_when_its_control_stops_naming_the
             "expectedRevision": 2, "title": entry.title, "objective": entry.objective,
             "scope": entry.scope, "ownerMemberId": "operator", "applicability": "applicable",
             "nextReviewOn": "2027-03-01", "evidenceCadence": "continuous_automated",
-            "automatedRule": google::RULE.version
+            "automatedRule": google::ADMIN_RULE.version
         }),
     )
     .await;
