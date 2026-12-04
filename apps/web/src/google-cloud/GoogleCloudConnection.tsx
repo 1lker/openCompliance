@@ -1,6 +1,7 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Heading } from "@astryxdesign/core/Heading";
+import { Link } from "@astryxdesign/core/Link";
 import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { pixel, proportional, Table, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
@@ -72,7 +73,7 @@ function ProjectResults({ project, tests }: { project: GoogleCloudProject; tests
       key: "test",
       header: "Test",
       width: proportional(3),
-      renderCell: (row) => <Button label={row.title} variant="link" href={testHref(row.ruleId)} />,
+      renderCell: (row) => <Link href={testHref(row.ruleId)}>{row.title}</Link>,
     },
     { key: "result", header: "Result", width: pixel(220), renderCell: (row) => <ResultCell result={row.result} /> },
     {
@@ -85,8 +86,7 @@ function ProjectResults({ project, tests }: { project: GoogleCloudProject; tests
   return (
     <Region level={3} title={project.projectName} meta={<Identifier value={project.projectId} label="Project ID" />}>
       <Panel layout="flush">
-        <Table aria-label={`Google Cloud tests for ${project.projectName}`} columns={columns} data={rows}
-          getRowKey={(row) => row.ruleId} />
+        <Table aria-label={`Google Cloud tests for ${project.projectName}`} columns={columns} data={rows} idKey="ruleId" />
       </Panel>
     </Region>
   );

@@ -122,7 +122,7 @@ test.describe("Google Cloud connection", () => {
     await expect(data.getByText("Insufficient evidence")).toHaveCount(1);
     await expect(data.getByText("The source was unavailable")).toBeVisible();
     await expect(data.getByText("Not run", { exact: true })).toHaveCount(1);
-    await expect(page.getByRole("link", { name: tests[0].title }).first()).toHaveAttribute("href", /view=tests&rule=google-cloud\.iam-basic-roles-not-used/);
+    await expect(page.getByRole("link", { name: tests[0]!.title }).first()).toHaveAttribute("href", /view=tests&rule=google-cloud\.iam-basic-roles-not-used/);
     await expect(page.locator("main").getByRole("button", { name: "Run now" })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Run now" })).toHaveCount(1);
     expect(await violationsOnPage(page, "Google Cloud")).toEqual([]);
