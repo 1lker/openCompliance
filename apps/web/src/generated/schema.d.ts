@@ -4994,8 +4994,10 @@ export interface components {
             health: components["schemas"]["ConnectorHealth"];
             lastRun: null | components["schemas"]["GoogleCloudRun"];
             /**
-             * @description In projects scope only the configured projects; in organization scope every project
-             *     a run has recorded.
+             * @description In projects scope only the configured projects; in organization scope the projects the
+             *     latest complete walk listed, so a project that was deleted or moved out of the
+             *     organization stops showing its last result. Until a walk completes, every project a run
+             *     has recorded.
              */
             projects: components["schemas"]["GoogleCloudProject"][];
             schedule: null | components["schemas"]["GoogleCloudSchedule"];

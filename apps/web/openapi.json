@@ -27171,7 +27171,7 @@
             "items": {
               "$ref": "#/components/schemas/GoogleCloudProject"
             },
-            "description": "In projects scope only the configured projects; in organization scope every project\na run has recorded."
+            "description": "In projects scope only the configured projects; in organization scope the projects the\nlatest complete walk listed, so a project that was deleted or moved out of the\norganization stops showing its last result. Until a walk completes, every project a run\nhas recorded."
           },
           "schedule": {
             "oneOf": [
