@@ -3,6 +3,7 @@ import type { WorkspaceAccess } from "../src/api";
 import type { Control } from "../src/controls/transport";
 import type { components } from "../src/generated/schema";
 import { scanAccessibility } from "./support/accessibility";
+import { notifications } from "./support/toast";
 
 type Pack = components["schemas"]["PackSummary"];
 type Gaps = components["schemas"]["GapView"];
@@ -238,4 +239,89 @@ test("shows the unavailable state when the workspace refuses framework packs", a
   await page.route(/\/api\/framework-packs(?:\?|$)/, (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
   await page.goto("/?view=frameworks");
   await expect(page.getByRole("heading", { name: "Frameworks unavailable" })).toBeVisible();
+});
+
+async function failActivation(page: Page, writes: unknown[], failures: number) {
+  await page.route(/\/api\/framework-packs(?:\?|$)/, (route) => route.fulfill({
+    json: { access: operator, packs: [iso, custom], nextBefore: null },
+  }));
+  await page.route("**/api/framework-packs/shipped/iso-iec-27001/2022/activation", (route) => {
+    writes.push(route.request().postDataJSON());
+    if (writes.length <= failures) return route.fulfill({ status: 500, json: { error: "unexpected" } });
+    return route.fulfill({ json: { access: operator, pack: { ...iso, active: true } } });
+  });
+}
+
+function toastCount(page: Page) {
+  return notifications(page).getByRole("button", { name: "Dismiss notification" });
+}
+
+test("a failure repeated shows one toast, whose Retry sends the same request again", async ({ page }) => {
+  await mockSession(page);
+  const writes: unknown[] = [];
+  await failActivation(page, writes, 2);
+  await page.goto("/?view=frameworks");
+  const activate = page.getByRole("button", { name: "Activate ISO/IEC 27001" });
+  await activate.click();
+  await expect(toastCount(page)).toHaveCount(1);
+  await activate.click();
+  await expect.poll(() => writes.length).toBe(2);
+  await expect(activate).toBeEnabled();
+  await expect(toastCount(page)).toHaveCount(1);
+  await notifications(page).getByRole("button", { name: "Retry" }).click();
+  await expect.poll(() => writes.length).toBe(3);
+  expect(writes[2]).toEqual(writes[0]);
+  await expect(page).toHaveURL(/pack=shipped%2Fiso-iec-27001%2F2022/);
+  await expect(toastCount(page)).toHaveCount(1);
+});
+
+test("opening a form closes a lasting error toast, so the form's own buttons are not covered", async ({ page }) => {
+  await mockSession(page);
+  await failActivation(page, [], Number.POSITIVE_INFINITY);
+  await page.goto("/?view=frameworks");
+  await page.getByRole("button", { name: "Activate ISO/IEC 27001" }).click();
+  await expect(toastCount(page)).toHaveCount(1);
+  await page.getByRole("button", { name: "Import custom pack" }).click();
+  const drawer = page.getByRole("dialog", { name: "Import custom pack" });
+  await expect(drawer).toBeVisible();
+  await expect(toastCount(page)).toHaveCount(0);
+  for (const name of ["Check file", "Cancel"]) {
+    const button = drawer.getByRole("button", { name, exact: true });
+    await button.scrollIntoViewIfNeeded();
+    const onTop = await button.evaluate((element) => {
+      const box = element.getBoundingClientRect();
+      return element.contains(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2));
+    });
+    expect(onTop).toBe(true);
+  }
+});
+
+test("an error toast closes with the screen that raised it", async ({ page }) => {
+  await mockSession(page);
+  await failActivation(page, [], Number.POSITIVE_INFINITY);
+  await page.route("**/api/framework-packs/custom/northwind-vendor-security/2026/requirements", (route) => route.fulfill({ json: gaps(false) }));
+  await page.goto("/?view=frameworks");
+  await page.getByRole("button", { name: "Activate ISO/IEC 27001" }).click();
+  await expect(notifications(page).getByRole("button", { name: "Retry" })).toBeVisible();
+  await page.getByRole("link", { name: custom.name }).click();
+  await expect(page).toHaveURL(/pack=custom/);
+  await expect(toastCount(page)).toHaveCount(0);
+});
+
+test("Undo of a deactivation keeps the person on the frameworks list", async ({ page }) => {
+  await mockSession(page);
+  let active = true;
+  await page.route(/\/api\/framework-packs(?:\?|$)/, (route) => route.fulfill({
+    json: { access: operator, packs: [iso, { ...custom, active }], nextBefore: null },
+  }));
+  await page.route("**/api/framework-packs/custom/northwind-vendor-security/2026/activation", (route) => {
+    active = (route.request().postDataJSON() as { active: boolean }).active;
+    return route.fulfill({ json: { access: operator, pack: { ...custom, active } } });
+  });
+  await page.goto("/?view=frameworks");
+  await page.getByRole("button", { name: `Deactivate ${custom.name}` }).click();
+  await notifications(page).getByRole("button", { name: "Undo" }).click();
+  await expect.poll(() => active).toBe(true);
+  await expect(page.getByRole("button", { name: `Deactivate ${custom.name}` })).toBeVisible();
+  expect(new URL(page.url()).searchParams.get("pack")).toBeNull();
 });

@@ -12,6 +12,7 @@ import ScopeAssignmentForm from "./ScopeAssignmentForm";
 import { ScopePageActions, ScopeRecordTime } from "./ScopeRecords";
 import { assignScopeEntry, listScopeAssignments, scopeKinds, type ScopeEntry } from "./transport";
 import { bounded, useScopeRecords } from "./useScopeRecords";
+import { useActionToast } from "../ui/feedback";
 
 export default function ControlScopeAssignments({
   access, control, needsReload, onAccessError, onStaleControl, onReloadControl,
@@ -28,7 +29,7 @@ export default function ControlScopeAssignments({
   const records = useScopeRecords(read, onAccessError);
   const [formOpen, setFormOpen] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState("");
+  const toast = useActionToast();
   const [error, setError] = useState("");
   const pending = useRef(false);
   const assignButton = useRef<HTMLButtonElement>(null);
@@ -72,7 +73,7 @@ export default function ControlScopeAssignments({
       if (signal.aborted) return;
       records.remember(result.link);
       setFormOpen(false);
-      setMessage(result.status === 200 ? "Scope entry already assigned." : "Scope entry assigned.");
+      toast.done(result.status === 200 ? "Scope entry already assigned." : "Scope entry assigned.");
     });
   }
 
@@ -82,7 +83,7 @@ export default function ControlScopeAssignments({
         <Heading id="scope-assignments-heading" level={3}>Scope assignments</Heading>
         {!needsReload && records.page && !formOpen && (
           <Button ref={assignButton} label="Assign scope entry" isDisabled={records.status === "loading"}
-            onClick={() => { setError(""); setMessage(""); setFormOpen(true); }} />
+            onClick={() => { setError(""); setFormOpen(true); }} />
         )}
       </HStack>
       {needsReload && (
@@ -95,7 +96,6 @@ export default function ControlScopeAssignments({
         <ScopeAssignmentForm access={access} revision={revision} busy={busy} error={error} onAccessError={onAccessError}
           save={save} cancel={() => setFormOpen(false)} />
       )}
-      {message && <Text as="p" role="status">{message}</Text>}
       {records.page?.items.length ? (
         <List hasDividers aria-label="Control scope assignments">
           {records.page.items.map((link) => (

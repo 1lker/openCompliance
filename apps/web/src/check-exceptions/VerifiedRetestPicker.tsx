@@ -110,7 +110,7 @@ export default function VerifiedRetestPicker({ access, checkId, busy, error, onA
           <MetadataListItem label="Verified"><CheckTimestamp value={state.candidate.proof.verifiedAt} /></MetadataListItem>
         </MetadataList>
       )}
-      {error && <Text as="p" role="alert">{error}</Text>}
+      {error && <Banner status="error" role="alert" title={error} />}
       <HStack gap={2} wrap="wrap">
         <Button label="Link verified retest" className="exception-action"
           isLoading={busy} isDisabled={busy || state.kind !== "ready"}

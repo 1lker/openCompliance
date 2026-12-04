@@ -17,6 +17,7 @@ import { Person } from "../ui/Person";
 import { DocumentPinDrawer } from "./DocumentPinDrawer";
 import { listDocumentPins, pinDocumentVersion, type DocumentPin, type DocumentPinPage, type PinChoice } from "./documentPinsTransport";
 import { ControlApiError, type Control } from "./transport";
+import { useActionToast } from "../ui/feedback";
 
 const bounded = (signal: AbortSignal) => AbortSignal.any([signal, AbortSignal.timeout(REQUEST_TIMEOUT_MS)]);
 
@@ -60,7 +61,7 @@ export default function ControlDocumentPins({ access, control, onAccessError }: 
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [saved, setSaved] = useState("");
+  const toast = useActionToast();
   const listing = useRef<AbortController | null>(null);
   const action = useRef<AbortController | null>(null);
   const opener = useRef<HTMLButtonElement>(null);
@@ -104,7 +105,7 @@ export default function ControlDocumentPins({ access, control, onAccessError }: 
       const pinned = await pinDocumentVersion(access, control.id, control.revision, next, getRequestId("pin"), bounded(controller.signal));
       rotateRequestId();
       setDrawerOpen(false);
-      setSaved(`${pinned.documentTitle}, version ${pinned.version}, pinned.`);
+      toast.done(`${pinned.documentTitle}, version ${pinned.version}, pinned.`);
       opener.current?.focus();
       await load();
     } catch (failure) {
@@ -120,9 +121,8 @@ export default function ControlDocumentPins({ access, control, onAccessError }: 
     <VStack as="section" id="control-document-pins" aria-labelledby="document-pins-heading" gap={3}>
       <HStack gap={2} wrap="wrap" justify="between" vAlign="center">
         <Heading id="document-pins-heading" level={3}>Pinned documents</Heading>
-        <Button ref={opener} label="Pin document" onClick={() => { setSaved(""); setError(""); setDrawerOpen(true); }} />
+        <Button ref={opener} label="Pin document" onClick={() => { setError(""); setDrawerOpen(true); }} />
       </HStack>
-      {saved && <Text as="p" role="status">{saved}</Text>}
       {listBusy && !page && <Spinner label="Loading pinned documents" />}
       {listError && (
         <Banner status="error" role="alert" title="Could not load pinned documents."

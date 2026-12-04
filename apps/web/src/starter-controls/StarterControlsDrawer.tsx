@@ -13,7 +13,6 @@ import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/Segme
 import { Skeleton } from "@astryxdesign/core/Skeleton";
 import { Step, Stepper } from "@astryxdesign/core/Stepper";
 import { Text } from "@astryxdesign/core/Text";
-import { useToast } from "@astryxdesign/core/Toast";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
@@ -29,6 +28,7 @@ import {
   type ControlListFormat, type ControlListProblem, type MappingUpdate, type OfferedEntry, type StarterLibrary,
 } from "./transport";
 import "./starter-controls.css";
+import { useActionToast } from "../ui/feedback";
 
 type Mode = "starter" | "import";
 
@@ -83,7 +83,7 @@ export default function StarterControlsDrawer({ access, isOpen, onClose, onScope
   onAccessChange: (error?: ApiError) => void;
 }) {
   const narrow = useIsNarrow();
-  const showToast = useToast();
+  const toast = useActionToast();
   const [mode, setMode] = useState<Mode>("starter");
   const [library, setLibrary] = useState<StarterLibrary>();
   const [loadFailed, setLoadFailed] = useState(false);
@@ -172,7 +172,7 @@ export default function StarterControlsDrawer({ access, isOpen, onClose, onScope
       const adoption = await adopt(access, {
         libraryVersion: library.version, packs, entryIds, ownerMemberId: owner, requestId: requestId.current,
       }, bounded(signal));
-      showToast({ body: `${adoption.created.length} controls created from the starter set.` });
+      toast.done(`${adoption.created.length} controls created from the starter set.`);
       close();
     } catch (failure) {
       if (onScopeFailure(failure)) return;
@@ -212,7 +212,7 @@ export default function StarterControlsDrawer({ access, isOpen, onClose, onScope
         updateRequestIds.current.delete(update.controlId);
         added += 1;
       }
-      showToast({ body: added === 1 ? "Mappings added to 1 control." : `Mappings added to ${added} controls.` });
+      toast.done(added === 1 ? "Mappings added to 1 control." : `Mappings added to ${added} controls.`);
       setReviewingMappings(false);
     } catch (failure) {
       if (onScopeFailure(failure)) return;
@@ -239,7 +239,7 @@ export default function StarterControlsDrawer({ access, isOpen, onClose, onScope
         setProblems(result.problems);
         requestId.current = newRequestId();
       } else {
-        showToast({ body: `${result.adoption.created.length} controls imported.` });
+        toast.done(`${result.adoption.created.length} controls imported.`);
         close();
       }
     } catch (failure) {

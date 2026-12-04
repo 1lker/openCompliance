@@ -1,8 +1,10 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
 import { scanAccessibility } from "./support/accessibility";
+import { fieldError } from "./support/fields";
 import { person } from "./support/people";
+import { expectOneToastOnly } from "./support/toast";
 
 type Revision = components["schemas"]["PolicyRevision"];
 type Policy = components["schemas"]["PolicySummary"];
@@ -66,10 +68,6 @@ async function fixture(page: Page, policies: Policy[] = [summary, overdue]) {
   });
   await page.goto("/?view=policies");
   return { reviews, revisions };
-}
-
-function fieldError(scope: Locator, text: string | RegExp) {
-  return scope.locator("[data-type='error']").filter({ hasText: text });
 }
 
 async function open(page: Page) {
@@ -173,6 +171,42 @@ test("a minor change cannot be saved without a reason", async ({ page }) => {
   await drawer.getByRole("button", { name: "Save draft", exact: true }).press("Enter");
   await expect.poll(() => revisions.length).toBe(1);
   expect(revisions[0]).toMatchObject({ changeClass: "minor", changeReason: "Wording only.", expectedRevision: 2 });
+});
+
+test("saving a new policy confirms with one toast and adds no text to the page", async ({ page }) => {
+  const created: Revision = { ...inForce, policyId: "77", revision: 1, title: "Vendor access policy", state: "draft",
+    content: "Purpose.\n\nVendors get access only for the work they are contracted for.", change: null, submission: null,
+    review: null, publication: null, createdAt: "2026-12-04T08:00:00Z", createdByMemberId: actor.memberId,
+    createdBy: person(actor.memberId, "Marcus Lee") };
+  const createdSummary: Policy = { ...summary, id: "77", title: created.title, currentRevision: 1, currentState: "draft",
+    latestPublishedRevision: null, lastPublishedAt: null, createdAt: created.createdAt, createdByMemberId: actor.memberId,
+    createdBy: person(actor.memberId, "Marcus Lee"), ownerMemberId: actor.memberId, owner: person(actor.memberId, "Marcus Lee"),
+    inForceRevision: null, effectiveFrom: null, nextReviewOn: null, reviewDue: false };
+  let policies: Policy[] = [summary, overdue];
+  const creates: unknown[] = [];
+  await page.route("**/api/session", (route) => route.fulfill({ json: actor }));
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+  await page.route(/\/api\/program\/policies(?:\?|$)/, (route) => {
+    if (route.request().method() !== "POST") return route.fulfill({ json: { access: actor, policies, nextBefore: null } });
+    creates.push(route.request().postDataJSON());
+    policies = [createdSummary, ...policies];
+    return route.fulfill({ status: 201, json: { access: actor, revision: created } });
+  });
+  await page.route("**/api/program/policies/77", (route) => route.fulfill({
+    json: { access: actor, policy: createdSummary, currentRevision: created, lastPublishedRevision: null, inForceRevision: null },
+  }));
+  await page.route(/\/api\/program\/policies\/77\/revisions\/\d+\/acknowledgements/, (route) =>
+    route.fulfill({ json: { access: actor, assignments: [], nextBefore: null } }));
+  await page.goto("/?view=policies");
+  await page.getByRole("button", { name: "New policy", exact: true }).press("Enter");
+  const drawer = page.getByRole("dialog", { name: "New policy" });
+  await drawer.getByLabel("Policy title").fill(created.title);
+  await drawer.getByLabel("Policy text").fill(created.content);
+  await drawer.getByRole("button", { name: "Save draft", exact: true }).press("Enter");
+  await expect(drawer).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: created.title, level: 2 })).toBeVisible();
+  expect(creates).toHaveLength(1);
+  await expectOneToastOnly(page);
 });
 
 test("a new policy opens in a drawer instead of inside the page", async ({ page }) => {

@@ -9,7 +9,6 @@ import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/Segme
 import { Table } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { useToast } from "@astryxdesign/core/Toast";
 import { TreeList, type TreeListItemData } from "@astryxdesign/core/TreeList";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -22,6 +21,7 @@ import { readGaps, type GapView as Gaps, type PackKey, type Requirement } from "
 import { useFrameworkResource, useIsNarrow } from "./useFrameworkPacks";
 import { CoverageText } from "../ui/status/CoverageText";
 import "./framework-packs.css";
+import { useActionToast } from "../ui/feedback";
 
 type Filter = "all" | "no_control" | "mapped";
 
@@ -116,7 +116,7 @@ export default function GapView({ access, pack, requirement, onNavigateSearch, o
 }) {
   const read = useCallback((signal: AbortSignal) => readGaps(access, pack, signal), [access, pack.origin, pack.framework, pack.edition]);
   const gaps = useFrameworkResource<Gaps>(read, onAccessChange);
-  const showToast = useToast();
+  const toast = useActionToast();
   const narrow = useIsNarrow();
   const [filter, setFilter] = useState<Filter>("all");
   const [query, setQuery] = useState("");
@@ -264,7 +264,7 @@ export default function GapView({ access, pack, requirement, onNavigateSearch, o
         onClose={() => setMapOpen(false)}
         onMapped={(identifier, title) => {
           setMapOpen(false);
-          showToast({ body: `${title} mapped to ${identifier}.`, isAutoHide: true });
+          toast.done(`${title} mapped to ${identifier}.`);
           open(identifier);
           void gaps.load();
         }}

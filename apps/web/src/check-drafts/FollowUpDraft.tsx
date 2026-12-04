@@ -4,7 +4,6 @@ import { Heading } from "@astryxdesign/core/Heading";
 import { HStack } from "@astryxdesign/core/HStack";
 import { Skeleton } from "@astryxdesign/core/Skeleton";
 import { Text } from "@astryxdesign/core/Text";
-import { useToast } from "@astryxdesign/core/Toast";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
@@ -16,6 +15,7 @@ import { ReviewDraftDrawer } from "./ReviewDraftDrawer";
 import type { CheckDraft, DraftDecision, DraftEvent } from "./transport";
 import { useCheckDraft, type DraftFailure } from "./useCheckDraft";
 import "./check-drafts.css";
+import { useActionToast } from "../ui/feedback";
 
 const STATUS: Record<CheckDraft["status"], Lifecycle> = {
   pending: "draft",
@@ -123,7 +123,7 @@ export function FollowUpDraft({
   const [reviewing, setReviewing] = useState(false);
   const [generationFailed, setGenerationFailed] = useState(false);
   const opener = useRef<HTMLButtonElement>(null);
-  const showToast = useToast();
+  const toast = useActionToast();
 
   const state = load.kind === "ready" ? load.state : load.kind === "failed" ? load.last : undefined;
   const draft = state?.draft ?? null;
@@ -138,7 +138,7 @@ export function FollowUpDraft({
   async function onDecide(decision: DraftDecision, text?: string) {
     if (await decide(decision, text)) {
       setReviewing(false);
-      showToast({ body: DONE[decision], isAutoHide: true });
+      toast.done(DONE[decision]);
       opener.current?.focus();
     }
   }

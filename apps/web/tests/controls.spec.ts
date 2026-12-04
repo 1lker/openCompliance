@@ -3,7 +3,9 @@ import type { WorkspaceAccess } from "../src/api";
 import type { Control } from "../src/controls/transport";
 import type { components } from "../src/generated/schema";
 import { scanAccessibility } from "./support/accessibility";
+import { fieldError } from "./support/fields";
 import { person } from "./support/people";
+import { expectOneToastOnly, notifications } from "./support/toast";
 
 const controlsPath = /\/api\/controls(?:\?|$)/;
 const operator: WorkspaceAccess = { workspaceId: "alpha", memberId: "alpha-operator", role: "operator" };
@@ -131,15 +133,16 @@ test("creates a definition with an active operator owner and retries the exact r
   await form.getByLabel("Next review date").fill(first.nextReviewOn);
   const save = form.getByRole("button", { name: "Save control" });
   await save.click();
-  await expect(form.getByRole("alert").filter({ hasText: "Enter a rationale for excluding this control." })).toBeVisible();
+  await expect(fieldError(form, "Enter a rationale for excluding this control.")).toBeVisible();
   expect(submitted).toHaveLength(0);
 
   await form.getByLabel("Applicability rationale").fill(first.applicabilityRationale!);
   await save.click();
   await expect(form.getByRole("alert").filter({ hasText: "Could not save this control. Try again." })).toBeVisible();
   await save.click();
-  await expect(page.getByRole("status").filter({ hasText: "Control saved." })).toBeVisible();
+  await expect(notifications(page).getByText("Control saved.")).toBeVisible();
   await expect(form).toHaveCount(0);
+  await expectOneToastOnly(page);
   expect(submitted).toHaveLength(2);
   expect(submitted[0]).toEqual({
     workspaceId: operator.workspaceId,
@@ -294,7 +297,7 @@ test("reloads an outdated definition explicitly, retries a revision and browses 
   await save.click();
   await expect(form.getByRole("alert").filter({ hasText: "Could not save this control" })).toBeVisible();
   await save.click();
-  await expect(page.getByRole("status").filter({ hasText: "Control revision saved." })).toBeVisible();
+  await expect(notifications(page).getByText("Control revision saved.")).toBeVisible();
   await expect(detail.getByText("Revision 3", { exact: true })).toBeVisible();
   await expect(detail.getByText(saved.objective, { exact: true })).toBeVisible();
   expect(submissions.map(({ expectedRevision }) => expectedRevision)).toEqual([1, 2, 2, 2]);

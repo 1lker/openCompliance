@@ -15,7 +15,6 @@ import { Tab, TabList } from "@astryxdesign/core/TabList";
 import { pixel, proportional, Table, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { useToast } from "@astryxdesign/core/Toast";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
@@ -49,6 +48,7 @@ import {
 import { FindingRemediation } from "./FindingRemediation";
 import { CertificateText, ReviewDue, VendorOwner, VendorStatusText } from "./VendorFacts";
 import { History } from "./VendorHistory";
+import { useActionToast } from "../ui/feedback";
 
 function todayUtc() {
   return new Date().toISOString().slice(0, 10);
@@ -63,7 +63,7 @@ export default function VendorRegister({ access, search, onNavigateSearch, onAcc
   const route = useMemo(() => parseVendorRoute(search), [search]);
   const vm = useVendors(route, onAccessChange);
   const [task, setTask] = useState<VendorTask | null>(null);
-  const showToast = useToast();
+  const toast = useActionToast();
   const operator = access.role === "operator";
   const navigate = (next: Partial<VendorRoute>, replace = false) =>
     onNavigateSearch(buildVendorSearch({ ...route, ...next }), { replace });
@@ -71,7 +71,7 @@ export default function VendorRegister({ access, search, onNavigateSearch, onAcc
 
   function saved(message: string, vendorId?: string) {
     setTask(null);
-    showToast({ body: message });
+    toast.done(message);
     if (vendorId && vendorId !== route.vendorId) navigate({ vendorId, tab: "reviews" });
     else vm.reload();
   }

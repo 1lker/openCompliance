@@ -211,6 +211,7 @@ export default function ControlProwlerEvidence({
       {vm.attachAvailability?.kind === "read_only_history" && (
         <Banner
           status="info"
+          isDismissable
           role="status"
           title="Read-only scanner history"
           description={
@@ -254,12 +255,6 @@ export default function ControlProwlerEvidence({
           onSubmit={() => void vm.submitUpload()}
           onCancel={vm.closeUploadForm}
         />
-      )}
-
-      {vm.announcement && (
-        <Text as="p" role="status">
-          {vm.announcement}
-        </Text>
       )}
 
       {showRevisionFilter && (

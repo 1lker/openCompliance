@@ -1,0 +1,120 @@
+import { Button } from "@astryxdesign/core/Button";
+import { useToast } from "@astryxdesign/core/Toast";
+import { createElement, useEffect, useMemo, useRef, useState } from "react";
+
+export interface DoneOptions {
+  /** Reverses the action through an existing API call. Offer it only where the server undoes the action cleanly. */
+  undo?: () => void;
+  /** Where the changed record is, when the screen does not already show it. Ignored when `undo` is given. */
+  href?: string;
+}
+
+export interface FailedOptions {
+  /** Runs the same action again with the input the person already gave. */
+  retry?: () => void;
+}
+
+/** A form check that one field owns. Its message shows under that field, never as text elsewhere in the form. */
+export interface FieldProblem<Field extends string> {
+  field: Field;
+  message: string;
+}
+
+/** The `status` a field passes to its input: the problem's message when the problem belongs to this field. */
+export function fieldStatus<Field extends string>(problem: FieldProblem<Field> | null, field: Field) {
+  return problem?.field === field ? { type: "error" as const, message: problem.message } : undefined;
+}
+
+/**
+ * The server error a form shows in its error Banner: the last answer to a submit, until the person edits the
+ * form or a field check shows. Put `edited` on the form's `onChange` and call `submitted` when a submit
+ * passes the field checks, so the next answer shows.
+ */
+export function useServerError(error: string, problem: FieldProblem<string> | null) {
+  const [edited, setEdited] = useState(false);
+  return {
+    shown: !problem && !edited ? error : "",
+    edited: () => setEdited(true),
+    submitted: () => setEdited(false),
+  };
+}
+
+export interface ActionToast {
+  /** An action succeeded: a few words in the past tense naming the object, such as `Control saved`. */
+  done: (message: string, options?: DoneOptions) => void;
+  /**
+   * An in-place action failed with no form open to show it. The toast stays until it is dismissed, a form
+   * opens (`clearFailures`) or the screen that raised it unmounts.
+   */
+  failed: (message: string, options?: FailedOptions) => void;
+  /** Closes every lasting error toast. A screen calls it when it opens a form, so no toast covers the form. */
+  clearFailures: () => void;
+}
+
+/** Dismiss functions of the error toasts on screen, by toast ID. Error toasts never hide on their own. */
+const failures = new Map<string, () => void>();
+
+/**
+ * The one way a screen reports the outcome of an action: a toast from the viewport that LayerProvider
+ * mounts in App.tsx, announced through its live region. Duration and placement are Astryx defaults.
+ * One message shows one toast: a repeat replaces the card in place and its newest Undo or Retry wins.
+ * A toast that runs this screen's code (Retry, Undo) or stays until dismissed closes when the screen unmounts.
+ * Screens call this hook, never useToast; lint refuses useToast outside src/ui.
+ */
+export function useActionToast(): ActionToast {
+  const showToast = useToast();
+  const held = useRef(new Map<string, () => void>());
+  useEffect(() => {
+    const own = held.current;
+    return () => {
+      for (const [id, dismiss] of own) {
+        dismiss();
+        if (failures.get(id) === dismiss) failures.delete(id);
+      }
+      own.clear();
+    };
+  }, []);
+  return useMemo(() => {
+    function action(label: string, run: () => void, dismiss: { current: () => void }) {
+      return createElement(Button, {
+        label,
+        variant: "ghost",
+        onClick: () => {
+          dismiss.current();
+          run();
+        },
+      });
+    }
+    return {
+      done(message, options = {}) {
+        const uniqueID = `done:${message}`;
+        const dismiss = { current: () => {} };
+        const endContent = options.undo
+          ? action("Undo", options.undo, dismiss)
+          : options.href
+            ? createElement(Button, { label: "View", variant: "ghost", href: options.href })
+            : undefined;
+        dismiss.current = showToast({ body: message, endContent, uniqueID });
+        if (options.undo) held.current.set(uniqueID, dismiss.current);
+        else held.current.delete(uniqueID);
+      },
+      failed(message, options = {}) {
+        const uniqueID = `failed:${message}`;
+        const dismiss = { current: () => {} };
+        const endContent = options.retry ? action("Retry", options.retry, dismiss) : undefined;
+        dismiss.current = showToast({ body: message, type: "error", endContent, uniqueID });
+        held.current.set(uniqueID, dismiss.current);
+        failures.set(uniqueID, dismiss.current);
+      },
+      clearFailures() {
+        const open = [...failures.values()];
+        failures.clear();
+        // The viewport moves into a modal as it opens, and a toast that starts leaving during that move never
+        // finishes leaving. The toasts leave on the next frame, once the form is open.
+        requestAnimationFrame(() => {
+          for (const dismiss of open) dismiss();
+        });
+      },
+    };
+  }, [showToast]);
+}

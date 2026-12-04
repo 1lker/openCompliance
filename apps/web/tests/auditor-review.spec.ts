@@ -5,6 +5,7 @@ import type { ReviewedEvidenceReceipt, ReviewResponse } from "../src/auditor-rev
 import { truncateMiddle } from "../src/ui/truncate";
 import { scanAccessibility } from "./support/accessibility";
 import { routeChecks, unrouteChecks } from "./support/checkRoutes";
+import { dismissToasts } from "./support/toast";
 
 const sessionPath = "**/api/session";
 const authPath = "**/api/authentication";
@@ -306,6 +307,7 @@ test("binds CheckDetail to same-response review evidence and records/revises dis
   await expect(accepted).toBeVisible();
   await expect(reviewRegion.locator(".astryx-badge", { hasText: "Accepted" })).toHaveCount(0);
   const mark = accepted.locator('[role="img"]');
+  await dismissToasts(page);
   await switchAppearance(page, "Dark", "Monochrome");
   await expect(page.getByRole("main")).toHaveCSS("color-scheme", "dark");
   const monochromeMark = await mark.evaluate((node) => getComputedStyle(node).backgroundColor);
@@ -724,6 +726,7 @@ test("handles 404, 500 retry, 409 conflicts, corrupted snapshot error, card vali
   await page.goto("/?view=evidence&check=check-42");
   const reviewRegion = page.getByRole("region", { name: "Independent review", exact: true });
   await expect(reviewRegion.getByText("Independent review unavailable", { exact: true })).toBeVisible();
+  await expect(reviewRegion.getByRole("button", { name: /^Dismiss/ })).toHaveCount(0);
   await expect(page.getByText("GitHub review #42", { exact: true })).toBeVisible();
   await expectAccessible(page);
 

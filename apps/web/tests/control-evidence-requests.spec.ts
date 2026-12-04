@@ -5,6 +5,7 @@ import type { ManualEvidence } from "../src/controls/manualEvidenceTransport";
 import type { Control } from "../src/controls/transport";
 import type { components } from "../src/generated/schema";
 import { scanAccessibility } from "./support/accessibility";
+import { notifications } from "./support/toast";
 
 /** Hashes show middle-truncated: the first and last eight hex characters. */
 const shortDigest = (digest: string) => `${digest.slice(7, 15)}…${digest.slice(-8)}`;
@@ -115,7 +116,7 @@ test("requests evidence with exact actor, revision and stable retry, after a rec
   await send.press("Enter");
   await expect(form.getByRole("alert").filter({ hasText: "Could not send the evidence request. Try again." })).toBeVisible();
   await send.press("Enter");
-  await expect(panel.getByText("Evidence request sent.", { exact: true })).toBeVisible();
+  await expect(notifications(page).getByText("Evidence request sent.", { exact: true })).toBeVisible();
   await expect(panel.getByRole("button", { name: "Request evidence", exact: true })).toBeFocused();
   await expect(panel.getByRole("button", { name: "Submit evidence", exact: true })).toHaveCount(0);
   expect(writes).toHaveLength(3);
@@ -165,7 +166,7 @@ test("submits a past request with an exact historical custody record and recogni
   await confirm.press("Enter");
   await expect(section.getByRole("alert")).toHaveText("Could not submit evidence. Try again.");
   await confirm.press("Enter");
-  await expect(panel.getByText("Evidence submitted.", { exact: true })).toBeVisible();
+  await expect(notifications(page).getByText("Evidence submitted.", { exact: true })).toBeVisible();
   await expect(panel.getByRole("heading", { name: "Evidence requests", exact: true })).toBeFocused();
   const row = panel.getByRole("listitem").filter({ hasText: open.prompt });
   await expect(row).toContainText(`Submitted by ${assignee.memberId}`);
@@ -199,7 +200,7 @@ test("records new custody against the request's historical revision through only
   const panel = await openRequests(page, changed);
   const form = await chooseNewSubmission(panel);
   await form.getByRole("button", { name: "Submit new evidence", exact: true }).press("Enter");
-  await expect(panel.getByText("Evidence submitted.", { exact: true })).toBeVisible();
+  await expect(notifications(page).getByText("Evidence submitted.", { exact: true })).toBeVisible();
   await expect(panel).toContainText(shortDigest(exact.documentDigest));
   await expect(panel).toContainText("Control revision 1");
   expect(writes).toHaveLength(1);
@@ -379,7 +380,7 @@ test("loads the exact custody record before accepting and retries the same revie
   await expect(saved).toContainText("Accepted");
   await expect(saved).toContainText(`Reviewed by ${requester.memberId}`);
   await expect(panel).toContainText(shortDigest(originalEvidence.documentDigest));
-  await expect(panel.getByText("Evidence acceptance recorded.", { exact: true })).toBeVisible();
+  await expect(notifications(page).getByText("Evidence acceptance recorded.", { exact: true })).toBeVisible();
   await expect(panel.getByRole("heading", { name: "Evidence requests", exact: true })).toBeFocused();
   expect(writes).toHaveLength(2);
   expect(writes[1]).toEqual(writes[0]);
@@ -461,7 +462,7 @@ test("requests a historical follow-up and visits and submits its exact linked de
   await expect(linked).toContainText(`${control.title} · Revision 1`);
   const form = await chooseNewSubmission(linked);
   await form.getByRole("button", { name: "Submit new evidence", exact: true }).press("Enter");
-  await expect(panel.getByText("Evidence submitted.", { exact: true })).toBeVisible();
+  await expect(notifications(page).getByText("Evidence submitted.", { exact: true })).toBeVisible();
   await expect(linked).toContainText("Control revision 1");
   expect(childWrite?.submission.kind).toBe("record");
   await linked.getByRole("button", { name: "Open parent request", exact: true }).press("Enter");
@@ -500,7 +501,7 @@ test("a concurrent review retires the write form while the exact refresh retries
   await retry.press("Enter");
   const saved = panel.getByRole("region", { name: "Internal review", exact: true });
   await expect(saved).toContainText(`Reviewed by ${assignee.memberId}`);
-  await expect(panel.getByText("A review is already recorded.", { exact: true })).toBeVisible();
+  await expect(notifications(page).getByText("A review is already recorded.", { exact: true })).toBeVisible();
   expect(writes).toBe(1);
   expect(reads).toBe(3);
 });
