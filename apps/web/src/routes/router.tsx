@@ -178,6 +178,12 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     validateSearch: searchParams(),
     ...screenOptions("google-workspace", () => import("./screens/GoogleWorkspaceScreen")),
   });
+  const azureRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.azure,
+    validateSearch: searchParams(),
+    ...screenOptions("azure", () => import("./screens/AzureScreen")),
+  });
   const setupCheckRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths["setup-check"],
@@ -231,6 +237,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
       vendorsRoute,
       frameworksRoute,
       googleWorkspaceRoute,
+      azureRoute,
       setupCheckRoute,
       connectorsRoute,
       notificationsRoute,
