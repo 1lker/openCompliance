@@ -101,7 +101,10 @@ test("loads citations lazily, retries canonical input and keeps the original map
   const form = await addCitation(page, section, "NIST CSF", " 2.0 ", "https://fixture.invalid/citation");
   const submit = form.getByRole("button", { name: "Save framework reference" });
   await submit.click();
-  await expect(form.getByRole("alert")).toContainText("Enter an edition");
+  // The check belongs to the reference code, so it shows on that field and not in the form's error banner.
+  await expect(form.getByRole("textbox", { name: /^Reference code/ })).toHaveAttribute("aria-invalid", "true");
+  await expect(form.getByRole("textbox", { name: /^Edition/ })).not.toHaveAttribute("aria-invalid", "true");
+  await expect(form.getByRole("alert")).toHaveCount(0);
   expect(writes).toHaveLength(0);
   await form.getByRole("textbox", { name: /^Reference code/ }).fill(" gv.oc-01 ");
   await submit.click();

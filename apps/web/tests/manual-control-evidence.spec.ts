@@ -3,6 +3,7 @@ import type { WorkspaceAccess } from "../src/api";
 import type { Control } from "../src/controls/transport";
 import type { components } from "../src/generated/schema";
 import { scanAccessibility } from "./support/accessibility";
+import { fieldError } from "./support/fields";
 import { notifications } from "./support/toast";
 
 type RecordEvidence = components["schemas"]["RecordManualEvidence"];
@@ -88,7 +89,10 @@ test("records only document metadata with a stable retry and retains older manua
   const form = await fillForm(page, "https://example.com/private.pdf");
   const submit = form.getByRole("button", { name: "Save manual evidence" });
   await submit.click();
-  await expect(form.getByRole("alert").filter({ hasText: "Enter a document reference" })).toBeVisible();
+  await expect(fieldError(form, "Enter a document reference")).toBeVisible();
+  await expect(form.getByLabel("Custodian document reference")).toHaveAttribute("aria-invalid", "true");
+  // The date input keeps an empty live region of its own; no alert says anything.
+  await expect(form.getByRole("alert").filter({ hasText: /\S/ })).toHaveCount(0);
   expect(writes).toHaveLength(0);
   await form.getByLabel("Custodian document reference").fill(metadata.documentReference);
   await submit.click();
