@@ -12,11 +12,12 @@ use url::{Host, Url};
 use utoipa::ToSchema;
 
 use crate::{
-    ApiError, ApiFailure, AppState, api_error,
-    audit_engagement::team::access_ended::{self, AccessEndedRefusal, SessionRefusal},
-    members, oidc_store,
+    ApiError, ApiFailure, AppState, api_error, members, oidc_store,
     route_guard::{self, Admission},
 };
+use ended::{AccessEndedRefusal, SessionRefusal};
+
+pub(crate) mod ended;
 
 pub(crate) const DEMO_WORKSPACE: &str = "demo";
 /// Matches the default expiry of the sessions table.
@@ -246,7 +247,7 @@ async fn session_member(
     let member = session_holder(connection, policy, headers).await?;
     if let Some(member) = &member
         && member.role == Role::Reviewer
-        && access_ended::has_ended(connection, &member.workspace_id, &member.member_id)
+        && ended::has_ended(connection, &member.workspace_id, &member.member_id)
             .await
             .map_err(unavailable)?
     {
@@ -549,12 +550,12 @@ async fn refuse_ended_access(
     workspace: &str,
     member: &str,
 ) -> Result<(), SessionRefusal> {
-    match access_ended::explanation(connection, workspace, member)
+    match ended::explanation(connection, workspace, member)
         .await
         .map_err(unavailable)?
     {
         Some(explanation) => {
-            access_ended::end_sessions(connection, workspace, member)
+            ended::end_sessions(connection, workspace, member)
                 .await
                 .map_err(unavailable)?;
             Err(SessionRefusal::AccessEnded(explanation))
@@ -628,7 +629,7 @@ pub(crate) async fn sign_in(
     .await
     .map_err(unavailable)?
     .ok_or_else(unauthorized)?;
-    if let Some(explanation) = access_ended::explanation(&mut transaction, &member.0, &member.1)
+    if let Some(explanation) = ended::explanation(&mut transaction, &member.0, &member.1)
         .await
         .map_err(unavailable)?
     {

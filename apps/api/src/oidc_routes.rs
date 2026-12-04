@@ -15,8 +15,9 @@ use sqlx::PgPool;
 use utoipa::ToSchema;
 
 use crate::{
-    ApiError, ApiFailure, AppState, access, api_error,
-    audit_engagement::team::access_ended,
+    ApiError, ApiFailure, AppState,
+    access::{self, ended as access_ended},
+    api_error,
     oidc_provider::{Config, Provider},
     oidc_store,
 };
