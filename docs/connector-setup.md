@@ -176,6 +176,8 @@ Any check recorded through the connector contract can be downloaded with a same-
 
 The Slack connector reads the member list of one Slack workspace through a read-only Slack app and runs the Slack tests on a schedule. It asks Slack for one user scope, `users:read`, and calls only `auth.test`, `users.list` and, when you disconnect, `auth.revoke` on its own token. It never posts, changes or deletes anything in Slack. The setup kit is [`deploy/slack/app-manifest.json`](../deploy/slack/app-manifest.json): no bot user, no event subscriptions, no slash commands and no write scopes.
 
+A workspace that belongs to a Slack Enterprise organization can take the optional [Enterprise path](#enterprise-organization-optional): an org-level install that also asks for `admin.users:read` and reads `admin.users.list`, so the two-factor tests can fail on real facts. Every other workspace keeps `users:read` alone.
+
 Start from an installation with [shared sign-in with OIDC](../README.md#shared-sign-in-with-oidc) configured and the server encryption secret (`OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE`) set: the connector seals the Slack token with it and refuses to start without it, without shared sign-in, or in the public demo.
 
 | Setting | Value |
@@ -210,15 +212,28 @@ Install as a Slack workspace owner or admin: Slack shows each member's two-facto
 2. Copy the **User OAuth Token** (`xoxp-…`) into a private file and set `OPEN_COMPLIANCE_SLACK_TOKEN_FILE` to its path, with `OPEN_COMPLIANCE_SLACK_WORKSPACE` and `OPEN_COMPLIANCE_SLACK_TEAM_ID`. Restart.
 3. In Open Compliance open **Slack** and choose **Connect Slack**. The connector checks the token's team against `OPEN_COMPLIANCE_SLACK_TEAM_ID`, seals the token and stores the connection.
 
+### Enterprise organization (optional)
+
+Slack shows whether a member signs in through SSO only through `admin.users.list`, which is "only available to Slack workspaces on an Enterprise plan" and needs the app installed "on the entire org, not on an individual workspace" by an admin or Owner of the Enterprise organization ([admin.users.list](https://docs.slack.dev/reference/methods/admin.users.list)). Slack does not say what an admin scope does on a workspace that is not Enterprise, so the connector asks for it only when you choose this path.
+
+1. Create the app from [`deploy/slack/app-manifest-enterprise.json`](../deploy/slack/app-manifest-enterprise.json) instead: user scopes `users:read` and `admin.users:read`, org-level deployment on, still no bot user, events or write scopes.
+2. Set `OPEN_COMPLIANCE_SLACK_TEAM_ID` to the organization ID (`E…`).
+3. In Open Compliance choose **Connect Slack**, tick **Enterprise organization**, and tick **Our identity provider enforces MFA** only if the identity provider behind Slack SSO requires multi-factor authentication at sign-in (that provider is tested by its own connector).
+4. Approve the install in Slack as an Org Owner or Org Admin, on the whole organization. With the token file, install the app on the organization from the app's settings page and use that user token.
+
+On this path a member passes with two-factor authentication on, or with SSO where you confirmed that the identity provider enforces MFA. A member with neither fails. A member who signs in through SSO without that confirmation is insufficient evidence. **Edit schedule** changes the confirmation; changing the install path needs a new install.
+
+A workspace on Enterprise that was connected without `admin.users:read` shows **Reconnect through the Enterprise install** on the Slack screen.
+
 ### The tests and the plan they depend on
 
 | Test | Reads | Starter controls | Plan |
 | --- | --- | --- | --- |
-| Slack owner and admin two-factor authentication | `users.list` (`users:read`) | Two-step verification for administrators, Privileged access restricted | Any plan for two-factor state. SSO sign-in state is only readable on Enterprise |
-| Slack member two-factor authentication | `users.list` (`users:read`) | Authentication standard | As above |
+| Slack owner and admin two-factor authentication | `users.list` (`users:read`); on the Enterprise path also `admin.users.list` (`admin.users:read`) | Two-step verification for administrators, Privileged access restricted | Any plan for two-factor state. SSO sign-in state only on the Enterprise path |
+| Slack member two-factor authentication | As above | Authentication standard | As above |
 | Slack owners and admins within the limit | `users.list` (`users:read`) | Privileged access restricted | Any plan for workspace roles; organization roles on Enterprise are not read yet |
 
-The plan comes from `auth.test`: it names an Enterprise organization and does not tell Free, Pro and Business+ apart. A member without two-factor authentication is insufficient evidence, never a failure, because whether they sign in through SSO is not exposed on their plan; the result names the plan. A listing that stops early (a refused scope, a rate limit, Slack unavailable) is insufficient evidence too, and the schedule keeps running.
+The plan comes from `auth.test`: it names an Enterprise organization and does not tell Free, Pro and Business+ apart. Outside the Enterprise path a member without two-factor authentication is insufficient evidence, never a failure, because whether they sign in through SSO is not exposed on their plan; the result names the plan. There the two-factor tests can pass or stay unproven, but cannot fail, and the Slack screen says so. A listing that stops early (a refused scope, a rate limit, Slack unavailable) is insufficient evidence too, and the schedule keeps running.
 
 ### Disconnect
 
