@@ -410,9 +410,10 @@ impl WindowCollector for ScheduledWindows<'_> {
             Err(reason) => return Ok(Step::Incomplete(reason)),
         };
         if captured.failure == Some(SourceError::WindowLimit) && captured.captures.is_empty() {
-            return Ok(Step::TooLarge(
-                github_routes::source_status(SourceError::WindowLimit).1,
-            ));
+            return Ok(Step::TooLarge {
+                reason: github_routes::source_status(SourceError::WindowLimit).1,
+                fits_before: captured.fits_before,
+            });
         }
         let limited = captured.failure == Some(SourceError::RateLimited);
 
