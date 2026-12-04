@@ -4,6 +4,7 @@ import type { ReviewResponse } from "../src/auditor-review/types";
 import type { CheckException, CoveredRun, CoveringException } from "../src/check-exceptions/transport";
 import { scanAccessibility } from "./support/accessibility";
 import { routeChecks } from "./support/checkRoutes";
+import { fieldError } from "./support/fields";
 
 const operator = { workspaceId: "northwind", memberId: "operator-primary", role: "operator" } satisfies WorkspaceAccess;
 const reviewer = { workspaceId: "northwind", memberId: "reviewer-primary", role: "reviewer" } satisfies WorkspaceAccess;
@@ -222,7 +223,7 @@ test("the expiry picker stops at the server's limit and a renewal from a later r
     await form.getByRole("textbox", { name: /^Proposal rationale/ }).fill("The rule changed; the gap is the same.");
     await expiry.fill("2027-09-05T09:00");
     await form.getByRole("button", { name: "Submit renewal proposal", exact: true }).click();
-    await expect(form.getByRole("alert")).toHaveText("Choose an expiry within 9 months. Renew with a new decision after that.");
+    await expect(fieldError(form, "Choose an expiry within 9 months. Renew with a new decision after that.")).toBeVisible();
     expect(writes).toEqual([]);
     await expiry.fill("2027-09-04T09:00");
     await form.getByRole("button", { name: "Submit renewal proposal", exact: true }).click();
