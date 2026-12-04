@@ -265,7 +265,8 @@ function CreateEngagementForm({
     () => new Map(refused.map((entry) => [periodKey(entry.record), entry])),
     [refused],
   );
-  const windowValid = !windowSample || (windowFits(windowSample.window, periodFrom, periodUntil)
+  const windowFrom = pointInTime ? undefined : periodFrom;
+  const windowValid = !windowSample || (windowFits(windowSample.window, windowFrom, periodUntil)
     && (windowSample.window.populationCount === 0 || windowSample.samples.length > 0));
   const canonicalWindow = useMemo(() => windowSample ? canonicalWindowSample(windowSample) : undefined, [windowSample]);
   const canSubmit = titleValid
@@ -597,7 +598,7 @@ function CreateEngagementForm({
 
         <CreateEngagementWindow
           access={access} pinned={windowSample} disabled={submitting} atLimit={selectionCount >= 50}
-          periodFrom={periodFrom} periodUntil={periodUntil} onAuthFailure={guardAccess}
+          periodFrom={windowFrom} periodUntil={periodUntil} onAuthFailure={guardAccess}
           canPin={(samples) =>
             effectiveSelections(selections, samples).length
             + pinned.policyIds.length

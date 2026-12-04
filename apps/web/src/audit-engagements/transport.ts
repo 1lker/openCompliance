@@ -185,7 +185,8 @@ export async function getAuditEngagement(
     throw new Error("Invalid audit engagement detail");
   }
   const githubWindowSample = payload.githubWindowSample == null ? undefined : decodeSavedWindowSample(
-    payload.githubWindowSample, payload.selections, payload.engagement.periodFrom, payload.engagement.periodUntil,
+    payload.githubWindowSample, payload.selections,
+    payload.engagement.asOfOn ? undefined : payload.engagement.periodFrom, payload.engagement.periodUntil,
   );
   const documentVersions = payload.documentVersions;
   if (documentVersions !== undefined
