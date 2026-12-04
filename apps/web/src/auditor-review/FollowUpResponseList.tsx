@@ -4,11 +4,13 @@ import { Link } from "@astryxdesign/core/Link";
 import { List, ListItem } from "@astryxdesign/core/List";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
+import { type MemberViewer, useMemberPeople } from "../people/useMemberPeople";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import { safeExternalReferenceHref } from "./selectors";
 import type { FollowUpResponse } from "./types";
 
-export function FollowUpResponseList({ responses }: { responses: FollowUpResponse[] }) {
+export function FollowUpResponseList({ responses, viewer }: { responses: FollowUpResponse[]; viewer: MemberViewer }) {
+  const people = useMemberPeople(viewer);
   if (responses.length === 0) return null;
   return (
     <div className="auditor-followup-responses">
@@ -24,7 +26,7 @@ export function FollowUpResponseList({ responses }: { responses: FollowUpRespons
               label={
                 <HStack as="span" gap={2} wrap="wrap" vAlign="center">
                   <Text as="span" type="label" weight="semibold">Operator response</Text>
-                  <Code size="inherit" className="auditor-member-id">{response.authorMemberId}</Code>
+                  {people(response.authorMemberId)}
                   <Text as="span" type="supporting" color="secondary" hasTabularNumbers>
                     <CheckTimestamp value={response.recordedAt} />
                   </Text>

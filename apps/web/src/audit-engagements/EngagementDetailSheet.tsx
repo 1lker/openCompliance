@@ -25,7 +25,7 @@ import InviteReviewerDrawer from "./InviteReviewerDrawer";
 import { useEngagementTeam } from "./useEngagementTeam";
 import { EngagementFeedbackSection } from "./EngagementFeedbackSection";
 import { FollowUpThreadPanel } from "./FollowUpThreadPanel";
-import { focusNarrowHeading, formatSelectionLabel, selectionKey, selectionMatches } from "./helpers";
+import { focusNarrowHeading, pinnedSelectionLabel, selectionKey, selectionMatches, selectionTitles } from "./helpers";
 import { HandoffExportPanel } from "../handoff-package/HandoffExportPanel";
 import { PinnedEvidencePanel } from "./PinnedEvidencePanel";
 import PinnedDocumentVersions from "./PinnedDocumentVersions";
@@ -189,6 +189,7 @@ export function EngagementDetailSheet({
   if (!detail) return null;
 
   const { engagement, selections } = detail;
+  const titles = selectionTitles(selections);
   const revoked = Boolean(engagement.revokedAt);
   const completed = engagement.state === "completed";
   const locked = revoked || completed;
@@ -371,20 +372,18 @@ export function EngagementDetailSheet({
             {selections.map((selection) => {
               const key = selectionKey(selection);
               const selected = activeSelection ? selectionMatches(activeSelection, selection) : false;
-              const detailText = selection.kind === "check"
-                ? selection.evidenceRevisionDigest
-                : `${selection.findingId}/${selection.reportId}`;
+              const label = pinnedSelectionLabel(selection);
               return (
                 <Button
                   key={key}
                   aria-current={selected ? "true" : undefined}
-                  label={`${formatSelectionLabel(selection)} ${detailText}`}
+                  label={label}
                   variant={selected ? "secondary" : "ghost"}
                   width="100%"
                   className="engagements-selection-button"
                   onClick={() => onSelectItem(selection)}
                 >
-                  <Text type="label" weight="semibold">{formatSelectionLabel(selection)}</Text>
+                  <Text type="label" weight="semibold">{label}</Text>
                 </Button>
               );
             })}
@@ -461,6 +460,7 @@ export function EngagementDetailSheet({
 
       {requestedFollowUpId && hasFeedbackTargets && (
         <FollowUpThreadPanel
+          titles={titles}
           access={access}
           engagement={engagement}
           followUpId={requestedFollowUpId}
@@ -474,6 +474,7 @@ export function EngagementDetailSheet({
       )}
 
       {hasFeedbackTargets && <EngagementFeedbackSection
+        titles={titles}
         entries={feedbackEntries}
         nextBefore={feedbackNextBefore}
         loading={feedbackLoading}
