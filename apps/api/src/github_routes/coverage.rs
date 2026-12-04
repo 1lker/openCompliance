@@ -120,7 +120,7 @@ pub(crate) async fn read(
         .github
         .as_deref()
         .filter(|connection| connection.workspace() == member.workspace_id);
-    let repository = connection.map(repository_label);
+    let repository = connection.and_then(repository_label);
     let installation = connection.map(|connection| connection.installation_id().to_string());
     let mut tx = state.pool.begin().await.map_err(access::unavailable)?;
     super::require_same_operator(&mut tx, &state.access, &headers, &member).await?;
@@ -208,7 +208,8 @@ pub(super) async fn record_observation(
 ) -> Result<CollectionCoverage, ApiFailure> {
     access::require_current_sign_in(tx, policy).await?;
     let installation = connection.installation_id().to_string();
-    let repository = repository_label(connection);
+    let repository = repository_label(connection)
+        .ok_or_else(|| crate::api_error(axum::http::StatusCode::NOT_FOUND, "not_found"))?;
     sqlx::query(
         "INSERT INTO github_scope_observations
              (workspace_id,installation_id,repository,repository_id,observation_order)
@@ -248,7 +249,8 @@ pub(super) async fn record_observation(
     })
 }
 
-fn repository_label(connection: &Connection) -> String {
-    let repository = connection.repository();
-    format!("{}/{}", repository.owner, repository.name).to_ascii_lowercase()
+fn repository_label(connection: &Connection) -> Option<String> {
+    connection
+        .bootstrap_name()
+        .map(|name| name.to_ascii_lowercase())
 }

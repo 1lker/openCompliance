@@ -88,10 +88,34 @@ fn invalid() -> ApiFailure {
     api_error(StatusCode::BAD_REQUEST, "invalid_request")
 }
 
-fn bootstraps(state: &AppState, google: &GoogleConfig, workspace: &str) -> Vec<Bootstrap> {
+/// The names of the GitHub repositories selected by ID, the selection once there is one.
+async fn github_selection(
+    database: &mut PgConnection,
+    state: &AppState,
+    workspace: &str,
+) -> Result<Vec<String>, ApiFailure> {
+    let Some(connection) = github_connection(state, workspace) else {
+        return Ok(Vec::new());
+    };
+    Ok(
+        crate::github_repositories::selected(database, workspace, connection.installation_id())
+            .await
+            .map_err(access::unavailable)?
+            .into_iter()
+            .map(|repository| repository.full_name)
+            .collect(),
+    )
+}
+
+fn bootstraps(
+    state: &AppState,
+    google: &GoogleConfig,
+    workspace: &str,
+    github_selected: Vec<String>,
+) -> Vec<Bootstrap> {
     let mut items = Vec::new();
     if let Some(connection) = github_connection(state, workspace) {
-        items.push(github::bootstrap(connection));
+        items.push(github::bootstrap(connection, github_selected));
     }
     if let Some(Extension(config)) = google.as_ref()
         && config.workspace() == workspace
@@ -102,6 +126,7 @@ fn bootstraps(state: &AppState, google: &GoogleConfig, workspace: &str) -> Vec<B
         items.push(Bootstrap {
             provider: Provider::GoogleWorkspace,
             resources,
+            selected_by_id: false,
             secret: SecretReference::file(config.secret_file()),
             runtime_changes: false,
             collected: None,
@@ -127,13 +152,15 @@ fn provider(value: &str) -> Result<Provider, ApiFailure> {
     }
 }
 
-fn bootstrap_for(
+async fn bootstrap_for(
+    database: &mut PgConnection,
     state: &AppState,
     google: &GoogleConfig,
     workspace: &str,
     provider: Provider,
 ) -> Result<Bootstrap, ApiFailure> {
-    bootstraps(state, google, workspace)
+    let selected = github_selection(database, state, workspace).await?;
+    bootstraps(state, google, workspace, selected)
         .into_iter()
         .find(|item| item.provider == provider)
         .ok_or_else(not_found)
@@ -198,7 +225,8 @@ pub(crate) async fn list(
 ) -> Result<Json<Inventory>, ApiFailure> {
     let (mut tx, member) = access::member_manager(&state, &headers, false).await?;
     let mut connectors = Vec::new();
-    for bootstrap in bootstraps(&state, &google, &member.workspace_id) {
+    let selected = github_selection(&mut tx, &state, &member.workspace_id).await?;
+    for bootstrap in bootstraps(&state, &google, &member.workspace_id, selected) {
         connectors.push(
             describe(&mut tx, &member.workspace_id, &bootstrap)
                 .await
@@ -243,7 +271,7 @@ pub(crate) async fn validate(
             .await
             .map_err(access::unavailable)?;
     }
-    let bootstrap = bootstrap_for(&state, &google, &member.workspace_id, provider)?;
+    let bootstrap = bootstrap_for(&mut tx, &state, &google, &member.workspace_id, provider).await?;
     let connection = changeable(&state, &bootstrap, &member.workspace_id)?;
     let row = store::read(&mut tx, &member.workspace_id, bootstrap.provider)
         .await
@@ -322,12 +350,21 @@ pub(crate) async fn change_scope(
 ) -> Result<Json<Change>, ApiFailure> {
     let (mut tx, member) = access::member_manager(&state, &headers, true).await?;
     let bootstrap = bootstrap_for(
+        &mut tx,
         &state,
         &google,
         &member.workspace_id,
         provider(&provider_name)?,
-    )?;
+    )
+    .await?;
     changeable(&state, &bootstrap, &member.workspace_id)?;
+    // Repositories selected by ID are changed by their decisions, not here.
+    if bootstrap.selected_by_id {
+        return Err(api_error(
+            StatusCode::CONFLICT,
+            "connector_scope_set_by_repository_selection",
+        ));
+    }
     let Json(payload) = payload.map_err(|_| invalid())?;
     let mut resources: Vec<String> = Vec::with_capacity(payload.resources.len());
     for resource in payload.resources {
@@ -400,11 +437,13 @@ pub(crate) async fn rotate_secret_reference(
     state.access.require_origin(&headers)?;
     let (mut tx, member) = access::member_manager(&state, &headers, false).await?;
     let bootstrap = bootstrap_for(
+        &mut tx,
         &state,
         &google,
         &member.workspace_id,
         provider(&provider_name)?,
-    )?;
+    )
+    .await?;
     let connection = changeable(&state, &bootstrap, &member.workspace_id)?;
     let Json(payload) = payload.map_err(|_| invalid())?;
     let directory = connection
@@ -499,11 +538,13 @@ async fn set_connected(
 ) -> Result<Json<Change>, ApiFailure> {
     let (mut tx, member) = access::member_manager(&state, &headers, true).await?;
     let bootstrap = bootstrap_for(
+        &mut tx,
         &state,
         &google,
         &member.workspace_id,
         provider(&provider_name)?,
-    )?;
+    )
+    .await?;
     let row = store::lock(
         &mut tx,
         &member.workspace_id,
