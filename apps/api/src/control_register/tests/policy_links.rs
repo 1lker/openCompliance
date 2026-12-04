@@ -1158,6 +1158,55 @@ async fn a_listed_policy_without_an_adopted_starter_control_is_shown_as_not_adop
 
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn another_workspaces_adoption_and_packs_never_reach_the_not_adopted_list() {
+    let mine = setup().await;
+    let other = setup().await;
+    mine.set_active(SOC2, true).await;
+    let listed: BTreeSet<&str> = catalogue::required_policies(SOC2.0, SOC2.1)
+        .iter()
+        .map(|item| item.starter_control.as_str())
+        .collect();
+    let shown = |page: &Value| -> BTreeSet<String> {
+        page["notAdopted"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|policy| policy["starterEntryId"].as_str().unwrap().to_owned())
+            .collect()
+    };
+    let expected: BTreeSet<String> = listed.iter().map(|entry| (*entry).to_owned()).collect();
+    let before = mine.required_page().await;
+    assert_eq!(shown(&before), expected);
+
+    // Another workspace activates more packs and adopts every starter control of them.
+    other.set_active(SOC2, true).await;
+    other.set_active(ISO, true).await;
+    other.adopt(&[SOC2, ISO]).await;
+    let theirs = other.required_page().await;
+    assert!(
+        theirs["notAdopted"].as_array().unwrap().is_empty(),
+        "{theirs}"
+    );
+    assert!(!theirs["required"].as_array().unwrap().is_empty());
+
+    // Its adoption does not remove an entry from this workspace's list, and its packs add no entry or need to it.
+    let after = mine.required_page().await;
+    assert_eq!(shown(&after), expected);
+    assert_eq!(after, before);
+    for policy in after["notAdopted"].as_array().unwrap() {
+        assert!(
+            policy["needs"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|need| need["framework"] == SOC2.0),
+            "{policy}"
+        );
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn a_rows_requirement_codes_are_its_needs_codes_from_the_pack_lists() {
     let setup = setup().await;
     setup.set_active(ISO, true).await;
