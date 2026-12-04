@@ -12,7 +12,7 @@ use crate::{
     access::Member,
     audit_engagement::team_open,
     checks::CheckStatus,
-    connector_contract::{CoverageReason, CoverageState, Provider, github},
+    connector_contract::{CoverageReason, CoverageState, Provider, github, health::HealthState},
     control_register::{LATEST_CONTROL_REVISION, ORIGINAL_DEFINITION, PAGE_SIZE},
 };
 
@@ -24,11 +24,21 @@ pub(crate) struct Viewer<'a> {
     pub(crate) reviewer: Option<&'a str>,
 }
 
-/// Sources whose connection serves the workspace, and the GitHub schedule interval.
+/// The recorded state of each source's connection for the workspace, and the GitHub schedule
+/// interval.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Sources {
-    pub(crate) configured: Vec<Provider>,
+    pub(crate) health: Vec<(Provider, HealthState)>,
     pub(crate) github_interval_hours: Option<i32>,
+}
+
+impl Sources {
+    fn health(&self, provider: Provider) -> HealthState {
+        self.health
+            .iter()
+            .find(|(source, _)| *source == provider)
+            .map_or(HealthState::NotConfigured, |(_, state)| *state)
+    }
 }
 
 /// Records the viewer may read. Operators read every record of the workspace.
@@ -127,6 +137,8 @@ pub(crate) struct CatalogEntry {
     how_to_fix: &'static str,
     /// Newest first; the first is the version this release runs.
     versions: Vec<RuleVersion>,
+    /// The latest recorded health of the source connection, separate from any result.
+    connector_health: HealthState,
     state: RuleState,
     scopes: Vec<ScopeState>,
 }
@@ -180,6 +192,20 @@ pub(crate) struct PinnedControl {
     check_id: String,
 }
 
+/// A control whose current revision names the rule as the one that checks it, before any
+/// result is pinned to it.
+#[derive(Debug, Serialize, FromRow, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = TestIntendedControl)]
+pub(crate) struct IntendedControl {
+    control_id: String,
+    title: String,
+    /// The control's current revision.
+    control_revision: i32,
+    /// The rule version the control names.
+    rule_version: String,
+}
+
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[schema(as = TestRuleDetail)]
@@ -189,7 +215,10 @@ pub(crate) struct RuleDetail {
     /// Pass as `after` to read older runs.
     #[serde(skip_serializing_if = "Option::is_none")]
     next_after: Option<String>,
+    /// Controls that pin one of the rule's checks as evidence.
     controls: Vec<PinnedControl>,
+    /// Controls whose current revision names this rule, whether or not it has run.
+    intended_controls: Vec<IntendedControl>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) access: Option<Member>,
 }
@@ -385,7 +414,8 @@ async fn latest_results(
 
 fn entry(catalog_rule: &CatalogRule, sources: &Sources, scopes: Vec<ScopeState>) -> CatalogEntry {
     let provider = catalog_rule.provider();
-    let state = if !sources.configured.contains(&provider) {
+    let connector_health = sources.health(provider);
+    let state = if connector_health == HealthState::NotConfigured {
         RuleState::Disabled
     } else if scopes.is_empty() {
         RuleState::NeverRun
@@ -420,6 +450,7 @@ fn entry(catalog_rule: &CatalogRule, sources: &Sources, scopes: Vec<ScopeState>)
             .collect(),
         how_to_fix: catalog_rule.how_to_fix,
         versions: catalog_rule.versions.to_vec(),
+        connector_health,
         state,
         scopes,
     }
@@ -469,6 +500,36 @@ pub(crate) async fn catalog(
         unknown,
         access: None,
     })
+}
+
+/// Controls of the workspace whose current revision names any version of the rule, oldest
+/// first.
+async fn intended_controls(
+    connection: &mut PgConnection,
+    viewer: Viewer<'_>,
+    catalog_rule: &CatalogRule,
+) -> Result<Vec<IntendedControl>, sqlx::Error> {
+    let versions: Vec<&str> = catalog_rule
+        .versions
+        .iter()
+        .map(|known| known.version)
+        .collect();
+    sqlx::query_as(&format!(
+        "SELECT c.id::text AS control_id, COALESCE(latest.revision, 1) AS control_revision,
+                snapshot.definition->>'title' AS title,
+                snapshot.definition->>'automatedRule' AS rule_version
+         FROM program_controls c
+         {LATEST_CONTROL_REVISION}
+         CROSS JOIN LATERAL (
+             SELECT COALESCE(latest.definition, {ORIGINAL_DEFINITION}) AS definition
+         ) snapshot
+         WHERE c.workspace_id = $1 AND snapshot.definition->>'automatedRule' = ANY($2)
+         ORDER BY c.id"
+    ))
+    .bind(viewer.workspace)
+    .bind(&versions)
+    .fetch_all(connection)
+    .await
 }
 
 #[derive(FromRow)]
@@ -600,11 +661,17 @@ pub(crate) async fn rule(
         .fetch_all(&mut *connection)
         .await?
     };
+    let intended_controls = if viewer.reviewer.is_some() {
+        Vec::new()
+    } else {
+        intended_controls(connection, viewer, catalog_rule).await?
+    };
     Ok(RuleDetail {
         entry: entry(catalog_rule, sources, scopes),
         runs,
         next_after: next_after.flatten(),
         controls,
+        intended_controls,
         access: None,
     })
 }

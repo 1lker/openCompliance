@@ -51,7 +51,8 @@ pub(crate) const ORIGINAL_DEFINITION: &str = "jsonb_build_object(
     'applicability', c.applicability, 'applicabilityRationale', c.applicability_rationale,
     'nextReviewOn', c.next_review_on,
     'evidenceCadence', c.evidence_cadence, 'evidenceInterval', c.evidence_interval,
-    'evidenceGraceDays', c.evidence_grace_days, 'evidenceAssigneeMemberId', c.evidence_assignee_member_id
+    'evidenceGraceDays', c.evidence_grace_days, 'evidenceAssigneeMemberId', c.evidence_assignee_member_id,
+    'automatedRule', c.automated_rule
 )";
 
 pub(crate) const LATEST_CONTROL_REVISION: &str = "LEFT JOIN LATERAL (
@@ -170,7 +171,7 @@ impl ControlDefinition {
         if !valid_id(&self.owner_member_id) || !(1..=9999).contains(&self.next_review_on.year()) {
             return Err(invalid());
         }
-        self.evidence.validate()
+        self.evidence.normalize()
     }
 }
 
@@ -228,6 +229,13 @@ pub(crate) struct ControlQuery {
     pub(crate) before: Option<String>,
 }
 
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ControlListQuery {
+    before: Option<String>,
+    evidence_cadence: Option<evidence_schedule::CadenceFilter>,
+}
+
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct ControlPage {
@@ -239,10 +247,13 @@ pub(crate) struct ControlPage {
 
 #[utoipa::path(
     get, path = "/api/controls", operation_id = "listControls",
-    params(("before" = Option<String>, Query, description = "Use nextBefore from the preceding page")),
+    params(
+        ("before" = Option<String>, Query, description = "Use nextBefore from the preceding page"),
+        ("evidenceCadence" = inline(Option<evidence_schedule::CadenceFilter>), Query, description = "Only controls whose current definition has this evidence type; not_set for controls without one")
+    ),
     responses(
         (status = 200, description = "Current definitions for up to 30 controls in the active operator workspace, newest first", body = ControlPage),
-        (status = 400, description = "Invalid page cursor", body = ApiError),
+        (status = 400, description = "Invalid page cursor or evidence type", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 404, description = "Controls unavailable in this scope", body = ApiError),
         (status = 500, description = "Controls could not be read", body = ApiError)
@@ -251,17 +262,25 @@ pub(crate) struct ControlPage {
 pub(crate) async fn list(
     State(state): State<AppState>,
     headers: HeaderMap,
-    query: Result<Query<ControlQuery>, QueryRejection>,
+    query: Result<Query<ControlListQuery>, QueryRejection>,
 ) -> Result<Json<ControlPage>, ApiFailure> {
     let (mut tx, member) = operator(&state, &headers, false).await?;
     let Query(query) = query.map_err(|_| invalid())?;
     let before = query.before.as_deref().map(positive_id).transpose()?;
+    let cadence =
+        evidence_schedule::cadence_of(&format!("COALESCE(head.definition, {ORIGINAL_DEFINITION})"));
     let mut controls = sqlx::query_as::<_, Control>(&format!(
         "{CONTROL_FIELDS}
          FROM (
-             SELECT * FROM program_controls
-             WHERE workspace_id = $1 AND ($2::bigint IS NULL OR id < $2)
-             ORDER BY id DESC LIMIT $3
+             SELECT c.* FROM program_controls c
+             LEFT JOIN LATERAL (
+                 SELECT r.definition FROM program_control_revisions r
+                 WHERE (r.workspace_id,r.control_id) = (c.workspace_id,c.id)
+                 ORDER BY r.revision DESC LIMIT 1
+             ) head ON TRUE
+             WHERE c.workspace_id = $1 AND ($2::bigint IS NULL OR c.id < $2)
+               AND ($4::text IS NULL OR {cadence} = $4)
+             ORDER BY c.id DESC LIMIT $3
          ) c
          {LATEST_CONTROL_REVISION}
          CROSS JOIN LATERAL (
@@ -275,6 +294,11 @@ pub(crate) async fn list(
     .bind(&member.workspace_id)
     .bind(before)
     .bind((PAGE_SIZE + 1) as i64)
+    .bind(
+        query
+            .evidence_cadence
+            .map(evidence_schedule::CadenceFilter::as_str),
+    )
     .fetch_all(&mut *tx)
     .await
     .map_err(access::unavailable)?;
@@ -361,8 +385,9 @@ async fn insert_control(
         "INSERT INTO program_controls
             (workspace_id, title, objective, scope, owner_member_id, applicability,
              applicability_rationale, next_review_on, created_by_member_id, request_id,
-             evidence_cadence, evidence_interval, evidence_grace_days, evidence_assignee_member_id)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
+             evidence_cadence, evidence_interval, evidence_grace_days, evidence_assignee_member_id,
+             automated_rule)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)
          ON CONFLICT (workspace_id, created_by_member_id, request_id) DO NOTHING RETURNING id",
     )
     .bind(&member.workspace_id)
@@ -379,6 +404,7 @@ async fn insert_control(
     .bind(definition.evidence.interval())
     .bind(definition.evidence.grace_days())
     .bind(definition.evidence.assignee())
+    .bind(definition.evidence.automated_rule())
     .fetch_optional(connection)
     .await
     .map_err(access::unavailable)

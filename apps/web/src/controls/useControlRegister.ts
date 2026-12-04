@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
+import { matchesEvidenceTypeFilter, type EvidenceTypeFilter } from "./evidenceType";
 import {
   ControlScopeError,
   createControl,
@@ -17,10 +18,12 @@ type State =
 
 type ReceiptRefresh = { kind: "loading" | "error"; receipt: Control };
 
-export function useControlRegister(access: WorkspaceAccess, onAccessChange: (error?: ApiError) => void) {
+export function useControlRegister(access: WorkspaceAccess, onAccessChange: (error?: ApiError) => void, evidenceType?: EvidenceTypeFilter) {
   const [state, setState] = useState<State>({ kind: "loading" });
   const [attempt, setAttempt] = useState(0);
   const [paging, setPaging] = useState<"idle" | "loading" | "error">("idle");
+  const [filtering, setFiltering] = useState(false);
+  const loadedScope = useRef<{ access: WorkspaceAccess; attempt: number }>(undefined);
   const [receiptRefresh, setReceiptRefresh] = useState<ReceiptRefresh>();
   const lifetime = useRef<AbortController | null>(null);
   const pendingPage = useRef(false);
@@ -49,19 +52,27 @@ export function useControlRegister(access: WorkspaceAccess, onAccessChange: (err
     pendingPage.current = false;
     pendingReceipt.current = false;
     setReceiptRefresh(undefined);
-    setState({ kind: "loading" });
+    // A new filter keeps the register around it; a new scope or a retry starts from nothing.
+    const sameScope = loadedScope.current?.access === access && loadedScope.current.attempt === attempt;
+    loadedScope.current = { access, attempt };
+    setState((current) => (sameScope && current.kind === "ready" ? current : { kind: "loading" }));
+    setFiltering(sameScope);
     setPaging("idle");
-    void listControls(access, null, AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)])).then(
+    void listControls(access, null, AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)]), evidenceType).then(
       (page) => {
-        if (!controller.signal.aborted) setState({ kind: "ready", controls: page.controls, nextBefore: page.nextBefore });
+        if (controller.signal.aborted) return;
+        setState({ kind: "ready", controls: page.controls, nextBefore: page.nextBefore });
+        setFiltering(false);
       },
       (failure: unknown) => {
-        if (controller.signal.aborted || handleAccessError(failure)) return;
+        if (controller.signal.aborted) return;
+        setFiltering(false);
+        if (handleAccessError(failure)) return;
         setState({ kind: failure instanceof ApiError && failure.status === 404 ? "unavailable" : "error" });
       },
     );
     return () => controller.abort();
-  }, [access, attempt, handleAccessError]);
+  }, [access, attempt, evidenceType, handleAccessError]);
 
   async function loadOlder() {
     const signal = lifetime.current?.signal;
@@ -69,7 +80,7 @@ export function useControlRegister(access: WorkspaceAccess, onAccessChange: (err
     pendingPage.current = true;
     setPaging("loading");
     try {
-      const page = await listControls(access, state.nextBefore, AbortSignal.any([signal, AbortSignal.timeout(10_000)]));
+      const page = await listControls(access, state.nextBefore, AbortSignal.any([signal, AbortSignal.timeout(10_000)]), evidenceType);
       if (signal.aborted) return;
       setState((current) => {
         if (current.kind !== "ready") return current;
@@ -95,6 +106,10 @@ export function useControlRegister(access: WorkspaceAccess, onAccessChange: (err
     return scopeSignal && AbortSignal.any([scopeSignal, callerSignal]);
   }
 
+  /**
+   * Keeps the latest revision of a control the register wrote or read, so its detail stays open;
+   * the list shows it only while it matches the evidence type filter.
+   */
   function rememberControl(control: Control) {
     setState((current) => {
       if (current.kind !== "ready") return current;
@@ -196,9 +211,19 @@ export function useControlRegister(access: WorkspaceAccess, onAccessChange: (err
     }
   }
 
+  const shown = useMemo<State>(() => (state.kind === "ready"
+    ? { ...state, controls: state.controls.filter((control) => matchesEvidenceTypeFilter(control, evidenceType)) }
+    : state), [state, evidenceType]);
+  const findControl = useCallback(
+    (id: string | undefined) => (state.kind === "ready" ? state.controls.find((control) => control.id === id) : undefined),
+    [state],
+  );
+
   return {
-    state,
+    state: shown,
+    findControl,
     paging,
+    filtering,
     receiptRefresh,
     refreshReplayed,
     loadOlder,

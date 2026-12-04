@@ -3715,7 +3715,7 @@ export interface components {
         /** @enum {string} */
         EntryStatus: "available" | "adopted" | "not_adopted";
         /** @enum {string} */
-        EvidenceCadence: "continuous_automated" | "periodic_manual" | "event_driven" | "one_time_design";
+        EvidenceCadence: "continuous_automated" | "periodic_manual" | "event_driven" | "policy" | "one_time_design";
         /**
          * @description The period an evidence record covers and how long it stays valid. Without a period the
          *     record covers its evidence date only; with one, the evidence date falls within it.
@@ -3856,10 +3856,16 @@ export interface components {
             submittedByMemberId: string;
         };
         /**
-         * @description The evidence schedule fields of a control definition. All are absent on controls that
-         *     declare no schedule; such controls keep counting any evidence on their current revision.
+         * @description The evidence fields of a control definition. All are absent on controls that declare no
+         *     evidence type; such controls keep counting any evidence on their current revision.
          */
         EvidenceSchedule: {
+            /**
+             * @description The test that checks a continuous automated control, with its version, such as
+             *     `google-workspace.selected-super-admin-2sv@1`. Optional, only for that type, and always
+             *     a test this release knows.
+             */
+            automatedRule?: string | null;
             /** @description Operator asked for each period's evidence; the control owner when absent. */
             evidenceAssigneeMemberId?: string | null;
             evidenceCadence?: null | components["schemas"]["EvidenceCadence"];
@@ -4602,6 +4608,8 @@ export interface components {
         OfferedEntry: components["schemas"]["LibraryEntry"] & {
             /** @description The control created from this entry. */
             controlId: string | null;
+            /** @description How a control adopted from this entry is evidenced. */
+            evidence: components["schemas"]["EvidenceSchedule"];
             status: components["schemas"]["EntryStatus"];
         };
         OneTimeCode: {
@@ -5937,6 +5945,8 @@ export interface components {
         };
         TestCatalogEntry: {
             cadence: components["schemas"]["TestCadence"];
+            /** @description The latest recorded health of the source connection, separate from any result. */
+            connectorHealth: components["schemas"]["ConnectorHealth"];
             howToFix: string;
             permissions: string[];
             provider: components["schemas"]["ConnectorProvider"];
@@ -5949,6 +5959,21 @@ export interface components {
             version: string;
             /** @description Newest first; the first is the version this release runs. */
             versions: components["schemas"]["TestRuleVersion"][];
+        };
+        /**
+         * @description A control whose current revision names the rule as the one that checks it, before any
+         *     result is pinned to it.
+         */
+        TestIntendedControl: {
+            controlId: string;
+            /**
+             * Format: int32
+             * @description The control's current revision.
+             */
+            controlRevision: number;
+            /** @description The rule version the control names. */
+            ruleVersion: string;
+            title: string;
         };
         TestPinnedControl: {
             checkId: string;
@@ -5967,8 +5992,11 @@ export interface components {
         };
         TestRuleDetail: {
             access?: null | components["schemas"]["Member"];
+            /** @description Controls that pin one of the rule's checks as evidence. */
             controls: components["schemas"]["TestPinnedControl"][];
             entry: components["schemas"]["TestCatalogEntry"];
+            /** @description Controls whose current revision names this rule, whether or not it has run. */
+            intendedControls: components["schemas"]["TestIntendedControl"][];
             /** @description Pass as `after` to read older runs. */
             nextAfter?: string | null;
             runs: components["schemas"]["TestRun"][];
@@ -10653,6 +10681,8 @@ export interface operations {
             query?: {
                 /** @description Use nextBefore from the preceding page */
                 before?: string;
+                /** @description Only controls whose current definition has this evidence type; not_set for controls without one */
+                evidenceCadence?: components["schemas"]["EvidenceCadence"] | "not_set";
             };
             header?: never;
             path?: never;
@@ -10669,7 +10699,7 @@ export interface operations {
                     "application/json": components["schemas"]["ControlPage"];
                 };
             };
-            /** @description Invalid page cursor */
+            /** @description Invalid page cursor or evidence type */
             400: {
                 headers: {
                     [name: string]: unknown;

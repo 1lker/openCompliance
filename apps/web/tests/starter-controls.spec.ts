@@ -20,15 +20,26 @@ const soc2: Pack = {
 const iso: Pack = { ...soc2, framework: "iso-iec-27001", edition: "2022", name: "ISO/IEC 27001", requirementCount: 100 };
 const gdpr: Pack = { ...soc2, framework: "eu-gdpr", edition: "2016-679", name: "GDPR", requirementCount: 43, active: false, activation: null, recorded: null };
 
+/** How the API says a control adopted from an entry of each type is evidenced. */
+function adoptedEvidence({ evidenceType, reviewInterval, automatedRule }: Omit<Entry, "evidence">): Entry["evidence"] {
+  switch (evidenceType) {
+    case "automated_rule": return { evidenceCadence: "continuous_automated", automatedRule };
+    case "recurring_manual_evidence": return { evidenceCadence: "periodic_manual", evidenceInterval: reviewInterval };
+    case "policy": return { evidenceCadence: "policy" };
+    case "record": return { evidenceCadence: "event_driven" };
+  }
+}
+
 function entry(id: string, title: string, objective: string, soc2Codes: string[], isoCodes: string[], extra: Partial<Entry> = {}): Entry {
   const mappings = [
     ...(soc2Codes.length ? [{ framework: soc2.framework, edition: soc2.edition, requirements: soc2Codes }] : []),
     ...(isoCodes.length ? [{ framework: iso.framework, edition: iso.edition, requirements: isoCodes }] : []),
   ];
-  return {
+  const offered: Omit<Entry, "evidence"> = {
     id, title, objective, scope: "Every system in program scope.", evidenceType: "record", reviewInterval: "yearly",
     mappings, status: "available", controlId: null, ...extra,
   };
+  return { ...offered, evidence: adoptedEvidence(offered) };
 }
 
 const entries: Entry[] = [
@@ -118,6 +129,11 @@ test("adopts the previewed starter set for the active frameworks with one owner"
   await drawer.getByRole("button", { name: "Continue" }).click();
 
   await expect(drawer.getByText("5 of 5 selected")).toBeVisible();
+  const option = (name: string) => drawer.getByRole("listitem").filter({ has: page.getByRole("checkbox", { name, exact: true }) });
+  await expect(option("Periodic access review")).toContainText("Recurring evidence · Every quarter");
+  await expect(option("Independent approval of production changes")).toContainText("Automated test");
+  await expect(option("Security roles and responsibilities")).toContainText("Policy");
+  await expect(option("Physical access to sites")).toContainText("Record");
   await drawer.getByRole("checkbox", { name: "Security roles and responsibilities" }).uncheck();
   await expect(drawer.getByText("4 of 5 selected")).toBeVisible();
   await shot(page, "step-controls");
