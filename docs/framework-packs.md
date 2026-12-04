@@ -56,6 +56,11 @@ An operator imports a pack file or a CSV from the Frameworks view. A CSV has the
 - Deactivating a pack keeps its mappings and history; reactivating shows them again.
 - Existing free-text framework citations on controls are left as recorded. The gap view lists citations not yet mapped to the pack as `Unmapped citations`, with the matching requirement when there is one.
 
+## Required policies
+
+- A control appears in the Required policies list when its current definition has the evidence type `policy` and it is mapped to a requirement of an active pack. The evidence type comes from the starter library entry the control was adopted from, not from the pack, so a pack or library author who wants a policy listed gives that library entry the evidence type `policy` and maps it to the pack's requirement.
+- A row counts as in force only through a policy linked to that control whose revision is in force. A link to a retired policy or an ended link does not count; deactivating a pack hides its rows and keeps the links.
+
 ## API
 
 All routes are operator-only. Reviewers, testers, participants and other workspaces get `404 not_found`, the same answer as a missing record, so the routes do not reveal what exists.
