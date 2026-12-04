@@ -2,14 +2,16 @@ import { AlertDialog } from "@astryxdesign/core/AlertDialog";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
+import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { proportional, pixel, Table, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { VStack } from "@astryxdesign/core/VStack";
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useState, type ReactNode } from "react";
 import type { WorkspaceAccess } from "../api";
-import { MAX_INTERVAL_HOURS, isInterval } from "../github-schedule/ScheduleDrawer";
+import { DEFAULT_INTERVAL_HOURS, MAX_INTERVAL_HOURS, isInterval } from "../github-schedule/ScheduleDrawer";
 import { DateText } from "../ui/DateText";
 import { NotSetUp } from "../ui/NotSetUp";
 import { Panel } from "../ui/Panel";
@@ -19,6 +21,7 @@ import { CheckResultBadge, type CheckResult } from "../ui/status/CheckResultBadg
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { WorkspacePending } from "../WorkspaceFeedback";
+import { slackConnectionKeys } from "./queries";
 import {
   disconnectSlack, readSlackConnection, runSlackTests, scheduleSlackTests, startSlackInstall, verifySlackConnection,
   type SlackConnection as Connection, type SlackSchedule, type SlackTestResult,
@@ -40,38 +43,63 @@ const LIMIT_RULE = "Leave empty, or enter a whole number of 0 or more.";
 
 type Busy = "" | "connect" | "schedule" | "verify" | "run" | "disconnect";
 
-function ScheduleForm({ connection, isOpen, busy, error, onClose, onSave }: {
+/** What the drawer does: connect (or reconnect through the Enterprise install), or edit the schedule. */
+type DrawerMode = "connect" | "reconnect" | "schedule";
+
+function ScheduleForm({ connection, mode, busy, error, onClose, onSave }: {
   connection: Connection["connection"];
-  isOpen: boolean;
+  mode: DrawerMode | null;
   busy: boolean;
   error: string;
   onClose: () => void;
   onSave: (schedule: SlackSchedule) => void;
 }) {
+  const isOpen = mode !== null;
+  const installing = mode !== "schedule";
   const [interval, setInterval] = useState("");
   const [limit, setLimit] = useState("");
+  const [enterprise, setEnterprise] = useState(false);
+  const [ssoEnforcesMfa, setSsoEnforcesMfa] = useState(false);
   useEffect(() => {
     if (!isOpen) return;
-    setInterval(connection ? String(connection.intervalHours) : "");
+    setInterval(String(connection?.intervalHours ?? DEFAULT_INTERVAL_HOURS));
     setLimit(connection?.maxOwnersAndAdmins == null ? "" : String(connection.maxOwnersAndAdmins));
-  }, [isOpen, connection]);
+    setEnterprise(mode === "reconnect" || (connection?.enterpriseInstall ?? false));
+    setSsoEnforcesMfa(connection?.ssoEnforcesMfa ?? false);
+  }, [isOpen, mode, connection]);
+  const enterprisePath = installing ? enterprise : (connection?.enterpriseInstall ?? false);
   const hours = Number(interval.trim());
   const intervalValid = /^[0-9]+$/.test(interval.trim()) && isInterval(hours);
   const limitValid = limit.trim() === "" || /^[0-9]+$/.test(limit.trim());
   const reason = !intervalValid ? INTERVAL_RULE : !limitValid ? LIMIT_RULE : undefined;
   return (
-    <FormDrawer isOpen={isOpen} title={connection ? "Edit schedule" : "Connect Slack"}
+    <FormDrawer isOpen={isOpen} title={mode === "schedule" ? "Edit schedule" : mode === "reconnect" ? "Reconnect Slack" : "Connect Slack"}
       subtitle="The tests read the member list only. Slack states no number for owners and admins, so set the limit you accept."
-      onClose={onClose} isSubmitting={busy} submitLabel={connection ? "Save schedule" : "Continue to Slack"}
+      onClose={onClose} isSubmitting={busy} submitLabel={installing ? "Continue to Slack" : "Save schedule"}
       disabledReason={reason} error={error || undefined}
       onSubmit={() => {
         if (reason || busy) return;
-        onSave({ intervalHours: hours, maxOwnersAndAdmins: limit.trim() === "" ? null : Number(limit.trim()) });
+        onSave({
+          intervalHours: hours,
+          maxOwnersAndAdmins: limit.trim() === "" ? null : Number(limit.trim()),
+          enterpriseInstall: installing ? enterprise : undefined,
+          ssoEnforcesMfa: enterprisePath && ssoEnforcesMfa,
+        });
       }}>
       <TextInput label="Run every (hours)" type="text" inputMode="numeric" description={INTERVAL_RULE}
         value={interval} onChange={setInterval} />
       <TextInput label="Most owners and admins" type="text" inputMode="numeric"
         description="Without a limit, the count test records insufficient evidence." value={limit} onChange={setLimit} />
+      {installing && (
+        <CheckboxInput label="Enterprise organization"
+          description="Install the app on the whole organization as an Org Owner or Admin. It also reads each member's two-factor and SSO state, so the two-factor tests can fail."
+          value={enterprise} onChange={setEnterprise} isDisabled={busy} />
+      )}
+      {enterprisePath && (
+        <CheckboxInput label="Our identity provider enforces MFA"
+          description="Members who sign in through SSO then count as using two-factor authentication."
+          value={ssoEnforcesMfa} onChange={setSsoEnforcesMfa} isDisabled={busy} />
+      )}
     </FormDrawer>
   );
 }
@@ -100,41 +128,33 @@ export default function SlackConnection({ access, onHeaderAction }: {
   access: WorkspaceAccess;
   onHeaderAction: (action: ReactNode) => void;
 }) {
-  const [connection, setConnection] = useState<Connection | null>(null);
-  const [failed, setFailed] = useState(false);
-  const [busy, setBusy] = useState<Busy>("");
+  const key = slackConnectionKeys.connection(access);
+  const queryClient = useQueryClient();
+  const read = useQuery({ queryKey: key, queryFn: ({ signal }) => readSlackConnection(signal) });
+  const connection = read.data ?? null;
+  const failed = read.isError && !read.data;
   const [error, setError] = useState("");
-  const [drawer, setDrawer] = useState(false);
+  const [drawer, setDrawer] = useState<DrawerMode | null>(null);
   const [confirming, setConfirming] = useState(false);
 
-  const load = useCallback(async (signal?: AbortSignal) => {
+  const mutation = useMutation({
+    mutationFn: ({ action }: { kind: Busy; action: () => Promise<Connection | void> }) => action(),
+    onMutate: () => setError(""),
+    onSuccess: (next) => {
+      if (next) queryClient.setQueryData(key, next);
+    },
+    onError: () => setError("Slack could not complete this. Try again, or check the connection in Setup check."),
+  });
+  const busy: Busy = mutation.isPending ? mutation.variables.kind : "";
+  const { mutateAsync } = mutation;
+  const act = async (kind: Busy, action: () => Promise<Connection | void>) => {
     try {
-      setConnection(await readSlackConnection(signal));
-      setFailed(false);
-    } catch {
-      if (!signal?.aborted) setFailed(true);
-    }
-  }, []);
-  useEffect(() => {
-    const controller = new AbortController();
-    void load(controller.signal);
-    return () => controller.abort();
-  }, [load]);
-
-  const act = useCallback(async (kind: Busy, action: () => Promise<Connection | void>) => {
-    setBusy(kind);
-    setError("");
-    try {
-      const next = await action();
-      if (next) setConnection(next);
+      await mutateAsync({ kind, action });
       return true;
     } catch {
-      setError("Slack could not complete this. Try again, or check the connection in Setup check.");
       return false;
-    } finally {
-      setBusy("");
     }
-  }, []);
+  };
 
   const connected = connection?.connection ?? null;
   useEffect(() => {
@@ -144,9 +164,9 @@ export default function SlackConnection({ access, onHeaderAction }: {
     }
     onHeaderAction(connected
       ? <Button label="Run now" variant="primary" isLoading={busy === "run"} isDisabled={busy !== ""}
-          onClick={() => void act("run", runSlackTests)} />
-      : <Button label="Connect Slack" variant="primary" isDisabled={busy !== ""} onClick={() => setDrawer(true)} />);
-  }, [connection, connected, busy, act, onHeaderAction]);
+          onClick={() => { mutation.mutate({ kind: "run", action: runSlackTests }); }} />
+      : <Button label="Connect Slack" variant="primary" isDisabled={busy !== ""} onClick={() => setDrawer("connect")} />);
+  }, [connection, connected, busy, mutation.mutate, onHeaderAction]);
   useEffect(() => () => onHeaderAction(null), [onHeaderAction]);
 
   if (connection === null && !failed) return <WorkspacePending view="slack" />;
@@ -164,8 +184,8 @@ export default function SlackConnection({ access, onHeaderAction }: {
   }
 
   const save = (schedule: SlackSchedule) => {
-    if (connected) {
-      void act("schedule", () => scheduleSlackTests(schedule)).then((done) => done && setDrawer(false));
+    if (drawer === "schedule") {
+      void act("schedule", () => scheduleSlackTests(schedule)).then((done) => done && setDrawer(null));
       return;
     }
     void act("connect", async () => {
@@ -174,7 +194,7 @@ export default function SlackConnection({ access, onHeaderAction }: {
         window.location.assign(started.authorizationUrl);
         return;
       }
-      setDrawer(false);
+      setDrawer(null);
       return readSlackConnection();
     });
   };
@@ -183,10 +203,16 @@ export default function SlackConnection({ access, onHeaderAction }: {
   return (
     <VStack gap={6}>
       {error && <Banner status="error" title={error} />}
+      {connected?.enterpriseScopeMissing && (
+        <Banner status="info" title="Reconnect through the Enterprise install"
+          description="This workspace belongs to an Enterprise organization, but the connection cannot read two-factor and SSO state. Reconnect so the two-factor tests can fail on real facts."
+          endContent={<Button label="Reconnect" variant="secondary" isDisabled={busy !== ""}
+            onClick={() => setDrawer("reconnect")} />} />
+      )}
       <Region title="Connection" actions={connected ? (
         <MoreMenu label="Slack connection actions" size="lg" alignment="end" items={[
           { label: "Verify connection", onClick: () => void act("verify", verifySlackConnection) },
-          { label: "Edit schedule", onClick: () => setDrawer(true) },
+          { label: "Edit schedule", onClick: () => setDrawer("schedule") },
           { type: "divider" as const },
           { label: "Disconnect", variant: "destructive" as const, onClick: () => setConfirming(true) },
         ]} />
@@ -197,6 +223,9 @@ export default function SlackConnection({ access, onHeaderAction }: {
               <MetadataListItem label="Status"><ConnectorHealthText state={connection.health} /></MetadataListItem>
               <MetadataListItem label="Slack workspace">{connected.teamName}</MetadataListItem>
               <MetadataListItem label="Plan">{PLAN_NAMES[connected.plan] ?? connected.plan}</MetadataListItem>
+              <MetadataListItem label="Install">
+                {connected.enterpriseInstall ? "Enterprise organization" : "Workspace"}
+              </MetadataListItem>
               <MetadataListItem label="Permissions">
                 {connected.missingScopes.length === 0
                   ? "Read the member list"
@@ -222,13 +251,19 @@ export default function SlackConnection({ access, onHeaderAction }: {
         <Region title="Tests" meta={connection.latestRun
           ? <Text color="secondary">Last run <DateText value={connection.latestRun.finishedAt} /></Text>
           : undefined}>
+          {!connected.enterpriseInstall && (
+            <Text color="secondary">
+              Slack shows SSO sign-in only to an Enterprise organization install, so here the two-factor tests can
+              pass or record insufficient evidence, but cannot fail.
+            </Text>
+          )}
           {results.length > 0
             ? <Panel layout="flush"><ResultsTable results={results} /></Panel>
             : <Panel><Text color="secondary">No run yet. The first scheduled run starts within a minute, or choose Run now.</Text></Panel>}
         </Region>
       )}
-      <ScheduleForm connection={connected} isOpen={drawer} busy={busy === "connect" || busy === "schedule"} error={error}
-        onClose={() => setDrawer(false)} onSave={save} />
+      <ScheduleForm connection={connected} mode={drawer} busy={busy === "connect" || busy === "schedule"} error={error}
+        onClose={() => setDrawer(null)} onSave={save} />
       {confirming && (
         <AlertDialog isOpen
           onOpenChange={(open) => { if (!open && busy !== "disconnect") setConfirming(false); }}

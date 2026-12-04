@@ -27,6 +27,9 @@ const connected: SlackConnection = {
     plan: "not_enterprise",
     grantedScopes: ["users:read"],
     missingScopes: [],
+    enterpriseInstall: false,
+    enterpriseScopeMissing: false,
+    ssoEnforcesMfa: false,
     intervalHours: 24,
     maxOwnersAndAdmins: 3,
     nextRunAt: "2026-12-05T09:00:00Z",
@@ -60,6 +63,15 @@ const connected: SlackConnection = {
   },
 };
 
+/** An Enterprise workspace connected through the workspace install, without admin.users:read. */
+const enterpriseWithoutScope: SlackConnection = {
+  ...connected,
+  connection: { ...connected.connection!, plan: "enterprise", enterpriseScopeMissing: true },
+};
+
+/** Slack's approval page, answered locally so no test reaches Slack. */
+const approvalPage = "https://slack.test/oauth/v2/authorize?state=approved";
+
 async function open(page: Page, access: WorkspaceAccess, reply: () => SlackConnection) {
   let reads = 0;
   await page.route("**/api/session", (route) => route.fulfill({ json: access }));
@@ -69,7 +81,8 @@ async function open(page: Page, access: WorkspaceAccess, reply: () => SlackConne
     reads += 1;
     return route.fulfill({ json: reply() });
   });
-  await page.goto("/?view=slack");
+  await page.route("https://slack.test/**", (route) => route.fulfill({ contentType: "text/html", body: "<title>Slack</title>" }));
+  await page.goto("/slack");
   return () => reads;
 }
 
@@ -85,15 +98,47 @@ test.describe("Slack connection", () => {
     let sent: unknown;
     await page.route("**/api/connectors/slack/start", (route) => {
       sent = route.request().postDataJSON();
-      return route.fulfill({ json: { authorizationUrl: "/?view=slack&approved=1" } });
+      return route.fulfill({ json: { authorizationUrl: approvalPage } });
     });
     await page.getByRole("button", { name: "Connect Slack" }).click();
     const drawer = page.getByRole("dialog", { name: "Connect Slack" });
-    await drawer.getByLabel("Run every (hours)").fill("24");
+    await expect(drawer.getByLabel("Run every (hours)")).toHaveValue("24");
+    await expect(drawer.getByLabel("Our identity provider enforces MFA")).toHaveCount(0);
     await drawer.getByLabel("Most owners and admins").fill("3");
     await drawer.getByRole("button", { name: "Continue to Slack" }).click();
-    await expect(page).toHaveURL(/approved=1/);
-    expect(sent).toEqual({ intervalHours: 24, maxOwnersAndAdmins: 3 });
+    await expect(page).toHaveURL(approvalPage);
+    expect(sent).toEqual({ intervalHours: 24, maxOwnersAndAdmins: 3, enterpriseInstall: false, ssoEnforcesMfa: false });
+  });
+
+  test("connects an Enterprise organization with the operator's MFA confirmation", async ({ page }) => {
+    await open(page, operatorAccess, () => notConnected);
+    let sent: unknown;
+    await page.route("**/api/connectors/slack/start", (route) => {
+      sent = route.request().postDataJSON();
+      return route.fulfill({ json: { authorizationUrl: approvalPage } });
+    });
+    await page.getByRole("button", { name: "Connect Slack" }).click();
+    const drawer = page.getByRole("dialog", { name: "Connect Slack" });
+    await drawer.getByLabel("Enterprise organization").check();
+    await drawer.getByLabel("Our identity provider enforces MFA").check();
+    await drawer.getByRole("button", { name: "Continue to Slack" }).click();
+    await expect(page).toHaveURL(approvalPage);
+    expect(sent).toEqual({ intervalHours: 24, maxOwnersAndAdmins: null, enterpriseInstall: true, ssoEnforcesMfa: true });
+  });
+
+  test("offers an Enterprise workspace connected without the admin scope a reconnect", async ({ page }) => {
+    await open(page, operatorAccess, () => enterpriseWithoutScope);
+    let sent: unknown;
+    await page.route("**/api/connectors/slack/start", (route) => {
+      sent = route.request().postDataJSON();
+      return route.fulfill({ json: { authorizationUrl: approvalPage } });
+    });
+    await page.getByRole("button", { name: "Reconnect" }).click();
+    const drawer = page.getByRole("dialog", { name: "Reconnect Slack" });
+    await expect(drawer.getByLabel("Enterprise organization")).toBeChecked();
+    await drawer.getByRole("button", { name: "Continue to Slack" }).click();
+    await expect(page).toHaveURL(approvalPage);
+    expect(sent).toEqual({ intervalHours: 24, maxOwnersAndAdmins: 3, enterpriseInstall: true, ssoEnforcesMfa: false });
   });
 
   test("shows the team, the plan and each test with its result, and runs the tests now", async ({ page }) => {
