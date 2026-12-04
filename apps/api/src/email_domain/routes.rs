@@ -29,7 +29,9 @@ use crate::{
     api_error, github_routes,
 };
 
-const SCOPE_CHANGED: &str = "connector_scope_changed";
+const DOMAIN_ADDED: &str = "email_domain_added";
+const DOMAIN_REMOVED: &str = "email_domain_removed";
+const SCHEDULE_CHANGED: &str = "email_domain_schedule_changed";
 
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
@@ -217,19 +219,14 @@ async fn writer(
     Ok((tx, member))
 }
 
-async fn scope_changed(
+async fn record_event(
     tx: &mut Transaction<'_, Postgres>,
     member: &Member,
+    kind: &str,
 ) -> Result<(), ApiFailure> {
-    access::event(
-        tx,
-        &member.workspace_id,
-        &member.member_id,
-        SCOPE_CHANGED,
-        None,
-    )
-    .await
-    .map_err(access::unavailable)
+    access::event(tx, &member.workspace_id, &member.member_id, kind, None)
+        .await
+        .map_err(access::unavailable)
 }
 
 #[utoipa::path(
@@ -290,7 +287,7 @@ pub(crate) async fn add_domain(
     {
         return Err(api_error(StatusCode::CONFLICT, "domain_already_listed"));
     }
-    scope_changed(&mut tx, &member).await?;
+    record_event(&mut tx, &member, DOMAIN_ADDED).await?;
     let view = read(&mut tx, member, resolver.as_ref()).await?;
     tx.commit().await.map_err(access::unavailable)?;
     Ok(Json(view))
@@ -356,7 +353,7 @@ pub(crate) async fn remove_domain(
     {
         return Err(not_found());
     }
-    scope_changed(&mut tx, &member).await?;
+    record_event(&mut tx, &member, DOMAIN_REMOVED).await?;
     let view = read(&mut tx, member, resolver.as_ref()).await?;
     tx.commit().await.map_err(access::unavailable)?;
     Ok(Json(view))
@@ -398,7 +395,7 @@ pub(crate) async fn set_schedule(
     {
         return Err(not_found());
     }
-    scope_changed(&mut tx, &member).await?;
+    record_event(&mut tx, &member, SCHEDULE_CHANGED).await?;
     let view = read(&mut tx, member, resolver.as_ref()).await?;
     tx.commit().await.map_err(access::unavailable)?;
     Ok(Json(view))

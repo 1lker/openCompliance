@@ -1197,6 +1197,21 @@ async fn invalid_requests_are_refused_and_a_removed_domain_is_no_longer_listed()
         .0,
         StatusCode::NOT_FOUND
     );
+    let events: Vec<String> = sqlx::query_scalar(
+        "SELECT kind FROM access_events WHERE workspace_id = $1 AND kind LIKE 'email_domain_%' ORDER BY id",
+    )
+    .bind(&test.workspace)
+    .fetch_all(&test.pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        events,
+        [
+            "email_domain_added",
+            "email_domain_schedule_changed",
+            "email_domain_removed"
+        ]
+    );
     let wrong_origin = Request::builder()
         .method(Method::POST)
         .uri("/api/email-domains")
