@@ -66,6 +66,46 @@ pub(crate) async fn selected(
         .collect()
 }
 
+/// Whether no repository of the installation has a decision yet. Only until one does, the
+/// deployment's bootstrap repository stands in for the selection.
+pub(crate) async fn nothing_decided(
+    database: &mut PgConnection,
+    workspace: &str,
+    installation: NonZeroU64,
+) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT NOT EXISTS (SELECT 1 FROM github_repositories decided
+                            WHERE decided.workspace_id = $1 AND decided.installation_id = $2::text::numeric
+                              AND decided.decision IS NOT NULL)",
+    )
+    .bind(workspace)
+    .bind(installation.to_string())
+    .fetch_one(database)
+    .await
+}
+
+/// Whether the repository is still selected. Its row is held `FOR SHARE` until the caller's
+/// transaction ends, so a decision committed meanwhile waits for the work it would refuse.
+pub(crate) async fn still_selected(
+    database: &mut PgConnection,
+    workspace: &str,
+    installation: NonZeroU64,
+    repository_id: NonZeroU64,
+) -> Result<bool, sqlx::Error> {
+    Ok(sqlx::query_scalar::<_, bool>(
+        "SELECT COALESCE(decision = 'selected', false) FROM github_repositories
+         WHERE workspace_id = $1 AND installation_id = $2::text::numeric
+           AND repository_id = $3::text::numeric
+         FOR SHARE",
+    )
+    .bind(workspace)
+    .bind(installation.to_string())
+    .bind(repository_id.to_string())
+    .fetch_optional(database)
+    .await?
+    .unwrap_or(false))
+}
+
 /// Selects the repository a deployment collected before repositories were selected by ID,
 /// when nothing in the installation has been decided yet. No member decides it: it is
 /// recorded as selected at upgrade. Returns whether it was selected now.
@@ -339,6 +379,8 @@ pub(crate) enum Change {
     Undecided,
     /// Selected at upgrade; it collects, and still needs a program scope entry.
     NoScopeEntry,
+    /// Selected under a program scope entry that is no longer in scope.
+    ScopeEntryRetired,
     /// Selected, and the last verification no longer listed it.
     NoLongerAccessible,
     /// Selected under another name in the same account.
@@ -362,9 +404,9 @@ pub(crate) enum DecisionState {
 #[serde(rename_all = "snake_case")]
 #[schema(as = GitHubRepositoryCoverage)]
 pub(crate) enum Coverage {
-    /// Its latest collection attempt was complete and it was reachable at the last verification.
+    /// Its latest scheduled run was complete and it was reachable at the last verification.
     Complete,
-    /// Its latest attempt was incomplete, or it is no longer reachable.
+    /// Its latest scheduled run was incomplete, or it is no longer reachable.
     Incomplete,
     /// Nothing was collected for it yet.
     NotCollected,
@@ -474,6 +516,7 @@ struct Row {
     decision: Option<String>,
     scope_entry_id: Option<String>,
     scope_entry_name: Option<String>,
+    scope_entry_active: bool,
     reason: Option<String>,
     decided_name: Option<String>,
     #[sqlx(json(nullable))]
@@ -512,7 +555,9 @@ impl RecordedAttempt {
 const REPORT: &str = concat!(
     "SELECT repo.repository_id::text AS repository_id, repo.full_name, repo.accessible, repo.archived,
             repo.observed_at, repo.decision, repo.scope_entry_id::text AS scope_entry_id,
-            scope.name AS scope_entry_name, repo.reason, repo.decided_name, ",
+            scope.name AS scope_entry_name,
+            COALESCE(program_scope_entry_active(repo.workspace_id, repo.scope_entry_id), false) AS scope_entry_active,
+            repo.reason, repo.decided_name, ",
     person_sql!("repo.workspace_id", "repo.decided_by_member_id"),
     " AS decided_by, repo.decided_at,
             COALESCE((SELECT array_agg(known.full_name ORDER BY known.first_seen_at, known.full_name)
@@ -584,20 +629,20 @@ pub(crate) async fn report(
             _ => None,
         };
         let selected = decision == Some(DecisionState::Selected);
-        // The latest attempt, scheduled or manual, decides coverage and health.
-        let attempt = [
-            row.last_window.take().map(|item| item.0),
-            row.last_run.take().map(|item| item.0),
-        ]
-        .into_iter()
-        .flatten()
-        .max_by_key(|attempt| attempt.recorded_at);
-        let coverage = selected.then_some(match &attempt {
-            Some(attempt) if attempt.complete && row.accessible => Coverage::Complete,
+        // Coverage is what the latest scheduled run reached: a manual window over any range
+        // shows as the last window and leaves coverage alone. The latest attempt of either
+        // kind decides health.
+        let run = row.last_run.take().map(|item| item.0);
+        let coverage = selected.then_some(match &run {
+            Some(run) if run.complete && row.accessible => Coverage::Complete,
             Some(_) => Coverage::Incomplete,
             None if !row.accessible => Coverage::Incomplete,
             None => Coverage::NotCollected,
         });
+        let attempt = [row.last_window.take().map(|item| item.0), run]
+            .into_iter()
+            .flatten()
+            .max_by_key(|attempt| attempt.recorded_at);
         let health = selected.then(|| repository_health(row.accessible, attempt.as_ref()));
         if selected {
             report.roll_up.selected += 1;
@@ -665,6 +710,8 @@ fn change(row: &Row, decision: Option<DecisionState>) -> Option<Change> {
                 Some(Change::Archived)
             } else if row.scope_entry_id.is_none() {
                 Some(Change::NoScopeEntry)
+            } else if !row.scope_entry_active {
+                Some(Change::ScopeEntryRetired)
             } else {
                 None
             }

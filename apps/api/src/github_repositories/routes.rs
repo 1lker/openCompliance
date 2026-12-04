@@ -269,9 +269,17 @@ pub(crate) async fn decisions(
             Decision::Selected { .. } => SELECTED,
             Decision::OutOfScope { .. } => OUT_OF_SCOPE,
         };
-        access::event(&mut tx, &member.workspace_id, &member.member_id, kind, None)
-            .await
-            .map_err(access::unavailable)?;
+        sqlx::query(
+            "INSERT INTO access_events (workspace_id, member_id, kind, github_repository_id)
+             VALUES ($1, $2, $3, $4::text::numeric)",
+        )
+        .bind(&member.workspace_id)
+        .bind(&member.member_id)
+        .bind(kind)
+        .bind(repository.to_string())
+        .execute(&mut *tx)
+        .await
+        .map_err(access::unavailable)?;
     }
     let report = report(&mut tx, &member.workspace_id, installation)
         .await

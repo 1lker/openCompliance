@@ -53,12 +53,13 @@ pub(crate) fn bootstrap(connection: &Connection, selected: Vec<String>) -> Boots
 pub(crate) enum Gate {
     Collect,
     Disconnected,
-    /// The selection leaves out the repository the deployment collects.
+    /// Before any repository is selected by ID, the selection leaves out the deployment's
+    /// bootstrap repository.
     NotSelected,
 }
 
-/// Checks the inventory before work starts: connected, and the configured repository
-/// selected. The row is held `FOR SHARE` until the caller's transaction ends, so a
+/// Checks the inventory before work starts: connected and, until repositories are selected by
+/// ID, the bootstrap repository selected. The row is held `FOR SHARE` until the caller's transaction ends, so a
 /// disconnect or scope change waits for the work it would have stopped to be recorded.
 pub(crate) async fn gate(
     database: &mut PgConnection,
@@ -80,19 +81,27 @@ async fn read_gate(
     connection: &Connection,
     locking: &str,
 ) -> Result<Gate, sqlx::Error> {
-    let row = sqlx::query_as::<_, (bool, Vec<String>)>(&format!(
-        "SELECT disconnected_at IS NOT NULL, resources FROM connector_inventory
-         WHERE workspace_id = $1 AND provider = $2 {locking}"
+    // Once a repository is selected by ID, the selection is the repositories table and the
+    // inventory row only says whether GitHub is connected.
+    let row = sqlx::query_as::<_, (bool, Vec<String>, bool)>(&format!(
+        "SELECT inventory.disconnected_at IS NOT NULL, inventory.resources,
+                EXISTS (SELECT 1 FROM github_repositories repo
+                        WHERE repo.workspace_id = inventory.workspace_id
+                          AND repo.installation_id = $3::text::numeric
+                          AND repo.decision = 'selected')
+         FROM connector_inventory inventory
+         WHERE inventory.workspace_id = $1 AND inventory.provider = $2 {locking}"
     ))
     .bind(connection.workspace())
     .bind(Provider::Github.as_str())
+    .bind(connection.installation_id().to_string())
     .fetch_optional(database)
     .await?;
     let configured = connection.bootstrap_name();
     Ok(match row {
         None => Gate::Collect,
-        Some((true, _)) => Gate::Disconnected,
-        Some((false, resources))
+        Some((true, _, _)) => Gate::Disconnected,
+        Some((false, resources, false))
             if configured
                 .as_deref()
                 .is_some_and(|configured| !selects(&resources, configured)) =>

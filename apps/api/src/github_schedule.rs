@@ -39,6 +39,8 @@ use crate::{
 pub(crate) const PREPARE_TIMEOUT: Duration = Duration::from_secs(30);
 const CAPTURE_TIMEOUT: Duration = Duration::from_secs(90);
 pub(crate) const POLL_INTERVAL: Duration = Duration::from_secs(30);
+/// Why a job recorded no window for a repository marked out of scope while it ran.
+const NOT_SELECTED: &str = "connector_repository_not_selected";
 
 #[derive(Deserialize)]
 pub(crate) struct HistoryQuery {
@@ -123,6 +125,7 @@ pub(crate) async fn history(
         (status = 401, description = "A session is required", body = ApiError),
         (status = 403, description = "Scope, role, or request origin was refused", body = ApiError),
         (status = 404, description = "Connection unavailable for enabling", body = ApiError),
+        (status = 409, description = "No repository is selected, and the bootstrap repository no longer stands in because repositories were decided", body = ApiError),
         (status = 429, description = "GitHub rate limited scope verification", body = ApiError),
         (status = 500, description = "Schedule could not be updated", body = ApiError),
         (status = 502, description = "GitHub scope verification failed", body = ApiError)
@@ -153,20 +156,32 @@ pub(crate) async fn configure(
     let scope = if payload.enabled {
         let connection =
             github_routes::connection_for(&state, &member, &payload.workspace_id).await?;
-        let selected = {
+        let (selected, nothing_decided) = {
             let mut database = state.pool.acquire().await.map_err(access::unavailable)?;
-            github_repositories::selected(
-                &mut database,
-                &member.workspace_id,
-                connection.installation_id(),
+            let installation = connection.installation_id();
+            (
+                github_repositories::selected(&mut database, &member.workspace_id, installation)
+                    .await
+                    .map_err(access::unavailable)?,
+                github_repositories::nothing_decided(
+                    &mut database,
+                    &member.workspace_id,
+                    installation,
+                )
+                .await
+                .map_err(access::unavailable)?,
             )
-            .await
-            .map_err(access::unavailable)?
         };
-        // Selected repositories are collected by ID; before any is selected, the bootstrap
+        // Selected repositories are collected by ID; while nothing is decided, the bootstrap
         // repository is resolved to its ID so the job can select it at upgrade.
         let repository_id = match selected.first() {
             Some(repository) => repository.id,
+            None if !nothing_decided => {
+                return Err(api_error(
+                    StatusCode::CONFLICT,
+                    "connector_repository_not_selected",
+                ));
+            }
             None => {
                 tokio::time::timeout(PREPARE_TIMEOUT, connection.prepare_window())
                     .await
@@ -381,7 +396,10 @@ pub(crate) async fn run_once(
         .await?;
         tx.commit().await?;
         resume = later(resume, run.resume);
-        finished.push((run.complete, run.reason));
+        // A repository marked out of scope during the job says nothing about GitHub's health.
+        if run.reason != Some(NOT_SELECTED) {
+            finished.push((run.complete, run.reason));
+        }
     }
 
     let mut tx = state.pool.begin().await?;
@@ -638,6 +656,18 @@ async fn record_window(
     let Some((owner, name)) = full_name.split_once('/') else {
         return Ok(RecordedWindow::incomplete("source_coverage_incomplete"));
     };
+    // A repository marked out of scope while the job ran is not recorded; its row stays held
+    // until this window is, so a decision made meanwhile applies to the next window.
+    if !github_repositories::still_selected(
+        &mut **tx,
+        &job.workspace,
+        scope.installation_id,
+        scope.repository_id,
+    )
+    .await?
+    {
+        return Ok(RecordedWindow::incomplete(NOT_SELECTED));
+    }
     let mut write = tx.begin().await?;
     let recorded = match windows::record(
         &mut write,

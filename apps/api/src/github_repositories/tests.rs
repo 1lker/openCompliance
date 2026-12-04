@@ -56,6 +56,8 @@ struct Installation {
     failing: BTreeSet<u64>,
     /// Every installation token request body, in order.
     token_requests: Vec<Value>,
+    /// Decisions an operator posts while GitHub lists this repository's pull requests.
+    decide_while_listing: Option<(u64, Router, String, Value)>,
 }
 
 #[derive(Clone)]
@@ -194,6 +196,22 @@ async fn listing(
     }
     if source.with(|installation| installation.failing.contains(&id)) {
         return StatusCode::BAD_GATEWAY.into_response();
+    }
+    let decide = source.with(|installation| {
+        installation
+            .decide_while_listing
+            .take_if(|(repository, ..)| *repository == id)
+    });
+    if let Some((_, router, cookie, decisions)) = decide {
+        let (status, body) = call(
+            &router,
+            &cookie,
+            Method::POST,
+            "/api/connectors/github/repositories/decisions",
+            Some(decisions),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
     }
     let full_name = format!("{}/{}", request.variables.owner, request.variables.name);
     Json(fake_listing::page(
@@ -548,6 +566,26 @@ impl Harness {
         .flatten()
     }
 
+    /// GitHub's connector health as the inventory reports it.
+    async fn connector_health(&self) -> Value {
+        let (status, inventory) = call(
+            &self.router,
+            &self.operator,
+            Method::GET,
+            "/api/connectors/inventory",
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{inventory}");
+        inventory["connectors"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|item| item["provider"] == "github")
+            .map(|item| item["health"].clone())
+            .unwrap_or(Value::Null)
+    }
+
     /// Every installation token request that can read pull requests.
     fn collection_tokens(&self) -> Vec<Value> {
         self.source.with(|installation| {
@@ -794,6 +832,8 @@ async fn access_changes_and_renames_show_as_not_covered_and_keep_each_history() 
     assert_eq!(report["rollUp"]["selected"], 3);
     assert_eq!(report["rollUp"]["complete"], 2);
     assert_eq!(Harness::repository(&report, WORKER)["health"], "failing");
+    // One revoked repository of three leaves the connector degraded, not failing.
+    assert_eq!(test.connector_health().await, "degraded");
 
     // Deciding every repository empties the not-covered list.
     let (status, body) = test
@@ -820,6 +860,41 @@ async fn access_changes_and_renames_show_as_not_covered_and_keep_each_history() 
     .await
     .unwrap();
     assert_eq!(events, 3 + 5, "one Activity entry per decision");
+    // Each entry names the repository it decided, under its current name.
+    let (status, activity) = call(
+        &test.router,
+        &test.operator,
+        Method::GET,
+        "/api/workspace/activity",
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{activity}");
+    let named: BTreeSet<(String, String)> = activity["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|event| {
+            event["kind"]
+                .as_str()
+                .unwrap()
+                .starts_with("github_repository_")
+        })
+        .map(|event| {
+            (
+                event["kind"].as_str().unwrap().to_owned(),
+                event["githubRepositoryName"].as_str().unwrap().to_owned(),
+            )
+        })
+        .collect();
+    assert!(named.contains(&(
+        "github_repository_out_of_scope".to_owned(),
+        "acme/docs".to_owned()
+    )));
+    assert!(named.contains(&(
+        "github_repository_selected".to_owned(),
+        "acme/payments".to_owned()
+    )));
     test.server.abort();
 }
 
@@ -1071,4 +1146,265 @@ async fn the_first_verification_after_the_upgrade_selects_the_configured_reposit
     );
     assert_eq!(report["rollUp"]["selected"], 0);
     test.server.abort();
+}
+
+#[tokio::test]
+#[ignore = "requires openssl and OPEN_COMPLIANCE_COLLECTION_POLICY_TEST_DATABASE_URL"]
+async fn a_bootstrap_repository_marked_out_of_scope_is_never_read_again() {
+    let test = harness(Some(("acme", "web"))).await;
+    let report = test.verify().await;
+    assert_eq!(Harness::repository(&report, WEB)["decision"], "selected");
+    let (status, body) = test
+        .decide(json!([{"repositoryId": WEB.to_string(), "decision": "out_of_scope", "reason": "Not part of the program"}]))
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let before = test
+        .source
+        .with(|installation| installation.token_requests.len());
+    let (status, body) = call(
+        &test.router,
+        &test.operator,
+        Method::POST,
+        "/api/connectors/github/capture",
+        Some(json!({"workspaceId": test.workspace, "pullRequest": 1})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{body}");
+    assert_eq!(body["error"], "connector_repository_not_selected");
+    let (status, body) = call(
+        &test.router,
+        &test.operator,
+        Method::POST,
+        "/api/connectors/github/schedule",
+        Some(json!({
+            "workspaceId": test.workspace, "memberId": "operator",
+            "intervalHours": 24, "enabled": true,
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{body}");
+    let tokens: Vec<Value> = test
+        .source
+        .with(|installation| installation.token_requests[before..].to_vec());
+    test.server.abort();
+    assert!(
+        tokens.is_empty(),
+        "GitHub was asked for a token to read the out-of-scope repository: {tokens:?}"
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires openssl and OPEN_COMPLIANCE_COLLECTION_POLICY_TEST_DATABASE_URL"]
+async fn a_reconnect_after_selection_keeps_the_schedule_collecting_the_selected_repositories() {
+    let test = harness(Some(("acme", "api"))).await;
+    test.verify().await;
+    test.select(&[WEB]).await;
+    let (status, body) = test
+        .decide(json!([{"repositoryId": API.to_string(), "decision": "out_of_scope", "reason": "Not part of the program"}]))
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    // A routine disconnect and reconnect writes the inventory row from the selection, which
+    // no longer names the bootstrap repository.
+    for action in ["disconnect", "reconnect"] {
+        let (status, body) = call(
+            &test.router,
+            &test.operator,
+            Method::POST,
+            &format!("/api/connectors/inventory/github/{action}"),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{action}: {body}");
+    }
+    let resources: Vec<String> = sqlx::query_scalar(
+        "SELECT resources FROM connector_inventory WHERE workspace_id = $1 AND provider = 'github'",
+    )
+    .bind(&test.workspace)
+    .fetch_one(&test.pool)
+    .await
+    .unwrap();
+    assert_eq!(resources, ["acme/web"]);
+    test.enable_schedule().await;
+    test.run_due().await;
+    let runs = test.latest_runs().await;
+    test.server.abort();
+    assert_eq!(runs.keys().copied().collect::<Vec<_>>(), [WEB]);
+    assert!(runs[&WEB].0, "{runs:?}");
+}
+
+#[tokio::test]
+#[ignore = "requires openssl and OPEN_COMPLIANCE_COLLECTION_POLICY_TEST_DATABASE_URL"]
+async fn a_repository_whose_scope_entry_left_the_program_is_not_covered() {
+    let test = harness(None).await;
+    test.verify().await;
+    test.select(&[API]).await;
+    assert!(!Harness::not_covered(&test.repositories().await).contains_key(&API.to_string()));
+    sqlx::query(
+        "UPDATE program_scope_periods
+         SET retired_on = (statement_timestamp() AT TIME ZONE 'UTC')::date,
+             retired_at = statement_timestamp(), retired_by_member_id = 'operator',
+             retirement_reason = 'Payments moved to a vendor', retirement_request_id = 'retire-1'
+         WHERE workspace_id = $1 AND retired_on IS NULL",
+    )
+    .bind(&test.workspace)
+    .execute(&test.pool)
+    .await
+    .unwrap();
+    let report = test.repositories().await;
+    test.server.abort();
+    assert_eq!(
+        Harness::not_covered(&report)[&API.to_string()],
+        "scope_entry_retired"
+    );
+    assert_eq!(report["rollUp"]["notCovered"], 5);
+}
+
+#[tokio::test]
+#[ignore = "requires openssl and OPEN_COMPLIANCE_COLLECTION_POLICY_TEST_DATABASE_URL"]
+async fn a_repository_marked_out_of_scope_while_the_job_runs_gets_no_further_window() {
+    let test = harness(None).await;
+    test.verify().await;
+    test.select(&[API, WEB]).await;
+    test.enable_schedule().await;
+    test.source.with(|installation| {
+        installation.decide_while_listing = Some((
+            WEB,
+            test.router.clone(),
+            test.operator.clone(),
+            json!({
+                "workspaceId": test.workspace, "memberId": "operator",
+                "decisions": [{"repositoryId": WEB.to_string(), "decision": "out_of_scope", "reason": "Not part of the program"}],
+            }),
+        ));
+    });
+    test.run_due().await;
+    assert!(
+        test.source
+            .with(|installation| installation.decide_while_listing.is_none()),
+        "the decision was made while the job listed the repository"
+    );
+    let windows = |id: u64| {
+        let (pool, workspace) = (test.pool.clone(), test.workspace.clone());
+        async move {
+            sqlx::query_scalar::<_, i64>(
+                "SELECT count(*) FROM github_collection_runs WHERE workspace_id = $1 AND repository_id = $2",
+            )
+            .bind(workspace)
+            .bind(db_id(id))
+            .fetch_one(&pool)
+            .await
+            .unwrap()
+        }
+    };
+    assert_eq!(windows(API).await, 1);
+    assert_eq!(windows(WEB).await, 0, "no window after the decision");
+    assert!(test.latest_runs().await[&API].0);
+    // Deciding a repository says nothing about GitHub's health.
+    assert_eq!(test.connector_health().await, "healthy");
+    test.server.abort();
+}
+
+#[tokio::test]
+#[ignore = "requires openssl and OPEN_COMPLIANCE_COLLECTION_POLICY_TEST_DATABASE_URL"]
+async fn only_github_may_keep_an_empty_inventory_selection() {
+    let test = harness(None).await;
+    let insert = |provider: &'static str| {
+        let (pool, workspace) = (test.pool.clone(), test.workspace.clone());
+        async move {
+            sqlx::query(
+                "INSERT INTO connector_inventory (workspace_id, provider, resources, updated_by_member_id)
+                 VALUES ($1, $2, '{}', 'operator')",
+            )
+            .bind(workspace)
+            .bind(provider)
+            .execute(&pool)
+            .await
+        }
+    };
+    let refused = insert("google_workspace").await.unwrap_err();
+    assert_eq!(
+        refused
+            .as_database_error()
+            .and_then(|error| error.constraint()),
+        Some("connector_inventory_resources_check")
+    );
+    insert("github").await.unwrap();
+    test.server.abort();
+}
+
+#[tokio::test]
+#[ignore = "requires openssl and OPEN_COMPLIANCE_COLLECTION_POLICY_TEST_DATABASE_URL"]
+async fn a_manual_window_shows_as_the_last_window_and_leaves_scheduled_coverage_alone() {
+    let test = harness(None).await;
+    test.verify().await;
+    test.select(&[WEB]).await;
+    test.enable_schedule().await;
+    test.source
+        .with(|installation| installation.failing.insert(WEB));
+    test.run_due().await;
+    assert!(!test.latest_runs().await[&WEB].0);
+    test.source
+        .with(|installation| installation.failing.remove(&WEB));
+    let (status, body) = call(
+        &test.router,
+        &test.operator,
+        Method::POST,
+        "/api/connectors/github/window",
+        Some(json!({
+            "workspaceId": test.workspace,
+            "from": "2025-12-31T00:00:00Z", "until": "2026-01-01T12:00:00Z",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let report = test.repositories().await;
+    test.server.abort();
+    let web = Harness::repository(&report, WEB);
+    assert_eq!(web["lastWindow"]["complete"], true, "{web}");
+    assert_eq!(web["coverage"], "incomplete");
+    assert_eq!(report["rollUp"]["complete"], 0);
+}
+
+#[tokio::test]
+#[ignore = "requires openssl and OPEN_COMPLIANCE_COLLECTION_POLICY_TEST_DATABASE_URL"]
+async fn the_schedule_lag_leaves_out_a_configured_repository_marked_out_of_scope() {
+    let test = harness(Some(("acme", "api"))).await;
+    sqlx::query(
+        "INSERT INTO github_check_schedules
+             (workspace_id, installation_id, repository_id, start_at, interval_hours, enabled, next_due_at)
+         VALUES ($1, 2, 101, '2025-12-30T00:00:00Z', 24, true, '2999-01-02T00:00:00Z')",
+    )
+    .bind(&test.workspace)
+    .execute(&test.pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO github_collection_checkpoints (workspace_id, installation_id, repository_id, checkpoint)
+         VALUES ($1, 2, 101, '2025-12-31T06:00:00Z')",
+    )
+    .bind(&test.workspace)
+    .execute(&test.pool)
+    .await
+    .unwrap();
+    let covered_through = || async {
+        let (status, schedule) = call(
+            &test.router,
+            &test.operator,
+            Method::GET,
+            "/api/connectors/github/schedule",
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{schedule}");
+        schedule["coverage"]["coveredThrough"].clone()
+    };
+    assert!(covered_through().await.is_string());
+    test.verify().await;
+    let (status, body) = test
+        .decide(json!([{"repositoryId": API.to_string(), "decision": "out_of_scope", "reason": "Not part of the program"}]))
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let after = covered_through().await;
+    test.server.abort();
+    assert_eq!(after, Value::Null, "the lag no longer follows acme/api");
 }

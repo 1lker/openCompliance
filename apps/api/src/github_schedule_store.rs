@@ -439,8 +439,9 @@ async fn read_coverage(
     transaction: &mut Transaction<'_, Postgres>,
     workspace: &str,
 ) -> Result<Option<CoverageLag>, sqlx::Error> {
-    // Collection is as current as its least current selected repository. Before anything is
-    // selected, the repository the schedule was configured for is the one collected.
+    // Collection is as current as its least current selected repository. While nothing in
+    // the installation is decided, the repository the schedule was configured for is the one
+    // collected.
     let row: Option<CoverageRow> = sqlx::query_as(
         "WITH schedule AS (
             SELECT * FROM github_check_schedules WHERE workspace_id = $1 AND enabled
@@ -455,7 +456,7 @@ async fn read_coverage(
               AND NOT EXISTS (SELECT 1 FROM github_repositories repo
                               WHERE repo.workspace_id = schedule.workspace_id
                                 AND repo.installation_id = schedule.installation_id
-                                AND repo.decision = 'selected')
+                                AND repo.decision IS NOT NULL)
          ), per_repo AS (
             SELECT scope.checkpoint, streak.incomplete_runs, streak.reason
             FROM repos CROSS JOIN schedule

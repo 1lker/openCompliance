@@ -584,8 +584,8 @@ pub(crate) async fn connection_for<'a>(
     Ok(connection)
 }
 
-/// The repository a manual collection reads: one selected by ID, or, before anything is
-/// selected, the bootstrap repository by name.
+/// The repository a manual collection reads: one selected by ID, or, while nothing in the
+/// installation is decided, the bootstrap repository by name.
 #[derive(Clone)]
 enum Target {
     Bootstrap,
@@ -593,7 +593,8 @@ enum Target {
 }
 
 /// Resolves the repository a manual collection asks for. Without an ID the one selected
-/// repository is meant; a repository that is not selected in this workspace is refused.
+/// repository is meant; a repository that is not selected in this workspace is refused, and
+/// so is the bootstrap repository once any repository of the installation is decided.
 async fn target(
     pool: &PgPool,
     connection: &Connection,
@@ -615,7 +616,6 @@ async fn target(
         github_repositories::selected(&mut database, workspace, connection.installation_id())
             .await
             .map_err(access::unavailable)?;
-    let not_selected = || api_error(StatusCode::CONFLICT, "connector_repository_not_selected");
     match requested {
         Some(id) => selected
             .into_iter()
@@ -623,10 +623,25 @@ async fn target(
             .map(Target::Selected)
             .ok_or_else(not_selected),
         None if selected.len() == 1 => Ok(Target::Selected(selected.remove(0))),
-        None if selected.is_empty() && connection.repository().is_some() => Ok(Target::Bootstrap),
+        None if selected.is_empty()
+            && connection.repository().is_some()
+            && github_repositories::nothing_decided(
+                &mut database,
+                workspace,
+                connection.installation_id(),
+            )
+            .await
+            .map_err(access::unavailable)? =>
+        {
+            Ok(Target::Bootstrap)
+        }
         None if selected.is_empty() => Err(not_selected()),
         None => Err(api_error(StatusCode::BAD_REQUEST, "repository_required")),
     }
+}
+
+fn not_selected() -> ApiFailure {
+    api_error(StatusCode::CONFLICT, "connector_repository_not_selected")
 }
 
 /// A disconnected connector, or a selection without the repository, starts no collection.
@@ -640,49 +655,53 @@ async fn may_collect(
     require_collecting(&mut database, connection, target).await
 }
 
-/// The same check inside the transaction that stores the work: the inventory row is held
-/// `FOR SHARE`, so a disconnect or scope change committed meanwhile refuses the write, and a
-/// repository marked out of scope meanwhile is refused.
+/// The same check inside the transaction that stores the work: the inventory row and the
+/// selected repository's row are held `FOR SHARE`, so a disconnect, scope change or decision
+/// committed meanwhile waits for the write, and one committed before it refuses the write.
 async fn require_collecting(
     database: &mut sqlx::PgConnection,
     connection: &Connection,
     target: &Target,
 ) -> Result<(), ApiFailure> {
+    let (workspace, installation) = (connection.workspace(), connection.installation_id());
     if let Target::Selected(repository) = target {
         crate::connector_inventory::require_connected(
             database,
-            connection.workspace(),
+            workspace,
             crate::connector_contract::Provider::Github,
         )
         .await?;
-        let still_selected = github_repositories::selected(
+        return if github_repositories::still_selected(
             database,
-            connection.workspace(),
-            connection.installation_id(),
+            workspace,
+            installation,
+            repository.id,
         )
         .await
         .map_err(access::unavailable)?
-        .iter()
-        .any(|selected| selected.id == repository.id);
-        return if still_selected {
+        {
             Ok(())
         } else {
-            Err(api_error(
-                StatusCode::CONFLICT,
-                "connector_repository_not_selected",
-            ))
+            Err(not_selected())
         };
     }
     match crate::connector_inventory::github::gate(database, connection)
         .await
         .map_err(access::unavailable)?
     {
-        Gate::Collect => Ok(()),
-        Gate::Disconnected => Err(api_error(StatusCode::CONFLICT, "connector_disconnected")),
-        Gate::NotSelected => Err(api_error(
-            StatusCode::CONFLICT,
-            "connector_repository_not_selected",
-        )),
+        Gate::Collect => {}
+        Gate::Disconnected => {
+            return Err(api_error(StatusCode::CONFLICT, "connector_disconnected"));
+        }
+        Gate::NotSelected => return Err(not_selected()),
+    }
+    if github_repositories::nothing_decided(database, workspace, installation)
+        .await
+        .map_err(access::unavailable)?
+    {
+        Ok(())
+    } else {
+        Err(not_selected())
     }
 }
 

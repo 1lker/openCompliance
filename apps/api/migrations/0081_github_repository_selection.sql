@@ -81,6 +81,16 @@ ALTER TABLE access_events ADD CHECK (kind IN (
     'github_repository_selected', 'github_repository_out_of_scope'
 ));
 
--- A workspace may have no repository selected yet, so the GitHub selection the inventory
--- shows may be empty.
+-- Each repository decision's Activity entry names the repository by its ID.
+ALTER TABLE access_events ADD COLUMN github_repository_id numeric(20, 0)
+    CHECK (github_repository_id BETWEEN 1 AND 18446744073709551615);
+ALTER TABLE access_events ADD CONSTRAINT access_events_github_repository_target_check CHECK (
+    (kind IN ('github_repository_selected', 'github_repository_out_of_scope'))
+    = (github_repository_id IS NOT NULL)
+);
+
+-- A workspace may have no GitHub repository selected yet, so the GitHub selection the
+-- inventory shows may be empty. Every other provider still names at least one resource.
 ALTER TABLE connector_inventory DROP CONSTRAINT connector_inventory_resources_check;
+ALTER TABLE connector_inventory ADD CONSTRAINT connector_inventory_resources_check
+    CHECK (provider = 'github' OR cardinality(resources) > 0);

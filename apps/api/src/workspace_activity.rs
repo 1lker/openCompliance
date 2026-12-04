@@ -92,6 +92,9 @@ struct ActivityEvent {
     /// Name of the vendor an audit reviewer's vendor read is about.
     #[serde(skip_serializing_if = "Option::is_none")]
     vendor_name: Option<String>,
+    /// Current `owner/name` of the GitHub repository a repository decision is about.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    github_repository_name: Option<String>,
 }
 
 impl ActivityEvent {
@@ -170,7 +173,11 @@ pub(crate) async fn list(
                            WHERE (revision.workspace_id, revision.vendor_id)
                                = (a.workspace_id, a.audit_item_id::bigint)
                            ORDER BY revision.revision DESC LIMIT 1)
-                END AS vendor_name
+                END AS vendor_name,
+                (SELECT repo.full_name FROM github_repositories repo
+                 WHERE (repo.workspace_id, repo.repository_id) = (a.workspace_id, a.github_repository_id)
+                 ORDER BY repo.observed_at DESC NULLS LAST, repo.installation_id DESC
+                 LIMIT 1) AS github_repository_name
          FROM access_events a
          LEFT JOIN audit_engagements engagement
            ON (engagement.workspace_id, engagement.id) = (a.workspace_id, a.audit_engagement_id)
