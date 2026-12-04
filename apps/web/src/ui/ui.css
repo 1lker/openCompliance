@@ -92,3 +92,105 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+.oc-region,
+.oc-region-header,
+.oc-region-title-row > *,
+.oc-region-tools {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+/* DESIGN.md 4.1: the one frame of a region. Nothing inside it draws a border of its own. */
+.oc-panel {
+  box-sizing: border-box;
+  inline-size: 100%;
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-container);
+  background-color: var(--color-background-surface);
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+.oc-panel-padded {
+  padding: var(--spacing-4);
+}
+
+.oc-panel-rows > * {
+  padding: var(--spacing-3) var(--spacing-4);
+}
+
+.oc-panel-rows > * + * {
+  border-block-start: 1px solid var(--color-border);
+}
+
+/*
+ * Cells sit on the border colour with a one-pixel gap, so the dividers between them follow whatever number of
+ * columns fits. The Panel's own width decides the columns: one below 40rem, two up to 64rem, then one per cell.
+ */
+.oc-panel-columns {
+  container-type: inline-size;
+}
+
+.oc-panel-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  background-color: var(--color-border);
+}
+
+.oc-panel-grid > * {
+  box-sizing: border-box;
+  min-inline-size: 0;
+  margin: 0;
+  padding: var(--spacing-3) var(--spacing-4);
+  background-color: var(--color-background-surface);
+}
+
+@container (width >= 40rem) {
+  .oc-panel-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .oc-panel-grid > :last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+}
+
+@container (width >= 64rem) {
+  .oc-panel-grid {
+    grid-template-columns: none;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+  }
+
+  .oc-panel-grid > :last-child:nth-child(odd) {
+    grid-column: auto;
+  }
+}
+
+/*
+ * DESIGN.md 4.4: one touch-target rule. Below 40rem, and on any coarse pointer, every control is at least
+ * var(--spacing-11) in both directions. A link inside running text keeps its line (WCAG 2.5.8 exempts it).
+ */
+@media (width < 40rem), (pointer: coarse) {
+  :where(
+    button, summary, select, [role="button"], [role="tab"], [role="switch"], [role="menuitem"], [role="combobox"],
+    a[href]:not(p a)
+  ) {
+    min-block-size: var(--spacing-11);
+    min-inline-size: var(--spacing-11);
+  }
+
+  :where(a[href]:not(p a)) {
+    display: inline-flex;
+    align-items: center;
+  }
+}
