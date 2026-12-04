@@ -80,9 +80,10 @@ struct ActivityEvent {
     /// Title of the audit engagement the event is about.
     #[serde(skip_serializing_if = "Option::is_none")]
     audit_engagement_title: Option<String>,
-    /// Display name of the reviewer an audit team invitation or removal is about.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    reviewer_display_name: Option<String>,
+    /// The reviewer an audit team invitation or removal is about, by display name.
+    #[schema(required = true)]
+    #[sqlx(json(nullable))]
+    reviewer: Option<PersonRef>,
     /// Reason recorded with an extension of audit team access, a reopening, or a change to what an
     /// engagement assures during fieldwork.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -190,7 +191,7 @@ pub(crate) async fn list(
     };
     let statement = format!(
         "SELECT a.id::text AS id, a.occurred_at AS recorded_at, a.kind, a.member_id, a.check_id,
-                {member}, {actor}, {previous_member},
+                {member}, {actor}, {previous_member}, {reviewer},
                 a.external_finding_id, a.audit_engagement_id, a.audit_item_id,
                 a.control_id::text AS control_id, a.control_revision,
                 a.applicability_statement_id::text AS applicability_statement_id,
@@ -199,7 +200,6 @@ pub(crate) async fn list(
                 a.document_id::text AS document_id, a.document_version,
                 a.report_file_id::text AS report_file_id,
                 engagement.title AS audit_engagement_title,
-                reviewer.display_name AS reviewer_display_name,
                 COALESCE(change.reason, assurance_change.reason) AS access_change_reason,
                 CASE WHEN change.kind = 'extended' THEN change.ends_on END AS access_ends_on,
                 CASE WHEN a.kind IN ('audit_vendor_read', 'audit_vendor_revisions_read')
@@ -248,9 +248,6 @@ pub(crate) async fn list(
            ON (statement.workspace_id, statement.id) = (a.workspace_id, a.applicability_statement_id)
          LEFT JOIN audit_engagements engagement
            ON (engagement.workspace_id, engagement.id) = (a.workspace_id, a.audit_engagement_id)
-         LEFT JOIN workspace_member_profiles reviewer
-           ON a.kind IN ('audit_reviewer_invited', 'audit_reviewer_removed')
-          AND (reviewer.workspace_id, reviewer.member_id) = (a.workspace_id, a.audit_item_id)
          LEFT JOIN audit_engagement_access_changes change
            ON a.kind IN ('audit_access_extended', 'audit_engagement_reopened')
           AND (change.workspace_id, change.engagement_id, change.id::text)
@@ -273,6 +270,11 @@ pub(crate) async fn list(
         previous_member = format_args!(
             "{} AS previous_member",
             person_json("$1", "a.previous_member_id")
+        ),
+        reviewer = format_args!(
+            "CASE WHEN a.kind IN ('audit_reviewer_invited', 'audit_reviewer_removed')
+                  THEN {} END AS reviewer",
+            person_json("$1", "a.audit_item_id")
         ),
     );
     let query = sqlx::query_as::<_, ActivityEvent>(&statement)

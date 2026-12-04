@@ -291,7 +291,8 @@ async fn reads_only_recorded_workspace_activity_through_an_operator_session() {
             "id":old_id.to_string(),"memberId":"old-member","kind":"signed_out",
             "recordedAt":"2026-01-01T01:23:45Z","checkId":null,"externalFindingId":null,
             "auditEngagementId":null,"auditItemId":null,"controlId":null,"controlRevision":null,
-            "member":{"id":"old-member","displayName":"","active":false},"actor":null,"previousMember":null
+            "member":{"id":"old-member","displayName":"","active":false},"actor":null,"previousMember":null,
+            "reviewer":null
         })
     );
     for kind in ["access_issued", "access_revoked"] {
@@ -408,6 +409,67 @@ async fn activity_names_people_from_the_same_workspace_only() {
             ]),
         ]
     );
+
+    // An invited or removed reviewer is a person too: named from this workspace's profiles only,
+    // and a member with no name here has an empty display name, never another workspace's.
+    let _ = access::issue_code(&pool, &workspace, "unnamed", Role::Reviewer, None)
+        .await
+        .unwrap();
+    sqlx::query("DELETE FROM access_events WHERE workspace_id = $1;")
+        .bind(&workspace)
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query(
+        "INSERT INTO audit_engagements
+            (workspace_id,id,title,period_from,period_until,reviewer_member_id,created_by_member_id,request_id,request_digest)
+         VALUES ($1,'engagement-fixture','Fixture','2026-01-01','2026-01-02','shared','owner','fixture-audit',
+                 decode(repeat('a',64),'hex'))",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO access_events (workspace_id, member_id, kind, audit_engagement_id, audit_item_id)
+         VALUES ($1, 'owner', 'audit_reviewer_invited', 'engagement-fixture', 'shared'),
+                ($1, 'owner', 'audit_reviewer_removed', 'engagement-fixture', 'unnamed'),
+                ($1, 'owner', 'audit_reviewer_removed', 'engagement-fixture', 'elsewhere')",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let (status, page) = get(&app, ACTIVITY, Some(&owner)).await;
+    assert_eq!(status, StatusCode::OK, "{page}");
+    let reviewers: Vec<Value> = page["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|event| json!([event["kind"], event["auditItemId"], event["reviewer"]]))
+        .collect();
+    assert_eq!(
+        reviewers,
+        vec![
+            json!([
+                "audit_reviewer_removed",
+                "elsewhere",
+                {"id":"elsewhere","displayName":"","active":false}
+            ]),
+            json!([
+                "audit_reviewer_removed",
+                "unnamed",
+                {"id":"unnamed","displayName":"","active":true}
+            ]),
+            json!([
+                "audit_reviewer_invited",
+                "shared",
+                {"id":"shared","displayName":"Lena Fischer","active":true}
+            ]),
+        ]
+    );
+    assert!(!page.to_string().contains("Not In This Workspace"));
+    assert!(page["events"][0].get("reviewerDisplayName").is_none());
 }
 
 #[tokio::test]
