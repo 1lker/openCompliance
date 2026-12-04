@@ -28,6 +28,11 @@
   cursor: default;
 }
 
+/* A banner's action keeps its whole label: on a narrow row it wraps onto a second line. */
+button.exception-banner-action {
+  white-space: normal;
+}
+
 @media (pointer: coarse) {
   .exception-action {
     min-block-size: var(--spacing-11);

@@ -419,7 +419,7 @@ Astryx `Heading` takes its size from `level`. Its `type` prop only offers displa
 - `LayerProvider`, the Astryx app-level host that mounts the `ToastViewport`, is mounted once in `App.tsx`.
 - Text is never coloured to signal an error and never carries `role="alert"` as a bare paragraph. The 33 alert paragraphs and about 20 success paragraphs go.
 - `role="alert"` only on a banner the person must act on now.
-- A banner that holds the screen's only next step (`Retry`, `Search older remediations`) cannot be dismissed. Only a purely informational banner, one with no action, is `isDismissable`.
+- A banner that holds the screen's only next step (`Retry`, `Search older remediations`) cannot be dismissed. Only a purely informational banner, one with no action, is `isDismissable`. The action keeps its whole label: on a narrow row it wraps onto a second line and never ends in an ellipsis.
 - Toasts confirm actions; they never hold results. A result the person needs to read later stays on the page as status-kit text (the downloaded file and its fingerprint match, a verified connection), and the toast only says the action happened (`File downloaded`).
 - Loading a known layout is its `Skeleton`, sized in spacing tokens. `Spinner` only inside a busy button or where the size is unknown.
 - Empty is an `EmptyState` with a title, one sentence naming the next step, and at most one action; `isCompact` inside a region or peek. A denied view is the denied `Banner`, not an "unavailable" empty state.
