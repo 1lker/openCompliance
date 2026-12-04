@@ -228,7 +228,7 @@ async fn read_scoped(
                     'detail', detail,
                     'recordedAt', recorded_at,
                     'source', source
-                ) || CASE WHEN identifiers IS NULL THEN '{}'::jsonb
+                ) || CASE WHEN identifiers IS NULL THEN jsonb_build_object()
                           ELSE jsonb_build_object('identifiers', identifiers) END
                 ORDER BY recorded_at, id
             ) AS observations
