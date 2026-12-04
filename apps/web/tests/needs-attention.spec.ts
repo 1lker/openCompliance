@@ -240,7 +240,7 @@ test("shows a neutral empty state and recovers from a load failure through retry
   await routeWorkspace(page, async () => response);
   await page.goto("/");
   const attentionSection = section(page);
-  await expect(attentionSection.locator(".overview-quiet-empty")).toBeVisible();
+  await expect(attentionSection.locator(".oc-panel")).toBeVisible();
   await expect(attentionSection.getByRole("list")).toHaveCount(0);
   await expect(attentionSection.locator('time[datetime="2026-12-03T09:15:00.123456Z"]')).toBeVisible();
 

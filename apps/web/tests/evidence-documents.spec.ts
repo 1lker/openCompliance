@@ -4,6 +4,7 @@ import type { WorkspaceAccess } from "../src/api";
 import type { DocumentVersion, EvidenceDocument } from "../src/evidence-documents/transport";
 import { scanAccessibility } from "./support/accessibility";
 import { routeChecks } from "./support/checkRoutes";
+import { expectNotSetUp } from "./support/notSetUp";
 import { person } from "./support/people";
 import { expectOneToastOnly } from "./support/toast";
 
@@ -150,6 +151,89 @@ test("refuses a file type outside the allow-list before uploading", async ({ pag
   await drawer.getByRole("button", { name: "Upload" }).click();
   await expect(drawer).toBeVisible();
   expect(api.uploads).toHaveLength(0);
+});
+
+/** A server with no private storage still lists documents, and says so in `limits: null`. */
+async function storageNotSetUp(page: Page) {
+  const posts: string[] = [];
+  await page.route(documentsPath, (route) => {
+    if (route.request().method() === "POST") {
+      posts.push(route.request().url());
+      return route.fulfill({ status: 503, json: { error: "document_storage_unavailable" } });
+    }
+    return route.fulfill({ json: { access: operator, limits: null, documents: [], total: 0, nextBefore: null } });
+  });
+  return posts;
+}
+
+test("says document storage is not set up instead of offering an upload that would fail", async ({ page }) => {
+  await sessions(page, operator);
+  const posts = await storageNotSetUp(page);
+  await page.goto("/?view=evidence&section=documents");
+  await expectNotSetUp(page.getByRole("group", { name: "Document storage" }), { isOperator: true });
+  await expect(page.getByRole("button", { name: "Upload document" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "No documents yet" })).toHaveCount(0);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page.getByRole("link", { name: "Open Setup check" }).click();
+  await expect(page).toHaveURL(/[?&]view=setup-check/);
+  expect(posts).toEqual([]);
+});
+
+test("opens no upload form from Evidence when storage is not set up", async ({ page }) => {
+  await sessions(page, operator);
+  await routeChecks(page, (route) => route.fulfill({ json: { access: operator, checks: [] } }));
+  const posts = await storageNotSetUp(page);
+  await page.goto("/?view=evidence");
+  await expect(page.getByRole("heading", { name: "No checks yet" })).toBeVisible();
+  await page.getByRole("button", { name: "Upload document" }).click();
+  await expect(page).toHaveURL(/[?&]section=documents/);
+  await expectNotSetUp(page.getByRole("group", { name: "Document storage" }), { isOperator: true });
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Upload document" })).toHaveCount(0);
+  expect(posts).toEqual([]);
+});
+
+test("keeps existing documents readable and offers no new version or download while storage is not set up", async ({ page }) => {
+  await sessions(page, operator);
+  await page.route(documentsPath, (route) =>
+    route.fulfill({ json: { access: operator, limits: null, documents: [reviewedDocument], total: 1, nextBefore: null } }));
+  await page.route(/\/api\/documents\/1(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: operator, limits: null, document: reviewedDocument, versions: [version(5)], nextBefore: null } }));
+  await page.goto("/?view=evidence&section=documents&document=1");
+  await expectNotSetUp(page.getByRole("group", { name: "Document storage" }), { isOperator: true });
+  const detail = page.getByRole("region", { name: "Access review" });
+  await expect(detail.getByRole("heading", { name: "Access review" })).toBeVisible();
+  await expect(detail.getByRole("table", { name: "Versions" })).toBeVisible();
+  await expect(detail.getByRole("button", { name: "Upload new version" })).toHaveCount(0);
+  await expect(detail.getByRole("link", { name: /^Download version/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Upload document" })).toHaveCount(0);
+});
+
+test("a server that loses its storage after the list loaded replaces the failed upload with the state", async ({ page }) => {
+  await sessions(page, operator);
+  let setUp = true;
+  const posts: string[] = [];
+  await page.route(documentsPath, (route) => {
+    if (route.request().method() === "POST") {
+      posts.push(route.request().url());
+      return route.fulfill({ status: 503, json: { error: "document_storage_unavailable" } });
+    }
+    return route.fulfill({ json: { access: operator, limits: setUp ? limits : null, documents: [], total: 0, nextBefore: null } });
+  });
+  await page.goto("/?view=evidence&section=documents");
+  await page.getByRole("button", { name: "Upload document" }).click();
+  const drawer = page.getByRole("dialog", { name: "Upload document" });
+  await drawer.locator("input[type=file]").setInputFiles({
+    name: "Retention schedule.pdf",
+    mimeType: "application/pdf",
+    buffer: Buffer.from("%PDF-1.7 Northwind retention schedule"),
+  });
+  setUp = false;
+  await drawer.getByRole("button", { name: "Upload" }).click();
+  await expect(drawer).toBeHidden();
+  await expectNotSetUp(page.getByRole("group", { name: "Document storage" }), { isOperator: true });
+  await expect(page.getByRole("button", { name: "Upload document" })).toHaveCount(0);
+  expect(posts).toHaveLength(1);
 });
 
 test("keeps reviewers out of the documents section", async ({ page }) => {

@@ -476,10 +476,7 @@ pub(crate) async fn read(
     tx.commit().await.map_err(access::unavailable)?;
     people::as_seen_by(member.role, [&mut finding]);
     people::as_seen_by(member.role, &mut reports);
-    let report_file_limits = state
-        .evidence_store
-        .is_some()
-        .then(|| evidence_documents::configured(limits));
+    let report_file_limits = evidence_documents::offered(&state, limits);
     Ok(Json(FindingDetails {
         finding,
         reports,

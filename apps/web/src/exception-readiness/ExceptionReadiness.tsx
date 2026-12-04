@@ -12,6 +12,7 @@ import { useEffect } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import type { ExceptionsSnapshot } from "../overview-workflow/workflowState";
 import { CheckTimestamp } from "../WorkspaceOverview";
+import { Panel } from "../ui/Panel";
 import { Person } from "../ui/Person";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { expiryLabel } from "../ui/status/ExceptionStateText";
@@ -105,7 +106,8 @@ export default function ExceptionReadiness({
         />
       )}
       {shown && (
-        <VStack gap={3} className="overview-surface overview-surface-padded">
+        <Panel>
+          <VStack gap={3}>
           <MetadataList label={{ position: "top" }} columns="multi">
             <MetadataListItem label="Pending decision">{shown.counts.pending}</MetadataListItem>
             <MetadataListItem label="Approved">{shown.counts.approved}</MetadataListItem>
@@ -164,7 +166,8 @@ export default function ExceptionReadiness({
               {scope === "open" ? "No open exceptions." : "No closed exceptions."}
             </Text>
           )}
-        </VStack>
+          </VStack>
+        </Panel>
       )}
       {(shown?.nextAfter || status === "error" || retrying) && (
         <VStack hAlign="start">
