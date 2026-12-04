@@ -994,12 +994,19 @@ async fn a_repository_taken_out_of_scope_after_the_period_keeps_its_gaps() {
         "INSERT INTO github_repositories (workspace_id, installation_id, repository_id, full_name, accessible, decision, reason, decided_by_member_id, decided_name, decided_at)
          VALUES ($1, 7, 44, 'northwind/sandbox', true, 'out_of_scope', 'Experiments', 'operator', 'northwind/sandbox', '2026-11-01T00:00:00Z'),
                 ($1, 7, 45, 'northwind/legacy', true, 'out_of_scope', 'Archived', 'operator', 'northwind/legacy', '2025-12-15T00:00:00Z')",
+        // Selected only after the period ended; and payments-api selected again under a new
+        // installation after a reinstall.
+        "INSERT INTO github_repositories (workspace_id, installation_id, repository_id, full_name, accessible, decision, decided_name, decided_at)
+         VALUES ($1, 7, 46, 'northwind/billing', true, 'selected', 'northwind/billing', '2026-10-01T00:00:00Z'),
+                ($1, 8, 42, 'northwind/payments-api', true, 'selected', 'northwind/payments-api', '2026-11-15T00:00:00Z')",
         "INSERT INTO access_events (workspace_id, member_id, kind, github_repository_id, occurred_at)
          VALUES ($1, 'operator', 'github_repository_selected', 42, '2026-02-01T00:00:00Z'),
                 ($1, 'operator', 'github_repository_selected', 43, '2026-02-01T00:00:00Z'),
                 ($1, 'operator', 'github_repository_out_of_scope', 44, '2026-11-01T00:00:00Z'),
                 ($1, 'operator', 'github_repository_selected', 45, '2025-11-01T00:00:00Z'),
-                ($1, 'operator', 'github_repository_out_of_scope', 45, '2025-12-15T00:00:00Z')",
+                ($1, 'operator', 'github_repository_out_of_scope', 45, '2025-12-15T00:00:00Z'),
+                ($1, 'operator', 'github_repository_selected', 46, '2026-10-01T00:00:00Z'),
+                ($1, 'operator', 'github_repository_selected', 42, '2026-11-15T00:00:00Z')",
         "INSERT INTO github_collection_checkpoints (workspace_id, installation_id, repository_id, checkpoint)
          VALUES ($1, 7, 42, '2026-07-01T00:00:00Z')",
         "INSERT INTO github_collection_runs (workspace_id, installation_id, repository_id, window_from, window_until, captured, check_ids)
@@ -1015,7 +1022,10 @@ async fn a_repository_taken_out_of_scope_after_the_period_keeps_its_gaps() {
         }))
         .await;
     assert_eq!(status, StatusCode::CREATED, "{engagement}");
-    let path = format!("{ENGAGEMENTS}/{}/continuity", engagement["id"].as_str().unwrap());
+    let path = format!(
+        "{ENGAGEMENTS}/{}/continuity",
+        engagement["id"].as_str().unwrap()
+    );
     let ledger_intervals = json!([
         {"from": "2026-01-01T00:00:00Z", "until": "2026-02-01T00:00:00Z", "state": "not_connected"},
         {"from": "2026-02-01T00:00:00Z", "until": "2026-07-01T00:00:00Z", "state": "not_collected"},
@@ -1024,8 +1034,19 @@ async fn a_repository_taken_out_of_scope_after_the_period_keeps_its_gaps() {
         let (status, continuity) = call(&w.app, &path, &w.operator, None).await;
         assert_eq!(status, StatusCode::OK, "{continuity}");
         let checks = continuity["checks"].as_array().unwrap();
-        let listed: Vec<&str> = checks.iter().map(|check| check["repositoryId"].as_str().unwrap()).collect();
+        let listed: Vec<&str> = checks
+            .iter()
+            .map(|check| check["repositoryId"].as_str().unwrap())
+            .collect();
         assert_eq!(listed, ["42", "43"], "{moment}: {continuity}");
+        assert_eq!(
+            checks[0]["intervals"],
+            json!([
+                {"from": "2026-01-01T00:00:00Z", "until": "2026-02-01T00:00:00Z", "state": "not_connected"},
+                {"from": "2026-02-01T00:00:00Z", "until": "2026-07-01T00:00:00Z", "state": "complete"},
+            ]),
+            "{moment}: payments-api reads once, collected under its first installation"
+        );
         assert_eq!(checks[1]["intervals"], ledger_intervals, "{moment}");
         assert_eq!(checks[1]["gaps"], 2, "{moment}");
         w.sql(&[
@@ -1614,4 +1635,58 @@ async fn a_change_during_fieldwork_keeps_its_reason_and_the_values_before_and_af
     let (status, closed) = w.post(&w.operator, "operator", &path, body).await;
     assert_eq!(status, StatusCode::CONFLICT, "{closed}");
     assert_eq!(changes().await, 1);
+}
+
+/// A repository selected at upgrade has no selection event. Taken out of scope after the period
+/// started, it stays listed with its gaps over the period.
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_repository_selected_at_upgrade_keeps_its_gaps_after_it_is_taken_out_of_scope() {
+    let w = Workspace::new().await;
+    let selection = w.check("approved-change", "2026-02-10T12:00:00Z").await;
+    w.sql(&[
+        "INSERT INTO github_repositories (workspace_id, installation_id, repository_id, full_name, accessible, decision, decided_name, decided_at)
+         VALUES ($1, 7, 42, 'northwind/payments-api', true, 'selected', 'northwind/payments-api', '2025-12-01T00:00:00Z'),
+                ($1, 7, 43, 'northwind/ledger', true, 'selected', 'northwind/ledger', '2025-12-01T00:00:00Z')",
+        "INSERT INTO github_collection_checkpoints (workspace_id, installation_id, repository_id, checkpoint)
+         VALUES ($1, 7, 42, '2026-07-01T00:00:00Z'), ($1, 7, 43, '2025-12-01T00:00:00Z')",
+        "INSERT INTO github_collection_runs (workspace_id, installation_id, repository_id, window_from, window_until, captured, check_ids)
+         VALUES ($1, 7, 42, '2026-01-10T00:00:00Z', '2026-06-20T00:00:00Z', 0, '{}'),
+                ($1, 7, 43, '2025-11-01T00:00:00Z', '2025-12-01T00:00:00Z', 0, '{}')",
+        "INSERT INTO github_collection_runs (workspace_id, installation_id, repository_id, window_from, window_until, captured, check_ids, failure)
+         VALUES ($1, 7, 42, '2026-02-01T00:00:00Z', '2026-03-01T00:00:00Z', 0, '{}', '\"rate_limit\"'::jsonb)",
+        "INSERT INTO connector_health_events (workspace_id, provider, state, recorded_at)
+         VALUES ($1, 'github', 'revoked', '2025-12-20T00:00:00Z'),
+                ($1, 'github', 'verified', '2026-01-10T00:00:00Z')",
+    ])
+    .await;
+    let (status, engagement) = w
+        .create("continuity", json!({
+            "assuranceType": "soc2_type2", "periodFrom": "2026-01-01", "periodUntil": "2026-07-01",
+            "selections": [selection],
+        }))
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{engagement}");
+    let path = format!(
+        "{ENGAGEMENTS}/{}/continuity",
+        engagement["id"].as_str().unwrap()
+    );
+    for moment in ["selected at upgrade", "taken out of scope"] {
+        let (status, continuity) = call(&w.app, &path, &w.operator, None).await;
+        assert_eq!(status, StatusCode::OK, "{continuity}");
+        let checks = continuity["checks"].as_array().unwrap();
+        let listed: Vec<&str> = checks
+            .iter()
+            .map(|check| check["repositoryId"].as_str().unwrap())
+            .collect();
+        assert_eq!(listed, ["42", "43"], "{moment}: {continuity}");
+        assert_eq!(checks[1]["gaps"], 2, "{moment}: {continuity}");
+        w.sql(&[
+            "UPDATE github_repositories SET decision = 'out_of_scope', reason = 'Archived', decided_by_member_id = 'operator',
+                 decided_at = '2026-11-01T00:00:00Z' WHERE workspace_id = $1 AND repository_id = 43",
+            "INSERT INTO access_events (workspace_id, member_id, kind, github_repository_id, occurred_at)
+             VALUES ($1, 'operator', 'github_repository_out_of_scope', 43, '2026-11-01T00:00:00Z')",
+        ])
+        .await;
+    }
 }

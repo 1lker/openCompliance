@@ -232,13 +232,20 @@ pub(crate) async fn read(
     }
     let mut checks = Vec::new();
     if from < until {
-        // In scope at some time in the period: selected now, or selected before the period ended
-        // and not taken out of scope again before it started, or collected during it.
-        let repositories = sqlx::query_as::<_, (String, String, Option<String>)>(
-            "SELECT DISTINCT ON (r.installation_id, r.repository_id) r.installation_id::text, r.repository_id::text, known.full_name
+        // In scope at some time in the period: selected before it ended and still selected, or
+        // selected before it ended and not taken out of scope again before it started, or selected
+        // at upgrade (collected before selection existed, so no selection event) and taken out of
+        // scope after it started, or collected during it. One entry per repository, whatever
+        // installation reached it, named as most recently observed.
+        let repositories = sqlx::query_as::<_, (String, Option<String>)>(
+            "SELECT DISTINCT ON (r.repository_id) r.repository_id::text,
+                    (SELECT known.full_name FROM github_repositories known
+                     WHERE (known.workspace_id, known.repository_id) = ($1, r.repository_id)
+                     ORDER BY known.observed_at DESC NULLS LAST, known.installation_id DESC
+                     LIMIT 1)
              FROM (
                  SELECT installation_id, repository_id FROM github_repositories
-                 WHERE workspace_id = $1 AND decision = 'selected'
+                 WHERE workspace_id = $1 AND decision = 'selected' AND decided_at < $3
                  UNION
                  SELECT repository.installation_id, repository.repository_id FROM github_repositories repository
                  JOIN access_events selected
@@ -253,15 +260,26 @@ pub(crate) async fn read(
                          AND later.occurred_at <= $2
                    )
                  UNION
+                 SELECT repository.installation_id, repository.repository_id FROM github_repositories repository
+                 WHERE repository.workspace_id = $1 AND repository.decision = 'out_of_scope'
+                   AND repository.decided_at > $2
+                   AND NOT EXISTS (
+                       SELECT 1 FROM access_events selected
+                       WHERE (selected.workspace_id, selected.github_repository_id) = (repository.workspace_id, repository.repository_id)
+                         AND selected.kind = 'github_repository_selected'
+                   )
+                   AND (EXISTS (SELECT 1 FROM github_collection_runs run
+                                WHERE (run.workspace_id, run.repository_id) = (repository.workspace_id, repository.repository_id))
+                        OR EXISTS (SELECT 1 FROM github_scheduled_check_runs run
+                                   WHERE (run.workspace_id, run.repository_id) = (repository.workspace_id, repository.repository_id)))
+                 UNION
                  SELECT installation_id, repository_id FROM github_collection_runs
                  WHERE workspace_id = $1 AND window_from < $3 AND window_until > $2
                  UNION
                  SELECT installation_id, repository_id FROM github_scheduled_check_runs
                  WHERE workspace_id = $1 AND window_from < $3 AND due_at > $2
              ) r
-             LEFT JOIN github_repositories known
-               ON (known.workspace_id, known.installation_id, known.repository_id) = ($1, r.installation_id, r.repository_id)
-             ORDER BY r.installation_id, r.repository_id",
+             ORDER BY r.repository_id",
         )
         .bind(workspace)
         .bind(from)
@@ -288,18 +306,18 @@ pub(crate) async fn read(
         .into_iter()
         .map(|(at, connected)| Health { at, connected })
         .collect::<Vec<_>>();
-        for (installation, repository_id, repository) in repositories {
+        for (repository_id, repository) in repositories {
+            // Every installation that reached the repository: a reinstall keeps its history.
             let windows = sqlx::query_as::<_, (DateTime<Utc>, DateTime<Utc>, bool, Option<String>)>(
                 "SELECT window_from, window_until, failure IS NULL, failure #>> '{}' FROM github_collection_runs
-                 WHERE workspace_id = $1 AND installation_id = $2::numeric AND repository_id = $3::numeric
-                   AND window_from < $5 AND window_until > $4
+                 WHERE workspace_id = $1 AND repository_id = $2::numeric
+                   AND window_from < $4 AND window_until > $3
                  UNION ALL
                  SELECT window_from, due_at, complete, reason FROM github_scheduled_check_runs
-                 WHERE workspace_id = $1 AND installation_id = $2::numeric AND repository_id = $3::numeric
-                   AND window_from < $5 AND due_at > $4 AND window_from < due_at",
+                 WHERE workspace_id = $1 AND repository_id = $2::numeric
+                   AND window_from < $4 AND due_at > $3 AND window_from < due_at",
             )
             .bind(workspace)
-            .bind(&installation)
             .bind(&repository_id)
             .bind(from)
             .bind(until)
