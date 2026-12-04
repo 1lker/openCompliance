@@ -180,6 +180,15 @@ export function selectAssignableFailures(
   );
 }
 
+/**
+ * The member who owns the task. When the owner left the workspace the task no longer names
+ * them, so this is the owner of the latest assignment in the retained history (newest first).
+ */
+export function taskOwnerId(task: RemediationTask): string | null {
+  if (task.ownerMemberId) return task.ownerMemberId;
+  return task.history.find((entry) => entry.kind === "assigned" && entry.ownerMemberId)?.ownerMemberId ?? null;
+}
+
 export function buildTimelineFromHistory(
   failureCheckId: string,
   failureRunId: string | null,

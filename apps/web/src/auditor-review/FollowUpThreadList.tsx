@@ -9,7 +9,8 @@ import { useRef, useState, type FormEvent } from "react";
 import type { Observation, WorkspaceAccess } from "../api";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import { FollowUpResponseList } from "./FollowUpResponseList";
-import { FollowUpStatusBadge, FollowUpTargetBadge } from "./ReviewBadges";
+import { LifecycleText } from "../ui/status/LifecycleText";
+import { FollowUpTargetText } from "./FollowUpTargetText";
 import { nextAttempt, resolveFollowUpTarget } from "./selectors";
 import { createReviewRequestId } from "./transport";
 import type {
@@ -101,8 +102,8 @@ function FollowUpCard({
       <VStack gap={3}>
         <HStack gap={2} justify="between" vAlign="center" wrap="wrap">
           <HStack gap={2} vAlign="center" wrap="wrap">
-            <FollowUpStatusBadge status={followUp.status} />
-            <FollowUpTargetBadge target={target} />
+            <LifecycleText kind="follow_up" state={followUp.status} />
+            <FollowUpTargetText target={target} />
           </HStack>
           <Text as="span" type="supporting" color="secondary" hasTabularNumbers>
             Requested <CheckTimestamp value={followUp.requestedAt} /> by{" "}

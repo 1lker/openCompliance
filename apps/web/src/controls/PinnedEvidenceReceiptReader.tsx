@@ -11,7 +11,8 @@ import { Spinner } from "@astryxdesign/core/Spinner";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import type { CSSProperties, KeyboardEvent, Ref } from "react";
-import { CheckResult, CheckTimestamp } from "../WorkspaceOverview";
+import { CheckTimestamp } from "../WorkspaceOverview";
+import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import type { PinnedReceiptErrorKind, PinnedReceiptState } from "./usePinnedEvidenceReceipt";
 
 const touchTarget: CSSProperties = {
@@ -185,7 +186,7 @@ export default function PinnedEvidenceReceiptReader({
                   {state.receipt.evidence.title}
                 </Heading>
                 <HStack gap={2} wrap="wrap" vAlign="center">
-                  <CheckResult status={link.result} />
+                  <CheckResultBadge result={link.result} />
                   <Code color="secondary" style={wrapAnywhere}>
                     <bdi>{state.receipt.evidence.id}</bdi>
                   </Code>

@@ -228,6 +228,8 @@ test("a task whose owner is no longer an operator needs a new owner", async ({ p
   await page.goto(route);
   const remediation = section(page);
   await expect(remediation.getByText(owner.displayName, { exact: true }).first()).toBeVisible();
+  await expect(remediation.locator('[data-status-form="attention"]', { hasText: "Needs a new owner" })).toBeVisible();
+  await expect(remediation.locator(".astryx-badge")).toHaveCount(0);
   await expectAccessibleAndContained(page);
 });
 

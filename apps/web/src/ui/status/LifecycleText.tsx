@@ -1,48 +1,141 @@
-import { HStack } from "@astryxdesign/core/HStack";
-import { Icon } from "@astryxdesign/core/Icon";
-import { Text } from "@astryxdesign/core/Text";
+import type { IconName } from "@astryxdesign/core/Icon";
+import type { ReactNode } from "react";
+import { DateText } from "../DateText";
 import type { OcIconName } from "../icons";
-import "../icons";
-import "../ui.css";
+import { formOf, StatusMark, UNKNOWN_STATUS, type StatusForm } from "./StatusMark";
 
-export type Lifecycle =
-  | "draft"
-  | "proposed"
-  | "in_review"
-  | "approved"
-  | "in_force"
-  | "in_use"
-  | "superseded"
-  | "active"
-  | "ended"
-  | "revoked"
-  | "retired"
-  | "withdrawn"
-  | "dismissed";
-
-/** Lifecycle states are facts about a record, not outcomes: neutral, one icon each, no pill. */
-export const LIFECYCLE_FORMS: Record<Lifecycle, { label: string; icon: OcIconName }> = {
-  draft: { label: "Draft", icon: "oc:draft" },
-  proposed: { label: "Proposed", icon: "oc:proposed" },
-  in_review: { label: "In review", icon: "oc:inReview" },
-  approved: { label: "Approved", icon: "oc:approved" },
-  in_force: { label: "In force", icon: "oc:inForce" },
-  in_use: { label: "In use", icon: "oc:inUse" },
-  superseded: { label: "Superseded", icon: "oc:superseded" },
-  active: { label: "Active", icon: "oc:active" },
-  ended: { label: "Ended", icon: "oc:ended" },
-  revoked: { label: "Revoked", icon: "oc:revoked" },
-  retired: { label: "Retired", icon: "oc:retired" },
-  withdrawn: { label: "Withdrawn", icon: "oc:withdrawn" },
-  dismissed: { label: "Dismissed", icon: "oc:dismissed" },
+type LifecycleEntry = {
+  label: string;
+  form: Exclude<StatusForm, "badge">;
+  /** Only a plain state that waits for a date keeps a clock. */
+  icon?: IconName | OcIconName;
 };
 
-export function LifecycleText({ state }: { state: Lifecycle }) {
-  const form = LIFECYCLE_FORMS[state];
-  return (
-    <HStack gap={1.5} vAlign="center" className="oc-status-text">
-      <Icon icon={form.icon} size="sm" color="secondary" />
-      <Text type="body">{form.label}</Text>
-    </HStack>
-  );
+const on = (label: string): LifecycleEntry => ({ label, form: "on" });
+const plain = (label: string, icon?: IconName | OcIconName): LifecycleEntry => ({ label, form: "plain", icon });
+const done = (label: string): LifecycleEntry => ({ label, form: "done" });
+const progress = (label: string): LifecycleEntry => ({ label, form: "progress" });
+const attention = (label: string): LifecycleEntry => ({ label, form: "attention" });
+const failure = (label: string): LifecycleEntry => ({ label, form: "failure" });
+
+/**
+ * The state of a record or a piece of work, per record kind. Lifecycle carries no tone:
+ * in force, active and enabled are on; ended, revoked and retired are plain words; work that
+ * waits on someone is in progress; a finished step is done; only a state where someone
+ * must act asks for attention.
+ */
+export const LIFECYCLES = {
+  record: {
+    draft: plain("Draft"),
+    in_review: progress("In review"),
+    approved: done("Approved"),
+    in_force: on("In force"),
+    superseded: plain("Superseded"),
+    active: on("Active"),
+    ended: plain("Ended"),
+    revoked: plain("Revoked"),
+    retired: plain("Retired"),
+    withdrawn: plain("Withdrawn"),
+    dismissed: plain("Dismissed"),
+  },
+  policy: {
+    draft: plain("Draft"),
+    in_review: progress("In review"),
+    changes_requested: attention("Changes requested"),
+    approved: done("Approved"),
+    in_force: on("In force"),
+    superseded: plain("Superseded"),
+    retired: plain("Retired"),
+  },
+  scope: {
+    pending: plain("Enters scope", "clock"),
+    active: on("Active"),
+    retiring: plain("Retires on", "clock"),
+    retired: plain("Retired"),
+  },
+  engagement: {
+    draft: plain("Draft"),
+    access_scheduled: plain("Released", "clock"),
+    released: on("Released"),
+    in_review: progress("In review"),
+    completed: done("Completed"),
+    access_ended: plain("Access ended"),
+    reviewer_removed: plain("Reviewer removed"),
+  },
+  framework: { active: on("Active"), not_active: plain("Not active") },
+  vendor: { proposed: progress("Proposed"), approved: done("Approved"), in_use: on("In use"), ended: plain("Ended") },
+  member: { active: on("Active"), ended: plain("Ended") },
+  test: { enabled: on("Enabled"), disabled: plain("Disabled") },
+  test_rule: { unknown_version: attention("Unknown rule version") },
+  finding: {
+    awaiting_report: progress("Awaiting original report"),
+    finding_confirmed: attention("Finding confirmed"),
+    still_open: attention("Still open"),
+    inconclusive: attention("Inconclusive"),
+    resolved: done("Resolved"),
+  },
+  remediation: {
+    unassigned: attention("Unassigned"),
+    needs_owner: attention("Needs a new owner"),
+    open: progress("Open"),
+    verified: done("Verified"),
+    closed: done("Closed"),
+  },
+  exception: {
+    pending: progress("Pending decision"),
+    approved: done("Approved"),
+    rejected: plain("Rejected"),
+    expired: attention("Expired"),
+  },
+  follow_up: {
+    open: progress("Open"),
+    responded: progress("Responded"),
+    resolved: done("Resolved"),
+    superseded: plain("Superseded"),
+  },
+  evidence_request: { submitted: done("Submitted") },
+  stored_file: { reference_only: plain("Reference only, no stored file") },
+  delivery: {
+    sent: done("Sent"),
+    queued: progress("Queued"),
+    retrying: progress("Retrying"),
+    suppressed: plain("Not sent"),
+    failed: failure("Delivery failed"),
+  },
+  roadmap: {
+    planned: plain("Planned"),
+    in_progress: progress("In progress"),
+    in_review: progress("In review"),
+    done: done("Done"),
+  },
+  pin: { pinned: on("Pinned") },
+  two_step_enrollment: { enrolled: on("Enrolled"), not_enrolled: attention("Not enrolled") },
+  two_step_enforcement: { enforced: on("Enforced"), not_enforced: attention("Not enforced") },
+} as const satisfies Record<string, Record<string, LifecycleEntry>>;
+
+export type LifecycleKind = keyof typeof LIFECYCLES;
+export type LifecycleState<K extends LifecycleKind> = keyof (typeof LIFECYCLES)[K] & string;
+/** The generic record lifecycle, for records that have no kind of their own. */
+export type Lifecycle = LifecycleState<"record">;
+
+export function lifecycleEntry<K extends LifecycleKind>(kind: K, state: LifecycleState<K>): LifecycleEntry {
+  const states = formOf<Record<string, LifecycleEntry>, Record<string, LifecycleEntry>>(LIFECYCLES, kind, {});
+  return formOf<LifecycleEntry, LifecycleEntry>(states, state, UNKNOWN_STATUS);
+}
+
+/**
+ * A record's state as its form and word. `date` belongs to the state (`Retires on 3 Dec 2026`);
+ * `detail` is supporting text beside it (`Active · since 3 Dec 2026`).
+ */
+export function LifecycleText<K extends LifecycleKind>({ kind, state, date, detail }: {
+  kind: K;
+  state: LifecycleState<K>;
+  date?: string;
+  detail?: ReactNode;
+}) {
+  const entry = lifecycleEntry(kind, state);
+  const label = date ? <>{entry.label} <DateText value={date} /></> : entry.label;
+  return entry.form === "plain"
+    ? <StatusMark form="plain" label={label} icon={entry.icon} detail={detail} />
+    : <StatusMark form={entry.form} label={label} detail={detail} />;
 }

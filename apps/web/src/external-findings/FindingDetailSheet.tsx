@@ -18,7 +18,7 @@ import { formatBytes } from "../evidence-documents/transport";
 import { useMemberPeople } from "../people/useMemberPeople";
 import { DateText } from "../ui/DateText";
 import { Identifier } from "../ui/Identifier";
-import { ReportOutcomeBadge } from "./FindingsFeedback";
+import { LifecycleText } from "../ui/status/LifecycleText";
 import { RecordReportDrawer, type RecordReportDrawerProps } from "./RecordReportDrawer";
 import type { DetailState } from "./helpers";
 import { reportFileHref, type Report } from "./transport";
@@ -152,12 +152,9 @@ export function FindingDetailSheet({
         </HStack>
         <HStack gap={2} wrap="wrap" vAlign="center">
           {details.reports[0] ? (
-            <ReportOutcomeBadge outcome={details.reports[0].outcome} />
+            <LifecycleText kind="finding" state={details.reports[0].outcome} />
           ) : (
-            <HStack as="span" gap={1} vAlign="center">
-              <Icon icon="clock" size="sm" />
-              <Text type="label">Awaiting original report</Text>
-            </HStack>
+            <LifecycleText kind="finding" state="awaiting_report" />
           )}
         </HStack>
         <Button
@@ -223,7 +220,7 @@ export function FindingDetailSheet({
                     <Text weight="semibold" hasTabularNumbers>
                       Revision {report.revisionNumber}
                     </Text>
-                    <ReportOutcomeBadge outcome={report.outcome} />
+                    <LifecycleText kind="finding" state={report.outcome} />
                   </HStack>
                 }
                 description={

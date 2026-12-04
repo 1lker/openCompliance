@@ -10,12 +10,8 @@ import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import type { ProwlerEvidence } from "../controls/prowlerEvidenceTransport";
 import { CheckTimestamp } from "../WorkspaceOverview";
-import {
-  ProwlerCoverageBadge,
-  ProwlerFreshnessBadge,
-  ProwlerPinnedBadge,
-  ProwlerVerdictBadge,
-} from "./EngagementBadges";
+import { LifecycleText } from "../ui/status/LifecycleText";
+import { ImportFreshnessText, ScannerCoverageText, ScannerVerdictText } from "../ui/status/ScannerReportText";
 import { PeriodAnswerText, PeriodCheckFailure, reviewBlockedReason } from "./EngagementStates";
 import { prowlerRecordKey } from "./helpers";
 import ProwlerEvidenceMetadata from "./ProwlerEvidenceMetadata";
@@ -368,11 +364,11 @@ export function ProwlerEvidenceChoices({
                           </Code>
                         </HStack>
                         <HStack gap={2} wrap="wrap" vAlign="center">
-                          <ProwlerVerdictBadge verdict={item.reportedVerdict} />
-                          <ProwlerCoverageBadge coverage={item.reportedCoverage} />
-                          <ProwlerFreshnessBadge freshness={item.freshnessAtImport} />
+                          <ScannerVerdictText verdict={item.reportedVerdict} />
+                          <ScannerCoverageText coverage={item.reportedCoverage} />
+                          <ImportFreshnessText freshness={item.freshnessAtImport} />
                           {periodValid && <PeriodAnswerText answer={answerOf(recordsState.control.id, item)} failed={preview.failed} />}
-                          {pinnedItem && <ProwlerPinnedBadge />}
+                          {pinnedItem && <LifecycleText kind="pin" state="pinned" />}
                         </HStack>
                         <Text type="supporting" color="secondary">
                           Observed <CheckTimestamp value={item.observedAt} />

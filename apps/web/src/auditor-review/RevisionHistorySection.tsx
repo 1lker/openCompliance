@@ -10,8 +10,9 @@ import { Spinner } from "@astryxdesign/core/Spinner";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import type { ReactNode } from "react";
-import { CheckResult, CheckTimestamp } from "../WorkspaceOverview";
-import { ReviewDispositionBadge } from "./ReviewBadges";
+import { CheckTimestamp } from "../WorkspaceOverview";
+import { CheckResultBadge } from "../ui/status/CheckResultBadge";
+import { DispositionText } from "../ui/status/DispositionText";
 import type { DispositionRevision, SnapshotState } from "./types";
 
 export function HistoricalSnapshotPanel({
@@ -64,7 +65,7 @@ export function HistoricalSnapshotPanel({
                 <Code size="inherit" className="auditor-digest">{snapshot.receipt.evidenceRevisionDigest}</Code>
               </MetadataListItem>
               <MetadataListItem label="Recorded outcome">
-                <CheckResult status={snapshot.receipt.evidence.status} />
+                <CheckResultBadge result={snapshot.receipt.evidence.status} />
               </MetadataListItem>
               <MetadataListItem label="Repository">
                 <Code size="inherit">{snapshot.receipt.evidence.repository}</Code>
@@ -160,7 +161,7 @@ export function RevisionHistorySection({
                       <Text as="span" type="label" weight="semibold" hasTabularNumbers>
                         Revision {revision.revisionNumber}
                       </Text>
-                      <ReviewDispositionBadge disposition={revision.disposition} />
+                      <DispositionText disposition={revision.disposition} />
                       <Text as="span" type="supporting" color="secondary" hasTabularNumbers>
                         <CheckTimestamp value={revision.recordedAt} />
                       </Text>

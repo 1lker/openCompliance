@@ -61,14 +61,11 @@
   flex: none;
 }
 
-.oc-identifier code {
+/* A status wraps between its words, never inside the date it carries. */
+.oc-status-text time {
   white-space: nowrap;
 }
 
-.oc-result-badge {
-  block-size: auto;
-}
-
-.oc-result-label {
-  white-space: normal;
+.oc-identifier code {
+  white-space: nowrap;
 }

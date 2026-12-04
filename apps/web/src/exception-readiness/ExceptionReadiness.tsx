@@ -12,7 +12,8 @@ import { VStack } from "@astryxdesign/core/VStack";
 import { useEffect } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import type { ExceptionsSnapshot } from "../overview-workflow/workflowState";
-import { CheckResult, CheckTimestamp } from "../WorkspaceOverview";
+import { CheckTimestamp } from "../WorkspaceOverview";
+import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { exceptionHref, exceptionKey, type ExceptionRow } from "./transport";
 import { useExceptionReadiness } from "./useExceptionReadiness";
 
@@ -137,7 +138,7 @@ export default function ExceptionReadiness({
                       <VStack gap={1}>
                         <HStack gap={2} wrap="wrap" vAlign="center">
                           <Text type="supporting">Pinned check result</Text>
-                          <CheckResult status={item.pinnedCheckResult} />
+                          <CheckResultBadge result={item.pinnedCheckResult} />
                         </HStack>
                         <Text type="supporting" color="secondary">
                           Exception state · {states[item.state]} · Recorded decision ·{" "}

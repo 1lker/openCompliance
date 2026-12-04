@@ -1,4 +1,3 @@
-import type { IconName } from "@astryxdesign/core/Icon";
 import type { WorkspaceAccess } from "../api";
 import { allowedTypesText } from "../evidence-documents/DocumentUploadDrawer";
 import { declaredContentType, formatBytes, type DocumentLimits } from "../evidence-documents/transport";
@@ -9,7 +8,6 @@ import {
   type Finding,
   type FindingDetails,
   type Report,
-  type ReportOutcome,
   type RetestOutcome,
 } from "./transport";
 
@@ -40,40 +38,6 @@ export type DetailState =
 export type RequestCache = {
   key: string;
   requestId: string;
-};
-
-export type OutcomeDisplay = {
-  label: string;
-  icon: IconName;
-  variant: "orange" | "teal" | "error" | "warning";
-  toneClass: string;
-};
-
-export const OUTCOME_DISPLAY: Record<ReportOutcome, OutcomeDisplay> = {
-  finding_confirmed: {
-    label: "Finding confirmed",
-    icon: "warning",
-    variant: "orange",
-    toneClass: "finding-outcome-confirmed",
-  },
-  resolved: {
-    label: "Resolved",
-    icon: "checkDouble",
-    variant: "teal",
-    toneClass: "finding-outcome-resolved",
-  },
-  still_open: {
-    label: "Still open",
-    icon: "error",
-    variant: "error",
-    toneClass: "finding-outcome-still-open",
-  },
-  inconclusive: {
-    label: "Inconclusive",
-    icon: "warning",
-    variant: "warning",
-    toneClass: "finding-outcome-inconclusive",
-  },
 };
 
 export const RETEST_OUTCOMES: ReadonlyArray<{

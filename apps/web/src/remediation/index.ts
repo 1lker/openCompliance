@@ -10,7 +10,7 @@ export {
 } from "./OverviewRemediationSection";
 export { RemediationOwnerPanel, type RemediationOwnerPanelProps } from "./RemediationOwnerPanel";
 export {
-  RemediationStatusBadge,
+  RemediationStatusText,
   RemediationTimeline,
   TabularTimestamp,
   type RemediationTimelineProps,

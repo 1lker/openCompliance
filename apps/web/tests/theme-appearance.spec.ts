@@ -1367,7 +1367,7 @@ for (const { mode, colorScheme, label: modeLabel } of themeModes) {
       page.evaluate(() => {
         const failed = document.querySelector('[data-variant="error"]')!;
         const warning = document.querySelector('[data-variant="warning"]')!;
-        const passed = document.querySelector(".result-badge-passed")!;
+        const passed = document.querySelector('[data-status-form="done"] [role="img"]')!;
         return {
           failedBg: getComputedStyle(failed).backgroundColor,
           failedFg: getComputedStyle(failed).color,
