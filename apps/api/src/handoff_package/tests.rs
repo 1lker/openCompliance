@@ -106,6 +106,7 @@ fn header() -> Header {
             title: "Northwind SOC 2 fieldwork".into(),
             period_from: NaiveDate::from_ymd_opt(2026, 1, 1).unwrap(),
             period_until: NaiveDate::from_ymd_opt(2026, 6, 30).unwrap(),
+            as_of_on: None,
             state_at_export: "completed".into(),
         },
     }

@@ -258,6 +258,7 @@ pub(crate) async fn export(
         title: engagement.title.clone(),
         period_from: engagement.period_from,
         period_until: engagement.period_until,
+        as_of_on: engagement.as_of_on,
         state_at_export: state_at_export.to_owned(),
     };
     let selected_sections = Selected {
