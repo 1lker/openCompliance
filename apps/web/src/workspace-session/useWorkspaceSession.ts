@@ -177,16 +177,18 @@ export function useWorkspaceSession() {
 
   // A reviewer who signs in with a code on the start page lands on their engagements, as the identity sign-in
   // redirect does. A link to a specific view keeps that view.
+  const landingAfterSignIn = useRef(false);
   const signedIn = useCallback(() => {
-    void loadSession()
-      .then((signedInAccess) => {
-        if (signedInAccess.role === "reviewer" && parseView(searchRef.current) === "overview") {
-          onNavigateSearch(new URL(views.engagements.href, window.location.origin).search, { replace: true });
-        }
-      })
-      .catch(() => undefined)
-      .finally(refresh);
-  }, [onNavigateSearch, refresh]);
+    landingAfterSignIn.current = true;
+    refresh();
+  }, [refresh]);
+  useEffect(() => {
+    if (!access || !landingAfterSignIn.current) return;
+    landingAfterSignIn.current = false;
+    if (access.role === "reviewer" && parseView(searchRef.current) === "overview") {
+      onNavigateSearch(new URL(views.engagements.href, window.location.origin).search, { replace: true });
+    }
+  }, [access, onNavigateSearch]);
   const dropInvalidEvidenceCursor = useCallback(
     () => onNavigateSearch(withoutPageCursor(searchRef.current), { replace: true }),
     [onNavigateSearch],
