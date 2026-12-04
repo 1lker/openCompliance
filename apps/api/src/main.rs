@@ -237,6 +237,8 @@ pub(crate) struct AppState {
         audit_engagement::team::extend,
         audit_engagement::team::complete,
         audit_engagement::team::reopen,
+        audit_engagement::assurance::set,
+        audit_engagement::continuity::read,
         audit_engagement::read_check,
         audit_engagement::read_report,
         audit_engagement::read_report_file,
@@ -1075,6 +1077,14 @@ fn app(state: AppState, web_dist: &Path) -> Router {
         .route(
             "/audit-engagements/{id}/reopen",
             post(audit_engagement::team::reopen).layer(DefaultBodyLimit::max(16 * 1024)),
+        )
+        .route(
+            "/audit-engagements/{id}/assurance",
+            post(audit_engagement::assurance::set).layer(DefaultBodyLimit::max(16 * 1024)),
+        )
+        .route(
+            "/audit-engagements/{id}/continuity",
+            get(audit_engagement::continuity::read),
         )
         .route(
             "/audit-engagements/{id}/checks/{check_id}/revisions/{digest}",

@@ -301,8 +301,11 @@ pub(super) async fn pin(
     let run_id = positive_id(&input.collection_run_id)?;
     let run = window(tx, member, run_id).await?;
     let range = &run.window;
-    if range.window_from < engagement.period_from.and_time(NaiveTime::MIN).and_utc()
-        || range.window_until > engagement.period_until.and_time(NaiveTime::MIN).and_utc()
+    let period = engagement.window();
+    if period
+        .from
+        .is_some_and(|from| range.window_from < from.and_time(NaiveTime::MIN).and_utc())
+        || range.window_until > period.until.and_time(NaiveTime::MIN).and_utc()
     {
         return Err(conflict("github_window_outside_engagement_period"));
     }

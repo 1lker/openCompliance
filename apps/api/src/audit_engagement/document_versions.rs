@@ -309,7 +309,7 @@ pub(super) async fn attach(
         date: evidence_on,
         kind: GoverningDateKind::EvidenceDated,
     };
-    if !governing.inside(engagement.period_from, engagement.period_until) {
+    if !governing.inside(engagement.window()) {
         return Err(selection_unavailable());
     }
     let inserted = sqlx::query(

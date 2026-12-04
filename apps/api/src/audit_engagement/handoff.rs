@@ -18,8 +18,8 @@ use utoipa::ToSchema;
 use super::{
     AccessMode, AuditEngagement, AuditSelection, AuditTarget, EngagementActor, MAX_SELECTIONS,
     actor, applicability_statement, document_versions, engagement_in_scope, event, feedback,
-    github_window_sample, invalid, manual_evidence, prowler, selected_check, selected_report,
-    selections, team,
+    github_window_sample, invalid, manual_evidence, policies, prowler, selected_check,
+    selected_report, selections, team,
 };
 use crate::{
     ApiError, ApiFailure, AppState, access, api_error,
@@ -71,6 +71,9 @@ pub(crate) struct Handoff {
     /// Selected document versions. Each one's exact bytes are a file of the package, listed in its manifest.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     document_versions: Vec<HandoffDocumentVersion>,
+    /// Policy revisions in force on the as-of date or during the period, with their text.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    policies: Vec<policies::SelectedPolicy>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -139,12 +142,14 @@ pub(crate) async fn export(
     let statement_id = applicability_statement::selection_id(&mut tx, &engagement).await?;
     let github_window_sample = github_window_sample::read(&mut tx, &engagement).await?;
     let document_selections = document_versions::selections(&mut tx, &engagement).await?;
+    let policies = policies::selected(&mut tx, &engagement, true).await?;
     if selected.len()
         + manual_selections.len()
         + prowler_evidence.len()
         + usize::from(statement_id.is_some())
         + usize::from(github_window_sample.is_some())
         + document_selections.len()
+        + policies::count(&policies)
         > MAX_SELECTIONS
     {
         return Err(too_large());
@@ -288,6 +293,8 @@ pub(crate) async fn export(
         engagement: AuditEngagement {
             created_by: None,
             revoked_by: None,
+            completed_by: None,
+            lifecycle: None,
             ..engagement
         },
         audit_team,
@@ -301,6 +308,7 @@ pub(crate) async fn export(
         github_window_sample,
         github_repositories,
         document_versions,
+        policies,
     };
     // Everything but the selected documents' bytes shares the serialized JSON limit. Each
     // version's bytes are bounded by the upload limit and the count by MAX_SELECTIONS, so the

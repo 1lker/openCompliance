@@ -154,7 +154,7 @@ pub(crate) fn require_not_completed(engagement: &AuditEngagement) -> Result<(), 
     Ok(())
 }
 
-fn require_changeable(engagement: &AuditEngagement) -> Result<(), ApiFailure> {
+pub(crate) fn require_changeable(engagement: &AuditEngagement) -> Result<(), ApiFailure> {
     if engagement.revoked_at.is_some() {
         return Err(conflict("engagement_revoked"));
     }

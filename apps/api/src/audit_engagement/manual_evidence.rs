@@ -124,15 +124,15 @@ pub(super) async fn selected(
          JOIN control_manual_evidence e ON
            (e.workspace_id,e.control_id,e.id) = (s.workspace_id,s.control_id,s.manual_evidence_id)
          WHERE s.workspace_id=$1 AND s.engagement_id=$2 AND s.control_id=$3 AND s.manual_evidence_id=$4
-           AND e.evidence_on >= $5 AND e.evidence_on < $6",
+           AND ($5::date IS NULL OR e.evidence_on >= $5) AND e.evidence_on < $6",
         evidence_fields("e")
     ))
     .bind(&engagement.workspace_id)
     .bind(&engagement.id)
     .bind(control)
     .bind(id)
-    .bind(engagement.period_from)
-    .bind(engagement.period_until)
+    .bind(engagement.window().from)
+    .bind(engagement.window().until)
     .fetch_optional(connection)
     .await
     .map_err(access::unavailable)?
@@ -185,7 +185,7 @@ pub(super) async fn attach(
         date: evidence_on,
         kind: GoverningDateKind::EvidenceDated,
     };
-    if !governing.inside(engagement.period_from, engagement.period_until) {
+    if !governing.inside(engagement.window()) {
         return Err(selection_unavailable());
     }
     sqlx::query(
