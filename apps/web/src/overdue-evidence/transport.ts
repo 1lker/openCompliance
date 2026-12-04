@@ -2,13 +2,15 @@ import type { WorkspaceAccess } from "../api";
 import { isValidMemberId } from "../assignment-members/transport";
 import { ControlScopeError, isControlDate, requestControlResponse } from "../controls/transport";
 import type { components, paths } from "../generated/schema";
+import { personOf, type OptionalPeople } from "../people/personRecord";
 import { isProgramRecordId } from "../program-scope/transport";
 
 type Schemas = components["schemas"];
 type Query = paths["/api/workspace/readiness/evidence-requests"]["get"]["parameters"]["query"];
 export type OverdueScope = Schemas["OverdueScope"];
-export type OverduePage = Schemas["OverdueEvidenceRequests"];
-export type OverdueRequest = Schemas["OverdueEvidenceRequest"];
+export type OverduePage = Omit<Schemas["OverdueEvidenceRequests"], "requests"> & { requests: OverdueRequest[] };
+/** `assignee` is absent from older releases, which send only the member ID. */
+export type OverdueRequest = OptionalPeople<Schemas["OverdueEvidenceRequest"], "assignee">;
 type Cursor = Schemas["OverdueCursor"];
 
 function record(value: unknown) {
@@ -43,7 +45,12 @@ function decodeRequest(value: unknown, asOf: string, mine?: string): OverdueRequ
     || !isValidMemberId(requestedByMemberId) || typeof requestedAt !== "string" || !Number.isFinite(Date.parse(requestedAt))) {
     throw new ControlScopeError();
   }
-  return { ...decodeCursor(value, asOf), controlRevision, controlTitle, prompt, assigneeMemberId, assigneeActive, requestedAt, requestedByMemberId };
+  const assignee = personOf(record(value).assignee, assigneeMemberId);
+  if (assignee === undefined) throw new ControlScopeError();
+  return {
+    ...decodeCursor(value, asOf), controlRevision, controlTitle, prompt, assigneeMemberId, assigneeActive, requestedAt, requestedByMemberId,
+    ...(assignee ? { assignee } : {}),
+  };
 }
 
 export async function listOverdueEvidence(access: WorkspaceAccess, scope: OverdueScope, after: Cursor | null, signal: AbortSignal): Promise<OverduePage> {

@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
 import { scanAccessibility } from "./support/accessibility";
+import { person } from "./support/people";
 
 type Header = components["schemas"]["StatementHeader"];
 type Entry = components["schemas"]["StatementEntry"];
@@ -10,6 +11,7 @@ const operator = { workspaceId: "export-fixture", memberId: "fixture-operator", 
 const timestamp = "2026-12-03T11:12:13.123456Z";
 const statement: Header = {
   id: "48", title: "Operating scope statement", entryCount: 31, createdAt: timestamp, createdByMemberId: "statement-author",
+  createdBy: person("statement-author", "Priya Shah"),
 };
 const second = { ...statement, id: "47", title: "Another saved statement", entryCount: 1 };
 const records: Entry[] = Array.from({ length: 31 }, (_, index) => ({
@@ -22,7 +24,9 @@ records[1]!.frameworkCitations = [];
 const statementsPath = "**/api/program/applicability-statements";
 const exportPath = "**/api/program/applicability-statements/48/export";
 const expectedName = `applicability-statement-${statement.id}.json`;
-const json = { formatVersion: 1, statement, entries: records };
+/** The export file keeps its format: the statement names its author by member ID only. */
+const { createdBy: _author, ...exportedStatement } = statement;
+const json = { formatVersion: 1, statement: exportedStatement, entries: records };
 const attachment = { "content-type": "application/json", "content-disposition": `attachment; filename=${expectedName}` };
 const bytes = `${JSON.stringify(json, null, 2)}\n`;
 
@@ -162,7 +166,7 @@ test("shows statement export activity with a canonical target alongside legacy e
   const list = page.getByRole("list", { name: "Activity events" });
   const exported = list.getByRole("listitem").filter({ hasText: "Statement exported" });
   await expect(exported).toContainText("Statement: 48");
-  await expect(exported).toContainText("Member: fixture-operator");
+  await expect(exported).toContainText("fixture-operator");
   await expect(list.getByRole("listitem").filter({ hasText: "Signed in" })).not.toContainText("Statement:");
   await expect(list.getByRole("link")).toHaveCount(0);
 });

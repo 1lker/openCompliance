@@ -197,7 +197,10 @@ async fn assigned_policy_participant_has_no_existing_resource_access_or_inherite
     assert_eq!(call(&app, &policy, Some(&participant), None).await, hidden);
     let (status, detail) = call(&app, &detail_path, Some(&participant), None).await;
     assert_eq!(status, StatusCode::OK, "{detail}");
-    assert_eq!(detail["assignment"], *assigned);
+    assert_eq!(
+        detail["assignment"],
+        crate::people::without_status(assigned)
+    );
     assert_eq!(detail["policy"]["content"], created["revision"]["content"]);
     assert_eq!(detail["policy"]["revision"], 1);
     assert!(detail["policy"].get("review").is_none());
@@ -255,7 +258,10 @@ async fn assigned_policy_participant_has_no_existing_resource_access_or_inherite
     let (status, other) = call(&app, &second_issuance, Some(&operator), Some(other_grant)).await;
     assert_eq!(status, StatusCode::CREATED, "{other}");
     let (_, mine) = call(&app, MINE, Some(&participant), None).await;
-    assert_eq!(mine["assignments"], json!([assigned]));
+    assert_eq!(
+        mine["assignments"],
+        crate::people::without_status(&json!([assigned]))
+    );
     assert_eq!(
         call(
             &app,

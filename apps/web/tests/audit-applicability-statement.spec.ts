@@ -5,17 +5,18 @@ import type { components } from "../src/generated/schema";
 import { scanAccessibility } from "./support/accessibility";
 import { releasedTeam } from "./support/auditTeam";
 import { routeChecks } from "./support/checkRoutes";
+import { person } from "./support/people";
 
 const operator = { workspaceId: "audit-scope", memberId: "operator", role: "operator" } satisfies WorkspaceAccess;
 const reviewer = { ...operator, memberId: "reviewer", role: "reviewer" } satisfies WorkspaceAccess;
 const engagement = {
   id: "audit-statement-1", workspaceId: operator.workspaceId, title: "Review the saved program statement",
-  ...releasedTeam, createdByMemberId: operator.memberId,
+  ...releasedTeam, createdByMemberId: operator.memberId, createdBy: person(operator.memberId, "Priya Shah"),
   periodFrom: "2026-10-01", periodUntil: "2026-11-01", periodState: "ended", createdAt: "2026-12-01T12:30:00Z",
 } satisfies components["schemas"]["AuditEngagement"];
 const statement = {
   id: "16", title: "Saved program statement", createdAt: "2026-12-02T11:12:13.123456Z",
-  createdByMemberId: operator.memberId, entryCount: 31,
+  createdByMemberId: operator.memberId, createdBy: person(operator.memberId, "Priya Shah"), entryCount: 31,
 } satisfies components["schemas"]["StatementHeader"];
 const entry = {
   controlId: "31", controlRevision: 1, controlTitle: "Historical release review", controlScope: "Old private scope.",

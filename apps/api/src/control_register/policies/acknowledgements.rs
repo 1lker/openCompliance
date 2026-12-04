@@ -18,18 +18,20 @@ use crate::{
     access::{self, Member, Role},
     api_error, check_review,
     control_register::{ControlQuery, PAGE_SIZE, invalid, not_found, operator, positive_id},
+    people::{self, NamesPeople, PersonRef, person_sql},
     valid_id,
 };
 
-pub(crate) const ASSIGNMENT_SELECT:&str="SELECT assignment.id::text AS id,assignment.policy_id::text AS policy_id,
-    assignment.revision,draft.title,publication.published_at,assignment.recipient_member_id,assignment.assigned_at,
+pub(crate) const ASSIGNMENT_SELECT:&str=concat!("SELECT assignment.id::text AS id,assignment.policy_id::text AS policy_id,
+    assignment.revision,draft.title,publication.published_at,assignment.recipient_member_id,",
+    person_sql!("assignment.workspace_id", "assignment.recipient_member_id"), " AS recipient,assignment.assigned_at,
     grant_row.assignment_id IS NOT NULL AS active,ack.acknowledged_at
     FROM policy_acknowledgement_assignments assignment
     JOIN program_policy_publications publication USING (workspace_id,policy_id,revision)
     JOIN program_policy_revisions draft USING (workspace_id,policy_id,revision)
     LEFT JOIN policy_acknowledgement_grants grant_row ON (grant_row.workspace_id,grant_row.assignment_id)=(assignment.workspace_id,assignment.id)
     LEFT JOIN policy_acknowledgements ack ON (ack.workspace_id,ack.assignment_id)=(assignment.workspace_id,assignment.id)
-    WHERE assignment.workspace_id=$1";
+    WHERE assignment.workspace_id=$1");
 /// Participants read and acknowledge only the revision currently in force.
 pub(crate) const IN_FORCE: &str = "EXISTS (SELECT 1 FROM program_policy_revision_lifecycle lifecycle
     WHERE (lifecycle.workspace_id,lifecycle.policy_id,lifecycle.revision)=(assignment.workspace_id,assignment.policy_id,assignment.revision)
@@ -62,10 +64,19 @@ struct PolicyAcknowledgementAssignment {
     title: String,
     published_at: DateTime<Utc>,
     recipient_member_id: String,
+    /// The recipient by display name.
+    #[sqlx(json)]
+    recipient: PersonRef,
     assigned_at: DateTime<Utc>,
     active: bool,
     #[schema(required = true)]
     acknowledged_at: Option<DateTime<Utc>>,
+}
+
+impl NamesPeople for PolicyAcknowledgementAssignment {
+    fn people(&mut self) -> Vec<&mut PersonRef> {
+        vec![&mut self.recipient]
+    }
 }
 
 #[derive(Serialize, ToSchema)]
@@ -322,7 +333,8 @@ pub(crate) async fn detail(
     let id = positive_id(&id)?;
     let grant = live_assignment(&mut tx, &member, id, false).await?;
     let policy = pinned_text(&mut tx, &member, &grant).await?;
-    let assignment = assignment(&mut tx, &member, id).await?;
+    let mut assignment = assignment(&mut tx, &member, id).await?;
+    people::as_seen_by(member.role, [&mut assignment]);
     tx.commit().await.map_err(access::unavailable)?;
     Ok(Json(PolicyAcknowledgementDetail {
         access: member,
@@ -394,7 +406,8 @@ pub(crate) async fn acknowledge(
         .await?;
         StatusCode::CREATED
     };
-    let assignment = assignment(&mut tx, &member, id).await?;
+    let mut assignment = assignment(&mut tx, &member, id).await?;
+    people::as_seen_by(member.role, [&mut assignment]);
     tx.commit().await.map_err(access::unavailable)?;
     Ok((
         status,
@@ -535,6 +548,7 @@ fn page(
     } else {
         None
     };
+    people::as_seen_by(access.role, &mut assignments);
     PolicyAcknowledgementPage {
         access,
         assignments,

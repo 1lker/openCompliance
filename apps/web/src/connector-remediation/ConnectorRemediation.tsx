@@ -131,7 +131,7 @@ export default function ConnectorRemediation({ check, access, onAccessChange }: 
           <MetadataListItem label="Status"><RemediationStatusText status={task.status} /></MetadataListItem>
           <MetadataListItem label="Owner">
             <VStack gap={1}>
-              <Person person={task.owner} />
+              <Person person={task.owner} operator={!task.unowned} />
               {task.unowned && task.owner && open && <LifecycleText kind="remediation" state="needs_owner" />}
             </VStack>
           </MetadataListItem>

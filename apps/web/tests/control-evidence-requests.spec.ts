@@ -67,7 +67,7 @@ async function fillRequest(page: Page, panel: Locator) {
   const form = panel.getByRole("region", { name: "Request evidence", exact: true });
   await expect(form.getByRole("heading", { name: "Request evidence" })).toBeFocused();
   await form.getByRole("combobox", { name: /^Assignee\b/ }).click();
-  const option = page.getByRole("option", { name: assignee.memberId, exact: true });
+  const option = page.getByRole("option", { name: `${assignee.memberId} · Operator`, exact: true });
   await expect(option).toBeVisible();
   await page.getByLabel("Filter operator members").press("ArrowDown");
   await expect(option).toBeFocused();
@@ -340,7 +340,7 @@ async function fillFollowUp(page: Page, panel: Locator, dueOn: string) {
   await review.getByRole("button", { name: "Request follow-up", exact: true }).press("Enter");
   await review.getByLabel("Review reason").fill(followUpReason);
   await review.getByRole("combobox", { name: /^Assignee\b/ }).click();
-  await page.getByRole("option", { name: requester.memberId, exact: true }).click();
+  await page.getByRole("option", { name: `${requester.memberId} · Operator`, exact: true }).click();
   await review.getByLabel("Evidence requested").fill(child.prompt);
   await review.getByLabel("Due date (UTC)").fill(dueOn);
   return review;

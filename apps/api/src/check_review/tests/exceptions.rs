@@ -247,8 +247,8 @@ async fn check_exceptions_retain_failed_receipts_and_require_an_independent_acti
     let (_, expired) = call(&app, &read, &operator, None).await;
     assert_eq!(expired["exception"]["state"], "expired");
     assert_eq!(
-        expired["exception"]["decision"],
-        first.1["exception"]["decision"]
+        crate::people::without_status(&expired["exception"]["decision"]),
+        crate::people::without_status(&first.1["exception"]["decision"])
     );
     sqlx::query(
         "UPDATE checks SET description='Later local metadata' WHERE workspace_id=$1 AND id=$2",

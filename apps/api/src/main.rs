@@ -33,6 +33,7 @@ mod oidc_provider;
 mod oidc_routes;
 mod oidc_store;
 mod page_cursor;
+mod people;
 mod portable_bundle;
 mod remediation_tasks;
 mod setup_check;
@@ -194,6 +195,7 @@ pub(crate) struct AppState {
         remediation_tasks::assign,
         remediation_tasks::fix,
         remediation_tasks::due_dates,
+        remediation_tasks::close,
         check_review::read,
         check_review::exceptions::read,
         check_review::exceptions::readiness::list,
@@ -897,6 +899,11 @@ fn app(state: AppState, web_dist: &Path) -> Router {
         .route(
             "/remediations/{id}/fix",
             post(remediation_tasks::fix).layer(DefaultBodyLimit::max(1024)),
+        )
+        .route(
+            "/remediations/{id}/close",
+            post(remediation_tasks::close)
+                .layer(DefaultBodyLimit::max(control_register::BODY_LIMIT)),
         )
         .route("/checks/{id}/review", get(check_review::read))
         .route(

@@ -28,6 +28,7 @@ use crate::{
     access::{self, Member, Role},
     api_error,
     control_register::positive_id,
+    people::{self, NamesPeople, PersonRef, person_sql},
     valid_id,
 };
 
@@ -55,6 +56,7 @@ struct ExceptionDecision {
     decision: ExceptionDecisionKind,
     reason: String,
     decided_by_member_id: String,
+    decided_by: PersonRef,
     decided_at: DateTime<Utc>,
 }
 
@@ -98,7 +100,11 @@ struct CheckException {
     #[serde(skip)]
     evidence_revision_digest: String,
     owner_member_id: String,
+    #[sqlx(json)]
+    owner: PersonRef,
     proposed_by_member_id: String,
+    #[sqlx(json)]
+    proposed_by: PersonRef,
     proposed_at: DateTime<Utc>,
     reason: String,
     expires_at: DateTime<Utc>,
@@ -123,6 +129,18 @@ struct CheckException {
     renews_exception_id: Option<String>,
 }
 
+impl NamesPeople for CheckException {
+    fn people(&mut self) -> Vec<&mut PersonRef> {
+        let mut people = vec![&mut self.owner, &mut self.proposed_by];
+        people.extend(
+            self.decision
+                .as_mut()
+                .map(|decision| &mut decision.decided_by),
+        );
+        people
+    }
+}
+
 macro_rules! exception_state_sql {
     () => {
         "CASE WHEN d.decision='rejected' THEN 'rejected'
@@ -140,6 +158,11 @@ macro_rules! exception_select_from {
         concat!(
             "SELECT p.id::text AS id, p.check_id, p.evidence_revision_digest, p.owner_member_id,
        p.proposed_by_member_id,p.proposed_at,p.reason,p.expires_at,
+       ",
+    person_sql!("p.workspace_id", "p.owner_member_id"),
+    " AS owner, ",
+    person_sql!("p.workspace_id", "p.proposed_by_member_id"),
+    " AS proposed_by,
        p.risk_id::text AS risk_id,p.renews_exception_id::text AS renews_exception_id,
        (SELECT snapshot.title FROM program_risk_snapshots snapshot
         WHERE (snapshot.workspace_id,snapshot.risk_id)=(p.workspace_id,p.risk_id)
@@ -148,7 +171,9 @@ macro_rules! exception_select_from {
     exception_state_sql!(),
     " AS state,
        CASE WHEN d.decision IS NULL THEN 'null'::jsonb ELSE jsonb_build_object(
-            'decision',d.decision,'reason',d.reason,'decidedByMemberId',d.decided_by_member_id,'decidedAt',d.decided_at
+            'decision',d.decision,'reason',d.reason,'decidedByMemberId',d.decided_by_member_id,'decidedBy',",
+    person_sql!("d.workspace_id", "d.decided_by_member_id"),
+    ",'decidedAt',d.decided_at
        ) END AS decision,
        CASE WHEN p.compensating_control_id IS NULL THEN 'null'::jsonb ELSE jsonb_build_object(
             'controlId',p.compensating_control_id::text,'controlRevision',p.compensating_control_revision,
@@ -319,6 +344,8 @@ pub(crate) async fn read(
         _ => None,
     };
     let bounds = ExpiryBounds::read(&mut tx).await?;
+    let mut earlier = earlier;
+    people::as_seen_by(member.role, &mut earlier);
     let mut out = respond(tx, member, id, digest, current, exception).await?;
     out.earlier = earlier;
     out.proposal_waits_for = waits_for;
@@ -885,8 +912,9 @@ async fn respond(
     check_id: String,
     evidence_revision_digest: String,
     eligible: bool,
-    exception: Option<CheckException>,
+    mut exception: Option<CheckException>,
 ) -> Result<ExceptionResponse, ReviewFailure> {
+    people::as_seen_by(access.role, &mut exception);
     let covered_by = coverage::covering(&mut tx, &access, &check_id).await?;
     tx.commit().await.map_err(database_error)?;
     Ok(ExceptionResponse {

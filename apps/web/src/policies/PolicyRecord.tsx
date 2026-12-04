@@ -17,7 +17,8 @@ import { PolicyPublishConfirmation, PolicyReviewForm } from "./PolicyDecisionFor
 import PolicyComparison from "./PolicyComparison";
 import PolicyDraftForm from "./PolicyDraftForm";
 import PolicyHistory from "./PolicyHistory";
-import PolicyPerson from "./PolicyPerson";
+import { MemberPerson } from "../people/useMemberPeople";
+import { personInSentence } from "../program-scope/ScopeRecords";
 import PolicyRevisionView from "./PolicyRevisionView";
 import PolicyStatus, { PolicyNextReview } from "./PolicyStatus";
 import { policyExportPath, type PolicyDetail } from "./transport";
@@ -82,7 +83,7 @@ export default function PolicyRecord({ access, detail, vm }: { access: Workspace
       </HStack>
       <div className="policy-strip">
         <MetadataList orientation="horizontal" columns="multi">
-          <MetadataListItem label="Owner"><PolicyPerson memberId={policy.ownerMemberId} /></MetadataListItem>
+          <MetadataListItem label="Owner"><MemberPerson person={policy.owner} memberId={policy.ownerMemberId} /></MetadataListItem>
           <MetadataListItem label="In force">
             {policy.inForceRevision === null ? "Nothing in force yet"
               : <>Revision {policy.inForceRevision} since <PolicyDate value={policy.effectiveFrom} missing="" /></>}
@@ -93,7 +94,7 @@ export default function PolicyRecord({ access, detail, vm }: { access: Workspace
           </MetadataListItem>
           <MetadataListItem label="Latest revision">
             <Text as="span" hasTabularNumbers>
-              Revision {currentRevision.revision} by <PolicyPerson memberId={currentRevision.createdByMemberId} />,{" "}
+              Revision {currentRevision.revision} by <bdi>{personInSentence(currentRevision.createdBy ?? currentRevision.createdByMemberId)}</bdi>,{" "}
               <DateText value={currentRevision.createdAt} withTime />
             </Text>
           </MetadataListItem>

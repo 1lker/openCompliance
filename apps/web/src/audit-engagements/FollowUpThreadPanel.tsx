@@ -283,7 +283,7 @@ export function FollowUpThreadPanel({
           <VStack gap={2} className="engagements-subpanel">
             <HStack gap={2} justify="between" vAlign="center" wrap="wrap">
               <HStack gap={2} wrap="wrap" vAlign="center">
-                <FeedbackAuthor memberId={thread.followUp.authorMemberId} displayName={thread.followUp.authorDisplayName} />
+                <FeedbackAuthor memberId={thread.followUp.authorMemberId} person={thread.followUp.author} displayName={thread.followUp.authorDisplayName} />
                 <Text type="body" color="secondary">{roleLabel(thread.followUp.authorRole)}</Text>
                 <Text type="supporting" color="secondary">
                   <CheckTimestamp value={thread.followUp.recordedAt} />
@@ -309,7 +309,7 @@ export function FollowUpThreadPanel({
                   label={
                     <HStack gap={2} wrap="wrap" vAlign="center">
                       <FeedbackKindText kind={entry.kind} />
-                      <FeedbackAuthor memberId={entry.authorMemberId} displayName={entry.authorDisplayName} />
+                      <FeedbackAuthor memberId={entry.authorMemberId} person={entry.author} displayName={entry.authorDisplayName} />
                       <Text type="body" color="secondary">{roleLabel(entry.authorRole)}</Text>
                     </HStack>
                   }

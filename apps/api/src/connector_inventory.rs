@@ -28,6 +28,7 @@ use crate::{
         Provider,
         health::{self, HealthState},
     },
+    people::PersonRef,
 };
 
 /// Whether a provider may collect for a workspace. Other features, such as a rule catalog
@@ -191,19 +192,10 @@ pub(crate) enum RunCoverage {
 
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-#[schema(as = ConnectorPerson)]
-pub(crate) struct Person {
-    id: String,
-    display_name: String,
-    active: bool,
-}
-
-#[derive(Serialize, ToSchema)]
-#[serde(rename_all = "camelCase")]
 #[schema(as = ConnectorDisconnection)]
 pub(crate) struct Disconnection {
     at: DateTime<Utc>,
-    by: Person,
+    by: PersonRef,
 }
 
 /// What an operator can change for a provider in this version.
@@ -295,11 +287,7 @@ pub(crate) async fn describe(
     let disconnected = row.as_ref().and_then(|row| {
         Some(Disconnection {
             at: row.disconnected_at?,
-            by: Person {
-                id: row.disconnected_by_member_id.clone()?,
-                display_name: row.disconnected_by_name.clone().unwrap_or_default(),
-                active: row.disconnected_by_active.unwrap_or(false),
-            },
+            by: row.disconnected_by.clone()?,
         })
     });
     let health = if disconnected.is_some() {

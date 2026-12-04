@@ -662,7 +662,9 @@ test("renders truncated history notice, retains history after owner removal, and
 
   await page.goto(`/?view=evidence&check=${failedCheckId}`);
   const remediation = page.getByRole("region", { name: "Remediation", exact: true });
-  await expect(remediation.locator(".oc-identifier", { hasText: "former-operator" })).toBeVisible();
+  // The removed owner reads as a person who left, with the member ID as secondary text.
+  const owner = remediation.locator(".oc-person", { hasText: "former-operator" });
+  await expect(owner).toContainText("Left the workspace");
   await expect(remediation.getByText("No owner", { exact: true })).toHaveCount(0);
   await expect(remediation.getByText("Retained remediation history")).toBeVisible();
   await expect(remediation.getByText("Latest 30 entries shown", { exact: true })).toBeVisible();

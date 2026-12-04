@@ -1,5 +1,4 @@
 import { Button } from "@astryxdesign/core/Button";
-import { Code } from "@astryxdesign/core/Code";
 import { Heading } from "@astryxdesign/core/Heading";
 import { HStack } from "@astryxdesign/core/HStack";
 import { List, ListItem } from "@astryxdesign/core/List";
@@ -14,6 +13,7 @@ import { ScopePageActions } from "../program-scope/ScopeRecords";
 import { bounded, useScopeRecords } from "../program-scope/useScopeRecords";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import { assignAcknowledgement, listPolicyAssignments } from "./transport";
+import { MemberPerson } from "../people/useMemberPeople";
 
 type Props = { access: WorkspaceAccess; revision: PolicyRevision; onScopeError: (failure: unknown) => void };
 
@@ -112,7 +112,7 @@ function Assignments({ access, revision, onScopeError }: Props) {
       {records.page?.items.length ? (
         <List aria-label="Acknowledgement assignments" density="compact" hasDividers>
           {records.page.items.map((item) => (
-            <ListItem key={item.id} label={<Code>{item.recipientMemberId}</Code>} description={(
+            <ListItem key={item.id} label={<MemberPerson person={item.recipient} memberId={item.recipientMemberId} />} description={(
               <VStack gap={1}>
                 <Text type="supporting">{item.active ? "Active" : "Revoked"} · {item.acknowledgedAt ? "Acknowledged" : "Pending"}</Text>
                 <Text type="supporting">Assigned <CheckTimestamp value={item.assignedAt} /></Text>

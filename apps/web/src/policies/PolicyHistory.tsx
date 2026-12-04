@@ -6,9 +6,9 @@ import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import PolicyAcknowledgements from "../policy-acknowledgements/PolicyAcknowledgements";
 import { ScopePageActions } from "../program-scope/ScopeRecords";
+import { personInSentence } from "../program-scope/ScopeRecords";
 import { useScopeRecords } from "../program-scope/useScopeRecords";
 import { DateText } from "../ui/DateText";
-import PolicyPerson from "./PolicyPerson";
 import PolicyRevisionView from "./PolicyRevisionView";
 import PolicyStatus from "./PolicyStatus";
 import { listPolicyRevisions } from "./transport";
@@ -37,7 +37,7 @@ export default function PolicyHistory({ access, policyId, latestPublishedRevisio
               <VStack gap={2} hAlign="start">
                 <PolicyStatus state={revision.state} />
                 <Text type="supporting" color="secondary" hasTabularNumbers>
-                  Drafted by <PolicyPerson memberId={revision.createdByMemberId} /> · <DateText value={revision.createdAt} withTime />
+                  Drafted by <bdi>{personInSentence(revision.createdBy ?? revision.createdByMemberId)}</bdi> · <DateText value={revision.createdAt} withTime />
                 </Text>
                 <Button label={`View revision ${revision.revision}`} variant="secondary"
                   aria-current={selectedId === revision.id ? "true" : undefined} onClick={() => setSelected(revision.id)} />

@@ -15,7 +15,9 @@ use super::{PAGE_SIZE, invalid, not_found, operator, positive_id, text};
 use crate::{
     ApiError, ApiFailure, AppState,
     access::{self, Member},
-    api_error, valid_id,
+    api_error,
+    people::{PersonRef, person_sql},
+    valid_id,
 };
 
 pub(crate) mod periods;
@@ -31,8 +33,10 @@ const FIELDS: &str = "id::text AS id, kind, name, description, created_at, creat
 
 /// Current definition, latest in-scope period, status and linked counts of one entry.
 /// `entry` is a row of `program_scope_current_entries`.
-const REGISTER_FIELDS: &str = "entry.id::text AS id, entry.kind, entry.name, entry.description,
-    entry.created_at, entry.created_by_member_id, entry.revision, entry.revised_at, entry.revised_by_member_id,
+const REGISTER_FIELDS: &str = concat!("entry.id::text AS id, entry.kind, entry.name, entry.description,
+    entry.created_at, entry.created_by_member_id, entry.revision, entry.revised_at, entry.revised_by_member_id, ",
+    person_sql!("entry.workspace_id", "entry.created_by_member_id"), " AS created_by, ",
+    person_sql!("entry.workspace_id", "entry.revised_by_member_id"), " AS revised_by,
     latest.id::text AS latest_period_id, latest.in_scope_from, latest.retired_on,
     CASE
         WHEN program_scope_entry_active(entry.workspace_id, entry.id)
@@ -57,7 +61,7 @@ const REGISTER_FIELDS: &str = "entry.id::text AS id, entry.kind, entry.name, ent
      WHERE pin.revision = (
          SELECT COALESCE(max(revision), 1) FROM program_risk_revisions risk_revision
          WHERE risk_revision.workspace_id = entry.workspace_id AND risk_revision.risk_id = pin.risk_id
-     )) AS linked_risks";
+     )) AS linked_risks");
 const LATEST_PERIOD: &str = "JOIN LATERAL (
     SELECT id, in_scope_from, retired_on FROM program_scope_periods period
     WHERE (period.workspace_id, period.scope_entry_id) = (entry.workspace_id, entry.id)
@@ -202,6 +206,11 @@ pub(crate) struct ScopeRegisterEntry {
     revision: i32,
     revised_at: DateTime<Utc>,
     revised_by_member_id: String,
+    /// The member who recorded the entry, by display name.
+    #[sqlx(json)]
+    created_by: PersonRef,
+    #[sqlx(json)]
+    revised_by: PersonRef,
     status: ScopeStatus,
     latest_period_id: String,
     /// First UTC day of the latest in-scope period.
@@ -291,6 +300,8 @@ pub(crate) struct ScopePeriod {
     in_scope_from: NaiveDate,
     entered_at: DateTime<Utc>,
     entered_by_member_id: String,
+    #[sqlx(json)]
+    entered_by: PersonRef,
     #[schema(required = true)]
     entry_reason: Option<String>,
     #[schema(required = true)]
@@ -299,6 +310,9 @@ pub(crate) struct ScopePeriod {
     retired_at: Option<DateTime<Utc>>,
     #[schema(required = true)]
     retired_by_member_id: Option<String>,
+    #[schema(required = true)]
+    #[sqlx(json(nullable))]
+    retired_by: Option<PersonRef>,
     #[schema(required = true)]
     retirement_reason: Option<String>,
 }
@@ -330,12 +344,16 @@ pub(crate) async fn detail(
     let (mut tx, member) = operator(&state, &headers, false).await?;
     let id = positive_id(&id)?;
     let entry = register_entry(&mut tx, &member, id).await?;
-    let periods = sqlx::query_as::<_, ScopePeriod>(
+    let periods = sqlx::query_as::<_, ScopePeriod>(concat!(
         "SELECT id::text AS id, in_scope_from, entered_at, entered_by_member_id, entry_reason,
-                retired_on, retired_at, retired_by_member_id, retirement_reason
+                retired_on, retired_at, retired_by_member_id, retirement_reason, ",
+        person_sql!("period.workspace_id", "period.entered_by_member_id"),
+        " AS entered_by, ",
+        person_sql!("period.workspace_id", "period.retired_by_member_id"),
+        " AS retired_by
          FROM program_scope_periods period WHERE workspace_id=$1 AND scope_entry_id=$2
-         ORDER BY period.id DESC LIMIT $3",
-    )
+         ORDER BY period.id DESC LIMIT $3"
+    ))
     .bind(&member.workspace_id)
     .bind(id)
     .bind(PAGE_SIZE as i64)

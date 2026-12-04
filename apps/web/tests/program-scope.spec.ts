@@ -2,9 +2,11 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { Control } from "../src/controls/transport";
 import type { components } from "../src/generated/schema";
+import type { ScopeRegisterEntry } from "../src/program-scope/transport";
 import { scanAccessibility } from "./support/accessibility";
+import { person } from "./support/people";
 
-type Entry = components["schemas"]["ScopeRegisterEntry"];
+type Entry = ScopeRegisterEntry;
 type Create = components["schemas"]["CreateScopeEntry"];
 type Attach = components["schemas"]["AttachScopeEntry"];
 type Assignment = components["schemas"]["ScopeAssignment"];
@@ -19,8 +21,9 @@ const control: Control = {
 };
 const environment: Entry = {
   id: "22", kind: "environment", name: "Production", description: "Customer-facing deployments.",
-  createdAt: "2026-12-01T10:11:12.123456Z", createdByMemberId: "prior-operator",
-  revision: 1, revisedAt: "2026-12-01T10:11:12.123456Z", revisedByMemberId: "prior-operator", status: "active",
+  createdAt: "2026-12-01T10:11:12.123456Z", createdByMemberId: "prior-operator", createdBy: person("prior-operator", "Dana Okafor"),
+  revision: 1, revisedAt: "2026-12-01T10:11:12.123456Z", revisedByMemberId: "prior-operator", revisedBy: person("prior-operator", "Dana Okafor"),
+  status: "active",
   latestPeriodId: "7", inScopeFrom: "2026-12-01", retiredOn: null, linkedControls: 2, linkedRisks: 1,
 };
 const system: Entry = { ...environment, id: "20", kind: "system", name: "Payments API", description: "Processes test payments." };
@@ -61,7 +64,7 @@ test("records a scope entry with an exact canonical retry and reads older entrie
       if (writes.length === 1) return route.fulfill({ status: 503, json: { error: "unavailable" } });
       return route.fulfill({ status: 200, json: { access: operator, entry: {
         ...environment, id: "24", kind: body.kind, name: body.name,
-        description: body.description, createdByMemberId: body.memberId,
+        description: body.description, createdByMemberId: body.memberId, createdBy: person(body.memberId, "Priya Shah"),
       } } });
     }
     const before = new URL(route.request().url()).searchParams.get("before");

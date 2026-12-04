@@ -6,6 +6,7 @@ import { mockPeriodPreview } from "./periodPreviewMock";
 import { scanAccessibility } from "./support/accessibility";
 import { releasedTeam } from "./support/auditTeam";
 import { routeChecks } from "./support/checkRoutes";
+import { person } from "./support/people";
 
 type AuditEngagement = components["schemas"]["AuditEngagement"];
 type CreateAuditEngagement = components["schemas"]["CreateAuditEngagement"];
@@ -38,6 +39,7 @@ const engagement: AuditEngagement = {
   title: "Q1 AWS S3 Scanner Review",
   ...releasedTeam,
   createdByMemberId: "operator",
+  createdBy: person("operator", "Priya Shah"),
   periodFrom: "2026-01-01",
   periodUntil: "2026-02-01",
   periodState: "ended",

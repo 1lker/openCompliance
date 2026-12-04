@@ -8,7 +8,7 @@ import { VStack } from "@astryxdesign/core/VStack";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { ApiError } from "../api";
 import { DateText } from "../ui/DateText";
-import { Person } from "../ui/Person";
+import { Person, type PersonRecord } from "../ui/Person";
 import {
   changeLabels,
   dataSharedLabels,
@@ -20,7 +20,7 @@ import {
   type Tiering,
   type Vendor,
 } from "./transport";
-import { person, VendorStatusText } from "./VendorFacts";
+import { VendorStatusText } from "./VendorFacts";
 
 /** One recorded fact of a vendor. `read` is the plain value revisions are compared by; `show` is how it reads. */
 interface FieldRow {
@@ -49,10 +49,10 @@ function agreementRow(label: string, reference: (vendor: Vendor) => string | nul
   };
 }
 
-function personRow(label: string, id: (vendor: Vendor) => string | null, name: (vendor: Vendor) => string | null): FieldRow {
+function personRow(label: string, pick: (vendor: Vendor) => PersonRecord | null): FieldRow {
   return {
-    key: label, label, read: id,
-    show: (vendor) => { const memberId = id(vendor); return memberId && <Person person={person(memberId, name(vendor))} />; },
+    key: label, label, read: (vendor) => pick(vendor)?.id ?? null,
+    show: (vendor) => { const chosen = pick(vendor); return chosen && <Person person={chosen} />; },
   };
 }
 
@@ -61,7 +61,7 @@ function fieldRows(tiering: Tiering): FieldRow[] {
   return [
     textRow("Name", (vendor) => vendor.name),
     textRow("Service", (vendor) => vendor.service),
-    personRow("Owner", (vendor) => vendor.ownerMemberId, (vendor) => vendor.ownerName),
+    personRow("Owner", (vendor) => vendor.owner),
     { key: "status", label: "Status", read: (vendor) => vendor.status, show: (vendor) => <VendorStatusText status={vendor.status} /> },
     textRow("Tier", (vendor) => vendor.tier ? tierLabels[vendor.tier] : null),
     ...tiering.questions.map((question) => textRow(question.text, (vendor) => {
@@ -75,7 +75,7 @@ function fieldRows(tiering: Tiering): FieldRow[] {
     agreementRow("Data processing agreement", (vendor) => vendor.dpaReference, (vendor) => vendor.dpaSignedOn),
     textRow("Reason there is no data processing agreement", (vendor) => vendor.dpaExemptionReason),
     dateRow("Approved on", (vendor) => vendor.approvedOn),
-    personRow("Approver", (vendor) => vendor.approvedByMemberId, (vendor) => vendor.approvedByName),
+    personRow("Approver", (vendor) => vendor.approvedBy),
     textRow("Approval conditions", (vendor) => vendor.approvalConditions),
     dateRow("Last reviewed", (vendor) => vendor.lastReviewedOn),
     dateRow("Next review", (vendor) => vendor.nextReviewOn),
@@ -143,7 +143,7 @@ function Revision({ revision, previous, rows }: { revision: Vendor; previous: Ve
       description={(
         <VStack gap={2}>
           <HStack gap={2} wrap="wrap" vAlign="center">
-            <Person person={person(revision.revisedByMemberId, revision.revisedByName)} />
+            <Person person={revision.revisedBy} />
             <Text type="supporting" color="secondary"><DateText value={revision.revisedAt} withTime /></Text>
           </HStack>
           {previous && changed.length > 0 && (

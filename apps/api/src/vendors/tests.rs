@@ -337,7 +337,7 @@ async fn vendor_with_personal_data_needs_dpa_reference_or_recorded_reason_to_be_
         let approved = &approved["vendor"];
         assert_eq!(approved["status"], "approved");
         assert_eq!(approved["approvedByMemberId"], "priya");
-        assert_eq!(approved["approvedByName"], "Priya Shah");
+        assert_eq!(approved["approvedBy"]["displayName"], "Priya Shah");
         assert_eq!(approved["approvedOn"], fx.today.to_string());
         assert_eq!(approved["approvalConditions"], "Annual report on file");
         assert_eq!(approved["revision"], 2);
@@ -1527,3 +1527,5 @@ async fn a_reviewer_loses_a_vendor_when_the_engagement_that_selected_it_closes_t
     assert_eq!(status, StatusCode::OK);
     assert_eq!(ids(&page["vendors"]), [vendors[0]["id"].as_str().unwrap()]);
 }
+
+mod remediation;

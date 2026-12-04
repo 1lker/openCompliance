@@ -3,6 +3,7 @@ import type { WorkspaceAccess } from "../src/api";
 import type { Control } from "../src/controls/transport";
 import type { components } from "../src/generated/schema";
 import { scanAccessibility } from "./support/accessibility";
+import { person } from "./support/people";
 
 type Create = components["schemas"]["CreateApplicabilityStatement"];
 type Header = components["schemas"]["StatementHeader"];
@@ -26,6 +27,7 @@ const catalogue = [current, ...Array.from({ length: 92 }, (_, index) => ({
 }))];
 const header: Header = {
   id: "48", title: "2026 applicability statement", entryCount: 1, createdAt: timestamp, createdByMemberId: operator.memberId,
+  createdBy: person(operator.memberId, "Priya Shah"),
 };
 
 function entry(control: Control, authored: Create["entries"][number]): Entry {
@@ -139,7 +141,7 @@ test("pins an earlier revision and authors its notes while bulk-adding 93 contro
   await expect(historicRow).toContainText("Implementation status");
   await expect(historicRow).toContainText("Not implemented");
   await expect(historicRow).toContainText("Source applicability");
-  await expect(detail).toContainText("Recorded by fixture-operator");
+  await expect(detail).toContainText("Recorded by Priya Shah");
   for (const count of [60, 90, 93]) {
     await detail.getByRole("button", { name: "Load older statement controls" }).click();
     await expect(detail.getByText(`Showing ${count} of 93 controls`, { exact: true })).toBeVisible();
