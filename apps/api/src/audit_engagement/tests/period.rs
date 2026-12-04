@@ -654,6 +654,7 @@ async fn period_preview_is_operator_only_and_validates_input() {
         send(&app, PREVIEW, None, Some(body.clone())).await.status(),
         StatusCode::UNAUTHORIZED
     );
+    let wrong_role = (StatusCode::FORBIDDEN, json!({"error":"role_not_allowed"}));
     for (member, role) in [
         ("auditor", Role::Reviewer),
         ("tester", Role::Tester),
@@ -662,7 +663,7 @@ async fn period_preview_is_operator_only_and_validates_input() {
         let cookie = sign_in(&app, &pool, &workspace, member, role, None).await;
         assert_eq!(
             call(&app, PREVIEW, &cookie, Some(body.clone())).await,
-            (StatusCode::NOT_FOUND, json!({"error":"not_found"}))
+            wrong_role
         );
     }
     let operator = sign_in(&app, &pool, &workspace, "operator", Role::Operator, None).await;

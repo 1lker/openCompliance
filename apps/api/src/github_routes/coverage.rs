@@ -6,7 +6,7 @@ use serde::Serialize;
 use sqlx::{FromRow, PgPool, Postgres, Transaction, types::Json as DbJson};
 use utoipa::ToSchema;
 
-use super::{CollectionCoverage, Connection, CoverageWindow, operator};
+use super::{CollectionCoverage, Connection, CoverageWindow};
 use crate::{
     ApiError, ApiFailure, AppState,
     access::{self, AccessPolicy, Member},
@@ -115,7 +115,7 @@ pub(crate) async fn read(
     State(state): State<AppState>,
     headers: HeaderMap,
 ) -> Result<Json<RecordedConnectionCoverage>, ApiFailure> {
-    let member = operator(&state, &headers).await?;
+    let member = access::current_member(&state, &headers).await?;
     let connection = state
         .github
         .as_deref()
@@ -123,7 +123,7 @@ pub(crate) async fn read(
     let repository = connection.and_then(repository_label);
     let installation = connection.map(|connection| connection.installation_id().to_string());
     let mut tx = state.pool.begin().await.map_err(access::unavailable)?;
-    super::require_same_operator(&mut tx, &state.access, &headers, &member).await?;
+    access::require_same_member(&mut tx, &state, &headers, &member).await?;
     let snapshot = sqlx::query_as::<_, Snapshot>(&format!(
         "SELECT statement_timestamp() AS as_of, observation.verified_at, {RECORDED_COVERAGE_FIELDS},
                 schedule.interval_hours,schedule.next_due_at

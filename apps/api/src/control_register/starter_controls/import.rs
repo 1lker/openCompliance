@@ -24,9 +24,7 @@ use crate::{
     ApiError, ApiFailure, AppState,
     access::{self, Member},
     api_error,
-    control_register::{
-        TEXT_MAX, TITLE_MAX, evidence_schedule::EvidenceSchedule, invalid, operator, text,
-    },
+    control_register::{TEXT_MAX, TITLE_MAX, evidence_schedule::EvidenceSchedule, invalid, text},
     framework_packs::{
         REQUIREMENT_IS_SECTION, WriteBinding,
         format::{PackProblem, ProblemCode, csv_rows},
@@ -323,7 +321,7 @@ pub(crate) async fn import(
     headers: HeaderMap,
     payload: Result<Json<ImportControls>, JsonRejection>,
 ) -> Result<Response, ApiFailure> {
-    let (mut tx, member) = operator(&state, &headers, true).await?;
+    let (mut tx, member) = crate::access::guard(&state, &headers).await?;
     let Json(input) = payload.map_err(|_| invalid())?;
     input.binding.authorize(&member)?;
     let request_id = &input.binding.request_id;

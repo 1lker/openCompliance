@@ -16,7 +16,7 @@ use crate::{
     ApiError, ApiFailure, AppState,
     access::{self, Member},
     api_error,
-    control_register::{ControlQuery, PAGE_SIZE, invalid, not_found, operator, positive_id},
+    control_register::{ControlQuery, PAGE_SIZE, invalid, not_found, positive_id},
 };
 
 const FIELDS: &str = "link.id::text AS id, link.risk_revision, link.control_id::text AS control_id,
@@ -99,7 +99,7 @@ pub(crate) async fn list(
     headers: HeaderMap,
     query: Result<Query<ControlQuery>, QueryRejection>,
 ) -> Result<Json<TreatmentControlPage>, ApiFailure> {
-    let (mut tx, member) = operator(&state, &headers, false).await?;
+    let (mut tx, member) = crate::access::guard(&state, &headers).await?;
     let id = positive_id(&id)?;
     let Query(query) = query.map_err(|_| invalid())?;
     let before = query.before.as_deref().map(positive_id).transpose()?;
@@ -150,7 +150,7 @@ pub(crate) async fn attach(
     headers: HeaderMap,
     payload: Result<Json<LinkTreatmentControl>, JsonRejection>,
 ) -> Result<(StatusCode, Json<TreatmentControlResponse>), ApiFailure> {
-    let (mut tx, member) = operator(&state, &headers, true).await?;
+    let (mut tx, member) = crate::access::guard(&state, &headers).await?;
     let id = positive_id(&id)?;
     let Json(input) = payload.map_err(|_| invalid())?;
     let control_id = input.validate(&member)?;

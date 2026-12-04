@@ -12,7 +12,7 @@ use sqlx::FromRow;
 use utoipa::ToSchema;
 
 use super::{
-    ControlQuery, PAGE_SIZE, invalid, not_found, operator, positive_id,
+    ControlQuery, PAGE_SIZE, invalid, not_found, positive_id,
     program_scope::{ScopeEntry, lock_active_entry},
     revisions::{current_revision, require_control},
 };
@@ -98,7 +98,7 @@ pub(crate) async fn list(
     headers: HeaderMap,
     query: Result<Query<ControlQuery>, QueryRejection>,
 ) -> Result<Json<ScopeAssignmentPage>, ApiFailure> {
-    let (mut tx, member) = operator(&state, &headers, false).await?;
+    let (mut tx, member) = crate::access::guard(&state, &headers).await?;
     let id = positive_id(&id)?;
     let Query(query) = query.map_err(|_| invalid())?;
     let before = query.before.as_deref().map(positive_id).transpose()?;
@@ -149,7 +149,7 @@ pub(crate) async fn attach(
     headers: HeaderMap,
     payload: Result<Json<AttachScopeEntry>, JsonRejection>,
 ) -> Result<(StatusCode, Json<ScopeAssignmentResponse>), ApiFailure> {
-    let (mut tx, member) = operator(&state, &headers, true).await?;
+    let (mut tx, member) = crate::access::guard(&state, &headers).await?;
     let id = positive_id(&id)?;
     let Json(input) = payload.map_err(|_| invalid())?;
     let entry_id = input.validate(&member)?;

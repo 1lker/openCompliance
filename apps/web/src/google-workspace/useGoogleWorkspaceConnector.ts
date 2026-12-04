@@ -147,7 +147,7 @@ export function useGoogleWorkspaceConnector(
           loadLatestGoogleWorkspaceRun(access, boundedSignal),
           loadGoogleConnector(access, boundedSignal, lastConnector),
         ]);
-        // Read after the latest run, which answers 404 to anyone who is not an operator here.
+        // Read after the latest run, which refuses anyone who is not an operator here.
         const status = await loadStatus(access, boundedSignal);
         if (controller.signal.aborted) return;
         lastConnector = connector;

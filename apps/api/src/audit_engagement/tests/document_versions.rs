@@ -392,6 +392,7 @@ async fn control_pin_keeps_version_one_and_notes_a_newer_version() {
     let (status, _) = call(&f.app, &f.pins(&f.control), &f.operator, Some(reused)).await;
     assert_eq!(status, StatusCode::CONFLICT);
     let hidden = (StatusCode::NOT_FOUND, json!({"error":"not_found"}));
+    let wrong_role = (StatusCode::FORBIDDEN, json!({"error":"role_not_allowed"}));
     for (cookie, member) in [
         (&f.auditor, "auditor"),
         (&f.participant, "participant"),
@@ -399,7 +400,7 @@ async fn control_pin_keeps_version_one_and_notes_a_newer_version() {
     ] {
         assert_eq!(
             call(&f.app, &f.pins(&f.control), cookie, None).await,
-            hidden
+            wrong_role
         );
         let attempt = json!({
             "workspaceId":f.workspace, "memberId":member, "requestId":"pin-refused", "expectedRevision":1,
@@ -407,7 +408,7 @@ async fn control_pin_keeps_version_one_and_notes_a_newer_version() {
         });
         assert_eq!(
             call(&f.app, &f.pins(&f.control), cookie, Some(attempt)).await,
-            hidden
+            wrong_role
         );
     }
     assert_eq!(
@@ -467,9 +468,10 @@ async fn reviewer_downloads_selected_version_matching_frozen_digest() {
 async fn withdrawn_access_denies_download_and_lists_who_and_when() {
     let f = fixture().await;
     let hidden = (StatusCode::NOT_FOUND, json!({"error":"not_found"}));
+    let wrong_role = (StatusCode::FORBIDDEN, json!({"error":"role_not_allowed"}));
     assert_eq!(
         call(&f.app, &f.withdraw(1), &f.auditor, Some(f.actor("auditor"))).await,
-        hidden
+        wrong_role
     );
     assert_eq!(
         call(
@@ -479,7 +481,7 @@ async fn withdrawn_access_denies_download_and_lists_who_and_when() {
             Some(f.actor("outsider"))
         )
         .await,
-        hidden
+        wrong_role
     );
     assert_eq!(
         call(
@@ -489,11 +491,11 @@ async fn withdrawn_access_denies_download_and_lists_who_and_when() {
             Some(f.actor("participant"))
         )
         .await,
-        hidden
+        wrong_role
     );
     assert_eq!(
         call(&f.app, &f.withdraw(1), &f.tester, Some(f.actor("tester"))).await,
-        hidden
+        wrong_role
     );
     let foreign_actor = json!({"workspaceId":f.workspace,"memberId":"operator"});
     assert_eq!(
@@ -787,7 +789,12 @@ async fn reviewer_cannot_read_a_version_that_was_not_selected() {
     )
     .await;
     assert_eq!(status, StatusCode::FORBIDDEN);
-    for cookie in [&f.outsider, &f.participant, &f.tester, &f.foreign] {
+    for (cookie, refused) in [
+        (&f.outsider, StatusCode::NOT_FOUND),
+        (&f.participant, StatusCode::FORBIDDEN),
+        (&f.tester, StatusCode::FORBIDDEN),
+        (&f.foreign, StatusCode::NOT_FOUND),
+    ] {
         let (status, _) = request(
             &f.app,
             Method::GET,
@@ -797,6 +804,6 @@ async fn reviewer_cannot_read_a_version_that_was_not_selected() {
             Vec::new(),
         )
         .await;
-        assert_eq!(status, StatusCode::NOT_FOUND);
+        assert_eq!(status, refused);
     }
 }
