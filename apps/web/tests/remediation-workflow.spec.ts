@@ -662,7 +662,8 @@ test("renders truncated history notice, retains history after owner removal, and
 
   await page.goto(`/?view=evidence&check=${failedCheckId}`);
   const remediation = page.getByRole("region", { name: "Remediation", exact: true });
-  await expect(remediation.getByText("No owner", { exact: true }).first()).toBeVisible();
+  await expect(remediation.locator(".oc-identifier", { hasText: "former-operator" })).toBeVisible();
+  await expect(remediation.getByText("No owner", { exact: true })).toHaveCount(0);
   await expect(remediation.getByText("Retained remediation history")).toBeVisible();
   await expect(remediation.getByText("Latest 30 entries shown", { exact: true })).toBeVisible();
   await expect(remediation.getByText("Showing the latest 30 remediation history entries")).toBeVisible();
@@ -690,7 +691,8 @@ test("renders truncated history notice, retains history after owner removal, and
   await expect(section).toBeVisible();
   await expect(section.getByText("Latest 30 history entries", { exact: true })).toBeVisible();
   await expect(section.getByText("30+ retained", { exact: true })).toBeVisible();
-  await expect(section.getByText("No owner", { exact: true }).first()).toBeVisible();
+  await expect(section.locator(".oc-identifier", { hasText: "former-operator" })).toBeVisible();
+  await expect(section.getByText("No owner", { exact: true })).toHaveCount(0);
   await expectNoHorizontalOverflow(page);
   await expectAccessible(page);
 

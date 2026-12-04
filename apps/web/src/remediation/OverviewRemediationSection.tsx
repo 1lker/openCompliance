@@ -14,10 +14,9 @@ import type { RemediationSnapshot } from "../overview-workflow/workflowState";
 import { evidenceHref } from "../WorkspaceOverview";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { OverviewAssignPanel } from "./OverviewAssignPanel";
-import { Person } from "../ui/Person";
-import { RemediationStatusText, TabularTimestamp } from "./RemediationPrimitives";
+import { RemediationOwner, RemediationStatusText, TabularTimestamp } from "./RemediationPrimitives";
 import { RemediationProofPanel } from "./RemediationProofPanel";
-import { selectEligibleProofCandidates } from "./selectors";
+import { selectEligibleProofCandidates, taskOwnerId } from "./selectors";
 import type { RemediationCheckRef } from "./types";
 import { useOverviewRemediations } from "./useOverviewRemediations";
 import "./remediation.css";
@@ -191,6 +190,7 @@ export function OverviewRemediationSection({
               {ready.page.tasks.map((task) => {
                 const isVerified = task.proof != null;
                 const ownerRemoved = !task.ownerMemberId;
+                const ownerId = taskOwnerId(task);
                 const failureRun = runs?.find((run) => run.id === task.failureRunId) ?? null;
                 const proofCandidates = runs
                   ? selectEligibleProofCandidates(task, failureRun, runs, checks)
@@ -203,7 +203,6 @@ export function OverviewRemediationSection({
                       <HStack gap={2} wrap="wrap" vAlign="center">
                         <CheckResultBadge result="failed" />
                         <RemediationStatusText status={isVerified ? "verified" : "open"} />
-                        {ownerRemoved && <Person person={null} />}
                         {task.historyTruncated && (
                           <Text type="supporting" color="secondary">Latest 30 history entries</Text>
                         )}
@@ -236,13 +235,14 @@ export function OverviewRemediationSection({
                         <TabularTimestamp value={task.observedAt} />
                       </MetadataListItem>
                       <MetadataListItem label="Owner">
-                        {task.ownerMemberId ? (
-                          <Code className="remediation-code-wrap">{task.ownerMemberId}</Code>
-                        ) : (
-                          <Text type="supporting" color="secondary">
-                            Former operator removed
-                          </Text>
-                        )}
+                        <VStack gap={0.5}>
+                          {ownerId && <RemediationOwner memberId={ownerId} currentMemberId={access.memberId} />}
+                          {ownerRemoved && (
+                            <Text type="supporting" color="secondary">
+                              Former operator removed
+                            </Text>
+                          )}
+                        </VStack>
                       </MetadataListItem>
                       <MetadataListItem label="History entries">
                         <Text type="supporting" hasTabularNumbers>

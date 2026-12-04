@@ -10,13 +10,19 @@ import { VStack } from "@astryxdesign/core/VStack";
 import { useMemo } from "react";
 import { CheckTimestamp, evidenceHref } from "../WorkspaceOverview";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
-import { Person } from "../ui/Person";
+import { useMemberPeople } from "../people/useMemberPeople";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { buildTimelineFromHistory } from "./selectors";
 import type { RemediationDisplayStatus, RemediationTask, ScheduleRun } from "./types";
 
 export function RemediationStatusText({ status }: { status: RemediationDisplayStatus }) {
   return <LifecycleText kind="remediation" state={status} />;
+}
+
+/** The member a task names as its owner, drawn as the person display the rest of the product uses. */
+export function RemediationOwner({ memberId, currentMemberId }: { memberId: string; currentMemberId: string }) {
+  const people = useMemberPeople(currentMemberId);
+  return <>{people(memberId)}</>;
 }
 
 export function TabularTimestamp({ value }: { value: string }) {
@@ -95,7 +101,6 @@ export function RemediationTimeline({
                     <Text type="label" weight="semibold">{entry.summary}</Text>
                     {isFailure && <CheckResultBadge result="failed" />}
                     {!isFailure && !isVerified && <RemediationStatusText status="open" />}
-                    {entry.currentOwnerRemoved && <Person person={null} />}
                     {isVerified && (
                       <>
                         <CheckResultBadge result="passed" />

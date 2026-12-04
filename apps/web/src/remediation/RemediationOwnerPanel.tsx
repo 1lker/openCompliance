@@ -10,8 +10,8 @@ import { useEffect, useState, type FormEvent } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { AssignmentMemberSelector } from "../assignment-members/AssignmentMemberSelector";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
-import { Person } from "../ui/Person";
-import { RemediationStatusText, TabularTimestamp } from "./RemediationPrimitives";
+import { RemediationOwner, RemediationStatusText, TabularTimestamp } from "./RemediationPrimitives";
+import { taskOwnerId } from "./selectors";
 import type { RemediationTask } from "./types";
 
 export interface RemediationOwnerPanelProps {
@@ -39,6 +39,7 @@ export function RemediationOwnerPanel({
 }: RemediationOwnerPanelProps) {
   const isVerified = task?.proof != null;
   const ownerRemoved = task !== null && !task.ownerMemberId;
+  const ownerId = task ? taskOwnerId(task) : null;
   const showForm = canAssign && !isVerified && (task === null || editing);
   const [selectedOwner, setSelectedOwner] = useState(task?.ownerMemberId ?? "");
 
@@ -79,14 +80,10 @@ export function RemediationOwnerPanel({
                 <RemediationStatusText status={isVerified ? "verified" : "open"} />
               </MetadataListItem>
               <MetadataListItem label="Owner">
-                {task.ownerMemberId ? (
-                  <Code className="remediation-code-wrap">{task.ownerMemberId}</Code>
-                ) : (
-                  <HStack as="span" gap={1.5} wrap="wrap" vAlign="center">
-                    <Person person={null} />
-                    <Text type="supporting" color="secondary">History retained</Text>
-                  </HStack>
-                )}
+                <VStack gap={0.5}>
+                  {ownerId && <RemediationOwner memberId={ownerId} currentMemberId={access.memberId} />}
+                  {ownerRemoved && <Text type="supporting" color="secondary">History retained</Text>}
+                </VStack>
               </MetadataListItem>
               <MetadataListItem label="Opened (UTC)">
                 <TabularTimestamp value={task.openedAt} />
