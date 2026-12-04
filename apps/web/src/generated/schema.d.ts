@@ -2762,6 +2762,11 @@ export interface components {
             earlier: components["schemas"]["CheckDraft"][];
         };
         CheckException: {
+            /**
+             * @description The check the exception was recorded on: this check, or for a connector check another
+             *     run of the same rule and target.
+             */
+            checkId: string;
             compensatingControl?: null | components["schemas"]["CompensatingControl"];
             decision: null | components["schemas"]["ExceptionDecision"];
             /** Format: date-time */
@@ -3687,6 +3692,12 @@ export interface components {
              *     on the read, not on write responses, so a replayed write returns the same body.
              */
             latestExpiresAt?: string | null;
+            /**
+             * Format: int32
+             * @description The maximum exception length in calendar months that `latestExpiresAt` comes from; set
+             *     with it.
+             */
+            maximumMonths?: number | null;
         };
         /** @enum {string} */
         ExceptionState: "pending" | "approved" | "rejected" | "expired";

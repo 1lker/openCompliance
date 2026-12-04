@@ -4,7 +4,8 @@
     "title": "Open Compliance API",
     "description": "",
     "license": {
-      "name": ""
+      "name": "Apache-2.0",
+      "identifier": "Apache-2.0"
     },
     "version": "0.1.0"
   },
@@ -17133,6 +17134,7 @@
         "type": "object",
         "required": [
           "id",
+          "checkId",
           "ownerMemberId",
           "proposedByMemberId",
           "proposedAt",
@@ -17142,6 +17144,10 @@
           "decision"
         ],
         "properties": {
+          "checkId": {
+            "type": "string",
+            "description": "The check the exception was recorded on: this check, or for a connector check another\nrun of the same rule and target."
+          },
           "compensatingControl": {
             "oneOf": [
               {
@@ -20417,6 +20423,14 @@
             ],
             "format": "date-time",
             "description": "Latest expiry a proposal made now may have: the maximum exception length from now. Set\non the read, not on write responses, so a replayed write returns the same body."
+          },
+          "maximumMonths": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The maximum exception length in calendar months that `latestExpiresAt` comes from; set\nwith it."
           }
         }
       },
