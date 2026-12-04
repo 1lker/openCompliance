@@ -7,7 +7,7 @@ import { person } from "./support/people";
 
 type ActivityEvent = components["schemas"]["ActivityEvent"];
 /** An event from a release that sent neither control targets nor people by name. */
-type LegacyEvent = Omit<ActivityEvent, "controlId" | "controlRevision" | "member" | "actor" | "previousMember">;
+type LegacyEvent = Omit<ActivityEvent, "controlId" | "controlRevision" | "member" | "actor" | "previousMember" | "reviewer">;
 const activityPath = /\/api\/workspace\/activity(?:\?|$)/;
 const operator = { workspaceId: "activity-fixture", memberId: "fixture-operator", role: "operator" } satisfies WorkspaceAccess;
 const first = {

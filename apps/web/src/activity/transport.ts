@@ -8,7 +8,7 @@ import { vendorReadEventLabels } from "./vendorEventLabels";
 type ActivityPage = paths["/api/workspace/activity"]["get"]["responses"][200]["content"]["application/json"];
 type PersonRef = components["schemas"]["PersonRef"];
 type RecordTitle = "checkTitle" | "externalFindingTitle" | "controlTitle" | "policyTitle" | "documentTitle" | "statementTitle";
-export type ActivityEvent = Omit<components["schemas"]["ActivityEvent"], "member" | "actor" | "previousMember" | RecordTitle> & {
+export type ActivityEvent = Omit<components["schemas"]["ActivityEvent"], "member" | "actor" | "previousMember" | "reviewer" | RecordTitle> & {
   applicabilityStatementId: string | null;
   policyId: string | null;
   policyRevision: number | null;
@@ -20,9 +20,10 @@ export type ActivityEvent = Omit<components["schemas"]["ActivityEvent"], "member
   member: PersonRef | null;
   actor: PersonRef | null;
   previousMember: PersonRef | null;
+  /** The reviewer an audit team invitation or removal is about; its member ID is the event's `auditItemId`. */
+  reviewer: PersonRef | null;
   reportFileId: string | null;
   auditEngagementTitle: string | null;
-  reviewerDisplayName: string | null;
   accessChangeReason: string | null;
   accessEndsOn: string | null;
   vendorName: string | null;
@@ -66,6 +67,9 @@ export const documentEventLabels = new Map([
   ["document_downloaded", "Document downloaded"],
   ["document_access_denied", "Document access refused"],
 ]);
+
+/** Audit team events whose item is the reviewer. */
+export const reviewerEventKinds: ReadonlySet<string> = new Set(["audit_reviewer_invited", "audit_reviewer_removed"]);
 
 export const exampleRoleSwitched = "example_role_switched";
 export const reportFileDownloaded = "external_report_file_downloaded";
@@ -165,12 +169,11 @@ function optionalText(value: unknown): string | null {
 }
 
 /** Names and the recorded reason the server adds to audit engagement and vendor read events. */
-function decodeAuditDetails({ auditEngagementTitle, reviewerDisplayName, accessChangeReason, accessEndsOn, vendorName, githubRepositoryName }: Record<string, unknown>) {
+function decodeAuditDetails({ auditEngagementTitle, accessChangeReason, accessEndsOn, vendorName, githubRepositoryName }: Record<string, unknown>) {
   const endsOn = optionalText(accessEndsOn);
   if (endsOn !== null && !/^\d{4}-\d{2}-\d{2}$/.test(endsOn)) throw new Error("Invalid activity detail");
   return {
     auditEngagementTitle: optionalText(auditEngagementTitle),
-    reviewerDisplayName: optionalText(reviewerDisplayName),
     accessChangeReason: optionalText(accessChangeReason),
     accessEndsOn: endsOn,
     vendorName: optionalText(vendorName),
@@ -237,6 +240,7 @@ function decodeEvent(value: unknown): ActivityEvent {
     member: decodePerson(value.member, memberId),
     actor: decodePerson(value.actor, actorMemberId),
     previousMember: decodePerson(value.previousMember, previousMemberId),
+    reviewer: decodePerson(value.reviewer, reviewerEventKinds.has(kind) ? auditItemId : null),
     reportFileId,
     ...decodeAuditDetails(value),
     ...decodeGoogleRosterDecision(value),

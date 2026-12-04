@@ -19,6 +19,7 @@ import {
   exampleRoleSwitched,
   policyEventLabels,
   reportFileDownloaded,
+  reviewerEventKinds,
   statementExported,
   type ActivityEvent,
   type GoogleRosterDecisionRecord,
@@ -119,8 +120,7 @@ function ActivityId({ label, value }: { label: string; value: string }) {
   );
 }
 
-/** Audit team events whose item is the reviewer, engagement changes whose item is the recorded change, and vendor reads whose item is the vendor. */
-const reviewerEvents: ReadonlySet<string> = new Set(["audit_reviewer_invited", "audit_reviewer_removed"]);
+/** Engagement changes whose item is the recorded change; audit team events (`reviewerEventKinds`) name the reviewer, and vendor reads the vendor. */
 const changeRecordEvents: ReadonlySet<string> = new Set(["audit_access_extended", "audit_engagement_reopened", "audit_engagement_assurance_set"]);
 const rosterDecision = "google_roster_changed";
 const rosterDecisionLabels: Record<GoogleRosterDecisionRecord, string> = {
@@ -140,9 +140,6 @@ function namedTargets(event: ActivityEvent) {
   const named: Array<{ label: string; value: string }> = [];
   if (event.auditEngagementId !== null && event.auditEngagementTitle !== null) {
     named.push({ label: "Audit engagement", value: event.auditEngagementTitle });
-  }
-  if (reviewerEvents.has(event.kind) && event.reviewerDisplayName !== null) {
-    named.push({ label: "Reviewer", value: event.reviewerDisplayName });
   }
   if (vendorReadEventLabels.has(event.kind) && event.vendorName !== null) {
     named.push({ label: "Vendor", value: event.vendorName });
@@ -196,9 +193,7 @@ function idTargets(event: ActivityEvent) {
     const value = event[field];
     if (value === null || named.has(field)) return [];
     if (field === "auditItemId" && changeRecordEvents.has(event.kind)) return [];
-    if (field === "auditItemId" && reviewerEvents.has(event.kind)) {
-      return event.reviewerDisplayName !== null ? [] : [{ field, label: "Reviewer", value: String(value) }];
-    }
+    if (field === "auditItemId" && reviewerEventKinds.has(event.kind)) return [];
     if (field === "auditItemId" && vendorReadEventLabels.has(event.kind)) return [];
     if (field === "auditItemId" && event.kind === rosterDecision) return [];
     if (field === "auditItemId" && REVISION_FINGERPRINT.test(String(value))) return [];
@@ -240,6 +235,12 @@ function ActivityRow({ event, people }: { event: ActivityEvent; people: ReturnTy
               <HStack gap={1} vAlign="center">
                 <Text type="supporting">Switched from</Text>
                 {people(eventPerson(event.previousMember, event.previousMemberId))}
+              </HStack>
+            )}
+            {event.auditItemId !== null && reviewerEventKinds.has(event.kind) && (
+              <HStack gap={1} vAlign="center">
+                <Text type="supporting">Reviewer</Text>
+                {people(eventPerson(event.reviewer, event.auditItemId))}
               </HStack>
             )}
           </HStack>
