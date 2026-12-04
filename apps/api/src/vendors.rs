@@ -670,8 +670,9 @@ fn selected_for(reviewer: &str) -> String {
     )
 }
 
-/// The vendor in the member's workspace, readable by this reader. Another workspace's vendor is
-/// reported exactly like a missing one; an unselected vendor is refused for a reviewer.
+/// The vendor in the member's workspace, readable by this reader. Another workspace's vendor, and
+/// for a reviewer a vendor no open engagement of theirs selects, is reported exactly like a
+/// missing one.
 async fn readable_vendor(
     connection: &mut PgConnection,
     member: &Member,
@@ -690,7 +691,7 @@ async fn readable_vendor(
     .map_err(access::unavailable)?
     .ok_or_else(not_found)?;
     if reader == Reader::Reviewer && !selected {
-        return Err(denied());
+        return Err(not_found());
     }
     Ok(())
 }
@@ -783,8 +784,8 @@ pub(crate) async fn list(
         (status = 200, description = "The vendor with its latest reviews and revisions; a reviewer's read is recorded in workspace activity for each open engagement that selects the vendor", body = VendorDetail),
         (status = 400, description = "Invalid vendor ID", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
-        (status = 403, description = "This role cannot read the vendor, or the vendor is not selected in the reviewer's engagement", body = ApiError),
-        (status = 404, description = "Vendor not found in this workspace", body = ApiError),
+        (status = 403, description = "This role cannot read the vendor register", body = ApiError),
+        (status = 404, description = "Vendor not found in this workspace, or not selected in an open engagement of the reviewer", body = ApiError),
         (status = 500, description = "Vendor could not be read", body = ApiError)
     )
 )]
@@ -856,8 +857,8 @@ async fn revision_page(
         (status = 200, description = "Up to 30 vendor revisions, newest first; a reviewer's read is recorded in workspace activity for each open engagement that selects the vendor", body = VendorRevisionPage),
         (status = 400, description = "Invalid vendor ID or revision cursor", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
-        (status = 403, description = "This role cannot read the vendor, or the vendor is not selected in the reviewer's engagement", body = ApiError),
-        (status = 404, description = "Vendor not found in this workspace", body = ApiError),
+        (status = 403, description = "This role cannot read the vendor register", body = ApiError),
+        (status = 404, description = "Vendor not found in this workspace, or not selected in an open engagement of the reviewer", body = ApiError),
         (status = 500, description = "Vendor revisions could not be read", body = ApiError)
     )
 )]

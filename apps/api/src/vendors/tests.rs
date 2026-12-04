@@ -849,9 +849,9 @@ async fn reviewer_reads_only_selected_vendors_and_other_roles_are_refused() {
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(body["vendor"]["name"], "Payments processor");
     let (status, _) = call(&fx.app, &unselected_path, Some(&reviewer), None).await;
-    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert_eq!(status, StatusCode::NOT_FOUND);
     let (status, _) = call(&fx.app, &selected_path, Some(&other_reviewer), None).await;
-    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert_eq!(status, StatusCode::NOT_FOUND);
     let (status, page) = call(&fx.app, VENDORS, Some(&reviewer), None).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(ids(&page["vendors"]), [selected["id"].as_str().unwrap()]);
@@ -937,7 +937,7 @@ async fn reviewer_reads_only_selected_vendors_and_other_roles_are_refused() {
     assert_eq!(status, StatusCode::OK);
     assert_eq!(
         call(&fx.app, &selected_path, Some(&reviewer), None).await.0,
-        StatusCode::FORBIDDEN
+        StatusCode::NOT_FOUND
     );
     // Risk back links stay with operators.
     let request = Request::get("/api/program/risks/1/vendor-findings")

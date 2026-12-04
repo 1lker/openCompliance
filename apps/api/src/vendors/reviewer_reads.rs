@@ -4,10 +4,11 @@
 
 use sqlx::PgConnection;
 
-use super::{Reader, denied, reviewed_by};
+use super::{Reader, reviewed_by};
 use crate::{
     ApiFailure,
     access::{self, Member},
+    control_register::not_found,
 };
 
 /// What a reviewer read of the vendor.
@@ -30,7 +31,7 @@ impl ReviewerRead {
 
 /// Records a reviewer's read of vendor `vendor_id` once for every open engagement they review that
 /// selects it, with the vendor as the event's audit item. A reviewer whose last granting
-/// engagement closed since the access check is refused, so no read goes unrecorded.
+/// engagement closed since the access check finds nothing to read, so no read goes unrecorded.
 pub(super) async fn record(
     connection: &mut PgConnection,
     member: &Member,
@@ -58,7 +59,7 @@ pub(super) async fn record(
     .map_err(access::unavailable)?
     .rows_affected();
     if recorded == 0 {
-        return Err(denied());
+        return Err(not_found());
     }
     Ok(())
 }

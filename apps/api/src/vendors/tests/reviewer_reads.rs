@@ -128,11 +128,11 @@ async fn recorded_for_reviewers_only(suffix: &str, kind: &str) {
     expected.push(read("auditor", kind, &second, &selected));
     assert_reads(&fx, &expected).await;
 
-    // A reviewer without the vendor in an open engagement of theirs reads nothing and leaves nothing.
+    // A reviewer without the vendor in an open engagement of theirs finds nothing, as for a missing vendor, and leaves nothing.
     let (status, _) = call(&fx.app, &path(&unselected), Some(&reviewer), None).await;
-    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert_eq!(status, StatusCode::NOT_FOUND);
     let (status, _) = call(&fx.app, &path(&selected), Some(&outsider), None).await;
-    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert_eq!(status, StatusCode::NOT_FOUND);
     assert_reads(&fx, &expected).await;
 
     // Another workspace's vendor is indistinguishable from a missing one.
@@ -149,7 +149,7 @@ async fn recorded_for_reviewers_only(suffix: &str, kind: &str) {
     assert_reads(&fx, &expected).await;
     revoke(&fx, &second).await;
     let (status, _) = call(&fx.app, &path(&selected), Some(&reviewer), None).await;
-    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert_eq!(status, StatusCode::NOT_FOUND);
     assert_reads(&fx, &expected).await;
 }
 
