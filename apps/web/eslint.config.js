@@ -64,10 +64,7 @@ const moduleCss = {
   "src/setup-check/setup-check.css": ["src/setup-check/SetupCheck.tsx"],
   "src/starter-controls/starter-controls.css": ["src/starter-controls/StarterControlsDrawer.tsx"],
   "src/test-catalog/test-catalog.css": ["src/test-catalog/TestCatalog.tsx"],
-  "src/ui/ui.css": [
-    "src/collection-coverage/CollectionCoverageText.tsx",
-    "src/overview-workflow/OperatorOverviewWorkflow.tsx",
-  ],
+  "src/ui/ui.css": ["src/overview-workflow/OperatorOverviewWorkflow.tsx"],
   "src/workspace-feedback.css": ["src/WorkspaceFeedback.tsx"],
   "src/workspace-overview.css": ["src/WorkspaceOverview.tsx"],
   "src/workspace-shell.css": ["src/WorkspaceShell.tsx"],
