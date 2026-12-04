@@ -327,7 +327,7 @@ pub(crate) struct RequestedPeriod {
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Origin or session binding refused", body = ApiError),
         (status = 404, description = "Control unavailable in this scope", body = ApiError),
-        (status = 409, description = "Revision changed, no periodic schedule, the period overlaps a requested period, or the request ID conflicts", body = ApiError),
+        (status = 409, description = "Revision changed, no periodic schedule, the period required no evidence under the revision it is judged by, the period overlaps a requested period, or the request ID conflicts", body = ApiError),
         (status = 500, description = "Period request could not be recorded", body = ApiError)
     )
 )]
@@ -409,6 +409,9 @@ pub(crate) async fn request(
             return Err(api_error(StatusCode::CONFLICT, "period_overlaps"));
         }
         PeriodRequestOutcome::NotPeriodStart => return Err(invalid()),
+        PeriodRequestOutcome::NotRequired => {
+            return Err(api_error(StatusCode::CONFLICT, "period_not_required"));
+        }
         PeriodRequestOutcome::RevisionChanged => {
             return Err(api_error(StatusCode::CONFLICT, "revision_changed"));
         }
@@ -482,10 +485,14 @@ pub(super) struct PeriodRequestInput<'a> {
 }
 
 pub(super) enum PeriodRequestOutcome {
-    Created { revision: i32 },
+    Created {
+        revision: i32,
+    },
     NoSchedule,
     Overlaps,
     NotPeriodStart,
+    /// The revision the period is judged by asks for no recurring evidence ([`period_answer`]).
+    NotRequired,
     RevisionChanged,
 }
 
@@ -496,6 +503,7 @@ struct PeriodPlan {
     period_start: Option<NaiveDate>,
     period_end: Option<NaiveDate>,
     future: bool,
+    not_required: bool,
     overlaps: bool,
     assignee: String,
     reassigned_from: Option<String>,
@@ -504,9 +512,10 @@ struct PeriodPlan {
     revised_by_member_id: String,
 }
 
-/// Requests evidence for one period of the control's schedule. The caller holds the control row
-/// lock, so the overlap check and the insert see one committed state; the period keys in the
-/// database back this up, and a violation reads as an overlap. The request goes to the named
+/// Requests evidence for one period of the control's schedule that requires evidence under the
+/// revision it is judged by ([`period_answer`]). The caller holds the control row lock, so the
+/// overlap check and the insert see one committed state; the period keys in the database back
+/// this up, and a violation reads as an overlap. The request goes to the named
 /// assignee while they are an active operator, otherwise to the control owner with the
 /// assignee recorded as `reassigned_from`. It is due a grace window after the period starts
 /// or, when asked later, after the day it is made, and never on the day it is made: without a
@@ -530,6 +539,7 @@ pub(super) async fn request_period(
          SELECT schedule.revision,schedule.periodic,
                 lower(schedule.range) AS period_start,upper(schedule.range)-1 AS period_end,
                 COALESCE(lower(schedule.range)>{TODAY_UTC},FALSE) AS future,
+                COALESCE({answer}='not_required',FALSE) AS not_required,
                 EXISTS (SELECT 1 FROM control_evidence_request_periods existing
                         WHERE (existing.workspace_id,existing.control_id)=($1,$2)
                           AND daterange(existing.period_start,existing.period_end,'[]') && schedule.range) AS overlaps,
@@ -545,6 +555,7 @@ pub(super) async fn request_period(
             SELECT {named_active} AS named_active
          ) assignee",
         named_active = active_operator("schedule.named"),
+        answer = period_answer("$1", "$2", "schedule.range"),
     ))
     .bind(input.workspace)
     .bind(input.control)
@@ -570,6 +581,9 @@ pub(super) async fn request_period(
     };
     if plan.future || (input.exact_start && input.day != Some(period_start)) {
         return Ok(PeriodRequestOutcome::NotPeriodStart);
+    }
+    if plan.not_required {
+        return Ok(PeriodRequestOutcome::NotRequired);
     }
     if plan.overlaps {
         return Ok(PeriodRequestOutcome::Overlaps);

@@ -11947,7 +11947,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Revision changed, no periodic schedule, the period overlaps a requested period, or the request ID conflicts */
+            /** @description Revision changed, no periodic schedule, the period required no evidence under the revision it is judged by, the period overlaps a requested period, or the request ID conflicts */
             409: {
                 headers: {
                     [name: string]: unknown;

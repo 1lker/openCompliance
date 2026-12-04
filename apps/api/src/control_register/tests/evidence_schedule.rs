@@ -1944,6 +1944,58 @@ async fn a_period_judged_by_a_revision_without_recurring_evidence_is_not_require
 
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn an_operator_cannot_request_a_period_that_required_no_evidence() {
+    let fixture = fixture().await;
+    let current = fixture.period("monthly", fixture.today).await;
+    let before = fixture.period("monthly", previous(current.0, 1)).await;
+    let control = fixture
+        .control(
+            "request-not-required",
+            "periodic_manual",
+            Some("monthly"),
+            None,
+            None,
+        )
+        .await;
+    // Last month ended under a one-time design (revision 2); today the control is monthly again.
+    fixture
+        .revise_on(control, 2, None, before.0 + Days::new(9))
+        .await;
+    fixture
+        .revise_on(control, 3, Some("monthly"), fixture.today)
+        .await;
+    let path = format!("{CONTROLS}/{control}/evidence-periods");
+    let request = |request_id: &str, start: NaiveDate| {
+        json!({"workspaceId":fixture.workspace,"memberId":"operator","requestId":request_id,
+            "expectedRevision":3,"periodStart":start})
+    };
+
+    let (status, body) = call(
+        &fixture.app,
+        &path,
+        Some(&fixture.operator),
+        Some(request("last-month", before.0)),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{body}");
+    assert_eq!(body, json!({"error": "period_not_required"}));
+    assert_eq!(fixture.request_rows(control).await, 0);
+    assert!(period_starting(&fixture.periods(control, "").await, before.0)["request"].is_null());
+
+    // This month requires evidence under revision 3 and can still be requested.
+    let (status, body) = call(
+        &fixture.app,
+        &path,
+        Some(&fixture.operator),
+        Some(request("this-month", current.0)),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    assert_eq!(fixture.request_rows(control).await, 1);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn a_revision_judges_the_period_whose_last_day_it_was_recorded_on_and_not_the_one_before() {
     let fixture = fixture().await;
     let current = fixture.period("monthly", fixture.today).await;
