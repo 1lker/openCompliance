@@ -206,7 +206,7 @@ async fn a_scheduled_run_records_every_test_once_and_waits_for_the_next_due_time
         Install::TokenFile(TOKEN.to_owned()),
         fake.slack.clone(),
     );
-    routes::start(
+    let started = routes::start(
         State(state),
         Some(Extension(config.clone())),
         operator,
@@ -215,6 +215,7 @@ async fn a_scheduled_run_records_every_test_once_and_waits_for_the_next_due_time
     .await
     .map_err(|error| error.0)
     .unwrap();
+    assert!(started.authorization_url.is_none());
 
     assert_eq!(schedule::run_once(&pool, &config).await, Ok(true));
     let checks: Vec<(String, String)> = sqlx::query_as(
