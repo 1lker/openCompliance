@@ -1,0 +1,318 @@
+use super::*;
+use crate::control_register::PAGE_SIZE;
+
+const READINESS: &str = "/api/workspace/readiness/exceptions";
+const MY_WORK: &str = "/api/my-work";
+const RISKS: &str = "/api/program/risks";
+
+impl Fixture {
+    /// The exceptions My work asks the member to decide, as exception IDs.
+    async fn exceptions_to_decide(&self, cookie: &str) -> Vec<String> {
+        let (status, work) = self.call(MY_WORK, cookie, None).await;
+        assert_eq!(status, StatusCode::OK, "{work}");
+        ["overdue", "dueSoon", "upcoming", "waiting", "noDate"]
+            .into_iter()
+            .flat_map(|group| work["groups"][group]["items"].as_array().unwrap())
+            .filter(|item| item["kind"] == "exception_decision")
+            .map(|item| item["id"].as_str().unwrap().to_owned())
+            .collect()
+    }
+
+    async fn readiness(&self, scope: &str, cookie: &str) -> Value {
+        let (status, readiness) = self
+            .call(&format!("{READINESS}?scope={scope}"), cookie, None)
+            .await;
+        assert_eq!(status, StatusCode::OK, "{readiness}");
+        readiness
+    }
+
+    async fn risk_exception_state(&self, risk: i64, cookie: &str) -> Value {
+        let (status, risks) = self.call(RISKS, cookie, None).await;
+        assert_eq!(status, StatusCode::OK, "{risks}");
+        let risk = risk.to_string();
+        let listed = risks["risks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|listed| listed["id"].as_str() == Some(risk.as_str()))
+            .unwrap();
+        listed["exceptions"][0]["state"].clone()
+    }
+}
+
+fn exception_ids(readiness: &Value) -> Vec<&str> {
+    readiness["exceptions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|row| row["exceptionId"].as_str().unwrap())
+        .collect()
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_pending_exception_whose_evidence_moved_can_no_longer_be_decided_and_is_not_pending_anywhere()
+ {
+    let f = fixture().await;
+    let w = f.workspace.clone();
+    let operator = f.login(&w, "operator", Role::Operator, None).await;
+    f.login(&w, "owner", Role::Operator, None).await;
+    let now = Utc::now();
+    let moved = f
+        .google_run("C03northwind", now - Duration::hours(10), &[false], None)
+        .await;
+    let reviewer = f.login(&w, "reviewer", Role::Reviewer, Some(&moved)).await;
+    let risk: i64 = sqlx::query_scalar(
+        "INSERT INTO program_risks (workspace_id, title, risk_statement, owner_member_id,
+                                    created_by_member_id, request_id)
+         VALUES ($1, 'Admin 2-Step gap', 'Admins without 2-Step Verification', 'operator', 'operator',
+                 md5(random()::text)) RETURNING id",
+    )
+    .bind(&w)
+    .fetch_one(&f.pool)
+    .await
+    .unwrap();
+    let proposed_on = f.digest(&moved, &operator).await;
+    let (status, proposed) = f
+        .call(
+            &format!("/api/checks/{moved}/exceptions"),
+            &operator,
+            Some(json!({"workspaceId":w,"memberId":"operator","requestId":"propose-moved",
+                "evidenceRevisionDigest":proposed_on,"ownerMemberId":"owner","riskId":risk.to_string(),
+                "reason":"Hardware keys ship next month.",
+                "expiresAt":(Utc::now() + Duration::days(30)).to_rfc3339()})),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{proposed}");
+    let undecided = proposed["exception"]["id"].as_str().unwrap().to_owned();
+
+    // As proposed, it waits for a decision everywhere it is counted or listed.
+    assert_eq!(
+        f.exceptions_to_decide(&reviewer).await,
+        std::slice::from_ref(&undecided)
+    );
+    let waiting = f.readiness("open", &operator).await;
+    assert_eq!(waiting["counts"]["pending"], 1);
+    assert_eq!(waiting["counts"]["undecidable"], 0);
+    assert_eq!(exception_ids(&waiting), [undecided.as_str()]);
+    assert_eq!(f.risk_exception_state(risk, &operator).await, "pending");
+
+    // The provider's health is part of every run's evidence revision: the run's evidence moves.
+    sqlx::query(
+        "INSERT INTO connector_health_events (workspace_id, provider, state, reason)
+         VALUES ($1, 'google_workspace', 'degraded', 'rate_limit')",
+    )
+    .bind(&w)
+    .execute(&f.pool)
+    .await
+    .unwrap();
+    let moved_digest = f.digest(&moved, &operator).await;
+    assert_ne!(moved_digest, proposed_on);
+    // A proposal made after the move is on the current evidence, so a reviewer can decide it.
+    let steady = f
+        .google_run("C04contoso", now - Duration::hours(1), &[false], None)
+        .await;
+    access::issue_code(&f.pool, &w, "reviewer", Role::Reviewer, Some(&steady))
+        .await
+        .unwrap();
+    let decidable = f.exception(&steady, &operator, &reviewer, None, 0).await;
+
+    let decision = format!("/api/checks/{moved}/exceptions/{undecided}/decision");
+    for digest in [&proposed_on, &moved_digest] {
+        let (status, refused) = f
+            .call(
+                &decision,
+                &reviewer,
+                Some(json!({"workspaceId":w,"memberId":"reviewer",
+                    "requestId":format!("decide-{}", &digest[7..15]),"evidenceRevisionDigest":digest,
+                    "decision":"rejected","reason":"Not enough."})),
+            )
+            .await;
+        assert_eq!(
+            (status, refused["error"].as_str()),
+            (StatusCode::CONFLICT, Some("revision_changed"))
+        );
+    }
+
+    // Wherever it is listed it says so, to the operator and to the reviewer alike.
+    let read = format!("/api/checks/{moved}/exceptions?evidenceRevisionDigest={proposed_on}");
+    for cookie in [&operator, &reviewer] {
+        let (status, read) = f.call(&read, cookie, None).await;
+        assert_eq!(status, StatusCode::OK, "{read}");
+        assert_eq!(read["exception"]["id"], undecided.as_str());
+        assert_eq!(read["exception"]["state"], "undecidable");
+        assert!(read["exception"]["decision"].is_null());
+    }
+    let later = f
+        .google_run("C03northwind", now - Duration::hours(2), &[false], None)
+        .await;
+    let later_digest = f.digest(&later, &operator).await;
+    let (status, read) = f
+        .call(
+            &format!("/api/checks/{later}/exceptions?evidenceRevisionDigest={later_digest}"),
+            &operator,
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{read}");
+    assert_eq!(read["earlier"][0]["id"], undecided.as_str());
+    assert_eq!(read["earlier"][0]["state"], "undecidable");
+    let (status, page) = f
+        .call(
+            &format!("/api/checks/{later}/exceptions/earlier"),
+            &operator,
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{page}");
+    assert_eq!(page["earlier"][0]["state"], "undecidable");
+    assert_eq!(f.risk_exception_state(risk, &operator).await, "undecidable");
+
+    // It is no longer counted or queued as pending: only the proposal that can be decided is.
+    assert_eq!(
+        f.exceptions_to_decide(&reviewer).await,
+        std::slice::from_ref(&decidable)
+    );
+    let open = f.readiness("open", &operator).await;
+    assert_eq!(open["counts"]["pending"], 1);
+    assert_eq!(open["counts"]["undecidable"], 1);
+    assert_eq!(exception_ids(&open), [decidable.as_str()]);
+    let closed = f.readiness("closed", &operator).await;
+    assert_eq!(exception_ids(&closed), [undecided.as_str()]);
+    assert_eq!(closed["exceptions"][0]["state"], "undecidable");
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn earlier_exceptions_page_by_cursor_with_no_repeats_and_no_gaps() {
+    let f = fixture().await;
+    let w = f.workspace.clone();
+    let operator = f.login(&w, "operator", Role::Operator, None).await;
+    f.login(&w, "owner", Role::Operator, None).await;
+    let tester = f.login(&w, "tester", Role::Tester, None).await;
+    let participant = f.login(&w, "staff", Role::Participant, None).await;
+    let foreign = access::random_token().unwrap();
+    let foreign_operator = f.login(&foreign, "operator", Role::Operator, None).await;
+    let now = Utc::now();
+    // More earlier exceptions than one page, and one more than two full pages.
+    let history = 2 * PAGE_SIZE + 1;
+    let mut runs = Vec::new();
+    for run in 0..history {
+        let finished = now - Duration::hours((history - run + 1) as i64);
+        runs.push(f.google_run("C03northwind", finished, &[false], None).await);
+    }
+    let current = f
+        .google_run("C03northwind", now - Duration::minutes(30), &[false], None)
+        .await;
+    let reviewer = f
+        .login(&w, "reviewer", Role::Reviewer, Some(&runs[0]))
+        .await;
+    for run in runs.iter().skip(1).chain([&current]) {
+        access::issue_code(&f.pool, &w, "reviewer", Role::Reviewer, Some(run))
+            .await
+            .unwrap();
+    }
+    let mut ids = Vec::new();
+    for run in &runs {
+        ids.push(
+            f.exception(run, &operator, &reviewer, Some("rejected"), 1)
+                .await,
+        );
+    }
+    let newest_first: Vec<String> = ids.iter().rev().cloned().collect();
+
+    // The check read carries the newest page and the cursor for the rest.
+    let digest = f.digest(&current, &operator).await;
+    let (status, read) = f
+        .call(
+            &format!("/api/checks/{current}/exceptions?evidenceRevisionDigest={digest}"),
+            &operator,
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{read}");
+    assert!(read["exception"].is_null());
+    let ids_of = |page: &Value| -> Vec<String> {
+        page.as_array()
+            .unwrap()
+            .iter()
+            .map(|item| item["id"].as_str().unwrap().to_owned())
+            .collect()
+    };
+    let mut walked = ids_of(&read["earlier"]);
+    let mut pages = vec![walked.len()];
+    let mut cursor = read["earlierNextBefore"].as_str().map(str::to_owned);
+    while let Some(before) = cursor {
+        let (status, page) = f
+            .call(
+                &format!("/api/checks/{current}/exceptions/earlier?before={before}"),
+                &operator,
+                None,
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK, "{page}");
+        let items = ids_of(&page["earlier"]);
+        pages.push(items.len());
+        walked.extend(items);
+        cursor = page["nextBefore"].as_str().map(str::to_owned);
+        assert!(pages.len() <= 3, "the walk does not end");
+    }
+    assert_eq!(pages, [PAGE_SIZE, PAGE_SIZE, 1]);
+    assert_eq!(walked, newest_first);
+    assert_eq!(read["earlier"][0]["state"], "rejected");
+
+    // A page that ends exactly at the oldest exception has no cursor after it.
+    let (_, last_full) = f
+        .call(
+            &format!(
+                "/api/checks/{current}/exceptions/earlier?before={}",
+                ids[PAGE_SIZE]
+            ),
+            &operator,
+            None,
+        )
+        .await;
+    assert_eq!(last_full["earlier"].as_array().unwrap().len(), PAGE_SIZE);
+    assert!(last_full["nextBefore"].is_null());
+
+    // A reviewer pages only through the exceptions of the checks they may open.
+    let scoped = f
+        .login(&w, "scoped-reviewer", Role::Reviewer, Some(&current))
+        .await;
+    for run in [&runs[3], &runs[4]] {
+        access::issue_code(&f.pool, &w, "scoped-reviewer", Role::Reviewer, Some(run))
+            .await
+            .unwrap();
+    }
+    let (status, page) = f
+        .call(
+            &format!("/api/checks/{current}/exceptions/earlier"),
+            &scoped,
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{page}");
+    assert_eq!(ids_of(&page["earlier"]), [ids[4].clone(), ids[3].clone()]);
+    assert!(page["nextBefore"].is_null());
+
+    let route = format!("/api/checks/{current}/exceptions/earlier");
+    for outsider in [&tester, &participant, &foreign_operator] {
+        let (status, refused) = f.call(&route, outsider, None).await;
+        assert_eq!(
+            (status, refused["error"].as_str()),
+            (StatusCode::NOT_FOUND, Some("not_found"))
+        );
+    }
+    let (status, _) = f.call(&route, "", None).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    for cursor in ["abc", "0", "-1", ""] {
+        let (status, refused) = f
+            .call(&format!("{route}?before={cursor}"), &operator, None)
+            .await;
+        assert_eq!(
+            (status, refused["error"].as_str()),
+            (StatusCode::BAD_REQUEST, Some("invalid_request")),
+            "{cursor}"
+        );
+    }
+}

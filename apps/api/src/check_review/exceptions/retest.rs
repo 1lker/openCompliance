@@ -170,7 +170,7 @@ pub(crate) async fn link(
             )
         }
     };
-    let eligible = current_eligible(&state, &mut tx, &member, &id, digest).await;
+    let eligible = current_eligible(&state, &mut tx, &member.workspace_id, &id, digest).await;
     let out = respond(
         tx,
         member,

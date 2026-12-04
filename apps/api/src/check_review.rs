@@ -85,9 +85,20 @@ impl From<ApiFailure> for ReviewFailure {
     }
 }
 
+impl From<ReviewFailure> for ApiFailure {
+    fn from(failure: ReviewFailure) -> Self {
+        api_error(failure.0, failure.1.error)
+    }
+}
+
 impl ReviewFailure {
     pub(crate) fn is_not_found(&self) -> bool {
         self.0 == StatusCode::NOT_FOUND
+    }
+
+    /// A failure of the service, not a refusal of the request.
+    pub(crate) fn is_server_error(&self) -> bool {
+        self.0.is_server_error()
     }
 }
 
@@ -607,10 +618,36 @@ pub(crate) async fn evidence_revision(
         .map_err(database_error)?
         .pop()
         .ok_or_else(not_found)?;
+    revision_of(state, tx, &member.workspace_id, id, check).await
+}
+
+/// The current evidence revision of a check as the workspace's operators read it. A member who
+/// may open the check reads the same revision, so this answers for any of them.
+pub(crate) async fn workspace_evidence_revision(
+    state: &AppState,
+    tx: &mut Transaction<'_, Postgres>,
+    workspace: &str,
+    id: &str,
+) -> Result<EvidenceRevision, ReviewFailure> {
+    let check = checks::read_for_operators(tx, workspace, id)
+        .await
+        .map_err(database_error)?
+        .pop()
+        .ok_or_else(not_found)?;
+    revision_of(state, tx, workspace, id, check).await
+}
+
+async fn revision_of(
+    state: &AppState,
+    tx: &mut Transaction<'_, Postgres>,
+    workspace: &str,
+    id: &str,
+    check: checks::Check,
+) -> Result<EvidenceRevision, ReviewFailure> {
     let capture = github_store::review_capture(
         tx,
         state.evidence_store.as_ref(),
-        &member.workspace_id,
+        workspace,
         id,
         check.repository(),
     )
@@ -619,7 +656,7 @@ pub(crate) async fn evidence_revision(
     let mut evidence = serde_json::to_value(check).map_err(|_| unavailable())?;
     evidence.sort_all_objects();
     let digest = store::revision_digest(
-        &member.workspace_id,
+        workspace,
         &evidence,
         capture.as_ref().map(|capture| capture.digest.as_str()),
     )

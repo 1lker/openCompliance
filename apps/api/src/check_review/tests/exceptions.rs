@@ -420,7 +420,10 @@ async fn bundled_failed_example_requires_explicit_example_mode_for_exception_act
     assert_eq!(pending["exception"]["state"], "pending");
     let (_, denied) = call(&default_app, &read, &operator, None).await;
     assert_eq!(denied["eligible"], false);
-    assert_eq!(denied["exception"], pending["exception"]);
+    // Without example mode no decision can be made on it, and nothing else about it changes.
+    let mut undecidable = pending["exception"].clone();
+    undecidable["state"] = json!("undecidable");
+    assert_eq!(denied["exception"], undecidable);
 }
 
 mod compensating_control;

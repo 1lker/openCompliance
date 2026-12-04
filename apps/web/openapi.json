@@ -3082,6 +3082,86 @@
         }
       }
     },
+    "/api/checks/{id}/exceptions/earlier": {
+      "get": {
+        "tags": [
+          "check_review::exceptions"
+        ],
+        "operationId": "listEarlierCheckExceptions",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Workspace check ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "description": "Use earlierNextBefore from the check's exceptions, or nextBefore from the preceding page",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Up to 30 earlier exceptions of the check's rule and target, newest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EarlierExceptionPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid page cursor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Check unavailable in scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Earlier exceptions unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/checks/{id}/exceptions/{exception_id}/covered-runs": {
       "get": {
         "tags": [
@@ -17272,7 +17352,7 @@
           {
             "name": "scope",
             "in": "query",
-            "description": "Open (default) for pending and approved, closed for expired and rejected",
+            "description": "Open (default) for pending and approved, closed for expired, rejected and undecidable",
             "required": false,
             "schema": {
               "$ref": "#/components/schemas/ExceptionReadinessScope"
@@ -22299,6 +22379,32 @@
           }
         }
       },
+      "EarlierExceptionPage": {
+        "type": "object",
+        "required": [
+          "access",
+          "earlier",
+          "nextBefore"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "earlier": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CheckException"
+            },
+            "description": "Up to 30 earlier exceptions, newest first."
+          },
+          "nextBefore": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
       "EditVendor": {
         "allOf": [
           {
@@ -23067,7 +23173,8 @@
           "pending",
           "approved",
           "rejected",
-          "expired"
+          "expired",
+          "undecidable"
         ],
         "properties": {
           "approved": {
@@ -23080,11 +23187,17 @@
           },
           "pending": {
             "type": "integer",
-            "format": "int64"
+            "format": "int64",
+            "description": "Waiting for a decision a reviewer can still make."
           },
           "rejected": {
             "type": "integer",
             "format": "int64"
+          },
+          "undecidable": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Proposed, never decided, and past deciding: the run's evidence changed after the proposal."
           }
         }
       },
@@ -23231,6 +23344,7 @@
           "eligible",
           "exception",
           "earlier",
+          "earlierNextBefore",
           "coveredBy"
         ],
         "properties": {
@@ -23256,7 +23370,14 @@
             "items": {
               "$ref": "#/components/schemas/CheckException"
             },
-            "description": "Earlier exceptions of the check's subject, newest first: the renewal chain of `exception`,\nor for a check with none of its own, the exceptions of earlier runs it may renew."
+            "description": "The newest page of earlier exceptions of the check's subject, newest first: the renewal\nchain of `exception`, or for a check with none of its own, the exceptions of earlier runs\nit may renew."
+          },
+          "earlierNextBefore": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Pass to `GET /api/checks/{id}/exceptions/earlier` for older exceptions; null when there\nare none."
           },
           "eligible": {
             "type": "boolean",
@@ -23306,7 +23427,8 @@
           "pending",
           "approved",
           "rejected",
-          "expired"
+          "expired",
+          "undecidable"
         ]
       },
       "ExportRequest": {
