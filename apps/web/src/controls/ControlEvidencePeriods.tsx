@@ -22,10 +22,11 @@ import { useControlEvidencePeriods } from "./useControlEvidencePeriods";
 /** Placeholder rows while the first page loads: the latest period and the two before it. */
 const PENDING_ROWS = ["current", "previous", "earlier"] as const;
 
-const COVERAGE: Record<Exclude<EvidencePeriod["state"], "not_required">, { label: string; icon: OcIconName; tone: "secondary" | "warning" }> = {
+const COVERAGE: Record<EvidencePeriod["state"], { label: string; icon: OcIconName; tone: "secondary" | "warning" }> = {
   covered: { label: "Covered", icon: "oc:periodCovered", tone: "secondary" },
   gap: { label: "Not covered", icon: "oc:periodNotCovered", tone: "warning" },
   open: { label: "Not covered yet", icon: "oc:periodOpen", tone: "secondary" },
+  not_required: { label: "Not required", icon: "oc:notApplicable", tone: "secondary" },
 };
 
 /** A record count kept on one line when the text wraps. */
@@ -45,25 +46,25 @@ function otherRevisionNote(other: EvidencePeriod["otherRevisionEvidence"][number
 
 /**
  * Whether evidence covers the period, or that the revision it is judged by required none, then
- * that revision when it is not the current one, and the records on other revisions: a later
- * revision counts, an earlier one never.
+ * that revision when it required none or is not the current one, and the records on other
+ * revisions: a later revision counts, an earlier one never.
  */
 function Coverage({ period, revision }: { period: EvidencePeriod; revision: number }) {
-  const form = period.state === "not_required" ? null : COVERAGE[period.state];
-  const count = period.evidenceCount > 0 ? ` · ${records(period.evidenceCount)}` : "";
+  const form = COVERAGE[period.state];
   return (
     <VStack gap={0.5}>
-      {form ? (
-        <HStack gap={1.5} vAlign="center" className="oc-status-text">
-          <Icon icon={form.icon} size="sm" color={form.tone} />
-          <Text type="body">{form.label}{count}</Text>
-        </HStack>
-      ) : (
-        <Text type="supporting" color="secondary">Not required under revision {period.revision}{count}</Text>
-      )}
-      {form && period.revision !== revision && (
-        <Text type="supporting" color="secondary">Judged under revision {period.revision}</Text>
-      )}
+      <HStack gap={1.5} vAlign="center" className="oc-status-text">
+        <Icon icon={form.icon} size="sm" color={form.tone} />
+        <Text type="body">
+          {form.label}
+          {period.evidenceCount > 0 && ` · ${records(period.evidenceCount)}`}
+        </Text>
+      </HStack>
+      {period.state === "not_required"
+        ? <Text type="supporting" color="secondary">Under revision {period.revision}</Text>
+        : period.revision !== revision && (
+          <Text type="supporting" color="secondary">Judged under revision {period.revision}</Text>
+        )}
       {period.otherRevisionEvidence.map((other) => (
         <Text key={other.revision} type="supporting" color="secondary">
           {otherRevisionNote(other, period.evidenceCount)}

@@ -213,7 +213,8 @@ test("names the revision behind each period of a revised control and every recor
   await expect(rows.nth(3)).toContainText("Covered · 1 record");
   await expect(rows.nth(3)).toContainText("Recorded on revision 4, after this period ended");
   await expect(rows.nth(3)).not.toContainText("1 record on revision 4");
-  await expect(rows.nth(4)).toContainText("Not required under revision 2");
+  await expect(rows.nth(4)).toContainText("Not required");
+  await expect(rows.nth(4)).toContainText("Under revision 2");
   await expect(rows.nth(4)).not.toContainText("Covered");
   await expect(rows.nth(4)).not.toContainText("Not covered");
   await expect(rows.nth(4)).not.toContainText("Judged under");
