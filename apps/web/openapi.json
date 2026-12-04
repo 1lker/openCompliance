@@ -9549,7 +9549,7 @@
         },
         "responses": {
           "200": {
-            "description": "The domain is listed and the first run is due now",
+            "description": "The domain is listed; Run now reads it",
             "content": {
               "application/json": {
                 "schema": {
@@ -9709,7 +9709,7 @@
         },
         "responses": {
           "200": {
-            "description": "The hours between scheduled runs are saved",
+            "description": "The schedule is saved and its first run is due one interval after the last run, or after now when there was none",
             "content": {
               "application/json": {
                 "schema": {
@@ -9749,7 +9749,7 @@
             }
           },
           "404": {
-            "description": "No domain is listed, or unavailable in the public demo",
+            "description": "Unavailable in the public demo",
             "content": {
               "application/json": {
                 "schema": {
@@ -24255,8 +24255,7 @@
         "type": "object",
         "required": [
           "intervalHours",
-          "nextRunAt",
-          "running"
+          "nextRunAt"
         ],
         "properties": {
           "intervalHours": {
@@ -24266,9 +24265,6 @@
           "nextRunAt": {
             "type": "string",
             "format": "date-time"
-          },
-          "running": {
-            "type": "boolean"
           }
         }
       },
@@ -24277,7 +24273,8 @@
         "required": [
           "access",
           "resolver",
-          "domains"
+          "domains",
+          "running"
         ],
         "properties": {
           "access": {
@@ -24303,13 +24300,18 @@
             "type": "string",
             "description": "The resolver the records are read through."
           },
+          "running": {
+            "type": "boolean",
+            "description": "True while a run, scheduled or started with Run now, is reading the domains."
+          },
           "schedule": {
             "oneOf": [
               {
                 "type": "null"
               },
               {
-                "$ref": "#/components/schemas/EmailDomainSchedule"
+                "$ref": "#/components/schemas/EmailDomainSchedule",
+                "description": "Null until the operator saves a schedule; nothing runs on its own before then."
               }
             ]
           }

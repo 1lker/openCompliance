@@ -4299,7 +4299,6 @@ export interface components {
             intervalHours: number;
             /** Format: date-time */
             nextRunAt: string;
-            running: boolean;
         };
         EmailDomains: {
             access: components["schemas"]["Member"];
@@ -4307,6 +4306,8 @@ export interface components {
             lastRun?: null | components["schemas"]["EmailDomainRun"];
             /** @description The resolver the records are read through. */
             resolver: string;
+            /** @description True while a run, scheduled or started with Run now, is reading the domains. */
+            running: boolean;
             schedule?: null | components["schemas"]["EmailDomainSchedule"];
         };
         EngagementActor: {
@@ -15495,7 +15496,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description The domain is listed and the first run is due now */
+            /** @description The domain is listed; Run now reads it */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -15638,7 +15639,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description The hours between scheduled runs are saved */
+            /** @description The schedule is saved and its first run is due one interval after the last run, or after now when there was none */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -15674,7 +15675,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description No domain is listed, or unavailable in the public demo */
+            /** @description Unavailable in the public demo */
             404: {
                 headers: {
                     [name: string]: unknown;
