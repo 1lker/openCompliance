@@ -1213,3 +1213,36 @@ async fn a_create_retry_returns_the_saved_engagement_after_its_end_date_has_pass
         (StatusCode::BAD_REQUEST, json!("invalid_access_window"))
     );
 }
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn an_engagement_whose_access_starts_after_it_ends_is_refused_and_nothing_is_saved() {
+    let team = Team::new().await;
+    let selection = team.check("approval").await;
+    let (status, body) = team
+        .post(
+            &team.operator,
+            ENGAGEMENTS,
+            "operator",
+            json!({
+                "requestId": "inverted", "title": "Northwind SOC 2 fieldwork",
+                "periodFrom": "2026-01-01", "periodUntil": "2026-02-01",
+                "accessStartsOn": "2999-03-31", "accessEndsOn": "2999-01-04",
+                "selections": [selection],
+            }),
+        )
+        .await;
+    assert_eq!(
+        (status, body["error"].clone()),
+        (StatusCode::BAD_REQUEST, json!("invalid_access_window")),
+        "{body}"
+    );
+    let saved: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM audit_engagements WHERE workspace_id = $1 AND request_id = 'inverted'",
+    )
+    .bind(&team.workspace)
+    .fetch_one(&team.pool)
+    .await
+    .unwrap();
+    assert_eq!(saved, 0);
+}

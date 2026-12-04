@@ -161,6 +161,13 @@ fn require_changeable(engagement: &AuditEngagement) -> Result<(), ApiFailure> {
     require_not_completed(engagement)
 }
 
+pub(crate) fn require_ordered_window(
+    starts_on: NaiveDate,
+    ends_on: NaiveDate,
+) -> Result<(), ApiFailure> {
+    window::ordered(starts_on, ends_on)
+}
+
 pub(crate) async fn check_window(
     connection: &mut PgConnection,
     starts_on: NaiveDate,

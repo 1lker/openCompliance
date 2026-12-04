@@ -43,19 +43,32 @@ impl MaxAccessWindow {
     }
 }
 
-/// A window starts no later than it ends, has not already ended on the database's UTC date and
-/// stays within the deployment's maximum.
+/// A window starts no later than it ends. This does not depend on today's date, so a request that
+/// breaks it is refused before anything is written.
+pub(crate) fn ordered(starts_on: NaiveDate, ends_on: NaiveDate) -> Result<(), ApiFailure> {
+    if starts_on > ends_on {
+        return Err(api_error(
+            axum::http::StatusCode::BAD_REQUEST,
+            "invalid_access_window",
+        ));
+    }
+    Ok(())
+}
+
+/// A window is ordered, has not already ended on the database's UTC date and stays within the
+/// deployment's maximum.
 pub(crate) async fn check(
     connection: &mut PgConnection,
     starts_on: NaiveDate,
     ends_on: NaiveDate,
     maximum: Option<MaxAccessWindow>,
 ) -> Result<(), ApiFailure> {
+    ordered(starts_on, ends_on)?;
     let today = sqlx::query_scalar::<_, NaiveDate>("SELECT (now() AT TIME ZONE 'UTC')::date")
         .fetch_one(connection)
         .await
         .map_err(access::unavailable)?;
-    if starts_on > ends_on || ends_on < today {
+    if ends_on < today {
         return Err(api_error(
             axum::http::StatusCode::BAD_REQUEST,
             "invalid_access_window",

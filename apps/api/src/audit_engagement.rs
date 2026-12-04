@@ -1034,6 +1034,7 @@ fn validate(input: &mut CreateAuditEngagement) -> Result<(), ApiFailure> {
     {
         return Err(invalid());
     }
+    team::require_ordered_window(input.access_starts_on, input.access_ends_on)?;
     if input.selections.iter().any(|selection| !selection.valid())
         || input
             .prowler_evidence_selections
