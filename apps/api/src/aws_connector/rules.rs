@@ -6,10 +6,9 @@ use crate::{
     test_catalog::{CatalogRule, RuleVersion},
 };
 
-const VERSION: &str = "1";
-
 const fn identity(
     id: &'static str,
+    version: &'static str,
     check_prefix: &'static str,
     permissions: &'static [&'static str],
     title: &'static str,
@@ -17,7 +16,7 @@ const fn identity(
 ) -> RuleIdentity {
     RuleIdentity {
         id,
-        version: VERSION,
+        version,
         provider: Provider::Aws,
         permissions,
         check_prefix,
@@ -29,6 +28,7 @@ const fn identity(
 
 pub(crate) const S3_PUBLIC_ACCESS: RuleIdentity = identity(
     "aws-s3-account-public-access-block",
+    "aws-s3-account-public-access-block@1",
     "aws-s3-account-public-access",
     &["s3:GetAccountPublicAccessBlock"],
     "S3 Block Public Access for the account",
@@ -37,6 +37,7 @@ pub(crate) const S3_PUBLIC_ACCESS: RuleIdentity = identity(
 
 pub(crate) const CLOUDTRAIL: RuleIdentity = identity(
     "aws-cloudtrail-all-regions",
+    "aws-cloudtrail-all-regions@1",
     "aws-cloudtrail-regions",
     &[
         "ec2:DescribeRegions",
@@ -50,6 +51,7 @@ pub(crate) const CLOUDTRAIL: RuleIdentity = identity(
 
 pub(crate) const ROOT_MFA: RuleIdentity = identity(
     "aws-root-mfa",
+    "aws-root-mfa@1",
     "aws-root-mfa",
     &[
         "iam:GenerateCredentialReport",
@@ -62,6 +64,7 @@ pub(crate) const ROOT_MFA: RuleIdentity = identity(
 
 pub(crate) const ROOT_ACCESS_KEYS: RuleIdentity = identity(
     "aws-root-no-access-keys",
+    "aws-root-no-access-keys@1",
     "aws-root-access-keys",
     &[
         "iam:GenerateCredentialReport",
@@ -74,6 +77,7 @@ pub(crate) const ROOT_ACCESS_KEYS: RuleIdentity = identity(
 
 pub(crate) const PASSWORD_POLICY: RuleIdentity = identity(
     "aws-iam-password-policy",
+    "aws-iam-password-policy@1",
     "aws-iam-password-policy",
     &[
         "iam:GetAccountPasswordPolicy",
@@ -86,6 +90,7 @@ pub(crate) const PASSWORD_POLICY: RuleIdentity = identity(
 
 pub(crate) const GUARDDUTY: RuleIdentity = identity(
     "aws-guardduty-enabled",
+    "aws-guardduty-enabled@1",
     "aws-guardduty",
     &[
         "ec2:DescribeRegions",
@@ -98,6 +103,7 @@ pub(crate) const GUARDDUTY: RuleIdentity = identity(
 
 pub(crate) const EBS_ENCRYPTION: RuleIdentity = identity(
     "aws-ec2-ebs-default-encryption",
+    "aws-ec2-ebs-default-encryption@1",
     "aws-ebs-default-encryption",
     &["ec2:DescribeRegions", "ec2:GetEbsEncryptionByDefault"],
     "EBS encryption by default",
@@ -106,6 +112,7 @@ pub(crate) const EBS_ENCRYPTION: RuleIdentity = identity(
 
 pub(crate) const ACCESS_ANALYZER: RuleIdentity = identity(
     "aws-access-analyzer-enabled",
+    "aws-access-analyzer-enabled@1",
     "aws-access-analyzer",
     &["ec2:DescribeRegions", "access-analyzer:ListAnalyzers"],
     "IAM Access Analyzer in every selected Region",
@@ -114,6 +121,7 @@ pub(crate) const ACCESS_ANALYZER: RuleIdentity = identity(
 
 pub(crate) const CONFIG_RECORDER: RuleIdentity = identity(
     "aws-config-recorder-enabled",
+    "aws-config-recorder-enabled@1",
     "aws-config-recorder",
     &[
         "ec2:DescribeRegions",
@@ -127,6 +135,7 @@ pub(crate) const CONFIG_RECORDER: RuleIdentity = identity(
 
 pub(crate) const SECURITY_HUB: RuleIdentity = identity(
     "aws-securityhub-enabled",
+    "aws-securityhub-enabled@1",
     "aws-securityhub",
     &[
         "ec2:DescribeRegions",
@@ -174,7 +183,7 @@ pub(crate) const CATALOG_S3_PUBLIC_ACCESS: CatalogRule = catalog(
     ACCOUNT_SCOPE,
     "Turn on all four Block Public Access settings for the account in the S3 console.",
     &[RuleVersion {
-        version: VERSION,
+        version: "aws-s3-account-public-access-block@1",
         checks: "The four account-level S3 Block Public Access settings, as S3 Control reports them for the account.",
         passes_when: "Block public ACLs, ignore public ACLs, block public policies and restrict public buckets are all on.",
         fails_when: "Any of the four settings is off, or the account has no Block Public Access configuration.",
@@ -187,7 +196,7 @@ pub(crate) const CATALOG_CLOUDTRAIL: CatalogRule = catalog(
     REGION_SCOPE,
     "Create a multi-Region trail, or an organization trail, that logs read and write management events, and fix the delivery error of any trail that reports one.",
     &[RuleVersion {
-        version: VERSION,
+        version: "aws-cloudtrail-all-regions@1",
         checks: "Which trails exist in each selected Region, counting a multi-Region or organization trail in every Region it covers, whether each is logging now, whether its delivery is failing, and which management events it records.",
         passes_when: "A multi-Region trail is logging read and write management events, and every selected Region has a covering trail that is logging with no delivery error.",
         fails_when: "There is no such multi-Region trail, or a selected Region has no covering trail that is logging without a delivery error. A stopped trail fails.",
@@ -200,7 +209,7 @@ pub(crate) const CATALOG_ROOT_MFA: CatalogRule = catalog(
     ACCOUNT_SCOPE,
     "Turn on MFA for the root user, or remove root credentials from member accounts with centralized root access.",
     &[RuleVersion {
-        version: VERSION,
+        version: "aws-root-mfa@1",
         checks: "The root user row of the IAM credential report, cross-checked with the account summary.",
         passes_when: "The root user has MFA active, or has no password and no active access key.",
         fails_when: "The root user has a password or an active access key without MFA.",
@@ -213,7 +222,7 @@ pub(crate) const CATALOG_ROOT_ACCESS_KEYS: CatalogRule = catalog(
     ACCOUNT_SCOPE,
     "Delete the root user's access keys and use IAM roles instead.",
     &[RuleVersion {
-        version: VERSION,
+        version: "aws-root-no-access-keys@1",
         checks: "The root user's access keys in the IAM credential report, cross-checked with the account summary.",
         passes_when: "Neither root access key is active.",
         fails_when: "A root access key is active.",
@@ -226,7 +235,7 @@ pub(crate) const CATALOG_PASSWORD_POLICY: CatalogRule = catalog(
     ACCOUNT_SCOPE,
     "Set an account password policy that meets your authentication standard, or move people to federated sign-in.",
     &[RuleVersion {
-        version: VERSION,
+        version: "aws-iam-password-policy@1",
         checks: "The IAM account password policy against the configured standard: all four character classes, a minimum length, reuse prevention and a maximum age.",
         passes_when: "A policy exists, requires all four character classes, and meets the minimum length, reuse prevention and maximum age of the standard.",
         fails_when: "No policy exists, a value is below the standard, or reuse prevention or a maximum age is not set.",
@@ -239,7 +248,7 @@ pub(crate) const CATALOG_GUARDDUTY: CatalogRule = catalog(
     REGION_SCOPE,
     "Enable GuardDuty in every selected Region, ideally through the organization's delegated administrator.",
     &[RuleVersion {
-        version: VERSION,
+        version: "aws-guardduty-enabled@1",
         checks: "Whether each selected Region has a GuardDuty detector and whether it is enabled.",
         passes_when: "Every selected Region has an enabled detector.",
         fails_when: "Never: GuardDuty is a paid service the team may not use.",
@@ -252,7 +261,7 @@ pub(crate) const CATALOG_EBS_ENCRYPTION: CatalogRule = catalog(
     REGION_SCOPE,
     "Turn on EBS encryption by default in each selected Region.",
     &[RuleVersion {
-        version: VERSION,
+        version: "aws-ec2-ebs-default-encryption@1",
         checks: "The account's EBS encryption by default setting in each selected Region.",
         passes_when: "EBS encryption by default is on in every selected Region.",
         fails_when: "It is off in a selected Region.",
@@ -265,7 +274,7 @@ pub(crate) const CATALOG_ACCESS_ANALYZER: CatalogRule = catalog(
     REGION_SCOPE,
     "Create an account or organization analyzer in every selected Region.",
     &[RuleVersion {
-        version: VERSION,
+        version: "aws-access-analyzer-enabled@1",
         checks: "The external access analyzers (account or organization) of IAM Access Analyzer in each selected Region.",
         passes_when: "Every selected Region has an active external access analyzer.",
         fails_when: "A selected Region has no external access analyzer, or only disabled or failed ones.",
@@ -278,7 +287,7 @@ pub(crate) const CATALOG_CONFIG_RECORDER: CatalogRule = catalog(
     REGION_SCOPE,
     "Turn on AWS Config with a recorder that records all supported resources and a delivery channel in every selected Region.",
     &[RuleVersion {
-        version: VERSION,
+        version: "aws-config-recorder-enabled@1",
         checks: "The AWS Config recorder of each selected Region: whether it is recording, its last status, whether it records all supported resource types, its role and its delivery channel.",
         passes_when: "Every selected Region has a recorder that is recording all supported resource types with a successful last status, a delivery channel, and the AWS Config service-linked role.",
         fails_when: "A selected Region has no recorder, it is not recording, its last status is a failure, it has no delivery channel, or it uses another role.",
@@ -291,7 +300,7 @@ pub(crate) const CATALOG_SECURITY_HUB: CatalogRule = catalog(
     REGION_SCOPE,
     "Enable Security Hub CSPM and a standard such as AWS Foundational Security Best Practices in every selected Region.",
     &[RuleVersion {
-        version: VERSION,
+        version: "aws-securityhub-enabled@1",
         checks: "Whether Security Hub CSPM is enabled in each selected Region and whether a security standard is ready.",
         passes_when: "Every selected Region has Security Hub CSPM enabled with at least one ready standard.",
         fails_when: "Never: Security Hub is a paid service the team may not use.",
