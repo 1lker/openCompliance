@@ -197,6 +197,10 @@ async fn every_route_names_people_from_the_session_workspace_only() {
         ),
     )
     .await;
+    let due: String = sqlx::query_scalar("SELECT ((now() AT TIME ZONE 'UTC')::date + 7)::text")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
     let today: String = sqlx::query_scalar("SELECT (now() AT TIME ZONE 'UTC')::date::text")
         .fetch_one(&pool)
         .await
@@ -273,7 +277,8 @@ async fn every_route_names_people_from_the_session_workspace_only() {
             binding("op", "names-remediation"),
             json!({
                 "sourceKind": "external_finding", "sourceId": finding["id"],
-                "ownerMemberId": "owner", "severity": "high"
+                "ownerMemberId": "owner", "severity": "high", "dueOn": due,
+                "dueReason": "Agreed with the owner."
             }),
         )),
     )

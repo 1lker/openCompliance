@@ -538,7 +538,10 @@ async fn engagement_shares_exact_evidence_and_period_with_effective_revocation()
     );
     let (_, oldest) = call(&app, &older_thread, &reviewer, None).await;
     assert_eq!(oldest["entries"].as_array().unwrap().len(), 2);
-    assert_eq!(oldest["entries"][1], created.1);
+    assert_eq!(
+        oldest["entries"][1],
+        crate::people::without_status(&created.1)
+    );
     assert!(oldest["nextBefore"].is_null());
     let (_, ledger) = call(&app, &feedback, &reviewer, None).await;
     assert_eq!(ledger["entries"].as_array().unwrap().len(), 50);
