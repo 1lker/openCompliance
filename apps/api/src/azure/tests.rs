@@ -1366,6 +1366,53 @@ async fn an_azure_cli_that_hangs_is_stopped_after_the_request_timeout() {
     );
 }
 
+/// An `az` launcher that runs the CLI as a child, without `exec`, and hangs: the timeout stops
+/// the launcher and the process it started alike.
+#[tokio::test]
+async fn a_hung_cli_behind_a_launcher_is_stopped_with_every_process_it_started() {
+    use std::os::unix::fs::PermissionsExt;
+
+    use rustix::process::{Pid, Signal, kill_process, test_kill_process};
+
+    use open_compliance_api::google_workspace::REQUEST_TIMEOUT;
+    let directory = std::env::temp_dir().join(format!(
+        "open-compliance-azure-launcher-{}",
+        crate::access::random_token().unwrap()
+    ));
+    std::fs::create_dir(&directory).unwrap();
+    let program = directory.join("az");
+    let started = directory.join("started");
+    std::fs::write(
+        &program,
+        format!(
+            "#!/bin/sh\nsleep 600 &\necho $! > '{}'\nwait\n",
+            started.display()
+        ),
+    )
+    .unwrap();
+    std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o700)).unwrap();
+    let token = auth::cli_token(program.to_str().unwrap(), TENANT).await;
+    let child: i32 = std::fs::read_to_string(&started)
+        .unwrap()
+        .trim()
+        .parse()
+        .unwrap();
+    let child = Pid::from_raw(child).unwrap();
+    // A stopped process is gone once its new parent has reaped it.
+    let deadline = std::time::Instant::now() + REQUEST_TIMEOUT;
+    let mut running = test_kill_process(child).is_ok();
+    while running && std::time::Instant::now() < deadline {
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        running = test_kill_process(child).is_ok();
+    }
+    if running {
+        let _ = kill_process(child, Signal::KILL);
+    }
+    std::fs::remove_dir_all(&directory).unwrap();
+    assert_eq!(token, Err(AuthError::Unavailable));
+    assert!(!running, "the process the CLI started outlived the timeout");
+}
+
 mod routes {
     use std::sync::Arc;
 

@@ -6,9 +6,9 @@
 
 use std::{
     io::Read,
+    os::unix::process::CommandExt,
     path::Path,
     process::{Command, Stdio},
-    sync::{Arc, Mutex},
 };
 
 use base64::{
@@ -17,6 +17,7 @@ use base64::{
 };
 use chrono::{Duration, Utc};
 use jsonwebtoken::{Algorithm, EncodingKey, Header};
+use rustix::process::{Pid, Signal, kill_process_group};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use utoipa::ToSchema;
@@ -190,7 +191,8 @@ async fn client_credentials(
 }
 
 /// The Azure CLI's token for the tenant, from the signed-in CLI on this host. The CLI gets
-/// no input and as long as one connector request to answer; one that hangs is stopped.
+/// no input and as long as one connector request to answer; one that hangs is stopped with
+/// every process it started, since it runs in a process group of its own.
 pub(crate) async fn cli_token(program: &str, tenant: &str) -> Result<String, AuthError> {
     let mut child = Command::new(program)
         .args([
@@ -206,23 +208,22 @@ pub(crate) async fn cli_token(program: &str, tenant: &str) -> Result<String, Aut
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
+        .process_group(0)
         .spawn()
         .map_err(|_| AuthError::Unreadable)?;
+    let group = Pid::from_child(&child);
     let stdout = child.stdout.take();
-    let child = Arc::new(Mutex::new(child));
-    let waited = Arc::clone(&child);
     let finished = tokio::task::spawn_blocking(move || {
         let mut bytes = Vec::new();
         stdout?.read_to_end(&mut bytes).ok()?;
-        let status = waited.lock().ok()?.wait().ok()?;
+        let status = child.wait().ok()?;
         Some((status, bytes))
     });
     let Ok(Ok(Some((status, bytes)))) = tokio::time::timeout(REQUEST_TIMEOUT, finished).await
     else {
-        // A CLI still writing holds no lock: it is stopped, and the reader reaps it.
-        if let Ok(mut running) = child.try_lock() {
-            let _ = running.kill();
-        }
+        // The CLI and every process it started are stopped, which closes their output; the
+        // reader then reaps the CLI.
+        let _ = kill_process_group(group, Signal::KILL);
         return Err(AuthError::Unavailable);
     };
     if !status.success() {
