@@ -13,10 +13,10 @@ use tower::ServiceExt;
 use super::{
     records::{self, Policy},
     resolver::{Answer, DnsResolver, Dnssec, Read, Reason},
-    rules::{ALL, Domain, Rule},
+    rules::{Domain, Rule},
     run::run_domain,
     schedule,
-    walk::{self, DmarcLookup, SpfAll, SpfCount, Step},
+    walk::{self, Step},
 };
 use crate::{
     AppState,
@@ -758,11 +758,6 @@ fn the_dmarc_walk_reads_the_domain_then_its_parents_and_stops_at_eight() {
     assert!(
         matches!(walk::spf_all(&reads, "example.com"), Step::Need(name) if name == "example.com")
     );
-    let _ = (
-        SpfAll::NoRecord(String::new()),
-        SpfCount::NoRecord,
-        DmarcLookup::Missing { read: Vec::new() },
-    );
 }
 
 // The routes and the schedule, against the database.
@@ -902,7 +897,7 @@ async fn finished(test: &Fixture) -> Value {
     panic!("the run did not end");
 }
 
-fn result<'a>(domain: &'a Value, rule: Rule) -> &'a Value {
+fn result(domain: &Value, rule: Rule) -> &Value {
     domain["results"]
         .as_array()
         .unwrap()
@@ -971,8 +966,6 @@ async fn adding_a_domain_and_running_it_shows_each_rules_result() {
         health,
         crate::connector_contract::health::HealthState::Verified
     );
-    let sources = test.resolver.answers.len();
-    assert!(sources > 0);
 }
 
 #[tokio::test]
@@ -1293,5 +1286,4 @@ async fn the_public_demo_has_no_email_domains() {
             "{path}"
         );
     }
-    let _ = ALL;
 }
