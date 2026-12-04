@@ -86,6 +86,7 @@ export const LIFECYCLES = {
     approved: done("Approved"),
     rejected: plain("Rejected"),
     expired: attention("Expired"),
+    undecidable: plain("Can no longer be decided"),
   },
   follow_up: {
     open: progress("Open"),

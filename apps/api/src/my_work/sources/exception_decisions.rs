@@ -1,9 +1,15 @@
+use sqlx::PgConnection;
+
 use super::super::{Source, WorkAction, WorkKind};
-use crate::{access::Role, check_review::exceptions::EXCEPTION_STATE};
+use crate::{
+    access::{Member, Role},
+    check_review::exceptions::EXCEPTION_STATE,
+};
 
 /// Exception proposals waiting for an independent decision from a reviewer who may open the
-/// check and is neither the proposer nor the owner. The work has no deadline: it is dated by the
-/// day the proposal was made, and the reviewer sees how long it has waited.
+/// check and is neither the proposer nor the owner. A proposal that can no longer be decided is
+/// not work (`$9`). The work has no deadline: it is dated by the day the proposal was made, and
+/// the reviewer sees how long it has waited.
 pub(super) const SOURCE: Source = Source {
     kind: WorkKind::ExceptionDecision,
     action: WorkAction::DecideException,
@@ -17,7 +23,16 @@ fn items() -> String {
                 p.check_id AS check_id,p.evidence_revision_digest AS evidence_revision_digest,
                 COALESCE(receipt.evidence->>'title',p.check_id) AS title,
                 p.reason AS detail,NULL::date AS due_on,(p.proposed_at AT TIME ZONE 'UTC')::date AS waiting_since
-         FROM check_exception_proposals p
+         {} AND p.id <> ALL($9::bigint[])",
+        candidates()
+    )
+}
+
+/// The pending proposals the member would be asked to decide, before those that can no longer be
+/// decided are left out. `$1` is the workspace ID and `$2` the member ID.
+fn candidates() -> String {
+    format!(
+        "FROM check_exception_proposals p
          LEFT JOIN check_exception_decisions d
            ON (d.workspace_id,d.check_id,d.exception_id)=(p.workspace_id,p.check_id,p.id)
          JOIN review_evidence_receipts receipt
@@ -30,4 +45,17 @@ fn items() -> String {
                WHERE (grant_row.workspace_id,grant_row.member_id,grant_row.check_id)=($1,$2,p.check_id)
            )"
     )
+}
+
+/// The IDs of the pending proposals the member would be asked to decide: the only ones whose
+/// evidence My work reads to leave out those that can no longer be decided.
+pub(in crate::my_work) async fn candidate_ids(
+    connection: &mut PgConnection,
+    member: &Member,
+) -> Result<Vec<i64>, sqlx::Error> {
+    sqlx::query_scalar(&format!("SELECT p.id {}", candidates()))
+        .bind(&member.workspace_id)
+        .bind(&member.member_id)
+        .fetch_all(connection)
+        .await
 }
