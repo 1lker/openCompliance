@@ -872,7 +872,9 @@ async fn a_connector_workspace_must_exist_and_other_workspaces_stay_out_of_a_sco
         oidc: Setup::Disabled,
         github: Setup::Disabled,
         google: Setup::Disabled,
+        google_cloud: Setup::Disabled,
         prowler_workspace: Setup::Ready(workspace.to_owned()),
+        azure: Setup::Disabled,
         evidence_directory: None,
         thresholds: Thresholds::from_environment(),
     };
@@ -918,6 +920,8 @@ async fn a_connector_workspace_must_exist_and_other_workspaces_stay_out_of_a_sco
             ProbeId::TlsCertificate,
             ProbeId::GithubApp,
             ProbeId::GoogleClient,
+            ProbeId::GoogleCloud,
+            ProbeId::AzureConnection,
             ProbeId::ProwlerWorkspace,
             ProbeId::EvidenceDirectory,
             ProbeId::ClockSkew,
@@ -925,4 +929,24 @@ async fn a_connector_workspace_must_exist_and_other_workspaces_stay_out_of_a_sco
         ]
     );
     assert!(report.ready);
+}
+
+#[test]
+fn a_passing_azure_check_says_which_credential_source_signs_in() {
+    use crate::azure::auth::CredentialSource;
+    let hints: Vec<&str> = [
+        CredentialSource::ClientSecret,
+        CredentialSource::ClientCertificate,
+        CredentialSource::AzureCli,
+    ]
+    .into_iter()
+    .map(|source| {
+        let probe = super::azure::verified(source);
+        assert_eq!(probe.status, Status::Ok);
+        probe
+            .hint
+            .expect("a passing check names its credential source")
+    })
+    .collect();
+    assert!(hints[0] != hints[1] && hints[1] != hints[2] && hints[0] != hints[2]);
 }

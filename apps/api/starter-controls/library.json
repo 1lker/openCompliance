@@ -1,6 +1,6 @@
 {
   "formatVersion": 1,
-  "version": 1,
+  "version": 5,
   "name": "Open Compliance starter controls",
   "note": "Written by the Open Compliance project in its own words. Requirements are named only by their codes in the shipped framework packs; no standard text is reproduced. Review intervals are suggestions for the team to change.",
   "entries": [
@@ -378,6 +378,12 @@
       "scope": "Every system in program scope.",
       "evidenceType": "policy",
       "reviewInterval": "yearly",
+      "connectorTests": [
+        "google-cloud.iam-basic-roles-not-used@1",
+        "google-cloud.bucket-not-public@1",
+        "google-cloud.bucket-uniform-access@1",
+        "azure-storage-no-public-blob-access@1"
+      ],
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -455,6 +461,11 @@
       "scope": "Production systems and the code and infrastructure that run them.",
       "evidenceType": "recurring_manual_evidence",
       "reviewInterval": "quarterly",
+      "connectorTests": [
+        "google-cloud.iam-basic-roles-not-used@1",
+        "slack.admins-2fa-or-sso@1",
+        "slack.owner-admin-count@1"
+      ],
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -482,6 +493,9 @@
       "evidenceType": "automated_rule",
       "reviewInterval": "monthly",
       "automatedRule": "google-workspace.selected-super-admin-2sv@2",
+      "connectorTests": [
+        "slack.admins-2fa-or-sso@1"
+      ],
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -514,6 +528,10 @@
       "scope": "Every system in program scope.",
       "evidenceType": "policy",
       "reviewInterval": "yearly",
+      "connectorTests": [
+        "google-cloud.iam-sa-keys-rotated@1",
+        "slack.all-users-2fa-or-sso@1"
+      ],
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -820,6 +838,9 @@
       "scope": "Production systems and the code and infrastructure that run them.",
       "evidenceType": "recurring_manual_evidence",
       "reviewInterval": "monthly",
+      "connectorTests": [
+        "azure-defender-plans-enabled@1"
+      ],
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -845,6 +866,21 @@
       "scope": "Production systems and the code and infrastructure that run them.",
       "evidenceType": "record",
       "reviewInterval": "quarterly",
+      "connectorTests": [
+        "google-cloud.no-default-network@1",
+        "email-domain-spf-record-published@1",
+        "email-domain-spf-fails-unapproved-senders@1",
+        "email-domain-spf-within-dns-lookup-limit@1",
+        "email-domain-dkim-key-published@1",
+        "email-domain-dkim-key-strength@1",
+        "email-domain-dmarc-record-published@1",
+        "email-domain-dmarc-policy-reject@1",
+        "email-domain-dmarc-subdomain-policy@1",
+        "email-domain-dmarc-aggregate-report-address@1",
+        "email-domain-dmarc-failure-report-address@1",
+        "email-domain-dmarc-report-destination-authorised@1",
+        "email-domain-parked-domains-reject-mail@1"
+      ],
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -906,6 +942,20 @@
       "scope": "Every system in program scope.",
       "evidenceType": "policy",
       "reviewInterval": "yearly",
+      "connectorTests": [
+        "email-domain-spf-record-published@1",
+        "email-domain-spf-fails-unapproved-senders@1",
+        "email-domain-spf-within-dns-lookup-limit@1",
+        "email-domain-dkim-key-published@1",
+        "email-domain-dkim-key-strength@1",
+        "email-domain-dmarc-record-published@1",
+        "email-domain-dmarc-policy-reject@1",
+        "email-domain-dmarc-subdomain-policy@1",
+        "email-domain-dmarc-aggregate-report-address@1",
+        "email-domain-dmarc-failure-report-address@1",
+        "email-domain-dmarc-report-destination-authorised@1",
+        "email-domain-parked-domains-reject-mail@1"
+      ],
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -930,6 +980,12 @@
       "scope": "Production systems and the code and infrastructure that run them.",
       "evidenceType": "record",
       "reviewInterval": "yearly",
+      "connectorTests": [
+        "google-cloud.sql-ssl-enforced@1",
+        "azure-storage-secure-transfer@1",
+        "azure-storage-min-tls@1",
+        "azure-keyvault-recoverable@1"
+      ],
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -995,6 +1051,10 @@
       "scope": "Production systems and the code and infrastructure that run them.",
       "evidenceType": "record",
       "reviewInterval": "yearly",
+      "connectorTests": [
+        "google-cloud.bucket-not-public@1",
+        "azure-storage-no-public-blob-access@1"
+      ],
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -1027,6 +1087,9 @@
       "scope": "Production systems and the code and infrastructure that run them.",
       "evidenceType": "recurring_manual_evidence",
       "reviewInterval": "quarterly",
+      "connectorTests": [
+        "azure-keyvault-recoverable@1"
+      ],
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -1083,6 +1146,11 @@
       "scope": "Production systems and the code and infrastructure that run them.",
       "evidenceType": "recurring_manual_evidence",
       "reviewInterval": "monthly",
+      "connectorTests": [
+        "azure-defender-plans-enabled@1",
+        "azure-defender-alert-notifications@1",
+        "azure-activitylog-diagnostic-setting@1"
+      ],
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -1117,6 +1185,15 @@
       "scope": "Production systems and the code and infrastructure that run them.",
       "evidenceType": "record",
       "reviewInterval": "yearly",
+      "connectorTests": [
+        "google-cloud.no-default-network@1",
+        "google-cloud.fw-no-public-ssh@1",
+        "google-cloud.fw-no-public-rdp@1",
+        "google-cloud.sql-not-open-to-internet@1",
+        "azure-nsg-no-rdp-from-internet@1",
+        "azure-nsg-no-ssh-from-internet@1",
+        "azure-sql-public-network@1"
+      ],
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -1202,6 +1279,10 @@
       "scope": "Every system in program scope.",
       "evidenceType": "policy",
       "reviewInterval": "yearly",
+      "connectorTests": [
+        "azure-defender-security-contact@1",
+        "azure-defender-alert-notifications@1"
+      ],
       "mappings": [
         {
           "framework": "aicpa-soc2-security",

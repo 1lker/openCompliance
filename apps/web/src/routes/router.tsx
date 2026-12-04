@@ -97,7 +97,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
   const controlsRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths.controls,
-    validateSearch: searchParams("control", "request", "revision", "evidence"),
+    validateSearch: searchParams("control", "request", "revision", "evidence", "starter"),
     ...screenOptions("controls", () => import("./screens/ControlsScreen")),
   });
   const programScopeRoute = createRoute({
@@ -169,7 +169,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
   const frameworksRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths.frameworks,
-    validateSearch: searchParams("pack", "requirement"),
+    validateSearch: searchParams("pack", "requirement", "starter"),
     ...screenOptions("frameworks", () => import("./screens/FrameworksScreen")),
   });
   const googleWorkspaceRoute = createRoute({
@@ -177,6 +177,30 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     path: viewPaths["google-workspace"],
     validateSearch: searchParams(),
     ...screenOptions("google-workspace", () => import("./screens/GoogleWorkspaceScreen")),
+  });
+  const googleCloudRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths["google-cloud"],
+    validateSearch: searchParams(),
+    ...screenOptions("google-cloud", () => import("./screens/GoogleCloudScreen")),
+  });
+  const slackRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.slack,
+    validateSearch: searchParams("slackError"),
+    ...screenOptions("slack", () => import("./screens/SlackScreen")),
+  });
+  const emailDomainsRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths["email-domains"],
+    validateSearch: searchParams(),
+    ...screenOptions("email-domains", () => import("./screens/EmailDomainsScreen")),
+  });
+  const azureRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.azure,
+    validateSearch: searchParams(),
+    ...screenOptions("azure", () => import("./screens/AzureScreen")),
   });
   const setupCheckRoute = createRoute({
     getParentRoute: () => rootRoute,
@@ -201,6 +225,12 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     path: viewPaths.tests,
     validateSearch: searchParams("rule"),
     ...screenOptions("tests", () => import("./screens/TestsScreen")),
+  });
+  const connectorCoverageRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths["connector-coverage"],
+    validateSearch: searchParams("connector"),
+    ...screenOptions("connector-coverage", () => import("./screens/ConnectorCoverageScreen")),
   });
   const unknownPathRoute = createRoute({
     getParentRoute: () => rootRoute,
@@ -231,10 +261,15 @@ export function createWorkspaceRouter(layout: RouteComponent) {
       vendorsRoute,
       frameworksRoute,
       googleWorkspaceRoute,
+      googleCloudRoute,
+      slackRoute,
+      emailDomainsRoute,
+      azureRoute,
       setupCheckRoute,
       connectorsRoute,
       notificationsRoute,
       testsRoute,
+      connectorCoverageRoute,
       unknownPathRoute,
     ]),
     context: { session: {} },

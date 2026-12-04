@@ -15,6 +15,7 @@ import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import { WorkspacePending } from "../WorkspaceFeedback";
+import RequirementConnectors from "../connector-coverage/RequirementConnectors";
 import MapControlDrawer, { type MapStart } from "./MapControlDrawer";
 import { OriginLabel, packSearch } from "./pack-display";
 import { readGaps, type GapView as Gaps, type PackKey, type Requirement } from "./transport";
@@ -108,14 +109,18 @@ function MappedControls({ requirement, narrow, onMap }: { requirement: Requireme
   );
 }
 
-export default function GapView({ access, pack, requirement, onNavigateSearch, onAccessChange }: {
+export default function GapView({ access, pack, requirement, onNavigateSearch, onAccessChange, onAddStarter, additions }: {
   access: WorkspaceAccess;
   pack: PackKey;
   requirement: string | null;
   onNavigateSearch: (nextSearch: string, options?: { replace?: boolean }) => void;
   onAccessChange: (error?: ApiError) => void;
+  /** Opens the starter controls flow with this framework chosen. */
+  onAddStarter: () => void;
+  /** Changes when the starter flow added controls, so the requirements are read again behind the open view. */
+  additions: number;
 }) {
-  const read = useCallback((signal: AbortSignal) => readGaps(access, pack, signal), [access, pack.origin, pack.framework, pack.edition]);
+  const read = useCallback((signal: AbortSignal) => readGaps(access, pack, signal), [access, pack.origin, pack.framework, pack.edition, additions]);
   const gaps = useFrameworkResource<Gaps>(read, onAccessChange);
   const toast = useActionToast();
   const narrow = useIsNarrow();
@@ -190,8 +195,14 @@ export default function GapView({ access, pack, requirement, onNavigateSearch, o
             <MetadataListItem label="Mapped"><Text className="framework-count">{view.counts.mapped}</Text></MetadataListItem>
           </MetadataList>
         </VStack>
-        <Button label="Map control" variant="primary" className="framework-strip-action"
-          onClick={() => startMapping({ requirement: selected && selected.state !== "section" ? selected.identifier : null, controlId: null })} />
+        <HStack gap={2} wrap="wrap">
+          {view.counts.noControl > 0 && (
+            <Button label="Add starter controls" variant="secondary" className="framework-strip-action"
+              onClick={(event) => { event.currentTarget.focus(); onAddStarter(); }} />
+          )}
+          <Button label="Map control" variant="primary" className="framework-strip-action"
+            onClick={() => startMapping({ requirement: selected && selected.state !== "section" ? selected.identifier : null, controlId: null })} />
+        </HStack>
       </HStack>
       {gaps.status === "error" && (
         <Banner status="error" role="alert" title="Could not refresh requirements."
@@ -229,6 +240,10 @@ export default function GapView({ access, pack, requirement, onNavigateSearch, o
               ? <Text type="supporting">A section groups requirements. Map controls to the requirements inside it.</Text>
               : <MappedControls requirement={selected} narrow={narrow}
                 onMap={() => startMapping({ requirement: selected.identifier, controlId: null })} />}
+            {selected.state !== "section" && pack.origin === "shipped" && (
+              <RequirementConnectors access={access} framework={pack.framework} edition={pack.edition}
+                identifier={selected.identifier} onAccessChange={onAccessChange} />
+            )}
           </VStack>
         )}
       </HStack>

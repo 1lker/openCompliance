@@ -56,7 +56,7 @@ fn time(value: &str) -> DateTime<Utc> {
         .with_timezone(&Utc)
 }
 
-async fn database() -> PgPool {
+pub(crate) async fn database() -> PgPool {
     let pool = PgPool::connect(
         &std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap(),
     )
@@ -91,7 +91,7 @@ fn github_connection(workspace: &str) -> Arc<Connection> {
     ))
 }
 
-fn app(pool: &PgPool, github_workspace: Option<&str>) -> Router {
+pub(crate) fn app(pool: &PgPool, github_workspace: Option<&str>) -> Router {
     crate::app(
         AppState {
             pool: pool.clone(),
@@ -104,7 +104,13 @@ fn app(pool: &PgPool, github_workspace: Option<&str>) -> Router {
     )
 }
 
-async fn sign_in(pool: &PgPool, app: &Router, workspace: &str, member: &str, role: Role) -> String {
+pub(crate) async fn sign_in(
+    pool: &PgPool,
+    app: &Router,
+    workspace: &str,
+    member: &str,
+    role: Role,
+) -> String {
     let code = access::issue_code(pool, workspace, member, role, None)
         .await
         .unwrap();
@@ -129,7 +135,7 @@ async fn sign_in(pool: &PgPool, app: &Router, workspace: &str, member: &str, rol
         .to_owned()
 }
 
-async fn get(app: &Router, path: &str, cookie: &str) -> (StatusCode, Value) {
+pub(crate) async fn get(app: &Router, path: &str, cookie: &str) -> (StatusCode, Value) {
     let response = app
         .clone()
         .oneshot(
@@ -155,7 +161,7 @@ async fn keep(pool: &PgPool, workspace: &str, result: &CheckResult) -> String {
     check_id
 }
 
-async fn record_github(
+pub(crate) async fn record_github(
     pool: &PgPool,
     workspace: &str,
     number: u64,
@@ -178,7 +184,7 @@ async fn record_github(
 }
 
 /// The workspace's GitHub schedule for repository 77, which every scheduled run needs.
-async fn schedule_github(pool: &PgPool, workspace: &str) {
+pub(crate) async fn schedule_github(pool: &PgPool, workspace: &str) {
     sqlx::query(
         "INSERT INTO github_check_schedules
              (workspace_id, installation_id, repository_id, start_at, interval_hours, enabled, next_due_at)
@@ -191,7 +197,7 @@ async fn schedule_github(pool: &PgPool, workspace: &str) {
 }
 
 /// One scheduled run as the scheduler records it, linked to the pull requests it captured.
-async fn scheduled_run(
+pub(crate) async fn scheduled_run(
     pool: &PgPool,
     workspace: &str,
     id: i64,
@@ -244,7 +250,7 @@ fn account(id: &str) -> AccountObservation {
     }
 }
 
-async fn record_google(
+pub(crate) async fn record_google(
     pool: &PgPool,
     workspace: &str,
     at: &str,
@@ -257,7 +263,7 @@ async fn record_google(
     keep(pool, workspace, &result).await
 }
 
-async fn configure_google(pool: &PgPool, workspace: &str) {
+pub(crate) async fn configure_google(pool: &PgPool, workspace: &str) {
     let mut tx = pool.begin().await.unwrap();
     health::record(
         &mut tx,
@@ -371,7 +377,12 @@ async fn pin_to_control(pool: &PgPool, workspace: &str, check_id: &str) -> Strin
     control.to_string()
 }
 
-async fn post(app: &Router, path: &str, cookie: &str, body: Value) -> (StatusCode, Value) {
+pub(crate) async fn post(
+    app: &Router,
+    path: &str,
+    cookie: &str,
+    body: Value,
+) -> (StatusCode, Value) {
     let response = app
         .clone()
         .oneshot(
@@ -418,7 +429,7 @@ fn library_codes(library: &Library, rule: &str) -> BTreeSet<(String, String, Str
     library
         .entries
         .iter()
-        .filter(|entry| entry.automated_rule.as_deref() == Some(rule))
+        .filter(|entry| entry.named_rules().any(|named| named == rule))
         .flat_map(|entry| &entry.mappings)
         .flat_map(|mapping| {
             mapping.requirements.iter().map(|code| {
@@ -577,10 +588,16 @@ fn a_catalog_that_disagrees_with_the_library_refuses_to_start_naming_the_rule_an
     gdpr.requirements.push("ART-99".into());
     assert_eq!(
         validate(SHIPPED, &library),
-        Err(vec![CatalogProblem::UnknownRequirement {
-            rule: GOOGLE,
-            codes: vec!["eu-gdpr/2016-679 ART-99".into()],
-        }])
+        Err(vec![
+            CatalogProblem::UnknownRequirement {
+                rule: GOOGLE,
+                codes: vec!["eu-gdpr/2016-679 ART-99".into()],
+            },
+            CatalogProblem::UnknownRequirement {
+                rule: "slack.admins-2fa-or-sso",
+                codes: vec!["eu-gdpr/2016-679 ART-99".into()],
+            },
+        ])
     );
 
     let mut stale = SHIPPED.to_vec();
@@ -720,7 +737,13 @@ async fn every_shipped_rule_appears_once_with_version_permissions_scope_cadence_
             listed["permissions"].as_array().unwrap().len(),
             shipped.rule.permissions.len()
         );
-        assert!(!listed["permissions"].as_array().unwrap().is_empty());
+        // Public DNS needs no permission; every other rule names what it reads.
+        assert_eq!(
+            listed["permissions"].as_array().unwrap().is_empty(),
+            shipped.rule.provider == Provider::EmailDomain,
+            "{}",
+            shipped.rule.id
+        );
         assert!(!listed["resourceScope"].as_str().unwrap().is_empty());
         assert_eq!(
             listed_codes(listed),
@@ -1198,7 +1221,8 @@ async fn older_result_keeps_its_version_and_conditions_after_a_rule_version_chan
     changed.rule.version = NEXT.version;
     let versions: &'static [RuleVersion] = Box::leak(Box::new([NEXT, SHIPPED[0].versions[0]]));
     changed.versions = versions;
-    let rules = [changed, SHIPPED[1]];
+    let mut rules = SHIPPED.to_vec();
+    rules[0] = changed;
     assert_eq!(validate(&rules, shipped_library()), Ok(()));
 
     let mut connection = pool.acquire().await.unwrap();
@@ -1211,6 +1235,9 @@ async fn older_result_keeps_its_version_and_conditions_after_a_rule_version_chan
         &Sources {
             health: vec![(Provider::Github, HealthState::Configured)],
             github_interval_hours: None,
+            google_cloud_interval_hours: None,
+            email_domain_interval_hours: None,
+            azure_interval_hours: None,
         },
         &rules,
         shipped_library(),

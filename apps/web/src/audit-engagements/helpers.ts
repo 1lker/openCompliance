@@ -88,9 +88,9 @@ export function isAuditSelection(value: unknown): value is AuditSelection {
 
 const PERIOD_STATUSES = ["in_period", "outside_period", "unavailable"];
 const GOVERNING_DATE_KINDS = [
-  "pull_request_merged", "checked", "assessed", "evidence_dated", "observed",
+  "pull_request_merged", "checked", "assessed", "evidence_dated", "observed", "in_force",
 ];
-const PERIOD_RECORD_KINDS = ["check", "report", "manual_evidence", "prowler", "document_version"];
+const PERIOD_RECORD_KINDS = ["check", "report", "manual_evidence", "prowler", "document_version", "policy"];
 
 /** Shape check for one per-record period answer returned by the API. */
 export function isRecordPeriod(value: unknown): value is RecordPeriod {
@@ -117,6 +117,8 @@ export function periodKey(record: PeriodRecord): string {
       return `prowler:${record.controlId}:${record.controlRevision}:${record.prowlerEvidenceId}`;
     case "document_version":
       return `document:${record.controlId}:${record.pinId}`;
+    case "policy":
+      return `policy:${record.policyId}`;
   }
 }
 

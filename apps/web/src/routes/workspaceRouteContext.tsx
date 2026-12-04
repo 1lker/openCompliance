@@ -26,11 +26,20 @@ export function useWorkspaceRoute(): WorkspaceRouteSession {
 export type ShellActions = {
   memberAddRequest: number;
   controlCreateRequest: number;
-  engagementCreateRequest: number;
+  /**
+   * An engagement create press the screen has not handled yet. It waits for the screen, so a press
+   * before the screen has mounted still opens the drawer, and the screen clears it once handled.
+   */
+  engagementCreateRequested: boolean;
+  onEngagementCreateHandled: () => void;
+  starterRequest: number;
   connectorValidateRequest: number;
   setupCheck: ReturnType<typeof useSetupCheck>;
   notifications: NotificationsController;
   onGoogleHeaderAction: (action: ReactNode) => void;
+  onGoogleCloudHeaderAction: (action: ReactNode) => void;
+  onSlackHeaderAction: (action: ReactNode) => void;
+  onEmailDomainsHeaderAction: (action: ReactNode) => void;
 };
 
 export const ShellActionsContext = createContext<ShellActions | null>(null);

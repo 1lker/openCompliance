@@ -46,6 +46,9 @@ pub(crate) struct EngagementHeader {
     pub(crate) title: String,
     pub(crate) period_from: NaiveDate,
     pub(crate) period_until: NaiveDate,
+    /// The date a point-in-time engagement is judged at; its period is that one day.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) as_of_on: Option<NaiveDate>,
     /// completed, revoked or open when the package was exported.
     pub(crate) state_at_export: String,
 }

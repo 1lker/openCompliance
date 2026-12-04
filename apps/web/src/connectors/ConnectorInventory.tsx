@@ -5,18 +5,21 @@ import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Code } from "@astryxdesign/core/Code";
 import { HStack } from "@astryxdesign/core/HStack";
 import { Icon } from "@astryxdesign/core/Icon";
+import { Link } from "@astryxdesign/core/Link";
 import { useMediaQuery } from "@astryxdesign/core/hooks";
 import { Heading } from "@astryxdesign/core/Heading";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useEffect, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
+import EmailDomainsCard from "../email-domains/EmailDomainsCard";
 import { views } from "../workspace-nav";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import ConnectorDrawer, { type DrawerTask } from "./ConnectorDrawer";
 import ConnectorTable, { type ConnectorAction } from "./ConnectorTable";
+import { providerDisplay } from "./providerDisplay";
 import {
-  providerLabels, type Connector, type ConnectorProvider, type ResourceCheck, type ResourceProblem, type Validation,
+  type Connector, type ConnectorProvider, type ResourceCheck, type ResourceProblem, type Validation,
 } from "./transport";
 import { isFailure, useConnectorInventory, type Failure } from "./useConnectorInventory";
 import { useActionToast } from "../ui/feedback";
@@ -40,7 +43,7 @@ type Result = { provider: ConnectorProvider; resources: ResourceCheck[] };
 function ValidationResult({ result }: { result: Result }) {
   return (
     <VStack gap={2} as="section" aria-labelledby="connector-validation">
-      <Heading level={2} id="connector-validation">{providerLabels[result.provider]} validation</Heading>
+      <Heading level={2} id="connector-validation">{providerDisplay[result.provider].label} validation</Heading>
       <VStack gap={1} as="ul">
         {result.resources.map((check) => (
           <li key={check.resource}>
@@ -102,7 +105,7 @@ export default function ConnectorInventory({ access, validateRequest, onAccessCh
       if (outcome.message) setError(outcome.message);
       return;
     }
-    toast.done(`${providerLabels[connector.provider]} is connected again.`);
+    toast.done(`${providerDisplay[connector.provider].label} is connected again.`);
   }
 
   async function save(apply: () => Promise<Connector | Validation | Failure>, done: string) {
@@ -128,9 +131,14 @@ export default function ConnectorInventory({ access, validateRequest, onAccessCh
       endContent={<Button label="Try again" variant="secondary" onClick={() => void vm.reload()} />} />;
   }
   if (vm.connectors.length === 0) {
-    return <EmptyState title="No connectors are enabled" headingLevel={2}
-      description="Connectors are enabled by the deployment settings. The setup check lists what each one still needs."
-      actions={<Button label="Open setup check" variant="secondary" href={views["setup-check"].href} />} />;
+    return (
+      <VStack gap={4}>
+        <EmptyState title="No connectors are enabled" headingLevel={2}
+          description="Connectors are enabled by the deployment settings. The setup check lists what each one still needs."
+          actions={<Button label="Open setup check" variant="secondary" href={views["setup-check"].href} />} />
+        <EmailDomainsCard access={access} />
+      </VStack>
+    );
   }
 
   return (
@@ -142,7 +150,9 @@ export default function ConnectorInventory({ access, validateRequest, onAccessCh
       {error && <Banner status="error" role="alert" title={error} />}
       <Text type="supporting">{vm.connectors.length === 1 ? "1 connector" : `${vm.connectors.length} connectors`}</Text>
       <ConnectorTable connectors={vm.connectors} isNarrow={isNarrow} onAction={act} />
+      <Link href={views["connector-coverage"].href} hasUnderline>What each connector would test</Link>
       {result && <ValidationResult result={result} />}
+      <EmailDomainsCard access={access} />
       {task && (task.kind === "scope" || task.kind === "rotate") && (
         <ConnectorDrawer task={task.kind} connector={task.connector} busy={vm.busy} error={task.error}
           onClose={() => setTask(undefined)}
@@ -153,7 +163,7 @@ export default function ConnectorInventory({ access, validateRequest, onAccessCh
       {task?.kind === "disconnect" && (
         <AlertDialog isOpen
           onOpenChange={(open) => { if (!open && !vm.busy) setTask(undefined); }}
-          title={`Disconnect ${providerLabels[task.connector.provider]}?`}
+          title={`Disconnect ${providerDisplay[task.connector.provider].label}?`}
           description={[
             task.error,
             "No new run starts, including scheduled runs. Every earlier run, check and receipt stays readable and exportable. You can reconnect later.",
@@ -163,7 +173,7 @@ export default function ConnectorInventory({ access, validateRequest, onAccessCh
           ].filter(Boolean).join(" ")}
           actionLabel="Disconnect" isActionLoading={vm.busy}
           onAction={() => void save(() => vm.setConnected(task.connector.provider, false),
-            `${providerLabels[task.connector.provider]} is disconnected.`)} />
+            `${providerDisplay[task.connector.provider].label} is disconnected.`)} />
       )}
     </VStack>
   );

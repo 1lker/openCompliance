@@ -31,7 +31,8 @@ const MAX_ACCOUNTS: usize = 25;
 const MAX_ID_LENGTH: usize = 128;
 const MAX_TOKEN_LENGTH: usize = 8192;
 const MAX_BODY: usize = 4096;
-const REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
+/// Longest wait for one Google API request.
+pub const REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
 const COLLECTION_TIMEOUT: Duration = Duration::from_secs(30);
 /// Google's exponential backoff for Directory API quota errors waits one second, then doubles
 /// the wait up to sixteen seconds and stops:

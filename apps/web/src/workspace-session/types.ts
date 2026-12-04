@@ -31,10 +31,15 @@ export type WorkspaceView =
   | "github"
   | "frameworks"
   | "google-workspace"
+  | "google-cloud"
+  | "slack"
+  | "email-domains"
+  | "azure"
   | "setup-check"
   | "connectors"
   | "notifications"
-  | "tests";
+  | "tests"
+  | "connector-coverage";
 
 export type ProtectedView = Exclude<WorkspaceView, "roadmap" | "github">;
 

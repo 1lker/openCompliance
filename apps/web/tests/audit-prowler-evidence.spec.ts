@@ -7,6 +7,7 @@ import { scanAccessibility } from "./support/accessibility";
 import { releasedTeam } from "./support/auditTeam";
 import { routeChecks } from "./support/checkRoutes";
 import { person } from "./support/people";
+import { chooseAuditType } from "./support/engagementAssurance";
 import { truncateMiddle } from "../src/ui/truncate";
 
 type AuditEngagement = components["schemas"]["AuditEngagement"];
@@ -228,6 +229,7 @@ async function openFilledCreateForm(page: Page): Promise<Locator> {
   await page.getByRole("button", { name: "Create engagement", exact: true }).click();
   const form = page.getByRole("dialog", { name: "Create audit engagement" });
   await form.getByLabel("Engagement title").fill(engagement.title);
+  await chooseAuditType(page);
   await form.getByLabel("Audit period start").fill(engagement.periodFrom);
   await form.getByLabel("Audit period end").fill(engagement.periodUntil);
   await form.getByLabel("Access starts").fill("2026-12-01");
@@ -417,6 +419,7 @@ test("operator selects retained Prowler evidence by exact control revision, enfo
   expect(writes).toHaveLength(2);
   expect(writes[1]).toEqual(writes[0]);
   expect(writes[1]).toEqual({
+    assuranceType: "soc2_type2",
     workspaceId: operator.workspaceId,
     memberId: operator.memberId,
     requestId: expect.stringMatching(/^eng-/),
@@ -644,7 +647,7 @@ test("handles source changes, aborted race responses, candidate removals, and ba
   await expect(form.getByRole("alert").filter({ hasText: "request ID was already used" })).toBeVisible();
   // 404 not_found uses newly rotated requestId
   await submit.click();
-  await expect(form.getByRole("alert").filter({ hasText: "reviewer or a selected evidence record is unavailable" })).toBeVisible();
+  await expect(form.getByRole("alert").filter({ hasText: "a selected record is unavailable" })).toBeVisible();
 
   expect(requestIds).toHaveLength(3);
   expect(requestIds[1]).toBe(requestIds[0]);

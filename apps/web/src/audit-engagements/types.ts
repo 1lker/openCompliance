@@ -115,7 +115,12 @@ export type FindingCandidateState = {
 
 /** API failure preserving HTTP status and optional server error code. */
 export class EngagementApiError extends ApiError {
-  constructor(status: number, readonly code?: string, readonly refused: readonly RecordPeriod[] = []) {
+  constructor(
+    status: number,
+    readonly code?: string,
+    readonly refused: readonly RecordPeriod[] = [],
+    readonly refusedScopeEntries: readonly components["schemas"]["ScopeEntryRef"][] = [],
+  ) {
     super(status);
     this.name = "EngagementApiError";
   }

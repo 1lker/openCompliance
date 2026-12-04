@@ -33,6 +33,7 @@ export default function ControlRegister({
   access,
   search,
   createRequest,
+  onAddStarter,
   onNavigateSearch,
   onAccessChange,
 }: {
@@ -40,6 +41,8 @@ export default function ControlRegister({
   search: string;
   /** Counts presses of the page header's "New control"; each new value opens the form. */
   createRequest: number;
+  /** Opens the starter controls flow, which the empty register offers. */
+  onAddStarter: () => void;
   onNavigateSearch: (nextSearch: string, options?: { replace?: boolean }) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
@@ -229,7 +232,9 @@ export default function ControlRegister({
           actions={<Button label="Clear filters" variant="secondary" onClick={() => onNavigateSearch(controlsSearch(undefined))} />}
         />
       ) : !form && (
-        <EmptyState title="No controls yet" headingLevel={2} description="Create a control definition to record its owner, scope, and next review date." />
+        <EmptyState title="No controls yet" headingLevel={2}
+          description="Start from a reviewed set mapped to your frameworks, or create a control to record its owner, scope and next review date."
+          actions={<Button label="Add starter controls" variant="secondary" onClick={(event) => { event.currentTarget.focus(); onAddStarter(); }} />} />
       )}
       {selected && !editing && (
         <>

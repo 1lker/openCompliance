@@ -35,6 +35,7 @@ const labels = new Map([
   ...vendorReadEventLabels,
   ["access_issued", "Access granted"],
   ["access_revoked", "Access revoked"],
+  ["azure_schedule_configured", "Azure schedule updated"],
   ["member_added", "Member added"],
   ["member_role_changed", "Member role changed"],
   [statementExported, "Statement exported"],
@@ -42,6 +43,7 @@ const labels = new Map([
   ["audit_github_window_sample_pinned", "Audit collection window pinned"],
   ["audit_check_read", "Pinned check viewed"],
   ["audit_engagement_created", "Audit engagement created"],
+  ["audit_engagement_assurance_set", "Audit type and scope stated"],
   ["audit_engagement_read", "Audit engagement viewed"],
   ["audit_engagement_revoked", "Audit engagement revoked"],
   ["audit_reviewer_invited", "Reviewer invited to an audit engagement"],
@@ -63,6 +65,9 @@ const labels = new Map([
   ["external_finding_read", "External finding viewed"],
   ["external_report_recorded", "External report recorded"],
   [reportFileDownloaded, "External report file downloaded"],
+  ["email_domain_added", "Email domain added"],
+  ["email_domain_removed", "Email domain removed"],
+  ["email_domain_schedule_changed", "Email domain schedule updated"],
   ["github_evidence_captured", "GitHub evidence captured"],
   ["github_remediation_assigned", "GitHub remediation assigned"],
   ["github_remediation_verified", "GitHub remediation verified"],
@@ -70,6 +75,7 @@ const labels = new Map([
   ["github_repository_selected", "GitHub repository selected"],
   ["github_schedule_configured", "GitHub schedule updated"],
   ["github_window_collected", "GitHub collection window recorded"],
+  ["google_cloud_schedule_configured", "Google Cloud schedule updated"],
   ["google_roster_changed", "Google Workspace roster decision recorded"],
   ["google_schedule_configured", "Google Workspace schedule updated"],
   ["google_workspace_collected", "Google Workspace collection recorded"],
@@ -113,9 +119,9 @@ function ActivityId({ label, value }: { label: string; value: string }) {
   );
 }
 
-/** Audit team events whose item is the reviewer, access changes whose item is the recorded change, and vendor reads whose item is the vendor. */
+/** Audit team events whose item is the reviewer, engagement changes whose item is the recorded change, and vendor reads whose item is the vendor. */
 const reviewerEvents: ReadonlySet<string> = new Set(["audit_reviewer_invited", "audit_reviewer_removed"]);
-const accessChangeEvents: ReadonlySet<string> = new Set(["audit_access_extended", "audit_engagement_reopened"]);
+const changeRecordEvents: ReadonlySet<string> = new Set(["audit_access_extended", "audit_engagement_reopened", "audit_engagement_assurance_set"]);
 const rosterDecision = "google_roster_changed";
 const rosterDecisionLabels: Record<GoogleRosterDecisionRecord, string> = {
   added: "Added to the roster",
@@ -189,7 +195,7 @@ function idTargets(event: ActivityEvent) {
   return targets.flatMap(([label, field]): Array<{ field: string; label: string; value: string }> => {
     const value = event[field];
     if (value === null || named.has(field)) return [];
-    if (field === "auditItemId" && accessChangeEvents.has(event.kind)) return [];
+    if (field === "auditItemId" && changeRecordEvents.has(event.kind)) return [];
     if (field === "auditItemId" && reviewerEvents.has(event.kind)) {
       return event.reviewerDisplayName !== null ? [] : [{ field, label: "Reviewer", value: String(value) }];
     }

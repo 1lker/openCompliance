@@ -13,7 +13,7 @@ const operator = { workspaceId: "northwind", memberId: "priya-shah", role: "oper
 const recordedAt = "2026-12-03T10:00:00Z";
 const soc2: Pack = {
   origin: "shipped", framework: "aicpa-soc2-security", edition: "2017", name: "SOC 2 Security",
-  sourceNote: "Identifiers only.", licenceNote: "Titles are paraphrased.", requirementCount: 33, active: true,
+  sourceNote: "Identifiers only.", licenceNote: "Titles are paraphrased.", requirementCount: 33, mappedRequirementCount: 20, active: true,
   activation: { active: true, recordedByMemberId: operator.memberId, recordedAt },
   recorded: { recordedByMemberId: operator.memberId, recordedAt },
 };
@@ -87,7 +87,10 @@ async function mockWorkspace(page: Page) {
   }));
   await page.route("**/api/starter-controls", (route) => route.fulfill({ json: library() }));
   await page.route("**/api/workspace/members?*", (route) => route.fulfill({
-    json: { access: operator, memberIds: ["priya-shah", "daniel-okafor"], nextAfter: null },
+    json: {
+      access: operator, memberIds: ["priya-shah", "daniel-okafor"], nextAfter: null,
+      members: [{ memberId: "priya-shah", displayName: "Priya Shah" }, { memberId: "daniel-okafor", displayName: "Daniel Okafor" }],
+    },
   }));
 }
 
@@ -124,7 +127,8 @@ test("adopts the previewed starter set for the active frameworks with one owner"
   const frameworks = drawer.getByRole("group", { name: "Frameworks" });
   await expect(frameworks.getByRole("checkbox", { name: "SOC 2 Security" })).toBeChecked();
   await expect(frameworks.getByRole("checkbox", { name: "ISO/IEC 27001" })).toBeChecked();
-  await expect(frameworks.getByRole("checkbox", { name: "GDPR" })).toBeDisabled();
+  await expect(frameworks.getByRole("checkbox", { name: "GDPR" })).not.toBeChecked();
+  await expect(frameworks.getByRole("checkbox", { name: "GDPR" })).toBeEnabled();
   await shot(page, "step-frameworks");
   await drawer.getByRole("button", { name: "Continue" }).click();
 
@@ -145,9 +149,14 @@ test("adopts the previewed starter set for the active frameworks with one owner"
   expect(scan.violations).toEqual([]);
   await drawer.getByRole("button", { name: "Create 4 controls" }).click();
 
-  await expect(page.getByText(/^4 controls created/).first()).toBeVisible();
+  await expect(drawer.getByText("4 controls created")).toBeVisible();
+  await expect(drawer.getByText("Priya Shah")).toBeVisible();
+  await expect(drawer.getByText("20 of 33 have a control")).toBeVisible();
+  await expect(drawer.getByText("20 of 100 have a control")).toBeVisible();
+  await shot(page, "step-review");
+  await drawer.getByRole("button", { name: "Open controls" }).click();
   await expect(drawer).toBeHidden();
-  await expect(opener).toBeFocused();
+  await expect(page).toHaveURL(/\/controls$/);
   expect(writes).toHaveLength(1);
   expect(writes[0]).toMatchObject({
     workspaceId: operator.workspaceId, memberId: operator.memberId, libraryVersion: 1, ownerMemberId: operator.memberId,
@@ -173,7 +182,7 @@ test("keeps the same request ID when creation is retried after a failure", async
   await drawer.getByRole("button", { name: "Create 5 controls" }).click();
   await expect(drawer.getByRole("alert")).toContainText("Nothing was created");
   await drawer.getByRole("button", { name: "Create 5 controls" }).click();
-  await expect(drawer).toBeHidden();
+  await expect(drawer.getByText("5 controls created")).toBeVisible();
   expect(requestIds).toHaveLength(2);
   expect(requestIds[1]).toBe(requestIds[0]);
 });
@@ -270,7 +279,7 @@ test("reloads the starter set and starts a new request when the selection is out
   await drawer.getByRole("button", { name: "Continue" }).click();
   await drawer.getByRole("button", { name: "Continue" }).click();
   await drawer.getByRole("button", { name: "Create 5 controls" }).click();
-  await expect(drawer).toBeHidden();
+  await expect(drawer.getByText("5 controls created")).toBeVisible();
   expect(requestIds).toHaveLength(2);
   expect(requestIds[1]).not.toBe(requestIds[0]);
 });
