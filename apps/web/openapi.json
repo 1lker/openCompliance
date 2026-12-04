@@ -5120,7 +5120,7 @@
         },
         "responses": {
           "200": {
-            "description": "The difference was accepted or excluded",
+            "description": "The difference was accepted or excluded, or the excluded account returned to the roster; the decision is kept",
             "content": {
               "application/json": {
                 "schema": {
@@ -5170,7 +5170,7 @@
             }
           },
           "409": {
-            "description": "No open difference for this account",
+            "description": "No open difference for this account, and it is not an excluded account to return",
             "content": {
               "application/json": {
                 "schema": {
@@ -5457,7 +5457,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Collection stopped; every earlier run, check and receipt stays readable and exportable",
+            "description": "Collection stopped; for Google Workspace the stored token is also revoked at Google where Google answers and deleted. Every earlier run, check and receipt stays readable and exportable",
             "content": {
               "application/json": {
                 "schema": {
@@ -18667,6 +18667,20 @@
               "null"
             ]
           },
+          "googleAdministrator": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The Google administrator a roster decision is about: the primary email, else the user ID."
+          },
+          "googleRosterDecision": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The roster decision: added, removed, excluded or returned."
+          },
           "id": {
             "type": "string"
           },
@@ -25460,6 +25474,27 @@
         },
         "additionalProperties": false
       },
+      "GoogleAdministratorRoles": {
+        "type": "object",
+        "description": "The roles an administrator holds, as an exclusion records them.",
+        "required": [
+          "superAdmin",
+          "delegated",
+          "viaGroup"
+        ],
+        "properties": {
+          "delegated": {
+            "type": "boolean"
+          },
+          "superAdmin": {
+            "type": "boolean"
+          },
+          "viaGroup": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
       "GoogleConsentCallback": {
         "type": "object",
         "required": [
@@ -25485,6 +25520,18 @@
             "type": "string"
           }
         }
+      },
+      "GoogleDirectoryAccountName": {
+        "type": "object",
+        "properties": {
+          "fullName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
       },
       "GoogleDirectoryAdministrator": {
         "type": "object",
@@ -25617,6 +25664,23 @@
           },
           "isEnrolledIn2Sv": {
             "type": "boolean"
+          },
+          "name": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/GoogleDirectoryAccountName"
+              }
+            ]
+          },
+          "primaryEmail": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The account's primary email, so operators recognise the person. Receipts recorded before\nit was read have none."
           },
           "suspended": {
             "type": "boolean"
@@ -25776,7 +25840,7 @@
       },
       "GoogleRosterDecision": {
         "type": "string",
-        "description": "What an operator decides about one difference.",
+        "description": "What an operator decides about one difference, or about an excluded account.",
         "enum": [
           "accept",
           "exclude"
@@ -25828,8 +25892,11 @@
         "type": "object",
         "required": [
           "userId",
+          "email",
+          "name",
           "kind",
-          "administrator"
+          "administrator",
+          "exclusion"
         ],
         "properties": {
           "administrator": {
@@ -25843,8 +25910,33 @@
               }
             ]
           },
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The primary email the latest account read returned."
+          },
+          "exclusion": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/GoogleRosterEntry",
+                "description": "The earlier exclusion a role the account gained since reopened; null otherwise."
+              }
+            ]
+          },
           "kind": {
             "$ref": "#/components/schemas/GoogleRosterDifferenceKind"
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The name the latest account read returned."
           },
           "userId": {
             "type": "string"
@@ -25856,7 +25948,10 @@
         "description": "One roster account as operators see it.",
         "required": [
           "userId",
-          "excluded",
+          "email",
+          "name",
+          "state",
+          "excludedRoles",
           "decidedAt",
           "decidedBy",
           "reason"
@@ -25877,9 +25972,30 @@
               }
             ]
           },
-          "excluded": {
-            "type": "boolean",
-            "description": "Whether the account is in the checked population or kept out of it."
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The primary email the latest account read returned."
+          },
+          "excludedRoles": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/GoogleAdministratorRoles",
+                "description": "The roles an exclusion still covers; null unless the account is excluded."
+              }
+            ]
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The name the latest account read returned."
           },
           "reason": {
             "type": [
@@ -25887,10 +26003,22 @@
               "null"
             ]
           },
+          "state": {
+            "$ref": "#/components/schemas/GoogleRosterEntryState"
+          },
           "userId": {
             "type": "string"
           }
         }
+      },
+      "GoogleRosterEntryState": {
+        "type": "string",
+        "description": "Where a roster account stands.",
+        "enum": [
+          "expected",
+          "excluded",
+          "removed"
+        ]
       },
       "GoogleRun": {
         "type": "object",

@@ -2804,6 +2804,10 @@ export interface components {
             /** Format: int32 */
             documentVersion?: number | null;
             externalFindingId: string | null;
+            /** @description The Google administrator a roster decision is about: the primary email, else the user ID. */
+            googleAdministrator?: string | null;
+            /** @description The roster decision: added, removed, excluded or returned. */
+            googleRosterDecision?: string | null;
             id: string;
             kind: string;
             /** @description The recorded member by display name. */
@@ -4743,12 +4747,21 @@ export interface components {
             accounts: null | components["schemas"]["GoogleDirectorySourceError"];
             discovery: null | components["schemas"]["GoogleDirectorySourceError"];
         };
+        /** @description The roles an administrator holds, as an exclusion records them. */
+        GoogleAdministratorRoles: {
+            delegated: boolean;
+            superAdmin: boolean;
+            viaGroup: boolean;
+        };
         GoogleConsentCallback: {
             code: string;
             state: string;
         };
         GoogleConsentStart: {
             authorizationUrl: string;
+        };
+        GoogleDirectoryAccountName: {
+            fullName?: string | null;
         };
         /** @description One administrator as role assignments name them. */
         GoogleDirectoryAdministrator: {
@@ -4783,6 +4796,12 @@ export interface components {
             isAdmin: boolean;
             isEnforcedIn2Sv: boolean;
             isEnrolledIn2Sv: boolean;
+            name?: null | components["schemas"]["GoogleDirectoryAccountName"];
+            /**
+             * @description The account's primary email, so operators recognise the person. Receipts recorded before
+             *     it was read have none.
+             */
+            primaryEmail?: string | null;
             suspended: boolean;
         };
         /** @enum {string} */
@@ -4833,7 +4852,7 @@ export interface components {
             seededAt: string | null;
         };
         /**
-         * @description What an operator decides about one difference.
+         * @description What an operator decides about one difference, or about an excluded account.
          * @enum {string}
          */
         GoogleRosterDecision: "accept" | "exclude";
@@ -4853,7 +4872,12 @@ export interface components {
         GoogleRosterDifferenceKind: "new" | "removed" | "unexpected";
         GoogleRosterDifferenceView: {
             administrator: null | components["schemas"]["GoogleDirectoryAdministrator"];
+            /** @description The primary email the latest account read returned. */
+            email: string | null;
+            exclusion: null | components["schemas"]["GoogleRosterEntry"];
             kind: components["schemas"]["GoogleRosterDifferenceKind"];
+            /** @description The name the latest account read returned. */
+            name: string | null;
             userId: string;
         };
         /** @description One roster account as operators see it. */
@@ -4861,11 +4885,20 @@ export interface components {
             /** Format: date-time */
             decidedAt: string;
             decidedBy: null | components["schemas"]["PersonRef"];
-            /** @description Whether the account is in the checked population or kept out of it. */
-            excluded: boolean;
+            /** @description The primary email the latest account read returned. */
+            email: string | null;
+            excludedRoles: null | components["schemas"]["GoogleAdministratorRoles"];
+            /** @description The name the latest account read returned. */
+            name: string | null;
             reason: string | null;
+            state: components["schemas"]["GoogleRosterEntryState"];
             userId: string;
         };
+        /**
+         * @description Where a roster account stands.
+         * @enum {string}
+         */
+        GoogleRosterEntryState: "expected" | "excluded" | "removed";
         GoogleRun: {
             /** @description Evidence check recorded for this run. */
             checkId: string;
@@ -11605,7 +11638,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description The difference was accepted or excluded */
+            /** @description The difference was accepted or excluded, or the excluded account returned to the roster; the decision is kept */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -11650,7 +11683,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description No open difference for this account */
+            /** @description No open difference for this account, and it is not an excluded account to return */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -11935,7 +11968,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Collection stopped; every earlier run, check and receipt stays readable and exportable */
+            /** @description Collection stopped; for Google Workspace the stored token is also revoked at Google where Google answers and deleted. Every earlier run, check and receipt stays readable and exportable */
             200: {
                 headers: {
                     [name: string]: unknown;
