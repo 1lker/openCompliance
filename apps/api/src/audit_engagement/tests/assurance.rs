@@ -1019,6 +1019,12 @@ async fn only_an_operator_changes_the_assurance_and_continuity_follows_the_engag
     let (status, _) = call(&w.app, &format!("{ENGAGEMENTS}/missing/continuity"), &w.operator, None).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
     assert_eq!(w.events(&id, "audit_engagement_assurance_set").await, 0);
+
+    let (status, revoked) = w.post(&w.operator, "operator", &format!("{ENGAGEMENTS}/{id}/revoke"), json!({})).await;
+    assert_eq!(status, StatusCode::OK, "{revoked}");
+    let (status, detail) = call(&w.app, &format!("{ENGAGEMENTS}/{id}"), &w.operator, None).await;
+    assert_eq!(status, StatusCode::OK, "{detail}");
+    assert_eq!(detail["engagement"].get("lifecycle"), None, "a revoked engagement has no stage: {detail}");
 }
 
 /// A retry that names the same scope entries in another order, or pads the firm name, replays the
