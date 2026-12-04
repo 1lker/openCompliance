@@ -20691,7 +20691,7 @@
                 "items": {
                   "type": "string"
                 },
-                "description": "Entries to create controls from. Every other entry offered for these packs is recorded as not adopted."
+                "description": "Entries to create controls from."
               },
               "libraryVersion": {
                 "type": "integer",
@@ -20707,6 +20707,16 @@
                   "$ref": "#/components/schemas/PackRef"
                 },
                 "description": "Active shipped packs to adopt for; created controls are mapped to these packs only."
+              },
+              "shownEntryIds": {
+                "type": [
+                  "array",
+                  "null"
+                ],
+                "items": {
+                  "type": "string"
+                },
+                "description": "The entries the operator was shown. When present, it holds every entry in `entryIds`, each entry in it is\noffered for the packs, and only these entries are decided: the ones not in `entryIds` are recorded as not\nadopted. When absent, every entry offered for the packs is decided."
               }
             }
           }

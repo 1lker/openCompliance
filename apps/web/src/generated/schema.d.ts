@@ -3070,7 +3070,7 @@ export interface components {
             packActive: boolean;
         };
         AdoptStarterControls: components["schemas"]["WriteBinding"] & {
-            /** @description Entries to create controls from. Every other entry offered for these packs is recorded as not adopted. */
+            /** @description Entries to create controls from. */
             entryIds: string[];
             /**
              * Format: int32
@@ -3080,6 +3080,12 @@ export interface components {
             ownerMemberId: string;
             /** @description Active shipped packs to adopt for; created controls are mapped to these packs only. */
             packs: components["schemas"]["PackRef"][];
+            /**
+             * @description The entries the operator was shown. When present, it holds every entry in `entryIds`, each entry in it is
+             *     offered for the packs, and only these entries are decided: the ones not in `entryIds` are recorded as not
+             *     adopted. When absent, every entry offered for the packs is decided.
+             */
+            shownEntryIds?: string[] | null;
         };
         AdoptedControl: {
             controlId: string;

@@ -179,8 +179,12 @@ pub(crate) struct AdoptStarterControls {
     library_version: i32,
     /// Active shipped packs to adopt for; created controls are mapped to these packs only.
     packs: Vec<PackRef>,
-    /// Entries to create controls from. Every other entry offered for these packs is recorded as not adopted.
+    /// Entries to create controls from.
     entry_ids: Vec<String>,
+    /// The entries the operator was shown. When present, it holds every entry in `entryIds`, each entry in it is
+    /// offered for the packs, and only these entries are decided: the ones not in `entryIds` are recorded as not
+    /// adopted. When absent, every entry offered for the packs is decided.
+    shown_entry_ids: Option<Vec<String>>,
     owner_member_id: String,
 }
 
@@ -336,19 +340,36 @@ pub(crate) async fn adopt(
     let request_id = std::mem::take(&mut input.binding.request_id);
     input.packs.sort();
     input.entry_ids.sort();
+    if let Some(shown) = input.shown_entry_ids.as_mut() {
+        shown.sort();
+    }
+    let distinct = |ids: &[String]| ids.windows(2).all(|pair| pair[0] != pair[1]);
     if input.packs.is_empty()
         || input.entry_ids.is_empty()
         || input.packs.windows(2).any(|pair| pair[0] == pair[1])
-        || input.entry_ids.windows(2).any(|pair| pair[0] == pair[1])
+        || !distinct(&input.entry_ids)
+        || input.shown_entry_ids.as_deref().is_some_and(|shown| {
+            !distinct(shown) || !input.entry_ids.iter().all(|id| shown.contains(id))
+        })
     {
         return Err(invalid());
     }
-    let digest = request_digest(&(
-        input.library_version,
-        &input.packs,
-        &input.entry_ids,
-        &input.owner_member_id,
-    ));
+    // A request without the shown list keeps the digest it always had, so a recorded request still replays.
+    let digest = match &input.shown_entry_ids {
+        None => request_digest(&(
+            input.library_version,
+            &input.packs,
+            &input.entry_ids,
+            &input.owner_member_id,
+        )),
+        Some(shown) => request_digest(&(
+            input.library_version,
+            &input.packs,
+            &input.entry_ids,
+            &input.owner_member_id,
+            shown,
+        )),
+    };
     lock_workspace(&mut tx, &member).await?;
     if let Some((id, recorded)) = by_request(&mut tx, &member, &request_id).await? {
         if recorded != digest {
@@ -403,6 +424,22 @@ pub(crate) async fn adopt(
     {
         return Err(api_error(StatusCode::CONFLICT, "entry_unavailable"));
     }
+    // Only the entries the operator was shown are decided; without the list that is every offered entry.
+    let decided_here: Vec<&library::LibraryEntry> = match &input.shown_entry_ids {
+        None => offered,
+        Some(shown) => {
+            if shown
+                .iter()
+                .any(|id| !offered.iter().any(|entry| entry.id == *id))
+            {
+                return Err(invalid());
+            }
+            offered
+                .into_iter()
+                .filter(|entry| shown.contains(&entry.id))
+                .collect()
+        }
+    };
 
     let adoption_id = sqlx::query_scalar::<_, i64>(
         "INSERT INTO control_adoptions
@@ -419,7 +456,7 @@ pub(crate) async fn adopt(
     .await
     .map_err(access::unavailable)?;
     let today = today(&mut tx).await?;
-    for (position, entry) in offered.iter().enumerate() {
+    for (position, entry) in decided_here.iter().enumerate() {
         let control_id = if selected.contains(entry.id.as_str()) {
             let definition = definition(
                 &entry.title,
