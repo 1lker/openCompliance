@@ -1060,6 +1060,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/controls/{id}/evidence-requests/{evidence_request_id}/documents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["uploadEvidenceRequestDocument"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/controls/{id}/evidence-requests/{evidence_request_id}/reassign": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["reassignControlEvidenceRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/controls/{id}/evidence-requests/{evidence_request_id}/review": {
         parameters: {
             query?: never;
@@ -2907,7 +2939,10 @@ export interface components {
             auditorFollowUps: components["schemas"]["AttentionGroup"];
             /** @description Approved exceptions past expiry whose check still fails and has no verified retest. */
             expiredExceptions: components["schemas"]["AttentionGroup"];
-            /** @description Controls and risks whose owner is not a current operator, and open remediations without one. */
+            /**
+             * @description Controls and risks whose owner is not a current operator, open remediations without one, and
+             *     evidence requests waiting on an assignee who may no longer be asked for evidence.
+             */
             missingOwners: components["schemas"]["AttentionGroup"];
             /** @description Open remediation tasks whose due date is before today in UTC. */
             overdueRemediations: components["schemas"]["AttentionGroup"];
@@ -2927,11 +2962,16 @@ export interface components {
             vendorReviewsOverdue: components["schemas"]["AttentionGroup"];
         };
         /** @enum {string} */
-        AttentionRecordKind: "control" | "risk" | "remediation" | "exception" | "policy" | "follow_up" | "vendor";
+        AttentionRecordKind: "control" | "risk" | "remediation" | "exception" | "policy" | "follow_up" | "vendor" | "evidence_request";
         AttentionRow: {
             checkId: string | null;
+            /** @description The control an evidence request asks evidence for. */
+            controlId?: string | null;
             evidenceRevisionDigest: string | null;
-            /** @description Program record ID: control, risk, remediation, exception, policy, follow-up or vendor. */
+            /**
+             * @description Program record ID: control, risk, remediation, exception, policy, follow-up, vendor or
+             *     evidence request.
+             */
             id: string;
             label: string;
             owner: null | components["schemas"]["PersonRef"];
@@ -3647,6 +3687,7 @@ export interface components {
             workspaceId: string;
         };
         CreateEvidenceRequest: {
+            /** @description An active operator or participant. */
             assigneeMemberId: string;
             /** Format: date */
             dueOn: string;
@@ -3731,6 +3772,16 @@ export interface components {
             reason: string;
             requestId: string;
             workspaceId: string;
+        };
+        /**
+         * @description The day or period the submitted evidence is about. A period is given only when the request
+         *     does not ask for one; the evidence date then falls within it.
+         */
+        DeclaredPeriod: {
+            /** Format: date */
+            coversFrom?: string | null;
+            /** Format: date */
+            coversTo?: string | null;
         };
         Delivery: {
             /** Format: int32 */
@@ -3984,6 +4035,18 @@ export interface components {
         };
         /** @enum {string} */
         EntryStatus: "available" | "adopted" | "not_adopted";
+        EvidenceAcceptance: {
+            evidenceRequestId: string;
+            /**
+             * @description False when the submitter accepted their own submission because no other member could
+             *     review it: the record then has no independent reviewer.
+             */
+            independent: boolean;
+            /** Format: date-time */
+            reviewedAt: string;
+            /** @description The reviewer by display name. */
+            reviewedBy: components["schemas"]["PersonRef"];
+        };
         /** @enum {string} */
         EvidenceCadence: "continuous_automated" | "periodic_manual" | "event_driven" | "policy" | "one_time_design";
         /**
@@ -4084,6 +4147,7 @@ export interface components {
         EvidenceRequest: {
             /** @description The assignee by display name. */
             assignee: components["schemas"]["PersonRef"];
+            /** @description Whether the assignee is still an active member in a role that may be asked for evidence. */
             assigneeActive: boolean;
             assigneeMemberId: string;
             controlId: string;
@@ -4093,10 +4157,14 @@ export interface components {
             /** Format: date */
             dueOn: string;
             followsUpOn?: null | components["schemas"]["EvidenceRequestParent"];
+            /** @description Earlier submissions the reviewer returned, oldest first, each with its review. */
+            history: components["schemas"]["EvidenceRequestAttempt"][];
             id: string;
             overdue: boolean;
             period?: null | components["schemas"]["RequestPeriod"];
             prompt: string;
+            /** @description Each change of assignee, oldest first. */
+            reassignments: components["schemas"]["EvidenceRequestReassignment"][];
             /** Format: date-time */
             requestedAt: string;
             /** @description The requester by display name. */
@@ -4105,6 +4173,11 @@ export interface components {
             review?: null | components["schemas"]["EvidenceRequestReview"];
             status: components["schemas"]["EvidenceRequestStatus"];
             submission: null | components["schemas"]["EvidenceRequestSubmission"];
+        };
+        /** @description An earlier submission of the request and the review that returned it. */
+        EvidenceRequestAttempt: {
+            review: components["schemas"]["EvidenceRequestReview"];
+            submission: components["schemas"]["EvidenceRequestSubmission"];
         };
         EvidenceRequestPage: {
             access: components["schemas"]["Member"];
@@ -4115,6 +4188,14 @@ export interface components {
             manualEvidenceId: string;
             requestId: string;
         };
+        EvidenceRequestReassignment: {
+            from: components["schemas"]["PersonRef"];
+            reason: string;
+            /** Format: date-time */
+            reassignedAt: string;
+            reassignedBy: components["schemas"]["PersonRef"];
+            to: components["schemas"]["PersonRef"];
+        };
         EvidenceRequestResponse: {
             access: components["schemas"]["Member"];
             request: components["schemas"]["EvidenceRequest"];
@@ -4122,6 +4203,11 @@ export interface components {
         EvidenceRequestReview: {
             decision: components["schemas"]["ReviewDecision"];
             followUpRequestId: string | null;
+            /**
+             * @description False when the submitter reviewed their own submission because no other member could:
+             *     the review then has no independent reviewer.
+             */
+            independent: boolean;
             manualEvidenceId: string;
             reason: string;
             /** Format: date-time */
@@ -4131,10 +4217,19 @@ export interface components {
             reviewedByMemberId: string;
         };
         /** @enum {string} */
-        EvidenceRequestStatus: "open" | "submitted";
+        EvidenceRequestStatus: "open" | "submitted" | "returned";
         EvidenceRequestSubmission: {
+            /**
+             * Format: int32
+             * @description 1 for the first submission, one more for each after a return.
+             */
+            attempt: number;
+            document: null | components["schemas"]["SubmittedDocument"];
             evidence: components["schemas"]["ManualEvidence"];
-            /** Format: date-time */
+            /**
+             * Format: date-time
+             * @description When the server received the submission: its upload time.
+             */
             submittedAt: string;
             /** @description The submitter by display name. */
             submittedBy: components["schemas"]["PersonRef"];
@@ -4617,7 +4712,8 @@ export interface components {
         /** @enum {string} */
         HistoryKind: "assigned" | "verified";
         /**
-         * @description What keeps a document version: a control pin or an audit engagement selection.
+         * @description What keeps a document version: a control pin or evidence request submission, or an audit
+         *     engagement selection.
          * @enum {string}
          */
         HolderKind: "control" | "audit_engagement";
@@ -4756,6 +4852,7 @@ export interface components {
             id: string;
         };
         ManualEvidence: components["schemas"]["EvidenceDates"] & {
+            acceptance: null | components["schemas"]["EvidenceAcceptance"];
             /** Format: int32 */
             controlRevision: number;
             documentDigest: string;
@@ -4765,7 +4862,8 @@ export interface components {
             id: string;
             /**
              * Format: date-time
-             * @description When the server recorded the evidence.
+             * @description When the server recorded the evidence: its upload time. The evidence date says what
+             *     day the evidence is about and governs every period check.
              */
             recordedAt: string;
             submittedByMemberId: string;
@@ -5016,7 +5114,7 @@ export interface components {
             id: string;
         };
         OverdueEvidenceRequest: {
-            /** @description The assignee; `active` is whether they are still an active operator. */
+            /** @description The assignee; `active` is whether they still belong to the workspace. */
             assignee: components["schemas"]["PersonRef"];
             assigneeActive: boolean;
             assigneeMemberId: string;
@@ -5516,6 +5614,14 @@ export interface components {
             kind: components["schemas"]["ScopeKind"];
             name: string;
         };
+        ReassignEvidenceRequest: {
+            /** @description An active operator or participant other than the current assignee. */
+            assigneeMemberId: string;
+            memberId: string;
+            reason: string;
+            requestId: string;
+            workspaceId: string;
+        };
         Receipt: {
             captureDigest?: string | null;
             evidence: unknown;
@@ -5873,7 +5979,7 @@ export interface components {
             workspaceId: string;
         };
         /** @enum {string} */
-        ReviewDecision: "accepted" | "follow_up_requested";
+        ReviewDecision: "accepted" | "follow_up_requested" | "returned" | "rejected";
         /** @enum {string} */
         ReviewDisposition: "pending_review" | "accepted" | "follow_up_requested" | "exception_noted";
         ReviewErrorBody: {
@@ -5911,6 +6017,14 @@ export interface components {
             followUp: components["schemas"]["FollowUpRequest"];
             /** @enum {string} */
             kind: "follow_up_requested";
+            reason: string;
+        } | {
+            /** @enum {string} */
+            kind: "returned";
+            reason: string;
+        } | {
+            /** @enum {string} */
+            kind: "rejected";
             reason: string;
         };
         /** @enum {string} */
@@ -6436,15 +6550,32 @@ export interface components {
             /** @enum {string} */
             kind: "existing";
             manualEvidenceId: string;
-        } | {
+        } | (components["schemas"]["DeclaredPeriod"] & {
             documentDigest: string;
             documentReference: string;
-            /** Format: date */
+            /**
+             * Format: date
+             * @description Day the evidence is about; never after the upload.
+             */
             evidenceOn: string;
+            title: string;
+        } & {
             /** @enum {string} */
             kind: "record";
+        }) | (components["schemas"]["DeclaredPeriod"] & {
+            documentId: string;
+            /**
+             * Format: date
+             * @description Day the evidence is about; never after the upload.
+             */
+            evidenceOn: string;
             title: string;
-        };
+            /** Format: int32 */
+            version: number;
+        } & {
+            /** @enum {string} */
+            kind: "document";
+        });
         SubmitEvidenceRequest: {
             memberId: string;
             requestId: string;
@@ -6455,6 +6586,18 @@ export interface components {
             memberId: string;
             requestId: string;
             workspaceId: string;
+        };
+        /** @description The stored document version a submission carries. */
+        SubmittedDocument: {
+            contentType: string;
+            /** @description SHA-256 the server computed over the stored bytes, prefixed with sha256:. */
+            digest: string;
+            documentId: string;
+            fileName: string;
+            /** Format: int64 */
+            sizeBytes: number;
+            /** Format: int32 */
+            version: number;
         };
         SwitchRole: {
             memberId: string;
@@ -12188,7 +12331,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Control or operator assignee unavailable in this scope */
+            /** @description Control or assignee unavailable in this scope */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -12199,6 +12342,15 @@ export interface operations {
             };
             /** @description Revision changed or request ID already used */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The assignee's role may not be asked for evidence (evidence_request_assignee_role_not_allowed) */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -12231,7 +12383,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Saved request, pinned scope and any retained submission and review */
+            /** @description Saved request with its control title, pinned scope, latest submission and review, earlier returned submissions and reassignments. An operator opens any request of the workspace; a participant only one assigned to them */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -12268,6 +12420,242 @@ export interface operations {
                 };
             };
             /** @description Evidence request could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    uploadEvidenceRequestDocument: {
+        parameters: {
+            query: {
+                /** @description Active workspace */
+                workspaceId: string;
+                /** @description Signed-in member */
+                memberId: string;
+                /** @description Idempotency key for this upload */
+                requestId: string;
+                /** @description Document title */
+                title: string;
+                /** @description Document classification */
+                classification: components["schemas"]["Classification"];
+                /** @description Original file name */
+                fileName: string;
+                /** @description SHA-256 of the file computed by the client, prefixed with sha256: */
+                sha256: string;
+            };
+            header?: never;
+            path: {
+                /** @description Control ID */
+                id: string;
+                /** @description Evidence request ID */
+                evidence_request_id: string;
+            };
+            cookie?: never;
+        };
+        /** @description The original file bytes. Content-Type must be on the allow-list, and the file name extension and leading bytes must match it. */
+        requestBody: {
+            content: {
+                "application/octet-stream": number[];
+            };
+        };
+        responses: {
+            /** @description Original upload for the exact request */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentUpload"];
+                };
+            };
+            /** @description Document and its first version stored for the assignee to submit; the operator who asked for the evidence owns it */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentUpload"];
+                };
+            };
+            /** @description Invalid metadata, file name or empty file, or the declared hash does not match the bytes */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin, session binding or assignee refused */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Control or request unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Request ID already belongs to a different upload, or the request does not wait for a submission */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description File exceeds the configured size limit */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description File type is not on the allow-list, or the file name or leading bytes do not match it */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Document could not be stored */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Private document storage is not configured */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    reassignControlEvidenceRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Control ID */
+                id: string;
+                /** @description Evidence request ID */
+                evidence_request_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReassignEvidenceRequest"];
+            };
+        };
+        responses: {
+            /** @description Original reassignment for an exact retry */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvidenceRequestResponse"];
+                };
+            };
+            /** @description Request moved to the new assignee; the reason and the earlier assignee are kept and recorded in Activity */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvidenceRequestResponse"];
+                };
+            };
+            /** @description Invalid reason or assignee, or the request is already assigned to that member */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin or actor binding refused */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Control, request or assignee unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Request ID reused, or the request does not wait for a submission */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The assignee's role may not be asked for evidence (evidence_request_assignee_role_not_allowed) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Reassignment could not be recorded */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -12332,7 +12720,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Origin or actor binding refused */
+            /** @description Origin or actor binding refused, or the submitter reviews their own submission while another member could review it (evidence_review_not_independent) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -12397,7 +12785,7 @@ export interface operations {
                     "application/json": components["schemas"]["EvidenceRequestResponse"];
                 };
             };
-            /** @description Immutable custody record submitted for the pinned request revision */
+            /** @description Submission recorded for the pinned request revision; the server records the upload time */
             201: {
                 headers: {
                     [name: string]: unknown;
@@ -12406,7 +12794,7 @@ export interface operations {
                     "application/json": components["schemas"]["EvidenceRequestResponse"];
                 };
             };
-            /** @description Invalid request or custody metadata, or an evidence date outside the period the request asks for (evidence_date_outside_period) */
+            /** @description Invalid request, custody metadata or period, or an evidence date outside the period the request asks for (evidence_date_outside_period) */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -12433,7 +12821,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Control, request or selected custody record unavailable in this scope */
+            /** @description Control, request, document version or selected custody record unavailable in this scope */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -12442,8 +12830,17 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Request ID reused or request already submitted */
+            /** @description Request ID reused, or the request does not wait for a submission */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The evidence date or the declared period ends after the upload (evidence_date_after_upload) */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
