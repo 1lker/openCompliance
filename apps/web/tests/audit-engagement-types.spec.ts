@@ -316,7 +316,7 @@ test("a past period offers a retired entry that was in scope then, not one that 
   await drawer.getByLabel("Audit period start").fill("2026-01-01");
   await drawer.getByLabel("Audit period end").fill("2026-07-01");
   await drawer.getByRole("combobox", { name: /^Program scope/ }).click();
-  await expect(page.getByRole("option", { name: /^Legacy billing/ })).toContainText(/1 Sept? 2026/);
+  await expect(page.getByRole("option", { name: /^Legacy billing/ })).toContainText("31 Aug 2026");
   await expect(page.getByRole("option", { name: /^Payments API/ })).toBeVisible();
   await expect(page.getByRole("option", { name: /^Old CRM/ })).toHaveCount(0);
   await page.keyboard.press("Escape");
