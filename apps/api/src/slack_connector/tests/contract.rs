@@ -99,6 +99,15 @@ async fn answer(
     )
 }
 
+/// A connector for `workspace` that connects with the token file's `token` and reads `slack`.
+pub(crate) fn token_file_config(workspace: &str, token: &str, slack: Slack) -> Arc<Config> {
+    Config::fixture(
+        workspace.to_owned(),
+        Install::TokenFile(UserToken::parse(token).unwrap()),
+        slack,
+    )
+}
+
 impl FakeSlack {
     pub(crate) async fn start(replies: Vec<(&str, u16, Value)>) -> Self {
         Self::serve(replies, None).await

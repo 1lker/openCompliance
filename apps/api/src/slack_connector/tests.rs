@@ -1,2 +1,2 @@
-mod contract;
+pub(crate) mod contract;
 mod routes;
