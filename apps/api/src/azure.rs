@@ -215,52 +215,41 @@ impl Config {
         if connection.iter().all(|value| value.is_none()) {
             return Ok(None);
         }
-        let invalid = || io::Error::other("Invalid Azure connector configuration");
-        let (Some(workspace), Some(tenant), Some(subscriptions)) =
-            (workspace, tenant, subscriptions)
-        else {
-            return Err(invalid());
-        };
-        if !shared_oidc
-            || policy.public_demo
-            || !crate::valid_id(&workspace)
-            || workspace == access::DEMO_WORKSPACE
-        {
-            return Err(invalid());
+        if policy.public_demo {
+            return Err(io::Error::other(
+                "the Azure connector is unavailable in public demo mode",
+            ));
         }
-        let tenant_id = tenant.trim().to_ascii_lowercase();
-        if !valid_guid(&tenant_id) {
-            return Err(invalid());
+        if !shared_oidc {
+            return Err(io::Error::other(
+                "configure shared OIDC sign-in before enabling the Azure connector",
+            ));
         }
-        let mut subscriptions: Vec<String> = list(&subscriptions)
+        let workspace = workspace
+            .filter(|id| crate::valid_id(id) && id != access::DEMO_WORKSPACE)
+            .ok_or_else(|| {
+                invalid(
+                    "WORKSPACE",
+                    "must name the workspace that owns the connector",
+                )
+            })?;
+        let tenant_id = tenant
+            .map(|tenant| tenant.trim().to_ascii_lowercase())
+            .filter(|tenant| valid_guid(tenant))
+            .ok_or_else(|| invalid("TENANT_ID", "must be the tenant ID, a GUID"))?;
+        let mut subscriptions: Vec<String> = list(subscriptions.as_deref().unwrap_or_default())
             .into_iter()
             .map(|id| id.to_ascii_lowercase())
             .collect();
         subscriptions.sort_unstable();
         subscriptions.dedup();
         if subscriptions.is_empty() || !subscriptions.iter().all(|id| valid_guid(id)) {
-            return Err(invalid());
+            return Err(invalid(
+                "SUBSCRIPTIONS",
+                "must list one or more subscription IDs, separated by commas",
+            ));
         }
-        let file = |value: String| {
-            let value = value.trim();
-            (!value.is_empty()).then(|| PathBuf::from(value))
-        };
-        let credentials = match (client, secret_file, certificate_file) {
-            (None, None, None) => Credentials::AzureCli,
-            (Some(client), Some(secret), None) if valid_guid(client.trim()) => {
-                Credentials::ClientSecret {
-                    client_id: client.trim().to_ascii_lowercase(),
-                    file: file(secret).ok_or_else(invalid)?,
-                }
-            }
-            (Some(client), None, Some(certificate)) if valid_guid(client.trim()) => {
-                Credentials::ClientCertificate {
-                    client_id: client.trim().to_ascii_lowercase(),
-                    file: file(certificate).ok_or_else(invalid)?,
-                }
-            }
-            _ => return Err(invalid()),
-        };
+        let credentials = credentials(client, secret_file, certificate_file)?;
         let parameters = parameters([
             plans,
             severities,
@@ -272,8 +261,7 @@ impl Config {
             exceptions,
             categories,
             destinations,
-        ])
-        .ok_or_else(invalid)?;
+        ])?;
         Ok(Some(Arc::new(Self {
             workspace,
             tenant_id,
@@ -284,12 +272,62 @@ impl Config {
     }
 }
 
+/// A refusal that names the setting at fault.
+fn invalid(key: &str, problem: &str) -> io::Error {
+    io::Error::other(format!("{SETTING_PREFIX}{key} {problem}"))
+}
+
+/// The credential source: an app registration with exactly one of a secret or a certificate
+/// file, or the Azure CLI login when neither a client ID nor a file is set.
+fn credentials(
+    client: Option<String>,
+    secret_file: Option<String>,
+    certificate_file: Option<String>,
+) -> io::Result<Credentials> {
+    let file = |key: &str, value: String| {
+        let value = value.trim();
+        (!value.is_empty())
+            .then(|| PathBuf::from(value))
+            .ok_or_else(|| invalid(key, "must name a file on the server"))
+    };
+    let client_id = |client: Option<String>| {
+        client
+            .map(|client| client.trim().to_ascii_lowercase())
+            .filter(|client| valid_guid(client))
+            .ok_or_else(|| {
+                invalid(
+                    "CLIENT_ID",
+                    "must be the application (client) ID, a GUID, when a secret or certificate file is set",
+                )
+            })
+    };
+    match (client, secret_file, certificate_file) {
+        (None, None, None) => Ok(Credentials::AzureCli),
+        (_, Some(_), Some(_)) => Err(invalid(
+            "CLIENT_SECRET_FILE",
+            "and OPEN_COMPLIANCE_AZURE_CLIENT_CERTIFICATE_FILE are both set; set only one",
+        )),
+        (client, Some(secret), None) => Ok(Credentials::ClientSecret {
+            client_id: client_id(client)?,
+            file: file("CLIENT_SECRET_FILE", secret)?,
+        }),
+        (client, None, Some(certificate)) => Ok(Credentials::ClientCertificate {
+            client_id: client_id(client)?,
+            file: file("CLIENT_CERTIFICATE_FILE", certificate)?,
+        }),
+        (Some(_), None, None) => Err(invalid(
+            "CLIENT_ID",
+            "needs OPEN_COMPLIANCE_AZURE_CLIENT_SECRET_FILE or OPEN_COMPLIANCE_AZURE_CLIENT_CERTIFICATE_FILE",
+        )),
+    }
+}
+
+/// The ports of a list; an emptied list (only separators) is empty.
 fn ports(value: &str) -> Option<Vec<u16>> {
-    let ports: Option<Vec<u16>> = list(value)
+    list(value)
         .iter()
         .map(|port| port.parse::<u16>().ok().filter(|port| *port > 0))
-        .collect();
-    ports.filter(|ports| !ports.is_empty())
+        .collect()
 }
 
 fn one_of(values: Vec<String>, allowed: &[&str]) -> Option<Vec<String>> {
@@ -304,7 +342,10 @@ fn one_of(values: Vec<String>, allowed: &[&str]) -> Option<Vec<String>> {
         .collect()
 }
 
-fn parameters(values: [Option<String>; 10]) -> Option<Parameters> {
+/// The test parameters. A list whose test records insufficient evidence without values
+/// (internet sources, RDP and SSH ports, Activity Log categories) may be emptied with only
+/// separators, such as a single comma; every other list needs at least one value.
+fn parameters(values: [Option<String>; 10]) -> io::Result<Parameters> {
     let [
         plans,
         severities,
@@ -318,37 +359,68 @@ fn parameters(values: [Option<String>; 10]) -> Option<Parameters> {
         destinations,
     ] = values;
     let mut parameters = Parameters::default();
-    let non_empty = |value: String| Some(list(&value)).filter(|items| !items.is_empty());
+    let non_empty = |key: &str, value: String| {
+        Some(list(&value))
+            .filter(|items| !items.is_empty())
+            .ok_or_else(|| invalid(key, "must list at least one value"))
+    };
+    let known = |key: &str, values: Vec<String>, allowed: &[&str]| {
+        one_of(values, allowed).ok_or_else(|| {
+            invalid(
+                key,
+                &format!("accepts only these values: {}", allowed.join(", ")),
+            )
+        })
+    };
+    let port_list = |key: &str, value: String| {
+        ports(&value).ok_or_else(|| invalid(key, "must list port numbers, separated by commas"))
+    };
     if let Some(plans) = plans {
-        parameters.defender_plans = non_empty(plans)?;
+        parameters.defender_plans = non_empty("DEFENDER_PLANS", plans)?;
     }
     if let Some(severities) = severities {
-        parameters.alert_severities = one_of(non_empty(severities)?, ALERT_SEVERITIES)?;
+        parameters.alert_severities = known(
+            "ALERT_SEVERITIES",
+            non_empty("ALERT_SEVERITIES", severities)?,
+            ALERT_SEVERITIES,
+        )?;
     }
     if let Some(roles) = roles {
-        parameters.notified_roles = non_empty(roles)?;
+        parameters.notified_roles = non_empty("ALERT_ROLES", roles)?;
     }
     if let Some(tls) = tls {
-        parameters.minimum_tls_version =
-            one_of(vec![tls.trim().to_owned()], TLS_VERSIONS)?.pop()?;
+        parameters.minimum_tls_version = TLS_VERSIONS
+            .iter()
+            .find(|known| known.eq_ignore_ascii_case(tls.trim()))
+            .map(|known| (*known).to_owned())
+            .ok_or_else(|| {
+                invalid(
+                    "MIN_TLS_VERSION",
+                    &format!("accepts only these values: {}", TLS_VERSIONS.join(", ")),
+                )
+            })?;
     }
     if let Some(sources) = sources {
-        parameters.internet_sources = non_empty(sources)?;
+        parameters.internet_sources = list(&sources);
     }
     if let Some(rdp) = rdp {
-        parameters.rdp_ports = ports(&rdp)?;
+        parameters.rdp_ports = port_list("RDP_PORTS", rdp)?;
     }
     if let Some(ssh) = ssh {
-        parameters.ssh_ports = ports(&ssh)?;
+        parameters.ssh_ports = port_list("SSH_PORTS", ssh)?;
     }
     if let Some(exceptions) = exceptions {
         parameters.azure_services_exceptions = list(&exceptions);
     }
     if let Some(categories) = categories {
-        parameters.activity_log_categories = non_empty(categories)?;
+        parameters.activity_log_categories = list(&categories);
     }
     if let Some(destinations) = destinations {
-        parameters.activity_log_destinations = one_of(non_empty(destinations)?, DESTINATION_KINDS)?;
+        parameters.activity_log_destinations = known(
+            "ACTIVITY_LOG_DESTINATIONS",
+            non_empty("ACTIVITY_LOG_DESTINATIONS", destinations)?,
+            DESTINATION_KINDS,
+        )?;
     }
-    Some(parameters)
+    Ok(parameters)
 }
