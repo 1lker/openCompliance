@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
 import { scanAccessibility } from "./support/accessibility";
+import { notifications } from "./support/toast";
 
 type Row = components["schemas"]["MemberRow"];
 type Add = components["schemas"]["AddMember"];
@@ -222,7 +223,7 @@ test("deactivation confirms with focus on Cancel and stays open after a failure"
   await expect(page.getByRole("button", { name: "Actions for Tess Tester" })).toBeFocused();
 });
 
-test("a member another operator already changed reloads the list and says so", async ({ page }) => {
+test("a member another operator already changed reloads the list and offers a retry in an error toast", async ({ page }) => {
   await mockSession(page);
   const writes: Array<{ path: string; body: unknown }> = [];
   const quinn: Row = { ...tester, memberId: "quinn", displayName: "Quinn Participant", role: "participant" };
@@ -248,6 +249,13 @@ test("a member another operator already changed reloads the list and says so", a
   await expect(table.getByRole("row").filter({ hasText: "Quinn Participant" }).getByText("Ended")).toBeVisible();
   await expect(table.getByText("Tess Tester")).toBeVisible();
   expect(reads).toBe(readsBefore + 1);
+  // The toast comes from the app's one viewport, not Astryx's fallback.
+  await expect(page.locator("[data-astryx-toast-fallback]")).toHaveCount(0);
+
+  const sent = writes.length;
+  await notifications(page).getByRole("button", { name: "Retry" }).click();
+  await expect.poll(() => writes.length).toBe(sent + 1);
+  expect(writes.at(-1)).toEqual(writes.at(-2));
 });
 
 test("a member list that cannot be found keeps the Members view unavailable", async ({ page }) => {

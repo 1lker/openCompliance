@@ -5,6 +5,7 @@ import type { components } from "../src/generated/schema";
 import { scanAccessibility } from "./support/accessibility";
 import { routeChecks } from "./support/checkRoutes";
 import { person } from "./support/people";
+import { notifications } from "./support/toast";
 
 type Assignment = components["schemas"]["PolicyAcknowledgementAssignment"];
 type Revision = components["schemas"]["PolicyRevision"];
@@ -109,7 +110,7 @@ test("identifies staff before any legacy route reads and acknowledges only verif
   await submit.press("Enter");
   await expect(detail.getByRole("alert").filter({ hasText: "Could not acknowledge the revision." })).toBeVisible();
   await submit.press("Enter");
-  await expect(page.getByText("Policy revision acknowledged.", { exact: true })).toBeVisible();
+  await expect(notifications(page).getByText("Policy revision acknowledged.", { exact: true })).toBeVisible();
   await expect(detail).toContainText("02:10:11.123456 UTC");
   expect(writes[1]).toEqual(writes[0]);
   expect(writes[1]).toEqual({ workspaceId: participant.workspaceId, memberId: participant.memberId,
@@ -160,7 +161,7 @@ test("discards a revoked same-identity grant and ignores an older retained respo
     held.release();
     await finished.promise;
   }
-  await expect(page.getByText("This assignment is unavailable.", { exact: true })).toBeVisible();
+  await expect(notifications(page).getByText("This assignment is unavailable.", { exact: true })).toBeVisible();
   await expect(page.getByText("<custody-text>")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Acknowledge revision", exact: true })).toHaveCount(0);
 });
@@ -207,7 +208,7 @@ test("routine grant checks preserve confirmation focus and do not interrupt a pe
   } finally {
     write.release();
   }
-  await expect(page.getByText("Policy revision acknowledged.", { exact: true })).toBeVisible();
+  await expect(notifications(page).getByText("Policy revision acknowledged.", { exact: true })).toBeVisible();
 });
 
 test("revalidates expanded assignments without losing older rows or keyboard focus", async ({ page }) => {
@@ -356,7 +357,7 @@ test("operators assign the exact published revision and retain active and revoke
   await send.press("Enter");
   await expect(historic.getByRole("alert").filter({ hasText: "Could not assign the acknowledgement." })).toBeVisible();
   await send.press("Enter");
-  await expect(historic.getByText("Acknowledgement assigned.", { exact: true })).toBeVisible();
+  await expect(notifications(page).getByText("Acknowledgement assigned.", { exact: true })).toBeVisible();
   await expect(historic).toContainText("Active · Pending");
   expect(writes[1]).toEqual(writes[0]);
   expect(writes[1]).toEqual({ workspaceId: operator.workspaceId, memberId: operator.memberId, recipientMemberId: participant.memberId,

@@ -5,6 +5,7 @@ import type { CheckException } from "../src/check-exceptions/transport";
 import type { Control } from "../src/controls/transport";
 import { scanAccessibility } from "./support/accessibility";
 import { routeChecks } from "./support/checkRoutes";
+import { notifications } from "./support/toast";
 
 const operator = { workspaceId: "exceptions-fixture", memberId: "operator-primary", role: "operator" } satisfies WorkspaceAccess;
 const reviewer = { ...operator, memberId: "external-auditor", role: "reviewer" } satisfies WorkspaceAccess;
@@ -129,7 +130,7 @@ test("an operator records an owned UTC proposal with a stable canonical retry", 
   await form.getByRole("textbox", { name: /^Proposal rationale/ }).fill(proposal.reason);
   await submit.click();
   const section = governance(page);
-  await expect(section.getByRole("status").filter({ hasText: "Exception proposal recorded." })).toBeVisible();
+  await expect(notifications(page).getByText("Exception proposal recorded.")).toBeVisible();
   await expect(section.locator(`time[datetime="${proposal.proposedAt}"]`).first()).toBeVisible();
   await expect(section).toContainText(proposal.ownerMemberId);
   await expect(section).toContainText(proposal.proposedByMemberId);
@@ -181,7 +182,7 @@ test("lets the server check proposal expiry when the operator clock is ahead", a
   await expiry.fill("2037-12-04T13:15");
   await submit.click();
   await expect(governance(page).getByText(/^Waiting since /)).toBeVisible();
-  await expect(governance(page).getByRole("status").filter({ hasText: "Exception proposal recorded." })).toBeVisible();
+  await expect(notifications(page).getByText("Exception proposal recorded.")).toBeVisible();
   expect(writes).toEqual(["2037-12-02T13:15:00.000Z", "2037-12-04T13:15:00.000Z"]);
 });
 
@@ -215,7 +216,7 @@ test("a reviewer decides independently while Failed and the legacy disposition r
     release();
   }
   const section = governance(page);
-  await expect(section.getByRole("status").filter({ hasText: "Exception decision recorded." })).toBeVisible();
+  await expect(notifications(page).getByText("Exception decision recorded.")).toBeVisible();
   await expect(section).toContainText(approval.reason);
   await expect(section).toContainText(reviewer.memberId);
   await expect(section).toContainText(proposal.ownerMemberId);
@@ -293,7 +294,7 @@ test("pins the exact older compensating control explicitly, removes it and retri
   await submit.click();
   await expect(form.getByRole("alert").filter({ hasText: "Could not save the exception update." })).toBeVisible();
   await submit.click();
-  await expect(governance(page).getByRole("status").filter({ hasText: "Exception proposal recorded." })).toBeVisible();
+  await expect(notifications(page).getByText("Exception proposal recorded.")).toBeVisible();
   await expect(governance(page)).toContainText(historical.title);
   await expect(governance(page)).toContainText("Control revision 1");
   await expect(governance(page).getByRole("button", { name: "Remove compensating control" })).toHaveCount(0);
@@ -433,7 +434,7 @@ test("a rejected catalogue cancels a held proposal without losing its exact retr
   await governance(page).getByRole("button", { name: "Retry exception" }).click();
   const retried = await enterProposal(page);
   await retried.getByRole("button", { name: "Submit exception proposal" }).click();
-  await expect(governance(page).getByText("Exception proposal recorded.", { exact: true })).toBeVisible();
+  await expect(notifications(page).getByText("Exception proposal recorded.", { exact: true })).toBeVisible();
   expect(writes).toHaveLength(2);
   expect(writes[1]).toEqual(writes[0]);
 });

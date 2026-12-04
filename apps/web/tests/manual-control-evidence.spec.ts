@@ -3,6 +3,7 @@ import type { WorkspaceAccess } from "../src/api";
 import type { Control } from "../src/controls/transport";
 import type { components } from "../src/generated/schema";
 import { scanAccessibility } from "./support/accessibility";
+import { notifications } from "./support/toast";
 
 type RecordEvidence = components["schemas"]["RecordManualEvidence"];
 const operator: WorkspaceAccess = { role: "operator", workspaceId: "alpha", memberId: "alpha-operator" };
@@ -94,7 +95,7 @@ test("records only document metadata with a stable retry and retains older manua
   await expect(form.getByRole("alert").filter({ hasText: "Could not record manual evidence." })).toBeVisible();
   await form.getByLabel("SHA-256 checksum").fill(metadata.documentDigest.toUpperCase());
   await submit.click();
-  await expect(section.getByRole("status").filter({ hasText: "Manual evidence recorded." })).toBeVisible();
+  await expect(notifications(page).getByText("Manual evidence recorded.")).toBeVisible();
   await expect(form).toHaveCount(0);
   expect(writes[0]).toEqual({
     ...metadata, workspaceId: operator.workspaceId, memberId: operator.memberId,

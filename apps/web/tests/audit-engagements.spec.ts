@@ -3,6 +3,7 @@ import { mockPeriodPreview } from "./periodPreviewMock";
 import { scanAccessibility } from "./support/accessibility";
 import { releasedTeam } from "./support/auditTeam";
 import { routeChecks } from "./support/checkRoutes";
+import { notifications } from "./support/toast";
 
 const scope = { workspaceId: "alpha", memberId: "operator" };
 const reviewerScope = { workspaceId: "alpha", memberId: "auditor", role: "reviewer" as const };
@@ -570,7 +571,8 @@ test("reviewer inspects pinned evidence strictly via engagement routes, handles 
   expect(feedbackPosts[0]?.requestId).not.toBe(feedbackPosts[1]?.requestId);
 
   // Committed disposition form is immediately retired even though GET /feedback refresh failed
-  await expect(page.getByRole("heading", { name: "Disposition recorded" })).toBeVisible();
+  await expect(notifications(page).getByText("Disposition recorded.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Record another disposition" })).toBeVisible();
   await expect(page.getByText("Could not load feedback ledger.")).toBeVisible();
   await page.getByRole("button", { name: "Retry" }).click();
 

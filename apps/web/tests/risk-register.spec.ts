@@ -4,6 +4,7 @@ import type { components } from "../src/generated/schema";
 import type { Risk as DecodedRisk, RiskException } from "../src/risk-register/transport";
 import { scanAccessibility } from "./support/accessibility";
 import { person } from "./support/people";
+import { expectOneToastOnly, notifications } from "./support/toast";
 
 type Risk = Omit<DecodedRisk, "exceptions"> & { exceptions?: RiskException[] };
 type CreateRisk = components["schemas"]["CreateProgramRisk"];
@@ -153,7 +154,7 @@ test("records qualitative risk and treatment with multiple exact scope choices a
   await expect(form.getByRole("alert")).toContainText("Could not save the risk.");
   await form.getByRole("textbox", { name: /^Title/ }).fill("Payments outage");
   await submit.click();
-  await expect(page.getByRole("status").filter({ hasText: "Risk saved." })).toBeVisible();
+  await expect(notifications(page).getByText("Risk saved.")).toBeVisible();
   expect(writes).toHaveLength(2);
   expect(writes[0]).toEqual({
     title: "Payments outage", riskStatement: "Late failover can interrupt settlements.", ownerMemberId: owner,
@@ -232,7 +233,8 @@ test("requires a returned operator and accepts a risk without assessment, scope 
   expect(writes).toHaveLength(0);
   await selectOption(page, form, /^Risk owner/, `${owner} · Operator`);
   await form.getByRole("button", { name: "Save risk", exact: true }).click();
-  await expect(page.getByRole("status").filter({ hasText: "Risk saved." })).toBeVisible();
+  await expect(notifications(page).getByText("Risk saved.")).toBeVisible();
+  await expectOneToastOnly(page);
   expect(writes).toHaveLength(1);
   expect(writes[0]).toMatchObject({ scopeEntryIds: [], likelihood: null, impact: null, treatment: null });
   await expect(page.getByRole("list", { name: "Recorded risks" })).not.toContainText(/Likelihood|Impact|Treatment plan/);
@@ -399,7 +401,7 @@ test("prefills existing choices, explicitly reloads a stale risk and pages its p
   await expect(form.getByText(publicEntry.description, { exact: true })).toBeVisible();
   await form.getByRole("button", { name: "Add scope entry to risk" }).click();
   await save.click();
-  await expect(page.getByRole("status").filter({ hasText: "Risk reassessment saved." })).toBeVisible();
+  await expect(notifications(page).getByText("Risk reassessment saved.")).toBeVisible();
   await expect(list).toContainText("Revision 4");
   await expect(list.locator(evidenceLinks)).toHaveCount(1);
   expect(writes.map(({ expectedRevision, ownerMemberId, scopeEntryIds }) => ({ expectedRevision, ownerMemberId, scopeEntryIds }))).toEqual([

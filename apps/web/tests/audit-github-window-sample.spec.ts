@@ -8,6 +8,7 @@ import { scanAccessibility } from "./support/accessibility";
 import { releasedTeam } from "./support/auditTeam";
 import { routeChecks } from "./support/checkRoutes";
 import { person } from "./support/people";
+import { notifications } from "./support/toast";
 
 const operator = { workspaceId: "sample-fixture", memberId: "operator", role: "operator" } satisfies WorkspaceAccess;
 const reviewer = { ...operator, memberId: "reviewer", role: "reviewer" } satisfies WorkspaceAccess;
@@ -207,7 +208,8 @@ test("an operator attaches only an already-pinned exact receipt and can retry a 
   await expect(picker.getByRole("alert").filter({ hasText: "Could not attach the window sample" })).toBeVisible();
   await attach.click();
   const pinned = page.getByRole("region", { name: "Pinned GitHub collection window" });
-  await expect(pinned.getByRole("status").filter({ hasText: "Collection window sample attached." })).toBeVisible();
+  await expect(notifications(page).getByText("Collection window sample attached.")).toBeVisible();
+  await expect(pinned.getByText("Collection window sample attached.")).toHaveCount(0);
   expect(reviewReads).toBe(0);
   expect(writes).toEqual(Array.from({ length: 2 }, () => ({
     workspaceId: operator.workspaceId, memberId: operator.memberId, collectionRunId: window.collectionRunId,
