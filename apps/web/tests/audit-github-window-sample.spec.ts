@@ -9,6 +9,7 @@ import { releasedTeam } from "./support/auditTeam";
 import { routeChecks } from "./support/checkRoutes";
 import { person } from "./support/people";
 import { notifications } from "./support/toast";
+import { chooseAuditType } from "./support/engagementAssurance";
 
 const operator = { workspaceId: "sample-fixture", memberId: "operator", role: "operator" } satisfies WorkspaceAccess;
 const reviewer = { ...operator, memberId: "reviewer", role: "reviewer" } satisfies WorkspaceAccess;
@@ -59,6 +60,7 @@ async function formFor(page: Page) {
   await page.getByRole("button", { name: "Create engagement", exact: true }).click();
   const form = page.getByRole("dialog", { name: "Create audit engagement" });
   await form.getByLabel("Engagement title").fill(engagement.title);
+  await chooseAuditType(page);
   await form.getByLabel("Audit period start").fill(engagement.periodFrom);
   await form.getByLabel("Audit period end").fill(engagement.periodUntil);
   await form.getByLabel("Access starts").fill("2026-12-01");
@@ -182,6 +184,40 @@ test("a completed zero-population window can stand alone", async ({ page }) => {
   expect(writes?.selections).toEqual([]);
   expect(writes?.githubWindowSample).toEqual({ collectionRunId: "17", samples: [] });
   await expect(page.getByRole("heading", { name: /^Selected evidence/ })).toHaveCount(0);
+});
+
+test("a Type 1 pins a window that starts before its as-of day and its detail reads the saved sample", async ({ page }) => {
+  await mockWorkspace(page, operator, []);
+  const asOf = { ...engagement, assuranceType: "soc2_type1", asOfOn: "2026-10-12", periodFrom: "2026-10-12", periodUntil: "2026-10-13" } satisfies typeof engagement;
+  const early = { ...zero, collectionRunId: "17", windowFrom: "2026-10-01T00:00:00Z", windowUntil: "2026-10-13T00:00:00Z" };
+  let writes: CreateAuditEngagement | undefined;
+  await page.route(auditsPath, (route) => {
+    if (route.request().method() === "GET") return route.fulfill({ json: { access: operator, engagements: writes ? [asOf] : [], nextAfter: null } });
+    writes = route.request().postDataJSON();
+    return route.fulfill({ status: 201, json: asOf });
+  });
+  await page.route(detailPath, (route) => route.fulfill({ json: {
+    access: operator, engagement: asOf, selections: [], githubWindowSample: { window: early, samples: [] },
+  } }));
+  await page.route(cataloguePath, (route) => route.fulfill({ json: { access: operator, windows: [early], nextBefore: null } }));
+  await page.route(windowPath, (route) => route.fulfill({ json: { access: operator, window: early, candidates: [] } }));
+
+  await page.goto("/?view=engagements");
+  await page.getByRole("button", { name: "Create engagement", exact: true }).click();
+  const form = page.getByRole("dialog", { name: "Create audit engagement" });
+  await form.getByLabel("Engagement title").fill(asOf.title);
+  await chooseAuditType(page, "SOC 2 Type 1");
+  await form.getByLabel("As of", { exact: true }).fill(asOf.asOfOn);
+  await form.getByLabel("Access starts").fill("2026-12-01");
+  await form.getByLabel("Access ends").fill("2027-12-31");
+  const picker = form.getByRole("region", { name: "GitHub collection window", exact: true });
+  await picker.getByRole("button", { name: "Choose collection window" }).click();
+  const preview = await reviewWindow(picker, "17");
+  await preview.getByRole("button", { name: "Pin window sample" }).click();
+  await form.getByRole("button", { name: "Create engagement" }).click();
+  await expect(page.getByRole("region", { name: "Pinned GitHub collection window" })).toBeVisible();
+  expect(writes?.asOfOn).toBe("2026-10-12");
+  expect(writes?.githubWindowSample).toEqual({ collectionRunId: "17", samples: [] });
 });
 
 test("an operator attaches only an already-pinned exact receipt and can retry a transient failure", async ({ page }) => {

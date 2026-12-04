@@ -76,5 +76,6 @@ ALTER TABLE access_events ADD CHECK (kind IN (
     'google_schedule_configured', 'google_roster_changed',
     'google_cloud_schedule_configured',
     'email_domain_added', 'email_domain_removed', 'email_domain_schedule_changed',
+    'audit_engagement_assurance_set',
     'azure_schedule_configured'
 ));

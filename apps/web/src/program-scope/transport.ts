@@ -191,6 +191,15 @@ export function listScopeEntries(access: WorkspaceAccess, before: string | null,
   return listProgramRecords(entriesPath, "entries", decodeEntry, access, before, signal);
 }
 
+/**
+ * Register entries in scope on at least one day from `from` up to the day before `until`, whatever
+ * their status today: the entries an audit engagement over that period can name.
+ */
+export function listScopeInPeriod(access: WorkspaceAccess, before: string | null, signal: AbortSignal, period: { from: string; until: string }) {
+  const path = `${entriesPath}?${new URLSearchParams({ periodFrom: period.from, periodUntil: period.until })}`;
+  return listProgramRecords(path, "entries", decodeRegisterEntry, access, before, signal, requestControlResponse, "&");
+}
+
 /** The register view of entries, active or retired, with status and in-scope dates. */
 export function listScopeRegister(access: WorkspaceAccess, before: string | null, signal: AbortSignal, filter: ScopeFilter) {
   const path = filter === "active" ? entriesPath : `${entriesPath}?${new URLSearchParams({ status: filter })}`;
@@ -235,13 +244,17 @@ async function post(path: string, access: WorkspaceAccess, body: Create | Attach
   return { payload, status };
 }
 
-export async function createScopeEntry(access: WorkspaceAccess, input: ScopeDefinition, requestId: string, signal: AbortSignal) {
+/** Records a new entry, in scope from `inScopeFrom` when given, otherwise from the day it is recorded. */
+export async function createScopeEntry(
+  access: WorkspaceAccess, input: ScopeDefinition, requestId: string, signal: AbortSignal, inScopeFrom?: string,
+) {
   const { payload } = await post(entriesPath, access, {
-    ...input, requestId, workspaceId: access.workspaceId, memberId: access.memberId,
+    ...input, ...(inScopeFrom ? { inScopeFrom } : {}), requestId, workspaceId: access.workspaceId, memberId: access.memberId,
   }, signal);
   const entry = decodeRegisterEntry(payload.entry);
   if (entry.createdByMemberId !== access.memberId || entry.kind !== input.kind
-    || entry.name !== input.name || entry.description !== input.description) throw new ControlScopeError();
+    || entry.name !== input.name || entry.description !== input.description
+    || (inScopeFrom !== undefined && entry.inScopeFrom !== inScopeFrom)) throw new ControlScopeError();
   return entry;
 }
 

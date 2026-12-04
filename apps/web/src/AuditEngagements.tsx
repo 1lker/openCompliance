@@ -23,10 +23,11 @@ export default function AuditEngagements({
   access,
   search,
   verifyingNavigation = false,
-  createRequest = 0,
+  createRequested = false,
+  onCreateRequestHandled,
   onNavigateSearch,
   onAccessChange,
-}: AuditEngagementsProps & { createRequest?: number }) {
+}: AuditEngagementsProps & { createRequested?: boolean; onCreateRequestHandled?: () => void }) {
   const { engagementId: requestedEngagementId, item: requestedItem, followUpId: requestedFollowUpId } = useMemo(
     () => parseEngagementParams(search),
     [search],
@@ -38,7 +39,6 @@ export default function AuditEngagements({
   const [sampleFocusSearch, setSampleFocusSearch] = useState<string>();
 
   const detailHeadingRef = useRef<HTMLHeadingElement>(null);
-  const seenCreateRequest = useRef(createRequest);
   const selectedRowButtonRef = useRef<HTMLButtonElement>(null);
   const focusedInitialDetail = useRef(false);
 
@@ -64,10 +64,10 @@ export default function AuditEngagements({
   }, [access.memberId, access.role, access.workspaceId]);
 
   useEffect(() => {
-    if (createRequest === seenCreateRequest.current) return;
-    seenCreateRequest.current = createRequest;
+    if (!createRequested) return;
+    onCreateRequestHandled?.();
     if (access.role === "operator") setCreating(true);
-  }, [access.role, createRequest]);
+  }, [access.role, createRequested, onCreateRequestHandled]);
 
   useEffect(() => {
     if (

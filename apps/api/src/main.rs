@@ -259,6 +259,8 @@ pub(crate) struct AppState {
         audit_engagement::team::extend,
         audit_engagement::team::complete,
         audit_engagement::team::reopen,
+        audit_engagement::assurance::set,
+        audit_engagement::continuity::read,
         audit_engagement::read_check,
         audit_engagement::read_report,
         audit_engagement::read_report_file,
@@ -1309,6 +1311,15 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
             "/audit-engagements/{id}/reopen",
             route_guard::post(OPERATOR, audit_engagement::team::reopen)
                 .layer(DefaultBodyLimit::max(16 * 1024)),
+        )
+        .route(
+            "/audit-engagements/{id}/assurance",
+            route_guard::post(OPERATOR, audit_engagement::assurance::set)
+                .layer(DefaultBodyLimit::max(16 * 1024)),
+        )
+        .route(
+            "/audit-engagements/{id}/continuity",
+            route_guard::get(OPERATOR_OR_REVIEWER, audit_engagement::continuity::read),
         )
         .route(
             "/audit-engagements/{id}/checks/{check_id}/revisions/{digest}",

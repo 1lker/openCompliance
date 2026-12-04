@@ -8,6 +8,7 @@ import type { WorkspaceAccess } from "../api";
 import { CalendarDate } from "../WorkspaceOverview";
 import { DateText } from "../ui/DateText";
 import { formatDate } from "../ui/format";
+import { assuranceLabel } from "./assurance";
 import { EngagementLifecycleState, engagementStateText } from "./EngagementStates";
 import type { AuditEngagement } from "./types";
 
@@ -73,7 +74,7 @@ export function EngagementList({
                       aria-controls="engagement-detail"
                       label={[
                         engagement.title,
-                        `${formatDate(engagement.periodFrom)} to ${formatDate(engagement.periodUntil)}`,
+                        datesText(engagement),
                         access.role === "operator" && teamSummary(engagement),
                         engagementStateText(engagement),
                       ].filter(Boolean).join(", ")}
@@ -92,7 +93,10 @@ export function EngagementList({
                           {engagement.title}
                         </Text>{" "}
                         <Text type="supporting" color={selected ? "primary" : "secondary"} display="block">
-                          <CalendarDate value={engagement.periodFrom} /> to <CalendarDate value={engagement.periodUntil} />
+                          {engagement.assuranceType && <>{assuranceLabel(engagement.assuranceType)} · </>}
+                          {engagement.asOfOn
+                            ? <>as of <CalendarDate value={engagement.asOfOn} /></>
+                            : <><CalendarDate value={engagement.periodFrom} /> to <CalendarDate value={engagement.periodUntil} /></>}
                         </Text>{" "}
                         {access.role === "operator" && (
                           <Text type="supporting" color={selected ? "primary" : "secondary"} display="block">
@@ -143,4 +147,12 @@ export function EngagementList({
       )}
     </VStack>
   );
+}
+
+/** The type and dates of an engagement as words, for its row's accessible name. */
+function datesText(engagement: AuditEngagement) {
+  const dates = engagement.asOfOn
+    ? `as of ${formatDate(engagement.asOfOn)}`
+    : `${formatDate(engagement.periodFrom)} to ${formatDate(engagement.periodUntil)}`;
+  return engagement.assuranceType ? `${assuranceLabel(engagement.assuranceType)}, ${dates}` : dates;
 }

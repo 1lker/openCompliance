@@ -1,4 +1,6 @@
 //! The single audit-period rule shared by evidence selection checks, the preview route and engagement creation.
+//! A period engagement takes evidence dated inside its period; a point-in-time engagement takes
+//! evidence dated up to and including its as-of date.
 
 use axum::{
     Json,
@@ -12,8 +14,8 @@ use sqlx::{PgConnection, Postgres, Transaction};
 use utoipa::ToSchema;
 
 use super::{
-    AuditSelection, MAX_SELECTIONS, check_digest, document_versions, invalid, manual_evidence,
-    pin_check, prowler,
+    AuditSelection, MAX_SELECTIONS, assurance::ScopeEntryRef, check_digest, document_versions,
+    invalid, manual_evidence, pin_check, policies, prowler,
 };
 use crate::{
     ApiError, ApiFailure, AppState,
@@ -37,6 +39,8 @@ pub(crate) enum GoverningDateKind {
     EvidenceDated,
     /// UTC date a retained Prowler result was observed.
     Observed,
+    /// Date a published policy revision came into force.
+    InForce,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -53,9 +57,36 @@ impl Governing {
         }
     }
 
-    /// Periods are half-open on UTC dates: first day included, last day excluded.
-    pub(super) fn inside(&self, from: NaiveDate, until: NaiveDate) -> bool {
-        self.date >= from && self.date < until
+    pub(super) fn inside(&self, window: EvidenceWindow) -> bool {
+        window.contains(self.date)
+    }
+}
+
+/// The UTC dates selected evidence must fall in. An operating period is half-open: its first
+/// day is included and its end date is not. A point-in-time engagement takes everything up to
+/// and including its as-of date.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) struct EvidenceWindow {
+    /// First included date; none for a point-in-time engagement.
+    pub(crate) from: Option<NaiveDate>,
+    /// First excluded date.
+    pub(crate) until: NaiveDate,
+}
+
+impl EvidenceWindow {
+    pub(crate) fn period(from: NaiveDate, until: NaiveDate) -> Self {
+        Self {
+            from: Some(from),
+            until,
+        }
+    }
+
+    pub(crate) fn as_of(date: NaiveDate) -> Option<Self> {
+        date.succ_opt().map(|until| Self { from: None, until })
+    }
+
+    pub(crate) fn contains(&self, date: NaiveDate) -> bool {
+        self.from.is_none_or(|from| date >= from) && date < self.until
     }
 }
 
@@ -138,6 +169,11 @@ pub(crate) enum PeriodRecord {
         #[serde(rename = "pinId")]
         pin_id: String,
     },
+    /// A policy, judged by the published revisions in force in the window.
+    Policy {
+        #[serde(rename = "policyId")]
+        policy_id: String,
+    },
 }
 
 impl From<&AuditSelection> for PeriodRecord {
@@ -204,12 +240,32 @@ pub(crate) struct RecordPeriod {
 #[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct PeriodPreviewRequest {
-    /// First included UTC date.
-    period_from: NaiveDate,
-    /// First excluded UTC date.
-    period_until: NaiveDate,
+    /// First included UTC date of an operating period. Not with `asOfOn`.
+    #[serde(default)]
+    period_from: Option<NaiveDate>,
+    /// First excluded UTC date of an operating period. Not with `asOfOn`.
+    #[serde(default)]
+    period_until: Option<NaiveDate>,
+    /// As-of date of a point-in-time engagement: evidence up to and including it.
+    #[serde(default)]
+    as_of_on: Option<NaiveDate>,
     #[schema(max_items = 50)]
     records: Vec<PeriodRecord>,
+}
+
+/// The window an engagement's dates name: an as-of date alone, or a period alone.
+pub(super) fn window_of(
+    period_from: Option<NaiveDate>,
+    period_until: Option<NaiveDate>,
+    as_of_on: Option<NaiveDate>,
+) -> Option<EvidenceWindow> {
+    match (period_from, period_until, as_of_on) {
+        (None, None, Some(date)) => EvidenceWindow::as_of(date),
+        (Some(from), Some(until), None) if from < until => {
+            Some(EvidenceWindow::period(from, until))
+        }
+        _ => None,
+    }
 }
 
 #[derive(Serialize, ToSchema)]
@@ -220,13 +276,27 @@ pub(crate) struct PeriodPreview {
     records: Vec<RecordPeriod>,
 }
 
-/// Body of a 409 from engagement creation.
+/// Body of a 409 from engagement creation or a change of its assurance.
 #[derive(Serialize, ToSchema)]
 pub(crate) struct CreateConflict {
     error: &'static str,
     /// Present with `selection_unavailable` only: every refused record with its reason. Accepted records are not listed.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     refused: Vec<RecordPeriod>,
+    /// Present with `scope_entry_not_in_scope` only: every refused scope entry with the days the
+    /// scope register holds it in scope. Accepted entries are not listed.
+    #[serde(rename = "scopeEntries", skip_serializing_if = "Vec::is_empty")]
+    scope_entries: Vec<ScopeEntryRef>,
+}
+
+impl CreateConflict {
+    pub(super) fn scope(error: &'static str, scope_entries: Vec<ScopeEntryRef>) -> Self {
+        Self {
+            error,
+            refused: Vec::new(),
+            scope_entries,
+        }
+    }
 }
 
 pub(crate) enum CreateFailure {
@@ -252,12 +322,11 @@ impl IntoResponse for CreateFailure {
 fn answer(
     record: PeriodRecord,
     governing: Option<Governing>,
-    from: NaiveDate,
-    until: NaiveDate,
+    window: EvidenceWindow,
 ) -> RecordPeriod {
     match governing {
         Some(governing) => RecordPeriod {
-            status: if governing.inside(from, until) {
+            status: if governing.inside(window) {
                 PeriodStatus::InPeriod
             } else {
                 PeriodStatus::OutsidePeriod
@@ -307,6 +376,7 @@ fn valid_record(record: &PeriodRecord) -> bool {
         PeriodRecord::DocumentVersion { control_id, pin_id } => {
             positive_id(control_id).is_ok() && positive_id(pin_id).is_ok()
         }
+        PeriodRecord::Policy { policy_id } => positive_id(policy_id).is_ok(),
     }
 }
 
@@ -316,6 +386,7 @@ async fn governing(
     tx: &mut Transaction<'_, Postgres>,
     member: &Member,
     record: &mut PeriodRecord,
+    window: EvidenceWindow,
 ) -> Result<Option<Governing>, ApiFailure> {
     Ok(match record {
         PeriodRecord::Check {
@@ -364,6 +435,9 @@ async fn governing(
         PeriodRecord::DocumentVersion { control_id, pin_id } => {
             document_versions::governing(tx, &member.workspace_id, control_id, pin_id).await?
         }
+        PeriodRecord::Policy { policy_id } => {
+            policies::governing(tx, &member.workspace_id, policy_id, window).await?
+        }
     })
 }
 
@@ -402,11 +476,10 @@ async fn assess(
     tx: &mut Transaction<'_, Postgres>,
     member: &Member,
     mut record: PeriodRecord,
-    from: NaiveDate,
-    until: NaiveDate,
+    window: EvidenceWindow,
 ) -> Result<RecordPeriod, ApiFailure> {
-    let governing = governing(state, tx, member, &mut record).await?;
-    Ok(answer(record, governing, from, until))
+    let governing = governing(state, tx, member, &mut record, window).await?;
+    Ok(answer(record, governing, window))
 }
 
 /// Judge every selected record of a create request and list those that cannot be included.
@@ -415,12 +488,11 @@ pub(super) async fn refusals(
     tx: &mut Transaction<'_, Postgres>,
     member: &Member,
     records: Vec<PeriodRecord>,
-    from: NaiveDate,
-    until: NaiveDate,
+    window: EvidenceWindow,
 ) -> Result<(), CreateFailure> {
     let mut refused = Vec::new();
     for record in records {
-        let assessed = assess(state, tx, member, record, from, until).await?;
+        let assessed = assess(state, tx, member, record, window).await?;
         if assessed.status != PeriodStatus::InPeriod {
             refused.push(assessed);
         }
@@ -431,6 +503,7 @@ pub(super) async fn refusals(
         Err(CreateFailure::Refused(CreateConflict {
             error: SELECTION_UNAVAILABLE,
             refused,
+            scope_entries: Vec::new(),
         }))
     }
 }
@@ -454,26 +527,17 @@ pub(crate) async fn preview(
 ) -> Result<Json<PeriodPreview>, ApiFailure> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Json(input) = payload.map_err(|_| invalid())?;
-    if input.period_from >= input.period_until
-        || input.records.is_empty()
-        || input.records.len() > MAX_SELECTIONS
-        || !input.records.iter().all(valid_record)
-    {
+    let window = window_of(input.period_from, input.period_until, input.as_of_on);
+    let Some(window) = window.filter(|_| {
+        !input.records.is_empty()
+            && input.records.len() <= MAX_SELECTIONS
+            && input.records.iter().all(valid_record)
+    }) else {
         return Err(invalid());
-    }
+    };
     let mut records = Vec::with_capacity(input.records.len());
     for record in input.records {
-        records.push(
-            assess(
-                &state,
-                &mut tx,
-                &member,
-                record,
-                input.period_from,
-                input.period_until,
-            )
-            .await?,
-        );
+        records.push(assess(&state, &mut tx, &member, record, window).await?);
     }
     // Nothing is committed: resolving a revision may stage a receipt that only creation keeps.
     drop(tx);

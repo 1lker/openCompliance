@@ -166,14 +166,15 @@ export default function ProgramScope({ access, search, verifyingNavigation, onNa
 
   const selected = detail.status === "ready" && detail.detail.entry.id === selectedId ? detail.detail.entry : undefined;
 
-  function save(input: ScopeDefinition) {
+  function save(input: ScopeDefinition, inScopeFrom?: string) {
     if (form === "edit" && selected) {
       const target = selected;
       void write(`edit:${target.id}:${target.revision}:${JSON.stringify(input)}`,
         (requestId, signal) => reviseScopeEntry(access, target, input, requestId, signal),
         (entry) => { records.remember(entry); setForm(null); toast.done("Revision saved."); void loadDetail(entry.id); });
     } else {
-      void write(`create:${JSON.stringify(input)}`, (requestId, signal) => createScopeEntry(access, input, requestId, signal),
+      void write(`create:${JSON.stringify({ ...input, inScopeFrom })}`,
+        (requestId, signal) => createScopeEntry(access, input, requestId, signal, inScopeFrom),
         (entry) => { records.remember(entry); setForm(null); select(entry, "active"); toast.done("Scope entry saved."); });
     }
   }

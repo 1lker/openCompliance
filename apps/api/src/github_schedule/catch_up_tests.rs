@@ -830,6 +830,7 @@ async fn a_worker_whose_claim_moved_on_cannot_record_a_split_window() {
         scope.installation_id,
         scope.repository_id,
         "example/app",
+        None,
     )
     .await
     .unwrap();
