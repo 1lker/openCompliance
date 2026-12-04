@@ -1008,26 +1008,26 @@ fn settings_choose_the_credential_source_and_refuse_what_is_unsafe() {
 
 #[test]
 fn a_certificate_signs_a_client_assertion_with_its_thumbprint() {
-    let pem = std::process::Command::new("openssl")
-        .args([
-            "req",
-            "-x509",
-            "-newkey",
-            "rsa:2048",
-            "-nodes",
-            "-keyout",
-            "-",
-            "-out",
-            "-",
-            "-subj",
-            "/CN=open-compliance-test",
-            "-days",
-            "1",
-        ])
+    // Some openssl builds (LibreSSL) treat `-` as a file name, so the key and certificate go to
+    // files in a fresh directory.
+    let dir = std::env::temp_dir().join(format!(
+        "open-compliance-azure-{}",
+        crate::access::random_token().unwrap()
+    ));
+    std::fs::create_dir(&dir).unwrap();
+    let (key, certificate) = (dir.join("key.pem"), dir.join("certificate.pem"));
+    let generated = std::process::Command::new("openssl")
+        .args(["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout"])
+        .arg(&key)
+        .arg("-out")
+        .arg(&certificate)
+        .args(["-subj", "/CN=open-compliance-test", "-days", "1"])
         .output()
         .unwrap();
-    assert!(pem.status.success());
-    let pem = String::from_utf8(pem.stdout).unwrap();
+    assert!(generated.status.success());
+    let pem =
+        std::fs::read_to_string(&key).unwrap() + &std::fs::read_to_string(&certificate).unwrap();
+    std::fs::remove_dir_all(&dir).unwrap();
     let audience = auth::token_endpoint(TENANT);
     let client = "4c8e2f17-9a3b-4d61-8e05-b7f2a1c9d340";
     let assertion = auth::client_assertion(&pem, client, &audience).unwrap();
