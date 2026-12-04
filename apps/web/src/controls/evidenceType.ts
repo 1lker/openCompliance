@@ -1,8 +1,10 @@
+import type { paths } from "../generated/schema";
 import type { EvidenceCadence, EvidenceInterval } from "./evidencePeriodsTransport";
 
 /** How a control is evidenced; the API calls it the evidence cadence. */
 export type EvidenceType = EvidenceCadence;
-export type EvidenceTypeFilter = EvidenceType | typeof NOT_SET;
+/** The register filter as the API takes it: one evidence type, or `not_set`. */
+export type EvidenceTypeFilter = NonNullable<NonNullable<paths["/api/controls"]["get"]["parameters"]["query"]>["evidenceCadence"]>;
 
 /** The evidence fields of a control definition, or of the control a starter entry creates. */
 type EvidenceFields = {
