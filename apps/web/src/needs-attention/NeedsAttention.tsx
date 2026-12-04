@@ -32,6 +32,10 @@ const groupTitles: Record<AttentionGroupKey, string> = {
   scopeEvidenceGaps: "Scoped controls without current evidence",
   policyReviews: "Policy drafts awaiting review",
   auditorFollowUps: "Open reviewer follow-ups",
+  vendorReviewsOverdue: "Vendor reviews overdue",
+  vendorReviewsDueSoon: "Vendor reviews due soon",
+  vendorCertificatesExpired: "Expired vendor certificates",
+  vendorCertificatesExpiring: "Vendor certificates expiring soon",
 };
 
 const sinceLabels: Record<AttentionGroupKey, string> = {
@@ -42,6 +46,10 @@ const sinceLabels: Record<AttentionGroupKey, string> = {
   scopeEvidenceGaps: "",
   policyReviews: "Drafted",
   auditorFollowUps: "Requested",
+  vendorReviewsOverdue: "Overdue · review due",
+  vendorReviewsDueSoon: "Review due",
+  vendorCertificatesExpired: "Expired",
+  vendorCertificatesExpiring: "Expires",
 };
 
 const recordKindLabels: Record<AttentionRow["recordKind"], string> = {
@@ -51,6 +59,7 @@ const recordKindLabels: Record<AttentionRow["recordKind"], string> = {
   exception: "Exception",
   policy: "Policy",
   follow_up: "Follow-up",
+  vendor: "Vendor",
 };
 
 const datePattern = /^\d{4}-\d{2}-\d{2}$/;

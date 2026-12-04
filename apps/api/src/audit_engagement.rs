@@ -25,7 +25,7 @@ use crate::{
     external_findings::Report,
     github_store::{self, ReviewCapture},
     page_cursor::{AfterQuery, after_cursor},
-    valid_id,
+    valid_id, vendors,
 };
 
 pub(crate) mod applicability_statement;
@@ -105,6 +105,9 @@ pub(crate) struct CreateAuditEngagement {
     applicability_statement_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     github_window_sample: Option<github_window_sample::PinGitHubWindowSample>,
+    /// Vendors the reviewer may read, included in the shared 50-item limit.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    vendor_ids: Vec<String>,
     /// Document versions pinned to controls, frozen with their digest and included in the shared 50-item limit.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     document_version_selections: Vec<document_versions::DocumentVersionSelection>,
@@ -152,6 +155,8 @@ pub(crate) struct AuditEngagementDetail {
     github_window_sample: Option<github_window_sample::GitHubWindowSample>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     document_versions: Vec<document_versions::SelectedDocumentVersion>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    vendor_ids: Vec<String>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -337,6 +342,16 @@ pub(crate) async fn create(
     if let Some(selection) = input.github_window_sample {
         github_window_sample::pin(&state, &mut tx, &member, &engagement, selection).await?;
     }
+    if !vendors::selection::attach(
+        &mut tx,
+        &member.workspace_id,
+        &engagement.id,
+        &input.vendor_ids,
+    )
+    .await?
+    {
+        return Err(selection_unavailable().into());
+    }
     sqlx::query(
         "INSERT INTO audit_engagement_reviewers (workspace_id, engagement_id, member_id)
          VALUES ($1, $2, $3)",
@@ -388,8 +403,16 @@ pub(crate) async fn read(
     let applicability_statement =
         applicability_statement::header(&mut tx, &member, &engagement).await?;
     let github_window_sample = github_window_sample::read(&mut tx, &engagement).await?;
+    let vendor_ids = vendors::selection::selected(
+        &mut tx,
+        &member.workspace_id,
+        &id,
+        (MAX_SELECTIONS + 1) as i64,
+    )
+    .await?;
     let document_versions = document_versions::selections(&mut tx, &engagement).await?;
     if selections.len()
+        + vendor_ids.len()
         + manual_evidence_selections.len()
         + prowler_evidence.len()
         + usize::from(applicability_statement.is_some())
@@ -415,6 +438,7 @@ pub(crate) async fn read(
         prowler_evidence,
         applicability_statement,
         github_window_sample,
+        vendor_ids,
         document_versions,
     }))
 }
@@ -894,6 +918,7 @@ fn validate(input: &mut CreateAuditEngagement) -> Result<(), ApiFailure> {
         + input.prowler_evidence_selections.len()
         + usize::from(input.applicability_statement_id.is_some())
         + usize::from(input.github_window_sample.is_some())
+        + input.vendor_ids.len()
         + input.document_version_selections.len();
     if input.title.is_empty()
         || input.title.chars().count() > 160
@@ -918,6 +943,7 @@ fn validate(input: &mut CreateAuditEngagement) -> Result<(), ApiFailure> {
             .manual_evidence_selections
             .iter()
             .any(|selection| !selection.valid())
+        || !vendors::selection::valid(&input.vendor_ids)
         || input
             .document_version_selections
             .iter()
@@ -931,8 +957,10 @@ fn validate(input: &mut CreateAuditEngagement) -> Result<(), ApiFailure> {
     input.selections.sort();
     input.manual_evidence_selections.sort();
     input.prowler_evidence_selections.sort();
+    input.vendor_ids.sort();
     input.document_version_selections.sort();
     if input.selections.windows(2).any(|pair| pair[0] == pair[1])
+        || input.vendor_ids.windows(2).any(|pair| pair[0] == pair[1])
         || input
             .prowler_evidence_selections
             .windows(2)

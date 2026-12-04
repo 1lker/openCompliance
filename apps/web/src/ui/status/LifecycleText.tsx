@@ -7,9 +7,11 @@ import "../ui.css";
 
 export type Lifecycle =
   | "draft"
+  | "proposed"
   | "in_review"
   | "approved"
   | "in_force"
+  | "in_use"
   | "superseded"
   | "active"
   | "ended"
@@ -21,9 +23,11 @@ export type Lifecycle =
 /** Lifecycle states are facts about a record, not outcomes: neutral, one icon each, no pill. */
 export const LIFECYCLE_FORMS: Record<Lifecycle, { label: string; icon: OcIconName }> = {
   draft: { label: "Draft", icon: "oc:draft" },
+  proposed: { label: "Proposed", icon: "oc:proposed" },
   in_review: { label: "In review", icon: "oc:inReview" },
   approved: { label: "Approved", icon: "oc:approved" },
   in_force: { label: "In force", icon: "oc:inForce" },
+  in_use: { label: "In use", icon: "oc:inUse" },
   superseded: { label: "Superseded", icon: "oc:superseded" },
   active: { label: "Active", icon: "oc:active" },
   ended: { label: "Ended", icon: "oc:ended" },

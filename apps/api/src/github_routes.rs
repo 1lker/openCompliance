@@ -36,7 +36,7 @@ use crate::{
 pub(crate) mod coverage;
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
 /// Where the bootstrap private key was read from: the setting's name, never its value.
 #[derive(Clone, Debug, PartialEq, Eq)]
