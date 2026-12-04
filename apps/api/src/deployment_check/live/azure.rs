@@ -104,7 +104,7 @@ async fn subscriptions(fetch: &impl Fetch, config: &Config) -> Probe {
         return Probe::failed(
             id,
             "subscription_unreadable",
-            "A configured subscription cannot be read by this identity. Assign Reader and Security Reader on it with deploy/azure/setup-read-only.sh; Verify connection names it.",
+            "A configured subscription cannot be read by this identity. Assign Reader on it with deploy/azure/setup-read-only.sh; Verify connection names it.",
         );
     }
     if access(SubscriptionAccess::NotEnabled) {
@@ -118,7 +118,7 @@ async fn subscriptions(fetch: &impl Fetch, config: &Config) -> Probe {
         return Probe::failed(
             id,
             "permission_missing",
-            "The identity lacks a permission the tests read with on a configured subscription. Assign Reader and Security Reader on it with deploy/azure/setup-read-only.sh; Verify connection names each missing permission.",
+            "The identity lacks a permission the tests read with on a configured subscription. Assign Reader on it with deploy/azure/setup-read-only.sh; Verify connection names each missing permission.",
         );
     }
     Probe::ok(

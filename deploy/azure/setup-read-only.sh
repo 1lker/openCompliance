@@ -5,8 +5,8 @@
 #
 # Run it signed in to the Azure CLI (az login) as someone who may create app registrations
 # in the tenant and assign roles on each subscription (Owner or User Access Administrator).
-# It creates an app registration and its service principal, assigns Reader and Security
-# Reader on each subscription, writes a new client secret to a file readable only by you
+# It creates an app registration and its service principal, assigns Reader on each
+# subscription, writes a new client secret to a file readable only by you
 # (mode 0600) without printing it, and prints the settings to add to the server. It grants
 # no write permission. Running it again reuses the app registration and adds a new secret.
 set -euo pipefail
@@ -14,7 +14,7 @@ set -euo pipefail
 name="open-compliance-read-only"
 secret_file="./open-compliance-azure-client-secret"
 subscriptions=()
-roles=("Reader" "Security Reader")
+roles=("Reader")
 
 usage() {
   sed -n '4,4p' "$0" | sed 's/^#   /usage: /' >&2
