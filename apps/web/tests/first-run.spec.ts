@@ -341,6 +341,30 @@ test("closing the review on Frameworks returns focus to the header button", asyn
   await expect(page).toHaveURL(/\/frameworks$/);
 });
 
+/** The counts the framework's requirement view shows in its summary strip. */
+const requirementCounts = (page: Page) => page.getByLabel("Framework summary");
+
+for (const leave of ["Close", "See the requirements"] as const) {
+  test(`${leave} on the review of a flow opened from a framework's requirements leaves that view counting the new controls`, async ({ page }) => {
+    await mockWorkspace(page, ["aicpa-soc2-security"]);
+    await page.goto(SOC2_REQUIREMENTS);
+    await expect(requirementCounts(page)).toContainText(/No control\s*33/);
+    await expect(requirementCounts(page)).toContainText(/Mapped\s*0/);
+    await bodyOpener(page).click();
+    const drawer = drawerOf(page);
+    await drawer.getByRole("button", { name: "Continue" }).click();
+    await drawer.getByRole("button", { name: "Continue" }).click();
+    await drawer.getByRole("button", { name: "Create 3 controls" }).click();
+    await expect(drawer.getByText("3 controls created")).toBeVisible();
+    if (leave === "Close") await drawer.getByRole("button", { name: "Close" }).last().click();
+    else await drawer.getByRole("link", { name: leave }).first().click();
+    await expect(drawer).toBeHidden();
+    await expect(page).toHaveURL(/\/frameworks\?pack=shipped%2Faicpa-soc2-security%2F2017$/);
+    await expect(requirementCounts(page)).toContainText(/No control\s*9/);
+    await expect(requirementCounts(page)).toContainText(/Mapped\s*24/);
+  });
+}
+
 test("Open controls from Frameworks leaves the flow and lands on the new controls", async ({ page }) => {
   await mockWorkspace(page, ["aicpa-soc2-security"]);
   await page.goto("/frameworks?starter=frameworks");

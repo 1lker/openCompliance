@@ -1,3 +1,4 @@
+import { useState } from "react";
 import FrameworkPacks from "../../framework-packs/FrameworkPacks";
 import StarterControlsDrawer from "../../starter-controls/StarterControlsDrawer";
 import { useStarterFlow } from "../../starter-controls/useStarterFlow";
@@ -10,15 +11,18 @@ export default function FrameworksScreen() {
   const { starterRequest } = useShellActions();
   const isOperator = access?.role === "operator";
   const starter = useStarterFlow({ isEnabled: isOperator, search, isVerifying: verifyingNavigation, request: starterRequest, onNavigateSearch });
+  /** Counts the times the flow added controls, so the frameworks and their requirement view load the new counts instead of showing what they had. */
+  const [additions, setAdditions] = useState(0);
   if (!isOperator) return <OverviewFallback overview={overview} />;
   return verifyingNavigation ? (
     <WorkspacePending view="frameworks" />
   ) : (
     <>
-      <FrameworkPacks key={sessionKey} access={access} search={search} onNavigateSearch={onNavigateSearch}
+      <FrameworkPacks key={`${sessionKey}:${additions}`} access={access} search={search} onNavigateSearch={onNavigateSearch}
         onAccessChange={onAccessChange} onAddStarter={starter.open} />
       <StarterControlsDrawer key={sessionKey} access={access} search={search} openOn={starter.openOn}
-        onClose={() => starter.close()} onNavigateSearch={onNavigateSearch} onAccessChange={onAccessChange} />
+        onClose={({ created }) => { starter.close(); if (created) setAdditions((count) => count + 1); }}
+        onNavigateSearch={onNavigateSearch} onAccessChange={onAccessChange} />
     </>
   );
 }
