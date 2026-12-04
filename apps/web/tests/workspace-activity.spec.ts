@@ -232,7 +232,7 @@ test("rejects incomplete, invalid and unexpected control or policy targets", asy
 });
 
 const vendorRead = {
-  ...first, id: "20", kind: "audit_vendor_read", memberId: "assigned-reviewer",
+  ...first, id: "9007199254740997", kind: "audit_vendor_read", memberId: "assigned-reviewer",
   auditEngagementId: "engagement-fixture", auditItemId: "12",
 } satisfies LegacyEvent;
 
@@ -240,7 +240,7 @@ test("lists an audit reviewer's vendor reads with the engagement and the vendor"
   await mockSession(page, () => operator);
   await page.route(activityPath, (route) => route.fulfill({ json: { access: operator, events: [
     vendorRead,
-    { ...vendorRead, id: "19", kind: "audit_vendor_revisions_read" },
+    { ...vendorRead, id: "9007199254740996", kind: "audit_vendor_revisions_read" },
     first,
   ], nextBefore: null } }));
 
