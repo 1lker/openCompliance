@@ -11,10 +11,10 @@ import { Skeleton } from "@astryxdesign/core/Skeleton";
 import { Text } from "@astryxdesign/core/Text";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { VStack } from "@astryxdesign/core/VStack";
-import { useToast } from "@astryxdesign/core/Toast";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { formatBytes } from "../evidence-documents/transport";
 import { DateText } from "../ui/DateText";
+import { useActionToast } from "../ui/feedback";
 import { Fingerprint } from "../ui/Fingerprint";
 import { Identifier } from "../ui/Identifier";
 import { Person } from "../ui/Person";
@@ -73,12 +73,12 @@ export function HandoffExportPanel({ access, engagementId, isOpen, onClose, onMi
   onMissing: () => void;
   onAuthFailure: (error?: ApiError) => void;
 }) {
-  const showToast = useToast();
+  const toast = useActionToast();
   const { history, status, busy, error, loadingMore, retry, loadMore, exportPackage } = useHandoffExports({
     access,
     engagementId,
     isOpen,
-    onExported: () => showToast({ body: "Package exported" }),
+    onExported: () => toast.done("Package exported"),
     onMissing,
     onAuthFailure,
   });

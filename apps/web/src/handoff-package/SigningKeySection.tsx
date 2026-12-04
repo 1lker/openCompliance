@@ -11,10 +11,10 @@ import { Skeleton } from "@astryxdesign/core/Skeleton";
 import { Text } from "@astryxdesign/core/Text";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { VStack } from "@astryxdesign/core/VStack";
-import { useToast } from "@astryxdesign/core/Toast";
 import { useEffect, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { DateText } from "../ui/DateText";
+import { useActionToast } from "../ui/feedback";
 import { Fingerprint } from "../ui/Fingerprint";
 import { Person } from "../ui/Person";
 import { LifecycleText } from "../ui/status/LifecycleText";
@@ -60,7 +60,7 @@ export function SigningKeySection({ access, onAccessChange }: {
   const [error, setError] = useState("");
   const heading = useRef<HTMLHeadingElement>(null);
   const focusHeadingAfterClose = useRef(false);
-  const showToast = useToast();
+  const toast = useActionToast();
   // The dialog hands focus back to its opener in its own effect when it closes. This effect runs
   // after the dialog's in the same commit, so the heading keeps the focus.
   useEffect(() => {
@@ -78,7 +78,7 @@ export function SigningKeySection({ access, onAccessChange }: {
       focusHeadingAfterClose.current = true;
       setConfirming(false);
       setError("");
-      showToast({ body: hasKey ? "Signing key rotated" : "Signing key created" });
+      toast.done(hasKey ? "Signing key rotated" : "Signing key created");
     } else if (failure) {
       setError(failure);
     }
