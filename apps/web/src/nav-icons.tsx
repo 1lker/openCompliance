@@ -132,6 +132,21 @@ export function ConnectorsIcon(props: SVGProps<SVGSVGElement>) {
   );
 }
 
+/** One connector reaching several requirements: what a connector would test. */
+export function ConnectorCoverageIcon(props: SVGProps<SVGSVGElement>) {
+  return (
+    <NavIcon {...props}>
+      <circle cx="5.5" cy="12" r="2.5" />
+      <circle cx="18.5" cy="5.5" r="2.5" />
+      <circle cx="18.5" cy="12" r="2.5" />
+      <circle cx="18.5" cy="18.5" r="2.5" />
+      <path d="M8 12h8" />
+      <path d="M7.7 10.7 16.3 6.8" />
+      <path d="M7.7 13.3 16.3 17.2" />
+    </NavIcon>
+  );
+}
+
 /** A bell: messages the server sends about due and failed work. */
 export function NotificationsIcon(props: SVGProps<SVGSVGElement>) {
   return (

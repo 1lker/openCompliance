@@ -109,6 +109,8 @@ test("shows the evidence type of every control and, for an automated one, its te
     .toHaveAttribute("href", `/tests?rule=${encodeURIComponent("google-workspace.selected-super-admin-2sv")}`);
   await expect(test.getByText("Version 1", { exact: true })).toBeVisible();
   await expect(test.getByText("Google Workspace", { exact: true })).toBeVisible();
+  await expect(test.getByRole("link", { name: "What Google Workspace would test" }))
+    .toHaveAttribute("href", "/connector-coverage?connector=google_workspace");
   await expect(test.getByText("Not connected", { exact: true })).toBeVisible();
   await expect(test.getByRole("link", { name: "Open Google Workspace" })).toBeVisible();
   await expect(detail.getByText(/passed|passing|compliant/i)).toHaveCount(0);

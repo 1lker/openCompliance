@@ -35,16 +35,16 @@ fn viewer(member: &Member) -> Viewer<'_> {
     }
 }
 
+pub(crate) type GoogleCloudConfig = Option<Extension<Arc<google_cloud::Config>>>;
+pub(crate) type AzureConfig = Option<Extension<Arc<azure::Config>>>;
+
 /// Each source's connection health for the workspace, as the connector inventory gates it. A
 /// source the deployment does not configure, one an operator disconnected, or GitHub with its
 /// configured repository left out of the selection reads as not configured: its rules are
 /// disabled and no view calls it connected. A source that collects reads its recorded health;
 /// GitHub, configured by the deployment, reads as configured until a run or validation records
 /// one.
-type GoogleCloudConfig = Option<Extension<Arc<google_cloud::Config>>>;
-type AzureConfig = Option<Extension<Arc<azure::Config>>>;
-
-async fn sources(
+pub(crate) async fn sources(
     state: &AppState,
     google_cloud: &GoogleCloudConfig,
     azure: AzureConfig,
