@@ -322,9 +322,12 @@ const vendorRead = {
   auditEngagementId: "engagement-fixture", auditItemId: "12",
 } satisfies LegacyEvent;
 
-test("lists an audit reviewer's vendor reads with the engagement and the vendor by name", async ({ page }) => {
+test("lists an audit reviewer's vendor reads with the reviewer, the engagement and the vendor by name", async ({ page }) => {
   await mockSession(page, () => operator);
-  const named = { auditEngagementTitle: "2026 SOC 2 audit", vendorName: "Payments processor" };
+  const named = {
+    auditEngagementTitle: "2026 SOC 2 audit", vendorName: "Payments processor",
+    member: person("assigned-reviewer", "Anna Berg"), actor: null, previousMember: null,
+  };
   await page.route(activityPath, (route) => route.fulfill({ json: { access: operator, events: [
     { ...vendorRead, ...named },
     { ...vendorRead, ...named, id: "9007199254740998", kind: "audit_vendor_revisions_read" },
@@ -336,7 +339,8 @@ test("lists an audit reviewer's vendor reads with the engagement and the vendor 
   await expect(rows).toHaveCount(3);
   for (const [index, label] of [[0, "Vendor viewed"], [1, "Vendor history viewed"]] as const) {
     await expect(rows.nth(index)).toContainText(label);
-    await expect(rows.nth(index)).toContainText("Member: assigned-reviewer");
+    await expect(rows.nth(index)).toContainText("Anna Berg");
+    await expect(rows.nth(index)).not.toContainText("assigned-reviewer");
     await expect(rows.nth(index)).toContainText("Audit engagement: 2026 SOC 2 audit");
     await expect(rows.nth(index)).toContainText("Vendor: Payments processor");
     await expect(rows.nth(index)).not.toContainText("Audit item");
