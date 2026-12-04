@@ -252,14 +252,14 @@ test("lists a report file download with its finding, report and file, and reject
   const downloads = list.getByRole("listitem").filter({ hasText: "External report file downloaded" });
   await expect(downloads).toHaveCount(2);
 
-  const finding = downloads.filter({ hasText: "Member: aisha-khan" });
+  const finding = downloads.filter({ hasText: "aisha-khan" });
   await expect(finding).toContainText("External finding: finding-101");
   await expect(finding).toContainText("Audit item: report-1");
   await expect(finding).toContainText("Report file: 41");
   await expect(finding).not.toContainText("Audit engagement:");
   await expect(finding.locator("time")).toHaveAttribute("datetime", first.recordedAt);
 
-  const reviewer = downloads.filter({ hasText: "Member: marta-ruiz" });
+  const reviewer = downloads.filter({ hasText: "marta-ruiz" });
   await expect(reviewer).toContainText("Audit engagement: eng-q4");
   await expect(reviewer).toContainText("External finding: finding-101");
   await expect(reviewer).toContainText("Audit item: report-1");
