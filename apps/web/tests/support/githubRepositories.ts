@@ -5,6 +5,7 @@ import { person } from "./people";
 export const repositoriesPath = "**/api/connectors/github/repositories";
 export const verifyRepositoriesPath = `${repositoriesPath}/verify`;
 export const decisionsPath = `${repositoriesPath}/decisions`;
+export const settingsTestsPath = "**/api/connectors/github/tests";
 
 export const scope = { workspaceId: "example", memberId: "operator" };
 
@@ -83,9 +84,12 @@ export function fiveRepositories() {
   );
 }
 
-/** Serves the report; returns how many times it was read. */
+/** Serves the report, and no settings test results yet; returns how many times the report was read. */
 export async function routeRepositories(page: Page, serve: () => RepositoryReport | ((route: Route) => unknown) = fiveRepositories) {
   let reads = 0;
+  await page.route(settingsTestsPath, (route) => route.fulfill({
+    json: { ...scope, installationId: "2", repositories: [], organization: null, missingPermissions: [], lastRunAt: null },
+  }));
   await page.route(repositoriesPath, (route) => {
     reads += 1;
     const body = serve();

@@ -3,6 +3,7 @@ import { scanAccessibility } from "./support/accessibility";
 import { connector, disconnected, routeInventory } from "./support/connectorInventory";
 import { routeChecks } from "./support/checkRoutes";
 import { reportOf, routeRepositories } from "./support/githubRepositories";
+import { expectNotSetUp } from "./support/notSetUp";
 import { dismissToasts, expectOneToastOnly } from "./support/toast";
 
 const connectionPath = "**/api/connectors/github";
@@ -197,7 +198,7 @@ test("omits verification for an unconfigured connector", async ({ page }) => {
     json: { workspaceId: "example", memberId: "operator", configured: false },
   }));
   await page.goto("/?view=github");
-  await expect(page.getByRole("heading", { name: "GitHub connection required" })).toBeVisible();
+  await expectNotSetUp(page.getByRole("group", { name: "GitHub connection" }), { isOperator: true });
   await expect(page.getByRole("button", { name: "Verify connection" })).toHaveCount(0);
 });
 
