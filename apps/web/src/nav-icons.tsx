@@ -90,6 +90,18 @@ export function GoogleCloudIcon(props: SVGProps<SVGSVGElement>) {
   );
 }
 
+/** A channel mark: the connected Slack workspace. */
+export function SlackIcon(props: SVGProps<SVGSVGElement>) {
+  return (
+    <NavIcon {...props}>
+      <path d="M9 4 7 20" />
+      <path d="M17 4l-2 16" />
+      <path d="M4 9h16" />
+      <path d="M3 15h16" />
+    </NavIcon>
+  );
+}
+
 /** An envelope: the mail domains whose records are read from public DNS. */
 export function EmailDomainsIcon(props: SVGProps<SVGSVGElement>) {
   return (

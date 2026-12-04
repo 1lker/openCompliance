@@ -6593,6 +6593,308 @@
         }
       }
     },
+    "/api/connectors/slack": {
+      "get": {
+        "tags": [
+          "slack_connector::routes"
+        ],
+        "operationId": "readSlackConnection",
+        "responses": {
+          "200": {
+            "description": "The Slack connection, its latest run and its health",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SlackConnection"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required"
+          },
+          "403": {
+            "description": "Operator access required; or the route does not admit the member's role"
+          },
+          "404": {
+            "description": "Unavailable in the public demo"
+          }
+        }
+      }
+    },
+    "/api/connectors/slack/callback": {
+      "get": {
+        "tags": [
+          "slack_connector::routes"
+        ],
+        "operationId": "returnSlackInstall",
+        "parameters": [
+          {
+            "name": "code",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "error",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Same-origin install confirmation",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "303": {
+            "description": "The install was cancelled or its answer is invalid; back to the Slack connection screen, which names the reason"
+          },
+          "404": {
+            "description": "No Slack connector on this server"
+          }
+        }
+      }
+    },
+    "/api/connectors/slack/complete": {
+      "post": {
+        "tags": [
+          "slack_connector::routes"
+        ],
+        "operationId": "completeSlackInstall",
+        "requestBody": {
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/SlackInstallCallback"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "303": {
+            "description": "Back to the Slack connection screen. A refused install names its reason in the slackError search parameter: an expired, used or invalid install, another Slack team (its token is revoked), or Slack unavailable"
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required"
+          },
+          "403": {
+            "description": "Operator access or the request origin was refused; or the route does not admit the member's role"
+          }
+        }
+      }
+    },
+    "/api/connectors/slack/disconnect": {
+      "post": {
+        "tags": [
+          "slack_connector::routes"
+        ],
+        "operationId": "disconnectSlack",
+        "responses": {
+          "200": {
+            "description": "The token was revoked in Slack and deleted here",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SlackConnection"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required"
+          },
+          "403": {
+            "description": "Operator access or the request origin was refused; or the route does not admit the member's role"
+          },
+          "404": {
+            "description": "No Slack connection in this workspace"
+          },
+          "409": {
+            "description": "The connection was replaced while its token was revoked; nothing was deleted"
+          },
+          "502": {
+            "description": "Slack could not revoke the token; nothing was deleted"
+          }
+        }
+      }
+    },
+    "/api/connectors/slack/run": {
+      "post": {
+        "tags": [
+          "slack_connector::routes"
+        ],
+        "operationId": "runSlackTests",
+        "responses": {
+          "200": {
+            "description": "The connection with the run just recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SlackConnection"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required"
+          },
+          "403": {
+            "description": "Operator access or the request origin was refused; or the route does not admit the member's role"
+          },
+          "404": {
+            "description": "No Slack connection in this workspace, or it changed during the run"
+          },
+          "500": {
+            "description": "The run could not be recorded"
+          }
+        }
+      }
+    },
+    "/api/connectors/slack/schedule": {
+      "post": {
+        "tags": [
+          "slack_connector::routes"
+        ],
+        "operationId": "scheduleSlackTests",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SlackScheduleRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The connection with its new schedule",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SlackConnection"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid schedule"
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required"
+          },
+          "403": {
+            "description": "Operator access or the request origin was refused; or the route does not admit the member's role"
+          },
+          "404": {
+            "description": "No Slack connection in this workspace"
+          }
+        }
+      }
+    },
+    "/api/connectors/slack/start": {
+      "post": {
+        "tags": [
+          "slack_connector::routes"
+        ],
+        "operationId": "startSlackInstall",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SlackScheduleRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Where to approve the install, or nothing when the token file connected it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SlackInstallStart"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid schedule"
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required"
+          },
+          "403": {
+            "description": "Operator access or the request origin was refused; or the route does not admit the member's role"
+          },
+          "404": {
+            "description": "No Slack connector for this workspace"
+          },
+          "409": {
+            "description": "The token belongs to another Slack team or was refused, or the Enterprise install was asked for where the server accepts a workspace"
+          },
+          "502": {
+            "description": "Slack was unavailable"
+          }
+        }
+      }
+    },
+    "/api/connectors/slack/verify": {
+      "post": {
+        "tags": [
+          "slack_connector::routes"
+        ],
+        "operationId": "verifySlackConnection",
+        "responses": {
+          "200": {
+            "description": "The connection with the team, plan and scopes Slack reports now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SlackConnection"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required"
+          },
+          "403": {
+            "description": "Operator access or the request origin was refused; or the route does not admit the member's role"
+          },
+          "404": {
+            "description": "No Slack connection in this workspace"
+          },
+          "409": {
+            "description": "Slack refused the token, or it belongs to another team"
+          },
+          "502": {
+            "description": "Slack was unavailable"
+          }
+        }
+      }
+    },
     "/api/controls": {
       "get": {
         "tags": [
@@ -23400,6 +23702,7 @@
           "github",
           "google_workspace",
           "google_cloud",
+          "slack",
           "email_domain"
         ]
       },
@@ -35889,6 +36192,272 @@
               "string",
               "null"
             ]
+          }
+        }
+      },
+      "SlackConnection": {
+        "type": "object",
+        "description": "The Slack connection as the operator's screen shows it.",
+        "required": [
+          "configured",
+          "installMethod",
+          "requiredScopes",
+          "connection",
+          "latestRun",
+          "health",
+          "enterpriseInstallOffered"
+        ],
+        "properties": {
+          "configured": {
+            "type": "boolean",
+            "description": "Whether this installation has a Slack connector for this workspace."
+          },
+          "connection": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SlackConnectionDetails"
+              }
+            ]
+          },
+          "enterpriseInstallOffered": {
+            "type": "boolean",
+            "description": "An org-level Enterprise install can succeed here: the team ID the server accepts is the\nEnterprise organization's. Otherwise the server administrator changes the Slack app and\nthe team ID first."
+          },
+          "health": {
+            "$ref": "#/components/schemas/ConnectorHealth",
+            "description": "Connection health, recorded separately from every test outcome."
+          },
+          "installMethod": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SlackInstallMethod"
+              }
+            ]
+          },
+          "latestRun": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SlackRun"
+              }
+            ]
+          },
+          "requiredScopes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "SlackConnectionDetails": {
+        "type": "object",
+        "required": [
+          "teamId",
+          "teamName",
+          "plan",
+          "grantedScopes",
+          "missingScopes",
+          "enterpriseInstall",
+          "enterpriseScopeMissing",
+          "ssoEnforcesMfa",
+          "intervalHours",
+          "maxOwnersAndAdmins",
+          "nextRunAt",
+          "connectedAt",
+          "connectedBy"
+        ],
+        "properties": {
+          "connectedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "connectedBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "enterpriseInstall": {
+            "type": "boolean",
+            "description": "Installed on the whole Enterprise organization with `admin.users:read`, so the two-factor\ntests can fail on real facts."
+          },
+          "enterpriseScopeMissing": {
+            "type": "boolean",
+            "description": "The workspace is on Enterprise but was connected without `admin.users:read`: a reconnect\nthrough the Enterprise install lets the two-factor tests fail on real facts."
+          },
+          "grantedScopes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "intervalHours": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "maxOwnersAndAdmins": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "missingScopes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Scopes the shipped tests need that the token does not hold."
+          },
+          "nextRunAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "plan": {
+            "$ref": "#/components/schemas/SlackPlan"
+          },
+          "ssoEnforcesMfa": {
+            "type": "boolean",
+            "description": "The operator confirmed that the identity provider behind Slack SSO enforces MFA."
+          },
+          "teamId": {
+            "type": "string"
+          },
+          "teamName": {
+            "type": "string"
+          }
+        }
+      },
+      "SlackInstallCallback": {
+        "type": "object",
+        "required": [
+          "state",
+          "code"
+        ],
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          }
+        }
+      },
+      "SlackInstallMethod": {
+        "type": "string",
+        "enum": [
+          "oauth",
+          "token_file"
+        ]
+      },
+      "SlackInstallStart": {
+        "type": "object",
+        "required": [
+          "authorizationUrl"
+        ],
+        "properties": {
+          "authorizationUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Where to approve the install in Slack; null when the token came from the token file and\nthe connection is already stored."
+          }
+        }
+      },
+      "SlackPlan": {
+        "type": "string",
+        "description": "The Slack plan as the API exposes it: `auth.test` names an Enterprise organization, and\nsays nothing to tell Free, Pro and Business+ apart.",
+        "enum": [
+          "enterprise",
+          "not_enterprise"
+        ]
+      },
+      "SlackRun": {
+        "type": "object",
+        "description": "A recorded run as the screen shows it.",
+        "required": [
+          "trigger",
+          "finishedAt",
+          "complete",
+          "checks"
+        ],
+        "properties": {
+          "checks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SlackTestResult"
+            }
+          },
+          "complete": {
+            "type": "boolean"
+          },
+          "finishedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "trigger": {
+            "type": "string"
+          }
+        }
+      },
+      "SlackScheduleRequest": {
+        "type": "object",
+        "description": "The schedule and limit an operator sets when connecting or later.",
+        "required": [
+          "intervalHours"
+        ],
+        "properties": {
+          "enterpriseInstall": {
+            "type": "boolean",
+            "description": "When connecting: the workspace belongs to a Slack Enterprise organization, so the app is\ninstalled on the whole organization and also asks for `admin.users:read`. Accepted only\nwhere `enterpriseInstallOffered` is true. A schedule change keeps the install as it is."
+          },
+          "intervalHours": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "maxOwnersAndAdmins": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Largest number of active owners plus admins accepted; Slack states no number."
+          },
+          "ssoEnforcesMfa": {
+            "type": "boolean",
+            "description": "The identity provider behind Slack SSO enforces multi-factor authentication, so SSO\nsign-in counts for the two-factor tests on the Enterprise path."
+          }
+        },
+        "additionalProperties": false
+      },
+      "SlackTestResult": {
+        "type": "object",
+        "description": "One test's result in a run.",
+        "required": [
+          "ruleId",
+          "checkId",
+          "outcome",
+          "description"
+        ],
+        "properties": {
+          "checkId": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "outcome": {
+            "type": "string"
+          },
+          "ruleId": {
+            "type": "string"
           }
         }
       },

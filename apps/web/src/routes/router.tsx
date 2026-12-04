@@ -184,6 +184,12 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     validateSearch: searchParams(),
     ...screenOptions("google-cloud", () => import("./screens/GoogleCloudScreen")),
   });
+  const slackRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.slack,
+    validateSearch: searchParams("slackError"),
+    ...screenOptions("slack", () => import("./screens/SlackScreen")),
+  });
   const emailDomainsRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths["email-domains"],
@@ -250,6 +256,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
       frameworksRoute,
       googleWorkspaceRoute,
       googleCloudRoute,
+      slackRoute,
       emailDomainsRoute,
       setupCheckRoute,
       connectorsRoute,

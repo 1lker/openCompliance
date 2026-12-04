@@ -1,7 +1,7 @@
 import type { IconName } from "@astryxdesign/core/Icon";
 import type { ComponentType, SVGProps } from "react";
 import type { WorkspaceAccess } from "./api";
-import { ApplicabilityIcon, ConnectorCoverageIcon, ConnectorsIcon, EmailDomainsIcon, FrameworksIcon, GoogleCloudIcon, GoogleWorkspaceIcon, MembersIcon, NotificationsIcon, PoliciesIcon, SetupCheckIcon, TestsIcon, VendorsIcon } from "./nav-icons";
+import { ApplicabilityIcon, ConnectorCoverageIcon, ConnectorsIcon, EmailDomainsIcon, FrameworksIcon, GoogleCloudIcon, GoogleWorkspaceIcon, MembersIcon, NotificationsIcon, PoliciesIcon, SetupCheckIcon, SlackIcon, TestsIcon, VendorsIcon } from "./nav-icons";
 import { workspaceHref } from "./routes/paths";
 import { isRoleRestricted } from "./workspace-session/selectors";
 
@@ -18,6 +18,7 @@ export const views = {
   evidence: { label: "Evidence", href: workspaceHref("evidence") },
   "google-workspace": { label: "Google Workspace", href: workspaceHref("google-workspace") },
   "google-cloud": { label: "Google Cloud", href: workspaceHref("google-cloud") },
+  slack: { label: "Slack", href: workspaceHref("slack") },
   "email-domains": { label: "Email domains", href: workspaceHref("email-domains") },
   engagements: { label: "Audit engagements", href: workspaceHref("engagements") },
   findings: { label: "External findings", href: workspaceHref("findings") },
@@ -51,6 +52,7 @@ export const viewIcons: Record<View, NavIcon> = {
   github: "wrench",
   "google-workspace": GoogleWorkspaceIcon,
   "google-cloud": GoogleCloudIcon,
+  slack: SlackIcon,
   "email-domains": EmailDomainsIcon,
   controls: "check",
   "program-scope": "funnel",
@@ -81,6 +83,7 @@ export const roleViewKeys: Record<WorkspaceAccess["role"], readonly ViewKey[]> =
     "evidence",
     "google-workspace",
     "google-cloud",
+    "slack",
     "email-domains",
     "engagements",
     "findings",
@@ -118,7 +121,7 @@ export const workflowNavGroups: readonly {
   {
     id: "monitoring",
     title: "Monitoring & evidence",
-    items: ["overview", "evidence", "github", "google-workspace", "google-cloud", "email-domains", "connectors", "connector-coverage", "tests"],
+    items: ["overview", "evidence", "github", "google-workspace", "google-cloud", "slack", "email-domains", "connectors", "connector-coverage", "tests"],
   },
   {
     id: "controls",

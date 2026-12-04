@@ -24,6 +24,7 @@ export const viewPaths = {
   frameworks: "/frameworks",
   "google-workspace": "/google-workspace",
   "google-cloud": "/google-cloud",
+  slack: "/slack",
   "email-domains": "/email-domains",
   "setup-check": "/setup-check",
   connectors: "/connectors",
