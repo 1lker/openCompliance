@@ -153,6 +153,10 @@ test.describe("Google Cloud connection", () => {
     await expect(page.getByRole("main").getByRole("status").filter({ hasText: "Setup check" })).toBeVisible();
     await expect(page.getByRole("list", { name: "Projects with missing access" })).toHaveCount(0);
     await expect(notifications(page).getByRole("button", { name: "Dismiss notification" })).toHaveCount(0);
+    const setupCheck = page.getByRole("main").getByRole("status").getByRole("link", { name: "Open Setup check" });
+    await expect(setupCheck).toHaveAttribute("href", "/setup-check");
+    await setupCheck.click();
+    await expect(page).toHaveURL(/\/setup-check(?:\?|$)/);
   });
 
   test("the schedule opens in the shared drawer with a day prefilled and starts when saved", async ({ page }) => {

@@ -19,6 +19,7 @@ import { Region } from "../ui/Region";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { WorkspacePending } from "../WorkspaceFeedback";
+import { views } from "../workspace-nav";
 import type { GoogleCloudConnection as Connection, GoogleCloudProject, GoogleCloudTestResult, GoogleCloudVerification } from "./transport";
 import { useGoogleCloudConnection, type Action, type ScheduleChange } from "./useGoogleCloudConnection";
 
@@ -104,7 +105,7 @@ function VerificationResult({ verification }: { verification: GoogleCloudVerific
   if (verification.credential !== "accepted") {
     return (
       <Banner status="warning" role="status" title={CREDENTIAL_TITLES[verification.credential]}
-        description="Open Setup check to see what to fix on the server, then verify again." />
+        description={<><Link href={views["setup-check"].href} hasUnderline>Open Setup check</Link> to see what to fix on the server, then verify again.</>} />
     );
   }
   const missing = verification.projects.filter((project) => !project.reachable || project.missingPermissions.length > 0);
