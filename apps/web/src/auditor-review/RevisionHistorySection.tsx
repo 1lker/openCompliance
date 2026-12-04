@@ -15,6 +15,7 @@ import { Identifier } from "../ui/Identifier";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { observationDetail } from "../evidence/observationDetail";
+import { ObservationIdentifiers } from "../evidence/observationIdentifiers";
 import { DispositionText } from "../ui/status/DispositionText";
 import type { DispositionRevision, SnapshotState } from "./types";
 
@@ -116,6 +117,10 @@ export function HistoricalSnapshotPanel({
                 <Text as="p" color="secondary">No observations were recorded in this snapshot.</Text>
               )}
             </VStack>
+            <ObservationIdentifiers
+              observations={snapshot.receipt.evidence.observations}
+              title={<Text as="span" type="supporting" color="secondary" weight="semibold">Details</Text>}
+            />
             {supplement}
           </VStack>
         )}

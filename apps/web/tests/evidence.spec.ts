@@ -207,6 +207,8 @@ test("a review is named by its reviewer's login, and one recorded before logins 
   await expect(namedFacts).toContainText("GitHub account");
   await expect(namedFacts.locator(".oc-identifier", { hasText: /^2$/ })).toBeVisible();
   await expect(namedFacts.locator(".oc-identifier", { hasText: /^3$/ })).toBeVisible();
+  await expect(namedFacts.getByRole("button", { name: "Copy GitHub account", exact: true })).toBeVisible();
+  await expect(namedFacts.getByRole("button", { name: "Copy review", exact: true })).toBeVisible();
   await page.getByRole("table", { name: "Checks", exact: true })
     .getByRole("button", { name: `${older.title} ${older.repository}`, exact: true }).click();
   const olderDetails = page.getByRole("article", { name: older.title, exact: true });

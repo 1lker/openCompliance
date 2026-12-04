@@ -36,6 +36,7 @@ const sampleCheck = {
       detail: "Approved by peer reviewer before merge.",
       recordedAt: "2026-01-12T10:10:00Z",
       source: "GitHub review #101",
+      identifiers: [{ label: "GitHub account", value: "4821907" }, { label: "Review", value: "9140233" }],
     },
   ],
 } as const;
@@ -598,6 +599,12 @@ test("reviewer inspects pinned evidence strictly via engagement routes, handles 
   await expect(page.getByText("sha256:dddddd…dddd", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Copy evidence revision digest" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Copy capture digest" })).toBeVisible();
+  // The receipt keeps the GitHub account and the review number the check shows under Details.
+  await expect(page.getByRole("heading", { name: "Details", exact: true })).toBeVisible();
+  await expect(page.locator(".oc-identifier", { hasText: "4821907" })).toBeVisible();
+  await expect(page.locator(".oc-identifier", { hasText: "9140233" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Copy GitHub account", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Copy review", exact: true })).toBeVisible();
   for (const digest of [digestA, captureDigest]) await expect(page.getByText(digest, { exact: true })).toHaveCount(0);
 
   // Switch to pinned external report and verify report metadata

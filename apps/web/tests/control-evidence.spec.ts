@@ -7,10 +7,12 @@ import type { components } from "../src/generated/schema";
 import { scanAccessibility } from "./support/accessibility";
 import { notifications } from "./support/toast";
 import { truncateMiddle } from "../src/ui/truncate";
+import { person } from "./support/people";
 
 type Link = components["schemas"]["EvidenceLink"];
 type Attach = components["schemas"]["AttachEvidence"];
 const operator: WorkspaceAccess = { workspaceId: "alpha", memberId: "alpha-operator", role: "operator" };
+const linker = person(operator.memberId, "Priya Shah");
 const control: Control = {
   id: "12", title: "Approve production deployments",
   objective: "Capture an independent review of each production change.",
@@ -31,7 +33,7 @@ const priorLink: Link = {
   id: "2", controlRevision: 1, checkId: "check-11", checkTitle: "November release review",
   result: "insufficient_evidence", checkedAt: "2026-11-04T12:00:00.123456Z",
   evidenceRevisionDigest: "sha256:" + "c".repeat(64),
-  linkedAt: "2026-12-01T01:17:00Z", linkedByMemberId: operator.memberId,
+  linkedAt: "2026-12-01T01:17:00Z", linkedByMemberId: operator.memberId, linkedBy: linker,
 };
 
 function canonicalJson(value: unknown): string {
@@ -117,7 +119,7 @@ function attached(input: Attach, sourceCheck: Check = check): Link {
   return {
     id: "3", controlRevision: input.expectedRevision, checkId: sourceCheck.id, checkTitle: sourceCheck.title,
     result: sourceCheck.status, checkedAt: sourceCheck.checkedAt, evidenceRevisionDigest: input.evidenceRevisionDigest,
-    linkedAt: "2026-12-01T01:18:00Z", linkedByMemberId: operator.memberId,
+    linkedAt: "2026-12-01T01:18:00Z", linkedByMemberId: operator.memberId, linkedBy: linker,
   };
 }
 
@@ -288,6 +290,7 @@ test("opens a verified pinned receipt, shows observations or empty state, and re
         detail: "Commit 9f8e7d6c5b4a3210 reached production before reviewer sign-off.\nEnvironment: production-eu",
         recordedAt: "2026-12-01T01:16:50Z",
         source: "github://example/dispatch-production-service/deployments/42",
+        identifiers: [{ label: "GitHub account", value: "4821907" }, { label: "Review", value: "9140233" }],
       },
     ],
   };
@@ -314,7 +317,7 @@ test("opens a verified pinned receipt, shows observations or empty state, and re
     checkedAt: pinnedCheck.checkedAt,
     evidenceRevisionDigest: pinnedDigest,
     linkedAt: "2026-12-01T01:18:00Z",
-    linkedByMemberId: operator.memberId,
+    linkedByMemberId: operator.memberId, linkedBy: linker,
   };
   const emptyObsLink: Link = {
     ...priorLink,
@@ -379,6 +382,14 @@ test("opens a verified pinned receipt, shows observations or empty state, and re
   await expect(receiptRegion.getByText(pinnedCaptureDigest)).toBeVisible();
   await expect(receiptRegion.locator(`time[datetime="${pinnedCheck.checkedAt}"]`)).toBeVisible();
   await expect(receiptRegion.locator(`time[datetime="${pinnedLink.linkedAt}"]`)).toBeVisible();
+  // Who linked it is a name, never the member ID; the GitHub account and the review number sit under Details.
+  await expect(receiptRegion.getByText("Linked by", { exact: true })).toBeVisible();
+  await expect(receiptRegion.getByText("Priya Shah", { exact: true })).toBeVisible();
+  await expect(receiptRegion.getByText(operator.memberId, { exact: true })).toHaveCount(0);
+  await expect(receiptRegion.locator(".oc-identifier", { hasText: "4821907" })).toBeVisible();
+  await expect(receiptRegion.locator(".oc-identifier", { hasText: "9140233" })).toBeVisible();
+  await expect(receiptRegion.getByRole("button", { name: "Copy GitHub account", exact: true })).toBeVisible();
+  await expect(receiptRegion.getByRole("button", { name: "Copy review", exact: true })).toBeVisible();
   await expect(receiptRegion.getByText("Control revision 1", { exact: true })).toBeVisible();
   await expect(receiptRegion.getByText("Current control revision", { exact: true })).toBeVisible();
   await expect(receiptRegion.getByText("Unreviewed commit deployed")).toBeVisible();
@@ -449,7 +460,7 @@ test("keeps pinned snapshot after live check changes and shows historic control 
     checkedAt: pinnedCheck.checkedAt,
     evidenceRevisionDigest: pinnedDigest,
     linkedAt: "2026-12-01T01:18:00Z",
-    linkedByMemberId: operator.memberId,
+    linkedByMemberId: operator.memberId, linkedBy: linker,
   };
 
   await mockWorkspace(page, () => operator, () => [currentControl, otherControl]);
@@ -550,7 +561,7 @@ test("preserves historic control context when opened from an older control revis
     checkedAt: historicCheck.checkedAt,
     evidenceRevisionDigest: digest,
     linkedAt: "2026-12-01T01:18:00Z",
-    linkedByMemberId: operator.memberId,
+    linkedByMemberId: operator.memberId, linkedBy: linker,
   };
 
   await mockWorkspace(page, () => operator, () => [currentRevisionControl]);
@@ -611,7 +622,7 @@ test("handles 404 retry and close and rejects tampered or mismatched receipt pay
     checkedAt: validCheck.checkedAt,
     evidenceRevisionDigest: validDigest,
     linkedAt: "2026-12-01T01:18:00Z",
-    linkedByMemberId: operator.memberId,
+    linkedByMemberId: operator.memberId, linkedBy: linker,
   };
   const tamperedDigestLink: Link = {
     id: "4",
@@ -626,7 +637,7 @@ test("handles 404 retry and close and rejects tampered or mismatched receipt pay
       title: "Tampered workspace check",
     }, null),
     linkedAt: "2026-12-01T01:17:30Z",
-    linkedByMemberId: operator.memberId,
+    linkedByMemberId: operator.memberId, linkedBy: linker,
   };
   const mismatchedResultLink: Link = {
     id: "3",
@@ -637,7 +648,7 @@ test("handles 404 retry and close and rejects tampered or mismatched receipt pay
     checkedAt: validCheck.checkedAt,
     evidenceRevisionDigest: statusMismatchDigest,
     linkedAt: "2026-12-01T01:17:00Z",
-    linkedByMemberId: operator.memberId,
+    linkedByMemberId: operator.memberId, linkedBy: linker,
   };
 
   await mockWorkspace(page);
@@ -753,7 +764,7 @@ test("cancels stale receipt loads on link or control switch and enforces 401/403
     checkedAt: validCheck.checkedAt,
     evidenceRevisionDigest: validDigest,
     linkedAt: "2026-12-01T01:18:00Z",
-    linkedByMemberId: operator.memberId,
+    linkedByMemberId: operator.memberId, linkedBy: linker,
   };
   const secondLink: Link = {
     ...priorLink,

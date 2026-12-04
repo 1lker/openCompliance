@@ -18,6 +18,7 @@ import { CheckTimestamp } from "../WorkspaceOverview";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { observationDetail } from "../evidence/observationDetail";
+import { ObservationIdentifiers } from "../evidence/observationIdentifiers";
 import { parsePinnedCheckEvidence } from "./helpers";
 import type { AuditCheckEvidence, AuditReportEvidence, AuditSelection } from "./types";
 
@@ -158,6 +159,8 @@ export function PinnedEvidencePanel({
             <Text as="p" color="secondary">No observations were recorded for this check.</Text>
           )}
         </VStack>
+
+        <ObservationIdentifiers observations={parsedCheck.observations} title={<Heading level={5}>Details</Heading>} />
       </VStack>
     );
   }
