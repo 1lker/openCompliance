@@ -111,15 +111,18 @@ const periods: EvidencePeriodPage = {
   nextBefore: null,
 };
 
-/** The same control after revision 4 took effect this quarter, with a record left on revision 3. */
+/**
+ * The same control after revision 4 took effect this quarter: a record left on revision 3 in this
+ * quarter, and the previous quarter's record added on revision 4.
+ */
 const revisedPeriods: EvidencePeriodPage = {
   ...periods,
   revision: 4,
   periods: [
     { start: "2026-10-01", end: "2026-12-31", state: "open", revision: 4, evidenceCount: 0,
-      otherRevisionEvidence: [{ revision: 3, evidenceCount: 1 }], request: openRequest },
-    { start: "2026-07-01", end: "2026-09-30", state: "covered", revision: 3, evidenceCount: 1, otherRevisionEvidence: [],
-      request: submittedRequest },
+      otherRevisionEvidence: [{ revision: 3, evidenceCount: 1, counted: false }], request: openRequest },
+    { start: "2026-07-01", end: "2026-09-30", state: "covered", revision: 3, evidenceCount: 1,
+      otherRevisionEvidence: [{ revision: 4, evidenceCount: 1, counted: true }], request: submittedRequest },
   ],
 };
 
@@ -189,17 +192,19 @@ test("lists each evidence period of a quarterly control with the skipped quarter
   await capture(page, "control-detail-gap-after");
 });
 
-test("keeps a record from before a revision visible without counting it for the revised quarter", async ({ page }) => {
+test("names the revision behind each period of a revised control and every record left on another revision", async ({ page }) => {
   await mockWorkspace(page);
   await page.route(`**/api/controls/${accessReview.id}/evidence-periods*`, (route) => route.fulfill({ json: revisedPeriods }));
   await page.goto(`/?view=controls&control=${accessReview.id}&revision=1`);
   const rows = page.getByRole("table", { name: "Evidence periods" }).getByRole("row");
   await expect(rows).toHaveCount(3);
   await expect(rows.nth(1)).toContainText("Not covered yet");
-  await expect(rows.nth(1)).toContainText("Recorded on revision 3");
+  await expect(rows.nth(1)).toContainText("1 record on revision 3, not counted");
+  await expect(rows.nth(1)).not.toContainText("Judged under");
   await expect(rows.nth(1)).toContainText("Priya Shah");
   await expect(rows.nth(2)).toContainText("Covered · 1 record");
-  await expect(rows.nth(2)).toContainText("Under revision 3");
+  await expect(rows.nth(2)).toContainText("Judged under revision 3");
+  await expect(rows.nth(2)).toContainText("1 record on revision 4, recorded after this period ended");
 });
 
 test("asks for the interval, grace window and assignee only for recurring evidence", async ({ page }) => {

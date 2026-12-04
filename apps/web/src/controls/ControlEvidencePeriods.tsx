@@ -34,8 +34,8 @@ function records(count: number) {
 }
 
 /**
- * Whether the period's revision holds evidence for it, then the revision it is judged by when
- * that is not the current one, and the records on other revisions, which never count for it.
+ * Whether evidence covers the period, then the revision it is judged by when that is not the
+ * current one, and the records on other revisions: a later revision counts, an earlier one never.
  */
 function Coverage({ period, revision }: { period: EvidencePeriod; revision: number }) {
   const form = COVERAGE[period.state];
@@ -49,12 +49,12 @@ function Coverage({ period, revision }: { period: EvidencePeriod; revision: numb
         </Text>
       </HStack>
       {period.revision !== revision && (
-        <Text type="supporting" color="secondary">Under revision {period.revision}, before this control changed</Text>
+        <Text type="supporting" color="secondary">Judged under revision {period.revision}</Text>
       )}
       {period.otherRevisionEvidence.map((other) => (
         <Text key={other.revision} type="supporting" color="secondary">
-          {`Recorded on revision ${other.revision}, ${other.revision < period.revision
-            ? "before this control changed" : "after this period ended"} · ${records(other.evidenceCount)}, not\u00a0counted`}
+          {`${records(other.evidenceCount)} on revision ${other.revision}, ${other.counted
+            ? "recorded after this period ended" : "not counted: an earlier revision"}`}
         </Text>
       ))}
     </VStack>

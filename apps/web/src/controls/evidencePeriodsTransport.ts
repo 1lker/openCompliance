@@ -14,7 +14,8 @@ function isRevision(value: unknown): value is number {
 }
 
 function isOtherRevisionEvidence(value: unknown): boolean {
-  return isRecord(value) && isRevision(value.revision) && isNonNegativeSafeInteger(value.evidenceCount);
+  return isRecord(value) && isRevision(value.revision) && isNonNegativeSafeInteger(value.evidenceCount)
+    && typeof value.counted === "boolean";
 }
 
 function isPeriod(value: unknown): value is EvidencePeriod {
