@@ -3,7 +3,6 @@ import { Button } from "@astryxdesign/core/Button";
 import { Divider } from "@astryxdesign/core/Divider";
 import { Heading } from "@astryxdesign/core/Heading";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
-import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
@@ -12,6 +11,7 @@ import { isAuthError, isNotFoundError, isValidFeedbackText } from "./helpers";
 import { recordAuditEngagementFeedback } from "./transport";
 import { EngagementApiError, type AuditSelection, type RecordedDisposition } from "./types";
 import { useStableRequestId } from "./useStableRequestId";
+import { useActionToast } from "../ui/feedback";
 
 export function ReviewerFeedbackForms({
   access,
@@ -33,6 +33,7 @@ export function ReviewerFeedbackForms({
   const [dispositionBusy, setDispositionBusy] = useState(false);
   const [dispositionError, setDispositionError] = useState("");
   const [dispositionRetired, setDispositionRetired] = useState(false);
+  const toast = useActionToast();
 
   const [prompt, setPrompt] = useState("");
   const [followUpBusy, setFollowUpBusy] = useState(false);
@@ -112,6 +113,7 @@ export function ReviewerFeedbackForms({
       setRationale("");
       setDisposition("accepted");
       setDispositionRetired(true);
+      toast.done("Disposition recorded.");
       onCommitted();
     } catch (error: unknown) {
       if (signal.aborted) return;
@@ -163,6 +165,7 @@ export function ReviewerFeedbackForms({
       followUpToken.rotateRequestId();
       setPrompt("");
       setFollowUpRetired(true);
+      toast.done("Follow-up opened.");
       onCommitted();
     } catch (error: unknown) {
       if (signal.aborted) return;
@@ -189,9 +192,7 @@ export function ReviewerFeedbackForms({
   return (
     <VStack gap={4} className="engagements-subpanel" aria-label="Reviewer feedback actions">
       {dispositionRetired ? (
-        <VStack gap={2} role="status" className="engagements-form-section">
-          <Heading level={5}>Disposition recorded</Heading>
-          <Text as="p" color="secondary">Your disposition was saved to the engagement feedback ledger.</Text>
+        <VStack gap={2} hAlign="start" className="engagements-form-section">
           <Button
             label="Record another disposition"
             variant="secondary"
@@ -244,9 +245,7 @@ export function ReviewerFeedbackForms({
       <Divider />
 
       {followUpRetired ? (
-        <VStack gap={2} role="status" className="engagements-form-section">
-          <Heading level={5}>Follow-up opened</Heading>
-          <Text as="p" color="secondary">Your follow-up question was posted to the engagement feedback ledger.</Text>
+        <VStack gap={2} hAlign="start" className="engagements-form-section">
           <Button
             label="Open another follow-up"
             variant="secondary"
