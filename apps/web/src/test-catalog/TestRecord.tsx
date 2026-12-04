@@ -12,6 +12,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
+import { evidenceTypeLabel } from "../controls/evidenceType";
 import { useFrameworkResource, useIsNarrow } from "../framework-packs/useFrameworkPacks";
 import { evidenceHref } from "../overview-workflow/workflowState";
 import { DateText } from "../ui/DateText";
@@ -134,7 +135,7 @@ function Mappings({ detail, reviewer }: { detail: TestRuleDetail; reviewer: bool
             data={intendedControls}
             idKey="controlId"
             emptyState={<EmptyState title="No control names this test" isCompact
-              description="Set a control's evidence type to Automated test and choose this test." />}
+              description={`Set a control's evidence type to ${evidenceTypeLabel("continuous_automated")} and choose this test.`} />}
             columns={[
               {
                 key: "title", header: "Control",

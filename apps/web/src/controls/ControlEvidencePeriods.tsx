@@ -15,6 +15,7 @@ import type { OcIconName } from "../ui/icons";
 import { Person } from "../ui/Person";
 import { DueText } from "../ui/status/DueText";
 import type { EvidencePeriod } from "./evidencePeriodsTransport";
+import { evidenceTypeLabel } from "./evidenceType";
 import type { Control } from "./transport";
 import { useControlEvidencePeriods } from "./useControlEvidencePeriods";
 
@@ -108,7 +109,7 @@ export default function ControlEvidencePeriods({
       )}
       {state.kind === "ready" && state.periods.length === 0 && (
         <Text as="p" color="secondary">
-          This control has no evidence schedule. Edit the control and choose Recurring evidence as its evidence type to ask for evidence each period.
+          This control has no evidence schedule. Edit the control and choose {evidenceTypeLabel("periodic_manual")} as its evidence type to ask for evidence each period.
         </Text>
       )}
       {state.kind === "ready" && state.periods.length > 0 && (
