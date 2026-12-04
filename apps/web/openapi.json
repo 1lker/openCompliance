@@ -17264,6 +17264,13 @@
                 "$ref": "#/components/schemas/Role"
               }
             ]
+          },
+          "vendorName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Name of the vendor an audit reviewer's vendor read is about."
           }
         }
       },

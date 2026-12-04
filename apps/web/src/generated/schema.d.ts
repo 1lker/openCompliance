@@ -2594,6 +2594,8 @@ export interface components {
             /** @description Display name of the reviewer an audit team invitation or removal is about. */
             reviewerDisplayName?: string | null;
             role?: null | components["schemas"]["Role"];
+            /** @description Name of the vendor an audit reviewer's vendor read is about. */
+            vendorName?: string | null;
         };
         ActivityPage: {
             access: components["schemas"]["Member"];
