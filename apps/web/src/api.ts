@@ -123,7 +123,7 @@ function decodeObservation(value: unknown): Observation {
   };
 }
 
-function decodeCheckSource(value: unknown): CheckSource {
+export function decodeCheckSource(value: unknown): CheckSource {
   if (
     !isRecord(value)
     || typeof value.provider !== "string"
