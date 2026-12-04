@@ -11,7 +11,7 @@ import { useId, useLayoutEffect, useRef, useState, type FormEvent } from "react"
 import type { ApiError, WorkspaceAccess } from "../api";
 import { AssignmentMemberSelector } from "../assignment-members/AssignmentMemberSelector";
 import { trimProgramText } from "../program-scope/transport";
-import { fieldStatus, type FieldProblem } from "../ui/feedback";
+import { fieldStatus, useServerError, type FieldProblem } from "../ui/feedback";
 import type { RequestDraft } from "./evidenceRequestTransport";
 import { isControlDate, type Control } from "./transport";
 
@@ -31,6 +31,7 @@ export default function EvidenceRequestForm({ access, control, busy, error, onCa
   const [prompt, setPrompt] = useState("");
   const [dueOn, setDueOn] = useState<ISODateString>();
   const [problem, setProblem] = useState<FieldProblem<"assignee" | "prompt" | "dueOn"> | null>(null);
+  const serverError = useServerError(error, problem);
 
   useLayoutEffect(() => { heading.current?.focus(); }, []);
 
@@ -43,6 +44,7 @@ export default function EvidenceRequestForm({ access, control, busy, error, onCa
     else if (!isControlDate(dueOn)) setProblem({ field: "dueOn", message: "Enter a valid UTC due date." });
     else {
       setProblem(null);
+      serverError.submitted();
       onSend({ assigneeMemberId, prompt: text, dueOn });
     }
   }
@@ -51,7 +53,7 @@ export default function EvidenceRequestForm({ access, control, busy, error, onCa
     <VStack as="section" aria-labelledby={headingId} gap={3}>
       <Heading level={4} id={headingId} ref={heading} tabIndex={-1}>Request evidence</Heading>
       <Text as="p" type="supporting">{control.title} · Revision {control.revision}</Text>
-      <form noValidate onSubmit={submit}>
+      <form noValidate onSubmit={submit} onChange={serverError.edited}>
         <VStack gap={4} maxWidth="42rem">
           <AssignmentMemberSelector access={access} role="operator" label="Assignee" value={assigneeMemberId}
             onChange={setAssignee} onReturnedIdsChange={setReturned} onAuthFailure={onAuthFailure} isRequired isDisabled={busy}
@@ -60,7 +62,7 @@ export default function EvidenceRequestForm({ access, control, busy, error, onCa
             status={fieldStatus(problem, "prompt")} />
           <DateInput label="Due date (UTC)" presentation="native" value={dueOn} onChange={setDueOn} isRequired isDisabled={busy}
             status={fieldStatus(problem, "dueOn")} />
-          {error && <Banner status="error" role="alert" title={error} />}
+          {serverError.shown && <Banner status="error" role="alert" title={serverError.shown} />}
           <HStack gap={2} wrap="wrap">
             <Button type="submit" label="Send request" variant="primary" isLoading={busy} />
             <Button type="button" label="Cancel" variant="ghost" isDisabled={busy} onClick={onCancel} />

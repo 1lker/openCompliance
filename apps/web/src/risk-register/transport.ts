@@ -3,6 +3,7 @@ import { isValidMemberId } from "../assignment-members/transport";
 import { ControlScopeError, requestControlResponse } from "../controls/transport";
 import { isCheckId } from "../exception-readiness/transport";
 import type { paths } from "../generated/schema";
+import type { FieldProblem } from "../ui/feedback";
 import { peopleOf, type OptionalPeople } from "../people/personRecord";
 import { decodeScopeEntrySummary, isProgramRecordId, listProgramRecords, trimProgramText } from "../program-scope/transport";
 
@@ -55,24 +56,30 @@ function validText(value: unknown, max: number): value is string {
     && value.length > 0 && !value.includes("\0") && [...value].length <= max;
 }
 
-export function normalizeRisk(draft: RiskDraft): { value: RiskDefinition } | { error: string } {
+/** The risk form's fields that a check can name. */
+export type RiskField = "title" | "riskStatement" | "owner" | "scope" | "likelihood" | "impact" | "rationale";
+
+export function normalizeRisk(draft: RiskDraft): { value: RiskDefinition } | { error: FieldProblem<RiskField> } {
   const { ownerMemberId, likelihood, impact, strategy } = draft;
   const title = trimProgramText(draft.title);
   const riskStatement = trimProgramText(draft.riskStatement);
   const rationale = trimProgramText(draft.rationale);
-  if (!validText(title, 160)) return { error: "Enter a title of up to 160 characters." };
-  if (!validText(riskStatement, 2000)) return { error: "Enter a risk statement of up to 2,000 characters." };
-  if (!isValidMemberId(ownerMemberId)) return { error: "Choose an active operator as the risk owner." };
-  if (!riskLevel(likelihood) || !riskLevel(impact)) return { error: "Choose a qualitative likelihood or impact." };
+  if (!validText(title, 160)) return { error: { field: "title", message: "Enter a title of up to 160 characters." } };
+  if (!validText(riskStatement, 2000)) {
+    return { error: { field: "riskStatement", message: "Enter a risk statement of up to 2,000 characters." } };
+  }
+  if (!isValidMemberId(ownerMemberId)) return { error: { field: "owner", message: "Choose an active operator as the risk owner." } };
+  if (!riskLevel(likelihood)) return { error: { field: "likelihood", message: "Choose a qualitative likelihood or impact." } };
+  if (!riskLevel(impact)) return { error: { field: "impact", message: "Choose a qualitative likelihood or impact." } };
   let treatment: Risk["treatment"] = null;
   if (strategy !== null) {
     if (!treatmentStrategy(strategy) || !validText(rationale, 2000)) {
-      return { error: "Enter a rationale of up to 2,000 characters for the selected treatment." };
+      return { error: { field: "rationale", message: "Enter a rationale of up to 2,000 characters for the selected treatment." } };
     }
     treatment = { strategy, rationale };
   }
   if (draft.scopeEntryIds.length > 30 || !draft.scopeEntryIds.every(isProgramRecordId)) {
-    return { error: "Choose up to 30 scope entries." };
+    return { error: { field: "scope", message: "Choose up to 30 scope entries." } };
   }
   const scopeEntryIds = [...new Set(draft.scopeEntryIds)].sort((left, right) => Number(BigInt(left) - BigInt(right)));
   return { value: { title, riskStatement, ownerMemberId, scopeEntryIds, likelihood, impact, treatment } };

@@ -12,7 +12,7 @@ import { useId, useLayoutEffect, useRef, useState, type FormEvent } from "react"
 import type { ApiError, WorkspaceAccess } from "../api";
 import { AssignmentMemberSelector } from "../assignment-members/AssignmentMemberSelector";
 import { trimProgramText } from "../program-scope/transport";
-import { fieldStatus, type FieldProblem } from "../ui/feedback";
+import { fieldStatus, useServerError, type FieldProblem } from "../ui/feedback";
 import type { ReviewDraft } from "./evidenceRequestTransport";
 import ManualEvidenceDetails from "./ManualEvidenceDetails";
 import type { ManualEvidence } from "./manualEvidenceTransport";
@@ -37,6 +37,7 @@ export default function EvidenceRequestReviewForm({ access, evidence, busy, erro
   const [prompt, setPrompt] = useState("");
   const [dueOn, setDueOn] = useState<ISODateString>();
   const [problem, setProblem] = useState<FieldProblem<"reason" | "assignee" | "prompt" | "dueOn"> | null>(null);
+  const serverError = useServerError(error, problem);
 
   useLayoutEffect(() => {
     (decision ? reasonInput.current : heading.current)?.focus();
@@ -51,6 +52,7 @@ export default function EvidenceRequestReviewForm({ access, evidence, busy, erro
       setProblem({ field: "reason", message: "Enter a reason of up to 2,000 characters." });
     } else if (decision === "accepted") {
       setProblem(null);
+      serverError.submitted();
       onConfirm({ kind: decision, reason: normalizedReason });
     } else if (!returned.has(assigneeMemberId)) setProblem({ field: "assignee", message: "Select an active operator." });
     else if (!normalizedPrompt || normalizedPrompt.includes("\0") || [...normalizedPrompt].length > 2000) {
@@ -58,6 +60,7 @@ export default function EvidenceRequestReviewForm({ access, evidence, busy, erro
     } else if (!isControlDate(dueOn)) setProblem({ field: "dueOn", message: "Enter a valid UTC due date." });
     else {
       setProblem(null);
+      serverError.submitted();
       onConfirm({ kind: decision, reason: normalizedReason, followUp: { assigneeMemberId, prompt: normalizedPrompt, dueOn } });
     }
   }
@@ -77,7 +80,7 @@ export default function EvidenceRequestReviewForm({ access, evidence, busy, erro
           <Button label="Cancel" variant="ghost" onClick={onCancel} />
         </HStack>
       ) : (
-        <form noValidate onSubmit={submit}>
+        <form noValidate onSubmit={submit} onChange={serverError.edited}>
           <VStack gap={4} maxWidth="42rem">
             <TextArea ref={reasonInput} label="Review reason" value={reason} onChange={setReason} isRequired isDisabled={busy}
               status={fieldStatus(problem, "reason")} />
@@ -92,7 +95,7 @@ export default function EvidenceRequestReviewForm({ access, evidence, busy, erro
                   status={fieldStatus(problem, "dueOn")} />
               </VStack>
             )}
-            {error && <Banner status="error" role="alert" title={error} />}
+            {serverError.shown && <Banner status="error" role="alert" title={serverError.shown} />}
             <HStack gap={2} wrap="wrap">
               <Button type="submit" label={decision === "accepted" ? "Record acceptance" : "Send follow-up"} variant="primary" isLoading={busy} />
               <Button label="Back to review options" variant="ghost" isDisabled={busy}

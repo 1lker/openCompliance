@@ -10,7 +10,7 @@ import { useId, useLayoutEffect, useRef, useState, type FormEvent } from "react"
 import type { ApiError, WorkspaceAccess } from "../api";
 import { AssignmentMemberSelector } from "../assignment-members/AssignmentMemberSelector";
 import type { Control } from "../controls/transport";
-import { fieldStatus, type FieldProblem } from "../ui/feedback";
+import { fieldStatus, useServerError, type FieldProblem } from "../ui/feedback";
 import { formatDateTime } from "../ui/format";
 import CompensatingControlPicker from "./CompensatingControlPicker";
 import RiskPicker, { type RiskChoice } from "./RiskPicker";
@@ -48,6 +48,7 @@ export default function ExceptionForm({
   const [risk, setRisk] = useState<RiskChoice>();
   const [reason, setReason] = useState("");
   const [problem, setProblem] = useState<FieldProblem<"rationale" | "decision" | "owner" | "expiry"> | null>(null);
+  const serverError = useServerError(error, problem);
   const expiryId = useId();
   const heading = useRef<HTMLHeadingElement>(null);
   useLayoutEffect(() => { heading.current?.focus(); }, []);
@@ -63,6 +64,7 @@ export default function ExceptionForm({
     if (proposal && !renewsExceptionId) {
       if (!decision) { setProblem({ field: "decision", message: "Choose Approve or Reject." }); return; }
       setProblem(null);
+      serverError.submitted();
       save({ kind: "decision", exceptionId: proposal.id, decision, reason: rationale, compensatingControl: proposal.compensatingControl });
       return;
     }
@@ -74,6 +76,7 @@ export default function ExceptionForm({
       return;
     }
     setProblem(null);
+    serverError.submitted();
     save({ kind: "proposal", proposal: {
       ownerMemberId, reason: rationale, expiresAt,
       ...(control && { compensatingControl: { controlId: control.id, controlRevision: control.revision, controlTitle: control.title } }),
@@ -87,7 +90,7 @@ export default function ExceptionForm({
       <Heading id="check-exception-form-heading" level={5} ref={heading} tabIndex={-1}>
         {deciding ? "Record exception decision" : renewsExceptionId ? "Renew exception" : "Propose exception"}
       </Heading>
-      <form noValidate onSubmit={submit}>
+      <form noValidate onSubmit={submit} onChange={serverError.edited}>
         <VStack gap={3} maxWidth="42rem">
           {deciding ? (
             <RadioList label="Decision" value={decision ?? ""} isRequired isDisabled={busy} status={fieldStatus(problem, "decision")}
@@ -119,7 +122,7 @@ export default function ExceptionForm({
           {!deciding && (
             <RiskPicker access={access} value={risk} disabled={busy} onChange={setRisk} onAccessError={onOwnerAccessError} />
           )}
-          {error && <Banner status="error" role="alert" title={error} />}
+          {serverError.shown && <Banner status="error" role="alert" title={serverError.shown} />}
           <HStack gap={2} wrap="wrap">
             <Button type="submit" label={deciding ? "Save exception decision" : renewsExceptionId ? "Submit renewal proposal" : "Submit exception proposal"}
               className="exception-action" isDisabled={busy} isLoading={busy} />

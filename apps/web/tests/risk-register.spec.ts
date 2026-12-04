@@ -4,6 +4,7 @@ import type { components } from "../src/generated/schema";
 import type { Risk as DecodedRisk, RiskException } from "../src/risk-register/transport";
 import { scanAccessibility } from "./support/accessibility";
 import { person } from "./support/people";
+import { fieldError } from "./support/fields";
 import { expectOneToastOnly, notifications } from "./support/toast";
 
 type Risk = Omit<DecodedRisk, "exceptions"> & { exceptions?: RiskException[] };
@@ -147,12 +148,15 @@ test("records qualitative risk and treatment with multiple exact scope choices a
   await selectOption(page, form, /^Treatment strategy/, "Mitigate");
   const submit = form.getByRole("button", { name: "Save risk", exact: true });
   await submit.click();
-  await expect(form.getByRole("alert")).toContainText("Enter a rationale");
+  await expect(fieldError(form, "Enter a rationale")).toBeVisible();
+  await expect(form.getByRole("alert")).toHaveCount(0);
   expect(writes).toHaveLength(0);
   await form.getByRole("textbox", { name: /^Treatment rationale/ }).fill(" Add a failover exercise. ");
   await submit.click();
   await expect(form.getByRole("alert")).toContainText("Could not save the risk.");
+  await expect(form.locator("[data-type='error']")).toHaveCount(0);
   await form.getByRole("textbox", { name: /^Title/ }).fill("Payments outage");
+  await expect(form.getByRole("alert")).toHaveCount(0);
   await submit.click();
   await expect(notifications(page).getByText("Risk saved.")).toBeVisible();
   expect(writes).toHaveLength(2);
@@ -229,7 +233,7 @@ test("requires a returned operator and accepts a risk without assessment, scope 
   await form.getByRole("textbox", { name: /^Title/ }).fill("Replication can fall behind");
   await form.getByRole("textbox", { name: /^Risk statement/ }).fill("A lagging copy can lose recent changes.");
   await form.getByRole("button", { name: "Save risk", exact: true }).click();
-  await expect(form.getByRole("alert")).toContainText("Choose an active operator");
+  await expect(fieldError(form, "Choose an active operator")).toBeVisible();
   expect(writes).toHaveLength(0);
   await selectOption(page, form, /^Risk owner/, `${owner} · Operator`);
   await form.getByRole("button", { name: "Save risk", exact: true }).click();
@@ -392,7 +396,7 @@ test("prefills existing choices, explicitly reloads a stale risk and pages its p
   await expect(field).toHaveValue(revisionThree.title);
   await expect(form.getByRole("combobox", { name: /^Risk owner/ })).not.toContainText(revisionTwo.ownerMemberId);
   await save.click();
-  await expect(form.getByRole("alert")).toContainText("Choose an active operator");
+  await expect(fieldError(form, "Choose an active operator")).toBeVisible();
   expect(writes).toHaveLength(1);
   await selectOption(page, form, /^Risk owner/, `${owner} · Operator`);
   await form.getByRole("button", { name: "Choose scope entries" }).click();

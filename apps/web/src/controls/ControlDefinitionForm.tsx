@@ -266,7 +266,7 @@ export default function ControlDefinitionForm({
         header={<DrawerHeader title={heading} hasDivider onOpenChange={busy ? undefined : () => onCancel()} />}
         content={(
           <LayoutContent>
-      <form noValidate onSubmit={(event) => void submit(event)}>
+      <form noValidate onSubmit={(event) => void submit(event)} onChange={() => setError("")}>
         <VStack gap={4}>
           <TextInput label="Title" value={title} onChange={setTitle} hasAutoFocus isRequired isDisabled={locked}
             status={fieldStatus(problem, "title")} />
@@ -364,7 +364,7 @@ export default function ControlDefinitionForm({
           {conflict && (
             <Banner status="error" role="alert" title="This control has a newer revision. Load the latest revision to replace this draft before editing again." />
           )}
-          {error && <Banner status="error" role="alert" title={error} />}
+          {error && !problem && <Banner status="error" role="alert" title={error} />}
           <HStack gap={2} wrap="wrap">
             {conflict ? (
               <Button type="button" label="Load latest revision" variant="primary" isLoading={busy} onClick={() => void loadLatest()} />
