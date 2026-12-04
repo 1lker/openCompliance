@@ -9,7 +9,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useEffect, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
-import { DigestValue } from "../evidence-documents/DigestValue";
+import { Identifier } from "../ui/Identifier";
 import { REQUEST_TIMEOUT_MS } from "../evidence-documents/transport";
 import { DateText } from "../ui/DateText";
 import { Person } from "../ui/Person";
@@ -25,7 +25,7 @@ function SelectedVersionFacts({ item }: { item: SelectedDocumentVersion }) {
       <Text type="supporting">Evidence date <DateText value={item.evidenceOn} /> · Uploaded <DateText value={item.uploadedAt} withTime /></Text>
       <HStack gap={2} vAlign="center" wrap="wrap">
         <Text type="supporting">SHA-256</Text>
-        <DigestValue digest={item.digest} />
+        <Identifier value={item.digest} label="SHA-256 hash" />
       </HStack>
       {item.withdrawnAt && item.withdrawnByMemberId && (
         <HStack gap={2} vAlign="center" wrap="wrap">

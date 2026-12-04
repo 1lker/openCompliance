@@ -1,6 +1,5 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { Code } from "@astryxdesign/core/Code";
 import { Heading } from "@astryxdesign/core/Heading";
 import { List, ListItem } from "@astryxdesign/core/List";
 import { Spinner } from "@astryxdesign/core/Spinner";
@@ -16,7 +15,6 @@ import GitHubWindowFacts from "./GitHubWindowFacts";
 import { listCollectionWindows, loadWindowCandidates, windowFits, type CollectionWindow, type SampleCheck, type WindowCandidate, type WindowSample } from "./githubWindowTransport";
 import { isAuthError, sameAccess } from "./helpers";
 import { loadOperatorCheckReview } from "./transport";
-import { DigestCell } from "./DigestCell";
 
 type PickerProps = {
   access: WorkspaceAccess;
@@ -135,9 +133,7 @@ function WindowPreview({ window, access, periodFrom, periodUntil, existingChecks
               <ListItem key={`${candidate.checkId}:${check?.evidenceRevisionDigest ?? ""}`}
                 label={<Text type="label" weight="semibold">PR #{candidate.pullRequest}</Text>} description={(
                   <VStack gap={2} hAlign="start">
-                    <Code className="engagements-code">{candidate.checkId}</Code>
-                    {(check || picked) && <DigestCell value={check?.evidenceRevisionDigest ?? pin?.evidenceRevisionDigest ?? ""} />}
-                    <Button type="button" label={`${action}${check ? ` ${check.evidenceRevisionDigest}` : ""}`} variant="secondary"
+                    <Button type="button" label={action} variant="secondary"
                       isLoading={resolving === candidate.checkId} isDisabled={disabled || !withinPeriod || Boolean(resolving)}
                       className="engagements-touch-action" onClick={() => {
                         if (picked) setSamples((previous) => previous.filter((sample) => sample.checkId !== candidate.checkId));

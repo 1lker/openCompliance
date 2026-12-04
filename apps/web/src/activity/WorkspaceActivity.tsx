@@ -1,6 +1,5 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { Code } from "@astryxdesign/core/Code";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { HStack } from "@astryxdesign/core/HStack";
 import { List, ListItem } from "@astryxdesign/core/List";
@@ -8,6 +7,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { DateText } from "../ui/DateText";
+import { Identifier } from "../ui/Identifier";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import { controlEventLabels } from "./controlEventLabels";
@@ -94,9 +94,10 @@ const targets = [
 
 function ActivityId({ label, value }: { label: string; value: string }) {
   return (
-    <Text type="supporting">
-      {label}: <Code size="inherit" style={{ overflowWrap: "anywhere" }}><bdi>{value}</bdi></Code>
-    </Text>
+    <HStack gap={1} vAlign="center">
+      <Text type="supporting">{label}</Text>
+      <Identifier value={value} label={label.toLowerCase()} />
+    </HStack>
   );
 }
 
@@ -109,7 +110,7 @@ function ActivityText({ label, value }: { label: string; value: string }) {
   return <Text type="supporting">{label}: <bdi>{value}</bdi></Text>;
 }
 
-/** The engagement by its title, the reviewer by name and the vendor by name, where the server sent them. */
+/** The records an event is about, by the title or name the server sent. */
 function namedTargets(event: ActivityEvent) {
   const named: Array<{ label: string; value: string }> = [];
   if (event.auditEngagementId !== null && event.auditEngagementTitle !== null) {
@@ -121,24 +122,54 @@ function namedTargets(event: ActivityEvent) {
   if (vendorReadEventLabels.has(event.kind) && event.vendorName !== null) {
     named.push({ label: "Vendor", value: event.vendorName });
   }
+  if (event.checkTitle !== null) named.push({ label: "Check", value: event.checkTitle });
+  if (event.externalFindingTitle !== null) named.push({ label: "External finding", value: event.externalFindingTitle });
+  if (event.controlTitle !== null) {
+    named.push({ label: "Control", value: withNumber(event.controlTitle, "revision", event.controlRevision) });
+  }
+  if (event.policyTitle !== null) {
+    named.push({ label: "Policy", value: withNumber(event.policyTitle, "revision", event.policyRevision) });
+  }
+  if (event.documentTitle !== null) {
+    named.push({ label: "Document", value: withNumber(event.documentTitle, "version", event.documentVersion) });
+  }
+  if (event.statementTitle !== null) named.push({ label: "Statement", value: event.statementTitle });
   return named;
 }
 
-/** Targets still shown by ID: those without a name, leaving out the internal ID of a recorded access change and the ID of a vendor, which is shown by name. */
+/** "Access control policy, revision 3" */
+function withNumber(title: string, word: string, number: number | null): string {
+  return number === null ? title : `${title}, ${word} ${number}`;
+}
+
+/** The ID of a pinned check revision: the check is named, and the revision fingerprint is not shown in the body. */
+const REVISION_FINGERPRINT = /^sha256:[0-9a-f]{64}$/;
+
+/**
+ * Targets the server could not name, still shown by ID; the revision and version numbers that
+ * belong to a named control, policy or document are part of its name.
+ */
 function idTargets(event: ActivityEvent) {
+  const named = new Set<string>();
+  if (event.auditEngagementTitle !== null) named.add("auditEngagementId");
+  if (event.checkTitle !== null) named.add("checkId");
+  if (event.externalFindingTitle !== null) named.add("externalFindingId");
+  if (event.controlTitle !== null) { named.add("controlId"); named.add("controlRevision"); }
+  if (event.policyTitle !== null) { named.add("policyId"); named.add("policyRevision"); }
+  if (event.documentTitle !== null) { named.add("documentId"); named.add("documentVersion"); }
+  if (event.statementTitle !== null) named.add("applicabilityStatementId");
   return targets.flatMap(([label, field]): Array<{ field: string; label: string; value: string }> => {
     const value = event[field];
-    if (value === null) return [];
-    if (field === "auditEngagementId" && event.auditEngagementTitle !== null) return [];
+    if (value === null || named.has(field)) return [];
     if (field === "auditItemId" && accessChangeEvents.has(event.kind)) return [];
     if (field === "auditItemId" && reviewerEvents.has(event.kind)) {
       return event.reviewerDisplayName !== null ? [] : [{ field, label: "Reviewer", value: String(value) }];
     }
     if (field === "auditItemId" && vendorReadEventLabels.has(event.kind)) return [];
+    if (field === "auditItemId" && REVISION_FINGERPRINT.test(String(value))) return [];
     return [{ field, label, value: String(value) }];
   });
 }
-
 
 /** The person an event names: by name when the server sent one, else by member ID. */
 function eventPerson(person: ActivityEvent["member"], memberId: string) {

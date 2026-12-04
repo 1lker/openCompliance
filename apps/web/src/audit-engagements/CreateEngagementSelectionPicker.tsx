@@ -14,13 +14,14 @@ import { useMemo, useState, type ReactNode } from "react";
 import type { ApiError, CheckSummary } from "../api";
 import { formatDate } from "../ui/format";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
-import { DigestCell } from "./DigestCell";
+import { Identifier } from "../ui/Identifier";
 import { LifecycleText, lifecycleEntry } from "../ui/status/LifecycleText";
 import { ImportFreshnessText, ScannerCoverageText, ScannerVerdictText } from "../ui/status/ScannerReportText";
 import { PeriodAnswerText, PeriodCheckFailure, RefusedMarker } from "./EngagementStates";
 import {
   formatSelectionLabel,
   isValidSha256,
+  pinnedSelectionLabel,
   manualRecord,
   periodKey,
   prowlerRecord,
@@ -28,6 +29,7 @@ import {
   selectionKey,
   selectionMatches,
   selectionRecord,
+  type SelectionTitles,
 } from "./helpers";
 import type {
   AuditSelection,
@@ -54,7 +56,7 @@ function SelectedRow({
   onRemove,
 }: {
   label: ReactNode;
-  detail: ReactNode;
+  detail?: ReactNode;
   answer?: { answer?: RecordPeriod; refused?: RecordPeriod };
   failed: boolean;
   removeLabel: string;
@@ -97,6 +99,7 @@ export function CreateEngagementSelectionPicker({
   periodUntil,
   selections,
   canonicalSelections,
+  selectionLabels,
   manualEvidence,
   prowlerEvidence,
   statementSelected,
@@ -121,6 +124,8 @@ export function CreateEngagementSelectionPicker({
   periodUntil: string;
   selections: AuditSelection[];
   canonicalSelections: AuditSelection[];
+  /** Titles of the selected items the pickers named when they were selected. */
+  selectionLabels: SelectionTitles;
   manualEvidence: SelectedManualEvidence[];
   prowlerEvidence: readonly PinnedProwlerCandidate[];
   statementSelected: boolean;
@@ -134,7 +139,7 @@ export function CreateEngagementSelectionPicker({
   onLoadMoreChecks: () => void;
   onLoadFindingReports: (findingId: string, beforeRevision?: number) => void;
   onLoadMoreFindings: () => void;
-  onAddSelection: (selection: AuditSelection) => void;
+  onAddSelection: (selection: AuditSelection, label?: string) => void;
   onRemoveSelection: (selection: AuditSelection) => void;
   onRemoveManualEvidence: (item: SelectedManualEvidence) => void;
   onRemoveProwlerEvidence: (item: PinnedProwlerCandidate) => void;
@@ -248,8 +253,6 @@ export function CreateEngagementSelectionPicker({
               (entry) => entry.kind === "check" && entry.checkId === check.id,
             );
             const answer = answerFor({ kind: "check", checkId: check.id });
-            const resolvedDigest = checkState.digests[check.id]
-              ?? (answer?.record.kind === "check" ? answer.record.evidenceRevisionDigest : undefined);
             return (
               <div key={check.id} className="engagements-picker-row">
                 <HStack gap={2} justify="between" vAlign="center" wrap="wrap">
@@ -262,7 +265,6 @@ export function CreateEngagementSelectionPicker({
                       <CheckResultBadge result={check.status} />
                       {preview.periodValid && <PeriodAnswerText answer={answer} failed={preview.failed} />}
                     </HStack>
-                    {resolvedDigest && <DigestCell value={resolvedDigest} label={`digest of ${check.title}`} />}
                   </VStack>
                   <Button
                     label={isSelected ? `Remove ${check.title}` : `Select ${check.title}`}
@@ -306,9 +308,6 @@ export function CreateEngagementSelectionPicker({
                 <HStack gap={2} justify="between" vAlign="center" wrap="wrap">
                   <VStack gap={1}>
                     <Text type="label" weight="semibold">{finding.title}</Text>
-                    <Code color="secondary" className="engagements-code">
-                      <bdi>{finding.id}</bdi>
-                    </Code>
                   </VStack>
                   {!details && (
                     <Button
@@ -341,8 +340,11 @@ export function CreateEngagementSelectionPicker({
                               value={checked}
                               isDisabled={submitting || (!checked && atLimit)}
                               onChange={(nextChecked) => {
-                                if (nextChecked) onAddSelection(selection);
-                                else onRemoveSelection(selection);
+                                if (nextChecked) {
+                                  onAddSelection(selection, pinnedSelectionLabel({
+                                    ...selection, title: finding.title, revisionNumber: report.revisionNumber,
+                                  }));
+                                } else onRemoveSelection(selection);
                               }}
                             />
                             <HStack gap={1.5} wrap="wrap" vAlign="center">
@@ -453,20 +455,18 @@ export function CreateEngagementSelectionPicker({
           <List density="compact" hasDividers edge="flush">
             {canonicalSelections.map((selection) => {
               const record = selectionRecord(selection);
+              const label = formatSelectionLabel(selection, selectionLabels);
+              const named = selectionLabels.has(selectionKey(selection));
               return (
                 <SelectedRow
                   key={selectionKey(selection)}
-                  label={formatSelectionLabel(selection)}
-                  detail={selection.kind === "check" ? (
-                    <DigestCell value={selection.evidenceRevisionDigest} />
-                  ) : (
-                    <Code color="secondary" className="engagements-code">
-                      <bdi>{`${selection.findingId}/${selection.reportId}`}</bdi>
-                    </Code>
-                  )}
+                  label={label}
+                  detail={!named && selection.kind === "check"
+                    ? <Identifier value={selection.checkId} label="check" />
+                    : undefined}
                   answer={preview.periodValid ? { answer: answerFor(record), refused: refusalFor(record) } : undefined}
                   failed={preview.failed}
-                  removeLabel={`Remove ${formatSelectionLabel(selection)}`}
+                  removeLabel={`Remove ${label}`}
                   isDisabled={submitting}
                   onRemove={() => onRemoveSelection(selection)}
                 />

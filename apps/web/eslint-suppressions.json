@@ -6,7 +6,7 @@
   },
   "src/activity/WorkspaceActivity.tsx": {
     "no-restricted-syntax": {
-      "count": 2
+      "count": 1
     }
   },
   "src/appearance.tsx": {
@@ -31,7 +31,7 @@
   },
   "src/controls/ControlEvidence.tsx": {
     "no-restricted-syntax": {
-      "count": 15
+      "count": 13
     }
   },
   "src/controls/ControlEvidenceRequests.tsx": {
