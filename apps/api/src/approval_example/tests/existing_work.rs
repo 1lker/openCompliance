@@ -18,7 +18,9 @@ use super::{
     },
     get, items, member_call, seeded_counts, state, switch_to,
 };
-use crate::{AppState, access, evidence_store::EvidenceStore};
+use crate::{
+    AppState, access, control_register::starter_controls::library, evidence_store::EvidenceStore,
+};
 
 /// A database of its own that the test drops when it ends, pass or fail.
 struct ScratchDatabase {
@@ -228,13 +230,23 @@ impl Example {
                 "{table}"
             );
         }
+        let soc_2 = library::require_valid()
+            .unwrap()
+            .entries
+            .iter()
+            .filter(|entry| {
+                entry.mappings.iter().any(|mapping| {
+                    mapping.framework == text::FRAMEWORK && mapping.edition == text::EDITION
+                })
+            })
+            .count();
         assert_eq!(
             self.count(
                 "SELECT count(*) FROM control_adoption_entries
                  WHERE workspace_id = $1 AND control_id IS NOT NULL"
             )
             .await,
-            69,
+            i64::try_from(soc_2).unwrap(),
             "every SOC 2 starter control is adopted exactly once"
         );
     }
