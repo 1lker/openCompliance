@@ -757,7 +757,7 @@ fn access_command(arguments: &[String]) -> io::Result<Option<AccessCommand<'_>>>
     let invalid = || {
         io::Error::new(
             io::ErrorKind::InvalidInput,
-            "usage: open-compliance-api [--print-openapi | check-deployment [--live] | healthcheck | verify-recovery | verify-bundle <path> | verify-google-directory <file> <sha256:digest> | verify-connector-check <file> <sha256:digest> | verify-prowler-evidence <attachment-response> <report> | archive-evidence | restore-evidence <sha256> | issue-access <workspace> <member> <operator|tester|participant> | issue-access <workspace> <member> reviewer [<check-id>] | revoke-access <workspace> <member> | link-oidc-identity <workspace> <member> <subject> <operator|tester|participant> | link-oidc-identity <workspace> <member> <subject> reviewer [<check-id>]]",
+            "usage: open-compliance-api [--print-openapi | check-deployment [--live] | healthcheck | verify-recovery | verify-bundle <path> | verify-handoff <package> [--fingerprint <fingerprint>] | verify-google-directory <file> <sha256:digest> | verify-connector-check <file> <sha256:digest> | verify-prowler-evidence <attachment-response> <report> | archive-evidence | restore-evidence <sha256> | issue-access <workspace> <member> <operator|tester|participant> | issue-access <workspace> <member> reviewer [<check-id>] | revoke-access <workspace> <member> | link-oidc-identity <workspace> <member> <subject> <operator|tester|participant> | link-oidc-identity <workspace> <member> <subject> reviewer [<check-id>]]",
         )
     };
     let valid_subject = members::types::valid_subject;

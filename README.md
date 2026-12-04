@@ -154,6 +154,27 @@ The verifier checks the files and reruns the recorded rule version. It reports t
 
 Run `scripts/test-portable-evidence.sh` for the synthetic end-to-end verification in Docker.
 
+### Verify an audit handoff package offline
+
+Open an audit engagement and choose **Export handoff**. The panel exports a ZIP package and lists every earlier export with who made it, when, the engagement's state at the time and the package digest. The package holds:
+
+- `manifest.json`: the format version, the signing public key and its fingerprint, the export time, the exporter, the engagement's state, the statement that the package is not a certification decision or an audit opinion, each section with whether it is included, not selected or not available yet, and the size and SHA-256 of every other file.
+- `manifest.sig`: the Ed25519 signature over the exact bytes of `manifest.json`.
+- `handoff.json`: the engagement, its audit team, the selected evidence as pinned, every disposition and follow-up, and the Statement of Applicability when one is selected.
+- `documents/`: the bytes of each pinned document version.
+
+Each workspace signs with its own key. Set `OPEN_COMPLIANCE_HANDOFF_SIGNING_SECRET_FILE` to a file holding at least 32 bytes of secret, the output length of SHA-256, from which HKDF-SHA256 derives the AES-256-GCM key that encrypts the private signing keys stored in PostgreSQL. Without it no package is exported (`409 handoff_signing_not_configured`). Back the file up with the database: a key encrypted under a lost or changed secret cannot sign (`409 handoff_signing_key_unreadable`) until an operator creates a new one. An operator rotates the key under **Setup check**; retired keys stay listed so earlier packages still verify, and Activity records the rotation. The package is not encrypted, so send it over a channel you trust.
+
+Give the auditor the fingerprint by a channel other than the package. They verify the package with no database and no network:
+
+```sh
+docker run --rm --network none --user "$(id -u):$(id -g)" \
+  --mount "type=bind,source=$(pwd)/open-compliance-audit-handoff.zip,target=/package.zip,readonly" \
+  open-compliance-verifier verify-handoff /package.zip --fingerprint "FINGERPRINT"
+```
+
+The verifier checks the signature, that the fingerprint matches, and the size and digest of every file, and names any file that is missing, changed or not in the manifest. It exits with `0` when the package is verified and `1` when it is not. Without `--fingerprint` it still checks the package is intact, but says that its origin was not checked.
+
 ## Evidence access
 
 In preview mode, an operator can issue a 15-minute, single-use sign-in code on the deployment host. A session lasts up to eight hours. Switching authentication modes invalidates earlier preview sessions and unused codes. Keep codes in a private operator-to-recipient channel.
