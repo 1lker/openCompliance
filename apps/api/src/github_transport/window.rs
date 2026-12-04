@@ -159,6 +159,7 @@ impl GitHubTransport {
             repository_id,
             captures: Vec::new(),
             failure: listing.failure,
+            fits_before: None,
         };
 
         let candidates = listing
@@ -172,7 +173,17 @@ impl GitHubTransport {
             })
             .collect::<Vec<_>>();
         if candidates.len() > MAX_WINDOW_CAPTURES {
-            window.failure.get_or_insert(SourceError::WindowLimit);
+            if window.failure.is_none() {
+                // Merge times never change, so the window ending at the first merge past
+                // the limit holds at most the limit, without listing it again.
+                let mut merges = candidates
+                    .iter()
+                    .map(|(_, merged)| *merged)
+                    .collect::<Vec<_>>();
+                merges.sort_unstable();
+                window.fits_before = merges.get(MAX_WINDOW_CAPTURES).copied();
+                window.failure = Some(SourceError::WindowLimit);
+            }
             return window;
         }
 

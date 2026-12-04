@@ -1,6 +1,6 @@
 use std::{collections::BTreeMap, fmt, num::NonZeroU64, sync::Mutex, time::Duration};
 
-use chrono::Utc;
+use chrono::{DateTime, Utc};
 use jsonwebtoken::{Algorithm, EncodingKey, Header, encode};
 use reqwest::{Client, Response, StatusCode, header, redirect::Policy};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
@@ -138,6 +138,9 @@ pub(crate) struct WindowCaptures {
     pub(crate) repository_id: NonZeroU64,
     pub(crate) captures: Vec<(NonZeroU64, Capture)>,
     pub(crate) failure: Option<SourceError>,
+    /// With [`SourceError::WindowLimit`]: the merge time of the first merged pull request
+    /// past the limit, counted from the window's start. The window ending there fits.
+    pub(crate) fits_before: Option<DateTime<Utc>>,
 }
 
 pub(crate) struct GitHubTransport {
