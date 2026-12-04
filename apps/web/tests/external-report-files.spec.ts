@@ -4,6 +4,7 @@ import type { WorkspaceAccess } from "../src/api";
 import type { DocumentLimits } from "../src/evidence-documents/transport";
 import type { Finding, FindingDetails, RecordReport, Report, ReportFile } from "../src/external-findings/transport";
 import { scanAccessibility } from "./support/accessibility";
+import { releasedTeam } from "./support/auditTeam";
 
 const tester: WorkspaceAccess = { workspaceId: "northwind", memberId: "aisha-khan", role: "tester" };
 const operator: WorkspaceAccess = { workspaceId: "northwind", memberId: "priya-shah", role: "operator" };
@@ -203,6 +204,7 @@ test("a reviewer downloads the selected report's file through the engagement", a
     id: "eng-q4",
     workspaceId: "northwind",
     title: "Q4 penetration test sample",
+    ...releasedTeam,
     reviewerMemberId: "marta-ruiz",
     periodFrom: "2026-10-01",
     periodUntil: "2027-01-01",
