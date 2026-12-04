@@ -159,12 +159,12 @@ pub(crate) enum RequiredPolicyStatus {
     /// No linked policy has a revision in force.
     Missing,
     /// A linked policy has a revision in force that is not due for review.
-    Published,
+    InForce,
     /// Every linked policy in force is past its next review date.
     DueForReview,
 }
 
-/// The one rule for a required-policy row: published when a linked policy has a revision in
+/// The one rule for a required-policy row: in force when a linked policy has a revision in
 /// force and is not due for review, due for review when every linked policy in force is due,
 /// missing otherwise. A draft, a revision in review or an approved revision not yet effective
 /// never counts as in force.
@@ -175,7 +175,7 @@ fn status_of(policies: &[PolicyStanding]) -> RequiredPolicyStatus {
     let mut status = RequiredPolicyStatus::Missing;
     for policy in in_force {
         if !policy.review_due {
-            return RequiredPolicyStatus::Published;
+            return RequiredPolicyStatus::InForce;
         }
         status = RequiredPolicyStatus::DueForReview;
     }
@@ -199,6 +199,17 @@ pub(crate) struct RequiredPolicyLink {
     linked_by_member_id: String,
     linked_by: PersonRef,
     policy: PolicyStanding,
+    /// Acknowledgements of the revision in force; absent while nothing is in force.
+    #[schema(required = true)]
+    acknowledgements: Option<AcknowledgementCounts>,
+}
+
+/// Recipients a revision is assigned to now, and how many of them have acknowledged it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct AcknowledgementCounts {
+    assigned: i64,
+    acknowledged: i64,
 }
 
 /// A control whose evidence is a policy and which is mapped to an active framework.
@@ -327,6 +338,7 @@ pub(crate) async fn required(
     .await
     .map_err(access::unavailable)?;
     let standings = standings(&mut tx, &member, links.iter().map(|link| link.policy_id)).await?;
+    let acknowledgements = acknowledgement_counts(&mut tx, &member, standings.values()).await?;
     tx.commit().await.map_err(access::unavailable)?;
 
     let mut linked: HashMap<i64, Vec<RequiredPolicyLink>> = HashMap::new();
@@ -342,6 +354,12 @@ pub(crate) async fn required(
                 linked_at: link.linked_at,
                 linked_by_member_id: link.linked_by_member_id,
                 linked_by: link.linked_by,
+                acknowledgements: policy.in_force_revision.map(|revision| {
+                    acknowledgements
+                        .get(&(link.policy_id, revision))
+                        .copied()
+                        .unwrap_or_default()
+                }),
                 policy: policy.clone(),
             });
     }
@@ -867,6 +885,53 @@ async fn record_link_event(
     Ok(())
 }
 
+/// Live acknowledgement assignments of each policy's revision in force, by policy and revision.
+async fn acknowledgement_counts(
+    connection: &mut PgConnection,
+    member: &Member,
+    standings: impl Iterator<Item = &PolicyStanding>,
+) -> Result<HashMap<(i64, i32), AcknowledgementCounts>, ApiFailure> {
+    let mut policies = Vec::new();
+    let mut revisions = Vec::new();
+    for standing in standings {
+        if let Some(revision) = standing.in_force_revision {
+            policies.push(positive_id(&standing.policy_id)?);
+            revisions.push(revision);
+        }
+    }
+    if policies.is_empty() {
+        return Ok(HashMap::new());
+    }
+    let rows = sqlx::query_as::<_, (i64, i32, i64, i64)>(
+        "SELECT live.policy_id, live.revision, count(*), count(ack.assignment_id)
+         FROM policy_acknowledgement_grants live
+         JOIN UNNEST($2::bigint[], $3::integer[]) AS in_force (policy_id, revision)
+           ON (in_force.policy_id, in_force.revision) = (live.policy_id, live.revision)
+         LEFT JOIN policy_acknowledgements ack
+           ON (ack.workspace_id, ack.assignment_id) = (live.workspace_id, live.assignment_id)
+         WHERE live.workspace_id = $1
+         GROUP BY live.policy_id, live.revision",
+    )
+    .bind(&member.workspace_id)
+    .bind(&policies)
+    .bind(&revisions)
+    .fetch_all(connection)
+    .await
+    .map_err(access::unavailable)?;
+    Ok(rows
+        .into_iter()
+        .map(|(policy, revision, assigned, acknowledged)| {
+            (
+                (policy, revision),
+                AcknowledgementCounts {
+                    assigned,
+                    acknowledged,
+                },
+            )
+        })
+        .collect())
+}
+
 async fn head_revision(
     connection: &mut PgConnection,
     member: &Member,
@@ -903,7 +968,7 @@ mod tests {
     }
 
     #[test]
-    fn only_a_revision_in_force_makes_a_required_policy_published() {
+    fn only_a_revision_in_force_makes_a_required_policy_in_force() {
         use PolicyLifecycleState::*;
         assert_eq!(status_of(&[]), RequiredPolicyStatus::Missing);
         for state in [Draft, InReview, ChangesRequested, Approved, Retired] {
@@ -918,7 +983,7 @@ mod tests {
                 standing(None, false, Draft),
                 standing(Some(1), false, InForce)
             ]),
-            RequiredPolicyStatus::Published
+            RequiredPolicyStatus::InForce
         );
         assert_eq!(
             status_of(&[standing(Some(2), true, InForce)]),
@@ -929,7 +994,7 @@ mod tests {
                 standing(Some(2), true, InForce),
                 standing(Some(1), false, Draft)
             ]),
-            RequiredPolicyStatus::Published
+            RequiredPolicyStatus::InForce
         );
     }
 }

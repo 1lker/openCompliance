@@ -19243,6 +19243,24 @@
         },
         "additionalProperties": false
       },
+      "AcknowledgementCounts": {
+        "type": "object",
+        "description": "Recipients a revision is assigned to now, and how many of them have acknowledged it.",
+        "required": [
+          "assigned",
+          "acknowledged"
+        ],
+        "properties": {
+          "acknowledged": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "assigned": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
       "Activation": {
         "type": "object",
         "required": [
@@ -32515,9 +32533,21 @@
           "linkedAt",
           "linkedByMemberId",
           "linkedBy",
-          "policy"
+          "policy",
+          "acknowledgements"
         ],
         "properties": {
+          "acknowledgements": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/AcknowledgementCounts",
+                "description": "Acknowledgements of the revision in force; absent while nothing is in force."
+              }
+            ]
+          },
           "linkId": {
             "type": "string"
           },
@@ -32566,7 +32596,7 @@
         "description": "Whether a required policy has a linked revision in force.",
         "enum": [
           "missing",
-          "published",
+          "in_force",
           "due_for_review"
         ]
       },

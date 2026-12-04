@@ -2886,6 +2886,13 @@ export interface components {
             revisionDigest: string;
             workspaceId: string;
         };
+        /** @description Recipients a revision is assigned to now, and how many of them have acknowledged it. */
+        AcknowledgementCounts: {
+            /** Format: int64 */
+            acknowledged: number;
+            /** Format: int64 */
+            assigned: number;
+        };
         Activation: {
             active: boolean;
             /** Format: date-time */
@@ -6622,6 +6629,7 @@ export interface components {
             status: components["schemas"]["RequiredPolicyStatus"];
         };
         RequiredPolicyLink: {
+            acknowledgements: null | components["schemas"]["AcknowledgementCounts"];
             linkId: string;
             /** Format: date-time */
             linkedAt: string;
@@ -6638,7 +6646,7 @@ export interface components {
          * @description Whether a required policy has a linked revision in force.
          * @enum {string}
          */
-        RequiredPolicyStatus: "missing" | "published" | "due_for_review";
+        RequiredPolicyStatus: "missing" | "in_force" | "due_for_review";
         Requirement: {
             controls: components["schemas"]["MappedControl"][];
             description: string | null;

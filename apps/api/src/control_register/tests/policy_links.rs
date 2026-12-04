@@ -357,7 +357,7 @@ async fn required_policies_list_policy_controls_and_links_show_state_and_keep_hi
 
     let rows = setup.required().await;
     let access_rules = row(&rows, "Access control rules");
-    assert_eq!(access_rules["status"], "published");
+    assert_eq!(access_rules["status"], "in_force");
     assert_eq!(access_rules["policies"][0]["policy"]["inForceRevision"], 1);
     assert!(
         rows.iter()
@@ -393,7 +393,7 @@ async fn required_policies_list_policy_controls_and_links_show_state_and_keep_hi
         (Some("draft"), Some(2))
     );
     assert_eq!(kept["inForceRevision"], 1);
-    assert_eq!(row(&rows, "Access control rules")["status"], "published");
+    assert_eq!(row(&rows, "Access control rules")["status"], "in_force");
     setup.approve(&published, 2, "approve-2").await;
     let rows = setup.required().await;
     assert_eq!(
@@ -556,7 +556,10 @@ async fn a_retired_policys_links_stop_counting_and_can_be_ended() {
     let rows = setup.required().await;
     let access = row(&rows, "Access control rules");
     assert_eq!(access["status"], "missing");
-    assert!(access["policies"].as_array().unwrap().is_empty(), "{access}");
+    assert!(
+        access["policies"].as_array().unwrap().is_empty(),
+        "{access}"
+    );
     let (status, on_control) = call(
         &setup.app,
         &format!("/api/controls/{rules}/policies"),
@@ -568,7 +571,10 @@ async fn a_retired_policys_links_stop_counting_and_can_be_ended() {
     assert_eq!(on_control["links"][0]["current"], false);
     assert!(on_control["links"][0]["unlinkedAt"].is_null());
     for code in &codes {
-        assert!(requirement_policies(&setup, SOC2, code).await.is_empty(), "{code}");
+        assert!(
+            requirement_policies(&setup, SOC2, code).await.is_empty(),
+            "{code}"
+        );
     }
 
     let (status, ended) = setup.unlink(&policy, &link, "unlink").await;
@@ -579,6 +585,69 @@ async fn a_retired_policys_links_stop_counting_and_can_be_ended() {
     assert_eq!(
         setup.link(&policy, "link-again", &[&rules]).await,
         (StatusCode::CONFLICT, json!({"error":"policy_retired"}))
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_required_row_counts_acknowledgements_of_the_revision_in_force() {
+    let setup = setup().await;
+    setup.set_active(SOC2, true).await;
+    setup.adopt(&[SOC2]).await;
+    let rules = setup.control("Access control rules").await;
+    let policy = setup.policy("policy", "Access policy").await;
+    let (status, linked) = setup.link(&policy, "link", &[&rules]).await;
+    assert_eq!(status, StatusCode::CREATED, "{linked}");
+    let draft = row(&setup.required().await, "Access control rules")["policies"][0].clone();
+    assert!(draft["acknowledgements"].is_null(), "{draft}");
+
+    setup.approve(&policy, 1, "approve").await;
+    let mut sessions = Vec::new();
+    for recipient in ["lena", "marco"] {
+        let session = sign_in(
+            &setup.pool,
+            &setup.app,
+            &setup.workspace,
+            recipient,
+            Role::Participant,
+        )
+        .await;
+        let mut body = setup.actor("operator", &format!("assign-{recipient}"));
+        body["recipientMemberId"] = json!(recipient);
+        let (status, assigned) = call(
+            &setup.app,
+            &format!("{POLICIES}/{policy}/revisions/1/acknowledgements"),
+            Some(&setup.operator),
+            Some(body),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED, "{assigned}");
+        sessions.push((
+            recipient,
+            session,
+            assigned["assignment"]["id"].as_str().unwrap().to_owned(),
+        ));
+    }
+    let (recipient, session, assignment) = &sessions[0];
+    let path = format!("/api/policy-acknowledgements/{assignment}");
+    let (status, detail) = call(&setup.app, &path, Some(session), None).await;
+    assert_eq!(status, StatusCode::OK, "{detail}");
+    let mut body = setup.actor(recipient, "acknowledge");
+    body["revisionDigest"] = detail["policy"]["revisionDigest"].clone();
+    let (status, acknowledged) = call(
+        &setup.app,
+        &format!("{path}/acknowledge"),
+        Some(session),
+        Some(body),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{acknowledged}");
+
+    let in_force = row(&setup.required().await, "Access control rules")["policies"][0].clone();
+    assert_eq!(
+        in_force["acknowledgements"],
+        json!({"assigned":2,"acknowledged":1}),
+        "{in_force}"
     );
 }
 
