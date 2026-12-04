@@ -28,18 +28,10 @@ use crate::{
     valid_id,
 };
 
-/// SQL: a member of the workspace (`$1`) as a person: ID, display name (empty when none is
-/// recorded) and whether they are still an active operator.
+/// SQL: a member of the workspace (`$1`) as a person, by the shared people lookup. Whether they may
+/// still act as an operator is a separate check next to it.
 pub(crate) fn person(member: &str) -> String {
-    format!(
-        "CASE WHEN {member} IS NULL THEN NULL ELSE jsonb_build_object(
-            'id',{member},
-            'displayName',COALESCE((SELECT profile.display_name FROM workspace_member_profiles profile
-                                    WHERE (profile.workspace_id,profile.member_id)=($1,{member})),''),
-            'active',EXISTS (SELECT 1 FROM workspace_members active
-                             WHERE (active.workspace_id,active.member_id)=($1,{member}) AND active.role='operator')
-         ) END"
-    )
+    crate::people::person_json("$1", member)
 }
 
 /// SQL: the current definition of control `$2` in workspace `$1` with its revision and the

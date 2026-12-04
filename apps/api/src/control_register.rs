@@ -33,21 +33,10 @@ const CONTROL_FIELDS: &str = concat!("SELECT c.id::text AS id, c.created_by_memb
                WHERE owner.workspace_id = c.workspace_id
                  AND owner.member_id = snapshot.definition->>'ownerMemberId'
                  AND owner.role = 'operator'
-           ) AS owner_active,
-           jsonb_build_object(
-               'id', snapshot.definition->>'ownerMemberId',
-               'displayName', COALESCE((
-                   SELECT profile.display_name FROM workspace_member_profiles profile
-                   WHERE (profile.workspace_id, profile.member_id) = (c.workspace_id, snapshot.definition->>'ownerMemberId')
-               ), ''),
-               'active', EXISTS (
-                   SELECT 1 FROM workspace_members owner
-                   WHERE owner.workspace_id = c.workspace_id
-                     AND owner.member_id = snapshot.definition->>'ownerMemberId'
-                     AND owner.role = 'operator'
-               )
-           ) AS owner, ",
-    person_sql!("c.workspace_id", "snapshot.revised_by_member_id"), " AS revised_by");
+           ) AS owner_active, ",
+    person_sql!("c.workspace_id", "snapshot.definition->>'ownerMemberId'"), " AS owner, ",
+    person_sql!("c.workspace_id", "snapshot.revised_by_member_id"), " AS revised_by, ",
+    person_sql!("c.workspace_id", "snapshot.definition->>'evidenceAssigneeMemberId'"), " AS evidence_assignee");
 
 pub(crate) const ORIGINAL_DEFINITION: &str = "jsonb_build_object(
     'title', c.title, 'objective', c.objective, 'scope', c.scope, 'ownerMemberId', c.owner_member_id,
@@ -217,10 +206,14 @@ struct Control {
     /// The member who recorded this revision.
     #[sqlx(json)]
     revised_by: PersonRef,
+    /// Whether the owner may still own controls: an operator of this workspace.
     owner_active: bool,
     /// The owner by display name.
     #[sqlx(json)]
-    owner: evidence_schedule::periods::PersonRef,
+    owner: PersonRef,
+    /// The evidence assignee by display name, when the control names one.
+    #[sqlx(json(nullable))]
+    evidence_assignee: Option<PersonRef>,
 }
 
 #[derive(Serialize, ToSchema)]
