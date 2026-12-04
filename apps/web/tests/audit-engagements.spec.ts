@@ -304,7 +304,7 @@ test("operator creates engagement with period checks, stable requestId retry, im
   await page.getByRole("radio", { name: "External reports" }).click();
   await page.getByRole("button", { name: "Load reports for External API penetration test" }).click();
   await expect(page.getByText("pentest-jan-2026.pdf · Finding confirmed")).toBeVisible();
-  await page.getByRole("checkbox", { name: /Revision 1 · 2026-01-14/ }).check();
+  await page.getByRole("checkbox", { name: /Revision 1 · 14 Jan 2026/ }).check();
 
   // Manual exact-selection input also adds & deduplicates
   await page.getByRole("radio", { name: "Manual input" }).click();

@@ -21,5 +21,5 @@ export function PackStatus({ pack }: { pack: Pick<PackSummary, "active" | "activ
 
 export function ActiveSince({ pack }: { pack: Pick<PackSummary, "active" | "activation"> }) {
   if (!pack.active || !pack.activation) return null;
-  return <Text type="supporting">Since <CheckTimestamp value={pack.activation.recordedAt} compact /></Text>;
+  return <Text type="supporting">Since <CheckTimestamp value={pack.activation.recordedAt} /></Text>;
 }

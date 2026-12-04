@@ -12,7 +12,7 @@ export default function ManualEvidenceMetadata({ evidence }: { evidence: ManualE
       <MetadataListItem label="Title">{evidence.title}</MetadataListItem>
       <MetadataListItem label="Stored file"><ReferenceOnly /></MetadataListItem>
       <MetadataListItem label="Evidence date"><CalendarDate value={evidence.evidenceOn} /></MetadataListItem>
-      <MetadataListItem label="Uploaded"><CheckTimestamp value={evidence.recordedAt} compact /></MetadataListItem>
+      <MetadataListItem label="Uploaded"><CheckTimestamp value={evidence.recordedAt} /></MetadataListItem>
       <MetadataListItem label="Custodian document reference">
         <Code className="engagements-code"><bdi>{evidence.documentReference}</bdi></Code>
       </MetadataListItem>

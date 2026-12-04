@@ -132,6 +132,7 @@ test("refreshes GitHub coverage without counting a merge as roadmap completion",
   await expect(completion).toHaveAttribute("aria-valuetext", "1 of 3 complete");
   await expect(page.getByText("GitHub status covers 1 of 2 tracked pull requests.", { exact: true })).toBeVisible();
   await expect(page.getByText("GitHub status is current.", { exact: true })).toHaveCount(0);
+  await expect(page.getByText("Last successful GitHub sync 28 Nov 2026, 12:00 UTC", { exact: true })).toBeVisible();
 
   state = "MERGED";
   syncedAt = new Date(now.getTime() + 45_000).toISOString();

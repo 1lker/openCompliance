@@ -10,6 +10,7 @@ import { VStack } from "@astryxdesign/core/VStack";
 import type { FormEvent } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { AssignmentMemberSelector } from "../assignment-members/AssignmentMemberSelector";
+import { formatDateTime } from "../ui/format";
 import type { EligibleFailureCandidate, RunsFetchErrorKind } from "./types";
 
 export interface OverviewAssignPanelProps {
@@ -120,7 +121,7 @@ export function OverviewAssignPanel({
                       options={assignableFailures.map((item) => ({
                         value: `${item.runId}:${item.checkId}`,
                         label: `Run ${item.runId} · ${item.checkId}`,
-                        description: `Failed · Observed ${item.observedAt}`,
+                        description: `Failed · Observed ${formatDateTime(item.observedAt)}`,
                       }))}
                       value={selectedFailureKey || undefined}
                       onChange={onSelectFailureKey}

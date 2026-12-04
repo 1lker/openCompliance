@@ -292,7 +292,7 @@ export default function ScopedControlEvidence({
                         {shown.counts.earlierScopeOnly}
                       </Text>
                     </MetadataListItem>
-                    <MetadataListItem label="As of (UTC)">
+                    <MetadataListItem label="As of">
                       <CheckTimestamp value={shown.asOf} />
                     </MetadataListItem>
                   </MetadataList>

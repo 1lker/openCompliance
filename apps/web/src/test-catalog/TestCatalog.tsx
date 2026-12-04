@@ -130,7 +130,7 @@ function CatalogList({ access, onAccessChange }: { access: WorkspaceAccess; onAc
       </Text>
       {catalog.status === "error" && (
         <Banner status="error" role="alert" title="Could not refresh tests."
-          description={<>Showing results loaded <CheckTimestamp value={catalog.data.loadedAt.toISOString()} compact />.</>}
+          description={<>Showing results loaded <CheckTimestamp value={catalog.data.loadedAt.toISOString()} />.</>}
           endContent={<Button label="Retry" variant="secondary" onClick={() => void catalog.load()} />} />
       )}
       {entries.length === 0 ? (

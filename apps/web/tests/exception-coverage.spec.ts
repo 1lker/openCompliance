@@ -169,6 +169,44 @@ const rejectedAt = (id: string, proposedAt: string): CheckException => ({
   decision: { ...exception.decision!, decision: "rejected", decidedAt: proposedAt },
 });
 
+test("a rejected exception lists no expiry, and the rows of Earlier exceptions draw their date lines alike", async ({ page }) => {
+  const rejected = rejectedAt("9", "2026-09-22T10:00:00Z");
+  const waiting: CheckException = { ...exception, id: "15", state: "pending", decision: null,
+    proposedAt: "2026-12-01T10:00:00Z", expiresAt: "2027-03-01T00:00:00Z" };
+  await workspace(page, later, { exception: null, earlier: [waiting, exception, rejected] });
+  await page.goto(`/?view=evidence&check=${later.id}`);
+  const chain = governance(page).getByRole("region", { name: "Earlier exceptions" });
+  await expect(chain.getByRole("listitem")).toHaveCount(3);
+  // A proposal still waiting for a decision shows the date it asks for.
+  await expect(chain.getByRole("listitem").filter({ has: page.locator(`time[datetime="${waiting.proposedAt}"]`) })
+    .locator(`time[datetime="${waiting.expiresAt}"]`)).toHaveCount(1);
+  const rejectedRow = chain.getByRole("listitem").filter({ has: page.locator(`time[datetime="${rejected.proposedAt}"]`) });
+  await expect(rejectedRow.locator(`time[datetime="${rejected.proposedAt}"]`)).toHaveCount(1);
+  await expect(rejectedRow.locator(`time[datetime="${rejected.expiresAt}"]`)).toHaveCount(0);
+  const approvedRow = chain.getByRole("listitem").filter({ has: page.locator(`time[datetime="${exception.proposedAt}"]`) });
+  const line = (name: string) => approvedRow.locator(`time[datetime="${name}"]`).locator("..");
+  await expect(approvedRow.locator(`time[datetime="${exception.expiresAt}"]`)).toHaveCount(1);
+  const look = (name: string) => line(name).evaluate((element) => {
+    const { color, fontSize, fontWeight, lineHeight } = getComputedStyle(element);
+    return { color, fontSize, fontWeight, lineHeight };
+  });
+  expect(await look(exception.expiresAt)).toEqual(await look(exception.proposedAt));
+  await accessible(page);
+  await contained(page);
+});
+
+test("the record of a rejected exception names when it was proposed and decided, not an expiry", async ({ page }) => {
+  const rejected = rejectedAt("9", "2026-09-22T10:00:00Z");
+  const decided = { ...rejected, decision: { ...rejected.decision!, decidedAt: "2026-09-23T10:00:00Z" } };
+  await workspace(page, excepted, { exception: decided });
+  await page.goto(`/?view=evidence&check=${excepted.id}`);
+  await expect(governance(page).locator(`time[datetime="${decided.proposedAt}"]`)).toHaveCount(1);
+  await expect(governance(page).locator(`time[datetime="${decided.decision.decidedAt}"]`)).toHaveCount(1);
+  await expect(governance(page).locator(`time[datetime="${decided.expiresAt}"]`)).toHaveCount(0);
+  await accessible(page);
+  await contained(page);
+});
+
 test("a proposal whose evidence changed reads as no longer decidable and a new proposal replaces it", async ({ page }) => {
   await workspace(page, later, { exception: null, earlier: [undecidable] });
   const writes: Record<string, unknown>[] = [];
