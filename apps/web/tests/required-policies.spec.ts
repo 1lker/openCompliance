@@ -233,7 +233,9 @@ test("a listed policy whose starter control is not adopted is missing and adds t
   await expect(row).toContainText("CC3.2");
   await expect(row).toContainText("6.1.2");
   await expect(row.getByRole("button", { name: "Link policy" })).toHaveCount(0);
-  const add = row.getByRole("button", { name: "Add starter control", exact: true });
+  const add = row.getByRole("button", { name: "Add control", exact: true });
+  const [button, table] = [await add.boundingBox(), await requiredTable(page).boundingBox()];
+  expect(button!.x + button!.width).toBeLessThanOrEqual(table!.x + table!.width);
   await add.click();
   const drawer = page.getByRole("dialog", { name: "Add starter controls" });
   await expect(drawer.getByRole("checkbox", { name: /^Risk management policy/ })).toBeChecked();

@@ -130,7 +130,7 @@ export default function RequiredPolicies({ state, actionLabel, canAct, onAct, on
   const adopted = (item: ListedRow) => (item.kind === "adopted" ? item.row : undefined);
   const action = (item: ListedRow) => {
     if (item.kind === "not_adopted") {
-      return <Button label="Add starter control" variant="secondary" size="sm" isDisabled={!canAct}
+      return <Button label="Add control" variant="secondary" size="sm" isDisabled={!canAct}
         onClick={(event) => onAddStarter(item.policy.starterEntryId, event.currentTarget)} />;
     }
     return item.row.status === "missing"
@@ -145,7 +145,7 @@ export default function RequiredPolicies({ state, actionLabel, canAct, onAct, on
     { key: "policy", header: "Linked policy", width: proportional(2, { minWidth: 180 }), renderCell: (item) => <LinkedPolicy row={adopted(item)} /> },
     { key: "status", header: "Status", width: proportional(1, { minWidth: 160 }), renderCell: (item) => <RowStatus row={adopted(item)} /> },
     { key: "nextReview", header: "Next review", width: pixel(200), renderCell: (item) => <NextReview row={adopted(item)} /> },
-    { key: "action", header: "Action", width: pixel(180), renderCell: action },
+    { key: "action", header: "Action", width: pixel(140), renderCell: action },
   ];
   const stacked: TableColumn<ListedRow>[] = [{
     key: "control", header: "Required policy", width: proportional(1),
