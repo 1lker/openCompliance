@@ -271,6 +271,9 @@ async fn capture_pool() -> PgPool {
 async fn the_check_review_scope_gives_a_role_it_does_not_expect_only_what_is_shared() {
     let pool = capture_pool().await;
     let workspace = access::random_token().unwrap();
+    access::issue_code(&pool, &workspace, "tester", Role::Tester, None)
+        .await
+        .unwrap();
     // A check of the workspace that no review grant shares with anyone.
     sqlx::query(
         "INSERT INTO checks (workspace_id,id,title,description,repository,checked_at,status,rule)
@@ -700,8 +703,8 @@ fn unreviewed_public_routes(
     )
 }
 
-#[test]
-fn public_routes_are_the_reviewed_list() {
+#[tokio::test]
+async fn public_routes_are_the_reviewed_list() {
     let (unlisted, not_public) = unreviewed_public_routes(&declared(&state(lazy_pool())));
     assert!(
         unlisted.is_empty() && not_public.is_empty(),
@@ -709,8 +712,8 @@ fn public_routes_are_the_reviewed_list() {
     );
 }
 
-#[test]
-fn a_new_public_route_is_refused_until_it_is_reviewed() {
+#[tokio::test]
+async fn a_new_public_route_is_refused_until_it_is_reviewed() {
     let mut routes = declared(&state(lazy_pool()));
     routes.push(Declared {
         method: Method::GET,
