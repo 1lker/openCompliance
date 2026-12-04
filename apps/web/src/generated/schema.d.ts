@@ -7168,6 +7168,16 @@ export interface components {
             /** Format: date-time */
             connectedAt: string;
             connectedBy: components["schemas"]["PersonRef"];
+            /**
+             * @description Installed on the whole Enterprise organization with `admin.users:read`, so the two-factor
+             *     tests can fail on real facts.
+             */
+            enterpriseInstall: boolean;
+            /**
+             * @description The workspace is on Enterprise but was connected without `admin.users:read`: a reconnect
+             *     through the Enterprise install lets the two-factor tests fail on real facts.
+             */
+            enterpriseScopeMissing: boolean;
             grantedScopes: string[];
             /** Format: int32 */
             intervalHours: number;
@@ -7178,6 +7188,8 @@ export interface components {
             /** Format: date-time */
             nextRunAt: string;
             plan: components["schemas"]["SlackPlan"];
+            /** @description The operator confirmed that the identity provider behind Slack SSO enforces MFA. */
+            ssoEnforcesMfa: boolean;
             teamId: string;
             teamName: string;
         };
@@ -7210,6 +7222,12 @@ export interface components {
         };
         /** @description The schedule and limit an operator sets when connecting or later. */
         SlackScheduleRequest: {
+            /**
+             * @description When connecting: the workspace belongs to a Slack Enterprise organization, so the app is
+             *     installed on the whole organization and also asks for `admin.users:read`. A schedule
+             *     change keeps the install as it is.
+             */
+            enterpriseInstall?: boolean;
             /** Format: int32 */
             intervalHours: number;
             /**
@@ -7217,6 +7235,11 @@ export interface components {
              * @description Largest number of active owners plus admins accepted; Slack states no number.
              */
             maxOwnersAndAdmins?: number | null;
+            /**
+             * @description The identity provider behind Slack SSO enforces multi-factor authentication, so SSO
+             *     sign-in counts for the two-factor tests on the Enterprise path.
+             */
+            ssoEnforcesMfa?: boolean;
         };
         /** @description One test's result in a run. */
         SlackTestResult: {

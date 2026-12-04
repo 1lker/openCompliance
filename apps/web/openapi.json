@@ -34066,6 +34066,9 @@
           "plan",
           "grantedScopes",
           "missingScopes",
+          "enterpriseInstall",
+          "enterpriseScopeMissing",
+          "ssoEnforcesMfa",
           "intervalHours",
           "maxOwnersAndAdmins",
           "nextRunAt",
@@ -34079,6 +34082,14 @@
           },
           "connectedBy": {
             "$ref": "#/components/schemas/PersonRef"
+          },
+          "enterpriseInstall": {
+            "type": "boolean",
+            "description": "Installed on the whole Enterprise organization with `admin.users:read`, so the two-factor\ntests can fail on real facts."
+          },
+          "enterpriseScopeMissing": {
+            "type": "boolean",
+            "description": "The workspace is on Enterprise but was connected without `admin.users:read`: a reconnect\nthrough the Enterprise install lets the two-factor tests fail on real facts."
           },
           "grantedScopes": {
             "type": "array",
@@ -34110,6 +34121,10 @@
           },
           "plan": {
             "$ref": "#/components/schemas/SlackPlan"
+          },
+          "ssoEnforcesMfa": {
+            "type": "boolean",
+            "description": "The operator confirmed that the identity provider behind Slack SSO enforces MFA."
           },
           "teamId": {
             "type": "string"
@@ -34199,6 +34214,10 @@
           "intervalHours"
         ],
         "properties": {
+          "enterpriseInstall": {
+            "type": "boolean",
+            "description": "When connecting: the workspace belongs to a Slack Enterprise organization, so the app is\ninstalled on the whole organization and also asks for `admin.users:read`. A schedule\nchange keeps the install as it is."
+          },
           "intervalHours": {
             "type": "integer",
             "format": "int32"
@@ -34210,6 +34229,10 @@
             ],
             "format": "int32",
             "description": "Largest number of active owners plus admins accepted; Slack states no number."
+          },
+          "ssoEnforcesMfa": {
+            "type": "boolean",
+            "description": "The identity provider behind Slack SSO enforces multi-factor authentication, so SSO\nsign-in counts for the two-factor tests on the Enterprise path."
           }
         },
         "additionalProperties": false
