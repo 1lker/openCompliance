@@ -6138,7 +6138,7 @@
             }
           },
           "409": {
-            "description": "Revision changed, no periodic schedule, the period overlaps a requested period, or the request ID conflicts",
+            "description": "Revision changed, no periodic schedule, the period required no evidence under the revision it is judged by, the period overlaps a requested period, or the request ID conflicts",
             "content": {
               "application/json": {
                 "schema": {
@@ -15802,7 +15802,7 @@
         ],
         "responses": {
           "200": {
-            "description": "The rule's entry, its runs newest first and the controls that pin it",
+            "description": "The rule's entry, its runs newest first, the controls that pin it and name it, and the starter controls that name it",
             "content": {
               "application/json": {
                 "schema": {
@@ -22584,7 +22584,9 @@
           "start",
           "end",
           "state",
+          "revision",
           "evidenceCount",
+          "otherRevisionEvidence",
           "request"
         ],
         "properties": {
@@ -22596,7 +22598,14 @@
           "evidenceCount": {
             "type": "integer",
             "format": "int64",
-            "description": "Evidence records (manual records and linked check results) of any control revision that\ncover the period and were valid on its last day, or today while it is under way."
+            "description": "Evidence records (manual records and linked check results) on the period's revision or a\nlater one that cover the period and were valid on its last day, or today while it is\nunder way."
+          },
+          "otherRevisionEvidence": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OtherRevisionEvidence"
+            },
+            "description": "Records on revisions other than the period's that cover it, oldest revision first."
           },
           "request": {
             "oneOf": [
@@ -22607,6 +22616,11 @@
                 "$ref": "#/components/schemas/PeriodRequest"
               }
             ]
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The control revision the period is judged by: the one in force on its last day. The\nperiod under way follows the current revision; a period that ended before a revision was\nrecorded keeps the revision in force then."
           },
           "start": {
             "type": "string",
@@ -22622,6 +22636,7 @@
         "required": [
           "access",
           "asOf",
+          "revision",
           "evidenceCadence",
           "evidenceInterval",
           "periods",
@@ -22669,6 +22684,11 @@
               "$ref": "#/components/schemas/EvidencePeriod"
             },
             "description": "Up to 30 periods of the schedule within the range, newest first. Each period keeps the\ninterval that was in force when it began."
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The control's current revision."
           }
         }
       },
@@ -22677,7 +22697,8 @@
         "enum": [
           "covered",
           "gap",
-          "open"
+          "open",
+          "not_required"
         ]
       },
       "EvidenceRequest": {
@@ -25949,6 +25970,30 @@
           "custom"
         ]
       },
+      "OtherRevisionEvidence": {
+        "type": "object",
+        "description": "Evidence records that cover a period but were recorded on another control revision than the\none the period is judged by. Records on a later revision count for the period; records on an\nearlier revision never do.",
+        "required": [
+          "revision",
+          "evidenceCount",
+          "counted"
+        ],
+        "properties": {
+          "counted": {
+            "type": "boolean",
+            "description": "Whether these records count for the period: they are on a later revision."
+          },
+          "evidenceCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The control revision the records were recorded on."
+          }
+        }
+      },
       "Outcome": {
         "type": "string",
         "enum": [
@@ -26470,12 +26515,17 @@
           "submitted",
           "overdue",
           "assignee",
+          "assigneeActive",
           "reassignedFrom",
           "dueOn"
         ],
         "properties": {
           "assignee": {
             "$ref": "#/components/schemas/PersonRef"
+          },
+          "assigneeActive": {
+            "type": "boolean",
+            "description": "Whether the assignee may still be asked for evidence, as an operator of the workspace."
           },
           "dueOn": {
             "type": "string",
@@ -31363,6 +31413,28 @@
           }
         }
       },
+      "TestDetachedControl": {
+        "type": "object",
+        "description": "A control the workspace adopted from a starter entry that names the rule, whose current\nrevision no longer names it.",
+        "required": [
+          "controlId",
+          "title",
+          "controlRevision"
+        ],
+        "properties": {
+          "controlId": {
+            "type": "string"
+          },
+          "controlRevision": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The control's current revision."
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
       "TestIntendedControl": {
         "type": "object",
         "description": "A control whose current revision names the rule as the one that checks it, before any\nresult is pinned to it.",
@@ -31448,7 +31520,9 @@
           "entry",
           "runs",
           "controls",
-          "intendedControls"
+          "intendedControls",
+          "starterControls",
+          "detachedControls"
         ],
         "properties": {
           "access": {
@@ -31467,6 +31541,13 @@
               "$ref": "#/components/schemas/TestPinnedControl"
             },
             "description": "Controls that pin one of the rule's checks as evidence."
+          },
+          "detachedControls": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TestDetachedControl"
+            },
+            "description": "Controls adopted from a starter entry that names this rule whose current revision no\nlonger names it, so adopting the entry again is not possible."
           },
           "entry": {
             "$ref": "#/components/schemas/TestCatalogEntry"
@@ -31490,6 +31571,13 @@
             "items": {
               "$ref": "#/components/schemas/TestRun"
             }
+          },
+          "starterControls": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TestStarterControl"
+            },
+            "description": "Starter library entries that name this rule and that the workspace has not adopted,\nwhich give intended controls once adopted."
           }
         }
       },
@@ -31655,6 +31743,22 @@
           "versionKnown": {
             "type": "boolean",
             "description": "False when the result names a version this release does not describe."
+          }
+        }
+      },
+      "TestStarterControl": {
+        "type": "object",
+        "description": "A starter library entry that names the rule and that the workspace has not adopted:\nadopting it gives the workspace a control the rule is meant to evidence.",
+        "required": [
+          "entryId",
+          "title"
+        ],
+        "properties": {
+          "entryId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
           }
         }
       },

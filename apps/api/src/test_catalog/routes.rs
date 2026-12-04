@@ -21,7 +21,7 @@ use crate::{
         health::{self, HealthState},
     },
     connector_inventory::{self, CollectionState, github},
-    control_register::not_found,
+    control_register::{not_found, starter_controls::library},
     page_cursor::{AfterQuery, after_cursor},
 };
 
@@ -129,8 +129,9 @@ pub(crate) async fn list(
     headers: HeaderMap,
 ) -> Result<Json<Catalog>, ApiFailure> {
     let (mut tx, member) = reader(&state, &headers).await?;
+    let library = library::shipped()?;
     let sources = sources(&state, &mut tx, &member.workspace_id).await?;
-    let mut catalog = view::catalog(&mut tx, viewer(&member), &sources, SHIPPED)
+    let mut catalog = view::catalog(&mut tx, viewer(&member), &sources, SHIPPED, library)
         .await
         .map_err(access::unavailable)?;
     tx.commit().await.map_err(access::unavailable)?;
@@ -147,7 +148,7 @@ pub(crate) async fn list(
         ("after" = Option<String>, Query, description = "The nextAfter value of the previous page of runs")
     ),
     responses(
-        (status = 200, description = "The rule's entry, its runs newest first and the controls that pin it", body = RuleDetail),
+        (status = 200, description = "The rule's entry, its runs newest first, the controls that pin it and name it, and the starter controls that name it", body = RuleDetail),
         (status = 400, description = "Invalid page cursor", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Operator or reviewer access is required", body = ApiError),
@@ -164,12 +165,14 @@ pub(crate) async fn read(
     let (mut tx, member) = reader(&state, &headers).await?;
     let Path(rule_id) = path.map_err(|_| not_found())?;
     let after = after_cursor(query)?;
+    let library = library::shipped()?;
     let sources = sources(&state, &mut tx, &member.workspace_id).await?;
     let mut detail = view::rule(
         &mut tx,
         viewer(&member),
         &sources,
         SHIPPED,
+        library,
         &rule_id,
         after.as_deref(),
     )

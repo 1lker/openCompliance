@@ -5,7 +5,7 @@ import { CONTROL_REQUEST_TIMEOUT_MS as REQUEST_TIMEOUT_MS } from "./transport";
 
 type State =
   | { kind: "loading" | "error" }
-  | { kind: "ready"; periods: EvidencePeriod[]; nextBefore: string | null };
+  | { kind: "ready"; periods: EvidencePeriod[]; nextBefore: string | null; revision: number };
 
 export function useControlEvidencePeriods(
   access: WorkspaceAccess,
@@ -25,7 +25,7 @@ export function useControlEvidencePeriods(
     setPaging("idle");
     void listEvidencePeriods(access, controlId, null, AbortSignal.any([signal, AbortSignal.timeout(REQUEST_TIMEOUT_MS)])).then(
       (page) => {
-        if (!signal.aborted) setState({ kind: "ready", periods: page.periods, nextBefore: page.nextBefore ?? null });
+        if (!signal.aborted) setState({ kind: "ready", periods: page.periods, nextBefore: page.nextBefore ?? null, revision: page.revision });
       },
       (failure: unknown) => {
         if (signal.aborted || onAccessError(failure)) return;
@@ -44,7 +44,7 @@ export function useControlEvidencePeriods(
         AbortSignal.any([signal, AbortSignal.timeout(REQUEST_TIMEOUT_MS)]));
       if (signal.aborted) return;
       setState((current) => current.kind === "ready"
-        ? { kind: "ready", periods: [...current.periods, ...page.periods], nextBefore: page.nextBefore ?? null }
+        ? { ...current, periods: [...current.periods, ...page.periods], nextBefore: page.nextBefore ?? null }
         : current);
       setPaging("idle");
     } catch (failure) {

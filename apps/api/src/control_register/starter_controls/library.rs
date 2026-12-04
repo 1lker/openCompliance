@@ -11,8 +11,6 @@ use axum::http::StatusCode;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
-use open_compliance_api::google_workspace;
-
 use crate::{
     ApiFailure, api_error,
     control_register::{
@@ -21,20 +19,12 @@ use crate::{
         text,
     },
     framework_packs::{catalogue, format::ValidPack},
-    github_approval,
 };
 
-const SHIPPED: &str = include_str!("../../../starter-controls/library.json");
+/// The library file shipped with this build.
+pub(crate) const SHIPPED: &str = include_str!("../../../starter-controls/library.json");
 const FORMAT_VERSION: u32 = 1;
 const ENTRY_ID_MAX: usize = 64;
-
-/// Automated rules the product ships, by the identifier their check results carry.
-fn shipped_rules() -> [&'static str; 2] {
-    [
-        github_approval::RULE_VERSION,
-        google_workspace::RULE_VERSION,
-    ]
-}
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
@@ -159,13 +149,13 @@ fn loaded() -> &'static Result<Library, Vec<String>> {
 
 /// Validates the shipped library before the server starts, so an invalid library stops
 /// startup instead of serving an empty or partial set.
-pub(crate) fn require_valid() -> io::Result<()> {
+pub(crate) fn require_valid() -> io::Result<&'static Library> {
     startup_check(loaded())
 }
 
-fn startup_check(loaded: &Result<Library, Vec<String>>) -> io::Result<()> {
+fn startup_check(loaded: &Result<Library, Vec<String>>) -> io::Result<&Library> {
     match loaded {
-        Ok(_) => Ok(()),
+        Ok(library) => Ok(library),
         Err(problems) => Err(io::Error::other(format!(
             "The shipped starter control library failed validation: {}",
             problems.join("; ")
@@ -183,13 +173,18 @@ pub(crate) fn shipped() -> Result<&'static Library, ApiFailure> {
 }
 
 pub(crate) fn parse(content: &str) -> Result<Library, Vec<String>> {
-    let library: Library =
-        serde_json::from_str(content).map_err(|error| vec![format!("malformed: {error}")])?;
-    validate(library, catalogue::all())
+    validate(deserialize(content)?, catalogue::all())
+}
+
+/// The library as written in the file, before any check of what it says.
+pub(crate) fn deserialize(content: &str) -> Result<Library, Vec<String>> {
+    serde_json::from_str(content).map_err(|error| vec![format!("malformed: {error}")])
 }
 
 /// Checks the library against the packs it maps to: every code must name a requirement users
-/// can map controls to (not a section) in a shipped pack.
+/// can map controls to (not a section) in a shipped pack, and an entry names an automated
+/// rule exactly when its evidence type is the automated rule. Whether a named rule exists is
+/// the test catalog's check, which reports it with the rule and the codes.
 pub(crate) fn validate(mut library: Library, packs: &[ValidPack]) -> Result<Library, Vec<String>> {
     let mut problems = Vec::new();
     if library.format_version != FORMAT_VERSION {
@@ -235,11 +230,10 @@ pub(crate) fn validate(mut library: Library, packs: &[ValidPack]) -> Result<Libr
             }
         }
         match (&entry.automated_rule, entry.evidence_type) {
-            (Some(rule), EvidenceType::AutomatedRule)
-                if shipped_rules().contains(&rule.as_str()) => {}
+            (Some(_), EvidenceType::AutomatedRule) => {}
             (None, evidence) if evidence != EvidenceType::AutomatedRule => {}
             _ => problems.push(format!(
-                "{id}: automated rule does not match a shipped rule"
+                "{id}: automated rule does not match the evidence type"
             )),
         }
         if entry.mappings.is_empty() {
@@ -364,14 +358,31 @@ mod tests {
             .iter()
             .filter_map(|entry| entry.automated_rule.as_deref())
             .collect();
-        assert_eq!(named, HashSet::from(shipped_rules()));
-        let mut broken = library.clone();
-        let entry = broken
+        let shipped: HashSet<&str> = crate::test_catalog::SHIPPED
+            .iter()
+            .map(|entry| entry.rule.version)
+            .collect();
+        assert_eq!(named, shipped);
+    }
+
+    #[test]
+    fn an_entry_names_an_automated_rule_exactly_when_its_evidence_type_is_the_automated_rule() {
+        let library = parse(SHIPPED).unwrap();
+        let mut rule_without_type = library.clone();
+        let entry = rule_without_type
             .entries
             .iter_mut()
             .find(|entry| entry.automated_rule.is_some())
             .unwrap();
-        entry.automated_rule = Some("github.change-approval@0".into());
-        assert!(validate(broken, catalogue::all()).is_err());
+        entry.evidence_type = EvidenceType::Record;
+        assert!(validate(rule_without_type, catalogue::all()).is_err());
+        let mut type_without_rule = library.clone();
+        let entry = type_without_rule
+            .entries
+            .iter_mut()
+            .find(|entry| entry.automated_rule.is_some())
+            .unwrap();
+        entry.automated_rule = None;
+        assert!(validate(type_without_rule, catalogue::all()).is_err());
     }
 }

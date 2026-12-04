@@ -4016,11 +4016,21 @@ export interface components {
             end: string;
             /**
              * Format: int64
-             * @description Evidence records (manual records and linked check results) of any control revision that
-             *     cover the period and were valid on its last day, or today while it is under way.
+             * @description Evidence records (manual records and linked check results) on the period's revision or a
+             *     later one that cover the period and were valid on its last day, or today while it is
+             *     under way.
              */
             evidenceCount: number;
+            /** @description Records on revisions other than the period's that cover it, oldest revision first. */
+            otherRevisionEvidence: components["schemas"]["OtherRevisionEvidence"][];
             request: null | components["schemas"]["PeriodRequest"];
+            /**
+             * Format: int32
+             * @description The control revision the period is judged by: the one in force on its last day. The
+             *     period under way follows the current revision; a period that ended before a revision was
+             *     recorded keeps the revision in force then.
+             */
+            revision: number;
             /** Format: date */
             start: string;
             state: components["schemas"]["EvidencePeriodState"];
@@ -4041,9 +4051,14 @@ export interface components {
              *     interval that was in force when it began.
              */
             periods: components["schemas"]["EvidencePeriod"][];
+            /**
+             * Format: int32
+             * @description The control's current revision.
+             */
+            revision: number;
         };
         /** @enum {string} */
-        EvidencePeriodState: "covered" | "gap" | "open";
+        EvidencePeriodState: "covered" | "gap" | "open" | "not_required";
         EvidenceRequest: {
             /** @description The assignee by display name. */
             assignee: components["schemas"]["PersonRef"];
@@ -4940,6 +4955,22 @@ export interface components {
         };
         /** @enum {string} */
         Origin: "shipped" | "custom";
+        /**
+         * @description Evidence records that cover a period but were recorded on another control revision than the
+         *     one the period is judged by. Records on a later revision count for the period; records on an
+         *     earlier revision never do.
+         */
+        OtherRevisionEvidence: {
+            /** @description Whether these records count for the period: they are on a later revision. */
+            counted: boolean;
+            /** Format: int64 */
+            evidenceCount: number;
+            /**
+             * Format: int32
+             * @description The control revision the records were recorded on.
+             */
+            revision: number;
+        };
         /** @enum {string} */
         Outcome: "passed" | "failed" | "insufficient_evidence";
         OverdueCursor: {
@@ -5090,6 +5121,8 @@ export interface components {
         };
         PeriodRequest: {
             assignee: components["schemas"]["PersonRef"];
+            /** @description Whether the assignee may still be asked for evidence, as an operator of the workspace. */
+            assigneeActive: boolean;
             /** Format: date */
             dueOn: string;
             id: string;
@@ -6439,6 +6472,19 @@ export interface components {
             versions: components["schemas"]["TestRuleVersion"][];
         };
         /**
+         * @description A control the workspace adopted from a starter entry that names the rule, whose current
+         *     revision no longer names it.
+         */
+        TestDetachedControl: {
+            controlId: string;
+            /**
+             * Format: int32
+             * @description The control's current revision.
+             */
+            controlRevision: number;
+            title: string;
+        };
+        /**
          * @description A control whose current revision names the rule as the one that checks it, before any
          *     result is pinned to it.
          */
@@ -6472,12 +6518,22 @@ export interface components {
             access?: null | components["schemas"]["Member"];
             /** @description Controls that pin one of the rule's checks as evidence. */
             controls: components["schemas"]["TestPinnedControl"][];
+            /**
+             * @description Controls adopted from a starter entry that names this rule whose current revision no
+             *     longer names it, so adopting the entry again is not possible.
+             */
+            detachedControls: components["schemas"]["TestDetachedControl"][];
             entry: components["schemas"]["TestCatalogEntry"];
             /** @description Controls whose current revision names this rule, whether or not it has run. */
             intendedControls: components["schemas"]["TestIntendedControl"][];
             /** @description Pass as `after` to read older runs. */
             nextAfter?: string | null;
             runs: components["schemas"]["TestRun"][];
+            /**
+             * @description Starter library entries that name this rule and that the workspace has not adopted,
+             *     which give intended controls once adopted.
+             */
+            starterControls: components["schemas"]["TestStarterControl"][];
         };
         /**
          * @description Where a rule stands in the workspace. A rule that is disabled or has never run
@@ -6538,6 +6594,14 @@ export interface components {
             targetName: string;
             /** @description False when the result names a version this release does not describe. */
             versionKnown: boolean;
+        };
+        /**
+         * @description A starter library entry that names the rule and that the workspace has not adopted:
+         *     adopting it gives the workspace a control the rule is meant to evidence.
+         */
+        TestStarterControl: {
+            entryId: string;
+            title: string;
         };
         /**
          * @description Ordered from least to most critical.
@@ -11883,7 +11947,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Revision changed, no periodic schedule, the period overlaps a requested period, or the request ID conflicts */
+            /** @description Revision changed, no periodic schedule, the period required no evidence under the revision it is judged by, the period overlaps a requested period, or the request ID conflicts */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -19636,7 +19700,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The rule's entry, its runs newest first and the controls that pin it */
+            /** @description The rule's entry, its runs newest first, the controls that pin it and name it, and the starter controls that name it */
             200: {
                 headers: {
                     [name: string]: unknown;
