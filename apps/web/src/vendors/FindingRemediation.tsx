@@ -94,6 +94,7 @@ export function FindingRemediation({ finding, access, onSaved, onAccessChange }:
       {item ? (
         <VStack gap={1}>
           <HStack gap={3} vAlign="center" wrap="wrap">
+            <Text type="supporting" color="secondary">Remediation item</Text>
             <RemediationStatusText status={item.status} closedByDecision />
             <Person person={item.owner} secondary="Owner" />
             {open && <DueText date={item.dueOn} state={item.overdue ? "overdue" : "none"} prefix="Due" />}
