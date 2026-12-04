@@ -22459,7 +22459,7 @@
           "covered": {
             "type": "integer",
             "format": "int64",
-            "description": "Requirements covered by a test whose connector is set up and healthy and that has\ncompleted a run."
+            "description": "Requirements covered by a test whose connector is set up and not failing and whose latest\nresult read its whole scope."
           },
           "edition": {
             "type": "string"
@@ -22519,7 +22519,7 @@
       },
       "ConnectorCoverageViewState": {
         "type": "string",
-        "description": "Where a connector stands for the workspace. Only a `Healthy` connector has tests that count\nas coverage.",
+        "description": "Where a connector stands for the workspace. A connector that is not set up, has never run or is\nfailing has no test that counts as coverage; a degraded one still counts each test whose own\nlatest result read its whole scope.",
         "enum": [
           "not_set_up",
           "never_run",
@@ -22536,6 +22536,8 @@
           "checks",
           "lastCompleteRunAt",
           "covers",
+          "partialReasons",
+          "partialRunReason",
           "requirements",
           "intendedControls",
           "starterControls"
@@ -22547,7 +22549,7 @@
           },
           "covers": {
             "type": "boolean",
-            "description": "Whether the test counts as coverage now: its connector is set up and healthy, and the\ntest has completed a run."
+            "description": "Whether the test counts as coverage now: its connector is set up and not failing, and the\ntest's latest result read its whole scope."
           },
           "intendedControls": {
             "type": "array",
@@ -22563,6 +22565,20 @@
             ],
             "format": "date-time",
             "description": "The newest run of this test that read its whole scope, in any scope."
+          },
+          "partialReasons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConnectorCoverageReason"
+            },
+            "description": "Why the test's latest result read only part of its scope: the reasons the connector\nrecorded. Empty when some scope was read whole, or when no reason was recorded."
+          },
+          "partialRunReason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The GitHub schedule's own reason for a partial run, when it recorded one."
           },
           "requirements": {
             "type": "array",

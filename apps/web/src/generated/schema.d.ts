@@ -3621,8 +3621,8 @@ export interface components {
         ConnectorCoverageViewFramework: {
             /**
              * Format: int64
-             * @description Requirements covered by a test whose connector is set up and healthy and that has
-             *     completed a run.
+             * @description Requirements covered by a test whose connector is set up and not failing and whose latest
+             *     result read its whole scope.
              */
             covered: number;
             edition: string;
@@ -3651,8 +3651,9 @@ export interface components {
             title: string;
         };
         /**
-         * @description Where a connector stands for the workspace. Only a `Healthy` connector has tests that count
-         *     as coverage.
+         * @description Where a connector stands for the workspace. A connector that is not set up, has never run or is
+         *     failing has no test that counts as coverage; a degraded one still counts each test whose own
+         *     latest result read its whole scope.
          * @enum {string}
          */
         ConnectorCoverageViewState: "not_set_up" | "never_run" | "healthy" | "degraded" | "failing";
@@ -3660,8 +3661,8 @@ export interface components {
             /** @description What the version this release runs checks, in plain language. */
             checks: string;
             /**
-             * @description Whether the test counts as coverage now: its connector is set up and healthy, and the
-             *     test has completed a run.
+             * @description Whether the test counts as coverage now: its connector is set up and not failing, and the
+             *     test's latest result read its whole scope.
              */
             covers: boolean;
             /** @description The workspace's controls whose current revision names the test. */
@@ -3671,6 +3672,13 @@ export interface components {
              * @description The newest run of this test that read its whole scope, in any scope.
              */
             lastCompleteRunAt: string | null;
+            /**
+             * @description Why the test's latest result read only part of its scope: the reasons the connector
+             *     recorded. Empty when some scope was read whole, or when no reason was recorded.
+             */
+            partialReasons: components["schemas"]["ConnectorCoverageReason"][];
+            /** @description The GitHub schedule's own reason for a partial run, when it recorded one. */
+            partialRunReason: string | null;
             /** @description The requirements of the active frameworks the test provides evidence for. */
             requirements: components["schemas"]["ConnectorCoverageViewRequirement"][];
             ruleId: string;
