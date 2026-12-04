@@ -21,6 +21,7 @@ const changeApproval = {
 
 const soc2 = { framework: "aicpa-soc2-security", frameworkName: "SOC 2 Security (Common Criteria)", edition: "2017" };
 const iso27001 = { framework: "iso-iec-27001", frameworkName: "ISO/IEC 27001", edition: "2022" };
+const gdpr = { framework: "eu-gdpr", frameworkName: "GDPR", edition: "2016-679" };
 
 const github: Entry = {
   ruleId: "github.change-approval", title: "Change approval", provider: "github", version: changeApproval.version,
@@ -28,6 +29,7 @@ const github: Entry = {
   resourceScope: "Merged pull requests in the repository the GitHub connection is set up for.",
   cadence: { kind: "scheduled", intervalHours: 24 },
   requirements: [
+    { ...soc2, identifier: "CC5.2", title: "General technology controls" },
     { ...soc2, identifier: "CC8.1", title: "Authorising and testing changes" },
     { ...iso27001, identifier: "A.8.32", title: "Change management" },
   ],
@@ -50,8 +52,9 @@ const google: Entry = {
   cadence: { kind: "on_request" },
   requirements: [
     { ...soc2, identifier: "CC6.1", title: "Logical access protection" },
-    { ...iso27001, identifier: "A.8.2", title: "Privileged access" },
+    { ...iso27001, identifier: "A.5.17", title: "Authentication secrets" },
     { ...iso27001, identifier: "A.8.5", title: "Secure authentication" },
+    { ...gdpr, identifier: "ART-32", title: "Security of processing" },
   ],
   howToFix: "Turn on 2-Step Verification for each listed account and enforce it in the Google Admin console. When evidence is insufficient, reconnect Google Workspace with read access to users and run the check again.",
   versions: [{
@@ -89,7 +92,14 @@ function run(pullRequest: number, checkId: string, result: Detail["runs"][number
   };
 }
 
-function detail(access: WorkspaceAccess, entry: Entry = github): Detail {
+/** Where the workspace stands with the starter control that names the Google test. */
+type Adoption = "not_adopted" | "adopted" | "revised_away";
+
+const twoStepControl = { controlId: "21", title: "Two-step verification for administrators" };
+
+function detail(access: WorkspaceAccess, entry: Entry = github, adoption: Adoption = "not_adopted"): Detail {
+  const operating = access.role === "operator";
+  const google = entry.provider === "google_workspace";
   return {
     access,
     entry,
@@ -99,24 +109,31 @@ function detail(access: WorkspaceAccess, entry: Entry = github): Detail {
       { ...run(181, "github-approval-31c0", "insufficient_evidence", "2026-12-01T09:00:00Z"),
         coverage: "partial", coverageReasons: ["missing_permission"] },
     ] : [],
-    controls: access.role === "operator" && entry.state === "run"
+    controls: operating && entry.state === "run"
       ? [{ controlId: "12", title: "Independent change approval", controlRevision: 2, checkId: "github-approval-31c0" }]
       : [],
-    intendedControls: access.role === "operator" && entry.provider === "github"
-      ? [
-        { controlId: "12", title: "Independent change approval", controlRevision: 2, ruleVersion: changeApproval.version },
-        { controlId: "15", title: "Independent approval of production changes", controlRevision: 1, ruleVersion: changeApproval.version },
-      ]
+    intendedControls: !operating ? []
+      : google
+        ? (adoption === "adopted" ? [{ ...twoStepControl, controlRevision: 1, ruleVersion: entry.version }] : [])
+        : [
+          { controlId: "12", title: "Independent change approval", controlRevision: 2, ruleVersion: changeApproval.version },
+          { controlId: "15", title: "Independent approval of production changes", controlRevision: 1, ruleVersion: changeApproval.version },
+        ],
+    starterControls: operating && google && adoption === "not_adopted"
+      ? [{ entryId: "admin-two-step-verification", title: twoStepControl.title }]
+      : [],
+    detachedControls: operating && google && adoption === "revised_away"
+      ? [{ ...twoStepControl, controlRevision: 2 }]
       : [],
   };
 }
 
-async function mockCatalog(page: Page, access: WorkspaceAccess, entries: Entry[] = [github, google]) {
+async function mockCatalog(page: Page, access: WorkspaceAccess, entries: Entry[] = [github, google], adoption: Adoption = "not_adopted") {
   await page.route("**/api/session", (route) => route.fulfill({ json: access }));
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
   await page.route(/\/api\/test-catalog(?:\?|$)/, (route) => route.fulfill({ json: catalog(access, entries) }));
   for (const entry of entries) {
-    await page.route(`**/api/test-catalog/${entry.ruleId}*`, (route) => route.fulfill({ json: detail(access, entry) }));
+    await page.route(`**/api/test-catalog/${entry.ruleId}*`, (route) => route.fulfill({ json: detail(access, entry, adoption) }));
   }
 }
 
@@ -155,6 +172,51 @@ test("operator reads both tests, opens a run's receipt and follows the link to t
   expect((await scanPage(page)).violations).toEqual([]);
   await page.getByRole("link", { name: "Tests", exact: true }).first().click();
   await expect(page).toHaveURL(/\?view=tests$/);
+});
+
+test("a test no control names yet points the operator to the starter control meant for it", async ({ page }) => {
+  await mockCatalog(page, operator);
+  await page.goto("/?view=tests");
+  const googleRow = page.getByRole("row").filter({ has: page.getByRole("link", { name: "Super admin 2-Step Verification" }) });
+  await expect(googleRow).toBeVisible();
+  // Narrow screens leave the Supports column to the record.
+  const wide = (page.viewportSize()?.width ?? 1440) >= 768;
+  await expect(googleRow.getByText("ART-32", { exact: true })).toHaveCount(wide ? 1 : 0);
+
+  await page.goto("/?view=tests&rule=google-workspace.selected-super-admin-2sv");
+  await page.getByRole("button", { name: "Mappings", exact: true }).click();
+  const intended = page.getByRole("region", { name: "Controls that name this test" });
+  await expect(intended.getByText(/Two-step verification for administrators/)).toBeVisible();
+  await expect(intended.getByRole("link", { name: "Open Frameworks" })).toHaveAttribute("href", "/?view=frameworks");
+  const pinned = page.getByRole("region", { name: "Controls that pin this test" });
+  await expect(pinned.getByText(/Two-step verification for administrators/)).toHaveCount(0);
+  const requirements = page.getByRole("region", { name: "Requirements it can support" });
+  await expect(requirements.getByText("ART-32", { exact: true })).toBeVisible();
+  expect((await scanPage(page)).violations).toEqual([]);
+});
+
+test("an adopted starter control is not offered again, and one revised away from the test is linked", async ({ page }) => {
+  const mappings = async (adoption: Adoption) => {
+    await page.unrouteAll({ behavior: "wait" });
+    await mockCatalog(page, operator, [github, google], adoption);
+    await page.goto("/?view=tests&rule=google-workspace.selected-super-admin-2sv");
+    await page.getByRole("button", { name: "Mappings", exact: true }).click();
+    return page.getByRole("region", { name: "Controls that name this test" });
+  };
+
+  const adopted = await mappings("adopted");
+  await expect(adopted.getByRole("link", { name: twoStepControl.title })).toHaveAttribute("href", "/?view=controls&control=21&revision=1");
+  await expect(adopted.getByRole("link", { name: "Open Frameworks" })).toHaveCount(0);
+  expect((await scanPage(page)).violations).toEqual([]);
+
+  const revised = await mappings("revised_away");
+  await expect(revised.getByRole("link", { name: twoStepControl.title })).toHaveAttribute("href", "/?view=controls&control=21&revision=2");
+  await expect(revised.getByRole("link", { name: "Open Frameworks" })).toHaveCount(0);
+  expect((await scanPage(page)).violations).toEqual([]);
+
+  const offered = await mappings("not_adopted");
+  await expect(offered.getByRole("link", { name: "Open Frameworks" })).toHaveAttribute("href", "/?view=frameworks");
+  await expect(offered.getByRole("link", { name: twoStepControl.title })).toHaveCount(0);
 });
 
 test("a disabled or never-run test never reads as passed", async ({ page }) => {

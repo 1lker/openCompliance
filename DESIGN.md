@@ -115,6 +115,8 @@ Record pages stay path segments and view state stays in search params, as UX-FOU
 
 The opened row's title link carries `aria-current="true"`; `RegisterTable` draws the current-row highlight. After an action removes a row (queue item done, record retired), focus moves to the next row's title.
 
+An element that script focuses so a screen reader announces it (a record's title, a status line, a section heading) is not a control: it carries `tabIndex={-1}`, is never in the Tab order, and draws no focus ring, however the page was reached: from a pointer, the keyboard or a link. A ring around it reads as a selected text field. One rule in `ui/ui.css` covers every such element; a page does not add its own, and it never moves focus to a control just to announce something. Controls that hold `tabindex="-1"` while they wait for an arrow key (tabs, menu items, options) keep their ring. The next `Tab` goes to the first control after the focused element, and that control shows its own ring.
+
 ### 1.6 The form drawer
 
 One component, `FormDrawer`, for every create and edit.
