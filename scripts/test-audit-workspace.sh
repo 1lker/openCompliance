@@ -38,9 +38,9 @@ if [ -n "$image" ]; then
 fi
 
 override=$(mktemp)
-# A throwaway handoff signing secret of the 32 bytes the server requires, readable by the app's user.
+# A throwaway handoff signing secret: 32 random bytes as text, readable by the app's user.
 signing_secret=$(mktemp)
-head -c 32 /dev/urandom > "$signing_secret"
+head -c 32 /dev/urandom | base64 > "$signing_secret"
 chmod 0644 "$signing_secret"
 export COMPOSE_FILE="compose.yaml:$override"
 cleanup() {

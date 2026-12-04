@@ -182,6 +182,7 @@ async fn an_untouched_package_verifies_its_origin_and_every_file() {
             .iter()
             .any(|line| line.starts_with("origin"))
     );
+    assert!(report.origin_checked);
     let typed = package.fingerprint.to_uppercase().replace(' ', ":");
     assert!(check(&package.bytes, Some(&typed)).passed());
 }
@@ -192,6 +193,7 @@ async fn without_a_fingerprint_origin_is_never_reported_as_verified() {
     let report = check(&package.bytes, None);
     assert!(report.passed(), "{}", report.render());
     assert!(!report.verified.iter().any(|line| line.contains("origin")));
+    assert!(!report.origin_checked);
     assert!(
         report
             .notes

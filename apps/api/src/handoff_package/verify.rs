@@ -33,6 +33,8 @@ pub(crate) struct Report {
     pub(crate) problems: Vec<String>,
     /// Lines describing what was not checked or is not in the package.
     pub(crate) notes: Vec<String>,
+    /// Whether the signing key matched the fingerprint the auditor supplied.
+    pub(crate) origin_checked: bool,
 }
 
 impl Report {
@@ -52,8 +54,16 @@ impl Report {
         for line in &self.problems {
             let _ = writeln!(out, "Problem: {line}");
         }
-        if self.passed() {
-            let _ = writeln!(out, "Result: the package is intact.");
+        if self.passed() && self.origin_checked {
+            let _ = writeln!(
+                out,
+                "Result: the package is intact and was signed by the key you named."
+            );
+        } else if self.passed() {
+            let _ = writeln!(
+                out,
+                "Result: the package is intact, but its origin was not checked."
+            );
         } else {
             let _ = writeln!(
                 out,
@@ -262,6 +272,7 @@ fn check_signature(
         Some(expected)
             if normalized_fingerprint(expected) == normalized_fingerprint(&computed) =>
         {
+            report.origin_checked = true;
             report.verified.push(
                 "origin: the signing key matches the fingerprint you supplied".to_owned(),
             );
