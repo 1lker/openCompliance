@@ -652,3 +652,75 @@ fn test_code_is_found_by_its_module_declaration_not_its_file_name() {
         )
     );
 }
+
+/// Every route that serves callers without a session, with the reason it needs none. A new public
+/// route fails `public_routes_are_the_reviewed_list` until it is added here, where its reason is
+/// reviewed.
+const PUBLIC_ROUTES: [(&str, &str); 10] = [
+    // Readiness probes run before anyone signs in.
+    ("GET", "/health"),
+    // Google returns the browser here; the next step checks the session again.
+    ("GET", "/connectors/google-workspace/callback"),
+    // The sign-in page lists the sign-in methods before a session exists.
+    ("GET", "/authentication"),
+    // Single sign-on starts before a session exists.
+    ("POST", "/oidc/start"),
+    // The identity provider returns the browser here to finish sign-in.
+    ("GET", "/oidc/callback"),
+    // Says whether the browser has a session, and why it ended.
+    ("GET", "/session"),
+    // Signs in with an access code.
+    ("POST", "/session"),
+    // Signs out, also when the session has already ended.
+    ("DELETE", "/session"),
+    // The approval example's synthetic roster, only in example mode.
+    ("GET", "/example/roster"),
+    // The approval example switches between its synthetic members, only in example mode.
+    ("POST", "/example/session"),
+];
+
+type MethodAndPath = (String, String);
+
+/// The public routes that are not in [`PUBLIC_ROUTES`], and the listed ones that are not public.
+fn unreviewed_public_routes(
+    routes: &[Declared],
+) -> (BTreeSet<MethodAndPath>, BTreeSet<MethodAndPath>) {
+    let public: BTreeSet<MethodAndPath> = routes
+        .iter()
+        .filter(|route| matches!(route.requirement, Requirement::Public(_)))
+        .map(|route| (route.method.to_string(), route.path.clone()))
+        .collect();
+    let reviewed: BTreeSet<MethodAndPath> = PUBLIC_ROUTES
+        .iter()
+        .map(|(method, path)| ((*method).to_owned(), (*path).to_owned()))
+        .collect();
+    (
+        public.difference(&reviewed).cloned().collect(),
+        reviewed.difference(&public).cloned().collect(),
+    )
+}
+
+#[test]
+fn public_routes_are_the_reviewed_list() {
+    let (unlisted, not_public) = unreviewed_public_routes(&declared(&state(lazy_pool())));
+    assert!(
+        unlisted.is_empty() && not_public.is_empty(),
+        "public but not in PUBLIC_ROUTES: {unlisted:?}; in PUBLIC_ROUTES but not public: {not_public:?}"
+    );
+}
+
+#[test]
+fn a_new_public_route_is_refused_until_it_is_reviewed() {
+    let mut routes = declared(&state(lazy_pool()));
+    routes.push(Declared {
+        method: Method::GET,
+        path: "/members/export".to_owned(),
+        requirement: Requirement::Public("a reason no one reviewed"),
+    });
+    let (unlisted, not_public) = unreviewed_public_routes(&routes);
+    assert_eq!(
+        unlisted,
+        BTreeSet::from([("GET".to_owned(), "/members/export".to_owned())])
+    );
+    assert!(not_public.is_empty());
+}
