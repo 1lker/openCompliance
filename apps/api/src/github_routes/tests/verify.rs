@@ -359,6 +359,7 @@ async fn verifies_only_configured_read_scope_and_rechecks_access_without_recordi
             repository_id,
             captures: Vec::new(),
             failure: None,
+            fits_before: None,
         },
     )
     .await;
@@ -390,6 +391,7 @@ async fn verifies_only_configured_read_scope_and_rechecks_access_without_recordi
                 Some(SourceError::RateLimited),
             )],
             failure: None,
+            fits_before: None,
         },
     )
     .await;
@@ -409,6 +411,7 @@ async fn verifies_only_configured_read_scope_and_rechecks_access_without_recordi
                 repository_id: NonZeroU64::new(other_repository).unwrap(),
                 captures: Vec::new(),
                 failure: None,
+                fits_before: None,
             },
         )
         .await;
@@ -513,6 +516,7 @@ async fn verifies_only_configured_read_scope_and_rechecks_access_without_recordi
             repository_id,
             captures: vec![fixture_capture(repository_id, None)],
             failure: None,
+            fits_before: None,
         },
     )
     .await;

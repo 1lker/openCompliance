@@ -17,7 +17,7 @@ url = "2"
 jsonwebtoken = "9"
 hmac = "0.12"
 lettre = { version = "0.11", default-features = false, features = ["builder", "smtp-transport", "tokio1", "tokio1-rustls", "ring", "webpki-roots"] }
-reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-webpki-roots", "json"] }
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-webpki-roots", "json", "gzip"] }
 serde_json = "1"
 oauth2 = "5"
 openidconnect = { version = "4.1", features = ["timing-resistant-secret-traits"] }
