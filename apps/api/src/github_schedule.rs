@@ -659,7 +659,7 @@ async fn record_window(
     // A repository marked out of scope while the job ran is not recorded; its row stays held
     // until this window is, so a decision made meanwhile applies to the next window.
     if !github_repositories::still_selected(
-        &mut **tx,
+        tx,
         &job.workspace,
         scope.installation_id,
         scope.repository_id,
