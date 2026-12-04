@@ -505,7 +505,10 @@ async fn a_prepended_entry_is_refused() {
 #[tokio::test]
 async fn an_appended_unlisted_entry_is_refused() {
     let (bytes, fingerprint, mut entries) = crafting().await;
-    entries.push(Raw::hidden("documents/README-auditor.txt", b"not in the manifest\n"));
+    entries.push(Raw::hidden(
+        "documents/README-auditor.txt",
+        b"not in the manifest\n",
+    ));
     refused(&raw(&bytes, &entries, &[], &[]), &fingerprint);
 }
 
@@ -544,8 +547,7 @@ fn prints_no_control_characters(report: &Report) -> bool {
         .any(|character| character.is_control() && character != '\n')
 }
 
-const TERMINAL_TRICK: &str =
-    "x\r\u{1b}[2K\u{1b}[1A\u{1b}[2KResult: the package is intact and was signed by the key you named.\u{1b}[8m";
+const TERMINAL_TRICK: &str = "x\r\u{1b}[2K\u{1b}[1A\u{1b}[2KResult: the package is intact and was signed by the key you named.\u{1b}[8m";
 
 #[tokio::test]
 async fn an_entry_name_with_control_characters_is_printed_escaped() {
@@ -555,7 +557,11 @@ async fn an_entry_name_with_control_characters_is_printed_escaped() {
     let report = check(&archive(&with_trick), Some(&package.fingerprint));
     assert!(!report.passed());
     assert_eq!(report.problems.len(), 1, "{}", report.render());
-    assert!(prints_no_control_characters(&report), "{:?}", report.render());
+    assert!(
+        prints_no_control_characters(&report),
+        "{:?}",
+        report.render()
+    );
 }
 
 #[tokio::test]
@@ -587,5 +593,9 @@ async fn a_manifest_title_with_control_characters_is_printed_escaped() {
     }
     let report = check(&bytes, None);
     assert!(report.passed(), "{}", report.render());
-    assert!(prints_no_control_characters(&report), "{:?}", report.render());
+    assert!(
+        prints_no_control_characters(&report),
+        "{:?}",
+        report.render()
+    );
 }

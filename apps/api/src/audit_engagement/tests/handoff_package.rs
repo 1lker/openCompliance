@@ -184,7 +184,10 @@ async fn exports_are_signed_listed_and_still_verify_after_rotation() {
     assert_eq!(history["exports"][0]["packageSize"], json!(first.len()));
     let (_, keys) = call(&f.app, KEYS, &f.operator, None).await;
     assert_eq!(keys["keys"][0]["createdBy"], Value::Null);
-    assert_eq!(keys["keys"][0]["createdForExportId"], history["exports"][0]["id"]);
+    assert_eq!(
+        keys["keys"][0]["createdForExportId"],
+        history["exports"][0]["id"]
+    );
 
     let rotate = |request: &str| json!({"workspaceId": f.workspace, "memberId": "operator", "requestId": request});
     let (status, rotated) = call(
@@ -442,8 +445,11 @@ fn rotate_twice(f: &Fixture) -> [tokio::task::JoinHandle<(StatusCode, Value)>; 2
     ["race-1", "race-2"].map(|request| {
         let app = f.app.clone();
         let cookie = f.operator.clone();
-        let body = json!({"workspaceId": f.workspace, "memberId": "operator", "requestId": request});
-        tokio::spawn(async move { call(&app, &format!("{KEYS}/rotate"), &cookie, Some(body)).await })
+        let body =
+            json!({"workspaceId": f.workspace, "memberId": "operator", "requestId": request});
+        tokio::spawn(
+            async move { call(&app, &format!("{KEYS}/rotate"), &cookie, Some(body)).await },
+        )
     })
 }
 
@@ -512,7 +518,10 @@ async fn two_rotations_racing_to_create_the_first_key_record_one_creation() {
     }
     let inserted = keys_created_by_operators(&f).await;
     assert_eq!(inserted, 1);
-    assert_eq!(f.events(KEY_CREATED).await + f.events(KEY_ROTATED).await, inserted);
+    assert_eq!(
+        f.events(KEY_CREATED).await + f.events(KEY_ROTATED).await,
+        inserted
+    );
 }
 
 #[tokio::test]
@@ -542,7 +551,13 @@ async fn two_first_exports_at_once_sign_with_one_key() {
         tokio::spawn(async move {
             let response = send(&app, &path, Some(&cookie), Some(body)).await;
             let status = response.status();
-            (status, to_bytes(response.into_body(), usize::MAX).await.unwrap().to_vec())
+            (
+                status,
+                to_bytes(response.into_body(), usize::MAX)
+                    .await
+                    .unwrap()
+                    .to_vec(),
+            )
         })
     });
     wait_for_blocked(&f.pool, pid, 2).await;

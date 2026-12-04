@@ -94,11 +94,7 @@ impl Writer {
         let large_size = size >= u64::from(ZIP64_MARK_32);
         let large_offset = offset >= u64::from(ZIP64_MARK_32);
         let small = |value: u64, large: bool| {
-            if large {
-                ZIP64_MARK_32
-            } else {
-                value as u32
-            }
+            if large { ZIP64_MARK_32 } else { value as u32 }
         };
 
         let mut local_extra = Vec::new();
@@ -113,9 +109,8 @@ impl Writer {
         } else {
             VERSION_NEEDED
         };
-        let mut local = Vec::with_capacity(
-            LOCAL_HEADER_LEN as usize + name.len() + local_extra.len(),
-        );
+        let mut local =
+            Vec::with_capacity(LOCAL_HEADER_LEN as usize + name.len() + local_extra.len());
         put32(&mut local, LOCAL_SIGNATURE);
         put16(&mut local, local_version);
         self.common(&mut local, crc, small(size, large_size), name_len);
@@ -217,7 +212,9 @@ impl Writer {
 }
 
 /// The length of the stored archive [`Writer`] writes for entries with these names and sizes.
-pub(crate) fn archive_len<'a>(entries: impl IntoIterator<Item = (&'a str, u64)>) -> Result<u64, TooLarge> {
+pub(crate) fn archive_len<'a>(
+    entries: impl IntoIterator<Item = (&'a str, u64)>,
+) -> Result<u64, TooLarge> {
     let mut writer = Writer::with_stamp(0, 0);
     let mut len = 0;
     for (name, size) in entries {
@@ -565,8 +562,13 @@ mod tests {
 
     #[test]
     fn more_entries_than_a_classic_end_record_counts_read_back_through_zip64() {
-        let names: Vec<String> = (0..=u32::from(u16::MAX)).map(|index| format!("f/{index}")).collect();
-        let files: Vec<(&str, &[u8])> = names.iter().map(|name| (name.as_str(), &b"x"[..])).collect();
+        let names: Vec<String> = (0..=u32::from(u16::MAX))
+            .map(|index| format!("f/{index}"))
+            .collect();
+        let files: Vec<(&str, &[u8])> = names
+            .iter()
+            .map(|name| (name.as_str(), &b"x"[..]))
+            .collect();
         let bytes = archive(&files);
         assert_eq!(
             archive_len(files.iter().map(|(name, data)| (*name, data.len() as u64))).unwrap(),
@@ -578,7 +580,11 @@ mod tests {
         let read = entries(&mut file).unwrap();
         assert_eq!(read.len(), names.len());
         let mut content = Vec::new();
-        assert!(read_entry(&mut file, &read[names.len() - 1], |chunk| content.extend_from_slice(chunk)).unwrap());
+        assert!(
+            read_entry(&mut file, &read[names.len() - 1], |chunk| content
+                .extend_from_slice(chunk))
+            .unwrap()
+        );
         assert_eq!(read[names.len() - 1].name, names[names.len() - 1]);
         assert_eq!(content, b"x");
     }
@@ -601,7 +607,9 @@ mod tests {
                 let until = (self.position + take as u64).min(end);
                 if from < until {
                     buffer[(from - self.position) as usize..(until - self.position) as usize]
-                        .copy_from_slice(&bytes[(from - offset) as usize..(until - offset) as usize]);
+                        .copy_from_slice(
+                            &bytes[(from - offset) as usize..(until - offset) as usize],
+                        );
                 }
             }
             self.position += take as u64;
@@ -639,14 +647,26 @@ mod tests {
         let len = offset + end.len() as u64;
         parts.push((offset, end));
         assert_eq!(
-            archive_len([("documents/1/v1/large.bin", large), ("handoff.json", small.len() as u64)]).unwrap(),
+            archive_len([
+                ("documents/1/v1/large.bin", large),
+                ("handoff.json", small.len() as u64)
+            ])
+            .unwrap(),
             len
         );
-        let mut file = Sparse { len, parts, position: 0 };
+        let mut file = Sparse {
+            len,
+            parts,
+            position: 0,
+        };
         let read = entries(&mut file).unwrap();
         assert_eq!(read[0].size, large);
         let mut content = Vec::new();
-        assert!(read_entry(&mut file, &read[1], |chunk| content.extend_from_slice(chunk)).unwrap());
+        assert!(
+            read_entry(&mut file, &read[1], |chunk| content
+                .extend_from_slice(chunk))
+            .unwrap()
+        );
         assert_eq!(content, small);
     }
 }
