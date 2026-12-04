@@ -94,6 +94,7 @@ Record pages stay path segments and view state stays in search params, as UX-FOU
 | Tab on a page | `tab=` | replace |
 | Selected item in a split | path or param as today (`check`, `requirement`, `item`) | **push** (Evidence and Engagements stop using replace) |
 | Create drawer, when linked from elsewhere | `new=<kind>` opens the drawer on arrival and is then removed | replace |
+| The starter controls flow | `starter=frameworks`, `controls`, `owner` or `review`: open while the parameter is there, on that step. Controls, Frameworks and a framework's requirements all open it; a step without a chosen framework starts at the first | replace |
 | Any other drawer or dialog | not in the URL (UX-FOUNDATION: "Forms are not routes") | none |
 
 - **Back** closes the peek and lands on the same list with the same filters, page and scroll. Back from a page reached through a peek returns to the list with that peek still open.
@@ -151,7 +152,7 @@ No screen passes a width; the wrapper alone sets it. Half the viewport is 384 px
 | Flow | Host | Why |
 | --- | --- | --- |
 | Saves on each step, can be left and resumed: connector setup, first run, framework activation with its starter program | **Page** with `Stepper` (pattern 3 as written) | Reload must resume from server state |
-| Creates one thing at the end, three steps at most: new audit engagement (details → evidence), new applicability statement (details → controls), add starter controls | **`FormDrawer size="wide"`** with `Stepper` in the header area, `Back` (ghost) and `Continue` / final verb in the footer | Nothing is saved until the last step; the list behind is the context |
+| Creates one thing at the end, three steps at most: new audit engagement (details → evidence), new applicability statement (details → controls), add starter controls | **`FormDrawer size="wide"`** with `Stepper` in the header area, `Back` (ghost) and `Continue` / final verb in the footer | Nothing is created until the last step; the list behind is the context. Starter controls is the one exception to "nothing is saved": its first step activates the chosen frameworks, after a confirmation, because adoption needs them active. Its last step is a review of the result and ends on the Controls list |
 
 A stepped drawer keeps every step's input when moving back, validates a step on `Continue`, and uses the same dirty-close confirm. The Stepper doc asks for at least three steps; a two-step flow shows `Step 1 of 2` as the header subtitle instead of a `Stepper`. `SegmentedControl` is never used to move between steps or pickers.
 
@@ -164,6 +165,7 @@ A stepped drawer keeps every step's input when moving back, validates a step on 
 | Reversible | Runs at once. Toast with `Undo` in `endContent`. The user stays where they were. | Activate a framework, map or unmap a control, pin or unpin a selection, dismiss a queue item |
 | A recorded act the screen exists for | Runs at once from the primary button. One line of supporting text beside the button says what is recorded. Toast after. No confirm. | `Acknowledge revision`, `Submit evidence`, `Record disposition` |
 
+- Activating a framework is reversible, but it makes every requirement of the framework a visible gap, so it asks once. An `AlertDialog` titled `Activate <framework>?` says what activation does (it lists the requirements and shows which have no control; it creates no controls and changes none; it can be deactivated later and mappings stay). The same dialog serves the Frameworks list and the first step of the starter controls flow. Activation never moves the person into the requirement tree: the toast links to it.
 - A destructive action lives in a `MoreMenu` (item `variant: "destructive"`), never as a visible button beside routine ones. `Revoke engagement` moves out of the header; `Deactivate` on a framework row moves into the row menu and gains the confirm.
 - `Undo` is offered only when the server can reverse the action without leaving a misleading trail. Otherwise the toast carries a `View` link instead.
 - The undo toast uses Astryx's default duration (no custom number). The same reversal is always reachable on the record, so nothing is lost when the toast leaves.
@@ -456,7 +458,7 @@ Astryx `Heading` takes its size from `level`. Its `type` prop only offers displa
 | Evidence (checks) | none | `Download evidence` secondary; `Download verification bundle` in the `MoreMenu` |
 | Evidence, an open check | `Assign failed run` when the check failed; otherwise none | Never two primaries |
 | Evidence (documents) | `Upload document` | Not drawn while private storage is not set up: `NotSetUp` says so in its place |
-| Controls / a control | `New control` / `Edit control` | |
+| Controls / a control | `New control` / `Edit control` | The empty register also offers `Add starter controls`, secondary |
 | Risks / a risk | `Add risk` / `Reassess risk` | |
 | Program scope / an entry | `Add scope entry` / `Edit` | `Retire` in the menu |
 | Applicability / a statement | `New statement` / `Export statement` | |
@@ -481,7 +483,7 @@ Existing lines are kept; missing ones are written here. The navigation label equ
 | My work | Everything assigned to you, most urgent first. |
 | Evidence | Check results from your connected sources, newest first. |
 | Controls | The controls you operate, with their owners, evidence and review dates. |
-| Frameworks | Activate a framework to see which requirements have no control. |
+| Frameworks | `No framework is active. Activate one to see which requirements have no control.`, then `2 of 3 frameworks active. Open one to see which requirements have no control.` The page never tells someone to activate what they already did. Each active framework shows `<n> of <total> have a control`, requirements counted, never sections. |
 | Risks | Risks to the program, with their owners, ratings and treatment. |
 | Policies | Policy versions with their approvals, effective dates and review dates. |
 | Applicability | Statements of which controls apply, and why the others are excluded. |
