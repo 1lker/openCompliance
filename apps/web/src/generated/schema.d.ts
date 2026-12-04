@@ -12248,7 +12248,7 @@ export interface operations {
                     "application/json": components["schemas"]["GoogleCloudConnection"];
                 };
             };
-            /** @description A session is required */
+            /** @description A session is required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -12257,8 +12257,8 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Only operators of a private workspace read the connection */
-            404: {
+            /** @description The route does not admit the member's role */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -12286,7 +12286,7 @@ export interface operations {
                     "application/json": components["schemas"]["GoogleCloudRunStarted"];
                 };
             };
-            /** @description A session is required */
+            /** @description A session is required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -12295,7 +12295,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Cross-origin request refused */
+            /** @description Cross-origin request refused; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -12355,7 +12355,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description A session is required */
+            /** @description A session is required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -12364,7 +12364,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Cross-origin request refused */
+            /** @description Cross-origin request refused; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -12402,7 +12402,7 @@ export interface operations {
                     "application/json": components["schemas"]["GoogleCloudVerification"];
                 };
             };
-            /** @description A session is required */
+            /** @description A session is required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -12411,7 +12411,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Cross-origin request refused */
+            /** @description Cross-origin request refused; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
