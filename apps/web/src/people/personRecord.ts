@@ -1,4 +1,5 @@
-import { personName, type PersonRecord } from "../ui/Person";
+import type { PersonRecord } from "../ui/Person";
+import { personName } from "../ui/personName";
 
 /** Whether `value` is the person object a response sends for member `memberId`. */
 export function isPersonOf(value: unknown, memberId: string | null): value is PersonRecord {
