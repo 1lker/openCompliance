@@ -63,14 +63,14 @@ pub(crate) fn spf_records(answer: &Answer) -> Vec<&str> {
 }
 
 /// What a name's SPF records amount to.
-enum SpfAt<'a> {
+enum SpfAt {
     One(Spf),
     None,
     Several,
     Unreadable(Reason),
 }
 
-fn spf_at(entry: &Entry) -> SpfAt<'_> {
+fn spf_at(entry: &Entry) -> SpfAt {
     match &entry.read {
         Err(reason) => SpfAt::Unreadable(*reason),
         Ok(answer) => match spf_records(answer).as_slice() {
