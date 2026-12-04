@@ -9,12 +9,13 @@ import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import type { DropdownMenuOption } from "@astryxdesign/core/DropdownMenu";
 import { useLayoutEffect, useRef, useState } from "react";
-import type { WorkspaceAccess } from "../api";
+import type { ApiError, WorkspaceAccess } from "../api";
 import PolicyAcknowledgements from "../policy-acknowledgements/PolicyAcknowledgements";
 import { DateText } from "../ui/DateText";
 import { PolicyDate } from "./dates";
 import { PolicyPublishConfirmation, PolicyReviewForm } from "./PolicyDecisionForm";
 import PolicyComparison from "./PolicyComparison";
+import PolicyControls from "./PolicyControls";
 import PolicyDraftForm from "./PolicyDraftForm";
 import PolicyHistory from "./PolicyHistory";
 import { MemberPerson } from "../people/useMemberPeople";
@@ -25,7 +26,7 @@ import { policyExportPath, type PolicyDetail } from "./transport";
 import type { usePolicyLibrary, PolicyAction } from "./usePolicyLibrary";
 
 type ViewModel = ReturnType<typeof usePolicyLibrary>;
-type Section = "revision" | "acknowledgements" | "history";
+type Section = "revision" | "controls" | "acknowledgements" | "history";
 type Main = { label: string; action: PolicyAction | "submit" | "revise" };
 
 function mainAction(detail: PolicyDetail): Main {
@@ -36,7 +37,9 @@ function mainAction(detail: PolicyDetail): Main {
   return { label: "New draft revision", action: "revise" };
 }
 
-export default function PolicyRecord({ access, detail, vm }: { access: WorkspaceAccess; detail: PolicyDetail; vm: ViewModel }) {
+export default function PolicyRecord({ access, detail, vm, onAccessChange }: {
+  access: WorkspaceAccess; detail: PolicyDetail; vm: ViewModel; onAccessChange: (error?: ApiError) => void;
+}) {
   const { policy, currentRevision, lastPublishedRevision, inForceRevision } = detail;
   const { action, error } = vm;
   const [tab, setTab] = useState<Section>("revision");
@@ -105,6 +108,7 @@ export default function PolicyRecord({ access, detail, vm }: { access: Workspace
       <VStack gap={3}>
         <TabList value={tab} onChange={(value) => setTab(value as Section)} hasDivider aria-label="Policy sections">
           <Tab value="revision" label="Revision" />
+          <Tab value="controls" label="Controls" />
           <Tab value="acknowledgements" label="Acknowledgements" />
           <Tab value="history" label="History" />
         </TabList>
@@ -116,6 +120,9 @@ export default function PolicyRecord({ access, detail, vm }: { access: Workspace
                 onScopeError={vm.rejectScope} />
             )}
           </VStack>
+        )}
+        {tab === "controls" && (
+          <PolicyControls access={access} policy={policy} canWrite={!disabled} onAccessChange={onAccessChange} />
         )}
         {tab === "acknowledgements" && (
           <VStack as="section" aria-label="Acknowledgements" gap={3}>

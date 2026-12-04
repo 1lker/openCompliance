@@ -20,6 +20,7 @@ import { OriginLabel, packHref } from "./pack-display";
 import { readGaps, type GapView as Gaps, type PackKey, type Requirement } from "./transport";
 import { useFrameworkResource, useIsNarrow } from "./useFrameworkPacks";
 import { CoverageText } from "../ui/status/CoverageText";
+import PolicyStatus, { InForceNote } from "../policies/PolicyStatus";
 import "./framework-packs.css";
 import { useActionToast } from "../ui/feedback";
 
@@ -103,6 +104,29 @@ function MappedControls({ requirement, narrow, onMap }: { requirement: Requireme
           { key: "mappedAt", header: "Mapped", renderCell: (control) => <Text type="supporting"><CheckTimestamp value={control.mappedAt} /></Text> },
         ]}
       />
+    </VStack>
+  );
+}
+
+/** Policies linked to the controls mapped to a requirement. Linking happens on the policy. */
+function RequirementPolicies({ requirement }: { requirement: Requirement }) {
+  const { policies } = requirement;
+  return (
+    <VStack as="section" gap={2} aria-labelledby="framework-policies-heading">
+      <Heading id="framework-policies-heading" level={4}>Linked policies</Heading>
+      {policies.length === 0 ? (
+        <Text type="supporting">No policy is linked to the controls mapped here. <Link href="/?view=policies" hasUnderline>Link one from Policies</Link></Text>
+      ) : (
+        <VStack as="ul" gap={2} aria-label="Linked policies">
+          {policies.map((policy) => (
+            <VStack as="li" gap={1} key={policy.policyId}>
+              <Text weight="semibold" dir="auto">{policy.title}</Text>
+              <PolicyStatus state={policy.state} revision={policy.currentRevision} />
+              <InForceNote policy={policy} />
+            </VStack>
+          ))}
+        </VStack>
+      )}
     </VStack>
   );
 }
@@ -226,8 +250,13 @@ export default function GapView({ access, pack, requirement, onNavigateSearch, o
             </VStack>
             {selected.state === "section"
               ? <Text type="supporting">A section groups requirements. Map controls to the requirements inside it.</Text>
-              : <MappedControls requirement={selected} narrow={narrow}
-                onMap={() => startMapping({ requirement: selected.identifier, controlId: null })} />}
+              : (
+                <>
+                  <MappedControls requirement={selected} narrow={narrow}
+                    onMap={() => startMapping({ requirement: selected.identifier, controlId: null })} />
+                  <RequirementPolicies requirement={selected} />
+                </>
+              )}
           </VStack>
         )}
       </HStack>

@@ -7,13 +7,19 @@ import { Skeleton } from "@astryxdesign/core/Skeleton";
 import { Text } from "@astryxdesign/core/Text";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { VStack } from "@astryxdesign/core/VStack";
-import { useCallback, useLayoutEffect, useRef } from "react";
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
+import { useFrameworkResource } from "../framework-packs/useFrameworkPacks";
 import { ScopePageActions } from "../program-scope/ScopeRecords";
+import { useActionToast } from "../ui/feedback";
+import { Region } from "../ui/Region";
 import { WorkspacePending } from "../WorkspaceFeedback";
+import LinkControlsDrawer, { type LinkStart } from "./LinkControlsDrawer";
+import { listRequiredPolicies } from "./linksTransport";
 import PolicyDraftForm from "./PolicyDraftForm";
 import PolicyRecord from "./PolicyRecord";
 import PolicyRegister from "./PolicyRegister";
+import RequiredPolicies, { type RequiredPoliciesState } from "./RequiredPolicies";
 import "./policies.css";
 import { usePolicyLibrary } from "./usePolicyLibrary";
 
@@ -37,6 +43,10 @@ export default function PolicyLibrary({ access, onAccessChange }: {
 }) {
   const vm = usePolicyLibrary(access, onAccessChange);
   const { panel, records } = vm;
+  const readRequired = useCallback((signal: AbortSignal) => listRequiredPolicies(access, signal), [access]);
+  const required = useFrameworkResource(readRequired, onAccessChange);
+  const toast = useActionToast();
+  const [linkStart, setLinkStart] = useState<LinkStart>();
   const newButton = useRef<HTMLButtonElement>(null);
   const rows = useRef(new Map<string, HTMLButtonElement | null>());
   const opened = useRef<string | undefined>(undefined);
@@ -49,6 +59,7 @@ export default function PolicyLibrary({ access, onAccessChange }: {
 
   const rowRef = useCallback((id: string) => (button: HTMLButtonElement | null) => { rows.current.set(id, button); }, []);
   useLayoutEffect(() => {
+    if (panel.kind === "closed" && prior.current !== "closed" && prior.current !== "new") void required.load();
     if (panel.kind === "closed" && prior.current !== "closed") {
       const row = opened.current ? rows.current.get(opened.current) : undefined;
       (row ?? newButton.current)?.focus();
@@ -57,6 +68,10 @@ export default function PolicyLibrary({ access, onAccessChange }: {
     }
     prior.current = panel.kind;
   }, [panel.kind]);
+
+  const hasPolicies = (records.page?.items.length ?? 0) > 0;
+  const requiredState: RequiredPoliciesState = required.data ? { status: "ready", rows: required.data.value }
+    : required.status === "error" || required.status === "unavailable" ? { status: "error" } : { status: "loading" };
 
   if (records.status === "unavailable") return <EmptyState title="Policies unavailable" headingLevel={2} />;
   if (!records.page && records.status === "loading") return <WorkspacePending view="policies" />;
@@ -81,7 +96,8 @@ export default function PolicyLibrary({ access, onAccessChange }: {
             endContent={<Button label="Reload current policy" variant="secondary" onClick={vm.retry} />} />
         )}
         {panel.kind === "ready" && (
-          <PolicyRecord key={`${panel.detail.policy.id}:${panel.detail.policy.currentRevision}`} detail={panel.detail} access={access} vm={vm} />
+          <PolicyRecord key={`${panel.detail.policy.id}:${panel.detail.policy.currentRevision}`} detail={panel.detail} access={access} vm={vm}
+            onAccessChange={onAccessChange} />
         )}
       </VStack>
     );
@@ -93,12 +109,25 @@ export default function PolicyLibrary({ access, onAccessChange }: {
         <Text as="p" color="secondary">Policy versions with their approvals, effective dates and review dates.</Text>
         <Button label="New policy" variant="primary" ref={newButton} isDisabled={!vm.canChoose} onClick={vm.create} />
       </HStack>
-      {records.page && (
-        <PolicyRegister policies={records.page.items} canOpen={vm.canChoose} canCreate={vm.canChoose}
-          onOpen={vm.select} onCreate={vm.create} rowRef={rowRef} />
-      )}
-      <ScopePageActions label="policies" status={records.status} hasOlder={cursor !== null}
-        disabled={vm.writing || panel.kind === "new"} load={() => void records.load(cursor)} />
+      <RequiredPolicies state={requiredState} actionLabel={hasPolicies ? "Link policy" : "New policy"}
+        canAct={vm.canChoose && records.page !== undefined}
+        onAct={(row) => (hasPolicies ? setLinkStart({ controlIds: [row.controlId] }) : vm.create())}
+        onRetry={() => void required.load()} />
+      <Region title="All policies" headingId="all-policies-heading">
+        {records.page && (
+          <PolicyRegister policies={records.page.items} canOpen={vm.canChoose} canCreate={vm.canChoose}
+            onOpen={vm.select} onCreate={vm.create} rowRef={rowRef} />
+        )}
+        <ScopePageActions label="policies" status={records.status} hasOlder={cursor !== null}
+          disabled={vm.writing || panel.kind === "new"} load={() => void records.load(cursor)} />
+      </Region>
+      <LinkControlsDrawer access={access} policies={records.page?.items ?? []} isOpen={linkStart !== undefined}
+        start={linkStart ?? { controlIds: [] }} onClose={() => setLinkStart(undefined)} onScopeFailure={required.rejectScope}
+        onLinked={(links) => {
+          setLinkStart(undefined);
+          toast.done(`${links[0]?.policy.title ?? "Policy"} linked to ${links.length === 1 ? links[0]?.controlTitle : `${links.length} controls`}.`);
+          void required.load();
+        }} />
       {panel.kind === "new" && (
         <PolicyDraftForm busy={vm.writing} error={vm.error} onCancel={vm.cancel} onSave={(draft) => vm.submit({ kind: "create", draft })} />
       )}

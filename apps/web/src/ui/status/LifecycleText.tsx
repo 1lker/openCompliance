@@ -47,6 +47,11 @@ export const LIFECYCLES = {
     superseded: plain("Superseded"),
     retired: plain("Retired"),
   },
+  required_policy: {
+    missing: attention("Missing"),
+    published: on("Published"),
+    due_for_review: attention("Due for review"),
+  },
   scope: {
     pending: plain("Enters scope", "clock"),
     active: on("Active"),

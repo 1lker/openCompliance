@@ -12,3 +12,13 @@ export function PolicyNextReview({ policy }: { policy: Pick<Policy, "inForceRevi
   if (policy.inForceRevision === null) return <Text as="span" type="supporting">No review date</Text>;
   return <DueText date={policy.nextReviewOn} state={policy.reviewDue ? "overdue" : "none"} noDateText="No review date" />;
 }
+
+/** Which revision is in force, when the policy's state does not already say it. */
+export function InForceNote({ policy }: { policy: { state: PolicyState; inForceRevision: number | null } }) {
+  if (policy.state === "in_force") return null;
+  return (
+    <Text as="span" type="supporting" color="secondary">
+      {policy.inForceRevision === null ? "Nothing in force" : `Revision ${policy.inForceRevision} in force`}
+    </Text>
+  );
+}

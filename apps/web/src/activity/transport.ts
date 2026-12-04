@@ -42,6 +42,8 @@ export const policyEventLabels = new Map([
   ["policy_revision_published", "Policy revision published"],
   ["policy_acknowledgement_assigned", "Policy acknowledgement assigned"],
   ["policy_acknowledged", "Policy acknowledged"],
+  ["policy_control_linked", "Policy linked to a control"],
+  ["policy_control_unlinked", "Policy unlinked from a control"],
 ]);
 
 export const documentEventLabels = new Map([

@@ -1,0 +1,131 @@
+import { Banner } from "@astryxdesign/core/Banner";
+import { Button } from "@astryxdesign/core/Button";
+import { EmptyState } from "@astryxdesign/core/EmptyState";
+import { pixel, proportional, Table, type TableColumn } from "@astryxdesign/core/Table";
+import { Text } from "@astryxdesign/core/Text";
+import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
+import { VStack } from "@astryxdesign/core/VStack";
+import { Skeleton } from "@astryxdesign/core/Skeleton";
+import { Panel } from "../ui/Panel";
+import { Region } from "../ui/Region";
+import { LifecycleText } from "../ui/status/LifecycleText";
+import PolicyStatus, { PolicyNextReview } from "./PolicyStatus";
+import { requirementGroups, type LinkedRequirement, type RequiredPolicy } from "./linksTransport";
+import { useNarrowViewport } from "./useNarrowViewport";
+
+export type RequiredPoliciesState =
+  | { status: "loading" }
+  | { status: "error" }
+  | { status: "ready"; rows: RequiredPolicy[] };
+
+/** Requirement codes by framework: `SOC 2: CC6.1 · ISO/IEC 27001: A.5.15, A.8.3`. */
+export function RequirementCodes({ requirements }: { requirements: LinkedRequirement[] }) {
+  if (requirements.length === 0) return <Text as="span" type="supporting" color="secondary">No active framework</Text>;
+  return (
+    <Text as="span" type="supporting" color="secondary">
+      {requirementGroups(requirements).map((group, index) => (
+        <span key={group.key}>{index > 0 && " · "}{group.packName}: {group.identifiers.join(", ")}</span>
+      ))}
+    </Text>
+  );
+}
+
+function RowStatus({ row }: { row: RequiredPolicy }) {
+  const source = row.policies[0]?.policy;
+  const revision = row.status !== "missing" && source?.inForceRevision ? `Revision ${source.inForceRevision}` : undefined;
+  return <LifecycleText kind="required_policy" state={row.status} detail={revision} />;
+}
+
+function LinkedPolicy({ row }: { row: RequiredPolicy }) {
+  const [first, ...others] = row.policies;
+  if (!first) return <Text as="span" type="supporting" color="secondary">No policy linked</Text>;
+  return (
+    <VStack gap={1}>
+      <Text as="span" weight="semibold" dir="auto">{first.policy.title}</Text>
+      <PolicyStatus state={first.policy.state} revision={first.policy.currentRevision} />
+      {others.length > 0 && (
+        <Text as="span" type="supporting" color="secondary">and {others.length} more linked {others.length === 1 ? "policy" : "policies"}</Text>
+      )}
+    </VStack>
+  );
+}
+
+function NextReview({ row }: { row: RequiredPolicy }) {
+  const source = row.policies[0]?.policy;
+  if (!source) return <Text as="span" type="supporting">No review date</Text>;
+  return <PolicyNextReview policy={source} />;
+}
+
+/**
+ * The policies the active frameworks ask for: one row per control whose evidence is a policy and which is mapped
+ * to an active framework, with the policy linked to it and whether a revision of that policy is in force.
+ */
+export default function RequiredPolicies({ state, actionLabel, canAct, onAct, onRetry }: {
+  state: RequiredPoliciesState;
+  /** `Link policy` when the library has policies, `New policy` when it has none. */
+  actionLabel: "Link policy" | "New policy";
+  canAct: boolean;
+  onAct: (row: RequiredPolicy) => void;
+  onRetry: () => void;
+}) {
+  const narrow = useNarrowViewport();
+  const rows = state.status === "ready" ? state.rows : [];
+  const missing = rows.filter((row) => row.status === "missing").length;
+  const action = (row: RequiredPolicy) => row.policies.length === 0
+    ? <Button label={actionLabel} variant="secondary" size="sm" isDisabled={!canAct} onClick={() => onAct(row)} />
+    : null;
+  const control = (row: RequiredPolicy) => (
+    <VStack gap={1}>
+      <Text as="span" weight="semibold" dir="auto">{row.controlTitle}</Text>
+      <RequirementCodes requirements={row.requirements} />
+    </VStack>
+  );
+  const wide: TableColumn<RequiredPolicy>[] = [
+    { key: "control", header: "Required for", width: proportional(2, { minWidth: 200 }), renderCell: control },
+    { key: "policy", header: "Linked policy", width: proportional(2, { minWidth: 180 }), renderCell: (row) => <LinkedPolicy row={row} /> },
+    { key: "status", header: "Status", width: proportional(1, { minWidth: 160 }), renderCell: (row) => <RowStatus row={row} /> },
+    { key: "nextReview", header: "Next review", width: pixel(200), renderCell: (row) => <NextReview row={row} /> },
+    { key: "action", header: "Action", width: pixel(140), renderCell: action },
+  ];
+  const stacked: TableColumn<RequiredPolicy>[] = [{
+    key: "control", header: "Required policy", width: proportional(1),
+    renderCell: (row) => (
+      <VStack gap={2} hAlign="start">
+        {control(row)}
+        <RowStatus row={row} />
+        <LinkedPolicy row={row} />
+        {row.policies.length > 0 && (
+          <Text as="span" type="supporting">Next review <NextReview row={row} /></Text>
+        )}
+        {action(row)}
+      </VStack>
+    ),
+  }];
+
+  return (
+    <Region title="Required policies" headingId="required-policies-heading"
+      meta={state.status === "ready" && rows.length > 0 ? `${rows.length} required · ${missing} missing` : undefined}
+      description="Policies the active frameworks ask for. A policy counts once a revision is in force and it is linked to the control.">
+      {state.status === "loading" && (
+        <VStack gap={2} aria-busy="true">
+          <VisuallyHidden role="status">Loading required policies</VisuallyHidden>
+          <Skeleton width="100%" height="var(--spacing-16)" radius={1} />
+        </VStack>
+      )}
+      {state.status === "error" && (
+        <Banner status="error" role="alert" title="Could not load the required policies."
+          endContent={<Button label="Retry" variant="secondary" onClick={onRetry} />} />
+      )}
+      {state.status === "ready" && rows.length === 0 && (
+        <EmptyState title="No required policies yet" headingLevel={3} isCompact
+          description="Policies appear here once a framework is active and a control whose evidence is a policy is mapped to it." />
+      )}
+      {state.status === "ready" && rows.length > 0 && (
+        <Panel layout="flush">
+          <Table aria-label="Required by the active frameworks" data={rows} idKey="controlId" density="compact" emptyState={false}
+            columns={narrow ? stacked : wide} />
+        </Panel>
+      )}
+    </Region>
+  );
+}
