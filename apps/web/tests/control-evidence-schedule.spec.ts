@@ -91,20 +91,36 @@ const everyControlEvidenced: ControlEvidenceReadiness = {
   controls: readiness.controls.slice(0, 3),
 };
 
+const openRequest = { id: "904", submitted: false, overdue: true, assignee: priya, reassignedFrom: null, dueOn: "2026-10-15" };
+const submittedRequest = { id: "903", submitted: true, overdue: false, assignee: priya, reassignedFrom: null, dueOn: "2026-07-15" };
+
 const periods: EvidencePeriodPage = {
   access: actor,
   asOf: "2026-12-03T09:15:00Z",
+  revision: 1,
   evidenceCadence: "periodic_manual",
   evidenceInterval: "quarterly",
   periods: [
-    { start: "2026-10-01", end: "2026-12-31", state: "open", evidenceCount: 0,
-      request: { id: "904", submitted: false, overdue: true, assignee: priya, reassignedFrom: null, dueOn: "2026-10-15" } },
-    { start: "2026-07-01", end: "2026-09-30", state: "covered", evidenceCount: 1,
-      request: { id: "903", submitted: true, overdue: false, assignee: priya, reassignedFrom: null, dueOn: "2026-07-15" } },
-    { start: "2026-04-01", end: "2026-06-30", state: "gap", evidenceCount: 0, request: null },
-    { start: "2026-01-01", end: "2026-03-31", state: "covered", evidenceCount: 2, request: null },
+    { start: "2026-10-01", end: "2026-12-31", state: "open", revision: 1, evidenceCount: 0, otherRevisionEvidence: [],
+      request: openRequest },
+    { start: "2026-07-01", end: "2026-09-30", state: "covered", revision: 1, evidenceCount: 1, otherRevisionEvidence: [],
+      request: submittedRequest },
+    { start: "2026-04-01", end: "2026-06-30", state: "gap", revision: 1, evidenceCount: 0, otherRevisionEvidence: [], request: null },
+    { start: "2026-01-01", end: "2026-03-31", state: "covered", revision: 1, evidenceCount: 2, otherRevisionEvidence: [], request: null },
   ],
   nextBefore: null,
+};
+
+/** The same control after revision 4 took effect this quarter, with a record left on revision 3. */
+const revisedPeriods: EvidencePeriodPage = {
+  ...periods,
+  revision: 4,
+  periods: [
+    { start: "2026-10-01", end: "2026-12-31", state: "open", revision: 4, evidenceCount: 0,
+      otherRevisionEvidence: [{ revision: 3, evidenceCount: 1 }], request: openRequest },
+    { start: "2026-07-01", end: "2026-09-30", state: "covered", revision: 3, evidenceCount: 1, otherRevisionEvidence: [],
+      request: submittedRequest },
+  ],
 };
 
 async function mockWorkspace(page: Page, scoped: ControlEvidenceReadiness = readiness) {
@@ -171,6 +187,19 @@ test("lists each evidence period of a quarterly control with the skipped quarter
   await expect(rows.nth(1)).toContainText("Priya Shah");
   await expect(rows.nth(2)).toContainText("Covered · 1 record");
   await capture(page, "control-detail-gap-after");
+});
+
+test("keeps a record from before a revision visible without counting it for the revised quarter", async ({ page }) => {
+  await mockWorkspace(page);
+  await page.route(`**/api/controls/${accessReview.id}/evidence-periods*`, (route) => route.fulfill({ json: revisedPeriods }));
+  await page.goto(`/?view=controls&control=${accessReview.id}&revision=1`);
+  const rows = page.getByRole("table", { name: "Evidence periods" }).getByRole("row");
+  await expect(rows).toHaveCount(3);
+  await expect(rows.nth(1)).toContainText("Not covered yet");
+  await expect(rows.nth(1)).toContainText("Recorded on revision 3");
+  await expect(rows.nth(1)).toContainText("Priya Shah");
+  await expect(rows.nth(2)).toContainText("Covered · 1 record");
+  await expect(rows.nth(2)).toContainText("Under revision 3");
 });
 
 test("asks for the interval, grace window and assignee only for recurring evidence", async ({ page }) => {

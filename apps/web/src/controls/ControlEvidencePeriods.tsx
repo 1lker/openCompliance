@@ -4,7 +4,7 @@ import { Heading } from "@astryxdesign/core/Heading";
 import { HStack } from "@astryxdesign/core/HStack";
 import { Icon } from "@astryxdesign/core/Icon";
 import { Skeleton } from "@astryxdesign/core/Skeleton";
-import { pixel, proportional, Table, type TableColumn } from "@astryxdesign/core/Table";
+import { proportional, Table, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { VStack } from "@astryxdesign/core/VStack";
@@ -28,16 +28,35 @@ const COVERAGE: Record<EvidencePeriod["state"], { label: string; icon: OcIconNam
   open: { label: "Not covered yet", icon: "oc:periodOpen", tone: "secondary" },
 };
 
-function Coverage({ period }: { period: EvidencePeriod }) {
+function records(count: number) {
+  return `${count} ${count === 1 ? "record" : "records"}`;
+}
+
+/**
+ * Whether the period's revision holds evidence for it, then the revision it is judged by when
+ * that is not the current one, and the records on other revisions, which never count for it.
+ */
+function Coverage({ period, revision }: { period: EvidencePeriod; revision: number }) {
   const form = COVERAGE[period.state];
   return (
-    <HStack gap={1.5} vAlign="center" className="oc-status-text">
-      <Icon icon={form.icon} size="sm" color={form.tone} />
-      <Text type="body">
-        {form.label}
-        {period.evidenceCount > 0 && ` · ${period.evidenceCount} ${period.evidenceCount === 1 ? "record" : "records"}`}
-      </Text>
-    </HStack>
+    <VStack gap={0.5}>
+      <HStack gap={1.5} vAlign="center" className="oc-status-text">
+        <Icon icon={form.icon} size="sm" color={form.tone} />
+        <Text type="body">
+          {form.label}
+          {period.evidenceCount > 0 && ` · ${records(period.evidenceCount)}`}
+        </Text>
+      </HStack>
+      {period.revision !== revision && (
+        <Text type="supporting" color="secondary">Under revision {period.revision}, before this control changed</Text>
+      )}
+      {period.otherRevisionEvidence.map((other) => (
+        <Text key={other.revision} type="supporting" color="secondary">
+          {`Recorded on revision ${other.revision}, ${other.revision < period.revision
+            ? "before this control changed" : "after this period ended"} · ${records(other.evidenceCount)}, not counted`}
+        </Text>
+      ))}
+    </VStack>
   );
 }
 
@@ -59,11 +78,11 @@ function PeriodDates({ period }: { period: EvidencePeriod }) {
   return <Text type="body"><DateText value={period.start} /> – <DateText value={period.end} /></Text>;
 }
 
-type PeriodRow = EvidencePeriod & { id: string };
+type PeriodRow = EvidencePeriod & { id: string; currentRevision: number };
 
 const WIDE_COLUMNS: TableColumn<PeriodRow>[] = [
   { key: "period", header: "Period", width: proportional(1, { minWidth: 150 }), renderCell: (period) => <PeriodDates period={period} /> },
-  { key: "coverage", header: "Evidence", width: pixel(190), renderCell: (period) => <Coverage period={period} /> },
+  { key: "coverage", header: "Evidence", width: proportional(1), renderCell: (period) => <Coverage period={period} revision={period.currentRevision} /> },
   { key: "request", header: "Requested from", width: proportional(1, { minWidth: 180 }), renderCell: (period) => <PeriodRequest period={period} /> },
 ];
 
@@ -74,7 +93,7 @@ const STACKED_COLUMNS: TableColumn<PeriodRow>[] = [
     renderCell: (period) => (
       <VStack gap={1}>
         <PeriodDates period={period} />
-        <Coverage period={period} />
+        <Coverage period={period} revision={period.currentRevision} />
         <PeriodRequest period={period} />
       </VStack>
     ),
@@ -115,7 +134,7 @@ export default function ControlEvidencePeriods({
       {state.kind === "ready" && state.periods.length > 0 && (
         <Table
           aria-labelledby="control-evidence-periods-heading"
-          data={state.periods.map((period) => ({ ...period, id: period.start }))}
+          data={state.periods.map((period) => ({ ...period, id: period.start, currentRevision: state.revision }))}
           idKey="id"
           density="compact"
           emptyState={false}
