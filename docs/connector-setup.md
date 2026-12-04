@@ -139,6 +139,87 @@ The verifier checks the exact exported bytes, validates the selected scope, then
 
 Any check recorded through the connector contract can be downloaded with a same-origin POST of `{"workspaceId": "<workspace>"}` to `/api/checks/{id}/connector-record`. Operators and reviewers with a grant for the check can download it. The JSON contains the rule identity and version, target, collection run, source coverage, outcome and observations, with an `X-Content-SHA256` integrity pin. Replay it offline with `open-compliance-api verify-connector-check <file> <sha256:digest>`. The verifier confirms that the check ID addresses exactly this record, that the rule version is known, and that partial or unknown coverage does not report a passing outcome.
 
+## Google Cloud setup
+
+The Google Cloud connector reads the configuration of the selected projects, or of every project in an organization, through a read-only service account, and runs its tests on a schedule. Each test records one result per project, with connection health, source coverage and outcome kept apart. A project, API or permission that could not be read leaves that project's test as insufficient evidence; it never passes. The connector calls only read methods (list, get, `getIamPolicy` and `testIamPermissions`) and never stores a Google token: each run mints short-lived tokens and forgets them.
+
+Configure [shared OIDC sign-in with MFA](../README.md#shared-sign-in-with-oidc) first. Like GitHub and Google Workspace, Google Cloud holds provider credentials, so the server refuses its settings without shared sign-in and in public demo mode, and **Setup check** names the reason.
+
+| Setting | Value |
+| --- | --- |
+| `OPEN_COMPLIANCE_GCP_WORKSPACE` | The workspace that receives the results |
+| `OPEN_COMPLIANCE_GCP_PROJECTS` | Comma-separated project IDs, for an account with no organization |
+| `OPEN_COMPLIANCE_GCP_ORGANIZATION_ID` | Instead of projects: the numeric organization ID; every active project under it that the service account can see is read |
+| `OPEN_COMPLIANCE_GCP_SERVICE_ACCOUNT` | The read-only service account that Application Default Credentials impersonate (preferred) |
+| `OPEN_COMPLIANCE_GCP_CREDENTIALS_FILE` | Instead of impersonation: a service account key file on the server, for hosts without Application Default Credentials |
+| `OPEN_COMPLIANCE_GCP_INTERVAL_HOURS` | Hours between scheduled runs, 1 to 168 |
+| `OPEN_COMPLIANCE_GCP_MAX_KEY_AGE_DAYS` | Optional. Oldest a user-managed service account key may be; default 90, the limit of Google's SERVICE_ACCOUNT_KEY_NOT_ROTATED finding and CIS GCP 1.7 |
+| `OPEN_COMPLIANCE_GCP_PUBLIC_SOURCE_RANGES` | Optional. Source ranges that count as the internet in firewall rules; default `0.0.0.0/0`, Google's OPEN_FIREWALL condition. Add `::/0` to cover IPv6 |
+| `OPEN_COMPLIANCE_GCP_PUBLIC_BUCKETS` | Optional. Buckets served publicly on purpose; they are listed, not failed |
+
+Set exactly one of the projects or the organization, and exactly one of the service account or the key file. The server refuses to start with an incomplete or malformed set.
+
+### Access the tests need
+
+The service account gets one role, **Security Reviewer** (`roles/iam.securityReviewer`), on each project or on the organization. It holds every read the shipped tests use: `resourcemanager.projects.getIamPolicy`, `iam.serviceAccounts.list`, `iam.serviceAccountKeys.list`, `storage.buckets.list`, `storage.buckets.getIamPolicy`, `compute.networks.list`, `compute.firewalls.list` and `cloudsql.instances.list`, plus `resourcemanager.projects.list` and `resourcemanager.folders.list` for the organization walk. No basic role, no custom role and no write role. The identity that runs Open Compliance needs only **Service Account Token Creator** (`roles/iam.serviceAccountTokenCreator`) on that one service account. Tokens are scoped to `cloud-platform.read-only` and `compute.readonly` where the API accepts them; IAM and Cloud SQL Admin accept only `cloud-platform`, so their reads use it, and the role keeps them read-only. [Security Reviewer](https://cloud.google.com/iam/docs/roles-permissions/iam#iam.securityReviewer) · [Service account impersonation](https://cloud.google.com/iam/docs/service-account-impersonation) · [generateAccessToken](https://cloud.google.com/iam/docs/reference/credentials/rest/v1/projects.serviceAccounts/generateAccessToken)
+
+### Set up with the script
+
+`deploy/gcp/setup-read-only.sh` does every step below and prints the settings to add. Run it as someone who may change IAM on the projects or the organization. It is safe to run again.
+
+```sh
+deploy/gcp/setup-read-only.sh --projects my-project --operator you@example.com \
+  --workspace my-workspace --interval-hours 24
+# or, for an organization:
+deploy/gcp/setup-read-only.sh --organization 123456789012 --host-project my-ops-project \
+  --operator you@example.com --workspace my-workspace --interval-hours 24
+```
+
+### The same steps with gcloud
+
+```sh
+HOST=my-project                       # where the service account lives
+SA=open-compliance-reader@$HOST.iam.gserviceaccount.com
+gcloud services enable iamcredentials.googleapis.com iam.googleapis.com \
+  cloudresourcemanager.googleapis.com storage.googleapis.com sqladmin.googleapis.com --project "$HOST"
+gcloud iam service-accounts create open-compliance-reader --project "$HOST" \
+  --display-name "Open Compliance read-only"
+# For each project (or once with: gcloud organizations add-iam-policy-binding ORG_ID ...):
+gcloud projects add-iam-policy-binding my-project \
+  --member "serviceAccount:$SA" --role roles/iam.securityReviewer --condition None
+gcloud iam service-accounts add-iam-policy-binding "$SA" --project "$HOST" \
+  --member user:you@example.com --role roles/iam.serviceAccountTokenCreator
+```
+
+The script and these steps leave the Compute Engine API as it is: enabling it creates the default network in a project that has none. Where it is off, the network and firewall tests show insufficient evidence for that project.
+
+### Connect the server
+
+On the host that runs Open Compliance, sign in once as the operator the script named, and make that project the quota project for the token calls:
+
+```sh
+gcloud auth application-default login
+gcloud auth application-default set-quota-project my-project
+```
+
+This writes `~/.config/gcloud/application_default_credentials.json`. The server reads `GOOGLE_APPLICATION_CREDENTIALS` when it is set, otherwise that file, otherwise the metadata server of a Google Cloud runtime. With Docker Compose, add the printed settings and mount the file read-only through the overlay; the file must be readable by the app container's UID 10001:
+
+```sh
+export OPEN_COMPLIANCE_GCP_ADC_FILE="$HOME/.config/gcloud/application_default_credentials.json"
+docker compose -f compose.yaml -f compose.https.yaml -f compose.google-cloud.yaml up -d
+```
+
+`gcloud auth application-default login --impersonate-service-account` also works: the server uses its source credentials and impersonates the configured account itself. A server without Application Default Credentials can use a key file instead (`OPEN_COMPLIANCE_GCP_CREDENTIALS_FILE`); Google recommends impersonation over keys.
+
+### Check it works
+
+Start from an installation with shared OIDC sign-in configured and the settings above in place.
+
+1. Sign in as a workspace operator and open **Setup check**. The **Google Cloud service account** probe mints a token with the configured credential and names what is wrong if it cannot.
+2. Open **Google Cloud** in the navigation and choose **Verify connection**. For each project it checks every permission the tests need with `testIamPermissions` and names any that are missing.
+3. Choose **Run now**. The first scheduled run also starts within a minute of the server starting.
+4. The results appear on the **Google Cloud** screen, one row per test and project, and in **Tests**, where each test shows its controls and framework requirements. Each result is also an Evidence check that can be reviewed and selected for an audit engagement.
+
 ## Credential management
 
 Operators manage enabled connectors on the **Connectors** screen (`/?view=connectors`, API `/api/connectors/inventory`). It lists each provider with its selected resources, where its secret is read from, its connection health, the last attempt, the last complete run and the next scheduled run. Environment settings are the bootstrap: a connector nobody has changed uses them unchanged. After a rotation the inventory's reference is the active one: startup, every scheduled run, manual capture, the setup check and `check-deployment` sign with it, and the `*_FILE` key is no longer read. A connector secret never stops the server: when the active key cannot be read, the server starts, GitHub health shows failing with the reason, and collection waits until the file is readable again or another reference is rotated in. A restored file needs no restart: manual capture, Verify and Validate read it again on their next use, and a scheduled run reads it when it starts. `check-deployment` reports GitHub as invalid while the key in force cannot be read or holds no RSA private key.
