@@ -36,11 +36,7 @@ export function CalendarDate({ value }: { value: string }) {
  * UTC: "4 Dec 2026, 06:00 UTC". The full recorded value stays in the `<time>`
  * element's `dateTime`.
  */
-export function CheckTimestamp({ value }: {
-  value: string;
-  /** @deprecated Every timestamp reads to the minute now; the prop has no effect. */
-  compact?: boolean;
-}) {
+export function CheckTimestamp({ value }: { value: string }) {
   return <DateText value={value} withTime />;
 }
 
@@ -110,7 +106,7 @@ export default function WorkspaceOverview({ overview }: { overview: Overview }) 
           </Heading>
           {latestCheckedAt && (
             <Text as="p" type="supporting" color="secondary" hasTabularNumbers>
-              Latest observation · <CheckTimestamp value={latestCheckedAt} compact />
+              Latest observation · <CheckTimestamp value={latestCheckedAt} />
             </Text>
           )}
         </HStack>
@@ -190,7 +186,7 @@ export default function WorkspaceOverview({ overview }: { overview: Overview }) 
                 </div>
                 <div className="overview-ledger-time">
                   <Text type="supporting" color="secondary" hasTabularNumbers>
-                    <CheckTimestamp value={check.checkedAt} compact />
+                    <CheckTimestamp value={check.checkedAt} />
                   </Text>
                 </div>
                 <div className="overview-ledger-outcome">

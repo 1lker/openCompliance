@@ -93,14 +93,14 @@ function MappedControls({ requirement, narrow, onMap }: { requirement: Requireme
             renderCell: (control) => (
               <VStack gap={1}>
                 <Link href={`/?view=controls&control=${encodeURIComponent(control.controlId)}`} hasUnderline>{control.title}</Link>
-                <Text type="supporting">{applicability(control.applicability)} · mapped <CheckTimestamp value={control.mappedAt} compact /></Text>
+                <Text type="supporting">{applicability(control.applicability)} · mapped <CheckTimestamp value={control.mappedAt} /></Text>
               </VStack>
             ),
           },
         ] : [
           { key: "title", header: "Control", renderCell: (control) => <Link href={`/?view=controls&control=${encodeURIComponent(control.controlId)}`} hasUnderline>{control.title}</Link> },
           { key: "applicability", header: "Applicability", renderCell: (control) => <Text>{applicability(control.applicability)}</Text> },
-          { key: "mappedAt", header: "Mapped", renderCell: (control) => <Text type="supporting"><CheckTimestamp value={control.mappedAt} compact /></Text> },
+          { key: "mappedAt", header: "Mapped", renderCell: (control) => <Text type="supporting"><CheckTimestamp value={control.mappedAt} /></Text> },
         ]}
       />
     </VStack>
@@ -182,7 +182,7 @@ export default function GapView({ access, pack, requirement, onNavigateSearch, o
           <MetadataList orientation="horizontal" aria-label="Framework summary">
             <MetadataListItem label="Edition"><Text>{view.pack.edition}</Text></MetadataListItem>
             {view.pack.activation && (
-              <MetadataListItem label="Active since"><Text><CheckTimestamp value={view.pack.activation.recordedAt} compact /></Text></MetadataListItem>
+              <MetadataListItem label="Active since"><Text><CheckTimestamp value={view.pack.activation.recordedAt} /></Text></MetadataListItem>
             )}
             <MetadataListItem label="Requirements"><Text className="framework-count">{total}</Text></MetadataListItem>
             <MetadataListItem label="No control"><Text className="framework-count">{view.counts.noControl}</Text></MetadataListItem>
@@ -194,7 +194,7 @@ export default function GapView({ access, pack, requirement, onNavigateSearch, o
       </HStack>
       {gaps.status === "error" && (
         <Banner status="error" role="alert" title="Could not refresh requirements."
-          description={<>Showing results loaded <CheckTimestamp value={gaps.data!.loadedAt.toISOString()} compact />.</>}
+          description={<>Showing results loaded <CheckTimestamp value={gaps.data!.loadedAt.toISOString()} />.</>}
           endContent={<Button label="Retry" variant="secondary" onClick={() => void gaps.load()} />} />
       )}
       <HStack gap={3} wrap="wrap" vAlign="end" className="framework-filters">
