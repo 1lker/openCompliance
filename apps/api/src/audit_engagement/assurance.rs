@@ -85,13 +85,16 @@ pub(crate) enum Lifecycle {
 }
 
 impl Lifecycle {
-    pub(super) fn of(engagement: &AuditEngagement) -> Self {
+    /// None for a revoked engagement, which has left the lifecycle.
+    pub(super) fn of(engagement: &AuditEngagement) -> Option<Self> {
         if engagement.completed_at.is_some() {
-            Self::Closed
+            Some(Self::Closed)
+        } else if engagement.revoked_at.is_some() {
+            None
         } else if engagement.released_at.is_none() {
-            Self::Planned
+            Some(Self::Planned)
         } else {
-            Self::Fieldwork
+            Some(Self::Fieldwork)
         }
     }
 }

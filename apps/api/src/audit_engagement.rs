@@ -304,7 +304,8 @@ pub(crate) struct AuditEngagement {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[sqlx(json(nullable))]
     completed_by: Option<PersonRef>,
-    /// Planned, fieldwork or closed. Left out of the handoff export, which records the state at export.
+    /// Planned, fieldwork or closed; absent once revoked. Left out of the handoff export, which
+    /// records the state at export.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[sqlx(skip)]
     lifecycle: Option<Lifecycle>,
@@ -338,7 +339,7 @@ impl AuditEngagement {
     }
 
     fn with_lifecycle(mut self) -> Self {
-        self.lifecycle = Some(Lifecycle::of(&self));
+        self.lifecycle = Lifecycle::of(&self);
         self
     }
 }
