@@ -91,14 +91,14 @@ pub(crate) const SHIPPED: &[CatalogRule] = &[
     },
     CatalogRule {
         rule: gcp::BASIC_ROLES,
-        resource_scope: "The allow policy of each Google Cloud project the connector reads.",
-        how_to_fix: "Replace basic roles with predefined or custom roles. When evidence is insufficient, grant the connector's service account Security Reviewer on the project and run the tests again.",
+        resource_scope: "The allow policy of each Google Cloud project the connector reads. When the connector reads an organization, also the allow policies of the organization and of each folder above the project.",
+        how_to_fix: "Replace basic roles with predefined or custom roles. When evidence is insufficient, grant the connector's service account Security Reviewer on the project, or on the organization when the connector reads one, and run the tests again.",
         versions: &[RuleVersion {
             version: gcp::BASIC_ROLES.version,
-            checks: "Reads the project's allow policy and looks for bindings of roles/owner, roles/editor and roles/viewer, which grant broad access across all services.",
-            passes_when: "No binding in the project's allow policy grants roles/owner, roles/editor or roles/viewer.",
-            fails_when: "At least one binding grants a basic role; each principal and role is listed.",
-            insufficient_when: "The service account lacks getIamPolicy on the project, or the project could not be read; the result says what was not read.",
+            checks: "Reads the project's allow policy and, when the connector reads an organization, the allow policies of the organization and of each folder above the project. Looks for bindings of roles/owner, roles/editor and roles/viewer, which grant broad access across all services. With a list of projects the inherited policies are not read, and the result says so.",
+            passes_when: "No binding in any policy read grants roles/owner, roles/editor or roles/viewer.",
+            fails_when: "At least one binding grants a basic role; each principal, role and the resource that grants it is listed.",
+            insufficient_when: "The service account lacks getIamPolicy on the project, or on the organization or a folder above it when the connector reads an organization, or one of them could not be read; the result says what was not read.",
         }],
     },
     CatalogRule {
@@ -182,7 +182,7 @@ pub(crate) const SHIPPED: &[CatalogRule] = &[
             checks: "Reads the authorized networks of every Cloud SQL instance in the project and looks for 0.0.0.0/0 or ::/0, which accept connections from any address.",
             passes_when: "No instance has an authorized network of 0.0.0.0/0 or ::/0.",
             fails_when: "At least one instance authorizes 0.0.0.0/0 or ::/0; each instance is listed.",
-            insufficient_when: "A project could not be read: the API is not enabled, the service account lacks a permission, Google limited requests or a listing could not be read to its last page. The result names what was not read and does not pass.",
+            insufficient_when: "A project could not be read: the API is not enabled, the service account lacks a permission, Google limited requests, a listing could not be read to its last page or Google marked the instance listing incomplete, for example because a region could not be reached. The result names what was not read and does not pass.",
         }],
     },
     CatalogRule {
@@ -194,7 +194,7 @@ pub(crate) const SHIPPED: &[CatalogRule] = &[
             checks: "Reads the SSL mode of every Cloud SQL instance in the project, and the older requireSsl setting when the SSL mode is unspecified.",
             passes_when: "Every instance has SSL mode ENCRYPTED_ONLY or TRUSTED_CLIENT_CERTIFICATE_REQUIRED, or, with the SSL mode unspecified, requires SSL.",
             fails_when: "At least one instance allows unencrypted connections; each instance and its SSL mode are listed.",
-            insufficient_when: "A project could not be read: the API is not enabled, the service account lacks a permission, Google limited requests or a listing could not be read to its last page. The result names what was not read and does not pass.",
+            insufficient_when: "A project could not be read: the API is not enabled, the service account lacks a permission, Google limited requests, a listing could not be read to its last page or Google marked the instance listing incomplete, for example because a region could not be reached. The result names what was not read and does not pass.",
         }],
     },
 ];

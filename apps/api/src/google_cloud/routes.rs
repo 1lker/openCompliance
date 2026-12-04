@@ -116,8 +116,10 @@ pub(crate) struct Connection {
     health: HealthState,
     #[schema(required = true)]
     last_run: Option<RunView>,
-    /// In projects scope only the configured projects; in organization scope every project
-    /// a run has recorded.
+    /// In projects scope only the configured projects; in organization scope the projects the
+    /// latest complete walk listed, so a project that was deleted or moved out of the
+    /// organization stops showing its last result. Until a walk completes, every project a run
+    /// has recorded.
     projects: Vec<ProjectResults>,
 }
 
@@ -212,9 +214,18 @@ async fn read_connection(
     .await?;
     let saved = schedule::read(&mut *tx, workspace).await?;
     let health = health::current(&mut *tx, workspace, Provider::GoogleCloud).await?;
-    let configured_projects = match &config.scope {
+    let in_scope = match &config.scope {
         Scope::Projects(ids) => Some(ids.clone()),
-        Scope::Organization(_) => None,
+        Scope::Organization(_) => {
+            sqlx::query_scalar::<_, Vec<String>>(
+                "SELECT listed_projects FROM google_cloud_runs
+             WHERE workspace_id = $1 AND listed_projects IS NOT NULL
+             ORDER BY id DESC LIMIT 1",
+            )
+            .bind(workspace)
+            .fetch_optional(&mut *tx)
+            .await?
+        }
     };
     let rows = sqlx::query_as::<_, ResultRow>(
         "SELECT DISTINCT ON (record.target_id, record.rule_id)
@@ -228,7 +239,7 @@ async fn read_connection(
     )
     .bind(workspace)
     .bind(Provider::GoogleCloud.as_str())
-    .bind(configured_projects)
+    .bind(in_scope)
     .fetch_all(&mut *tx)
     .await?;
     let mut projects: BTreeMap<String, ProjectResults> = BTreeMap::new();
@@ -340,46 +351,85 @@ pub(crate) struct Verification {
     projects_complete: bool,
 }
 
-/// Checks each required permission on each project with `testIamPermissions`.
+/// The permissions among `permissions` the service account holds on a project, folder or
+/// organization, by `testIamPermissions`; None when Google could not answer.
+async fn granted_on(
+    fetch: &impl Fetch,
+    resource: &str,
+    permissions: &[&str],
+) -> Option<Vec<String>> {
+    let granted = fetch
+        .fetch(Request::Read {
+            url: format!("{RESOURCE_MANAGER}/{resource}:testIamPermissions"),
+            body: json!({ "permissions": permissions }),
+            scope: TokenScope::ReadOnly,
+        })
+        .await
+        .ok()?;
+    Some(
+        granted["permissions"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|permission| permission.as_str().map(str::to_owned))
+            .collect(),
+    )
+}
+
+/// Checks each required permission on each project with `testIamPermissions`. In organization
+/// scope it also checks the permission to read the policy of each folder and of the
+/// organization above the project, once per folder, because the basic-roles test reads them.
 pub(crate) async fn verify_with(fetch: &impl Fetch, scope: &Scope) -> (Vec<ProjectAccess>, bool) {
-    let required = rules::permissions();
+    let required = rules::permissions(scope);
+    let on_project: Vec<&str> = required
+        .iter()
+        .copied()
+        .filter(|permission| !rules::is_inherited(permission))
+        .collect();
     let listed = collect::projects(fetch, scope).await;
+    let mut ancestors: BTreeMap<String, Option<Vec<String>>> = BTreeMap::new();
     let mut projects = Vec::new();
     for project in listed.projects {
-        let granted = fetch
-            .fetch(Request::Read {
-                url: format!(
-                    "{RESOURCE_MANAGER}/projects/{}:testIamPermissions",
-                    project.id
-                ),
-                body: json!({ "permissions": required }),
-                scope: TokenScope::ReadOnly,
-            })
-            .await;
-        let (reachable, missing) = match granted {
-            Ok(granted) => {
-                let granted: Vec<&str> = granted["permissions"]
-                    .as_array()
-                    .into_iter()
-                    .flatten()
-                    .filter_map(|permission| permission.as_str())
-                    .collect();
-                (
-                    true,
-                    required
-                        .iter()
-                        .filter(|permission| !granted.contains(permission))
-                        .map(|permission| (*permission).to_owned())
-                        .collect(),
-                )
+        let mut reachable = true;
+        let mut missing: Vec<String> = Vec::new();
+        match granted_on(fetch, &format!("projects/{}", project.id), &on_project).await {
+            Some(granted) => missing.extend(
+                on_project
+                    .iter()
+                    .filter(|permission| !granted.iter().any(|held| held == *permission))
+                    .map(|permission| (*permission).to_owned()),
+            ),
+            None => reachable = false,
+        }
+        for resource in project.ancestors.iter().flatten() {
+            let permission = if resource.starts_with("organizations/") {
+                rules::ORGANIZATION_POLICY_PERMISSION
+            } else {
+                rules::FOLDER_POLICY_PERMISSION
+            };
+            let granted = match ancestors.get(resource) {
+                Some(known) => known.clone(),
+                None => {
+                    let asked = granted_on(fetch, resource, &[permission]).await;
+                    ancestors.insert(resource.clone(), asked.clone());
+                    asked
+                }
+            };
+            match granted {
+                Some(granted) if granted.iter().any(|held| held == permission) => {}
+                Some(_) => {
+                    if !missing.iter().any(|held| held == permission) {
+                        missing.push(permission.to_owned());
+                    }
+                }
+                None => reachable = false,
             }
-            Err(_) => (false, Vec::new()),
-        };
+        }
         projects.push(ProjectAccess {
             project_id: project.id,
             project_name: project.name,
             reachable,
-            missing_permissions: missing,
+            missing_permissions: if reachable { missing } else { Vec::new() },
         });
     }
     (projects, listed.gaps.is_empty())
@@ -469,7 +519,7 @@ pub(crate) async fn verify(
         checked_at: Utc::now(),
         credential,
         health: change.state,
-        required_permissions: rules::permissions(),
+        required_permissions: rules::permissions(&config.scope),
         projects,
         projects_complete: complete,
     }))

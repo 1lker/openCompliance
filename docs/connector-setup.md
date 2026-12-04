@@ -254,7 +254,7 @@ docker compose -f compose.yaml -f compose.https.yaml -f compose.google-cloud.yam
 Start from an installation with shared OIDC sign-in configured and the settings above in place.
 
 1. Sign in as a workspace operator and open **Setup check**. The **Google Cloud service account** probe mints a token with the configured credential and names what is wrong if it cannot.
-2. Open **Google Cloud** in the navigation and choose **Verify connection**. For each project it checks every permission the tests need with `testIamPermissions` and names any that are missing.
+2. Open **Google Cloud** in the navigation and choose **Verify connection**. For each project it checks every permission the tests need with `testIamPermissions` and names any that are missing. With an organization it also checks the permission to read the policy of the organization and of each folder above the projects, because the basic-roles test reads those policies.
 3. Choose **Run now**. It reads every project once.
 4. Choose **Enable schedule**, keep or change the interval (24 hours unless you change it, 1 to 168), and save. The first scheduled run is one interval later; nothing runs on a schedule until you save one.
 5. The results appear on the **Google Cloud** screen, one row per test and project, and in **Tests**, where each test shows its controls and framework requirements. Each result is also an Evidence check that can be reviewed and selected for an audit engagement.

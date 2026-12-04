@@ -6,7 +6,7 @@ use chrono::{DateTime, Utc};
 use serde_json::Value;
 
 use super::{
-    Parameters, RDP_PROTOCOL_PORTS, SSH_PROTOCOL_PORTS,
+    Parameters, RDP_PROTOCOL_PORTS, SSH_PROTOCOL_PORTS, Scope,
     collect::{InheritedPolicy, Snapshot},
     source::{Listing, SourceError},
 };
@@ -37,10 +37,20 @@ const fn rule(
     }
 }
 
+/// Read on the folders above a project: only an organization run reads their policies.
+pub(crate) const FOLDER_POLICY_PERMISSION: &str = "resourcemanager.folders.getIamPolicy";
+/// Read on the organization above a project: only an organization run reads its policy.
+pub(crate) const ORGANIZATION_POLICY_PERMISSION: &str =
+    "resourcemanager.organizations.getIamPolicy";
+
 pub(crate) const BASIC_ROLES: RuleIdentity = rule(
     "google-cloud.iam-basic-roles-not-used",
     "google-cloud.iam-basic-roles-not-used@1",
-    &["resourcemanager.projects.getIamPolicy"],
+    &[
+        "resourcemanager.projects.getIamPolicy",
+        FOLDER_POLICY_PERMISSION,
+        ORGANIZATION_POLICY_PERMISSION,
+    ],
     "gcp-basic-roles",
     "No one holds the basic Owner, Editor or Viewer roles on the project",
     "No binding in the project's allow policy grants roles/owner, roles/editor or roles/viewer. When the connector reads an organization, the policies of the organization and of each folder above the project count too.",
@@ -123,11 +133,19 @@ pub(crate) const RULES: &[RuleIdentity] = &[
     SQL_SSL_ENFORCED,
 ];
 
-/// Every permission the shipped rules read with, for Verify connection.
-pub(crate) fn permissions() -> Vec<&'static str> {
+/// Whether a permission is checked on a folder or the organization above a project rather
+/// than on the project.
+pub(crate) fn is_inherited(permission: &str) -> bool {
+    permission == FOLDER_POLICY_PERMISSION || permission == ORGANIZATION_POLICY_PERMISSION
+}
+
+/// Every permission the shipped rules read with in this scope, for Verify connection. A list
+/// of projects never reads the folders or the organization above them.
+pub(crate) fn permissions(scope: &Scope) -> Vec<&'static str> {
     let mut all: Vec<&str> = RULES
         .iter()
         .flat_map(|rule| rule.permissions.iter().copied())
+        .filter(|permission| matches!(scope, Scope::Organization(_)) || !is_inherited(permission))
         .collect();
     all.sort_unstable();
     all.dedup();

@@ -11,7 +11,7 @@ use utoipa::ToSchema;
 use super::{Config, run};
 use open_compliance_api::google_workspace::REQUEST_TIMEOUT;
 
-use crate::github_schedule::POLL_INTERVAL;
+use crate::{github_schedule::POLL_INTERVAL, github_schedule_store::LEASE_SECONDS};
 
 /// Serializes run starts of one workspace across server instances.
 const LOCK_KEY: &str = "google_cloud_runs:";
@@ -57,10 +57,12 @@ pub(crate) async fn claim_due(pool: &PgPool, config: &Config) -> Result<Option<i
                    SELECT 1 FROM google_cloud_runs
                    WHERE workspace_id = $1 AND finished_at IS NULL)
              RETURNING workspace_id)
-         INSERT INTO google_cloud_runs (workspace_id) SELECT workspace_id FROM due
+         INSERT INTO google_cloud_runs (workspace_id, lease_expires_at)
+         SELECT workspace_id, statement_timestamp() + make_interval(secs => $2) FROM due
          RETURNING id",
     )
     .bind(&config.workspace)
+    .bind(f64::from(LEASE_SECONDS))
     .fetch_optional(&mut *tx)
     .await?;
     tx.commit().await?;
@@ -76,31 +78,56 @@ pub(crate) async fn claim_requested(
 ) -> Result<Option<i64>, sqlx::Error> {
     lock(connection, &config.workspace).await?;
     sqlx::query_scalar(
-        "INSERT INTO google_cloud_runs (workspace_id, requested_by_member_id)
-         SELECT $1, $2 WHERE NOT EXISTS (
+        "INSERT INTO google_cloud_runs (workspace_id, requested_by_member_id, lease_expires_at)
+         SELECT $1, $2, statement_timestamp() + make_interval(secs => $3) WHERE NOT EXISTS (
              SELECT 1 FROM google_cloud_runs WHERE workspace_id = $1 AND finished_at IS NULL)
          RETURNING id",
     )
     .bind(&config.workspace)
     .bind(member)
+    .bind(f64::from(LEASE_SECONDS))
     .fetch_optional(connection)
     .await
 }
 
-/// Closes the workspace's runs that a restart cut off as incomplete, so they no longer
-/// count as in progress. The schedule task calls it once when the server starts.
+/// Gives a run in progress a fresh lease. A run renews it after each project it reads; a lease
+/// nobody renews is a run no instance is working on.
+pub(crate) async fn renew_lease(
+    pool: &PgPool,
+    workspace: &str,
+    run: i64,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "UPDATE google_cloud_runs
+         SET lease_expires_at = statement_timestamp() + make_interval(secs => $3)
+         WHERE workspace_id = $1 AND id = $2 AND finished_at IS NULL",
+    )
+    .bind(workspace)
+    .bind(run)
+    .bind(f64::from(LEASE_SECONDS))
+    .execute(pool)
+    .await
+    .map(|_| ())
+}
+
+/// Closes the workspace's unfinished runs whose lease has expired as incomplete, so a run a
+/// restart cut off no longer counts as in progress. A run another instance is still reading
+/// keeps its lease and stays open. The schedule task calls it once when the server starts.
 pub(crate) async fn close_interrupted(pool: &PgPool, config: &Config) -> Result<u64, sqlx::Error> {
     close(pool, config, None).await
 }
 
-/// Closes one unfinished run, or every unfinished run of the workspace, as incomplete.
+/// Closes one unfinished run, or every unfinished run of the workspace whose lease has
+/// expired, as incomplete.
 async fn close(pool: &PgPool, config: &Config, run: Option<i64>) -> Result<u64, sqlx::Error> {
     let mut tx = pool.begin().await?;
     lock(&mut tx, &config.workspace).await?;
     let closed = sqlx::query(
         "UPDATE google_cloud_runs
          SET finished_at = statement_timestamp(), projects = 0, complete = false
-         WHERE workspace_id = $1 AND finished_at IS NULL AND ($2::bigint IS NULL OR id = $2)",
+         WHERE workspace_id = $1 AND finished_at IS NULL
+           AND CASE WHEN $2::bigint IS NULL THEN lease_expires_at <= statement_timestamp()
+                    ELSE id = $2 END",
     )
     .bind(&config.workspace)
     .bind(run)

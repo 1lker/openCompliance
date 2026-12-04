@@ -1,5 +1,7 @@
 //! Reads one project's resources for the shipped tests, and the projects in scope.
 
+use std::collections::HashMap;
+
 use serde_json::{Value, json};
 
 use super::{
@@ -175,7 +177,30 @@ async fn allow_policy(fetch: &impl Fetch, resource: &str) -> Result<Value, Sourc
         .await
 }
 
-pub(crate) async fn snapshot(fetch: &impl Fetch, project: Project) -> Snapshot {
+/// The allow policies of the folders and the organization above the projects of one run.
+/// Each is read once, however many projects sit below it, so a large organization does not
+/// multiply its reads and the chance of being rate limited.
+#[derive(Default)]
+pub(crate) struct AncestorPolicies {
+    read: HashMap<String, Result<Value, SourceError>>,
+}
+
+impl AncestorPolicies {
+    async fn of(&mut self, fetch: &impl Fetch, resource: &str) -> Result<Value, SourceError> {
+        if let Some(read) = self.read.get(resource) {
+            return read.clone();
+        }
+        let read = allow_policy(fetch, resource).await;
+        self.read.insert(resource.to_owned(), read.clone());
+        read
+    }
+}
+
+pub(crate) async fn snapshot(
+    fetch: &impl Fetch,
+    project: Project,
+    ancestors_read: &mut AncestorPolicies,
+) -> Snapshot {
     let id = project.id.clone();
     let iam_policy = allow_policy(fetch, &format!("projects/{id}")).await;
     let mut inherited_policies = None;
@@ -184,7 +209,7 @@ pub(crate) async fn snapshot(fetch: &impl Fetch, project: Project) -> Snapshot {
         for resource in ancestors {
             policies.push(InheritedPolicy {
                 resource: resource.clone(),
-                policy: allow_policy(fetch, resource).await,
+                policy: ancestors_read.of(fetch, resource).await,
             });
         }
         inherited_policies = Some(policies);

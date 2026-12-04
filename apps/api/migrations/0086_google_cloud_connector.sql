@@ -19,6 +19,11 @@ CREATE TABLE google_cloud_runs (
     -- Projects the run read, and whether every project and every test read its full scope.
     projects integer CHECK (projects >= 0),
     complete boolean,
+    -- Organization scope: the projects the walk listed, when it listed every one of them.
+    listed_projects text[],
+    -- A run in progress renews this after each project; a lease nobody renews is a run no
+    -- server instance is working on, and the next start closes it.
+    lease_expires_at timestamptz NOT NULL,
     CHECK ((finished_at IS NULL) = (complete IS NULL)),
     CHECK ((finished_at IS NULL) = (projects IS NULL))
 );

@@ -7,8 +7,8 @@ use sqlx::PgPool;
 use super::{
     Config, Scope,
     auth::{self, AuthError},
-    collect::{self, Project},
-    rules,
+    collect::{self, AncestorPolicies, Project},
+    rules, schedule,
     source::{Fetch, Google, SourceError},
 };
 use crate::connector_contract::{
@@ -25,6 +25,9 @@ pub(crate) struct Summary {
     pub(crate) gap: Option<CoverageReason>,
     /// Whether Google refused the credential before anything was read.
     pub(crate) refused: bool,
+    /// Organization scope: the projects the walk listed, when it listed every one of them.
+    /// The connection shows these as the projects in scope.
+    pub(crate) listed: Option<Vec<String>>,
 }
 
 impl Summary {
@@ -59,11 +62,13 @@ fn auth_reason(error: AuthError) -> SourceError {
     }
 }
 
-/// Reads every project with the given source and records the checks.
+/// Reads every project with the given source and records the checks. A run that has a record
+/// keeps its lease after each project, so a restarting instance can tell it is still alive.
 pub(crate) async fn collect_and_record(
     pool: &PgPool,
     config: &Config,
     fetch: &impl Fetch,
+    run: Option<i64>,
 ) -> Result<Summary, sqlx::Error> {
     let started_at = Utc::now();
     let listed = collect::projects(fetch, &config.scope).await;
@@ -71,29 +76,36 @@ pub(crate) async fn collect_and_record(
         projects: listed.projects.len(),
         gap: listed.gaps.first().map(|gap| gap.reason()),
         refused: false,
+        listed: None,
     };
     let read: Vec<String> = listed
         .projects
         .iter()
         .map(|project| project.id.clone())
         .collect();
+    let mut ancestors = AncestorPolicies::default();
     for project in listed.projects {
-        let snapshot = collect::snapshot(fetch, project).await;
+        let snapshot = collect::snapshot(fetch, project, &mut ancestors).await;
         let results = rules::results(&snapshot, &config.parameters, started_at, Utc::now());
         record(pool, &config.workspace, &results, &mut summary).await?;
+        if let Some(run) = run {
+            schedule::renew_lease(pool, &config.workspace, run).await?;
+        }
     }
-    // An organization walk that missed projects, or found none, leaves every earlier
-    // result of a project it did not read unproven rather than standing as the latest.
-    if matches!(config.scope, Scope::Organization(_))
-        && (read.is_empty() || !listed.gaps.is_empty())
-    {
-        let reason = listed
-            .gaps
-            .first()
-            .copied()
-            .unwrap_or(SourceError::NotFound);
-        summary.gap.get_or_insert(reason.reason());
-        record_unread(pool, &config.workspace, &read, reason, &mut summary).await?;
+    if matches!(config.scope, Scope::Organization(_)) {
+        if read.is_empty() || !listed.gaps.is_empty() {
+            // A walk that missed projects, or found none, leaves every earlier result of a
+            // project it did not read unproven rather than standing as the latest.
+            let reason = listed
+                .gaps
+                .first()
+                .copied()
+                .unwrap_or(SourceError::NotFound);
+            summary.gap.get_or_insert(reason.reason());
+            record_unread(pool, &config.workspace, &read, reason, &mut summary).await?;
+        } else {
+            summary.listed = Some(read);
+        }
     }
     Ok(summary)
 }
@@ -160,7 +172,7 @@ pub(crate) async fn execute(
     let summary = match auth::tokens(client, &config.credentials).await {
         Ok(tokens) => {
             let google = Google::new(client.clone(), tokens);
-            collect_and_record(pool, config, &google).await?
+            collect_and_record(pool, config, &google, Some(run_id)).await?
         }
         Err(error) => {
             let reason = auth_reason(error);
@@ -168,6 +180,7 @@ pub(crate) async fn execute(
                 projects: 0,
                 gap: Some(reason.reason()),
                 refused: error != AuthError::Unavailable,
+                listed: None,
             };
             match &config.scope {
                 Scope::Projects(ids) => {
@@ -203,13 +216,15 @@ pub(crate) async fn finish(
 ) -> Result<(), sqlx::Error> {
     let mut tx = pool.begin().await?;
     sqlx::query(
-        "UPDATE google_cloud_runs SET finished_at = statement_timestamp(), projects = $3, complete = $4
+        "UPDATE google_cloud_runs
+         SET finished_at = statement_timestamp(), projects = $3, complete = $4, listed_projects = $5
          WHERE workspace_id = $1 AND id = $2",
     )
     .bind(&config.workspace)
     .bind(run_id)
     .bind(i32::try_from(summary.projects).unwrap_or(i32::MAX))
     .bind(summary.complete())
+    .bind(summary.listed.as_deref())
     .execute(&mut *tx)
     .await?;
     health::record_change(
