@@ -15,7 +15,7 @@ import { DateText } from "../ui/DateText";
 import { Identifier } from "../ui/Identifier";
 import { Person } from "../ui/Person";
 import { DueText } from "../ui/status/DueText";
-import { ExceptionStateText } from "../ui/status/ExceptionStateText";
+import { ExceptionStateText, expiryLabel } from "../ui/status/ExceptionStateText";
 import { CoveredBy, CoveredRuns } from "./ExceptionCoverage";
 import ExceptionForm from "./ExceptionForm";
 import { renewalTarget } from "./route";
@@ -31,6 +31,7 @@ const undecidableProposeNote = "The evidence it was proposed on changed. Use Pro
 
 function ExceptionRecord({ proposal }: { proposal: CheckException }) {
   const { decision } = proposal;
+  const expiry = expiryLabel(proposal.state);
   return (
     <VStack gap={3}>
       <MetadataList label={{ position: "top" }}>
@@ -43,9 +44,7 @@ function ExceptionRecord({ proposal }: { proposal: CheckException }) {
             : <Identifier value={proposal.proposedByMemberId} label="proposer member ID" />}
         </MetadataListItem>
         <MetadataListItem label="Proposed"><DateText value={proposal.proposedAt} withTime /></MetadataListItem>
-        {proposal.state !== "undecidable" && (
-          <MetadataListItem label="Expires"><DateText value={proposal.expiresAt} withTime /></MetadataListItem>
-        )}
+        {expiry && <MetadataListItem label={expiry}><DateText value={proposal.expiresAt} withTime /></MetadataListItem>}
         {proposal.riskTitle && (
           <MetadataListItem label="Accepted risk"><Text weight="semibold">{proposal.riskTitle}</Text></MetadataListItem>
         )}
@@ -77,9 +76,10 @@ function ExceptionRecord({ proposal }: { proposal: CheckException }) {
 
 /**
  * The earlier exceptions of the check, newest first: what this one renews. `earlier` is the newest
- * page and `nextBefore` pages through the older ones. An exception that can no longer be decided
- * says so, and has no expiry; `proposeTarget` (given when the viewer may propose) is the one a new
- * proposal replaces, whose note points to the check's own propose action.
+ * page and `nextBefore` pages through the older ones. A rejected exception, and one that can no
+ * longer be decided, has no expiry; the latter says so. A pending one shows the date it asks for.
+ * `proposeTarget` (given when the viewer may propose) is the one a new proposal replaces, whose
+ * note points to the check's own propose action.
  */
 function RenewalChain({ checkId, earlier, nextBefore, proposeTarget, onAccessError }: {
   checkId: string;
@@ -96,25 +96,26 @@ function RenewalChain({ checkId, earlier, nextBefore, proposeTarget, onAccessErr
     <VStack as="section" aria-labelledby={headingId} gap={2}>
       <Heading level={5} id={headingId}>Earlier exceptions</Heading>
       <List aria-labelledby={headingId} density="compact" className="exception-renewal-chain">
-        {items.map((item) => (
-          <ListItem key={item.id} label={<ExceptionStateText state={item.state} proposedAt={item.proposedAt} expiresAt={item.expiresAt} />}
-            description={(
-              <VStack gap={1}>
-                <HStack gap={3} wrap="wrap">
-                  <Text type="supporting" color="secondary">Proposed <DateText value={item.proposedAt} /></Text>
-                  {item.state !== "expired" && item.state !== "undecidable" && (
-                    <DueText date={item.expiresAt} state="none" prefix="Expires" />
+        {items.map((item) => {
+          const expiry = item.state === "expired" ? null : expiryLabel(item.state);
+          return (
+            <ListItem key={item.id} label={<ExceptionStateText state={item.state} proposedAt={item.proposedAt} expiresAt={item.expiresAt} />}
+              description={(
+                <VStack gap={1}>
+                  <HStack gap={3} wrap="wrap">
+                    <Text type="supporting" color="secondary">Proposed <DateText value={item.proposedAt} /></Text>
+                    {expiry && <Text type="supporting" color="secondary">{expiry} <DateText value={item.expiresAt} /></Text>}
+                    {item.riskTitle && <Text type="supporting" color="secondary">Risk {item.riskTitle}</Text>}
+                  </HStack>
+                  {item.state === "undecidable" && (
+                    <Text type="supporting" color="secondary">
+                      {item.id === proposeTarget ? undecidableProposeNote : undecidableNote}
+                    </Text>
                   )}
-                  {item.riskTitle && <Text type="supporting" color="secondary">Risk {item.riskTitle}</Text>}
-                </HStack>
-                {item.state === "undecidable" && (
-                  <Text type="supporting" color="secondary">
-                    {item.id === proposeTarget ? undecidableProposeNote : undecidableNote}
-                  </Text>
-                )}
-              </VStack>
-            )} />
-        ))}
+                </VStack>
+              )} />
+          );
+        })}
       </List>
       {more.failed && (
         <Banner status="error" role="alert" title="Could not load earlier exceptions."
@@ -139,7 +140,7 @@ function PendingElsewhere({ pending, canProposeLater }: { pending: CheckExceptio
       </Text>
       <HStack gap={3} wrap="wrap" vAlign="center">
         <ExceptionStateText state={pending.state} proposedAt={pending.proposedAt} expiresAt={pending.expiresAt} />
-        <DueText date={pending.expiresAt} state="none" prefix="Expires" />
+        <DueText date={pending.expiresAt} state="none" prefix={expiryLabel(pending.state) ?? undefined} />
       </HStack>
       {pending.checkId && <Link href={evidenceHref(pending.checkId)} hasUnderline>Open the exception</Link>}
     </VStack>

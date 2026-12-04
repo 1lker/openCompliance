@@ -41,7 +41,7 @@
   min-block-size: 16rem;
 }
 
-.scope-workspace time:not(.check-timestamp) {
+.scope-workspace time {
   white-space: nowrap;
 }
 

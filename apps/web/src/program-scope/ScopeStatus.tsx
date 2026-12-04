@@ -1,16 +1,10 @@
+import { DateText } from "../ui/DateText";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import type { ScopeRegisterEntry } from "./transport";
 
-const dayFormatter = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
-
-/** A UTC calendar day as plain text, `3 Dec 2026`. */
-export function formatScopeDay(value: string) {
-  return dayFormatter.format(new Date(`${value}T00:00:00Z`));
-}
-
 /** A UTC calendar day as `3 Dec 2026`, keeping the ISO day in `dateTime`. */
 export function ScopeDay({ value }: { value: string }) {
-  return <time dateTime={value}>{formatScopeDay(value)}</time>;
+  return <DateText value={value} />;
 }
 
 /** The day before an exclusive retirement day: the last day an entry was in scope. */

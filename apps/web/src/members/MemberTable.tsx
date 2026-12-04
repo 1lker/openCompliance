@@ -72,14 +72,14 @@ function MemberStatus({ member }: { member: MemberRow }) {
     <LifecycleText
       kind="member"
       state={member.role ? "active" : "ended"}
-      detail={member.deactivatedAt ? <CheckTimestamp value={member.deactivatedAt} compact /> : undefined}
+      detail={member.deactivatedAt ? <CheckTimestamp value={member.deactivatedAt} /> : undefined}
     />
   );
 }
 
 function LastSignIn({ member }: { member: MemberRow }) {
   return member.lastSignedInAt
-    ? <>Last sign-in <CheckTimestamp value={member.lastSignedInAt} compact /></>
+    ? <>Last sign-in <CheckTimestamp value={member.lastSignedInAt} /></>
     : <>Not signed in yet</>;
 }
 
@@ -93,7 +93,7 @@ function SignIn({ member, method }: { member: MemberRow; method: SignInMethod })
     <VStack gap={0.5}>
       <Text>Sign-in code</Text>
       {member.codeExpiresAt && (
-        <Text type="supporting">Unused code until <CheckTimestamp value={member.codeExpiresAt} compact /></Text>
+        <Text type="supporting">Unused code until <CheckTimestamp value={member.codeExpiresAt} /></Text>
       )}
     </VStack>
   );
@@ -164,7 +164,7 @@ export default function MemberTable({ members, method, selfId, isNarrow, onActio
       header: "Last sign-in",
       width: pixel(150),
       renderCell: (member) => member.lastSignedInAt
-        ? <CheckTimestamp value={member.lastSignedInAt} compact />
+        ? <CheckTimestamp value={member.lastSignedInAt} />
         : <Text type="supporting">Not yet</Text>,
     },
     actions,

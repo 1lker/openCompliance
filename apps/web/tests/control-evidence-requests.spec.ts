@@ -158,6 +158,7 @@ test("submits a past request with an exact historical custody record and recogni
   await expect(section).toContainText("No evidence for this revision in the loaded records.");
   await expect(section.getByRole("button", { name: `Choose evidence ${currentEvidence.id}`, exact: true })).toHaveCount(0);
   await section.getByRole("button", { name: "Load older existing evidence", exact: true }).click();
+  await expect(section.getByRole("list", { name: "Existing evidence for this revision" })).toContainText("2 Dec 2026");
   await section.getByRole("button", { name: `Choose evidence ${originalEvidence.id}`, exact: true }).press("Enter");
   await expect(section.getByRole("heading", { name: "Confirm existing evidence" })).toBeFocused();
   await expect(section).toContainText(shortDigest(originalEvidence.documentDigest));

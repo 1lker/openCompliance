@@ -141,7 +141,7 @@ function PackCatalogue({ access, onNavigateSearch, onAccessChange }: Omit<Props,
       <Text type="supporting">Activate a framework to see which requirements have no control.</Text>
       {packs.status === "error" && (
         <Banner status="error" role="alert" title="Could not refresh frameworks."
-          description={<>Showing results loaded <CheckTimestamp value={packs.data.loadedAt.toISOString()} compact />.</>}
+          description={<>Showing results loaded <CheckTimestamp value={packs.data.loadedAt.toISOString()} />.</>}
           endContent={<Button label="Retry" variant="secondary" onClick={() => void packs.load()} />} />
       )}
       <HStack gap={3} wrap="wrap" vAlign="end" className="framework-filters">

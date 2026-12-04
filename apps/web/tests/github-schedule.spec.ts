@@ -259,7 +259,7 @@ test("backfills an over-limit run only after confirmation and preserves the exac
   const field = form.getByLabel("Cutoff (UTC, exclusive)");
   const collect = form.getByRole("button", { name: "Collect backfill window" });
   await expect(form.getByText("This backfill uses the current GitHub connection.")).toBeVisible();
-  await expect(form.locator(`time[datetime="${from}"]`)).toHaveText(from);
+  await expect(form.locator(`time[datetime="${from}"]`)).toHaveText("24 Nov 2026, 01:13 UTC");
   await expect(field).toBeFocused();
   await field.fill(until);
   await expect(collect).toBeDisabled();
