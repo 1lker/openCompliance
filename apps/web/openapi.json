@@ -20431,6 +20431,13 @@
             ],
             "format": "int32",
             "description": "The maximum exception length in calendar months that `latestExpiresAt` comes from; set\nwith it."
+          },
+          "proposalWaitsFor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The exception, proposed on another run of the check's rule and target, that a proposal or\nrenewal on this check waits for while a reviewer can still decide it. Set on the read, not\non write responses, and only when that exception is listed in `earlier`."
           }
         }
       },

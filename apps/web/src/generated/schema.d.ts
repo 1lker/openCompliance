@@ -3698,6 +3698,12 @@ export interface components {
              *     with it.
              */
             maximumMonths?: number | null;
+            /**
+             * @description The exception, proposed on another run of the check's rule and target, that a proposal or
+             *     renewal on this check waits for while a reviewer can still decide it. Set on the read, not
+             *     on write responses, and only when that exception is listed in `earlier`.
+             */
+            proposalWaitsFor?: string | null;
         };
         /** @enum {string} */
         ExceptionState: "pending" | "approved" | "rejected" | "expired";
