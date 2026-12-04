@@ -13225,6 +13225,13 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description No Slack connector on this server */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     completeSlackInstall: {

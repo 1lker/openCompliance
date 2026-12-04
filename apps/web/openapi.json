@@ -6387,6 +6387,9 @@
           },
           "303": {
             "description": "The install was cancelled or its answer is invalid; back to the Slack connection screen, which names the reason"
+          },
+          "404": {
+            "description": "No Slack connector on this server"
           }
         }
       }
