@@ -23,6 +23,7 @@ export const viewPaths = {
   vendors: "/vendors",
   frameworks: "/frameworks",
   "google-workspace": "/google-workspace",
+  "google-cloud": "/google-cloud",
   "email-domains": "/email-domains",
   "setup-check": "/setup-check",
   connectors: "/connectors",

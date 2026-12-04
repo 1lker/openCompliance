@@ -1,5 +1,7 @@
+use std::sync::Arc;
+
 use axum::{
-    Json,
+    Extension, Json,
     extract::{
         Path, Query, State,
         rejection::{PathRejection, QueryRejection},
@@ -21,6 +23,7 @@ use crate::{
     },
     connector_inventory::{self, CollectionState, github},
     control_register::{not_found, starter_controls::library},
+    google_cloud,
     page_cursor::{AfterQuery, after_cursor},
 };
 
@@ -37,8 +40,11 @@ fn viewer(member: &Member) -> Viewer<'_> {
 /// disabled and no view calls it connected. A source that collects reads its recorded health;
 /// GitHub, configured by the deployment, reads as configured until a run or validation records
 /// one.
+type GoogleCloudConfig = Option<Extension<Arc<google_cloud::Config>>>;
+
 async fn sources(
     state: &AppState,
+    google_cloud: &GoogleCloudConfig,
     tx: &mut Transaction<'static, Postgres>,
     workspace: &str,
 ) -> Result<Sources, ApiFailure> {
@@ -86,6 +92,30 @@ async fn sources(
     .fetch_optional(&mut **tx)
     .await
     .map_err(access::unavailable)?;
+    let google_cloud = google_cloud
+        .as_ref()
+        .map(|Extension(config)| config)
+        .filter(|config| config.workspace == workspace);
+    let cloud = match google_cloud {
+        Some(_) => match health::current(tx, workspace, Provider::GoogleCloud)
+            .await
+            .map_err(access::unavailable)?
+        {
+            HealthState::NotConfigured => HealthState::Configured,
+            recorded => recorded,
+        },
+        None => HealthState::NotConfigured,
+    };
+    let google_cloud_interval_hours = match google_cloud {
+        Some(_) => sqlx::query_scalar::<_, i32>(
+            "SELECT interval_hours FROM google_cloud_schedules WHERE workspace_id = $1 AND enabled",
+        )
+        .bind(workspace)
+        .fetch_optional(&mut **tx)
+        .await
+        .map_err(access::unavailable)?,
+        None => None,
+    };
     let email_domain = health::current(tx, workspace, Provider::EmailDomain)
         .await
         .map_err(access::unavailable)?;
@@ -100,9 +130,11 @@ async fn sources(
         health: vec![
             (Provider::Github, github),
             (Provider::GoogleWorkspace, google),
+            (Provider::GoogleCloud, cloud),
             (Provider::EmailDomain, email_domain),
         ],
         github_interval_hours,
+        google_cloud_interval_hours,
         email_domain_interval_hours,
     })
 }
@@ -121,11 +153,12 @@ async fn sources(
 )]
 pub(crate) async fn list(
     State(state): State<AppState>,
+    google_cloud: GoogleCloudConfig,
     headers: HeaderMap,
 ) -> Result<Json<Catalog>, ApiFailure> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let library = library::shipped()?;
-    let sources = sources(&state, &mut tx, &member.workspace_id).await?;
+    let sources = sources(&state, &google_cloud, &mut tx, &member.workspace_id).await?;
     let mut catalog = view::catalog(&mut tx, viewer(&member), &sources, SHIPPED, library)
         .await
         .map_err(access::unavailable)?;
@@ -153,6 +186,7 @@ pub(crate) async fn list(
 )]
 pub(crate) async fn read(
     State(state): State<AppState>,
+    google_cloud: GoogleCloudConfig,
     headers: HeaderMap,
     path: Result<Path<String>, PathRejection>,
     query: Result<Query<AfterQuery>, QueryRejection>,
@@ -161,7 +195,7 @@ pub(crate) async fn read(
     let Path(rule_id) = path.map_err(|_| not_found())?;
     let after = after_cursor(query)?;
     let library = library::shipped()?;
-    let sources = sources(&state, &mut tx, &member.workspace_id).await?;
+    let sources = sources(&state, &google_cloud, &mut tx, &member.workspace_id).await?;
     let mut detail = view::rule(
         &mut tx,
         viewer(&member),

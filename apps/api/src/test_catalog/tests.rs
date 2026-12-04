@@ -418,7 +418,7 @@ fn library_codes(library: &Library, rule: &str) -> BTreeSet<(String, String, Str
     library
         .entries
         .iter()
-        .filter(|entry| entry.automated_rule.as_deref() == Some(rule))
+        .filter(|entry| entry.named_rules().any(|named| named == rule))
         .flat_map(|entry| &entry.mappings)
         .flat_map(|mapping| {
             mapping.requirements.iter().map(|code| {
@@ -1218,6 +1218,7 @@ async fn older_result_keeps_its_version_and_conditions_after_a_rule_version_chan
         &Sources {
             health: vec![(Provider::Github, HealthState::Configured)],
             github_interval_hours: None,
+            google_cloud_interval_hours: None,
             email_domain_interval_hours: None,
         },
         &rules,

@@ -13,6 +13,7 @@ type Provider = TestCatalogEntry["provider"];
 export const PROVIDER_LABELS: Record<Provider, string> = {
   github: "GitHub",
   google_workspace: "Google Workspace",
+  google_cloud: "Google Cloud",
   email_domain: "Email domains",
 };
 
@@ -20,6 +21,7 @@ export const PROVIDER_LABELS: Record<Provider, string> = {
 export const PROVIDER_SETUP: Record<Provider, { href: string; label: string }> = {
   github: { href: workspaceHref("github"), label: "Open GitHub connection" },
   google_workspace: { href: views["google-workspace"].href, label: "Open Google Workspace" },
+  google_cloud: { href: views["google-cloud"].href, label: "Open Google Cloud" },
   email_domain: { href: views["email-domains"].href, label: "Open Email domains" },
 };
 
