@@ -41,6 +41,7 @@ const labels = new Map([
   ["audit_github_window_sample_pinned", "Audit collection window pinned"],
   ["audit_check_read", "Pinned check viewed"],
   ["audit_engagement_created", "Audit engagement created"],
+  ["audit_engagement_assurance_set", "Audit type and scope stated"],
   ["audit_engagement_read", "Audit engagement viewed"],
   ["audit_engagement_revoked", "Audit engagement revoked"],
   ["audit_reviewer_invited", "Reviewer invited to an audit engagement"],

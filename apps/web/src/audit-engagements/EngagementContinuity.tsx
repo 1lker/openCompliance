@@ -23,8 +23,8 @@ function gapText(gaps: number) {
   return gaps === 1 ? "1 gap" : `${gaps} gaps`;
 }
 
-function CheckIntervals({ check }: { check: CheckContinuity }) {
-  const name = check.repository ?? `Repository ${check.repositoryId}`;
+function CheckIntervals({ check, position }: { check: CheckContinuity; position: number }) {
+  const name = check.repository ?? `an unnamed repository (${position})`;
   return (
     <VStack as="li" gap={1}>
       <HStack gap={2} vAlign="center" wrap="wrap">
@@ -75,7 +75,9 @@ export default function EngagementContinuity({ access, engagementId, loadedAt, o
         ? <Text as="p">No automated check collected evidence for this period.</Text>
         : (
           <VStack as="ul" gap={3} aria-label="Automated checks">
-            {load.continuity.checks.map((check) => <CheckIntervals key={check.repositoryId} check={check} />)}
+            {load.continuity.checks.map((check, index) => (
+              <CheckIntervals key={check.repositoryId} check={check} position={index + 1} />
+            ))}
           </VStack>
         ))}
     </VStack>

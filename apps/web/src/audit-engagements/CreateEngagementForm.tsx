@@ -521,97 +521,97 @@ function CreateEngagementForm({
       <Divider />
 
       <AsOfDateContext.Provider value={pointInTime && isValidIsoDate(asOfOn) ? asOfOn : undefined}>
-      <CreateEngagementSelectionPicker
-        periodFrom={periodFrom}
-        periodUntil={periodUntil}
-        selections={canonicalSelections}
-        canonicalSelections={canonicalSelections}
-        selectionLabels={selectionLabels}
-        manualEvidence={manualEvidence}
-        prowlerEvidence={prowlerEvidence}
-        statementSelected={Boolean(statement)}
-        windowSelected={Boolean(windowSample)}
-        manualEvidencePicker={(
-          <ManualEvidencePicker
-            access={access}
-            periodFrom={periodFrom}
-            periodUntil={periodUntil}
-            selected={manualEvidence}
-            atLimit={selectionCount >= 50}
-            disabled={submitting}
-            onPin={pinManualEvidence}
-            onAuthFailure={guardAccess}
-          />
-        )}
-        checkState={checkState}
-        findingState={findingState}
-        submitting={submitting}
-        onToggleCheck={(check) => void toggleCheckSelection(check)}
-        onSearchChecks={searchChecks}
-        onLoadMoreChecks={() => void loadMoreChecks()}
-        onLoadFindingReports={(findingId, beforeRevision) => void loadFindingReports(findingId, beforeRevision)}
-        onLoadMoreFindings={() => void loadMoreFindings()}
-        onAddSelection={addSelection}
-        onRemoveSelection={removeSelection}
-        onRemoveManualEvidence={(item) => setPinned((prev) => ({
-          ...prev, manualEvidence: prev.manualEvidence.filter((entry) => entry !== item),
-        }))}
-        onRemoveProwlerEvidence={removeProwlerEvidence}
-        refusals={refusals}
-        onAuthFailure={guardAccess}
-      />
+        <CreateEngagementSelectionPicker
+          periodFrom={periodFrom}
+          periodUntil={periodUntil}
+          selections={canonicalSelections}
+          canonicalSelections={canonicalSelections}
+          selectionLabels={selectionLabels}
+          manualEvidence={manualEvidence}
+          prowlerEvidence={prowlerEvidence}
+          statementSelected={Boolean(statement)}
+          windowSelected={Boolean(windowSample)}
+          manualEvidencePicker={(
+            <ManualEvidencePicker
+              access={access}
+              periodFrom={periodFrom}
+              periodUntil={periodUntil}
+              selected={manualEvidence}
+              atLimit={selectionCount >= 50}
+              disabled={submitting}
+              onPin={pinManualEvidence}
+              onAuthFailure={guardAccess}
+            />
+          )}
+          checkState={checkState}
+          findingState={findingState}
+          submitting={submitting}
+          onToggleCheck={(check) => void toggleCheckSelection(check)}
+          onSearchChecks={searchChecks}
+          onLoadMoreChecks={() => void loadMoreChecks()}
+          onLoadFindingReports={(findingId, beforeRevision) => void loadFindingReports(findingId, beforeRevision)}
+          onLoadMoreFindings={() => void loadMoreFindings()}
+          onAddSelection={addSelection}
+          onRemoveSelection={removeSelection}
+          onRemoveManualEvidence={(item) => setPinned((prev) => ({
+            ...prev, manualEvidence: prev.manualEvidence.filter((entry) => entry !== item),
+          }))}
+          onRemoveProwlerEvidence={removeProwlerEvidence}
+          refusals={refusals}
+          onAuthFailure={guardAccess}
+        />
 
-      <DocumentVersionPicker
-        access={access}
-        periodFrom={periodFrom}
-        periodUntil={periodUntil}
-        selected={documents}
-        atLimit={selectionCount >= 50}
-        disabled={submitting}
-        onSelect={(item) => setPinned((prev) => prev.documents.some(({ pin }) => pin.id === item.pin.id)
-          ? prev : { ...prev, documents: [...prev.documents, item] })}
-        onRemove={(item) => setPinned((prev) => ({ ...prev, documents: prev.documents.filter((entry) => entry !== item) }))}
-        onAuthFailure={guardAccess}
-      />
+        <DocumentVersionPicker
+          access={access}
+          periodFrom={periodFrom}
+          periodUntil={periodUntil}
+          selected={documents}
+          atLimit={selectionCount >= 50}
+          disabled={submitting}
+          onSelect={(item) => setPinned((prev) => prev.documents.some(({ pin }) => pin.id === item.pin.id)
+            ? prev : { ...prev, documents: [...prev.documents, item] })}
+          onRemove={(item) => setPinned((prev) => ({ ...prev, documents: prev.documents.filter((entry) => entry !== item) }))}
+          onAuthFailure={guardAccess}
+        />
 
-      <CreateEngagementProwler
-        access={access}
-        periodFrom={periodFrom}
-        periodUntil={periodUntil}
-        selected={prowlerEvidence}
-        atLimit={selectionCount >= 50}
-        disabled={submitting}
-        onPin={pinProwlerEvidence}
-        onRemove={removeProwlerEvidence}
-        onAuthFailure={guardAccess}
-      />
+        <CreateEngagementProwler
+          access={access}
+          periodFrom={periodFrom}
+          periodUntil={periodUntil}
+          selected={prowlerEvidence}
+          atLimit={selectionCount >= 50}
+          disabled={submitting}
+          onPin={pinProwlerEvidence}
+          onRemove={removeProwlerEvidence}
+          onAuthFailure={guardAccess}
+        />
 
-      <EngagementStatementPicker
-        access={access} pinned={statement} disabled={submitting} atLimit={selectionCount >= 50}
-        onAuthFailure={guardAccess}
-        onPin={(selected) => setPinned((previous) =>
-          !previous.statement && countSelections(previous) < 50
-            ? { ...previous, statement: selected } : previous)}
-        onRemove={() => setPinned((previous) => ({ ...previous, statement: undefined }))}
-      />
+        <EngagementStatementPicker
+          access={access} pinned={statement} disabled={submitting} atLimit={selectionCount >= 50}
+          onAuthFailure={guardAccess}
+          onPin={(selected) => setPinned((previous) =>
+            !previous.statement && countSelections(previous) < 50
+              ? { ...previous, statement: selected } : previous)}
+          onRemove={() => setPinned((previous) => ({ ...previous, statement: undefined }))}
+        />
 
-      <CreateEngagementWindow
-        access={access} pinned={windowSample} disabled={submitting} atLimit={selectionCount >= 50}
-        periodFrom={periodFrom} periodUntil={periodUntil} onAuthFailure={guardAccess}
-        canPin={(samples) =>
-          effectiveSelections(selections, samples).length
-          + pinned.policyIds.length
-          + manualEvidence.length
-          + prowlerEvidence.length
-          + documents.length
-          + Number(Boolean(statement))
-          < 50}
-        onPin={(sample) => setPinned((previous) => {
-          const next = { ...previous, windowSample: sample };
-          return previous.windowSample || countSelections(next) > 50 ? previous : next;
-        })}
-        onRemove={() => setPinned((previous) => ({ ...previous, windowSample: undefined }))}
-      />
+        <CreateEngagementWindow
+          access={access} pinned={windowSample} disabled={submitting} atLimit={selectionCount >= 50}
+          periodFrom={periodFrom} periodUntil={periodUntil} onAuthFailure={guardAccess}
+          canPin={(samples) =>
+            effectiveSelections(selections, samples).length
+            + pinned.policyIds.length
+            + manualEvidence.length
+            + prowlerEvidence.length
+            + documents.length
+            + Number(Boolean(statement))
+            < 50}
+          onPin={(sample) => setPinned((previous) => {
+            const next = { ...previous, windowSample: sample };
+            return previous.windowSample || countSelections(next) > 50 ? previous : next;
+          })}
+          onRemove={() => setPinned((previous) => ({ ...previous, windowSample: undefined }))}
+        />
       </AsOfDateContext.Provider>
     </FormDrawer>
   );
