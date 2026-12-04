@@ -11,7 +11,7 @@ async fn assigned_evidence_requests_preserve_old_scope_and_accept_one_custody_su
     sqlx::migrate!().run(&pool).await.unwrap();
     let workspace = access::random_token().unwrap();
     let foreign_workspace = access::random_token().unwrap();
-    let app = crate::app(
+    let app = crate::handoff_package::tests::signed_app(
         AppState {
             pool: pool.clone(),
             evidence_store: None,

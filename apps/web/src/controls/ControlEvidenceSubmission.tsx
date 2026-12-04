@@ -10,6 +10,7 @@ import { useCallback, useId, useLayoutEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { ScopePageActions } from "../program-scope/ScopeRecords";
 import { useScopeRecords } from "../program-scope/useScopeRecords";
+import { DateText } from "../ui/DateText";
 import { listCustodyEvidence, type EvidenceChoice, type EvidenceRequest } from "./evidenceRequestTransport";
 import ManualEvidenceDetails from "./ManualEvidenceDetails";
 import ManualEvidenceForm from "./ManualEvidenceForm";
@@ -56,7 +57,7 @@ function ExistingEvidence({ access, request, busy, error, onConfirm, onScopeErro
               {choices.map((item) => (
                 <ListItem key={item.id} label={item.title} description={(
                   <VStack gap={2} hAlign="start">
-                    <Text type="supporting"><time dateTime={item.evidenceOn}>{item.evidenceOn}</time> · <Code>{item.documentReference}</Code></Text>
+                    <Text type="supporting"><DateText value={item.evidenceOn} /> · <Code>{item.documentReference}</Code></Text>
                     <Button label={`Choose evidence ${item.id}`} variant="secondary" onClick={() => setSelected(item)} />
                   </VStack>
                 )} />

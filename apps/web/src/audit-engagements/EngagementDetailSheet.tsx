@@ -26,6 +26,7 @@ import { useEngagementTeam } from "./useEngagementTeam";
 import { EngagementFeedbackSection } from "./EngagementFeedbackSection";
 import { FollowUpThreadPanel } from "./FollowUpThreadPanel";
 import { focusNarrowHeading, formatSelectionLabel, selectionKey, selectionMatches } from "./helpers";
+import { HandoffExportPanel } from "../handoff-package/HandoffExportPanel";
 import { PinnedEvidencePanel } from "./PinnedEvidencePanel";
 import PinnedDocumentVersions from "./PinnedDocumentVersions";
 import PinnedManualEvidence from "./PinnedManualEvidence";
@@ -91,12 +92,9 @@ export function EngagementDetailSheet({
     setRevokeOpen,
     revokeBusy,
     revokeError,
-    exportBusy,
-    exportError,
     refreshDetail,
     retryEvidence,
     confirmRevoke,
-    handleExportHandoff,
   } = useEngagementDetail({
     access,
     engagementId,
@@ -117,6 +115,7 @@ export function EngagementDetailSheet({
   const toast = useActionToast();
   const [dialog, setDialog] = useState<EngagementDialog>();
   const [inviting, setInviting] = useState(false);
+  const [exporting, setExporting] = useState(false);
   const [issuedCode, setIssuedCode] = useState<{ name: string; memberId: string; code: OneTimeCode }>();
   const inviteButton = useRef<HTMLButtonElement>(null);
   const handleTeamChanged = useCallback(() => {
@@ -257,8 +256,7 @@ export function EngagementDetailSheet({
               variant="secondary"
               size="sm"
               className="engagements-touch-action"
-              isLoading={exportBusy}
-              onClick={() => void handleExportHandoff()}
+              onClick={() => setExporting(true)}
             />
             {menuItems.length > 0 && (
               <MoreMenu label="More engagement actions" size="lg" alignment="end" items={menuItems} />
@@ -292,7 +290,6 @@ export function EngagementDetailSheet({
 
       {revokeError && <Banner status="error" role="alert" title={revokeError} />}
       {team.error && !dialog && !inviting && <Banner status="error" role="alert" title={team.error} />}
-      {exportError && <Banner status="error" role="alert" title={exportError} />}
 
       {revoked && access.role === "operator" && (
         <Banner
@@ -503,6 +500,18 @@ export function EngagementDetailSheet({
         onReopen={(input) => void runCommand("reopen", input, "Engagement reopened.")}
         onComplete={() => void runCommand("complete", {}, "Engagement completed.")}
         onRevoke={() => void confirmRevoke()}
+      />
+
+      <HandoffExportPanel
+        access={access}
+        engagementId={engagementId}
+        isOpen={exporting}
+        onClose={() => setExporting(false)}
+        onMissing={() => {
+          setExporting(false);
+          refreshDetail();
+        }}
+        onAuthFailure={onAuthFailure}
       />
 
       {operator && (

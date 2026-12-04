@@ -123,6 +123,7 @@ export const LIFECYCLES = {
     archived: attention("Archived"),
   },
   pin: { pinned: on("Pinned") },
+  engagement_at_export: { open: on("Open at export"), completed: done("Completed at export"), revoked: plain("Revoked at export") },
   download: { matched: done("Matched") },
   two_step_enrollment: { enrolled: on("Enrolled"), not_enrolled: attention("Not enrolled") },
   two_step_enforcement: { enforced: on("Enforced"), not_enforced: attention("Not enforced") },

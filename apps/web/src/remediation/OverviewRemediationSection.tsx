@@ -231,7 +231,7 @@ export function OverviewRemediationSection({
                       <MetadataListItem label="Failed run">
                         <Code className="remediation-code-wrap">{task.failureRunId}</Code>
                       </MetadataListItem>
-                      <MetadataListItem label="Observed (UTC)">
+                      <MetadataListItem label="Observed">
                         <TabularTimestamp value={task.observedAt} />
                       </MetadataListItem>
                       <MetadataListItem label="Owner">

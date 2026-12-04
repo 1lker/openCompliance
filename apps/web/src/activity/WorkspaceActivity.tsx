@@ -51,6 +51,8 @@ const labels = new Map([
   ["audit_feedback_read", "Audit feedback viewed"],
   ["audit_feedback_recorded", "Audit feedback recorded"],
   ["audit_handoff_exported", "Audit handoff exported"],
+  ["handoff_signing_key_created", "Handoff signing key created"],
+  ["handoff_signing_key_rotated", "Handoff signing key rotated"],
   ["audit_manual_evidence_read", "Pinned manual evidence viewed"],
   ["audit_report_read", "Pinned external report viewed"],
   ["evidence_exported", "Evidence exported"],

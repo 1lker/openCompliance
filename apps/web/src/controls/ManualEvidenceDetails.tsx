@@ -19,7 +19,7 @@ export default function ManualEvidenceDetails({ evidence }: { evidence: ManualEv
         <Text type="supporting">SHA-256</Text>
         <DigestValue digest={documentDigest} />
       </HStack>
-      <Text type="supporting">Recorded by <bdi>{submittedByMemberId}</bdi> on <CheckTimestamp value={recordedAt} compact /></Text>
+      <Text type="supporting">Recorded by <bdi>{submittedByMemberId}</bdi> on <CheckTimestamp value={recordedAt} /></Text>
     </VStack>
   );
 }

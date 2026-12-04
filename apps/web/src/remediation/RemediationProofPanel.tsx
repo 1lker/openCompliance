@@ -11,6 +11,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { CheckTimestamp, evidenceHref } from "../WorkspaceOverview";
+import { formatDateTime } from "../ui/format";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { TabularTimestamp } from "./RemediationPrimitives";
 import type {
@@ -74,7 +75,7 @@ export function RemediationProofPanel({
     () => eligibleCandidates.map((candidate) => ({
       value: `${candidate.runId}:${candidate.checkId}`,
       label: `Run ${candidate.runId} · ${candidate.checkId}`,
-      description: `Passed · Observed ${candidate.observedAt}`,
+      description: `Passed · Observed ${formatDateTime(candidate.observedAt)}`,
     })),
     [eligibleCandidates],
   );
@@ -134,7 +135,7 @@ export function RemediationProofPanel({
                   </HStack>
                 </MetadataListItem>
               )}
-              <MetadataListItem label="Observed (UTC)">
+              <MetadataListItem label="Observed">
                 <TabularTimestamp value={observedAt} />
               </MetadataListItem>
               {(failureRunId || failureRun) && (
@@ -150,7 +151,7 @@ export function RemediationProofPanel({
                 </MetadataListItem>
               )}
               {failureRun && (
-                <MetadataListItem label="Coverage window (UTC)">
+                <MetadataListItem label="Coverage window">
                   <Text type="supporting" hasTabularNumbers className="remediation-time">
                     <CheckTimestamp value={failureRun.windowFrom} /> to{" "}
                     <CheckTimestamp value={failureRun.windowUntil} />
@@ -175,7 +176,7 @@ export function RemediationProofPanel({
                 <MetadataListItem label="Passing scheduled run">
                   <Code className="remediation-code-wrap">{attachedProof.runId}</Code>
                 </MetadataListItem>
-                <MetadataListItem label="Observed (UTC)">
+                <MetadataListItem label="Observed">
                   <TabularTimestamp value={attachedProof.observedAt} />
                 </MetadataListItem>
                 <MetadataListItem label="Verified by">
@@ -206,7 +207,7 @@ export function RemediationProofPanel({
                     </Code>
                   </HStack>
                 </MetadataListItem>
-                <MetadataListItem label="Observed (UTC)">
+                <MetadataListItem label="Observed">
                   <TabularTimestamp value={selectedCandidate.observedAt} />
                 </MetadataListItem>
                 <MetadataListItem label="Chronology check">

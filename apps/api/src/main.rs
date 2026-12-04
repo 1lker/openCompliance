@@ -27,6 +27,7 @@ mod github_store;
 mod github_transport;
 mod github_window_store;
 mod google_routes;
+mod handoff_package;
 mod members;
 mod my_work;
 mod notifications;
@@ -37,6 +38,7 @@ mod page_cursor;
 mod people;
 mod portable_bundle;
 mod remediation_tasks;
+mod server_secret;
 mod setup_check;
 mod test_catalog;
 mod vendors;
@@ -290,9 +292,18 @@ pub(crate) struct AppState {
         vendors::start_use,
         vendors::offboard,
         vendors::reviews::record,
-        vendors::reviews::for_risk
+        vendors::reviews::for_risk,
+        audit_engagement::handoff_history::list,
+        handoff_package::routes::list,
+        handoff_package::routes::rotate
     ),
-    components(schemas(Health, ApiError, my_work::WorkState, vendors::VendorView)),
+    components(schemas(
+        Health,
+        ApiError,
+        my_work::WorkState,
+        vendors::VendorView,
+        audit_engagement::handoff::Handoff
+    )),
     info(title = "Open Compliance API")
 )]
 struct Api;
@@ -361,6 +372,11 @@ async fn main() -> Result<(), Box<dyn Error>> {
             .map_err(|error| io::Error::other(format!("{}: {error}", error.code())))?;
         println!("{}", serde_json::to_string(&result)?);
         return Ok(());
+    }
+    if let Some(command) = arguments.first()
+        && command == "verify-handoff"
+    {
+        std::process::exit(handoff_package::verify::command(&arguments[1..]));
     }
     if let [command, path, digest] = arguments.as_slice()
         && command == "verify-google-directory"
@@ -439,6 +455,11 @@ async fn main() -> Result<(), Box<dyn Error>> {
     };
     let document_limits = if command.is_none() {
         Some(evidence_documents::settings::configure()?)
+    } else {
+        None
+    };
+    let handoff_signing = if command.is_none() {
+        handoff_package::signing::configure()?
     } else {
         None
     };
@@ -602,6 +623,9 @@ async fn main() -> Result<(), Box<dyn Error>> {
     if let Some(window) = audit_access_window {
         router = router.layer(Extension(window));
     }
+    if let Some(secret) = handoff_signing {
+        router = router.layer(Extension(secret));
+    }
     let result = axum::serve(listener, router)
         .with_graceful_shutdown(shutdown())
         .await;
@@ -739,7 +763,7 @@ fn access_command(arguments: &[String]) -> io::Result<Option<AccessCommand<'_>>>
     let invalid = || {
         io::Error::new(
             io::ErrorKind::InvalidInput,
-            "usage: open-compliance-api [--print-openapi | check-deployment [--live] | healthcheck | verify-recovery | verify-bundle <path> | verify-google-directory <file> <sha256:digest> | verify-connector-check <file> <sha256:digest> | verify-prowler-evidence <attachment-response> <report> | archive-evidence | restore-evidence <sha256> | issue-access <workspace> <member> <operator|tester|participant> | issue-access <workspace> <member> reviewer [<check-id>] | revoke-access <workspace> <member> | link-oidc-identity <workspace> <member> <subject> <operator|tester|participant> | link-oidc-identity <workspace> <member> <subject> reviewer [<check-id>]]",
+            "usage: open-compliance-api [--print-openapi | check-deployment [--live] | healthcheck | verify-recovery | verify-bundle <path> | verify-handoff <package> [--fingerprint <fingerprint>] | verify-google-directory <file> <sha256:digest> | verify-connector-check <file> <sha256:digest> | verify-prowler-evidence <attachment-response> <report> | archive-evidence | restore-evidence <sha256> | issue-access <workspace> <member> <operator|tester|participant> | issue-access <workspace> <member> reviewer [<check-id>] | revoke-access <workspace> <member> | link-oidc-identity <workspace> <member> <subject> <operator|tester|participant> | link-oidc-identity <workspace> <member> <subject> reviewer [<check-id>]]",
         )
     };
     let valid_subject = members::types::valid_subject;
@@ -1495,6 +1519,15 @@ fn app(state: AppState, web_dist: &Path) -> Router {
         .route(
             "/program/risks/{id}/vendor-findings",
             get(vendors::reviews::for_risk),
+        )
+        .route(
+            "/audit-engagements/{id}/exports",
+            get(audit_engagement::handoff_history::list),
+        )
+        .route("/handoff-signing-keys", get(handoff_package::routes::list))
+        .route(
+            "/handoff-signing-keys/rotate",
+            post(handoff_package::routes::rotate).layer(DefaultBodyLimit::max(1024)),
         )
         .fallback(api_not_found)
         .layer(SetResponseHeaderLayer::overriding(

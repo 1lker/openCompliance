@@ -505,6 +505,7 @@ test("reuses stable requestId across retries, rotates on target/success, separat
   const options = page.getByRole("option");
   await expect(options).toHaveCount(1);
   await expect(options.first()).toContainText(laterPassedCheckId);
+  await expect(options.first()).toContainText("Observed 26 Nov 2026, 08:45 UTC");
   await expect(page.getByRole("option", { name: new RegExp(sameSlugDifferentRepoCheckId) })).toHaveCount(0);
   await expect(page.getByRole("option", { name: new RegExp(differentInstallPassedCheckId) })).toHaveCount(0);
   await expect(page.getByRole("option", { name: new RegExp(earlierPassedCheckId) })).toHaveCount(0);
@@ -763,6 +764,7 @@ test("uses recorded checks outside the five recent checks and excludes unknown o
   const options = page.getByRole("option");
   await expect(options).toHaveCount(1);
   await expect(options.first()).toContainText(failedCheckId);
+  await expect(options.first()).toContainText("Observed 25 Nov 2026, 01:03 UTC");
   await page.keyboard.press("Escape");
 
   await section.getByRole("button", { name: "Verify with passing run" }).click();

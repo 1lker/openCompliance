@@ -176,7 +176,7 @@ test("assigned tester reports and auditor reviews only selected evidence in Comp
     await opPage.getByRole("radio", { name: "External reports", exact: true }).click();
     await opPage.getByRole("button", { name: `Load reports for ${findingTitle}`, exact: true }).click();
     await expect(opPage.getByText(`e2e-retest-${suffix}.pdf · Resolved`, { exact: true })).toBeVisible();
-    await opPage.getByRole("checkbox", { name: /Revision 2 · 2026-01-18/ }).check();
+    await opPage.getByRole("checkbox", { name: /Revision 2 · 18 Jan 2026/ }).check();
 
     await expect(opPage.getByRole("heading", { name: /Pin evidence selections \(2 \/ 50\)/ })).toBeVisible();
     await opPage.getByRole("button", { name: "Create engagement", exact: true }).click();
@@ -247,13 +247,20 @@ test("assigned tester reports and auditor reviews only selected evidence in Comp
     await expect(audPage.getByRole("button", { name: "Resolve follow-up", exact: true })).toHaveCount(0);
 
     // 7. Operator exports handoff and revokes engagement -> Auditor loses access (`404`)
+    await opPage.getByRole("button", { name: "Export handoff", exact: true }).click();
+    const exportPanel = opPage.getByRole("dialog", { name: "Export handoff package", exact: true });
     const [download] = await Promise.all([
       opPage.waitForEvent("download"),
-      opPage.getByRole("button", { name: "Export handoff", exact: true }).click(),
+      exportPanel.getByRole("button", { name: "Export package", exact: true }).click(),
     ]);
-    expect(download.suggestedFilename()).toContain("handoff");
-    const handoff = JSON.parse(await readFile(await download.path(), "utf8"));
-    expect(handoff.engagement.id).toBe(engagementId);
+    expect(download.suggestedFilename()).toBe("open-compliance-audit-handoff.zip");
+    // The package stores its files uncompressed, so the engagement ID is readable in its bytes.
+    const handoffPackage = await readFile(await download.path());
+    expect(handoffPackage.subarray(0, 2).toString("latin1")).toBe("PK");
+    expect(handoffPackage.includes(engagementId)).toBe(true);
+    await expect(exportPanel.getByRole("list", { name: "Past exports" }).getByRole("listitem")).toHaveCount(1);
+    await opPage.keyboard.press("Escape");
+    await expect(exportPanel).toHaveCount(0);
 
     await opPage.getByRole("button", { name: "Revoke engagement", exact: true }).click();
     const confirmDialog = opPage.getByRole("alertdialog", { name: "Revoke engagement access?", exact: true });

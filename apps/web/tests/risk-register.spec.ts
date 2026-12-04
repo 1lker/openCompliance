@@ -206,9 +206,11 @@ test("lists the check exceptions that name a risk and links each to its check", 
     expect(Object.fromEntries(target.searchParams)).toEqual({ view: "evidence", check: exception.checkId });
     await expect(links.nth(index)).toHaveText(exception.checkTitle);
   }
+  // A rejected exception never took effect, so its row carries no date.
+  const dated = namingExceptions.filter(({ state }) => state !== "rejected");
   const dates = exceptions.locator("time");
-  await expect(dates).toHaveCount(namingExceptions.length);
-  for (const [index, exception] of namingExceptions.entries()) {
+  await expect(dates).toHaveCount(dated.length);
+  for (const [index, exception] of dated.entries()) {
     await expect(dates.nth(index)).toHaveAttribute("datetime", exception.expiresAt);
   }
   await expect(exceptions).not.toContainText(/\d{4}-\d{2}-\d{2}T/);

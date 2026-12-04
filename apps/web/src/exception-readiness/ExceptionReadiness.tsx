@@ -14,6 +14,7 @@ import type { ExceptionsSnapshot } from "../overview-workflow/workflowState";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import { Person } from "../ui/Person";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
+import { expiryLabel } from "../ui/status/ExceptionStateText";
 import { exceptionHref, exceptionKey, type ExceptionRow } from "./transport";
 import { useExceptionReadiness } from "./useExceptionReadiness";
 
@@ -111,7 +112,7 @@ export default function ExceptionReadiness({
             <MetadataListItem label="Rejected">{shown.counts.rejected}</MetadataListItem>
             <MetadataListItem label="Expired">{shown.counts.expired}</MetadataListItem>
             <MetadataListItem label="Can no longer be decided">{shown.counts.undecidable}</MetadataListItem>
-            <MetadataListItem label="As of (UTC)">
+            <MetadataListItem label="As of">
               <CheckTimestamp value={shown.asOf} />
             </MetadataListItem>
           </MetadataList>
@@ -119,6 +120,7 @@ export default function ExceptionReadiness({
             <List aria-label="Exceptions" density="compact" hasDividers edge="flush">
               {shown.exceptions.map((item) => {
                 const key = exceptionKey(item);
+                const expiry = expiryLabel(item.state);
                 return (
                   <ListItem
                     key={key}
@@ -147,7 +149,7 @@ export default function ExceptionReadiness({
                           {item.recordedDecision ? states[item.recordedDecision] : "None recorded"}
                         </Text>
                         <Text type="supporting" color="secondary">
-                          {item.state !== "undecidable" && <>Expires <CheckTimestamp value={item.expiresAt} /> ·{" "}</>}
+                          {expiry && <>{expiry} <CheckTimestamp value={item.expiresAt} /> ·{" "}</>}
                           {item.hasVerifiedRetest ? "Verified retest recorded" : "No verified retest"}
                         </Text>
                         <Person person={item.owner} secondary="Owner" operator={item.ownerActive} />

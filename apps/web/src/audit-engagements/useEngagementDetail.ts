@@ -3,21 +3,19 @@ import type { ApiError, WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
 import { isAuthError, isNotFoundError, sameAccess, selectionKey, selectionMatches } from "./helpers";
 import {
-  exportAuditHandoff,
   getAuditEngagement,
   readAuditCheckRevision,
   readAuditExternalReport,
   revokeAuditEngagement,
 } from "./transport";
 import {
-  EngagementApiError,
   type AuditCheckEvidence,
   type AuditEngagementDetail,
   type AuditReportEvidence,
   type AuditSelection,
 } from "./types";
 
-/** Owns engagement detail loading, pinned evidence reads, revocation, and handoff export. */
+/** Owns engagement detail loading, pinned evidence reads and revocation. */
 export function useEngagementDetail({
   access,
   engagementId,
@@ -54,8 +52,6 @@ export function useEngagementDetail({
   const [revokeBusy, setRevokeBusy] = useState(false);
   const [revokeError, setRevokeError] = useState("");
 
-  const [exportBusy, setExportBusy] = useState(false);
-  const [exportError, setExportError] = useState("");
 
   const controllerRef = useRef<AbortController | null>(null);
   const hasDetailRef = useRef(false);
@@ -79,7 +75,6 @@ export function useEngagementDetail({
     setEvidenceError("");
     setRevokeOpen(false);
     setRevokeError("");
-    setExportError("");
   }, [access.memberId, access.role, access.workspaceId, engagementId]);
 
   useEffect(() => {
@@ -263,44 +258,6 @@ export function useEngagementDetail({
     }
   }, [access.memberId, access.workspaceId, engagementId, onAuthFailure, onRevoked, revokeBusy]);
 
-  const handleExportHandoff = useCallback(async () => {
-    const signal = controllerRef.current?.signal;
-    if (!signal || signal.aborted || exportBusy) return;
-    setExportBusy(true);
-    setExportError("");
-    try {
-      const blob = await exportAuditHandoff(
-        engagementId,
-        { workspaceId: access.workspaceId, memberId: access.memberId },
-        AbortSignal.any([signal, AbortSignal.timeout(15_000)]),
-      );
-      if (signal.aborted) return;
-      const url = URL.createObjectURL(blob);
-      const anchor = document.createElement("a");
-      anchor.href = url;
-      anchor.download = "open-compliance-audit-handoff.json";
-      anchor.click();
-      window.setTimeout(() => URL.revokeObjectURL(url), 1_000);
-    } catch (failure: unknown) {
-      if (signal.aborted) return;
-      if (isAuthError(failure)) {
-        onAuthFailure(failure);
-        return;
-      }
-      if (isNotFoundError(failure)) {
-        refreshDetail();
-        return;
-      }
-      if (failure instanceof EngagementApiError && failure.status === 422) {
-        setExportError("This handoff exceeds the maximum export size.");
-      } else {
-        setExportError("Could not export audit handoff.");
-      }
-    } finally {
-      if (!signal.aborted) setExportBusy(false);
-    }
-  }, [access.memberId, access.workspaceId, engagementId, exportBusy, onAuthFailure, refreshDetail]);
-
   return {
     detail,
     detailLoadedAt,
@@ -318,11 +275,8 @@ export function useEngagementDetail({
     setRevokeOpen,
     revokeBusy,
     revokeError,
-    exportBusy,
-    exportError,
     refreshDetail,
     retryEvidence,
     confirmRevoke,
-    handleExportHandoff,
   };
 }

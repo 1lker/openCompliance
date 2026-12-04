@@ -1154,11 +1154,16 @@
         },
         "responses": {
           "200": {
-            "description": "Download containing the exact selected evidence, reports and complete engagement feedback",
+            "description": "Signed handoff package: a ZIP archive holding manifest.json, its detached Ed25519 signature manifest.sig, handoff.json (the engagement, its audit team, the exact selected evidence, reports and complete feedback; schema Handoff) and the bytes of each selected document version. Verify it offline with verify-handoff.",
             "content": {
-              "application/json": {
+              "application/zip": {
                 "schema": {
-                  "$ref": "#/components/schemas/Handoff"
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
                 }
               }
             }
@@ -1203,8 +1208,18 @@
               }
             }
           },
+          "409": {
+            "description": "Signing is not set up on this server (handoff_signing_not_configured), or the signing key cannot be opened with the configured secret (handoff_signing_key_unreadable)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "422": {
-            "description": "Handoff exceeds 12 MiB of uncompressed PostgreSQL receipt text, 8 MiB of serialized JSON besides the selected document contents, or 1,000 feedback events",
+            "description": "Handoff exceeds 12 MiB of uncompressed PostgreSQL receipt text, 8 MiB of serialized JSON besides the selected document contents or 1,000 feedback events, or a selected document's file name is longer than a ZIP entry name can be",
             "content": {
               "application/json": {
                 "schema": {
@@ -1215,6 +1230,86 @@
           },
           "500": {
             "description": "Handoff or selected evidence unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/audit-engagements/{id}/exports": {
+      "get": {
+        "tags": [
+          "audit_engagement::handoff_history"
+        ],
+        "operationId": "listAuditHandoffExports",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Audit engagement ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "description": "nextAfter of the previous page",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Packages exported for the engagement, newest first, and the fingerprint of the key that signs the next one",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HandoffExports"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid cursor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Engagement unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Export history unavailable",
             "content": {
               "application/json": {
                 "schema": {
@@ -9855,6 +9950,177 @@
           },
           "500": {
             "description": "Requirements could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/handoff-signing-keys": {
+      "get": {
+        "tags": [
+          "handoff_package::routes"
+        ],
+        "operationId": "listHandoffSigningKeys",
+        "parameters": [
+          {
+            "name": "after",
+            "in": "query",
+            "description": "nextAfter of the previous page",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The workspace's handoff signing keys with their fingerprints and active dates; never a private key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SigningKeys"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid cursor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Operator access is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unavailable in public demo mode",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Keys unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/handoff-signing-keys/rotate": {
+      "post": {
+        "tags": [
+          "handoff_package::routes"
+        ],
+        "operationId": "rotateHandoffSigningKey",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OperatorRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "A new key signs from now on; the previous key is retired and still listed, so packages it signed still verify. Activity records the rotation. Repeating a request ID returns the keys without rotating again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SigningKeys"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Operator access, the request origin or the session binding was refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Signing is not set up on this server",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The key could not be rotated",
             "content": {
               "application/json": {
                 "schema": {
@@ -24567,6 +24833,7 @@
         "required": [
           "formatVersion",
           "engagement",
+          "auditTeam",
           "checks",
           "reports",
           "feedback"
@@ -24582,6 +24849,13 @@
               }
             ]
           },
+          "auditTeam": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EngagementReviewer"
+            },
+            "description": "The audit team as the exporter sees it: current reviewers, and for operators removed ones too."
+          },
           "checks": {
             "type": "array",
             "items": {
@@ -24593,7 +24867,7 @@
             "items": {
               "$ref": "#/components/schemas/HandoffDocumentVersion"
             },
-            "description": "Selected document versions. Verify each offline: SHA-256 of the decoded content equals its digest."
+            "description": "Selected document versions. Each one's exact bytes are a file of the package, listed in its manifest."
           },
           "engagement": {
             "$ref": "#/components/schemas/AuditEngagement"
@@ -24655,16 +24929,95 @@
           {
             "type": "object",
             "properties": {
-              "contentBase64": {
+              "file": {
                 "type": [
                   "string",
                   "null"
                 ],
-                "description": "The exact bytes, base64-encoded. Absent once access to the version was withdrawn."
+                "description": "Path of the exact bytes inside the package. Absent once access to the version was withdrawn."
               }
             }
           }
         ]
+      },
+      "HandoffExport": {
+        "type": "object",
+        "required": [
+          "id",
+          "exportedAt",
+          "exportedBy",
+          "packageDigest",
+          "packageSize",
+          "keyFingerprint",
+          "engagementState"
+        ],
+        "properties": {
+          "engagementState": {
+            "type": "string",
+            "description": "Where the engagement stood when the package was exported: completed, revoked or open."
+          },
+          "exportedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "exportedBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "id": {
+            "type": "string"
+          },
+          "keyFingerprint": {
+            "type": "string",
+            "description": "Fingerprint of the key that signed the package."
+          },
+          "packageDigest": {
+            "type": "string",
+            "description": "SHA-256 of the package's signed manifest, prefixed with sha256:. verify-handoff prints the same value."
+          },
+          "packageSize": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Size of the package file in bytes."
+          }
+        }
+      },
+      "HandoffExports": {
+        "type": "object",
+        "required": [
+          "access",
+          "signingConfigured",
+          "signingFingerprint",
+          "exports",
+          "nextAfter"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "exports": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HandoffExport"
+            }
+          },
+          "nextAfter": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "signingConfigured": {
+            "type": "boolean",
+            "description": "Whether this server can sign packages. Without it, export answers 409 handoff_signing_not_configured."
+          },
+          "signingFingerprint": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Fingerprint of the key that signs the next package; none before the workspace's first key exists."
+          }
+        }
       },
       "Health": {
         "type": "string",
@@ -30890,6 +31243,94 @@
           "accessCode",
           "oidc"
         ]
+      },
+      "SigningKey": {
+        "type": "object",
+        "description": "A signing key as operators see it: never the private part.",
+        "required": [
+          "id",
+          "publicKey",
+          "fingerprint",
+          "activatedAt",
+          "retiredAt",
+          "createdBy",
+          "createdForExportId"
+        ],
+        "properties": {
+          "activatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the key started signing."
+          },
+          "createdBy": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PersonRef",
+                "description": "The operator who created or rotated in the key; null when the server created the\nworkspace's first key for an export."
+              }
+            ]
+          },
+          "createdForExportId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The export the server created the key for, when no operator created it."
+          },
+          "fingerprint": {
+            "type": "string",
+            "description": "SHA-256 of the raw public key, in groups for reading aloud."
+          },
+          "id": {
+            "type": "string"
+          },
+          "publicKey": {
+            "type": "string",
+            "description": "The raw Ed25519 public key, base64-encoded."
+          },
+          "retiredAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the key stopped signing; packages it signed still verify with its public key."
+          }
+        }
+      },
+      "SigningKeys": {
+        "type": "object",
+        "required": [
+          "access",
+          "configured",
+          "keys",
+          "nextAfter"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "configured": {
+            "type": "boolean",
+            "description": "Whether this server has the secret that protects signing keys. Without it no package can be exported."
+          },
+          "keys": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SigningKey"
+            },
+            "description": "The active key first, then retired keys, newest first."
+          },
+          "nextAfter": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
       },
       "SourceCoverage": {
         "type": "string",
