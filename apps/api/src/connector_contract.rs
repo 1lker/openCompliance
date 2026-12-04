@@ -28,6 +28,7 @@ use utoipa::ToSchema;
 pub(crate) enum Provider {
     Github,
     GoogleWorkspace,
+    Slack,
 }
 
 impl Provider {
@@ -35,6 +36,7 @@ impl Provider {
         match self {
             Self::Github => "github",
             Self::GoogleWorkspace => "google_workspace",
+            Self::Slack => "slack",
         }
     }
 

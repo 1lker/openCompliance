@@ -1,0 +1,400 @@
+//! Contract tests on recorded Slack responses. No test calls Slack.
+
+use std::{
+    collections::{HashMap, VecDeque},
+    sync::{Arc, Mutex},
+};
+
+use axum::{
+    Router,
+    extract::{Path, State},
+    http::{HeaderMap, HeaderValue, StatusCode},
+    response::IntoResponse,
+    routing::post,
+};
+use chrono::Utc;
+use serde_json::{Value, json};
+use url::Url;
+
+use crate::{
+    access::AccessPolicy,
+    connector_contract::{CoverageReason, CoverageState, Outcome},
+    server_secret::EncryptionSecret,
+    slack_connector::{
+        Config, TokenSeal,
+        client::{Listing, Slack, SlackError, UserToken},
+        rules::{Parameters, Plan, Reading},
+    },
+};
+
+pub(crate) type Replies = Arc<Mutex<HashMap<String, VecDeque<(u16, Value)>>>>;
+
+/// A local stand-in for the Slack Web API that answers each method with its recorded replies in
+/// order and remembers every method called.
+pub(crate) struct FakeSlack {
+    pub(crate) calls: Arc<Mutex<Vec<String>>>,
+    pub(crate) slack: Slack,
+}
+
+async fn answer(
+    State((replies, calls)): State<(Replies, Arc<Mutex<Vec<String>>>)>,
+    Path(method): Path<String>,
+) -> impl IntoResponse {
+    calls.lock().unwrap().push(method.clone());
+    let reply = replies
+        .lock()
+        .unwrap()
+        .get_mut(&method)
+        .and_then(VecDeque::pop_front);
+    let mut headers = HeaderMap::new();
+    let Some((status, body)) = reply else {
+        return (StatusCode::NOT_FOUND, headers, String::new());
+    };
+    if method == "auth.test" {
+        headers.insert("x-oauth-scopes", HeaderValue::from_static("users:read"));
+    }
+    (
+        StatusCode::from_u16(status).unwrap(),
+        headers,
+        body.to_string(),
+    )
+}
+
+impl FakeSlack {
+    pub(crate) async fn start(replies: Vec<(&str, u16, Value)>) -> Self {
+        let mut map: HashMap<String, VecDeque<(u16, Value)>> = HashMap::new();
+        for (method, status, body) in replies {
+            map.entry(method.to_owned())
+                .or_default()
+                .push_back((status, body));
+        }
+        let replies = Arc::new(Mutex::new(map));
+        let calls = Arc::new(Mutex::new(Vec::new()));
+        let app = Router::new()
+            .route("/api/{method}", post(answer))
+            .with_state((replies, calls.clone()));
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        let slack = Slack::new(Url::parse(&format!("http://{address}/api/")).unwrap()).unwrap();
+        Self { calls, slack }
+    }
+}
+
+pub(crate) fn member(id: &str, name: &str, role: &str, two_factor: Option<bool>) -> Value {
+    let mut member = json!({
+        "id": id,
+        "team_id": "T0NORTHWIND",
+        "name": name.to_lowercase().replace(' ', "."),
+        "real_name": name,
+        "deleted": false,
+        "is_bot": false,
+        "is_admin": role == "admin" || role == "owner",
+        "is_owner": role == "owner",
+        "is_primary_owner": false,
+    });
+    if let Some(two_factor) = two_factor {
+        member["has_2fa"] = json!(two_factor);
+    }
+    member
+}
+
+pub(crate) fn page(members: Vec<Value>, next_cursor: &str) -> Value {
+    json!({
+        "ok": true,
+        "members": members,
+        "cache_ts": 1_733_300_000,
+        "response_metadata": { "next_cursor": next_cursor }
+    })
+}
+
+fn reading<'a>(listing: &'a Listing, plan: Option<Plan>) -> Reading<'a> {
+    let now = Utc::now();
+    Reading {
+        team_id: "T0NORTHWIND",
+        team_name: "Northwind",
+        plan,
+        listing,
+        started_at: now,
+        finished_at: now,
+    }
+}
+
+fn token() -> UserToken {
+    UserToken::parse("xoxp-1111-2222-3333-northwind").unwrap()
+}
+
+/// Two pages: the primary owner, an admin, a member, a deactivated admin, a bot and Slackbot.
+fn two_pages(
+    admin_two_factor: Option<bool>,
+    member_two_factor: Option<bool>,
+) -> Vec<(&'static str, u16, Value)> {
+    let mut deactivated = member("U0DEACT", "Former Admin", "admin", Some(false));
+    deactivated["deleted"] = json!(true);
+    let mut bot = member("U0BOT", "Deploy Bot", "member", None);
+    bot["is_bot"] = json!(true);
+    let mut owner = member("U0PRIYA", "Priya Shah", "owner", Some(true));
+    owner["is_primary_owner"] = json!(true);
+    vec![
+        (
+            "users.list",
+            200,
+            page(
+                vec![
+                    owner,
+                    member("U0MARCUS", "Marcus Lee", "admin", admin_two_factor),
+                    bot,
+                ],
+                "dXNlcjpVMEc5V0ZYTlo=",
+            ),
+        ),
+        (
+            "users.list",
+            200,
+            page(
+                vec![
+                    member("U0AMARA", "Amara Okafor", "member", member_two_factor),
+                    deactivated,
+                    member("USLACKBOT", "Slackbot", "member", None),
+                ],
+                "",
+            ),
+        ),
+    ]
+}
+
+#[tokio::test]
+async fn every_page_is_read_and_members_with_two_factor_pass() {
+    let fake = FakeSlack::start(two_pages(Some(true), Some(true))).await;
+    let listing = fake.slack.members(&token()).await;
+    assert_eq!(listing.error, None);
+    assert_eq!(listing.members.len(), 6);
+    assert_eq!(fake.calls.lock().unwrap().len(), 2);
+    let results = reading(&listing, Some(Plan::NotEnterprise)).results(Parameters {
+        max_owners_and_admins: Some(2),
+    });
+    let outcomes: Vec<Outcome> = results.iter().map(|result| result.outcome()).collect();
+    assert_eq!(
+        outcomes,
+        [Outcome::Passed, Outcome::Passed, Outcome::Passed]
+    );
+    // The deactivated admin, the bot and Slackbot are left out.
+    assert!(results.iter().all(|result| {
+        result.observations().iter().all(|fact| {
+            !["U0DEACT", "U0BOT", "USLACKBOT"]
+                .iter()
+                .any(|id| fact.key.ends_with(id))
+        })
+    }));
+}
+
+#[tokio::test]
+async fn two_factor_off_is_insufficient_evidence_that_names_the_plan_never_a_failure() {
+    for (plan, reason) in [
+        (Plan::NotEnterprise, CoverageReason::OutOfLicence),
+        (Plan::Enterprise, CoverageReason::MissingPermission),
+    ] {
+        let fake = FakeSlack::start(two_pages(Some(false), Some(true))).await;
+        let listing = fake.slack.members(&token()).await;
+        let results = reading(&listing, Some(plan)).results(Parameters::default());
+        for result in &results[..2] {
+            assert_eq!(result.outcome(), Outcome::InsufficientEvidence);
+            assert!(result.collection().coverage.reasons().contains(&reason));
+        }
+        let marcus = results[0]
+            .observations()
+            .iter()
+            .find(|fact| fact.key == "member-U0MARCUS")
+            .unwrap();
+        if plan == Plan::NotEnterprise {
+            assert!(marcus.detail.contains("Free, Pro or Business+"));
+        }
+        assert!(
+            results[0]
+                .observations()
+                .iter()
+                .any(|fact| fact.key == "plan")
+        );
+    }
+}
+
+#[tokio::test]
+async fn hidden_two_factor_state_is_insufficient_evidence() {
+    let fake = FakeSlack::start(two_pages(Some(true), None)).await;
+    let listing = fake.slack.members(&token()).await;
+    let results = reading(&listing, Some(Plan::NotEnterprise)).results(Parameters::default());
+    assert_eq!(results[0].outcome(), Outcome::Passed);
+    assert_eq!(results[1].outcome(), Outcome::InsufficientEvidence);
+    assert_eq!(
+        results[1].collection().coverage.reasons(),
+        [CoverageReason::MissingPermission]
+    );
+}
+
+#[tokio::test]
+async fn owner_and_admin_count_passes_fails_and_needs_a_limit() {
+    let fake = FakeSlack::start(two_pages(Some(true), Some(true))).await;
+    let listing = fake.slack.members(&token()).await;
+    let count = |limit| {
+        reading(&listing, Some(Plan::NotEnterprise)).results(Parameters {
+            max_owners_and_admins: limit,
+        })[2]
+            .outcome()
+    };
+    assert_eq!(count(Some(2)), Outcome::Passed);
+    assert_eq!(count(Some(1)), Outcome::Failed);
+    assert_eq!(count(None), Outcome::InsufficientEvidence);
+    // On Enterprise organization roles are not read: a count within the limit is not a pass,
+    // but a count already over it stays a failure.
+    let enterprise = |limit| {
+        reading(&listing, Some(Plan::Enterprise)).results(Parameters {
+            max_owners_and_admins: Some(limit),
+        })[2]
+            .outcome()
+    };
+    assert_eq!(enterprise(2), Outcome::InsufficientEvidence);
+    assert_eq!(enterprise(1), Outcome::Failed);
+}
+
+#[tokio::test]
+async fn a_refused_scope_a_rate_limit_or_a_broken_page_is_never_a_pass() {
+    let missing_scope = FakeSlack::start(vec![(
+        "users.list",
+        200,
+        json!({"ok": false, "error": "missing_scope", "needed": "users:read"}),
+    )])
+    .await;
+    let listing = missing_scope.slack.members(&token()).await;
+    assert_eq!(listing.error, Some(SlackError::MissingScope));
+    for result in reading(&listing, Some(Plan::NotEnterprise)).results(Parameters {
+        max_owners_and_admins: Some(5),
+    }) {
+        assert_eq!(result.outcome(), Outcome::InsufficientEvidence);
+        assert_eq!(result.collection().coverage.state(), CoverageState::Unknown);
+    }
+
+    let mut pages = two_pages(Some(true), Some(true));
+    pages[1] = (
+        "users.list",
+        429,
+        json!({"ok": false, "error": "ratelimited"}),
+    );
+    let limited = FakeSlack::start(pages).await;
+    let listing = limited.slack.members(&token()).await;
+    assert_eq!(listing.error, Some(SlackError::RateLimited));
+    assert_eq!(listing.members.len(), 3);
+    for result in reading(&listing, Some(Plan::NotEnterprise)).results(Parameters {
+        max_owners_and_admins: Some(5),
+    }) {
+        assert_eq!(result.outcome(), Outcome::InsufficientEvidence);
+        assert_eq!(result.collection().coverage.state(), CoverageState::Partial);
+        assert_eq!(
+            result.collection().coverage.reasons(),
+            [CoverageReason::RateLimit]
+        );
+    }
+
+    let restricted = FakeSlack::start(vec![(
+        "users.list",
+        200,
+        json!({"ok": false, "error": "enterprise_is_restricted"}),
+    )])
+    .await;
+    let listing = restricted.slack.members(&token()).await;
+    assert_eq!(listing.error, Some(SlackError::Plan));
+    let result = &reading(&listing, Some(Plan::Enterprise)).results(Parameters::default())[0];
+    assert_eq!(result.outcome(), Outcome::InsufficientEvidence);
+    assert_eq!(
+        result.collection().coverage.reasons(),
+        [CoverageReason::OutOfLicence]
+    );
+}
+
+#[tokio::test]
+async fn auth_test_names_the_team_the_plan_and_the_granted_scopes() {
+    let fake = FakeSlack::start(vec![(
+        "auth.test",
+        200,
+        json!({"ok": true, "url": "https://northwind.slack.com/", "team": "Northwind",
+               "user": "priya", "team_id": "T0NORTHWIND", "user_id": "U0PRIYA",
+               "enterprise_id": "E0NORTHWIND"}),
+    )])
+    .await;
+    let identity = fake.slack.identify(&token()).await.unwrap();
+    assert_eq!(identity.team_id, "T0NORTHWIND");
+    assert_eq!(identity.granted_scopes, ["users:read"]);
+    assert_eq!(Plan::of(&identity), Plan::Enterprise);
+}
+
+#[test]
+fn the_token_never_prints_and_opens_only_for_its_workspace_and_team() {
+    let token = token();
+    assert!(!format!("{token:?}").contains("xoxp"));
+    let seal = TokenSeal::new(&EncryptionSecret::from_bytes(&[9; 32]));
+    let sealed = seal.seal("northwind", "T0NORTHWIND", &token).unwrap();
+    assert!(!sealed.windows(4).any(|window| window == b"xoxp"));
+    assert!(seal.open("northwind", "T0NORTHWIND", &sealed).is_some());
+    assert!(seal.open("contoso", "T0NORTHWIND", &sealed).is_none());
+    assert!(seal.open("northwind", "T0OTHER", &sealed).is_none());
+    let other = TokenSeal::new(&EncryptionSecret::from_bytes(&[8; 32]));
+    assert!(other.open("northwind", "T0NORTHWIND", &sealed).is_none());
+    assert!(UserToken::parse("xoxb-bot-token").is_none());
+}
+
+#[test]
+fn configuration_needs_shared_sign_in_a_private_workspace_an_https_origin_and_the_secret() {
+    let directory = tempfile::tempdir().unwrap();
+    let secret_path = directory.path().join("client-secret");
+    std::fs::write(&secret_path, "northwind-client-secret\n").unwrap();
+    let token_path = directory.path().join("token");
+    std::fs::write(&token_path, "xoxp-1111-2222-3333-northwind\n").unwrap();
+    let settings = |extra: &[(&str, String)]| {
+        let mut values: HashMap<String, String> = HashMap::from([
+            (
+                "OPEN_COMPLIANCE_SLACK_WORKSPACE".to_owned(),
+                "northwind".to_owned(),
+            ),
+            (
+                "OPEN_COMPLIANCE_SLACK_TEAM_ID".to_owned(),
+                "T0NORTHWIND".to_owned(),
+            ),
+            (
+                "OPEN_COMPLIANCE_SLACK_CLIENT_ID".to_owned(),
+                "1111.2222".to_owned(),
+            ),
+            (
+                "OPEN_COMPLIANCE_SLACK_CLIENT_SECRET_FILE".to_owned(),
+                secret_path.to_str().unwrap().to_owned(),
+            ),
+        ]);
+        for (key, value) in extra {
+            values.insert((*key).to_owned(), value.clone());
+        }
+        values
+    };
+    let secret = || Ok(Some(EncryptionSecret::from_bytes(&[3; 32])));
+    let https = AccessPolicy::new("https://compliance.northwind.example", false, false).unwrap();
+    let http = AccessPolicy::new("http://localhost:3000", false, false).unwrap();
+    let load = |policy: &AccessPolicy, oidc: bool, values: &HashMap<String, String>| {
+        Config::load_with(policy, oidc, &|key| values.get(key).cloned(), secret)
+    };
+    let base = settings(&[]);
+    assert!(load(&https, true, &base).unwrap().is_some());
+    assert!(load(&https, false, &base).is_err());
+    assert!(load(&http, true, &base).is_err());
+    let token_file = settings(&[(
+        "OPEN_COMPLIANCE_SLACK_TOKEN_FILE",
+        token_path.to_str().unwrap().to_owned(),
+    )]);
+    assert!(load(&http, true, &token_file).unwrap().is_some());
+    let demo = settings(&[("OPEN_COMPLIANCE_SLACK_WORKSPACE", "demo".to_owned())]);
+    assert!(load(&https, true, &demo).is_err());
+    let bad_team = settings(&[("OPEN_COMPLIANCE_SLACK_TEAM_ID", "northwind".to_owned())]);
+    assert!(load(&https, true, &bad_team).is_err());
+    assert!(Config::load_with(&https, true, &|key| base.get(key).cloned(), || Ok(None)).is_err());
+    assert!(
+        Config::load_with(&https, true, &|_| None, || Ok(None))
+            .unwrap()
+            .is_none()
+    );
+}

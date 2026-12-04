@@ -15,6 +15,7 @@ use crate::{
     connector_contract::{Provider, RuleIdentity, github, google},
     control_register::starter_controls::library::{self, Library, LibraryEntry},
     framework_packs::catalogue,
+    slack_connector::rules as slack,
 };
 
 pub(crate) mod routes;
@@ -77,6 +78,42 @@ pub(crate) const SHIPPED: &[CatalogRule] = &[
             passes_when: "Every selected account is an active super admin with 2-Step Verification enrolled and enforced.",
             fails_when: "A selected account is suspended, is not a super admin, or does not have 2-Step Verification enrolled and enforced.",
             insufficient_when: "One or more selected accounts could not be read, for example because consent was withdrawn, a permission is missing or Google was unavailable.",
+        }],
+    },
+    CatalogRule {
+        rule: slack::ADMINS_TWO_FACTOR,
+        resource_scope: "Active owners and admins of the connected Slack workspace.",
+        how_to_fix: "Require two-factor authentication for the workspace (Admin, Security settings), or require SSO and enforce MFA at the identity provider. When evidence is insufficient, connect Slack with a workspace owner's or admin's token and run the tests again.",
+        versions: &[RuleVersion {
+            version: slack::ADMINS_TWO_FACTOR.version,
+            checks: "Lists the workspace members with users.list and reads the two-factor state of every active owner and admin (not deactivated, not a bot).",
+            passes_when: "Every active owner and admin has two-factor authentication on.",
+            fails_when: "An active owner or admin has neither two-factor authentication nor SSO sign-in. SSO sign-in is only readable on the Slack Enterprise plan.",
+            insufficient_when: "The member list could not be read to its last page, the token is not an owner's or admin's so two-factor state is hidden, or a member without two-factor authentication may sign in through SSO, which the workspace's plan does not expose. The result names the plan.",
+        }],
+    },
+    CatalogRule {
+        rule: slack::MEMBERS_TWO_FACTOR,
+        resource_scope: "Active members of the connected Slack workspace.",
+        how_to_fix: "Require two-factor authentication for all members (Admin, Security settings), or require SSO with an identity provider that enforces MFA. When evidence is insufficient, connect Slack with a workspace owner's or admin's token and run the tests again.",
+        versions: &[RuleVersion {
+            version: slack::MEMBERS_TWO_FACTOR.version,
+            checks: "Lists the workspace members with users.list and reads the two-factor state of every active member (not deactivated, not a bot).",
+            passes_when: "Every active member has two-factor authentication on.",
+            fails_when: "An active member has neither two-factor authentication nor SSO sign-in. SSO sign-in is only readable on the Slack Enterprise plan.",
+            insufficient_when: "The member list could not be read to its last page, the token is not an owner's or admin's so two-factor state is hidden, or a member without two-factor authentication may sign in through SSO, which the workspace's plan does not expose. The result names the plan.",
+        }],
+    },
+    CatalogRule {
+        rule: slack::OWNER_ADMIN_COUNT,
+        resource_scope: "Active owners and admins of the connected Slack workspace.",
+        how_to_fix: "Remove owner and admin roles that are not needed. When evidence is insufficient, set the limit on the Slack connection and run the tests again.",
+        versions: &[RuleVersion {
+            version: slack::OWNER_ADMIN_COUNT.version,
+            checks: "Counts the active members with the Slack owner or admin role and compares the count with the limit the operator set. Slack states no number, so there is no default.",
+            passes_when: "The number of active owners and admins is at most the limit.",
+            fails_when: "More active owners and admins than the limit.",
+            insufficient_when: "No limit is set, the member list could not be read to its last page, or the workspace is on the Enterprise plan, where organization-level owners and admins are not read yet.",
         }],
     },
 ];
@@ -188,15 +225,14 @@ pub(crate) fn validate(
         }
     }
     for entry in &library.entries {
-        let Some(rule) = entry.automated_rule.as_deref() else {
-            continue;
-        };
-        if find_version(rules, rule).is_none() {
-            problems.push(CatalogProblem::UnknownRule {
-                rule: rule.to_owned(),
-                entry: entry.id.clone(),
-                codes: entry_requirements(entry).iter().map(code).collect(),
-            });
+        for rule in entry.named_rules() {
+            if find_version(rules, rule).is_none() {
+                problems.push(CatalogProblem::UnknownRule {
+                    rule: rule.to_owned(),
+                    entry: entry.id.clone(),
+                    codes: entry_requirements(entry).iter().map(code).collect(),
+                });
+            }
         }
     }
     if problems.is_empty() {
@@ -301,12 +337,10 @@ impl CatalogRule {
         &self,
         library: &'a Library,
     ) -> impl Iterator<Item = &'a LibraryEntry> {
-        library.entries.iter().filter(|entry| {
-            entry
-                .automated_rule
-                .as_deref()
-                .is_some_and(|named| self.knows_version(named))
-        })
+        library
+            .entries
+            .iter()
+            .filter(|entry| entry.named_rules().any(|named| self.knows_version(named)))
     }
 
     /// The requirements the rule can support: the union of the codes of the starter library

@@ -103,10 +103,22 @@ pub(crate) struct LibraryEntry {
     /// Identifier of the shipped automated rule that checks this control.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) automated_rule: Option<String>,
+    /// Shipped connector tests, with their versions, that give evidence for this control
+    /// alongside the evidence its type names.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) connector_tests: Vec<String>,
     pub(crate) mappings: Vec<EntryMapping>,
 }
 
 impl LibraryEntry {
+    /// The automated rule and the connector tests the entry names.
+    pub(crate) fn named_rules(&self) -> impl Iterator<Item = &str> {
+        self.automated_rule
+            .as_deref()
+            .into_iter()
+            .chain(self.connector_tests.iter().map(String::as_str))
+    }
+
     /// Requirement codes this entry maps to in one pack edition.
     pub(crate) fn codes(&self, framework: &str, edition: &str) -> &[String] {
         self.mappings

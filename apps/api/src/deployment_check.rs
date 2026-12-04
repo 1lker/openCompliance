@@ -106,6 +106,7 @@ pub(crate) struct Report {
     due_soon_window: OptionalConfiguration,
     notifications: OptionalConfiguration,
     google_workspace: OptionalConfiguration,
+    slack: OptionalConfiguration,
     evidence_store: OptionalConfiguration,
     database: Database,
 }
@@ -122,6 +123,7 @@ impl Report {
             && self.due_soon_window.valid()
             && self.notifications.valid()
             && self.google_workspace.valid()
+            && self.slack.valid()
             && self.evidence_store.valid()
             && matches!(self.database, Database::Current)
     }
@@ -214,6 +216,17 @@ pub(crate) async fn inspect() -> Report {
     let notifications = OptionalConfiguration::from_result(
         crate::notifications::config::configure_with(&crate::oidc_routes::setting, "", None),
     );
+    let slack = match runtime_access_configuration() {
+        Ok(runtime) if runtime.seed_example => OptionalConfiguration::Disabled,
+        Ok(runtime) => match oidc_routes::check_configuration(&runtime.policy) {
+            Ok(mode) => OptionalConfiguration::from_result(crate::slack_connector::Config::load(
+                &runtime.policy,
+                matches!(mode, AuthenticationMode::Oidc),
+            )),
+            Err(_) => OptionalConfiguration::NotChecked,
+        },
+        Err(_) => OptionalConfiguration::NotChecked,
+    };
     let evidence_store = OptionalConfiguration::from_result(configured_evidence_store());
     let (database, preview_blocked) = tokio::time::timeout(
         DATABASE_CHECK_TIMEOUT,
@@ -232,6 +245,7 @@ pub(crate) async fn inspect() -> Report {
         due_soon_window,
         notifications,
         google_workspace,
+        slack,
         evidence_store,
         database,
     }

@@ -96,6 +96,9 @@ async fn sources(
             HealthState::NotConfigured
         }
     };
+    let slack = health::current(tx, workspace, Provider::Slack)
+        .await
+        .map_err(access::unavailable)?;
     let github_interval_hours = sqlx::query_scalar::<_, i32>(
         "SELECT interval_hours FROM github_check_schedules WHERE workspace_id = $1 AND enabled",
     )
@@ -107,6 +110,7 @@ async fn sources(
         health: vec![
             (Provider::Github, github),
             (Provider::GoogleWorkspace, google),
+            (Provider::Slack, slack),
         ],
         github_interval_hours,
     })

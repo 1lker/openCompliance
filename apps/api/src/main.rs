@@ -40,6 +40,7 @@ mod portable_bundle;
 mod remediation_tasks;
 mod server_secret;
 mod setup_check;
+mod slack_connector;
 mod test_catalog;
 mod vendors;
 mod workspace_activity;
@@ -182,6 +183,14 @@ pub(crate) struct AppState {
         google_routes::complete,
         google_routes::latest,
         google_routes::export,
+        slack_connector::routes::read,
+        slack_connector::routes::start,
+        slack_connector::routes::callback,
+        slack_connector::routes::complete,
+        slack_connector::routes::reschedule,
+        slack_connector::routes::verify,
+        slack_connector::routes::run_now,
+        slack_connector::routes::disconnect,
         connector_contract::routes::export,
         oidc_routes::options,
         oidc_routes::start,
@@ -592,6 +601,10 @@ async fn main() -> Result<(), Box<dyn Error>> {
     let evidence_schedule =
         tokio::spawn(control_register::evidence_schedule::job::run(state.clone()));
     let google = google_routes::Config::load(&state.access, state.oidc.is_some())?;
+    let slack = slack_connector::Config::load(&state.access, state.oidc.is_some())?;
+    let slack_schedule = slack
+        .clone()
+        .map(|config| tokio::spawn(slack_connector::schedule::run(state.pool.clone(), config)));
     let notifier_config = notifications::config::configure(state.access.origin())?;
     let notifier = notifier_config
         .clone()
@@ -601,6 +614,9 @@ async fn main() -> Result<(), Box<dyn Error>> {
         router = router.layer(Extension(config));
     }
     if let Some(config) = google {
+        router = router.layer(Extension(config));
+    }
+    if let Some(config) = slack {
         router = router.layer(Extension(config));
     }
     if let Some(scope) = prowler {
@@ -637,6 +653,10 @@ async fn main() -> Result<(), Box<dyn Error>> {
     }
     evidence_schedule.abort();
     let _ = evidence_schedule.await;
+    if let Some(schedule) = slack_schedule {
+        schedule.abort();
+        let _ = schedule.await;
+    }
     if let Some(notifier) = notifier {
         notifier.abort();
         let _ = notifier.await;
@@ -865,6 +885,35 @@ fn app(state: AppState, web_dist: &Path) -> Router {
             get(google_routes::latest),
         )
         .route("/connectors/github", get(github_routes::status))
+        .route("/connectors/slack", get(slack_connector::routes::read))
+        .route(
+            "/connectors/slack/start",
+            post(slack_connector::routes::start),
+        )
+        .route(
+            "/connectors/slack/callback",
+            get(slack_connector::routes::callback),
+        )
+        .route(
+            "/connectors/slack/complete",
+            post(slack_connector::routes::complete).layer(DefaultBodyLimit::max(8192)),
+        )
+        .route(
+            "/connectors/slack/schedule",
+            post(slack_connector::routes::reschedule),
+        )
+        .route(
+            "/connectors/slack/verify",
+            post(slack_connector::routes::verify),
+        )
+        .route(
+            "/connectors/slack/run",
+            post(slack_connector::routes::run_now),
+        )
+        .route(
+            "/connectors/slack/disconnect",
+            post(slack_connector::routes::disconnect),
+        )
         .route(
             "/connectors/inventory",
             get(connector_inventory::routes::list),

@@ -455,6 +455,10 @@
       "scope": "Production systems and the code and infrastructure that run them.",
       "evidenceType": "recurring_manual_evidence",
       "reviewInterval": "quarterly",
+      "connectorTests": [
+        "slack.admins-2fa-or-sso@1",
+        "slack.owner-admin-count@1"
+      ],
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -482,6 +486,9 @@
       "evidenceType": "automated_rule",
       "reviewInterval": "monthly",
       "automatedRule": "google-workspace.selected-super-admin-2sv@1",
+      "connectorTests": [
+        "slack.admins-2fa-or-sso@1"
+      ],
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -514,6 +521,9 @@
       "scope": "Every system in program scope.",
       "evidenceType": "policy",
       "reviewInterval": "yearly",
+      "connectorTests": [
+        "slack.all-users-2fa-or-sso@1"
+      ],
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
