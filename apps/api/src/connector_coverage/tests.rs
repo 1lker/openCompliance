@@ -1,0 +1,741 @@
+use std::collections::{BTreeMap, BTreeSet};
+
+use axum::http::StatusCode;
+use chrono::{DateTime, TimeZone, Utc};
+use serde_json::{Value, json};
+
+use super::{ActivePack, Assembled, ConnectorState, Progress, assemble};
+use crate::{
+    access::{self, Role},
+    connector_contract::{
+        Provider, RuleIdentity,
+        health::{self, HealthChange, HealthState},
+    },
+    control_register::starter_controls::library::{
+        self, EntryMapping, EvidenceType, Library, LibraryEntry, ReviewInterval,
+    },
+    framework_packs::Origin,
+    github_approval,
+    test_catalog::{
+        CatalogRule, RuleVersion, SHIPPED,
+        tests::{
+            app, configure_google, database, get, post, record_github, schedule_github,
+            scheduled_run, sign_in,
+        },
+    },
+};
+
+const SOC2: (&str, &str) = ("aicpa-soc2-security", "2017");
+const ISO: (&str, &str) = ("iso-iec-27001", "2022");
+const GDPR: (&str, &str) = ("eu-gdpr", "2016-679");
+const GITHUB: &str = "github.change-approval";
+const GOOGLE: &str = "google-workspace.selected-super-admin-2sv";
+const NEW_RULE: RuleIdentity = RuleIdentity {
+    id: "google-workspace.inactive-account-review",
+    version: "google-workspace.inactive-account-review@1",
+    provider: Provider::GoogleWorkspace,
+    permissions: &["directory.read"],
+    check_prefix: "google-inactive",
+    record_addressed: false,
+    title: "Inactive account review",
+    statement: "Accounts that have not signed in are reviewed.",
+};
+const ENDPOINT: &str = "/api/connector-coverage";
+
+fn at(day: u32) -> DateTime<Utc> {
+    Utc.with_ymd_and_hms(2026, 11, day, 9, 0, 0).unwrap()
+}
+
+fn pack(framework: (&str, &str)) -> ActivePack {
+    ActivePack {
+        id: 1,
+        origin: Origin::Shipped,
+        framework: framework.0.to_owned(),
+        edition: framework.1.to_owned(),
+        name: framework.0.to_owned(),
+    }
+}
+
+fn catalog_rule(rule: RuleIdentity) -> CatalogRule {
+    const VERSIONS: &[RuleVersion] = &[RuleVersion {
+        version: NEW_RULE.version,
+        checks: "Accounts that have not signed in recently are reviewed.",
+        passes_when: "Every inactive account was reviewed.",
+        fails_when: "An inactive account was not reviewed.",
+        insufficient_when: "The sign-in history could not be read.",
+    }];
+    CatalogRule {
+        rule,
+        resource_scope: "Accounts of the connected tenant.",
+        how_to_fix: "Review each inactive account.",
+        versions: VERSIONS,
+    }
+}
+
+/// The shipped library plus an entry that names `NEW_RULE` for the given SOC 2 codes.
+fn library_with_new_rule(codes: &[&str]) -> Library {
+    let mut library = library::require_valid().unwrap().clone();
+    library.entries.push(LibraryEntry {
+        id: "inactive-account-review".to_owned(),
+        title: "Inactive account review".to_owned(),
+        objective: "Review accounts that have not signed in.".to_owned(),
+        scope: "Production systems".to_owned(),
+        evidence_type: EvidenceType::AutomatedRule,
+        review_interval: ReviewInterval::Quarterly,
+        automated_rule: Some(NEW_RULE.version.to_owned()),
+        mappings: vec![EntryMapping {
+            framework: SOC2.0.to_owned(),
+            edition: SOC2.1.to_owned(),
+            requirements: codes.iter().map(|code| (*code).to_owned()).collect(),
+        }],
+    });
+    library
+}
+
+fn progress(rules: &[CatalogRule], health: HealthState, ran: &[&str]) -> Vec<Progress> {
+    rules
+        .iter()
+        .map(|rule| Progress {
+            rule_id: rule.rule.id,
+            provider: rule.rule.provider,
+            health,
+            last_complete_run_at: ran.contains(&rule.rule.id).then(|| at(20)),
+        })
+        .collect()
+}
+
+fn assembled(
+    rules: &[CatalogRule],
+    library: &Library,
+    packs: &[ActivePack],
+    progress: &[Progress],
+) -> Assembled {
+    assemble(rules, library, packs, progress, BTreeMap::new())
+}
+
+fn identifiers(codes: &[String]) -> BTreeSet<&str> {
+    codes.iter().map(String::as_str).collect()
+}
+
+#[test]
+fn only_a_set_up_connector_that_is_healthy_and_has_run_counts_as_coverage() {
+    use HealthState::{Configured, Degraded, NotConfigured, Revoked, Verified};
+    let library = library::require_valid().unwrap();
+    let github_rule = &SHIPPED[..1];
+    let cases = [
+        (NotConfigured, false, ConnectorState::NotSetUp, false),
+        // A result stored before the connector was disconnected is not coverage.
+        (NotConfigured, true, ConnectorState::NotSetUp, false),
+        (Configured, false, ConnectorState::NeverRun, false),
+        (Verified, false, ConnectorState::NeverRun, false),
+        (Configured, true, ConnectorState::Healthy, true),
+        (Verified, true, ConnectorState::Healthy, true),
+        (Degraded, true, ConnectorState::Degraded, false),
+        (Revoked, true, ConnectorState::Failing, false),
+        (Revoked, false, ConnectorState::Failing, false),
+    ];
+    for (health, ran, state, counts) in cases {
+        let ran: &[&str] = if ran { &[GITHUB] } else { &[] };
+        let result = assembled(
+            github_rule,
+            library,
+            &[pack(SOC2)],
+            &progress(github_rule, health, ran),
+        );
+        let connector = &result.connectors[0];
+        assert_eq!(connector.state, state, "{health:?} ran={ran:?}");
+        assert_eq!(connector.tests[0].covers, counts, "{health:?} ran={ran:?}");
+        assert_eq!(
+            identifiers(&result.codes[0].covered),
+            if counts {
+                BTreeSet::from(["CC5.2", "CC8.1"])
+            } else {
+                BTreeSet::new()
+            },
+            "{health:?} ran={ran:?}"
+        );
+        // The requirements stay listed whatever the state: they are what the test would cover.
+        assert_eq!(
+            identifiers(&result.codes[0].with_test),
+            BTreeSet::from(["CC5.2", "CC8.1"])
+        );
+    }
+}
+
+#[test]
+fn a_connected_test_that_has_not_run_does_not_cover_beside_one_that_has() {
+    let library = library_with_new_rule(&["CC7.2"]);
+    let rules = [SHIPPED[1], catalog_rule(NEW_RULE)];
+    let result = assembled(
+        &rules,
+        &library,
+        &[pack(SOC2)],
+        &progress(&rules, HealthState::Verified, &[GOOGLE]),
+    );
+    let tests = &result.connectors[0].tests;
+    assert_eq!(result.connectors[0].state, ConnectorState::Healthy);
+    assert!(tests[0].covers && !tests[1].covers);
+    assert_eq!(
+        identifiers(&result.codes[0].covered),
+        BTreeSet::from(["CC6.1"])
+    );
+    assert_eq!(
+        identifiers(&result.codes[0].with_test),
+        BTreeSet::from(["CC6.1", "CC7.2"])
+    );
+}
+
+#[test]
+fn a_rule_added_to_the_catalog_appears_under_its_connector_with_its_codes_and_counts() {
+    let before = assembled(
+        &SHIPPED[1..],
+        library::require_valid().unwrap(),
+        &[pack(SOC2)],
+        &progress(&SHIPPED[1..], HealthState::NotConfigured, &[]),
+    );
+    assert_eq!(before.connectors.len(), 1);
+    assert_eq!(before.connectors[0].tests.len(), 1);
+    assert_eq!(
+        identifiers(&before.codes[0].with_test),
+        BTreeSet::from(["CC6.1"])
+    );
+
+    let library = library_with_new_rule(&["CC7.2", "CC8.1"]);
+    let rules = [SHIPPED[1], catalog_rule(NEW_RULE)];
+    let after = assembled(
+        &rules,
+        &library,
+        &[pack(SOC2)],
+        &progress(&rules, HealthState::NotConfigured, &[]),
+    );
+    assert_eq!(after.connectors.len(), 1);
+    let tests = &after.connectors[0].tests;
+    assert_eq!(
+        tests.iter().map(|test| test.rule_id).collect::<Vec<_>>(),
+        [GOOGLE, NEW_RULE.id]
+    );
+    let listed: BTreeSet<&str> = tests[1]
+        .requirements
+        .iter()
+        .map(|requirement| requirement.identifier.as_str())
+        .collect();
+    assert_eq!(listed, BTreeSet::from(["CC7.2", "CC8.1"]));
+    assert_eq!(
+        identifiers(&after.codes[0].with_test),
+        BTreeSet::from(["CC6.1", "CC7.2", "CC8.1"])
+    );
+}
+
+#[test]
+fn a_catalog_lists_exactly_the_connectors_of_its_rules_in_catalog_order() {
+    let library = library::require_valid().unwrap();
+    let both = assembled(
+        SHIPPED,
+        library,
+        &[pack(SOC2)],
+        &progress(SHIPPED, HealthState::NotConfigured, &[]),
+    );
+    assert_eq!(
+        both.connectors
+            .iter()
+            .map(|connector| connector.provider)
+            .collect::<Vec<_>>(),
+        [Provider::Github, Provider::GoogleWorkspace]
+    );
+    let google_only = assembled(
+        &SHIPPED[1..],
+        library,
+        &[pack(SOC2)],
+        &progress(&SHIPPED[1..], HealthState::NotConfigured, &[]),
+    );
+    assert_eq!(
+        google_only
+            .connectors
+            .iter()
+            .map(|connector| connector.provider)
+            .collect::<Vec<_>>(),
+        [Provider::GoogleWorkspace]
+    );
+}
+
+#[test]
+fn a_connector_the_release_does_not_ship_is_not_listed_or_counted() {
+    // A planned connector exists only as a library entry that names a rule the catalog does not
+    // describe: it adds no connector and no requirement to any count.
+    let mut library = library::require_valid().unwrap().clone();
+    library.entries.push(LibraryEntry {
+        id: "planned-cloud-logging".to_owned(),
+        title: "Cloud logging".to_owned(),
+        objective: "Logging is on.".to_owned(),
+        scope: "Cloud accounts".to_owned(),
+        evidence_type: EvidenceType::AutomatedRule,
+        review_interval: ReviewInterval::Quarterly,
+        automated_rule: Some("planned-cloud.logging@1".to_owned()),
+        mappings: vec![EntryMapping {
+            framework: SOC2.0.to_owned(),
+            edition: SOC2.1.to_owned(),
+            requirements: vec!["CC7.2".to_owned()],
+        }],
+    });
+    let result = assembled(
+        SHIPPED,
+        &library,
+        &[pack(SOC2)],
+        &progress(SHIPPED, HealthState::Verified, &[GITHUB, GOOGLE]),
+    );
+    assert_eq!(result.connectors.len(), 2);
+    assert!(!identifiers(&result.codes[0].with_test).contains("CC7.2"));
+    assert!(!identifiers(&result.codes[0].covered).contains("CC7.2"));
+}
+
+#[test]
+fn a_requirement_only_one_connector_tests_stays_manual_without_it() {
+    let library = library::require_valid().unwrap();
+    let result = assembled(
+        SHIPPED,
+        library,
+        &[pack(SOC2)],
+        &progress(SHIPPED, HealthState::NotConfigured, &[]),
+    );
+    let manual = |index: usize| -> BTreeSet<&str> {
+        result.connectors[index]
+            .manual_without
+            .iter()
+            .map(|requirement| requirement.identifier.as_str())
+            .collect()
+    };
+    assert_eq!(manual(0), BTreeSet::from(["CC5.2", "CC8.1"]));
+    assert_eq!(manual(1), BTreeSet::from(["CC6.1"]));
+
+    // A second connector that also tests CC8.1 takes it off the first one's manual list.
+    let library = library_with_new_rule(&["CC8.1"]);
+    let mut rules = SHIPPED.to_vec();
+    rules.push(catalog_rule(NEW_RULE));
+    let result = assembled(
+        &rules,
+        &library,
+        &[pack(SOC2)],
+        &progress(&rules, HealthState::NotConfigured, &[]),
+    );
+    let github_manual: BTreeSet<&str> = result.connectors[0]
+        .manual_without
+        .iter()
+        .map(|requirement| requirement.identifier.as_str())
+        .collect();
+    assert_eq!(github_manual, BTreeSet::from(["CC5.2"]));
+}
+
+#[test]
+fn only_the_requirements_of_active_frameworks_are_listed() {
+    let library = library::require_valid().unwrap();
+    let progress = progress(SHIPPED, HealthState::NotConfigured, &[]);
+    let soc2_only = assembled(SHIPPED, library, &[pack(SOC2)], &progress);
+    let all = assembled(
+        SHIPPED,
+        library,
+        &[pack(SOC2), pack(ISO), pack(GDPR)],
+        &progress,
+    );
+    let codes = |result: &Assembled, rule: usize, connector: usize| -> BTreeSet<String> {
+        result.connectors[connector].tests[rule]
+            .requirements
+            .iter()
+            .map(|requirement| format!("{}/{}", requirement.framework, requirement.identifier))
+            .collect()
+    };
+    assert_eq!(
+        codes(&soc2_only, 0, 1),
+        BTreeSet::from(["aicpa-soc2-security/CC6.1".to_owned()])
+    );
+    assert_eq!(codes(&all, 0, 1).len(), 4);
+    assert!(identifiers(&all.codes[1].with_test).contains("A.5.17"));
+    assert!(identifiers(&all.codes[2].with_test).contains("ART-32"));
+}
+
+fn adopted_entries(library: &Library) -> Vec<&str> {
+    ["change-approval", "admin-two-step-verification"]
+        .into_iter()
+        .filter(|id| library.entry(id).is_some())
+        .collect()
+}
+
+async fn activate(
+    app: &axum::Router,
+    cookie: &str,
+    workspace: &str,
+    framework: (&str, &str),
+    active: bool,
+) {
+    let (status, body) = post(
+        app,
+        &format!(
+            "/api/framework-packs/shipped/{}/{}/activation",
+            framework.0, framework.1
+        ),
+        cookie,
+        json!({
+            "workspaceId": workspace, "memberId": "operator",
+            "requestId": access::random_token().unwrap(), "active": active
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+}
+
+async fn adopt_starter_set(
+    app: &axum::Router,
+    cookie: &str,
+    workspace: &str,
+    frameworks: &[(&str, &str)],
+) {
+    let library = library::require_valid().unwrap();
+    let packs: Vec<Value> = frameworks
+        .iter()
+        .map(|(framework, edition)| json!({"framework": framework, "edition": edition}))
+        .collect();
+    let (status, body) = post(
+        app,
+        "/api/starter-controls/adoptions",
+        cookie,
+        json!({
+            "workspaceId": workspace, "memberId": "operator", "requestId": "adopt-automated",
+            "libraryVersion": library.version, "packs": packs,
+            "entryIds": adopted_entries(library), "ownerMemberId": "operator"
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+}
+
+fn connector<'a>(view: &'a Value, provider: &str) -> &'a Value {
+    view["connectors"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|connector| connector["provider"] == provider)
+        .unwrap_or_else(|| panic!("{provider} is missing"))
+}
+
+fn framework<'a>(view: &'a Value, framework: &str) -> &'a Value {
+    view["frameworks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|item| item["framework"] == framework)
+        .unwrap_or_else(|| panic!("{framework} is missing"))
+}
+
+fn test_of<'a>(view: &'a Value, provider: &str, rule: &str) -> &'a Value {
+    connector(view, provider)["tests"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|test| test["ruleId"] == rule)
+        .unwrap_or_else(|| panic!("{rule} is missing"))
+}
+
+fn codes(test: &Value, framework: &str) -> BTreeSet<String> {
+    test["requirements"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|requirement| requirement["framework"] == framework)
+        .map(|requirement| requirement["identifier"].as_str().unwrap().to_owned())
+        .collect()
+}
+
+async fn record_health(
+    pool: &sqlx::PgPool,
+    workspace: &str,
+    provider: Provider,
+    state: HealthState,
+) {
+    let mut tx = pool.begin().await.unwrap();
+    health::record(
+        &mut tx,
+        workspace,
+        provider,
+        HealthChange {
+            state,
+            reason: None,
+        },
+    )
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+}
+
+/// One completed scheduled GitHub run over a passed pull request.
+async fn complete_github_run(pool: &sqlx::PgPool, workspace: &str) {
+    let check = record_github(
+        pool,
+        workspace,
+        41,
+        "2026-11-20T09:00:00Z",
+        github_approval::Outcome::Passed,
+    )
+    .await;
+    schedule_github(pool, workspace).await;
+    scheduled_run(
+        pool,
+        workspace,
+        1,
+        "2026-11-20T09:05:00Z",
+        "passed",
+        None,
+        &[&check],
+    )
+    .await;
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn with_nothing_connected_every_connector_is_not_set_up_and_nothing_is_covered() {
+    let pool = database().await;
+    let workspace = access::random_token().unwrap();
+    let app = app(&pool, None);
+    let operator = sign_in(&pool, &app, &workspace, "operator", Role::Operator).await;
+    activate(&app, &operator, &workspace, SOC2, true).await;
+    adopt_starter_set(&app, &operator, &workspace, &[SOC2]).await;
+
+    let (status, view) = get(&app, ENDPOINT, &operator).await;
+    assert_eq!(status, StatusCode::OK, "{view}");
+    assert_eq!(view["access"]["workspaceId"], workspace.as_str());
+    let providers: Vec<&str> = view["connectors"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|connector| connector["provider"].as_str().unwrap())
+        .collect();
+    assert_eq!(providers, ["github", "google_workspace"]);
+    for provider in providers {
+        assert_eq!(connector(&view, provider)["state"], "not_set_up");
+        assert_eq!(connector(&view, provider)["lastCompleteRunAt"], Value::Null);
+        for test in connector(&view, provider)["tests"].as_array().unwrap() {
+            assert_eq!(test["covers"], false);
+        }
+    }
+
+    let change_approval = test_of(&view, "github", GITHUB);
+    assert_eq!(
+        codes(change_approval, SOC2.0),
+        BTreeSet::from(["CC5.2".to_owned(), "CC8.1".to_owned()])
+    );
+    assert_eq!(
+        change_approval["intendedControls"][0]["title"],
+        "Independent approval of production changes"
+    );
+    assert_eq!(change_approval["starterControls"], json!([]));
+    let admin_2sv = test_of(&view, "google_workspace", GOOGLE);
+    assert_eq!(
+        codes(admin_2sv, SOC2.0),
+        BTreeSet::from(["CC6.1".to_owned()])
+    );
+
+    let soc2 = framework(&view, SOC2.0);
+    assert_eq!(soc2["withTest"], 3);
+    assert_eq!(soc2["covered"], 0);
+    assert_eq!(
+        soc2["manualOnly"].as_i64().unwrap() + soc2["withTest"].as_i64().unwrap(),
+        soc2["requirementCount"].as_i64().unwrap()
+    );
+    assert_eq!(
+        connector(&view, "github")["manualWithout"]
+            .as_array()
+            .unwrap()
+            .len(),
+        2
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_completed_github_run_covers_its_requirements_and_google_stays_not_set_up() {
+    let pool = database().await;
+    let workspace = access::random_token().unwrap();
+    let app = app(&pool, Some(&workspace));
+    let operator = sign_in(&pool, &app, &workspace, "operator", Role::Operator).await;
+    activate(&app, &operator, &workspace, SOC2, true).await;
+    adopt_starter_set(&app, &operator, &workspace, &[SOC2]).await;
+
+    // Connected and never run: listed as connected, and covering nothing.
+    let (_, view) = get(&app, ENDPOINT, &operator).await;
+    assert_eq!(connector(&view, "github")["state"], "never_run");
+    assert_eq!(test_of(&view, "github", GITHUB)["covers"], false);
+    assert_eq!(framework(&view, SOC2.0)["covered"], 0);
+    assert_eq!(framework(&view, SOC2.0)["withTest"], 3);
+
+    complete_github_run(&pool, &workspace).await;
+    let (status, view) = get(&app, ENDPOINT, &operator).await;
+    assert_eq!(status, StatusCode::OK, "{view}");
+    assert_eq!(connector(&view, "github")["state"], "healthy");
+    assert!(connector(&view, "github")["lastCompleteRunAt"].is_string());
+    assert_eq!(test_of(&view, "github", GITHUB)["covers"], true);
+    assert_eq!(framework(&view, SOC2.0)["covered"], 2);
+    assert_eq!(framework(&view, SOC2.0)["withTest"], 3);
+    assert_eq!(connector(&view, "google_workspace")["state"], "not_set_up");
+    assert_eq!(test_of(&view, "google_workspace", GOOGLE)["covers"], false);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_connected_connector_that_has_not_run_or_is_failing_covers_nothing() {
+    let pool = database().await;
+    let workspace = access::random_token().unwrap();
+    let app = app(&pool, Some(&workspace));
+    let operator = sign_in(&pool, &app, &workspace, "operator", Role::Operator).await;
+    activate(&app, &operator, &workspace, SOC2, true).await;
+    adopt_starter_set(&app, &operator, &workspace, &[SOC2]).await;
+
+    configure_google(&pool, &workspace).await;
+    let (_, view) = get(&app, ENDPOINT, &operator).await;
+    assert_eq!(connector(&view, "google_workspace")["state"], "never_run");
+    assert_eq!(framework(&view, SOC2.0)["covered"], 0);
+
+    complete_github_run(&pool, &workspace).await;
+    let (_, view) = get(&app, ENDPOINT, &operator).await;
+    assert_eq!(framework(&view, SOC2.0)["covered"], 2);
+
+    // The run stays recorded; the failing connection no longer counts for it.
+    record_health(&pool, &workspace, Provider::Github, HealthState::Revoked).await;
+    let (_, view) = get(&app, ENDPOINT, &operator).await;
+    assert_eq!(connector(&view, "github")["state"], "failing");
+    assert_eq!(test_of(&view, "github", GITHUB)["covers"], false);
+    assert_eq!(framework(&view, SOC2.0)["covered"], 0);
+
+    record_health(&pool, &workspace, Provider::Github, HealthState::Degraded).await;
+    let (_, view) = get(&app, ENDPOINT, &operator).await;
+    assert_eq!(connector(&view, "github")["state"], "degraded");
+    assert_eq!(framework(&view, SOC2.0)["covered"], 0);
+
+    record_health(&pool, &workspace, Provider::Github, HealthState::Verified).await;
+    let (_, view) = get(&app, ENDPOINT, &operator).await;
+    assert_eq!(connector(&view, "github")["state"], "healthy");
+    assert_eq!(framework(&view, SOC2.0)["covered"], 2);
+
+    // Disconnected by an operator: the stored run is no longer coverage.
+    let (status, _) = post(
+        &app,
+        "/api/connectors/inventory/github/disconnect",
+        &operator,
+        json!({}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let (_, view) = get(&app, ENDPOINT, &operator).await;
+    assert_eq!(connector(&view, "github")["state"], "not_set_up");
+    assert_eq!(framework(&view, SOC2.0)["covered"], 0);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn deactivating_a_framework_removes_its_requirements_and_keeps_its_mappings() {
+    let pool = database().await;
+    let workspace = access::random_token().unwrap();
+    let app = app(&pool, Some(&workspace));
+    let operator = sign_in(&pool, &app, &workspace, "operator", Role::Operator).await;
+    activate(&app, &operator, &workspace, SOC2, true).await;
+    activate(&app, &operator, &workspace, ISO, true).await;
+    activate(&app, &operator, &workspace, GDPR, true).await;
+    adopt_starter_set(&app, &operator, &workspace, &[SOC2, ISO, GDPR]).await;
+    complete_github_run(&pool, &workspace).await;
+
+    let (_, all) = get(&app, ENDPOINT, &operator).await;
+    let names: BTreeSet<&str> = all["frameworks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|item| item["framework"].as_str().unwrap())
+        .collect();
+    assert_eq!(names, BTreeSet::from([SOC2.0, ISO.0, GDPR.0]));
+    assert_eq!(framework(&all, ISO.0)["covered"], 1);
+    let google = test_of(&all, "google_workspace", GOOGLE);
+    assert_eq!(codes(google, GDPR.0), BTreeSet::from(["ART-32".to_owned()]));
+    let soc2_before = framework(&all, SOC2.0).clone();
+
+    activate(&app, &operator, &workspace, GDPR, false).await;
+    let (_, view) = get(&app, ENDPOINT, &operator).await;
+    let remaining: BTreeSet<&str> = view["frameworks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|item| item["framework"].as_str().unwrap())
+        .collect();
+    assert_eq!(remaining, BTreeSet::from([SOC2.0, ISO.0]));
+    let google = test_of(&view, "google_workspace", GOOGLE);
+    assert_eq!(codes(google, GDPR.0), BTreeSet::new());
+    assert_eq!(framework(&view, SOC2.0), &soc2_before);
+    // The adopted control still names the test: deactivating only hides the framework's counts.
+    assert_eq!(
+        google["intendedControls"][0]["title"],
+        "Two-step verification for administrators"
+    );
+
+    activate(&app, &operator, &workspace, SOC2, false).await;
+    activate(&app, &operator, &workspace, ISO, false).await;
+    let (_, none) = get(&app, ENDPOINT, &operator).await;
+    assert_eq!(none["frameworks"], json!([]));
+    for connector in none["connectors"].as_array().unwrap() {
+        for test in connector["tests"].as_array().unwrap() {
+            assert_eq!(test["requirements"], json!([]));
+        }
+        assert_eq!(connector["manualWithout"], json!([]));
+    }
+
+    activate(&app, &operator, &workspace, GDPR, true).await;
+    let (_, back) = get(&app, ENDPOINT, &operator).await;
+    assert_eq!(framework(&back, GDPR.0)["withTest"], 1);
+    assert_eq!(
+        codes(test_of(&back, "google_workspace", GOOGLE), GDPR.0),
+        BTreeSet::from(["ART-32".to_owned()])
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn only_an_operator_of_the_workspace_reads_its_coverage() {
+    let pool = database().await;
+    let workspace = access::random_token().unwrap();
+    let other = access::random_token().unwrap();
+    let app = app(&pool, Some(&workspace));
+    let operator = sign_in(&pool, &app, &workspace, "operator", Role::Operator).await;
+    activate(&app, &operator, &workspace, SOC2, true).await;
+    adopt_starter_set(&app, &operator, &workspace, &[SOC2]).await;
+
+    for (member, role) in [
+        ("reviewer", Role::Reviewer),
+        ("tester", Role::Tester),
+        ("participant", Role::Participant),
+    ] {
+        let cookie = sign_in(&pool, &app, &workspace, member, role).await;
+        let (status, body) = get(&app, ENDPOINT, &cookie).await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{member}: {body}");
+        assert!(body.get("connectors").is_none(), "{member}: {body}");
+    }
+    let (status, _) = get(&app, ENDPOINT, "").await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+
+    // Another workspace's operator reads only its own: no framework, no control of this one.
+    let stranger = sign_in(&pool, &app, &other, "operator", Role::Operator).await;
+    let (status, view) = get(&app, ENDPOINT, &stranger).await;
+    assert_eq!(status, StatusCode::OK, "{view}");
+    assert_eq!(view["access"]["workspaceId"], other.as_str());
+    assert_eq!(view["frameworks"], json!([]));
+    assert_eq!(
+        test_of(&view, "github", GITHUB)["intendedControls"],
+        json!([])
+    );
+    assert_eq!(connector(&view, "github")["state"], "not_set_up");
+    let (_, mine) = get(&app, ENDPOINT, &operator).await;
+    assert_eq!(
+        test_of(&mine, "github", GITHUB)["intendedControls"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+
+    let demo = sign_in(&pool, &app, "demo", "operator", Role::Operator).await;
+    let (status, _) = get(&app, ENDPOINT, &demo).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+}

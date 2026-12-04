@@ -1465,10 +1465,7 @@ fn app(state: AppState, web_dist: &Path) -> Router {
         )
         .route("/test-catalog", get(test_catalog::routes::list))
         .route("/test-catalog/{ruleId}", get(test_catalog::routes::read))
-        .route(
-            "/connector-coverage",
-            get(connector_coverage::routes::read),
-        )
+        .route("/connector-coverage", get(connector_coverage::routes::read))
         .route("/framework-packs", get(framework_packs::packs::list))
         .route(
             "/framework-packs/imports/preview",

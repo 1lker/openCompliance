@@ -56,7 +56,7 @@ fn time(value: &str) -> DateTime<Utc> {
         .with_timezone(&Utc)
 }
 
-async fn database() -> PgPool {
+pub(crate) async fn database() -> PgPool {
     let pool = PgPool::connect(
         &std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap(),
     )
@@ -91,7 +91,7 @@ fn github_connection(workspace: &str) -> Arc<Connection> {
     ))
 }
 
-fn app(pool: &PgPool, github_workspace: Option<&str>) -> Router {
+pub(crate) fn app(pool: &PgPool, github_workspace: Option<&str>) -> Router {
     crate::app(
         AppState {
             pool: pool.clone(),
@@ -104,7 +104,13 @@ fn app(pool: &PgPool, github_workspace: Option<&str>) -> Router {
     )
 }
 
-async fn sign_in(pool: &PgPool, app: &Router, workspace: &str, member: &str, role: Role) -> String {
+pub(crate) async fn sign_in(
+    pool: &PgPool,
+    app: &Router,
+    workspace: &str,
+    member: &str,
+    role: Role,
+) -> String {
     let code = access::issue_code(pool, workspace, member, role, None)
         .await
         .unwrap();
@@ -129,7 +135,7 @@ async fn sign_in(pool: &PgPool, app: &Router, workspace: &str, member: &str, rol
         .to_owned()
 }
 
-async fn get(app: &Router, path: &str, cookie: &str) -> (StatusCode, Value) {
+pub(crate) async fn get(app: &Router, path: &str, cookie: &str) -> (StatusCode, Value) {
     let response = app
         .clone()
         .oneshot(
@@ -155,7 +161,7 @@ async fn keep(pool: &PgPool, workspace: &str, result: &CheckResult) -> String {
     check_id
 }
 
-async fn record_github(
+pub(crate) async fn record_github(
     pool: &PgPool,
     workspace: &str,
     number: u64,
@@ -178,7 +184,7 @@ async fn record_github(
 }
 
 /// The workspace's GitHub schedule for repository 77, which every scheduled run needs.
-async fn schedule_github(pool: &PgPool, workspace: &str) {
+pub(crate) async fn schedule_github(pool: &PgPool, workspace: &str) {
     sqlx::query(
         "INSERT INTO github_check_schedules
              (workspace_id, installation_id, repository_id, start_at, interval_hours, enabled, next_due_at)
@@ -191,7 +197,7 @@ async fn schedule_github(pool: &PgPool, workspace: &str) {
 }
 
 /// One scheduled run as the scheduler records it, linked to the pull requests it captured.
-async fn scheduled_run(
+pub(crate) async fn scheduled_run(
     pool: &PgPool,
     workspace: &str,
     id: i64,
@@ -257,7 +263,7 @@ async fn record_google(
     keep(pool, workspace, &result).await
 }
 
-async fn configure_google(pool: &PgPool, workspace: &str) {
+pub(crate) async fn configure_google(pool: &PgPool, workspace: &str) {
     let mut tx = pool.begin().await.unwrap();
     health::record(
         &mut tx,
@@ -371,7 +377,12 @@ async fn pin_to_control(pool: &PgPool, workspace: &str, check_id: &str) -> Strin
     control.to_string()
 }
 
-async fn post(app: &Router, path: &str, cookie: &str, body: Value) -> (StatusCode, Value) {
+pub(crate) async fn post(
+    app: &Router,
+    path: &str,
+    cookie: &str,
+    body: Value,
+) -> (StatusCode, Value) {
     let response = app
         .clone()
         .oneshot(

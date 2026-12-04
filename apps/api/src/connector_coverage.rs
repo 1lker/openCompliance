@@ -5,7 +5,7 @@
 //! appears here without a change to this module. Requirement codes come through the starter
 //! control library, the same source the catalog reads. A connector's state comes from the
 //! health the connector inventory records, and a test counts as coverage only when its connector
-//! is set up, is not failing and the test has completed a run that read its whole scope.
+//! is set up and healthy and the test has completed a run that read its whole scope.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -30,16 +30,17 @@ mod store;
 #[cfg(test)]
 mod tests;
 
-/// Where a connector stands for the workspace. Only `Healthy` and `Degraded` connectors have
-/// tests that count as coverage.
+/// Where a connector stands for the workspace. Only a `Healthy` connector has tests that count
+/// as coverage.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
-#[schema(as = ConnectorCoverageConnectorState)]
+#[schema(as = ConnectorCoverageViewState)]
 pub(crate) enum ConnectorState {
     /// The connector is not configured for the workspace, or an operator disconnected it.
     NotSetUp,
     /// The connector is set up and none of its tests has completed a run yet.
     NeverRun,
+    /// Set up, not failing, and at least one test has completed a run.
     Healthy,
     /// The source limited requests or a run read only part of its scope.
     Degraded,
@@ -60,14 +61,14 @@ impl ConnectorState {
 
     /// Whether a test of a connector in this state counts once it has completed a run.
     fn counts(self) -> bool {
-        matches!(self, Self::Healthy | Self::Degraded)
+        self == Self::Healthy
     }
 }
 
 /// A requirement of an active framework a test can provide evidence for.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-#[schema(as = ConnectorCoverageRequirement)]
+#[schema(as = ConnectorCoverageViewRequirement)]
 pub(crate) struct Requirement {
     framework: String,
     framework_name: String,
@@ -78,14 +79,16 @@ pub(crate) struct Requirement {
 
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-#[schema(as = ConnectorCoverageTest)]
+#[schema(as = ConnectorCoverageViewTest)]
 pub(crate) struct Test {
     rule_id: &'static str,
     title: &'static str,
+    /// What the version this release runs checks, in plain language.
+    checks: &'static str,
     /// The newest run of this test that read its whole scope, in any scope.
     #[schema(required = true)]
     last_complete_run_at: Option<DateTime<Utc>>,
-    /// Whether the test counts as coverage now: its connector is set up and not failing, and the
+    /// Whether the test counts as coverage now: its connector is set up and healthy, and the
     /// test has completed a run.
     covers: bool,
     /// The requirements of the active frameworks the test provides evidence for.
@@ -98,7 +101,7 @@ pub(crate) struct Test {
 
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-#[schema(as = ConnectorCoverageConnector)]
+#[schema(as = ConnectorCoverageViewConnector)]
 pub(crate) struct Connector {
     provider: Provider,
     state: ConnectorState,
@@ -114,7 +117,7 @@ pub(crate) struct Connector {
 /// Counts for one active framework, over its requirements that controls can map to.
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-#[schema(as = ConnectorCoverageFramework)]
+#[schema(as = ConnectorCoverageViewFramework)]
 pub(crate) struct Framework {
     origin: Origin,
     framework: String,
@@ -125,8 +128,8 @@ pub(crate) struct Framework {
     with_test: i64,
     /// Requirements with no intended automated test, so with manual evidence only.
     manual_only: i64,
-    /// Requirements covered by a test whose connector is set up, is not failing and has completed
-    /// a run of that test.
+    /// Requirements covered by a test whose connector is set up and healthy and that has
+    /// completed a run.
     covered: i64,
 }
 
@@ -262,7 +265,8 @@ pub(crate) fn assemble(
         let mut tests = Vec::new();
         let mut connector_supports = Vec::new();
         for rule in rules.iter().filter(|rule| rule.rule.provider == *provider) {
-            let last_complete_run_at = progress_of(rule.rule.id).and_then(|item| item.last_complete_run_at);
+            let last_complete_run_at =
+                progress_of(rule.rule.id).and_then(|item| item.last_complete_run_at);
             let covers = state.counts() && last_complete_run_at.is_some();
             let requirements = supported(rule, library, packs);
             for requirement in &requirements {
@@ -280,6 +284,7 @@ pub(crate) fn assemble(
             tests.push(Test {
                 rule_id: rule.rule.id,
                 title: rule.rule.title,
+                checks: rule.versions.first().map_or("", |version| version.checks),
                 last_complete_run_at,
                 covers,
                 requirements,
@@ -287,7 +292,10 @@ pub(crate) fn assemble(
                 starter_controls: starter,
             });
         }
-        let last_complete_run_at = tests.iter().filter_map(|test| test.last_complete_run_at).max();
+        let last_complete_run_at = tests
+            .iter()
+            .filter_map(|test| test.last_complete_run_at)
+            .max();
         connectors.push(Connector {
             provider: *provider,
             state,

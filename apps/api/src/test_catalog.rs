@@ -21,7 +21,7 @@ pub(crate) mod routes;
 pub(crate) mod view;
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
 /// What one version of a rule checks and how its outcomes are decided.
 #[derive(Clone, Copy, Debug, Serialize, ToSchema)]
@@ -272,7 +272,9 @@ fn entry_requirements(entry: &LibraryEntry) -> Vec<RequirementRef<'_>> {
 }
 
 /// The shipped framework's name and the requirement's title.
-pub(crate) fn requirement_names(requirement: &RequirementRef<'_>) -> Option<(&'static str, &'static str)> {
+pub(crate) fn requirement_names(
+    requirement: &RequirementRef<'_>,
+) -> Option<(&'static str, &'static str)> {
     let pack = &catalogue::find(requirement.framework, requirement.edition)?.file;
     pack.requirements
         .iter()
