@@ -63,6 +63,8 @@ ALTER TABLE access_events ADD CHECK (kind IN (
     'audit_vendor_read', 'audit_vendor_revisions_read',
     'handoff_signing_key_created', 'handoff_signing_key_rotated',
     'github_repository_selected', 'github_repository_out_of_scope',
+    'google_workspace_consented', 'google_workspace_collected', 'google_workspace_disconnected',
+    'google_schedule_configured', 'google_roster_changed',
     'policy_control_linked', 'policy_control_unlinked'
 ));
 
