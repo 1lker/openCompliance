@@ -10,7 +10,7 @@ import { VStack } from "@astryxdesign/core/VStack";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { useStableRequestId } from "../audit-engagements/useStableRequestId";
-import { DigestValue } from "../evidence-documents/DigestValue";
+import { Identifier } from "../ui/Identifier";
 import { REQUEST_TIMEOUT_MS } from "../evidence-documents/transport";
 import { DateText } from "../ui/DateText";
 import { Person } from "../ui/Person";
@@ -33,7 +33,7 @@ export function PinnedDocumentFacts({ pin }: { pin: DocumentPin }) {
       <Text type="supporting">Evidence date <DateText value={pin.evidenceOn} /> · Uploaded <DateText value={pin.uploadedAt} withTime /></Text>
       <HStack gap={2} vAlign="center" wrap="wrap">
         <Text type="supporting">SHA-256</Text>
-        <DigestValue digest={pin.digest} />
+        <Identifier value={pin.digest} label="SHA-256 hash" />
       </HStack>
       <HStack gap={2} vAlign="center" wrap="wrap">
         <Text type="supporting">Pinned by</Text>

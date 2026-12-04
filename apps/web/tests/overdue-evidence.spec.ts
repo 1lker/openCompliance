@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { Control } from "../src/controls/transport";
 import type { components } from "../src/generated/schema";
+import { truncateMiddle } from "../src/ui/truncate";
 import { scanAccessibility } from "./support/accessibility";
 import { person } from "./support/people";
 import { notifications } from "./support/toast";
@@ -33,7 +34,6 @@ const exactControl = `**/api/controls/${old.controlId}/revisions`;
 const exactRequest = `**/api/controls/${old.controlId}/evidence-requests/${old.id}`;
 const focusPath = `/controls?control=${old.controlId}&request=${old.id}`;
 const asOf = "2026-12-10";
-const shortDigest = (digest: string) => `${digest.slice(7, 15)}…${digest.slice(-8)}`;
 
 function cursor(row: Row) {
   return { dueOn: row.dueOn, id: row.id, controlId: row.controlId };
@@ -127,7 +127,7 @@ test("opens an exact overdue request by keyboard and submits evidence to its pin
   await form.getByRole("button", { name: "Submit evidence", exact: true }).press("Enter");
   await expect(notifications(page).getByText("Evidence submitted.", { exact: true })).toBeVisible();
   await expect(entry).toContainText("Control revision 1");
-  await expect(entry).toContainText(shortDigest(digest));
+  await expect(entry).toContainText(truncateMiddle(digest));
   await expect(entry).not.toContainText(digest);
   await entry.getByRole("button", { name: "Copy SHA-256 hash", exact: true }).click();
   await expect.poll(() => page.evaluate(() => (window as unknown as { copied?: string }).copied)).toBe(digest);

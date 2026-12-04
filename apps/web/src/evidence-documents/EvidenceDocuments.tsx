@@ -14,7 +14,7 @@ import { VStack } from "@astryxdesign/core/VStack";
 import { useCallback, useEffect, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { CheckTimestamp } from "../WorkspaceOverview";
-import { DigestValue } from "./DigestValue";
+import { Identifier } from "../ui/Identifier";
 import { DocumentUploadDrawer, type UploadTarget } from "./DocumentUploadDrawer";
 import { EvidenceSections } from "./EvidenceSections";
 import {
@@ -132,7 +132,7 @@ function VersionTable({ detail, isStorageSetUp }: { detail: DocumentDetail; isSt
               <Text type="supporting" color="secondary">
                 Uploaded by <bdi>{personInSentence(version.uploadedBy ?? version.uploadedByMemberId)}</bdi>, <CheckTimestamp value={version.uploadedAt} />
               </Text>
-              <DigestValue digest={version.digest} />
+              <Identifier value={version.digest} label="SHA-256 hash" />
             </VStack>
           ),
         },

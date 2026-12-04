@@ -22,10 +22,6 @@
   box-shadow: var(--oc-card-shadow, none);
 }
 
-.digest-value {
-  white-space: nowrap;
-}
-
 .documents-back {
   align-self: flex-start;
 }
@@ -44,11 +40,7 @@
     display: flex;
   }
 
-  .digest-value {
-  white-space: nowrap;
-}
-
-.documents-back {
+  .documents-back {
     display: none;
   }
 }

@@ -2,7 +2,6 @@
 // External security review finding/report/retest tracking is separate from this surface.
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { Code } from "@astryxdesign/core/Code";
 import { Divider } from "@astryxdesign/core/Divider";
 import { Heading } from "@astryxdesign/core/Heading";
 import { HStack } from "@astryxdesign/core/HStack";
@@ -85,7 +84,7 @@ export default function AuditorReview({
         <div className="auditor-review-card-header">
           <HStack gap={3} justify="between" vAlign="start" wrap="wrap">
             <VStack gap={1} className="auditor-review-header-title">
-              <Text as="span" className="auditor-review-eyebrow">Auditor attestation</Text>
+              <Text as="span" className="auditor-review-eyebrow">Reviewer's decision</Text>
               <Heading level={3} id="independent-review-heading">Independent review</Heading>
               <Text as="p" type="supporting" color="secondary">
                 Tracked separately from the automated check outcome and bound to this evidence revision.
@@ -154,12 +153,6 @@ export default function AuditorReview({
                   description={
                     <>
                       {feedback.message}
-                      {feedback.currentRevisionDigest && (
-                        <>
-                          {" "}Current digest:{" "}
-                          <Code size="inherit" className="auditor-digest">{feedback.currentRevisionDigest}</Code>
-                        </>
-                      )}
                     </>
                   }
                   endContent={
@@ -193,6 +186,7 @@ export default function AuditorReview({
               )}
 
               <DispositionSection
+                viewer={access}
                 review={state.review}
                 role={access.role}
                 busy={busy}
@@ -204,6 +198,7 @@ export default function AuditorReview({
               />
 
               <RevisionHistorySection
+                viewer={access}
                 history={state.review.dispositionHistory}
                 snapshot={snapshot}
                 snapshotSupplement={historicalFailure && (missingHistoricalException === historicalFailure ? (
@@ -260,6 +255,7 @@ export default function AuditorReview({
                 />
 
                 <FollowUpThreadList
+                  viewer={access}
                   followUps={state.review.followUps}
                   currentDigest={state.review.evidenceRevisionDigest}
                   observations={reviewedObservations}

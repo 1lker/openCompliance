@@ -28,6 +28,9 @@ const secondDigest = `sha256:${"b".repeat(64)}`;
 const maxGitHubId = "18446744073709551615";
 const legacy: SampleCheck = { kind: "check", checkId: check.id, evidenceRevisionDigest: digest };
 const sampled: SampleCheck = { kind: "check", checkId: second.id, evidenceRevisionDigest: secondDigest };
+/** The engagement detail names each pinned check by its title; the create request never sends it. */
+const pinnedLegacy = { ...legacy, title: check.title };
+const pinnedSampled = { ...sampled, title: second.title };
 const window: CollectionWindow = {
   collectionRunId: "18", installationId: maxGitHubId, repositoryId: maxGitHubId, windowFrom: "2026-10-12T00:00:00Z",
   windowUntil: "2026-10-13T00:00:00Z", recordedAt: "2026-10-14T12:00:00Z", populationCount: 2, sourceCoverage: "complete",
@@ -89,7 +92,7 @@ test("manually samples exact checks, deduplicates existing pins, and releases sa
     return route.fulfill({ status: 201, json: engagement });
   });
   await page.route(detailPath, (route) => route.fulfill({ json: {
-    access: operator, engagement, selections: [legacy, sampled], githubWindowSample: {
+    access: operator, engagement, selections: [pinnedLegacy, pinnedSampled], githubWindowSample: {
       window, samples: [{ checkId: second.id, evidenceRevisionDigest: secondDigest }],
     },
   } }));
@@ -121,9 +124,10 @@ test("manually samples exact checks, deduplicates existing pins, and releases sa
   const pin = preview.getByRole("button", { name: "Pin window sample" });
   await expect(pin).toBeDisabled();
   await preview.getByRole("button", { name: "Select PR #41", exact: true }).click();
-  await expect(preview.getByText(digest, { exact: true })).toBeVisible();
+  await expect(preview.getByRole("button", { name: "Remove PR #41", exact: true })).toBeVisible();
   await preview.getByRole("button", { name: `Select PR #${maxGitHubId}`, exact: true }).click();
-  await expect(preview.getByText(secondDigest, { exact: true })).toBeVisible();
+  await expect(preview.getByRole("button", { name: `Remove PR #${maxGitHubId}`, exact: true })).toBeVisible();
+  await expect(page.getByText(/sha256:/)).toHaveCount(0);
   await pin.press("Enter");
   await expect(form.getByText("Pin evidence selections (3 / 50)", { exact: true })).toBeVisible();
   const remove = picker.getByRole("button", { name: "Remove window sample" });
@@ -131,6 +135,7 @@ test("manually samples exact checks, deduplicates existing pins, and releases sa
   await remove.press("Enter");
   await expect(form.getByText("Pin evidence selections (1 / 50)", { exact: true })).toBeVisible();
   await expect(form.getByText(secondDigest, { exact: true })).toHaveCount(0);
+  await expect(form.getByText(/sha256:/)).toHaveCount(0);
   await picker.getByRole("button", { name: "Choose collection window" }).click();
   await picker.getByRole("button", { name: "Load older collection windows" }).click();
   await reviewWindow(picker, "18");
@@ -182,7 +187,7 @@ test("a completed zero-population window can stand alone", async ({ page }) => {
 test("an operator attaches only an already-pinned exact receipt and can retry a transient failure", async ({ page }) => {
   await mockWorkspace(page, operator);
   await page.route(auditsPath, (route) => route.fulfill({ json: { access: operator, engagements: [engagement], nextAfter: null } }));
-  await page.route(detailPath, (route) => route.fulfill({ json: { access: operator, engagement, selections: [legacy] } }));
+  await page.route(detailPath, (route) => route.fulfill({ json: { access: operator, engagement, selections: [pinnedLegacy] } }));
   let reviewReads = 0;
   await page.route("**/api/checks/check-41/review", (route) => { reviewReads += 1; return route.abort(); });
   await page.route("**/api/audit-engagements/window-audit/checks/check-41/revisions/*", (route) =>
@@ -199,7 +204,8 @@ test("an operator attaches only an already-pinned exact receipt and can retry a 
   const picker = page.getByRole("region", { name: "GitHub collection window", exact: true });
   await picker.getByRole("button", { name: "Attach collection window" }).click();
   const preview = await reviewWindow(picker, "18");
-  await expect(preview.getByText(digest, { exact: true })).toBeVisible();
+  await expect(preview.getByRole("button", { name: "Select PR #41", exact: true })).toBeVisible();
+  await expect(preview.getByText(digest, { exact: true })).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
   await expect(preview.getByRole("button", { name: new RegExp(`^Select PR #${maxGitHubId}`) })).toHaveCount(0);
   await preview.getByRole("button", { name: /^Select PR #41/ }).click();
@@ -220,7 +226,7 @@ test("an operator attaches only an already-pinned exact receipt and can retry a 
 test("reviewer sees only saved population metadata and the selected exact evidence inspector", async ({ page }) => {
   await mockWorkspace(page, reviewer);
   await page.route(auditsPath, (route) => route.fulfill({ json: { access: reviewer, engagements: [engagement], nextAfter: null } }));
-  await page.route(detailPath, (route) => route.fulfill({ json: { access: reviewer, engagement, selections: [legacy], githubWindowSample: selectedSample } }));
+  await page.route(detailPath, (route) => route.fulfill({ json: { access: reviewer, engagement, selections: [pinnedLegacy], githubWindowSample: selectedSample } }));
   let catalogueCalls = 0;
   await page.route(/\/api\/audit-engagements\/github-windows/, (route) => { catalogueCalls += 1; return route.abort(); });
   const exactReceipts: string[] = [];
@@ -235,7 +241,7 @@ test("reviewer sees only saved population metadata and the selected exact eviden
   await expect(pinned).toContainText("Window end (exclusive)");
   await expect(pinned.getByText(`PR #${maxGitHubId}`, { exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Attach collection window" })).toHaveCount(0);
-  await pinned.getByRole("button", { name: `Inspect sample ${check.id} ${digest}` }).press("Enter");
+  await pinned.getByRole("button", { name: `Inspect sample ${check.title}` }).press("Enter");
   const selected = page.getByRole("region", { name: "Selected evidence (1)", exact: true });
   await expect(selected.getByRole("heading", { name: "Selected evidence (1)", exact: true })).toBeFocused();
   const invalidEvidence = page.getByRole("alert").filter({ hasText: "Could not load pinned check evidence." });
@@ -329,7 +335,7 @@ test("counts retained Prowler results toward the shared window selection limit",
     },
   }));
   await page.route(detailPath, (route) => route.fulfill({ json: {
-    access: operator, engagement, selections: [legacy], prowlerEvidence,
+    access: operator, engagement, selections: [pinnedLegacy], prowlerEvidence,
   } }));
   await page.goto("/?view=engagements&engagement=window-audit");
   await expect(page.getByRole("heading", { name: /^Selected evidence/ })).toBeVisible();

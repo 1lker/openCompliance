@@ -47,8 +47,6 @@
   border: 1px solid var(--color-border);
 }
 
-.auditor-digest,
-.auditor-member-id,
 .auditor-source-code {
   overflow-wrap: anywhere;
   word-break: break-word;

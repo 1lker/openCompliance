@@ -5,6 +5,7 @@ import type { components } from "../src/generated/schema";
 import { scanAccessibility } from "./support/accessibility";
 import { expectNotSetUp } from "./support/notSetUp";
 import { notifications } from "./support/toast";
+import { truncateMiddle } from "../src/ui/truncate";
 
 type AttachProwler = components["schemas"]["AttachProwlerEvidence"];
 type ProwlerEvidence = components["schemas"]["ProwlerEvidence"];
@@ -253,7 +254,7 @@ test("validates UTF-8 and 256 KiB boundaries, preserves exact bytes, retries wit
     await expect(row).toContainText("Coverage: Complete");
     await expect(row).toContainText("Freshness at import: Recent");
     await expect(row).toContainText("Control revision 2 (current revision)");
-    await expect(row).toContainText(`sha256:${"a".repeat(64)}`);
+    await expect(row).toContainText(truncateMiddle(`sha256:${"a".repeat(64)}`));
     await expect(row.locator('time[datetime="2026-12-03T08:15:00Z"]')).toBeVisible();
     await expect(row.locator('time[datetime="2026-12-03T08:30:00Z"]')).toBeVisible();
     await expect(section).not.toContainText("synthetic-secret-marker-must-not-render");

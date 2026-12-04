@@ -173,30 +173,6 @@
   }
 }
 
-.engagements-digest {
-  max-inline-size: 100%;
-  min-inline-size: 0;
-  flex-wrap: nowrap;
-}
-
-.engagements-digest-text {
-  display: inline-flex;
-  min-inline-size: 0;
-  font-size: var(--font-size-sm);
-  line-height: var(--text-supporting-leading);
-  white-space: nowrap;
-}
-
-.engagements-digest-head {
-  min-inline-size: var(--spacing-12);
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.engagements-digest-tail {
-  flex: none;
-}
-
 .engagements-row-refused {
   border-inline-start: var(--spacing-1) solid var(--color-border-warning);
   padding-inline-start: var(--spacing-3);
@@ -212,8 +188,3 @@
   overflow-wrap: anywhere;
 }
 
-.engagements-digest-focus {
-  display: inline-flex;
-  min-inline-size: 0;
-  max-inline-size: 100%;
-}
