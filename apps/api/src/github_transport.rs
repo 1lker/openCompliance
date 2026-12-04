@@ -23,7 +23,6 @@ const GRAPHQL_PATH: &str = "graphql";
 /// Records per page: the most a REST page or a GraphQL connection returns (`first` is 1
 /// to 100): https://docs.github.com/en/graphql/overview/rate-limits-and-query-limits-for-the-graphql-api
 const PAGE_SIZE: usize = 100;
-const MAX_PAGES: usize = 20;
 const MAX_BODY: usize = 8 * 1024 * 1024;
 /// GitHub asks clients to wait at least one minute when a rate-limited response
 /// names no wait: https://docs.github.com/en/rest/using-the-rest-api/best-practices-for-using-the-rest-api#handle-rate-limit-errors-appropriately
@@ -317,6 +316,9 @@ impl GitHubTransport {
         })
     }
 
+    /// Reads every page of a REST listing, until GitHub names no next page. GitHub
+    /// documents no page limit; the caller's timeout and the rate-limit handling bound it.
+    /// https://docs.github.com/en/rest/using-the-rest-api/using-pagination-in-the-rest-api
     async fn pages<T: DeserializeOwned>(
         &self,
         token: &str,
@@ -325,8 +327,9 @@ impl GitHubTransport {
         let endpoint = self.url(scope);
         let mut records = Vec::new();
         let mut last_page = None;
-        let mut failure = SourceError::PageLimit;
-        for page in 1..=MAX_PAGES {
+        let mut page = 0;
+        let failure = loop {
+            page += 1;
             let request = self
                 .client
                 .get(endpoint.clone())
@@ -334,24 +337,17 @@ impl GitHubTransport {
                 .query(&[("per_page", PAGE_SIZE), ("page", page)]);
             let response = match self.send(request, true).await {
                 Ok(response) => response,
-                Err(error) => {
-                    failure = error;
-                    break;
-                }
+                Err(error) => break error,
             };
             let next = next_page(response.headers(), &endpoint, page, &mut last_page);
             let batch: Vec<T> = match decode(response).await {
                 Ok(batch) => batch,
-                Err(error) => {
-                    failure = error;
-                    break;
-                }
+                Err(error) => break error,
             };
             let oversized_page = batch.len() > PAGE_SIZE;
             records.extend(batch);
             if oversized_page || next.is_err() {
-                failure = SourceError::InvalidResponse;
-                break;
+                break SourceError::InvalidResponse;
             }
             if next == Ok(false) {
                 return (
@@ -362,7 +358,7 @@ impl GitHubTransport {
                     None,
                 );
             }
-        }
+        };
         (
             Collected {
                 records,
@@ -720,6 +716,88 @@ mod tests {
                 }
             );
         }
+    }
+
+    /// Pages of one review or dismissal-event listing: more than twenty, one record each.
+    const LONG_LISTING_PAGES: usize = 25;
+
+    #[derive(Deserialize)]
+    struct PageNumber {
+        page: usize,
+    }
+
+    async fn long_listing(
+        Query(page): Query<PageNumber>,
+        uri: axum::http::Uri,
+        headers: header::HeaderMap,
+    ) -> axum::response::Response {
+        let record = if uri.path().ends_with("/reviews") {
+            json!({
+                "id": page.page,
+                "commit_id": "abcdef0123abcdef0123abcdef0123abcdef0123",
+                "user": {"id": 2},
+                "submitted_at": "2026-01-01T00:01:00Z",
+                "state": "APPROVED"
+            })
+        } else {
+            json!({"id": page.page, "event": "labeled", "created_at": "2026-01-01T00:01:00Z"})
+        };
+        let mut response = Json(vec![record]).into_response();
+        if page.page < LONG_LISTING_PAGES {
+            let host = headers[header::HOST].to_str().unwrap();
+            let link = format!(
+                "<http://{host}{}?page={}>; rel=\"next\"",
+                uri.path(),
+                page.page + 1
+            );
+            response
+                .headers_mut()
+                .insert(header::LINK, link.parse().unwrap());
+        }
+        response
+    }
+
+    #[tokio::test]
+    async fn reads_reviews_and_dismissal_events_past_twenty_pages_to_the_end() {
+        let app = Router::new()
+            .route(
+                "/repos/example/app/pulls/10",
+                get(|| async {
+                    Json(json!({
+                        "number": 10,
+                        "base": {"repo": {"full_name": "example/app"}},
+                        "head": {"sha": "abcdef0123abcdef0123abcdef0123abcdef0123"},
+                        "user": {"id": 1},
+                        "merged": true,
+                        "merged_at": "2026-01-01T00:03:00Z"
+                    }))
+                }),
+            )
+            .route("/repos/example/app/pulls/10/reviews", get(long_listing))
+            .route("/repos/example/app/issues/10/events", get(long_listing));
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = Url::parse(&format!("http://{}/", listener.local_addr().unwrap())).unwrap();
+        let server = tokio::spawn(axum::serve(listener, app).into_future());
+        let capture = GitHubTransport::with_api(base)
+            .unwrap()
+            .read_snapshot(
+                "synthetic-token",
+                &Repository {
+                    owner: "example",
+                    name: "app",
+                },
+                NonZeroU64::new(10).unwrap(),
+                None,
+            )
+            .await
+            .unwrap();
+        server.abort();
+        assert_eq!(
+            (capture.review_failure, capture.dismissal_failure),
+            (None, None)
+        );
+        assert!(capture.snapshot.reviews_complete && capture.snapshot.dismissal_history_complete);
+        assert_eq!(evaluate(&capture.snapshot).outcome, Outcome::Passed);
     }
 
     #[tokio::test]
