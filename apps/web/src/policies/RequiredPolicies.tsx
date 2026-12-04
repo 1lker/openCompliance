@@ -101,7 +101,7 @@ export default function RequiredPolicies({ state, actionLabel, canAct, onAct, on
         {control(row)}
         <RowStatus row={row} />
         <LinkedPolicy row={row} />
-        {row.policies.length > 0 && (
+        {row.policies[0]?.policy.inForceRevision != null && (
           <Text as="span" type="supporting">Next review <NextReview row={row} /></Text>
         )}
         {action(row)}
