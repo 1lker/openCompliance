@@ -211,6 +211,8 @@ test("a link to a remediation item opens the vendor at that item", async ({ page
   const finding = page.getByRole("group", { name: "No breach notice window in the contract" });
   await expect(finding.getByText("Needs a new owner")).toBeVisible();
   await expect(finding.locator(":focus")).toContainText("Remediation item");
+  // The status line takes focus for screen readers, but it is not a control, so it draws no ring.
+  await expect(finding.locator(":focus")).toHaveCSS("outline-style", "none");
   await expect(page.getByRole("heading", { level: 1, name: vendor.name })).not.toBeFocused();
   // A link to an item the vendor no longer shows lands on the vendor, as any vendor link does.
   await page.goto(`/?view=vendors&vendor=${vendor.id}&item=999`);
