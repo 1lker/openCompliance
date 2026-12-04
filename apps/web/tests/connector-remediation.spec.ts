@@ -23,7 +23,7 @@ const task: RemediationTask = {
   targetName: check.repository, provider: "google_workspace", failedAt: check.checkedAt, owner, unowned: false,
   severity: "high", defaultDueOn: "2027-01-01", dueOn: "2037-01-15", dueReason: "The supplier ships the fix next year.",
   overdue: false, status: "open", closedBy: null, proofCheckId: null, proofCheckedAt: null,
-  fixDocument: null, verifiedAt: null, verifiedBy: null,
+  fixDocument: null, closureNote: null, vendor: null, verifiedAt: null, verifiedBy: null,
   history: [{ kind: "assigned", actor: assigner, owner, recordedAt: "2026-12-02T09:30:00Z", severity: "high",
     defaultDueOn: "2027-01-01", dueOn: "2037-01-15", dueReason: "The supplier ships the fix next year." }],
 };

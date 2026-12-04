@@ -1,5 +1,6 @@
 import { expect, type Page } from "@playwright/test";
 import { mockPeriodPreview } from "../periodPreviewMock";
+import { memberRow } from "./auditTeamMocks";
 
 export const operator = { workspaceId: "northwind", memberId: "priya-shah", role: "operator" as const };
 
@@ -12,18 +13,23 @@ export async function openCheckPicker(page: Page, checkIds: readonly string[]) {
   await mockPeriodPreview(page, Object.fromEntries(
     checkIds.map((id) => [id, { date: "2026-12-01", kind: "checked" }]),
   ));
-  await page.route("**/api/workspace/members*", (route) => route.fulfill({
-    json: { access: operator, memberIds: ["daniel-okafor"], nextAfter: null },
+  await page.route("**/api/members*", (route) => route.fulfill({
+    json: {
+      access: operator, signInMethod: "accessCode", nextAfter: null,
+      members: [memberRow("daniel-okafor", "Daniel Okafor", "daniel.okafor@halden.example")],
+    },
   }));
   await page.route("**/api/external-findings*", (route) => route.fulfill({ json: { findings: [], nextAfter: null } }));
   await page.route("**/api/audit-engagements", (route) => route.fulfill({
     json: { access: operator, engagements: [], nextAfter: null },
   }));
   await page.goto("/?view=engagements");
-  await page.getByRole("button", { name: "New engagement" }).first().click();
-  await expect(page.getByRole("heading", { name: "Create audit engagement" })).toBeFocused();
+  await page.getByRole("button", { name: "Create engagement", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: "Create audit engagement" })).toBeVisible();
   await page.getByLabel("Engagement title").fill("Northwind December sample");
-  await page.getByLabel("Period start (UTC, inclusive)").fill("2026-11-01");
-  await page.getByLabel("Period end (UTC, exclusive)").fill("2026-12-31");
+  await page.getByLabel("Audit period start").fill("2026-11-01");
+  await page.getByLabel("Audit period end").fill("2026-12-31");
+  await page.getByLabel("Access starts").fill("2026-12-01");
+  await page.getByLabel("Access ends").fill("2027-12-31");
   await expect(page.getByRole("heading", { name: /Pin evidence selections/ })).toBeVisible();
 }

@@ -1,4 +1,5 @@
 import { expect, test, type Page, type Route } from "@playwright/test";
+import { engagementRecord } from "./support/auditTeamMocks";
 import { MOCK_PAGE_SIZE, routeChecks } from "./support/checkRoutes";
 import { openCheckPicker, operator } from "./support/engagementPicker";
 
@@ -273,28 +274,25 @@ test("finds one of 1,000 checks by search in the engagement picker and pins it",
     },
   }));
   await openPicker(page);
-  const reviewer = page.getByRole("combobox", { name: /^Reviewer/ });
+  const reviewer = page.getByRole("combobox", { name: /Lead reviewer/ });
   await reviewer.click();
-  await page.getByRole("option", { name: "daniel-okafor · Reviewer", exact: true }).click();
+  await page.getByRole("option", { name: /Daniel Okafor/ }).click();
   await page.route("**/api/audit-engagements", (route) => {
     if (route.request().method() === "POST") {
       const body = route.request().postDataJSON() as Record<string, unknown>;
       created.push(body);
       return route.fulfill({
         status: 201,
-        json: {
+        json: engagementRecord({
           id: "engagement-1",
           workspaceId: operator.workspaceId,
           title: body.title,
-          reviewerMemberId: body.reviewerMemberId,
           periodFrom: body.periodFrom,
           periodUntil: body.periodUntil,
           createdByMemberId: operator.memberId,
-          createdAt: "2026-12-03T09:00:00Z",
-          periodState: "in_progress",
-          revokedAt: null,
-          revokedByMemberId: null,
-        },
+          accessStartsOn: body.accessStartsOn,
+          accessEndsOn: body.accessEndsOn,
+        }),
       });
     }
     return route.fulfill({ json: { access: operator, engagements: [], nextAfter: null } });
@@ -320,8 +318,8 @@ test("finds one of 1,000 checks by search in the engagement picker and pins it",
   await page.getByRole("button", { name: "Select Change approval 0777" }).click();
   await expect(page.getByLabel("Selected evidence items").getByText(digest)).toBeVisible();
 
-  await page.getByRole("button", { name: "Create engagement" }).click();
-  await expect(page.getByRole("heading", { name: "Create audit engagement" })).toHaveCount(0);
+  await page.getByRole("dialog", { name: "Create audit engagement" }).getByRole("button", { name: "Create engagement" }).click();
+  await expect(page.getByRole("dialog", { name: "Create audit engagement" })).toHaveCount(0);
   expect(created).toHaveLength(1);
   expect(created[0]?.selections).toEqual([{ kind: "check", checkId: "check-0777", evidenceRevisionDigest: digest }]);
 });

@@ -6,6 +6,7 @@ export type Vendor = components["schemas"]["Vendor"];
 export type VendorPage = components["schemas"]["VendorPage"];
 export type VendorDetail = components["schemas"]["VendorDetail"];
 export type VendorReview = components["schemas"]["VendorReview"];
+export type VendorFinding = components["schemas"]["VendorFinding"];
 export type VendorRevisionPage = components["schemas"]["VendorRevisionPage"];
 export type Tiering = components["schemas"]["Tiering"];
 export type TierRule = components["schemas"]["TierRule"];

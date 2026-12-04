@@ -25,6 +25,7 @@ use crate::{
     },
     my_work::DueSoonWindow,
     people::{NamesPeople, PersonRef, person_json},
+    remediation_tasks::store::{FindingRemediation, finding_remediation_json},
 };
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize, sqlx::Type, ToSchema)]
@@ -182,6 +183,9 @@ pub(crate) struct VendorFinding {
     risk_id: Option<String>,
     #[schema(required = true)]
     risk_title: Option<String>,
+    /// The remediation task opened from the finding; null while none is.
+    #[schema(required = true)]
+    remediation: Option<FindingRemediation>,
 }
 
 #[derive(FromRow, Serialize, ToSchema)]
@@ -218,7 +222,12 @@ pub(crate) struct VendorReview {
 
 impl NamesPeople for VendorReview {
     fn people(&mut self) -> Vec<&mut PersonRef> {
-        vec![&mut self.reviewer]
+        let owners = self
+            .findings
+            .iter_mut()
+            .filter_map(|finding| finding.remediation.as_mut())
+            .flat_map(NamesPeople::people);
+        std::iter::once(&mut self.reviewer).chain(owners).collect()
     }
 }
 
@@ -288,7 +297,8 @@ fn review_fields(operator: &str, reader: &str) -> String {
                      SELECT snapshot.title FROM program_risk_snapshots snapshot
                      WHERE (snapshot.workspace_id,snapshot.risk_id)=(f.workspace_id,f.risk_id)
                      ORDER BY snapshot.revision DESC LIMIT 1
-                 ) END
+                 ) END,
+                 'remediation',{remediation}
              ) ORDER BY f.id)
              FROM vendor_findings f WHERE (f.workspace_id,f.review_id)=(r.workspace_id,r.id)
          ),'[]'::jsonb) AS findings,
@@ -297,6 +307,7 @@ fn review_fields(operator: &str, reader: &str) -> String {
         report = examined("report", operator, reader),
         questionnaire = examined("questionnaire", operator, reader),
         certificate = examined("certificate", operator, reader),
+        remediation = finding_remediation_json("f"),
     )
 }
 

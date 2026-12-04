@@ -2196,6 +2196,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/remediations/{id}/close": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["closeRemediationTask"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/remediations/{id}/fix": {
         parameters: {
             query?: never;
@@ -2787,7 +2803,7 @@ export interface components {
             requestId: string;
             /** @description How urgent the fix is. Fixed when the task is first recorded. */
             severity: components["schemas"]["Severity"];
-            /** @description The failed check, the check with the noted exception, or the finding. */
+            /** @description The failed check, the check with the noted exception, the finding, or the vendor finding. */
             sourceId: string;
             sourceKind: components["schemas"]["SourceKind"];
             workspaceId: string;
@@ -2916,6 +2932,8 @@ export interface components {
             /** @description The check or finding a remediation task was opened from. */
             sourceId?: string | null;
             sourceKind?: null | components["schemas"]["SourceKind"];
+            /** @description The vendor whose review finding a remediation task was opened from. */
+            vendorId?: string | null;
         };
         AttentionScopeEntry: {
             id: string;
@@ -3245,8 +3263,14 @@ export interface components {
         };
         /** @enum {string} */
         Classification: "internal" | "confidential" | "restricted";
+        CloseRemediationTask: {
+            memberId: string;
+            /** @description Why the task can close, up to 2,000 characters. */
+            note: string;
+            workspaceId: string;
+        };
         /** @enum {string} */
-        ClosedBy: "run" | "evidence";
+        ClosedBy: "run" | "evidence" | "decision";
         CollectionCadence: {
             /** Format: int32 */
             intervalHours: number;
@@ -4271,6 +4295,19 @@ export interface components {
         FindingPage: {
             findings: components["schemas"]["Finding"][];
             nextAfter?: string | null;
+        };
+        /** @description The task a vendor finding opened, as the finding shows it. */
+        FindingRemediation: {
+            closureNote: string | null;
+            /** Format: date */
+            dueOn: string | null;
+            id: string;
+            overdue: boolean;
+            owner: null | components["schemas"]["RemediationPerson"];
+            severity: null | components["schemas"]["Severity"];
+            status: components["schemas"]["RemediationTaskStatus"];
+            /** @description True when the owner is no longer a current operator, so the item needs a new owner. */
+            unowned: boolean;
         };
         FindingRequestBinding: {
             memberId: string;
@@ -5560,6 +5597,8 @@ export interface components {
             dueOn?: string | null;
             dueReason?: string | null;
             kind: components["schemas"]["HistoryKind"];
+            /** @description On a closure by decision: the note recorded with it. */
+            note?: string | null;
             owner?: null | components["schemas"]["RemediationPerson"];
             /** Format: date-time */
             recordedAt: string;
@@ -5581,6 +5620,8 @@ export interface components {
             /** @description The check to open for this task, when the source is a check. */
             checkId?: string | null;
             closedBy?: null | components["schemas"]["ClosedBy"];
+            /** @description Why the task was closed, for a task closed by decision. */
+            closureNote?: string | null;
             /**
              * Format: date
              * @description The due date the severity gave by default; absent on GitHub scheduled-check tasks.
@@ -5618,6 +5659,7 @@ export interface components {
             targetName?: string | null;
             title: string;
             unowned: boolean;
+            vendor: null | components["schemas"]["VendorSource"];
             /** Format: date-time */
             verifiedAt?: string | null;
             verifiedBy?: null | components["schemas"]["RemediationPerson"];
@@ -6243,7 +6285,7 @@ export interface components {
          *     a kind here (and to the `remediation_tasks_source` constraint) and calling [`open`].
          * @enum {string}
          */
-        SourceKind: "github_scheduled_check" | "connector_check" | "review_disposition" | "external_finding";
+        SourceKind: "github_scheduled_check" | "connector_check" | "review_disposition" | "external_finding" | "vendor_finding";
         StartLogin: {
             workspaceId: string;
         };
@@ -6678,6 +6720,7 @@ export interface components {
         VendorFinding: {
             description: string | null;
             id: string;
+            remediation: null | components["schemas"]["FindingRemediation"];
             /** @description Linked risk; null when none, or when the reader cannot open the risk register. */
             riskId: string | null;
             riskTitle: string | null;
@@ -6742,6 +6785,16 @@ export interface components {
             access: components["schemas"]["Member"];
             nextBefore: string | null;
             revisions: components["schemas"]["Vendor"][];
+        };
+        /** @description The vendor review finding a task was opened from. */
+        VendorSource: {
+            findingId: string;
+            findingTitle: string;
+            reviewId: string;
+            /** Format: date */
+            reviewedOn: string;
+            vendorId: string;
+            vendorName: string;
         };
         /** @enum {string} */
         VendorStatus: "proposed" | "approved" | "in_use" | "ended";
@@ -18793,6 +18846,87 @@ export interface operations {
                 };
             };
             /** @description Remediation could not be verified */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    closeRemediationTask: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Remediation task ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CloseRemediationTask"];
+            };
+        };
+        responses: {
+            /** @description Task closed by decision with the note, or replayed with the same note */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RemediationTask"];
+                };
+            };
+            /** @description Invalid request or a missing note */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin, session or operator role refused */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Task unavailable in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The source closes by a passing run or by fix evidence, or the task closed with another note */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Closure could not be recorded */
             500: {
                 headers: {
                     [name: string]: unknown;

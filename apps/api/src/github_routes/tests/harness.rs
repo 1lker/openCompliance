@@ -43,12 +43,23 @@ pub(super) async fn signed_in_operator(
     (workspace, member, cookie)
 }
 
+/// Serialises the creation of the shared `clock_skew` schema. Tests of one database run in
+/// parallel, and concurrent `CREATE SCHEMA IF NOT EXISTS` and `CREATE OR REPLACE FUNCTION`
+/// statements fail on each other's catalog rows.
+const CLOCK_SKEW_SETUP_LOCK: &str = "clock_skew-setup";
+
 /// A pool whose database clock is shifted by `offset` (a Postgres interval, for example
 /// `'-1 hour'`). Only connections of this pool see the shifted `statement_timestamp()`.
 pub(crate) async fn skewed_pool(variable: &str, offset: &str) -> sqlx::PgPool {
     let admin = scratch_pool(variable).await;
+    let mut setup = admin.begin().await.unwrap();
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))")
+        .bind(CLOCK_SKEW_SETUP_LOCK)
+        .execute(&mut *setup)
+        .await
+        .unwrap();
     sqlx::query("CREATE SCHEMA IF NOT EXISTS clock_skew")
-        .execute(&admin)
+        .execute(&mut *setup)
         .await
         .unwrap();
     sqlx::query(
@@ -58,9 +69,10 @@ pub(crate) async fn skewed_pool(variable: &str, offset: &str) -> sqlx::PgPool {
                     + COALESCE(NULLIF(current_setting('clock_skew.offset', true), ''), '0')::interval
          $$",
     )
-    .execute(&admin)
+    .execute(&mut *setup)
     .await
     .unwrap();
+    setup.commit().await.unwrap();
     let offset = offset.to_owned();
     sqlx::postgres::PgPoolOptions::new()
         .max_connections(4)
