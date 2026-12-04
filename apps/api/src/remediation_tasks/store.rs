@@ -292,6 +292,15 @@ pub(crate) const TASK_OPEN: &str =
     "(task.verified_at IS NULL AND (task.source_kind <> 'connector_check'
     OR connector_check_fixed_by(task.workspace_id, task.failure_check_id) IS NULL))";
 
+/// SQL: serializes the tasks of one subject. `$1` is the workspace, `$2` the source kind and `$3`
+/// the subject key.
+pub(crate) const SUBJECT_LOCK: &str = "SELECT pg_advisory_xact_lock(hashtextextended(
+         jsonb_build_array('remediation-subject'::text, $1::text, $2::text, $3::text)::text, 0
+     ))";
+
+/// The unique index that gives a vendor finding at most one task, ever.
+pub(crate) const ONE_TASK_PER_VENDOR_FINDING: &str = "remediation_tasks_one_per_vendor_finding";
+
 /// SQL: the task a vendor finding `finding` opened, as [`FindingRemediation`] JSON, or SQL null
 /// when it opened none. `$1` is the workspace.
 pub(crate) fn finding_remediation_json(finding: &str) -> String {
@@ -492,11 +501,19 @@ async fn source(
              WHERE finding.workspace_id = $1 AND finding.id = $2
              FOR SHARE OF finding"
         }
-        // The finding row is locked for update: opening its task links the task to it.
         SourceKind::VendorFinding => {
-            if source.parse::<i64>().is_err() {
-                return Err(Error::NotFound);
-            }
+            let finding = source.parse::<i64>().map_err(|_| Error::NotFound)?;
+            // Every write to a finding's task takes the finding row first and the task row after.
+            // The lock is its own statement: the eligibility below is read after it, so it sees
+            // what the previous holder of the lock committed, such as a close.
+            sqlx::query(
+                "SELECT 1 FROM vendor_findings WHERE workspace_id = $1 AND id = $2 FOR UPDATE",
+            )
+            .bind(workspace)
+            .bind(finding)
+            .fetch_optional(&mut **tx)
+            .await?
+            .ok_or(Error::NotFound)?;
             vendor_finding = format!(
                 "SELECT finding.id::text, review.reviewed_on, NULL::text,
                         finding.remediation_task_id IS NULL OR EXISTS (
@@ -505,8 +522,7 @@ async fn source(
                               AND {TASK_OPEN})
                  FROM vendor_findings finding
                  JOIN vendor_reviews review ON (review.workspace_id, review.id) = (finding.workspace_id, finding.review_id)
-                 WHERE finding.workspace_id = $1 AND finding.id = $2::bigint
-                 FOR UPDATE OF finding"
+                 WHERE finding.workspace_id = $1 AND finding.id = $2::bigint"
             );
             vendor_finding.as_str()
         }
@@ -645,16 +661,12 @@ pub(crate) async fn open(
     {
         return Err(Error::InvalidOwner);
     }
-    sqlx::query(
-        "SELECT pg_advisory_xact_lock(hashtextextended(
-             jsonb_build_array('remediation-subject'::text, $1::text, $2::text, $3::text)::text, 0
-         ))",
-    )
-    .bind(workspace)
-    .bind(input.source_kind)
-    .bind(&found.subject)
-    .execute(&mut **tx)
-    .await?;
+    sqlx::query(SUBJECT_LOCK)
+        .bind(workspace)
+        .bind(input.source_kind)
+        .bind(&found.subject)
+        .execute(&mut **tx)
+        .await?;
     let existing = sqlx::query_as::<
         _,
         (
@@ -705,7 +717,16 @@ pub(crate) async fn open(
             .bind(input.due_reason.as_deref())
             .bind(found.first_failure.as_deref())
             .fetch_optional(&mut **tx)
-            .await?
+            .await
+            .map_err(|error| match &error {
+                // A finding that already has its one item, closed, is not eligible for another.
+                sqlx::Error::Database(database)
+                    if database.constraint() == Some(ONE_TASK_PER_VENDOR_FINDING) =>
+                {
+                    Error::NotEligible
+                }
+                _ => Error::Storage(error),
+            })?
             .ok_or(Error::InvalidDueDate)?;
             if input.source_kind == SourceKind::VendorFinding {
                 sqlx::query(
@@ -882,6 +903,14 @@ pub(crate) async fn close(
     note: &str,
 ) -> Result<RemediationTask, Error> {
     let workspace = member.workspace_id.as_str();
+    // The finding row before the task row, the order `open` takes them in.
+    sqlx::query(
+        "SELECT 1 FROM vendor_findings WHERE workspace_id = $1 AND remediation_task_id = $2 FOR UPDATE",
+    )
+    .bind(workspace)
+    .bind(id)
+    .fetch_optional(&mut **tx)
+    .await?;
     let (kind, recorded) = sqlx::query_as::<_, (SourceKind, Option<String>)>(
         "SELECT source_kind, closure_note FROM remediation_tasks WHERE workspace_id = $1 AND id = $2 FOR UPDATE",
     )

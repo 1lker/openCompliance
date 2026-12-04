@@ -1,6 +1,7 @@
 -- A finding from a vendor review can open a remediation task. No check run can prove such a fix,
 -- so the task closes by an operator's recorded decision with a note; every other source keeps
--- closing as before. The finding names its task, and the task's source names the finding.
+-- closing as before. The finding names its task, and the task's source names the finding. A finding
+-- has at most one task, ever: a closed task stays closed and the finding opens no second one.
 
 ALTER TABLE remediation_tasks
     ADD COLUMN closure_note text CHECK (length(closure_note) BETWEEN 1 AND 2000),
@@ -54,3 +55,6 @@ ALTER TABLE vendor_findings
 
 CREATE UNIQUE INDEX vendor_findings_remediation_task
     ON vendor_findings (workspace_id, remediation_task_id) WHERE remediation_task_id IS NOT NULL;
+
+CREATE UNIQUE INDEX remediation_tasks_one_per_vendor_finding
+    ON remediation_tasks (workspace_id, source_id) WHERE source_kind = 'vendor_finding';
