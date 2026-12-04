@@ -8598,7 +8598,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -8607,7 +8607,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Origin or actor binding refused */
+            /** @description Origin or actor binding refused; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -8616,7 +8616,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Only operators state the assurance; the engagement, framework pack or a scope entry is unavailable in this scope */
+            /** @description The engagement, framework pack or a scope entry is unavailable in this scope */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -8783,8 +8783,17 @@ export interface operations {
                     "application/json": components["schemas"]["EngagementContinuity"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
