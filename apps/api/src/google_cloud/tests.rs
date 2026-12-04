@@ -1429,22 +1429,12 @@ mod routes {
                     .collect();
                 assert_eq!(shown, vec![PROJECT]);
 
-                // Run now refuses while a run is in progress; a run a restart cut off, whose lease ran
-                // out, stops counting as in progress once the schedule starts again.
+                // A run whose lease ran out is not in progress: Run now closes it and starts a run.
                 sqlx::query("INSERT INTO google_cloud_runs (workspace_id, started_at, lease_expires_at) VALUES ($1, statement_timestamp() - interval '23 hours', statement_timestamp() - interval '23 hours')")
                     .bind(&workspace)
                     .execute(&pool)
                     .await
                     .unwrap();
-                assert!(
-                    run_now(State(state.clone()), with(), operator.clone())
-                        .await
-                        .is_err_and(|(status, _)| status == StatusCode::CONFLICT)
-                );
-                assert_eq!(
-                    schedule::close_interrupted(&pool, &config).await.unwrap(),
-                    1
-                );
                 assert_eq!(
                     run_now(State(state.clone()), with(), operator.clone())
                         .await
@@ -1817,6 +1807,181 @@ mod routes {
                 .is_some()
         );
         tx.commit().await.unwrap();
+    }
+
+    /// Starts a run the way Run now does and leaves it open, as a server cut off mid-read does.
+    async fn claim_run(pool: &PgPool, config: &Config) -> i64 {
+        let mut tx = pool.begin().await.unwrap();
+        let id = schedule::claim_requested(&mut tx, config, "priya")
+            .await
+            .unwrap()
+            .unwrap();
+        tx.commit().await.unwrap();
+        id
+    }
+
+    async fn expire_lease(pool: &PgPool, run: i64) {
+        sqlx::query(
+            "UPDATE google_cloud_runs SET lease_expires_at = statement_timestamp() WHERE id = $1",
+        )
+        .bind(run)
+        .execute(pool)
+        .await
+        .unwrap();
+    }
+
+    /// Whether the run was closed as incomplete, with the projects it recorded left empty.
+    async fn closed_as_incomplete(pool: &PgPool, run: i64) -> bool {
+        sqlx::query_scalar(
+            "SELECT finished_at IS NOT NULL AND complete = false AND projects = 0
+             FROM google_cloud_runs WHERE id = $1",
+        )
+        .bind(run)
+        .fetch_one(pool)
+        .await
+        .unwrap()
+    }
+
+    #[tokio::test]
+    #[ignore = "requires OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL for disposable PostgreSQL"]
+    async fn run_now_closes_a_run_whose_lease_expired_after_a_restart_and_starts_a_new_one() {
+        let pool = PgPool::connect(&std::env::var(DATABASE).unwrap())
+            .await
+            .unwrap();
+        crate::MIGRATIONS.run(&pool).await.unwrap();
+        let state = app_state(&pool);
+        let workspace = access::random_token().unwrap();
+        let operator = session(&pool, &workspace, "priya", Role::Operator).await;
+        let config = organization_config(&workspace);
+        let refused = || async {
+            crate::route_guard::serving(
+                &state.access,
+                axum::http::Method::POST,
+                "/connectors/google-cloud/runs",
+                run_now(
+                    State(state.clone()),
+                    Some(Extension(config.clone())),
+                    operator.clone(),
+                ),
+            )
+            .await
+            .is_err_and(|(status, _)| status == StatusCode::CONFLICT)
+        };
+
+        // The server restarted while a run was reading, before its lease ran out: the start-up
+        // close leaves the run open, and Run now is refused while the lease holds.
+        let cut_off = claim_run(&pool, &config).await;
+        assert_eq!(
+            schedule::close_interrupted(&pool, &config).await.unwrap(),
+            0
+        );
+        assert!(refused().await);
+
+        // Nobody renews the lease. Once it has expired, Run now closes the run as incomplete
+        // and starts a new one.
+        expire_lease(&pool, cut_off).await;
+        let mut tx = pool.begin().await.unwrap();
+        let started = schedule::claim_requested(&mut tx, &config, "priya")
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+        assert!(started.is_some_and(|id| id != cut_off));
+        assert!(closed_as_incomplete(&pool, cut_off).await);
+    }
+
+    #[tokio::test]
+    #[ignore = "requires OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL for disposable PostgreSQL"]
+    async fn a_scheduled_run_closes_a_run_whose_lease_expired_after_a_restart_and_starts_a_new_one()
+    {
+        let pool = PgPool::connect(&std::env::var(DATABASE).unwrap())
+            .await
+            .unwrap();
+        crate::MIGRATIONS.run(&pool).await.unwrap();
+        let workspace = access::random_token().unwrap();
+        session(&pool, &workspace, "priya", Role::Operator).await;
+        let config = organization_config(&workspace);
+        let mut connection = pool.acquire().await.unwrap();
+        schedule::save(&mut connection, &workspace, "priya", 24, true)
+            .await
+            .unwrap();
+        sqlx::query("UPDATE google_cloud_schedules SET next_due_at = statement_timestamp() WHERE workspace_id = $1")
+            .bind(&workspace)
+            .execute(&pool)
+            .await
+            .unwrap();
+
+        // The run a restart cut off still holds its lease: the due schedule waits for it.
+        let cut_off = claim_run(&pool, &config).await;
+        assert_eq!(schedule::claim_due(&pool, &config).await.unwrap(), None);
+
+        // Once the lease has expired, the due schedule closes the run as incomplete and starts
+        // its own.
+        expire_lease(&pool, cut_off).await;
+        let started = schedule::claim_due(&pool, &config).await.unwrap();
+        assert!(started.is_some_and(|id| id != cut_off));
+        assert!(closed_as_incomplete(&pool, cut_off).await);
+    }
+
+    #[tokio::test]
+    #[ignore = "requires OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL for disposable PostgreSQL"]
+    async fn a_run_that_was_closed_while_it_read_records_nothing_and_cannot_renew_its_lease() {
+        let pool = PgPool::connect(&std::env::var(DATABASE).unwrap())
+            .await
+            .unwrap();
+        crate::MIGRATIONS.run(&pool).await.unwrap();
+        let workspace = access::random_token().unwrap();
+        session(&pool, &workspace, "priya", Role::Operator).await;
+        let config = organization_config(&workspace);
+        let count = |table: &'static str| {
+            let (pool, workspace) = (pool.clone(), workspace.clone());
+            async move {
+                sqlx::query_scalar::<_, i64>(&format!(
+                    "SELECT count(*) FROM {table} WHERE workspace_id = $1"
+                ))
+                .bind(workspace)
+                .fetch_one(&pool)
+                .await
+                .unwrap()
+            }
+        };
+
+        // A slow project outlasted the lease; the next run's claim closed the run.
+        let slow = claim_run(&pool, &config).await;
+        expire_lease(&pool, slow).await;
+        let replacement = claim_run(&pool, &config).await;
+        assert!(closed_as_incomplete(&pool, slow).await);
+
+        // It cannot renew its lease, and it stops without recording the project it read.
+        let mut connection = pool.acquire().await.unwrap();
+        assert!(
+            !schedule::renew_lease(&mut connection, &workspace, slow)
+                .await
+                .unwrap()
+        );
+        let mut readable = compliant();
+        organization(&mut readable);
+        assert!(matches!(
+            run::collect_and_record(&pool, &config, &readable, Some(slow)).await,
+            Err(run::RunError::Closed)
+        ));
+        assert_eq!(count("connector_check_records").await, 0);
+
+        // It cannot record how it ended, or the health it left, over the closed run.
+        assert!(matches!(
+            run::finish(&pool, &config, slow, &run::Summary::default()).await,
+            Err(run::RunError::Closed)
+        ));
+        assert!(closed_as_incomplete(&pool, slow).await);
+        assert_eq!(count("connector_health_events").await, 0);
+
+        // The run that replaced it is untouched and still open.
+        let replacement_open: bool =
+            sqlx::query_scalar("SELECT finished_at IS NULL FROM google_cloud_runs WHERE id = $1")
+                .bind(replacement)
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        assert!(replacement_open);
     }
 
     #[tokio::test]

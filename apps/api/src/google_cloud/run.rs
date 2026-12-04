@@ -55,6 +55,21 @@ impl Summary {
     }
 }
 
+/// Why a run stopped without recording how it ended.
+#[derive(Debug)]
+pub(crate) enum RunError {
+    /// The run was closed as incomplete while it read, because its lease ran out. It records
+    /// nothing more: the run that replaced it owns the results.
+    Closed,
+    Database(sqlx::Error),
+}
+
+impl From<sqlx::Error> for RunError {
+    fn from(error: sqlx::Error) -> Self {
+        Self::Database(error)
+    }
+}
+
 fn auth_reason(error: AuthError) -> SourceError {
     match error {
         AuthError::Unreadable | AuthError::Refused => SourceError::PermissionDenied,
@@ -63,13 +78,14 @@ fn auth_reason(error: AuthError) -> SourceError {
 }
 
 /// Reads every project with the given source and records the checks. A run that has a record
-/// keeps its lease after each project, so a restarting instance can tell it is still alive.
+/// keeps its lease with each project it records, so another instance can tell it is still
+/// alive; it stops once the run was closed.
 pub(crate) async fn collect_and_record(
     pool: &PgPool,
     config: &Config,
     fetch: &impl Fetch,
     run: Option<i64>,
-) -> Result<Summary, sqlx::Error> {
+) -> Result<Summary, RunError> {
     let started_at = Utc::now();
     let listed = collect::projects(fetch, &config.scope).await;
     let mut summary = Summary {
@@ -87,10 +103,7 @@ pub(crate) async fn collect_and_record(
     for project in listed.projects {
         let snapshot = collect::snapshot(fetch, project, &mut ancestors).await;
         let results = rules::results(&snapshot, &config.parameters, started_at, Utc::now());
-        record(pool, &config.workspace, &results, &mut summary).await?;
-        if let Some(run) = run {
-            schedule::renew_lease(pool, &config.workspace, run).await?;
-        }
+        record(pool, &config.workspace, run, &results, &mut summary).await?;
     }
     if matches!(config.scope, Scope::Organization(_)) {
         if read.is_empty() || !listed.gaps.is_empty() {
@@ -102,7 +115,7 @@ pub(crate) async fn collect_and_record(
                 .copied()
                 .unwrap_or(SourceError::NotFound);
             summary.gap.get_or_insert(reason.reason());
-            record_unread(pool, &config.workspace, &read, reason, &mut summary).await?;
+            record_unread(pool, &config.workspace, run, &read, reason, &mut summary).await?;
         } else {
             summary.listed = Some(read);
         }
@@ -115,10 +128,11 @@ pub(crate) async fn collect_and_record(
 async fn record_unread(
     pool: &PgPool,
     workspace: &str,
+    run: Option<i64>,
     read: &[String],
     reason: SourceError,
     summary: &mut Summary,
-) -> Result<usize, sqlx::Error> {
+) -> Result<usize, RunError> {
     let recorded = sqlx::query_as::<_, (String, String)>(
         "SELECT DISTINCT ON (target_id) target_id, target_name
          FROM connector_check_records
@@ -138,26 +152,35 @@ async fn record_unread(
             ancestors: None,
         };
         let results = rules::unread(&project, reason, now, now);
-        record(pool, workspace, &results, summary).await?;
+        record(pool, workspace, run, &results, summary).await?;
     }
     Ok(recorded.len())
 }
 
+/// Records one project's results. A run keeps its lease and holds itself open for the whole
+/// write; a run that was closed records nothing.
 async fn record(
     pool: &PgPool,
     workspace: &str,
+    run: Option<i64>,
     results: &[crate::connector_contract::CheckResult],
     summary: &mut Summary,
-) -> Result<(), sqlx::Error> {
-    let mut connection = pool.acquire().await?;
+) -> Result<(), RunError> {
+    let mut tx = pool.begin().await?;
+    if let Some(run) = run
+        && !schedule::renew_lease(&mut tx, workspace, run).await?
+    {
+        return Err(RunError::Closed);
+    }
     for result in results {
         if summary.gap.is_none() {
             summary.gap = result.collection().coverage.reasons().first().copied();
         }
-        if let Err(error) = store::record(&mut connection, workspace, result).await {
+        if let Err(error) = store::record(&mut tx, workspace, result).await {
             tracing::warn!(rule = result.collection().rule.id, %error, "Google Cloud check was not stored");
         }
     }
+    tx.commit().await?;
     Ok(())
 }
 
@@ -168,7 +191,7 @@ pub(crate) async fn execute(
     config: &Config,
     client: &reqwest::Client,
     run_id: i64,
-) -> Result<Summary, sqlx::Error> {
+) -> Result<Summary, RunError> {
     let summary = match auth::tokens(client, &config.credentials).await {
         Ok(tokens) => {
             let google = Google::new(client.clone(), tokens);
@@ -193,12 +216,26 @@ pub(crate) async fn execute(
                             ancestors: None,
                         };
                         let results = rules::unread(&project, reason, now, now);
-                        record(pool, &config.workspace, &results, &mut summary).await?;
+                        record(
+                            pool,
+                            &config.workspace,
+                            Some(run_id),
+                            &results,
+                            &mut summary,
+                        )
+                        .await?;
                     }
                 }
                 Scope::Organization(_) => {
-                    summary.projects =
-                        record_unread(pool, &config.workspace, &[], reason, &mut summary).await?;
+                    summary.projects = record_unread(
+                        pool,
+                        &config.workspace,
+                        Some(run_id),
+                        &[],
+                        reason,
+                        &mut summary,
+                    )
+                    .await?;
                 }
             }
             summary
@@ -208,17 +245,19 @@ pub(crate) async fn execute(
     Ok(summary)
 }
 
+/// Records how the run ended and the health it left. A run that was closed meanwhile
+/// records neither.
 pub(crate) async fn finish(
     pool: &PgPool,
     config: &Config,
     run_id: i64,
     summary: &Summary,
-) -> Result<(), sqlx::Error> {
+) -> Result<(), RunError> {
     let mut tx = pool.begin().await?;
-    sqlx::query(
+    let finished = sqlx::query(
         "UPDATE google_cloud_runs
          SET finished_at = statement_timestamp(), projects = $3, complete = $4, listed_projects = $5
-         WHERE workspace_id = $1 AND id = $2",
+         WHERE workspace_id = $1 AND id = $2 AND finished_at IS NULL",
     )
     .bind(&config.workspace)
     .bind(run_id)
@@ -226,7 +265,11 @@ pub(crate) async fn finish(
     .bind(summary.complete())
     .bind(summary.listed.as_deref())
     .execute(&mut *tx)
-    .await?;
+    .await?
+    .rows_affected();
+    if finished == 0 {
+        return Err(RunError::Closed);
+    }
     health::record_change(
         &mut tx,
         &config.workspace,
@@ -234,5 +277,6 @@ pub(crate) async fn finish(
         summary.health(),
     )
     .await?;
-    tx.commit().await
+    tx.commit().await?;
+    Ok(())
 }

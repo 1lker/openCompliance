@@ -8,7 +8,10 @@ use serde::Serialize;
 use sqlx::{PgConnection, PgPool};
 use utoipa::ToSchema;
 
-use super::{Config, run};
+use super::{
+    Config,
+    run::{self, RunError},
+};
 use open_compliance_api::google_workspace::REQUEST_TIMEOUT;
 
 use crate::{github_schedule::POLL_INTERVAL, github_schedule_store::LEASE_SECONDS};
@@ -44,10 +47,12 @@ async fn lock(connection: &mut PgConnection, workspace: &str) -> Result<(), sqlx
 }
 
 /// Starts a scheduled run when the saved schedule is due and no run is in progress, and
-/// moves the next due time one interval on. Returns the new run's ID.
+/// moves the next due time one interval on. A run whose lease has expired is closed first, so
+/// it no longer counts as in progress. Returns the new run's ID.
 pub(crate) async fn claim_due(pool: &PgPool, config: &Config) -> Result<Option<i64>, sqlx::Error> {
     let mut tx = pool.begin().await?;
     lock(&mut tx, &config.workspace).await?;
+    close_runs(&mut tx, &config.workspace, None).await?;
     let id = sqlx::query_scalar(
         "WITH due AS (
              UPDATE google_cloud_schedules
@@ -70,13 +75,15 @@ pub(crate) async fn claim_due(pool: &PgPool, config: &Config) -> Result<Option<i
 }
 
 /// Starts a run an operator asked for, unless a run is still in progress, in the caller's
-/// transaction; the run starts when it commits.
+/// transaction; the run starts when it commits. A run whose lease has expired is closed
+/// first, so it no longer counts as in progress.
 pub(crate) async fn claim_requested(
     connection: &mut PgConnection,
     config: &Config,
     member: &str,
 ) -> Result<Option<i64>, sqlx::Error> {
     lock(connection, &config.workspace).await?;
+    close_runs(connection, &config.workspace, None).await?;
     sqlx::query_scalar(
         "INSERT INTO google_cloud_runs (workspace_id, requested_by_member_id, lease_expires_at)
          SELECT $1, $2, statement_timestamp() + make_interval(secs => $3) WHERE NOT EXISTS (
@@ -90,13 +97,14 @@ pub(crate) async fn claim_requested(
     .await
 }
 
-/// Gives a run in progress a fresh lease. A run renews it after each project it reads; a lease
-/// nobody renews is a run no instance is working on.
+/// Gives a run in progress a fresh lease, and keeps the run open until the caller's
+/// transaction ends. A run renews it with each project it records; a lease nobody renews is a
+/// run no instance is working on. False when the run was closed meanwhile.
 pub(crate) async fn renew_lease(
-    pool: &PgPool,
+    connection: &mut PgConnection,
     workspace: &str,
     run: i64,
-) -> Result<(), sqlx::Error> {
+) -> Result<bool, sqlx::Error> {
     sqlx::query(
         "UPDATE google_cloud_runs
          SET lease_expires_at = statement_timestamp() + make_interval(secs => $3)
@@ -105,14 +113,15 @@ pub(crate) async fn renew_lease(
     .bind(workspace)
     .bind(run)
     .bind(f64::from(LEASE_SECONDS))
-    .execute(pool)
+    .execute(connection)
     .await
-    .map(|_| ())
+    .map(|done| done.rows_affected() == 1)
 }
 
 /// Closes the workspace's unfinished runs whose lease has expired as incomplete, so a run a
 /// restart cut off no longer counts as in progress. A run another instance is still reading
-/// keeps its lease and stays open. The schedule task calls it once when the server starts.
+/// keeps its lease and stays open. The schedule task calls it when the server starts; every
+/// claim closes expired runs too, so a run that was cut off later is closed as well.
 pub(crate) async fn close_interrupted(pool: &PgPool, config: &Config) -> Result<u64, sqlx::Error> {
     close(pool, config, None).await
 }
@@ -122,20 +131,29 @@ pub(crate) async fn close_interrupted(pool: &PgPool, config: &Config) -> Result<
 async fn close(pool: &PgPool, config: &Config, run: Option<i64>) -> Result<u64, sqlx::Error> {
     let mut tx = pool.begin().await?;
     lock(&mut tx, &config.workspace).await?;
-    let closed = sqlx::query(
+    let closed = close_runs(&mut tx, &config.workspace, run).await?;
+    tx.commit().await?;
+    Ok(closed)
+}
+
+/// The close itself, in a transaction that holds the workspace lock.
+async fn close_runs(
+    connection: &mut PgConnection,
+    workspace: &str,
+    run: Option<i64>,
+) -> Result<u64, sqlx::Error> {
+    sqlx::query(
         "UPDATE google_cloud_runs
          SET finished_at = statement_timestamp(), projects = 0, complete = false
          WHERE workspace_id = $1 AND finished_at IS NULL
            AND CASE WHEN $2::bigint IS NULL THEN lease_expires_at <= statement_timestamp()
                     ELSE id = $2 END",
     )
-    .bind(&config.workspace)
+    .bind(workspace)
     .bind(run)
-    .execute(&mut *tx)
-    .await?
-    .rows_affected();
-    tx.commit().await?;
-    Ok(closed)
+    .execute(connection)
+    .await
+    .map(|done| done.rows_affected())
 }
 
 /// The workspace's saved schedule, if an operator saved one.
@@ -198,8 +216,11 @@ pub(crate) async fn execute_logged(
                 "Google Cloud run incomplete"
             );
         }
-        Err(_) => {
-            tracing::error!("Google Cloud run could not be recorded");
+        Err(RunError::Closed) => {
+            tracing::warn!("Google Cloud run was closed as incomplete while it was reading");
+        }
+        Err(RunError::Database(error)) => {
+            tracing::error!(%error, "Google Cloud run could not be recorded");
             if close(pool, config, Some(id)).await.is_err() {
                 tracing::warn!("Google Cloud run could not be closed as incomplete");
             }
