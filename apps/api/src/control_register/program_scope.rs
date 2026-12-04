@@ -108,10 +108,15 @@ pub(crate) enum ScopeFilter {
 pub(crate) struct ScopeQuery {
     /// Use nextBefore from the preceding page.
     before: Option<String>,
-    /// Active by default.
-    #[serde(default)]
+    /// Active when neither a status nor a period is given.
     #[param(inline)]
-    status: ScopeFilter,
+    status: Option<ScopeFilter>,
+    /// With periodUntil and no status: the entries in scope on at least one day from this UTC
+    /// day up to the day before periodUntil, whatever their status today. This is the rule an
+    /// audit engagement's scope entries are judged by, over its period or its as-of day.
+    period_from: Option<NaiveDate>,
+    /// The first UTC day after the period.
+    period_until: Option<NaiveDate>,
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -250,8 +255,8 @@ pub(crate) struct ScopeEntryPage {
     get, path = "/api/program/scope", operation_id = "listProgramScope",
     params(ScopeQuery),
     responses(
-        (status = 200, description = "Up to 30 active or retired scope entries in the active operator workspace, newest first", body = ScopeEntryPage),
-        (status = 400, description = "Invalid page cursor or status filter", body = ApiError),
+        (status = 200, description = "Up to 30 active or retired scope entries, or entries in scope during a period, in the active operator workspace, newest first", body = ScopeEntryPage),
+        (status = 400, description = "Invalid page cursor, status filter or period", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 404, description = "Program scope unavailable for this role", body = ApiError),
         (status = 500, description = "Program scope could not be read", body = ApiError)
@@ -265,17 +270,26 @@ pub(crate) async fn list(
     let (mut tx, member) = crate::access::guard(&state, &headers).await?;
     let Query(query) = query.map_err(|_| invalid())?;
     let before = query.before.as_deref().map(positive_id).transpose()?;
-    let retired = matches!(query.status, ScopeFilter::Retired);
+    let period = match (query.period_from, query.period_until) {
+        (Some(from), Some(until)) if from < until && query.status.is_none() => Some((from, until)),
+        (None, None) => None,
+        _ => return Err(invalid()),
+    };
+    let retired = matches!(query.status, Some(ScopeFilter::Retired));
     let mut entries = sqlx::query_as::<_, ScopeRegisterEntry>(&format!(
         "SELECT {REGISTER_FIELDS} FROM program_scope_current_entries entry {LATEST_PERIOD}
          WHERE entry.workspace_id=$1 AND ($2::bigint IS NULL OR entry.id < $2)
-           AND program_scope_entry_in_scope(entry.workspace_id, entry.id, program_scope_today(), 'infinity') <> $4
+           AND CASE WHEN $5::date IS NULL
+                    THEN program_scope_entry_in_scope(entry.workspace_id, entry.id, program_scope_today(), 'infinity') <> $4
+                    ELSE program_scope_entry_in_scope(entry.workspace_id, entry.id, $5, $6::date - 1) END
          ORDER BY entry.id DESC LIMIT $3"
     ))
     .bind(&member.workspace_id)
     .bind(before)
     .bind((PAGE_SIZE + 1) as i64)
     .bind(retired)
+    .bind(period.map(|(from, _)| from))
+    .bind(period.map(|(_, until)| until))
     .fetch_all(&mut *tx)
     .await
     .map_err(access::unavailable)?;

@@ -199,6 +199,7 @@ pub(crate) async fn verify(
             installation,
             repository.id,
             &repository.full_name,
+            Some(&member.member_id),
         )
         .await
         .map_err(access::unavailable)?;

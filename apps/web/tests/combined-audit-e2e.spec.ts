@@ -4,6 +4,7 @@ import { expect, test, type Page } from "@playwright/test";
 import type { components } from "../src/generated/schema";
 import { scanAccessibility } from "./support/accessibility";
 import { notifications } from "./support/toast";
+import { chooseAuditType } from "./support/engagementAssurance";
 
 const project = process.env.OPEN_COMPLIANCE_AUDIT_TEST_PROJECT;
 const repoRoot = new URL("../../../", import.meta.url);
@@ -165,6 +166,7 @@ test("assigned tester reports and auditor reviews only selected evidence in Comp
 
     await opPage.getByRole("button", { name: "Create engagement", exact: true }).click();
     await opPage.getByLabel("Engagement title").fill(engagementTitle);
+    await chooseAuditType(opPage);
     await opPage.getByLabel("Audit period start").fill("2026-01-10");
     await opPage.getByLabel("Audit period end").fill("2026-01-20");
     await opPage.getByLabel("Access starts").fill("2026-12-01");

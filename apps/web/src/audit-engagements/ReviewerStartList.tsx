@@ -35,7 +35,9 @@ export function ReviewerStartList({ engagements, nextAfter, loadingMore, onOpen,
             description={(
               <VStack as="span" gap={0.5}>
                 <Text type="supporting" color="secondary">
-                  Period <CalendarDate value={engagement.periodFrom} /> to <CalendarDate value={engagement.periodUntil} />
+                  {engagement.asOfOn
+                    ? <>As of <CalendarDate value={engagement.asOfOn} /></>
+                    : <>Period <CalendarDate value={engagement.periodFrom} /> to <CalendarDate value={engagement.periodUntil} /></>}
                   {" · "}<AccessEndText engagement={engagement} />
                 </Text>
                 {engagement.invitedByDisplayName && (

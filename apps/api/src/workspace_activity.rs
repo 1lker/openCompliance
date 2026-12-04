@@ -83,7 +83,8 @@ struct ActivityEvent {
     /// Display name of the reviewer an audit team invitation or removal is about.
     #[serde(skip_serializing_if = "Option::is_none")]
     reviewer_display_name: Option<String>,
-    /// Reason recorded with an extension of audit team access or a reopening.
+    /// Reason recorded with an extension of audit team access, a reopening, or a change to what an
+    /// engagement assures during fieldwork.
     #[serde(skip_serializing_if = "Option::is_none")]
     access_change_reason: Option<String>,
     /// New last UTC date of audit team access, for an extension.
@@ -199,7 +200,7 @@ pub(crate) async fn list(
                 a.report_file_id::text AS report_file_id,
                 engagement.title AS audit_engagement_title,
                 reviewer.display_name AS reviewer_display_name,
-                change.reason AS access_change_reason,
+                COALESCE(change.reason, assurance_change.reason) AS access_change_reason,
                 CASE WHEN change.kind = 'extended' THEN change.ends_on END AS access_ends_on,
                 CASE WHEN a.kind IN ('audit_vendor_read', 'audit_vendor_revisions_read')
                      THEN (SELECT revision.name FROM vendor_revisions revision
@@ -253,6 +254,10 @@ pub(crate) async fn list(
          LEFT JOIN audit_engagement_access_changes change
            ON a.kind IN ('audit_access_extended', 'audit_engagement_reopened')
           AND (change.workspace_id, change.engagement_id, change.id::text)
+            = (a.workspace_id, a.audit_engagement_id, a.audit_item_id)
+         LEFT JOIN audit_engagement_assurance_changes assurance_change
+           ON a.kind = 'audit_engagement_assurance_set'
+          AND (assurance_change.workspace_id, assurance_change.engagement_id, assurance_change.id::text)
             = (a.workspace_id, a.audit_engagement_id, a.audit_item_id)
          LEFT JOIN google_roster_decisions roster_decision
            ON a.kind = 'google_roster_changed'

@@ -4,6 +4,7 @@ import { scanAccessibility } from "./support/accessibility";
 import { releasedTeam } from "./support/auditTeam";
 import { routeChecks } from "./support/checkRoutes";
 import { notifications } from "./support/toast";
+import { chooseAuditType } from "./support/engagementAssurance";
 
 const scope = { workspaceId: "alpha", memberId: "operator" };
 const reviewerScope = { workspaceId: "alpha", memberId: "auditor", role: "reviewer" as const };
@@ -292,6 +293,7 @@ test("operator creates engagement with period checks, stable requestId retry, im
   await expect(page.getByRole("dialog", { name: "Create audit engagement" })).toBeVisible();
 
   await page.getByLabel("Engagement title").fill("January sample");
+  await chooseAuditType(page);
   await page.getByLabel("Audit period start").fill("2026-01-10");
   await page.getByLabel("Audit period end").fill("2026-01-20");
   await page.getByLabel("Access starts").fill("2026-12-01");

@@ -288,21 +288,17 @@ pub(super) async fn pin(
     engagement: &AuditEngagement,
     input: PinGitHubWindowSample,
 ) -> Result<GitHubWindowSample, ApiFailure> {
-    let existing_selections:i64=sqlx::query_scalar(
-        "SELECT (SELECT count(*) FROM audit_engagement_checks WHERE workspace_id=$1 AND engagement_id=$2)
-              + (SELECT count(*) FROM audit_engagement_reports WHERE workspace_id=$1 AND engagement_id=$2)
-              + (SELECT count(*) FROM audit_engagement_prowler_evidence WHERE workspace_id=$1 AND engagement_id=$2)
-              + (SELECT count(*) FROM audit_engagement_manual_evidence WHERE workspace_id=$1 AND engagement_id=$2)
-              + (SELECT count(*) FROM audit_engagement_applicability_statements WHERE workspace_id=$1 AND engagement_id=$2)",
-    ).bind(&member.workspace_id).bind(&engagement.id).fetch_one(&mut **tx).await.map_err(access::unavailable)?;
-    if existing_selections >= MAX_SELECTIONS as i64 {
+    if super::pinned_records(tx, engagement).await? >= MAX_SELECTIONS {
         return Err(conflict("audit_selection_limit"));
     }
     let run_id = positive_id(&input.collection_run_id)?;
     let run = window(tx, member, run_id).await?;
     let range = &run.window;
-    if range.window_from < engagement.period_from.and_time(NaiveTime::MIN).and_utc()
-        || range.window_until > engagement.period_until.and_time(NaiveTime::MIN).and_utc()
+    let period = engagement.window();
+    if period
+        .from
+        .is_some_and(|from| range.window_from < from.and_time(NaiveTime::MIN).and_utc())
+        || range.window_until > period.until.and_time(NaiveTime::MIN).and_utc()
     {
         return Err(conflict("github_window_outside_engagement_period"));
     }

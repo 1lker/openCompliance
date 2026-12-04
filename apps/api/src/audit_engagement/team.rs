@@ -28,7 +28,7 @@ use crate::{
 };
 
 pub(crate) mod access_ended;
-mod window;
+pub(super) mod window;
 
 pub(crate) use window::{MaxAccessWindow, configure};
 
@@ -154,7 +154,7 @@ pub(crate) fn require_not_completed(engagement: &AuditEngagement) -> Result<(), 
     Ok(())
 }
 
-fn require_changeable(engagement: &AuditEngagement) -> Result<(), ApiFailure> {
+pub(crate) fn require_changeable(engagement: &AuditEngagement) -> Result<(), ApiFailure> {
     if engagement.revoked_at.is_some() {
         return Err(conflict("engagement_revoked"));
     }
@@ -664,6 +664,8 @@ pub(crate) async fn complete(
     .execute(&mut *tx)
     .await
     .map_err(access::unavailable)?;
+    super::policies::freeze(&mut tx, &engagement).await?;
+    super::assurance::freeze_scope(&mut tx, &engagement).await?;
     event(
         &mut tx,
         &member,

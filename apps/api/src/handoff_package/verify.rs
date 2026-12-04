@@ -228,7 +228,7 @@ pub(crate) fn verify(file: &mut (impl Read + Seek), expected_fingerprint: Option
     report.notes.insert(
         0,
         format!(
-            "exported {} by {} ({}); engagement {} \"{}\", {} to {}, {} at export",
+            "exported {} by {} ({}); engagement {} \"{}\", {}, {} at export",
             manifest.exported_at.format("%-d %b %Y, %H:%M UTC"),
             manifest
                 .exported_by
@@ -239,8 +239,14 @@ pub(crate) fn verify(file: &mut (impl Read + Seek), expected_fingerprint: Option
             manifest.exported_by.role,
             manifest.engagement.id,
             manifest.engagement.title,
-            manifest.engagement.period_from.format("%-d %b %Y"),
-            manifest.engagement.period_until.format("%-d %b %Y"),
+            match manifest.engagement.as_of_on {
+                Some(as_of_on) => format!("as of {}", as_of_on.format("%-d %b %Y")),
+                None => format!(
+                    "{} to {}",
+                    manifest.engagement.period_from.format("%-d %b %Y"),
+                    manifest.engagement.period_until.format("%-d %b %Y")
+                ),
+            },
             manifest.engagement.state_at_export,
         ),
     );
