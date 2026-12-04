@@ -1,28 +1,35 @@
 use std::time::Duration;
 
-use super::harness::{github_connection, github_source, router, scratch_pool, signed_in_operator};
+use super::harness::{
+    backend, github_connection, github_source, router, scratch_pool, signed_in_operator,
+    waiting_for,
+};
 use super::*;
+use axum::http::Method;
 
 const POLICY_DATABASE: &str = "OPEN_COMPLIANCE_WRITER_POLICY_TEST_DATABASE_URL";
 
 struct Writer {
     name: &'static str,
+    method: Method,
     path: &'static str,
     body: fn(&str, &str) -> Value,
     /// The audit event kind the writer records when it succeeds.
     event: Option<&'static str>,
 }
 
-fn writers() -> [Writer; 7] {
+fn writers() -> [Writer; 10] {
     [
         Writer {
             name: "capture one change",
+            method: Method::POST,
             path: "/api/connectors/github/capture",
             body: |workspace, _| json!({"workspaceId": workspace, "pullRequest": 10}),
             event: Some("github_evidence_captured"),
         },
         Writer {
             name: "capture a window",
+            method: Method::POST,
             path: "/api/connectors/github/window",
             body: |workspace, member| {
                 json!({
@@ -34,6 +41,7 @@ fn writers() -> [Writer; 7] {
         },
         Writer {
             name: "configure the schedule",
+            method: Method::POST,
             path: "/api/connectors/github/schedule",
             body: |workspace, member| {
                 json!({
@@ -45,6 +53,7 @@ fn writers() -> [Writer; 7] {
         },
         Writer {
             name: "assign a remediation",
+            method: Method::POST,
             path: "/api/remediations/github",
             body: |workspace, member| {
                 json!({
@@ -57,21 +66,45 @@ fn writers() -> [Writer; 7] {
         },
         Writer {
             name: "export a check",
+            method: Method::POST,
             path: "/api/checks/missing/export",
             body: |workspace, _| json!({"workspaceId": workspace}),
             event: Some("evidence_exported"),
         },
         Writer {
             name: "add a control",
+            method: Method::POST,
             path: "/api/controls",
             body: |workspace, member| json!({"workspaceId": workspace, "memberId": member}),
             event: None,
         },
         Writer {
             name: "add a member",
+            method: Method::POST,
             path: "/api/members",
             body: |workspace, member| json!({"workspaceId": workspace, "memberId": member}),
             event: None,
+        },
+        Writer {
+            name: "verify the Google Cloud connection",
+            method: Method::POST,
+            path: "/api/connectors/google-cloud/verify",
+            body: |_, _| json!({}),
+            event: None,
+        },
+        Writer {
+            name: "start a Google Cloud run",
+            method: Method::POST,
+            path: "/api/connectors/google-cloud/runs",
+            body: |_, _| json!({}),
+            event: None,
+        },
+        Writer {
+            name: "configure the Google Cloud schedule",
+            method: Method::PUT,
+            path: "/api/connectors/google-cloud/schedule",
+            body: |_, _| json!({"intervalHours": 24, "enabled": true}),
+            event: Some("google_cloud_schedule_configured"),
         },
     ]
 }
@@ -139,44 +172,6 @@ async fn finish_mode_change(mut change: sqlx::Transaction<'static, sqlx::Postgre
     change.commit().await.unwrap();
 }
 
-async fn backend(transaction: &mut sqlx::Transaction<'static, sqlx::Postgres>) -> i32 {
-    sqlx::query_scalar("SELECT pg_backend_pid()")
-        .fetch_one(&mut **transaction)
-        .await
-        .unwrap()
-}
-
-/// The backend that waits for a lock `holder` holds, while `task` runs; `None` if `task` ends or
-/// none waits within the test's patience.
-async fn waiting_for<T>(
-    pool: &sqlx::PgPool,
-    holder: i32,
-    task: &tokio::task::JoinHandle<T>,
-) -> Option<i32> {
-    tokio::time::timeout(Duration::from_secs(5), async {
-        loop {
-            if task.is_finished() {
-                return None;
-            }
-            let waiting: Option<i32> = sqlx::query_scalar(
-                "SELECT pid FROM pg_stat_activity
-                 WHERE wait_event_type = 'Lock' AND $1 = ANY(pg_blocking_pids(pid)) LIMIT 1",
-            )
-            .bind(holder)
-            .fetch_optional(pool)
-            .await
-            .unwrap();
-            if waiting.is_some() {
-                return waiting;
-            }
-            tokio::time::sleep(Duration::from_millis(20)).await;
-        }
-    })
-    .await
-    .ok()
-    .flatten()
-}
-
 async fn blocked_by(pool: &sqlx::PgPool, holder: i32) -> bool {
     sqlx::query_scalar(
         "SELECT EXISTS (SELECT 1 FROM pg_stat_activity
@@ -215,12 +210,13 @@ async fn writers_hold_the_sign_in_policy_so_no_write_succeeds_under_the_old_mode
             .unwrap();
 
         let request = tokio::spawn({
-            let (app, cookie, body) = (
+            let (app, cookie, body, method) = (
                 app.clone(),
                 cookie.clone(),
                 (writer.body)(&workspace, &member),
+                writer.method.clone(),
             );
-            async move { post_fixture(&app, &cookie, writer.path, body).await }
+            async move { request_fixture(&app, &cookie, method, writer.path, body).await }
         });
         let waiting = tokio::time::timeout(Duration::from_secs(5), async {
             loop {

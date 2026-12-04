@@ -852,6 +852,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/connectors/google-cloud": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getGoogleCloudConnection"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/connectors/google-cloud/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["runGoogleCloudTests"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/connectors/google-cloud/schedule": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["configureGoogleCloudSchedule"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/connectors/google-cloud/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["verifyGoogleCloudConnection"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/connectors/google-workspace/callback": {
         parameters: {
             query?: never;
@@ -1086,134 +1150,6 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["validateConnector"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/connectors/slack": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["readSlackConnection"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/connectors/slack/callback": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["returnSlackInstall"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/connectors/slack/complete": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["completeSlackInstall"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/connectors/slack/disconnect": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["disconnectSlack"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/connectors/slack/run": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["runSlackTests"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/connectors/slack/schedule": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["scheduleSlackTests"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/connectors/slack/start": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["startSlackInstall"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/connectors/slack/verify": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["verifySlackConnection"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3750,7 +3686,7 @@ export interface components {
             secretReference: components["schemas"]["ConnectorSecretReference"];
         };
         /** @enum {string} */
-        ConnectorProvider: "github" | "google_workspace" | "slack";
+        ConnectorProvider: "github" | "google_workspace" | "google_cloud";
         ConnectorResourceCheck: {
             /** @description Read permissions the credential must grant when a permission is missing. */
             missingPermissions: string[];
@@ -5047,6 +4983,107 @@ export interface components {
             superAdmin: boolean;
             viaGroup: boolean;
         };
+        /**
+         * @description The connection as the operator sees it. When the connector is not configured for this
+         *     workspace only `configured: false` and the tests are returned.
+         */
+        GoogleCloudConnection: {
+            access: components["schemas"]["Member"];
+            configured: boolean;
+            credentialSource: null | components["schemas"]["GoogleCloudCredentialSource"];
+            health: components["schemas"]["ConnectorHealth"];
+            lastRun: null | components["schemas"]["GoogleCloudRun"];
+            /**
+             * @description In projects scope only the configured projects; in organization scope the projects the
+             *     latest complete walk listed, so a project that was deleted or moved out of the
+             *     organization stops showing its last result. Until a walk completes, every project a run
+             *     has recorded.
+             */
+            projects: components["schemas"]["GoogleCloudProject"][];
+            schedule: null | components["schemas"]["GoogleCloudSchedule"];
+            /** @description The configured project IDs, or the organization ID. */
+            scope: string[];
+            scopeKind: null | components["schemas"]["GoogleCloudScopeKind"];
+            serviceAccount: string | null;
+            tests: components["schemas"]["GoogleCloudTest"][];
+        };
+        /** @enum {string} */
+        GoogleCloudCredentialSource: "application_default" | "key_file";
+        /** @enum {string} */
+        GoogleCloudCredentialState: "accepted" | "unreadable" | "refused" | "unavailable";
+        GoogleCloudProject: {
+            projectId: string;
+            projectName: string;
+            tests: components["schemas"]["GoogleCloudTestResult"][];
+        };
+        GoogleCloudProjectAccess: {
+            /** @description Permissions the shipped tests need that the service account lacks here. */
+            missingPermissions: string[];
+            projectId: string;
+            projectName: string;
+            /** @description False when Google refused or could not answer the permission check. */
+            reachable: boolean;
+        };
+        GoogleCloudRun: {
+            /** @description Whether every project and every test read its full scope. Empty while running. */
+            complete: boolean | null;
+            /** Format: date-time */
+            finishedAt: string | null;
+            /** Format: int32 */
+            projects: number | null;
+            /** @description True when an operator chose Run now. */
+            requested: boolean;
+            /** Format: date-time */
+            startedAt: string;
+        };
+        GoogleCloudRunStarted: {
+            access: components["schemas"]["Member"];
+            runId: string;
+        };
+        /** @description The schedule an operator saved for the workspace. */
+        GoogleCloudSchedule: {
+            enabled: boolean;
+            /** Format: int32 */
+            intervalHours: number;
+            /**
+             * Format: date-time
+             * @description Null while the schedule is off.
+             */
+            nextRunAt: string | null;
+        };
+        GoogleCloudScheduleRequest: {
+            enabled: boolean;
+            /** Format: int32 */
+            intervalHours: number;
+        };
+        /** @enum {string} */
+        GoogleCloudScopeKind: "projects" | "organization";
+        GoogleCloudTest: {
+            ruleId: string;
+            title: string;
+        };
+        GoogleCloudTestResult: {
+            checkId: string;
+            /** Format: date-time */
+            checkedAt: string;
+            coverage: components["schemas"]["ConnectorCoverage"];
+            coverageReasons: components["schemas"]["ConnectorCoverageReason"][];
+            result: components["schemas"]["CheckStatus"];
+            ruleId: string;
+            title: string;
+        };
+        GoogleCloudVerification: {
+            access: components["schemas"]["Member"];
+            /** Format: date-time */
+            checkedAt: string;
+            credential: components["schemas"]["GoogleCloudCredentialState"];
+            health: components["schemas"]["ConnectorHealth"];
+            projects: components["schemas"]["GoogleCloudProjectAccess"][];
+            /** @description False when the organization walk could not list every project. */
+            projectsComplete: boolean;
+            /** @description Every permission the shipped tests read with. */
+            requiredPermissions: string[];
+        };
         GoogleConsentCallback: {
             code: string;
             state: string;
@@ -6157,7 +6194,7 @@ export interface components {
             status: components["schemas"]["Status"];
         };
         /** @enum {string} */
-        ProbeId: "oidc_discovery" | "oidc_acr" | "github_app" | "github_workspace" | "google_client" | "google_workspace" | "prowler_workspace" | "tls_certificate" | "evidence_directory" | "clock_skew" | "active_operator";
+        ProbeId: "oidc_discovery" | "oidc_acr" | "github_app" | "github_workspace" | "google_client" | "google_workspace" | "google_cloud" | "prowler_workspace" | "tls_certificate" | "evidence_directory" | "clock_skew" | "active_operator";
         /** @enum {string} */
         ProblemCode: "malformed_file" | "unsupported_format_version" | "invalid_framework" | "invalid_edition" | "invalid_name" | "invalid_note" | "unknown_legacy_framework" | "no_requirements" | "invalid_identifier" | "duplicate_identifier" | "empty_title" | "invalid_title" | "invalid_description" | "missing_parent" | "parent_cycle" | "malformed_row" | "no_controls" | "invalid_objective" | "invalid_scope" | "invalid_review_interval" | "unknown_requirement" | "ambiguous_requirement";
         /** @enum {string} */
@@ -7152,107 +7189,6 @@ export interface components {
             /** @description The active key first, then retired keys, newest first. */
             keys: components["schemas"]["SigningKey"][];
             nextAfter: string | null;
-        };
-        /** @description The Slack connection as the operator's screen shows it. */
-        SlackConnection: {
-            /** @description Whether this installation has a Slack connector for this workspace. */
-            configured: boolean;
-            connection: null | components["schemas"]["SlackConnectionDetails"];
-            /**
-             * @description An org-level Enterprise install can succeed here: the team ID the server accepts is the
-             *     Enterprise organization's. Otherwise the server administrator changes the Slack app and
-             *     the team ID first.
-             */
-            enterpriseInstallOffered: boolean;
-            /** @description Connection health, recorded separately from every test outcome. */
-            health: components["schemas"]["ConnectorHealth"];
-            installMethod: null | components["schemas"]["SlackInstallMethod"];
-            latestRun: null | components["schemas"]["SlackRun"];
-            requiredScopes: string[];
-        };
-        SlackConnectionDetails: {
-            /** Format: date-time */
-            connectedAt: string;
-            connectedBy: components["schemas"]["PersonRef"];
-            /**
-             * @description Installed on the whole Enterprise organization with `admin.users:read`, so the two-factor
-             *     tests can fail on real facts.
-             */
-            enterpriseInstall: boolean;
-            /**
-             * @description The workspace is on Enterprise but was connected without `admin.users:read`: a reconnect
-             *     through the Enterprise install lets the two-factor tests fail on real facts.
-             */
-            enterpriseScopeMissing: boolean;
-            grantedScopes: string[];
-            /** Format: int32 */
-            intervalHours: number;
-            /** Format: int32 */
-            maxOwnersAndAdmins: number | null;
-            /** @description Scopes the shipped tests need that the token does not hold. */
-            missingScopes: string[];
-            /** Format: date-time */
-            nextRunAt: string;
-            plan: components["schemas"]["SlackPlan"];
-            /** @description The operator confirmed that the identity provider behind Slack SSO enforces MFA. */
-            ssoEnforcesMfa: boolean;
-            teamId: string;
-            teamName: string;
-        };
-        SlackInstallCallback: {
-            code: string;
-            state: string;
-        };
-        /** @enum {string} */
-        SlackInstallMethod: "oauth" | "token_file";
-        SlackInstallStart: {
-            /**
-             * @description Where to approve the install in Slack; null when the token came from the token file and
-             *     the connection is already stored.
-             */
-            authorizationUrl: string | null;
-        };
-        /**
-         * @description The Slack plan as the API exposes it: `auth.test` names an Enterprise organization, and
-         *     says nothing to tell Free, Pro and Business+ apart.
-         * @enum {string}
-         */
-        SlackPlan: "enterprise" | "not_enterprise";
-        /** @description A recorded run as the screen shows it. */
-        SlackRun: {
-            checks: components["schemas"]["SlackTestResult"][];
-            complete: boolean;
-            /** Format: date-time */
-            finishedAt: string;
-            trigger: string;
-        };
-        /** @description The schedule and limit an operator sets when connecting or later. */
-        SlackScheduleRequest: {
-            /**
-             * @description When connecting: the workspace belongs to a Slack Enterprise organization, so the app is
-             *     installed on the whole organization and also asks for `admin.users:read`. Accepted only
-             *     where `enterpriseInstallOffered` is true. A schedule change keeps the install as it is.
-             */
-            enterpriseInstall?: boolean;
-            /** Format: int32 */
-            intervalHours: number;
-            /**
-             * Format: int32
-             * @description Largest number of active owners plus admins accepted; Slack states no number.
-             */
-            maxOwnersAndAdmins?: number | null;
-            /**
-             * @description The identity provider behind Slack SSO enforces multi-factor authentication, so SSO
-             *     sign-in counts for the two-factor tests on the Enterprise path.
-             */
-            ssoEnforcesMfa?: boolean;
-        };
-        /** @description One test's result in a run. */
-        SlackTestResult: {
-            checkId: string;
-            description: string;
-            outcome: string;
-            ruleId: string;
         };
         /** @enum {string} */
         SourceCoverage: "complete";
@@ -12296,6 +12232,207 @@ export interface operations {
             };
         };
     };
+    getGoogleCloudConnection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The Google Cloud connection and the latest result of each test per project */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GoogleCloudConnection"];
+                };
+            };
+            /** @description A session is required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    runGoogleCloudTests: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The run started; its results appear on the connection as each project is read */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GoogleCloudRunStarted"];
+                };
+            };
+            /** @description A session is required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Cross-origin request refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The connector is not configured for this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A run is already in progress */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    configureGoogleCloudSchedule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GoogleCloudScheduleRequest"];
+            };
+        };
+        responses: {
+            /** @description The schedule was saved; the connection with it */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GoogleCloudConnection"];
+                };
+            };
+            /** @description Invalid interval */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A session is required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Cross-origin request refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The connector is not configured for this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    verifyGoogleCloudConnection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Whether the service account can be used and which permissions each project lacks */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GoogleCloudVerification"];
+                };
+            };
+            /** @description A session is required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Cross-origin request refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The connector is not configured for this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     returnGoogleWorkspaceConsent: {
         parameters: {
             query: {
@@ -13152,397 +13289,6 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ApiError"];
                 };
-            };
-        };
-    };
-    readSlackConnection: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The Slack connection, its latest run and its health */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SlackConnection"];
-                };
-            };
-            /** @description Sign-in required; or a current session is required */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Operator access required; or the route does not admit the member's role */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Unavailable in the public demo */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    returnSlackInstall: {
-        parameters: {
-            query?: {
-                code?: string;
-                state?: string;
-                error?: string;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Same-origin install confirmation */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/html": string;
-                };
-            };
-            /** @description The install was cancelled or its answer is invalid; back to the Slack connection screen, which names the reason */
-            303: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description No Slack connector on this server */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    completeSlackInstall: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/x-www-form-urlencoded": components["schemas"]["SlackInstallCallback"];
-            };
-        };
-        responses: {
-            /** @description Back to the Slack connection screen. A refused install names its reason in the slackError search parameter: an expired, used or invalid install, another Slack team (its token is revoked), or Slack unavailable */
-            303: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Sign-in required; or a current session is required */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Operator access or the request origin was refused; or the route does not admit the member's role */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    disconnectSlack: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The token was revoked in Slack and deleted here */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SlackConnection"];
-                };
-            };
-            /** @description Sign-in required; or a current session is required */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Operator access or the request origin was refused; or the route does not admit the member's role */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description No Slack connection in this workspace */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description The connection was replaced while its token was revoked; nothing was deleted */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Slack could not revoke the token; nothing was deleted */
-            502: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    runSlackTests: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The connection with the run just recorded */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SlackConnection"];
-                };
-            };
-            /** @description Sign-in required; or a current session is required */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Operator access or the request origin was refused; or the route does not admit the member's role */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description No Slack connection in this workspace, or it changed during the run */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description The run could not be recorded */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    scheduleSlackTests: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SlackScheduleRequest"];
-            };
-        };
-        responses: {
-            /** @description The connection with its new schedule */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SlackConnection"];
-                };
-            };
-            /** @description Invalid schedule */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Sign-in required; or a current session is required */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Operator access or the request origin was refused; or the route does not admit the member's role */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description No Slack connection in this workspace */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    startSlackInstall: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SlackScheduleRequest"];
-            };
-        };
-        responses: {
-            /** @description Where to approve the install, or nothing when the token file connected it */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SlackInstallStart"];
-                };
-            };
-            /** @description Invalid schedule */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Sign-in required; or a current session is required */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Operator access or the request origin was refused; or the route does not admit the member's role */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description No Slack connector for this workspace */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description The token belongs to another Slack team or was refused, or the Enterprise install was asked for where the server accepts a workspace */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Slack was unavailable */
-            502: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    verifySlackConnection: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The connection with the team, plan and scopes Slack reports now */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SlackConnection"];
-                };
-            };
-            /** @description Sign-in required; or a current session is required */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Operator access or the request origin was refused; or the route does not admit the member's role */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description No Slack connection in this workspace */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Slack refused the token, or it belongs to another team */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Slack was unavailable */
-            502: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
             };
         };
     };

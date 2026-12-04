@@ -11,7 +11,7 @@ export class SetupCheckScopeError extends Error {}
 
 const probeIds = new Set<string>([
   "oidc_discovery", "oidc_acr", "github_app", "github_workspace", "google_client", "google_workspace",
-  "prowler_workspace", "tls_certificate", "evidence_directory", "clock_skew", "active_operator",
+  "google_cloud", "prowler_workspace", "tls_certificate", "evidence_directory", "clock_skew", "active_operator",
 ]);
 const probeStatuses = new Set<string>(["ok", "warning", "failed", "skipped"]);
 const nextSteps = new Set<string>(["fix_failed_probes", "open_github_connection", "enable_connector", "open_evidence"]);

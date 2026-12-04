@@ -1,10 +1,10 @@
 -- Slack joins the providers a connector check and connection health can name.
 ALTER TABLE connector_check_records DROP CONSTRAINT connector_check_records_provider_check;
 ALTER TABLE connector_check_records ADD CONSTRAINT connector_check_records_provider_check
-    CHECK (provider IN ('github', 'google_workspace', 'slack'));
+    CHECK (provider IN ('github', 'google_workspace', 'google_cloud', 'slack'));
 ALTER TABLE connector_health_events DROP CONSTRAINT connector_health_events_provider_check;
 ALTER TABLE connector_health_events ADD CONSTRAINT connector_health_events_provider_check
-    CHECK (provider IN ('github', 'google_workspace', 'slack'));
+    CHECK (provider IN ('github', 'google_workspace', 'google_cloud', 'slack'));
 
 -- The Slack workspace connected to an Open Compliance workspace. The user token is sealed
 -- with the server encryption secret and never stored in clear. An Enterprise install also holds

@@ -207,6 +207,16 @@ pub(crate) async fn run_times(
                  WHERE workspace_id = $1 ORDER BY id DESC LIMIT 1) AS last_run_complete,
                 NULL::timestamptz AS next_run_at"
         }
+        Provider::GoogleCloud => {
+            "SELECT
+                (SELECT max(started_at) FROM google_cloud_runs WHERE workspace_id = $1)
+                    AS last_attempt_at,
+                (SELECT max(finished_at) FROM google_cloud_runs WHERE workspace_id = $1 AND complete)
+                    AS last_complete_run_at,
+                (SELECT complete FROM google_cloud_runs WHERE workspace_id = $1
+                 ORDER BY id DESC LIMIT 1) AS last_run_complete,
+                NULL::timestamptz AS next_run_at"
+        }
         Provider::Slack => {
             "SELECT
                 (SELECT max(finished_at) FROM slack_runs WHERE workspace_id = $1) AS last_attempt_at,

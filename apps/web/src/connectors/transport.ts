@@ -15,6 +15,7 @@ export const INVENTORY_PATH = "/api/connectors/inventory";
 export const providerLabels: Record<ConnectorProvider, string> = {
   github: "GitHub",
   google_workspace: "Google Workspace",
+  google_cloud: "Google Cloud",
   slack: "Slack",
 };
 
@@ -22,6 +23,7 @@ export const providerLabels: Record<ConnectorProvider, string> = {
 export const resourceLabels: Record<ConnectorProvider, string> = {
   github: "Repositories",
   google_workspace: "Customer and users",
+  google_cloud: "Projects",
   slack: "Workspace",
 };
 
