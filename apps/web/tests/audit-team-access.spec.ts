@@ -253,7 +253,8 @@ for (const { start, view, lands } of [
 test("activity names the engagement, the reviewer and the recorded reason of an access change and a fieldwork change", async ({ page }) => {
   await mockOperatorWorld(page, northwindWorld());
   const event = {
-    memberId: operator.memberId, checkId: null, externalFindingId: null, auditEngagementId: "eng-1",
+    memberId: operator.memberId, member: { id: operator.memberId, displayName: "Ilker Yoru", active: true },
+    checkId: null, externalFindingId: null, auditEngagementId: "eng-1",
     controlId: null, controlRevision: null, auditEngagementTitle: "FY2026 SOC 2 Type II",
   };
   await page.route("**/api/workspace/activity", (route) => route.fulfill({
@@ -315,7 +316,7 @@ test("activity names the engagement, the reviewer and the recorded reason of an 
   await expect(events.getByRole("button", { name: /^Copy/ })).toHaveCount(0);
   // A long unbroken title or name wraps inside the line instead of running past it.
   const listRight = await events.evaluate((list) => list.getBoundingClientRect().right);
-  for (const text of [/^Audit engagement: FY2026-SOC2/, /^ReviewerName/]) {
+  for (const text of [/^Audit engagement: FY2026-SOC2/, /^ReviewerNameName/]) {
     const right = await events.getByText(text).evaluate((line) => line.getBoundingClientRect().right);
     expect(right).toBeLessThanOrEqual(listRight);
   }

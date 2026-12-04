@@ -238,7 +238,7 @@ function ActivityRow({ event, people }: { event: ActivityEvent; people: ReturnTy
               </HStack>
             )}
             {event.auditItemId !== null && reviewerEventKinds.has(event.kind) && (
-              <HStack gap={1} vAlign="center">
+              <HStack gap={1} vAlign="center" className="oc-person">
                 <Text type="supporting">Reviewer</Text>
                 {people(eventPerson(event.reviewer, event.auditItemId))}
               </HStack>
