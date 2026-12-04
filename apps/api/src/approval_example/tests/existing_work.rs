@@ -234,7 +234,7 @@ impl Example {
                  WHERE workspace_id = $1 AND control_id IS NOT NULL"
             )
             .await,
-            57,
+            69,
             "every SOC 2 starter control is adopted exactly once"
         );
     }

@@ -720,7 +720,13 @@ async fn every_shipped_rule_appears_once_with_version_permissions_scope_cadence_
             listed["permissions"].as_array().unwrap().len(),
             shipped.rule.permissions.len()
         );
-        assert!(!listed["permissions"].as_array().unwrap().is_empty());
+        // Public DNS needs no permission; every other rule names what it reads.
+        assert_eq!(
+            listed["permissions"].as_array().unwrap().is_empty(),
+            shipped.rule.provider == Provider::EmailDomain,
+            "{}",
+            shipped.rule.id
+        );
         assert!(!listed["resourceScope"].as_str().unwrap().is_empty());
         assert_eq!(
             listed_codes(listed),
@@ -1198,7 +1204,8 @@ async fn older_result_keeps_its_version_and_conditions_after_a_rule_version_chan
     changed.rule.version = NEXT.version;
     let versions: &'static [RuleVersion] = Box::leak(Box::new([NEXT, SHIPPED[0].versions[0]]));
     changed.versions = versions;
-    let rules = [changed, SHIPPED[1]];
+    let mut rules = SHIPPED.to_vec();
+    rules[0] = changed;
     assert_eq!(validate(&rules, shipped_library()), Ok(()));
 
     let mut connection = pool.acquire().await.unwrap();

@@ -655,7 +655,7 @@ async fn a_newer_library_never_overwrites_operator_edits() {
     let input = |request: &str, expected: i32| -> updates::ApplyLibraryUpdate {
         serde_json::from_value(json!({
             "workspaceId": workspace, "memberId": "operator", "requestId": request,
-            "expectedRevision": expected, "libraryVersion": 2, "fields": ["title"],
+            "expectedRevision": expected, "libraryVersion": v2.version, "fields": ["title"],
             "requirements": [{"framework":"aicpa-soc2-security","edition":"2017","identifier":"CC7.1"}]
         }))
         .unwrap()
@@ -708,7 +708,7 @@ async fn a_newer_library_never_overwrites_operator_edits() {
     let after =
         serde_json::to_value(ok(updates::difference(&mut tx, member(), id, &v2).await)).unwrap();
     tx.rollback().await.unwrap();
-    assert_eq!(after["adoptedVersion"], 2);
+    assert_eq!(after["adoptedVersion"], v2.version);
     assert_eq!(after["changes"], json!([]));
 }
 
