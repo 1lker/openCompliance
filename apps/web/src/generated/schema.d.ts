@@ -3423,6 +3423,11 @@ export interface components {
             finishedAt: string | null;
             /** @description True when an operator chose Run now. */
             requested: boolean;
+            /**
+             * @description True while the run is unfinished and within the run lease. A run cut off by a restart
+             *     is unfinished but no longer running, and Run now admits a new one.
+             */
+            running: boolean;
             /** Format: date-time */
             startedAt: string;
             /** Format: int32 */
@@ -3445,7 +3450,7 @@ export interface components {
         };
         AzureSubscription: {
             subscriptionId: string;
-            /** @description The display name Azure reported at the latest run, or the ID when it was not read. */
+            /** @description The newest display name Azure reported, or the ID when no run has read it. */
             subscriptionName: string;
             tests: components["schemas"]["AzureTestResult"][];
         };
@@ -11495,7 +11500,7 @@ export interface operations {
                     "application/json": components["schemas"]["AzureConnection"];
                 };
             };
-            /** @description A session is required */
+            /** @description A session is required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -11504,7 +11509,16 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Only operators of a private workspace read the connection */
+            /** @description The route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The public demo has no Azure connection */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -11533,7 +11547,7 @@ export interface operations {
                     "application/json": components["schemas"]["AzureRunStarted"];
                 };
             };
-            /** @description A session is required */
+            /** @description A session is required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -11542,7 +11556,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Cross-origin request refused */
+            /** @description Cross-origin request refused; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -11602,7 +11616,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description A session is required */
+            /** @description A session is required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -11611,7 +11625,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Cross-origin request refused */
+            /** @description Cross-origin request refused; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -11658,7 +11672,7 @@ export interface operations {
                     "application/json": components["schemas"]["AzureVerification"];
                 };
             };
-            /** @description A session is required */
+            /** @description A session is required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -11667,7 +11681,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Cross-origin request refused */
+            /** @description Cross-origin request refused; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -11678,6 +11692,15 @@ export interface operations {
             };
             /** @description The connector is not configured for this workspace */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The connector is disconnected, or was disconnected while it was verified */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

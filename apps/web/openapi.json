@@ -4545,7 +4545,17 @@
             }
           },
           "401": {
-            "description": "A session is required",
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -4555,7 +4565,7 @@
             }
           },
           "404": {
-            "description": "Only operators of a private workspace read the connection",
+            "description": "The public demo has no Azure connection",
             "content": {
               "application/json": {
                 "schema": {
@@ -4585,7 +4595,7 @@
             }
           },
           "401": {
-            "description": "A session is required",
+            "description": "A session is required; or a current session is required",
             "content": {
               "application/json": {
                 "schema": {
@@ -4595,7 +4605,7 @@
             }
           },
           "403": {
-            "description": "Cross-origin request refused",
+            "description": "Cross-origin request refused; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -4665,7 +4675,7 @@
             }
           },
           "401": {
-            "description": "A session is required",
+            "description": "A session is required; or a current session is required",
             "content": {
               "application/json": {
                 "schema": {
@@ -4675,7 +4685,7 @@
             }
           },
           "403": {
-            "description": "Cross-origin request refused",
+            "description": "Cross-origin request refused; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -4725,7 +4735,7 @@
             }
           },
           "401": {
-            "description": "A session is required",
+            "description": "A session is required; or a current session is required",
             "content": {
               "application/json": {
                 "schema": {
@@ -4735,7 +4745,7 @@
             }
           },
           "403": {
-            "description": "Cross-origin request refused",
+            "description": "Cross-origin request refused; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -4746,6 +4756,16 @@
           },
           "404": {
             "description": "The connector is not configured for this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The connector is disconnected, or was disconnected while it was verified",
             "content": {
               "application/json": {
                 "schema": {
@@ -21729,7 +21749,8 @@
           "finishedAt",
           "complete",
           "subscriptions",
-          "requested"
+          "requested",
+          "running"
         ],
         "properties": {
           "complete": {
@@ -21749,6 +21770,10 @@
           "requested": {
             "type": "boolean",
             "description": "True when an operator chose Run now."
+          },
+          "running": {
+            "type": "boolean",
+            "description": "True while the run is unfinished and within the run lease. A run cut off by a restart\nis unfinished but no longer running, and Run now admits a new one."
           },
           "startedAt": {
             "type": "string",
@@ -21825,7 +21850,7 @@
           },
           "subscriptionName": {
             "type": "string",
-            "description": "The display name Azure reported at the latest run, or the ID when it was not read."
+            "description": "The newest display name Azure reported, or the ID when no run has read it."
           },
           "tests": {
             "type": "array",
