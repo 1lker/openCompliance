@@ -30,7 +30,8 @@ const pinnedEvidence = (id: string, title: string) => ({
   controlId: control.id, manualEvidenceId: id, title, controlTitle: control.title, controlRevision: 1,
 }) satisfies components["schemas"]["PinnedManualEvidence"];
 const pinnedRecord = pinnedEvidence(evidence.id, evidence.title);
-const ledgerLabel = `Manual evidence · ${evidence.title}, control ${control.title}, revision 1`;
+const manualLabel = (title: string) => `Manual evidence · ${title}, control ${control.title}, revision 1`;
+const ledgerLabel = manualLabel(evidence.title);
 const stored = {
   documentId: "81", version: 2, digest: evidence.documentDigest, fileName: "november-register.pdf",
   contentType: "application/pdf", sizeBytes: 4096,
@@ -181,7 +182,7 @@ test("assigned reviewer opens a manual feedback thread and inspects its exact cu
   expect(accessibility.violations.map(({ id }) => id)).toEqual([]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
 
-  await pinned.getByRole("button", { name: "Inspect manual evidence 24 for control 12" }).click();
+  await pinned.getByRole("button", { name: `Inspect ${manualLabel("Unselected private reference")}` }).click();
   await expect(pinned.getByRole("alert").filter({ hasText: "Could not load pinned manual evidence" })).toBeVisible();
   await expect(pinned.getByText(evidence.documentReference, { exact: true })).toHaveCount(0);
   await expect(pinned.getByText("Unselected private reference")).toHaveCount(0);
@@ -254,7 +255,7 @@ for (const access of [operator, reviewer]) {
       route.fulfill({ json: { access, evidence: { ...evidence, document: stored } } }));
     await page.goto("/?view=engagements&engagement=audit-1");
     const pinned = page.getByRole("region", { name: "Pinned manual evidence" });
-    await pinned.getByRole("button", { name: "Inspect manual evidence 23 for control 12" }).click();
+    await pinned.getByRole("button", { name: `Inspect ${ledgerLabel}` }).click();
     await expect(pinned.getByText(stored.fileName, { exact: true })).toBeVisible();
     await expect(pinned.locator('[data-status-form="plain"]', { hasText: "Reference only, no stored file" })).toHaveCount(0);
     const download = pinned.getByRole("link", { name: `Download ${stored.fileName}, version ${stored.version}` });

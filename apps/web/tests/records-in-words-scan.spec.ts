@@ -27,6 +27,13 @@ async function scanRecords(page: Page, where: string): Promise<string[]> {
       await tabs.nth(tab).click();
       found.push(...await violationsOnPage(page, `${where} › record ${index} › ${name}`));
     }
+    // A control keeps its manual evidence and Prowler scanner results behind a button each.
+    for (const panel of [/^View manual evidence$/, /^View Prowler scanner results$/]) {
+      const opener = page.getByRole("button", { name: panel });
+      if (!(await opener.isVisible().catch(() => false))) continue;
+      await opener.click();
+      found.push(...await violationsOnPage(page, `${where} › record ${index} › ${panel.source}`));
+    }
     const items = page.locator(".engagements-selection-button");
     for (let item = 0; item < await items.count(); item += 1) {
       await items.nth(item).click();
