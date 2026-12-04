@@ -7,6 +7,7 @@ export type GoogleCloudConnection = components["schemas"]["GoogleCloudConnection
 export type GoogleCloudProject = components["schemas"]["GoogleCloudProject"];
 export type GoogleCloudTestResult = components["schemas"]["GoogleCloudTestResult"];
 export type GoogleCloudVerification = components["schemas"]["GoogleCloudVerification"];
+export type GoogleCloudSchedule = components["schemas"]["GoogleCloudSchedule"];
 
 export const GOOGLE_CLOUD_PATH = "/api/connectors/google-cloud";
 
@@ -38,4 +39,18 @@ export async function verifyConnection(access: WorkspaceAccess): Promise<GoogleC
 export async function runNow(access: WorkspaceAccess): Promise<void> {
   const payload = await requestControlPayload(`${GOOGLE_CLOUD_PATH}/runs`, access, { method: "POST" });
   if (typeof payload.runId !== "string") throw new Error("Invalid Google Cloud run");
+}
+
+/** Saves the workspace's schedule and returns the connection with it. */
+export async function saveSchedule(
+  access: WorkspaceAccess,
+  schedule: { intervalHours: number; enabled: boolean },
+): Promise<GoogleCloudConnection> {
+  const payload = await requestControlPayload(`${GOOGLE_CLOUD_PATH}/schedule`, access, {
+    method: "PUT",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(schedule),
+  });
+  if (!isConnection(payload)) throw new Error("Invalid Google Cloud connection");
+  return payload;
 }

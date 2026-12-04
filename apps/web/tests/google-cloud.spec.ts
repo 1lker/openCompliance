@@ -3,7 +3,7 @@ import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
 import { scanAccessibility } from "./support/accessibility";
 import { expectNotSetUp } from "./support/notSetUp";
-import { expectOneToastOnly } from "./support/toast";
+import { expectOneToastOnly, notifications } from "./support/toast";
 import { violationsOnPage } from "./support/recordsInWords";
 
 type Connection = components["schemas"]["GoogleCloudConnection"];
@@ -14,7 +14,7 @@ const operator = { workspaceId: "northwind", memberId: "priya-shah", role: "oper
 const reviewer = { workspaceId: "northwind", memberId: "marcus-lee", role: "reviewer" } satisfies WorkspaceAccess;
 
 const tests: Connection["tests"] = [
-  { ruleId: "google-cloud.iam-basic-roles-not-used", title: "No one holds the basic Owner, Editor or Viewer roles" },
+  { ruleId: "google-cloud.iam-basic-roles-not-used", title: "No one holds the basic Owner, Editor or Viewer roles on the project" },
   { ruleId: "google-cloud.bucket-not-public", title: "No Cloud Storage bucket is open to the public" },
   { ruleId: "google-cloud.fw-no-public-ssh", title: "No firewall rule opens SSH to the internet" },
   { ruleId: "google-cloud.sql-ssl-enforced", title: "Cloud SQL instances only accept encrypted connections" },
@@ -38,10 +38,9 @@ export const connected: Connection = {
   scope: ["northwind-prod-421", "northwind-data-118"],
   serviceAccount: "open-compliance-reader@northwind-prod-421.iam.gserviceaccount.com",
   credentialSource: "application_default",
-  intervalHours: 24,
+  schedule: { enabled: true, intervalHours: 24, nextRunAt: "2026-12-05T08:59:00Z" },
   health: "verified",
   lastRun: { startedAt: "2026-12-04T08:59:00Z", finishedAt: "2026-12-04T09:00:00Z", complete: false, projects: 2, requested: false },
-  nextRunAt: "2026-12-05T08:59:00Z",
   projects: [
     {
       projectId: "northwind-prod-421",
@@ -73,10 +72,9 @@ export const notConfigured: Connection = {
   scope: [],
   serviceAccount: null,
   credentialSource: null,
-  intervalHours: null,
+  schedule: null,
   health: "not_configured",
   lastRun: null,
-  nextRunAt: null,
   projects: [],
 };
 
@@ -105,7 +103,7 @@ async function open(page: Page, connection: Connection) {
     reads += 1;
     return route.fulfill({ json: connection });
   });
-  await page.goto("/?view=google-cloud");
+  await page.goto("/google-cloud");
   await expect(page.getByRole("heading", { name: "Google Cloud", level: 1 })).toBeVisible();
   return () => reads;
 }
@@ -122,7 +120,7 @@ test.describe("Google Cloud connection", () => {
     await expect(data.getByText("Insufficient evidence")).toHaveCount(1);
     await expect(data.getByText("The source was unavailable")).toBeVisible();
     await expect(data.getByText("Not run", { exact: true })).toHaveCount(1);
-    await expect(page.getByRole("link", { name: tests[0]!.title }).first()).toHaveAttribute("href", /view=tests&rule=google-cloud\.iam-basic-roles-not-used/);
+    await expect(page.getByRole("link", { name: tests[0]!.title }).first()).toHaveAttribute("href", /\/tests\?rule=google-cloud\.iam-basic-roles-not-used/);
     await expect(page.locator("main").getByRole("button", { name: "Run now" })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Run now" })).toHaveCount(1);
     expect(await violationsOnPage(page, "Google Cloud")).toEqual([]);
@@ -145,6 +143,36 @@ test.describe("Google Cloud connection", () => {
     await expect(missing).toContainText("Northwind data platform");
     await expect(missing).toContainText("compute.firewalls.list");
     expect(posts).toBe(1);
+  });
+
+  test("a refused credential is named and never confirmed as verified", async ({ page }) => {
+    await open(page, connected);
+    await page.route(/\/api\/connectors\/google-cloud\/verify$/, (route) =>
+      route.fulfill({ json: { ...verification, credential: "refused", health: "revoked", projects: [], projectsComplete: false } }));
+    await page.getByRole("button", { name: "Verify connection" }).click();
+    await expect(page.getByRole("main").getByRole("status")).toBeVisible();
+    await expect(page.getByRole("list", { name: "Projects with missing access" })).toHaveCount(0);
+    await expect(notifications(page).getByRole("button", { name: "Dismiss notification" })).toHaveCount(0);
+  });
+
+  test("the schedule opens in the shared drawer with a day prefilled and starts when saved", async ({ page }) => {
+    const unscheduled: Connection = { ...connected, schedule: null };
+    await open(page, unscheduled);
+    let body: unknown;
+    await page.route(/\/api\/connectors\/google-cloud\/schedule$/, (route) => {
+      expect(route.request().method()).toBe("PUT");
+      body = route.request().postDataJSON();
+      return route.fulfill({ json: { ...connected, schedule: { enabled: true, intervalHours: 24, nextRunAt: "2026-12-05T09:10:00Z" } } });
+    });
+    await page.getByRole("button", { name: "Enable schedule" }).click();
+    const drawer = page.getByRole("dialog", { name: "Enable schedule" });
+    await expect(drawer.getByRole("textbox", { name: "Interval (hours)" })).toHaveValue("24");
+    await drawer.getByRole("button", { name: "Enable schedule" }).click();
+    await expect(drawer).toHaveCount(0);
+    expect(body).toEqual({ intervalHours: 24, enabled: true });
+    await expect(page.getByRole("button", { name: "Edit schedule" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Disable schedule" })).toBeVisible();
+    await expectOneToastOnly(page);
   });
 
   test("Run now starts one run and confirms it with a toast", async ({ page }) => {
@@ -173,7 +201,7 @@ test.describe("Google Cloud connection", () => {
       reads += 1;
       return route.fulfill({ status: 404, json: { error: "not_found" } });
     });
-    await page.goto("/?view=google-cloud");
+    await page.goto("/google-cloud");
     await expect(page.getByRole("link", { name: "Google Cloud" })).toHaveCount(0);
     expect(reads).toBe(0);
   });

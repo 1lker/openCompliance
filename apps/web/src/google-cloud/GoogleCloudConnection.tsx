@@ -6,7 +6,9 @@ import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList"
 import { pixel, proportional, Table, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
-import { useEffect, type ReactNode } from "react";
+import { HStack } from "@astryxdesign/core/HStack";
+import { useEffect, useState, type ReactNode } from "react";
+import ScheduleDrawer, { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { reasonText, testHref } from "../test-catalog/display";
 import { DateText } from "../ui/DateText";
@@ -18,7 +20,7 @@ import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import type { GoogleCloudConnection as Connection, GoogleCloudProject, GoogleCloudTestResult, GoogleCloudVerification } from "./transport";
-import { useGoogleCloudConnection } from "./useGoogleCloudConnection";
+import { useGoogleCloudConnection, type Action, type ScheduleChange } from "./useGoogleCloudConnection";
 
 const CONSEQUENCE = "Google Cloud tests cannot run until the server administrator connects a read-only service account for this workspace.";
 
@@ -29,10 +31,16 @@ function scopeText(connection: Connection) {
   return connection.scope.length === 1 ? "1 project" : `${connection.scope.length} projects`;
 }
 
-function scheduleText(hours: number | null) {
-  if (hours === null) return "Not scheduled";
-  return hours === 1 ? "Every hour" : `Every ${hours} hours`;
+function scheduleText(schedule: Connection["schedule"]) {
+  if (!schedule?.enabled) return "Not scheduled";
+  return schedule.intervalHours === 1 ? "Every hour" : `Every ${schedule.intervalHours} hours`;
 }
+
+const CREDENTIAL_TITLES: Record<Exclude<GoogleCloudVerification["credential"], "accepted">, string> = {
+  refused: "Google refused the credential",
+  unreadable: "No Google credential could be read on the server",
+  unavailable: "Google could not be reached",
+};
 
 function LastRun({ connection }: { connection: Connection }) {
   const run = connection.lastRun;
@@ -95,8 +103,8 @@ function ProjectResults({ project, tests }: { project: GoogleCloudProject; tests
 function VerificationResult({ verification }: { verification: GoogleCloudVerification }) {
   if (verification.credential !== "accepted") {
     return (
-      <Banner status="warning" role="status" title="Google refused the service account"
-        description="Open Setup check to see what the server could not read, then verify again." />
+      <Banner status="warning" role="status" title={CREDENTIAL_TITLES[verification.credential]}
+        description="Open Setup check to see what to fix on the server, then verify again." />
     );
   }
   const missing = verification.projects.filter((project) => !project.reachable || project.missingPermissions.length > 0);
@@ -124,12 +132,64 @@ function VerificationResult({ verification }: { verification: GoogleCloudVerific
   );
 }
 
+function ScheduleSection({ connection, action, error, onChange }: {
+  connection: Connection;
+  action: Action;
+  error: string;
+  onChange: (change: ScheduleChange) => Promise<boolean>;
+}) {
+  const [editing, setEditing] = useState(false);
+  const enabled = connection.schedule?.enabled ?? false;
+  const intervalHours = connection.schedule?.intervalHours ?? DEFAULT_INTERVAL_HOURS;
+  const busy = action !== "idle";
+  return (
+    <Region title="Schedule" actions={
+      <HStack gap={2} wrap="wrap">
+        <Button label={enabled ? "Edit schedule" : "Enable schedule"} variant="secondary" isDisabled={busy}
+          onClick={() => setEditing(true)} />
+        {enabled && (
+          <Button label="Disable schedule" variant="secondary" isLoading={action === "schedule" && !editing}
+            isDisabled={busy} onClick={() => void onChange({ intervalHours, enabled: false })} />
+        )}
+      </HStack>
+    }>
+      <Panel>
+        {enabled ? (
+          <MetadataList label={{ position: "top" }}>
+            <MetadataListItem label="Runs">{scheduleText(connection.schedule)}</MetadataListItem>
+            <MetadataListItem label="Next run">
+              {connection.schedule?.nextRunAt
+                ? <DateText value={connection.schedule.nextRunAt} withTime />
+                : <Text color="secondary">Not scheduled</Text>}
+            </MetadataListItem>
+          </MetadataList>
+        ) : (
+          <Text as="p" color="secondary">
+            Nothing runs on a schedule until you enable one. Run now reads every project once.
+          </Text>
+        )}
+      </Panel>
+      <ScheduleDrawer
+        isOpen={editing}
+        enabled={enabled}
+        intervalHours={intervalHours}
+        busy={action === "schedule"}
+        error={error}
+        subtitle="Each scheduled run reads every project with the read-only service account."
+        onSave={(hours) => void onChange({ intervalHours: hours, enabled: true }).then((saved) => saved && setEditing(false))}
+        onClose={() => setEditing(false)}
+      />
+    </Region>
+  );
+}
+
 export default function GoogleCloudConnection({ access, onAccessChange, onHeaderAction }: {
   access: WorkspaceAccess;
   onAccessChange: (error?: ApiError) => void;
   onHeaderAction: (action: ReactNode) => void;
 }) {
-  const { state, action, verification, refresh, verify, run } = useGoogleCloudConnection(access, onAccessChange);
+  const { state, action, verification, scheduleError, refresh, verify, run, changeSchedule } =
+    useGoogleCloudConnection(access, onAccessChange);
   const configured = state.kind === "ready" && state.connection.configured;
 
   useEffect(() => {
@@ -155,8 +215,8 @@ export default function GoogleCloudConnection({ access, onAccessChange, onHeader
   return (
     <VStack gap={6}>
       <Text as="p" color="secondary">
-        A read-only service account reads each project on a schedule. Every test records its result per project; a
-        project that could not be read stays unproven.
+        A read-only service account reads each project when you choose Run now and on the schedule you set. Every test
+        records its result per project; a project that could not be read stays unproven.
       </Text>
       {state.refreshFailed && (
         <Banner status="warning" role="status" title="Google Cloud could not be refreshed"
@@ -183,19 +243,16 @@ export default function GoogleCloudConnection({ access, onAccessChange, onHeader
                 ? <Identifier value={connection.serviceAccount} label="Service account" />
                 : <Text>Key file on the server</Text>}
             </MetadataListItem>
-            <MetadataListItem label="Schedule">{scheduleText(connection.intervalHours)}</MetadataListItem>
             <MetadataListItem label="Last run"><LastRun connection={connection} /></MetadataListItem>
-            <MetadataListItem label="Next run">
-              {connection.nextRunAt ? <DateText value={connection.nextRunAt} withTime /> : <Text color="secondary">Not scheduled</Text>}
-            </MetadataListItem>
           </MetadataList>
         </Panel>
         {verification && <VerificationResult verification={verification} />}
       </Region>
+      <ScheduleSection connection={connection} action={action} error={scheduleError} onChange={changeSchedule} />
       <Region title="Results by project" meta={connection.projects.length === 1 ? "1 project" : `${connection.projects.length} projects`}
         description="Each test also appears in Tests, with its controls and requirements.">
         {connection.projects.length === 0 ? (
-          <Text color="secondary">No results yet. The first scheduled run starts within a minute of the server starting, or choose Run now.</Text>
+          <Text color="secondary">No results yet. Choose Run now to read every project.</Text>
         ) : (
           <VStack gap={5}>
             {connection.projects.map((project) => (

@@ -1,74 +1,107 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { ControlApiError, ControlScopeError } from "../controls/transport";
 import { useActionToast } from "../ui/feedback";
-import { readConnection, runNow, verifyConnection, type GoogleCloudConnection, type GoogleCloudVerification } from "./transport";
+import { googleCloudKeys } from "./queries";
+import {
+  readConnection,
+  runNow,
+  saveSchedule,
+  verifyConnection,
+  type GoogleCloudConnection,
+  type GoogleCloudVerification,
+} from "./transport";
 
 export type ConnectionState =
   | { kind: "loading" }
   | { kind: "ready"; connection: GoogleCloudConnection; loadedAt: string; refreshFailed: boolean }
   | { kind: "error" };
 
-export type Action = "idle" | "verifying" | "running";
+export type Action = "idle" | "verifying" | "running" | "schedule";
 
-/** Reads the Google Cloud connection and runs Verify connection and Run now for an operator. */
+export type ScheduleChange = { intervalHours: number; enabled: boolean };
+
+/** Reads the Google Cloud connection and runs Verify connection, Run now and the schedule for an operator. */
 export function useGoogleCloudConnection(access: WorkspaceAccess, onAccessChange: (error?: ApiError) => void) {
-  const [state, setState] = useState<ConnectionState>({ kind: "loading" });
-  const [action, setAction] = useState<Action>("idle");
-  const [verification, setVerification] = useState<GoogleCloudVerification | null>(null);
+  const queryClient = useQueryClient();
   const toast = useActionToast();
-  const controller = useRef<AbortController | null>(null);
-
-  const load = useCallback(async () => {
-    controller.current?.abort();
-    const current = new AbortController();
-    controller.current = current;
-    try {
-      const connection = await readConnection(access, current.signal);
-      if (current.signal.aborted) return;
-      setState({ kind: "ready", connection, loadedAt: new Date().toISOString(), refreshFailed: false });
-    } catch (error) {
-      if (current.signal.aborted) return;
-      if (error instanceof ControlScopeError || (error instanceof ControlApiError && error.status === 401)) {
-        onAccessChange();
-        return;
-      }
-      setState((previous) => previous.kind === "ready" ? { ...previous, refreshFailed: true } : { kind: "error" });
-    }
-  }, [access, onAccessChange]);
+  const key = useMemo(() => googleCloudKeys.connection(access), [access]);
+  const [verification, setVerification] = useState<GoogleCloudVerification | null>(null);
+  const [scheduleError, setScheduleError] = useState("");
+  const connection = useQuery({
+    queryKey: key,
+    queryFn: ({ signal }) => readConnection(access, signal),
+  });
 
   useEffect(() => {
-    void load();
-    return () => controller.current?.abort();
-  }, [load]);
+    if (connection.error instanceof ControlScopeError) onAccessChange();
+  }, [connection.error, onAccessChange]);
 
-  const verify = useCallback(async () => {
-    setAction("verifying");
-    try {
-      const result = await verifyConnection(access);
+  const refresh = useCallback(() => void queryClient.invalidateQueries({ queryKey: key, exact: true }), [queryClient, key]);
+
+  const { mutate: mutateVerify, isPending: verifying } = useMutation({
+    mutationFn: () => verifyConnection(access),
+    onSuccess: (result) => {
       setVerification(result);
-      toast.done("Connection verified");
-      await load();
-    } catch {
-      toast.failed("Connection not verified", { retry: () => void verify() });
-    } finally {
-      setAction("idle");
-    }
-  }, [access, load, toast]);
+      if (result.credential === "accepted") toast.done("Connection verified");
+      return queryClient.invalidateQueries({ queryKey: key, exact: true });
+    },
+  });
+  const verify = useCallback(function verify() {
+    mutateVerify(undefined, {
+      onError: (error) => {
+        if (error instanceof ControlScopeError) onAccessChange();
+        else toast.failed("Connection not verified", { retry: verify });
+      },
+    });
+  }, [mutateVerify, onAccessChange, toast]);
 
-  const run = useCallback(async () => {
-    setAction("running");
-    try {
-      await runNow(access);
+  const { mutate: mutateRun, isPending: running } = useMutation({
+    mutationFn: () => runNow(access),
+    onSuccess: () => {
       toast.done("Run started");
-      await load();
-    } catch (error) {
-      if (error instanceof ControlApiError && error.status === 409) toast.failed("A run is already in progress");
-      else toast.failed("Run not started", { retry: () => void run() });
-    } finally {
-      setAction("idle");
-    }
-  }, [access, load, toast]);
+      return queryClient.invalidateQueries({ queryKey: key, exact: true });
+    },
+  });
+  const run = useCallback(function run() {
+    mutateRun(undefined, {
+      onError: (error) => {
+        if (error instanceof ControlScopeError) onAccessChange();
+        else if (error instanceof ControlApiError && error.status === 409) toast.failed("A run is already in progress");
+        else toast.failed("Run not started", { retry: run });
+      },
+    });
+  }, [mutateRun, onAccessChange, toast]);
 
-  return { state, action, verification, refresh: load, verify, run };
+  const { mutateAsync: mutateSchedule, isPending: scheduling } = useMutation({
+    mutationFn: (next: ScheduleChange) => saveSchedule(access, next),
+    onSuccess: (saved) => {
+      queryClient.setQueryData(key, saved);
+      toast.done(saved.schedule?.enabled ? "Schedule saved" : "Schedule disabled");
+    },
+  });
+  const changeSchedule = useCallback(async (next: ScheduleChange) => {
+    setScheduleError("");
+    try {
+      await mutateSchedule(next);
+      return true;
+    } catch (error) {
+      if (error instanceof ControlScopeError) onAccessChange();
+      else setScheduleError("The schedule could not be saved. Try again.");
+      return false;
+    }
+  }, [mutateSchedule, onAccessChange]);
+
+  const state: ConnectionState = connection.data
+    ? {
+      kind: "ready",
+      connection: connection.data,
+      loadedAt: new Date(connection.dataUpdatedAt).toISOString(),
+      refreshFailed: connection.isError,
+    }
+    : connection.isError ? { kind: "error" } : { kind: "loading" };
+  const action: Action = verifying ? "verifying" : running ? "running" : scheduling ? "schedule" : "idle";
+
+  return { state, action, verification, scheduleError, refresh, verify, run, changeSchedule };
 }
