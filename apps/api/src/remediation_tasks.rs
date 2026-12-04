@@ -309,7 +309,7 @@ async fn mutation(
         return Err(github_routes::denied());
     }
     let mut tx = state.pool.begin().await.map_err(access::unavailable)?;
-    access::require_same_member(&mut tx, &state, headers, &member).await?;
+    access::require_same_member(&mut tx, state, headers, &member).await?;
     Ok((tx, member))
 }
 

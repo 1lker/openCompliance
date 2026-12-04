@@ -11,7 +11,7 @@ use tower::ServiceExt;
 
 use super::*;
 use crate::{
-    access::AccessPolicy,
+    access::{AccessPolicy, Role},
     evidence_store::{EvidenceStore, MAX_OBJECT_BYTES, sha256},
 };
 

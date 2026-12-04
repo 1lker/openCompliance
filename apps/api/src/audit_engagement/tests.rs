@@ -11,7 +11,7 @@ use tower::ServiceExt;
 
 use super::*;
 use crate::{
-    access::AccessPolicy,
+    access::{AccessPolicy, Role},
     github_transport::{Capture, Repository},
 };
 
