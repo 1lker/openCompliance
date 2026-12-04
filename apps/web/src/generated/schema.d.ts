@@ -5966,6 +5966,11 @@ export interface components {
              */
             controlRevision: number;
             controlTitle: string;
+            /**
+             * @description True while the link is not ended and its policy is not retired: only a current link
+             *     supports the control and its requirements.
+             */
+            current: boolean;
             id: string;
             /** Format: date-time */
             linkedAt: string;
@@ -18544,7 +18549,7 @@ export interface operations {
                     "application/json": components["schemas"]["PolicyControlLinksResponse"];
                 };
             };
-            /** @description Invalid input */
+            /** @description Invalid input, or more than 30 controls (too_many_controls) */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -18663,7 +18668,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Retired policy, link already ended, or request ID reused */
+            /** @description Link already ended, or request ID reused */
             409: {
                 headers: {
                     [name: string]: unknown;

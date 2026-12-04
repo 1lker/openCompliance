@@ -13255,7 +13255,7 @@
             }
           },
           "400": {
-            "description": "Invalid input",
+            "description": "Invalid input, or more than 30 controls (too_many_controls)",
             "content": {
               "application/json": {
                 "schema": {
@@ -13405,7 +13405,7 @@
             }
           },
           "409": {
-            "description": "Retired policy, link already ended, or request ID reused",
+            "description": "Link already ended, or request ID reused",
             "content": {
               "application/json": {
                 "schema": {
@@ -30109,7 +30109,8 @@
           "unlinkedAt",
           "unlinkedByMemberId",
           "unlinkedBy",
-          "requirements"
+          "requirements",
+          "current"
         ],
         "properties": {
           "controlId": {
@@ -30122,6 +30123,10 @@
           },
           "controlTitle": {
             "type": "string"
+          },
+          "current": {
+            "type": "boolean",
+            "description": "True while the link is not ended and its policy is not retired: only a current link\nsupports the control and its requirements."
           },
           "id": {
             "type": "string"
