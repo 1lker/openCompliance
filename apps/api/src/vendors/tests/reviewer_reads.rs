@@ -195,6 +195,78 @@ async fn every_page_of_vendor_history_a_reviewer_reads_is_recorded() {
     assert_eq!(vendor_reads(&fx.pool, &fx.workspace).await.len(), 2);
 }
 
+const VENDOR_READ_KINDS: [&str; 2] = ["audit_vendor_read", "audit_vendor_revisions_read"];
+
+/// The check that keeps a vendor read to its engagement and vendor.
+const VENDOR_READ_TARGET_CHECK: &str = "access_events_audit_vendor_target_check";
+
+/// An access event of `kind` for the auditor, with the target columns as given.
+async fn insert_event(
+    fx: &Fixture,
+    kind: &str,
+    engagement: Option<&str>,
+    item: Option<&str>,
+    check: Option<&str>,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "INSERT INTO access_events (workspace_id, member_id, kind, audit_engagement_id, audit_item_id, check_id)
+         VALUES ($1, 'auditor', $2, $3, $4, $5)",
+    )
+    .bind(&fx.workspace)
+    .bind(kind)
+    .bind(engagement)
+    .bind(item)
+    .bind(check)
+    .execute(&fx.pool)
+    .await
+    .map(|_| ())
+}
+
+/// The database holds a vendor read to the engagement and the vendor it names, whatever writes it.
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_vendor_read_must_name_its_engagement_and_vendor() {
+    let fx = fixture(None).await;
+    sign_in(&fx.pool, &fx.app, &fx.workspace, "auditor", Role::Reviewer).await;
+    let vendor = fx
+        .create("payments", "Payments processor", "none", "processor")
+        .await;
+    let engagement = engage(&fx, "audit", "auditor", &[&vendor]).await;
+    let named = Some(engagement.as_str());
+    let vendor_id = vendor["id"].as_str().unwrap();
+    let refused = [
+        (None, Some(vendor_id), None),
+        (named, None, None),
+        (named, Some("0"), None),
+        (named, Some("012"), None),
+        (named, Some("vendor-1"), None),
+        (named, Some("12\n"), None),
+        (named, Some(vendor_id), Some("check-1")),
+    ];
+    for kind in VENDOR_READ_KINDS {
+        insert_event(&fx, kind, named, Some(vendor_id), None)
+            .await
+            .unwrap();
+        for (engagement_id, item, check) in refused {
+            let error = insert_event(&fx, kind, engagement_id, item, check)
+                .await
+                .unwrap_err();
+            let constraint = error
+                .as_database_error()
+                .and_then(|error| error.constraint());
+            assert_eq!(
+                constraint,
+                Some(VENDOR_READ_TARGET_CHECK),
+                "{kind} with engagement {engagement_id:?}, item {item:?}, check {check:?}"
+            );
+        }
+    }
+    let accepted = VENDOR_READ_KINDS
+        .map(|kind| read("auditor", kind, &engagement, &vendor))
+        .to_vec();
+    assert_reads(&fx, &accepted).await;
+}
+
 const REPORT: &[u8] = b"%PDF-1.7 synthetic vendor assurance report";
 
 async fn download(app: &Router, path: &str, cookie: &str) -> (StatusCode, Vec<u8>) {
