@@ -13,7 +13,7 @@ struct Writer {
     event: Option<&'static str>,
 }
 
-fn writers() -> [Writer; 7] {
+fn writers() -> [Writer; 9] {
     [
         Writer {
             name: "capture one change",
@@ -71,6 +71,18 @@ fn writers() -> [Writer; 7] {
             name: "add a member",
             path: "/api/members",
             body: |workspace, member| json!({"workspaceId": workspace, "memberId": member}),
+            event: None,
+        },
+        Writer {
+            name: "verify the Google Cloud connection",
+            path: "/api/connectors/google-cloud/verify",
+            body: |_, _| json!({}),
+            event: None,
+        },
+        Writer {
+            name: "start a Google Cloud run",
+            path: "/api/connectors/google-cloud/runs",
+            body: |_, _| json!({}),
             event: None,
         },
     ]
