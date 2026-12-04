@@ -210,7 +210,7 @@ export default function TestRecord({ access, ruleId, onAccessChange }: {
 
   useLayoutEffect(() => {
     if (loaded) heading.current?.focus();
-  }, [loaded?.entry.ruleId]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [loaded?.entry.ruleId]);
 
   const crumbs = (title: string) => (
     <Breadcrumbs label="Test navigation">

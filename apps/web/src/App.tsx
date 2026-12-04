@@ -2,6 +2,7 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Heading } from "@astryxdesign/core/Heading";
+import { LayerProvider } from "@astryxdesign/core/Layer";
 import { Link } from "@astryxdesign/core/Link";
 import { Theme } from "@astryxdesign/core/theme";
 import { VStack } from "@astryxdesign/core/VStack";
@@ -479,29 +480,31 @@ export default function App() {
   const { appearance, setAppearance, theme } = useAppearance();
   return (
     <Theme theme={theme} mode={appearance.mode}>
-      <WorkspaceApp
-        appearanceMenu={<AppearanceMenu appearance={appearance} onChange={setAppearance} />}
-        railAppearanceMenu={
-          <AppearanceMenu
-            appearance={appearance}
-            onChange={setAppearance}
-            alignment="start"
-            placement="above"
-            showIcon
-            className="workspace-rail-utility-button"
-          />
-        }
-        collapsedAppearanceMenu={
-          <AppearanceMenu
-            appearance={appearance}
-            onChange={setAppearance}
-            alignment="start"
-            placement="end"
-            className="workspace-rail-icon-button"
-            isIconOnly
-          />
-        }
-      />
+      <LayerProvider>
+        <WorkspaceApp
+          appearanceMenu={<AppearanceMenu appearance={appearance} onChange={setAppearance} />}
+          railAppearanceMenu={
+            <AppearanceMenu
+              appearance={appearance}
+              onChange={setAppearance}
+              alignment="start"
+              placement="above"
+              showIcon
+              className="workspace-rail-utility-button"
+            />
+          }
+          collapsedAppearanceMenu={
+            <AppearanceMenu
+              appearance={appearance}
+              onChange={setAppearance}
+              alignment="start"
+              placement="end"
+              className="workspace-rail-icon-button"
+              isIconOnly
+            />
+          }
+        />
+      </LayerProvider>
     </Theme>
   );
 }
