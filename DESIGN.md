@@ -233,6 +233,7 @@ Every status in the product is drawn in one of these forms. The word is always p
 
 - **Allowed tones:** neutral, accent (the in-progress dot only), warning, error. `success` and `info` are not used for status. Palette variants (`blue`, `green`, `orange`, `purple`, `teal`, `red`, `yellow` …) are never used anywhere, on `Badge`, `Token` or `Card`.
 - **Error tone** is for failures only: a failed check, a failed run or delivery, a destructive action. Everything else that needs action is warning.
+- **Dark fills.** Neutral draws the dark warning and error fills (`--color-warning-muted`, `--color-error-muted`) as the light tone at a quarter opacity, which reads olive and maroon over the dark surface. `appearance.tsx` sets both, once for every accent, to the hue's own dark stop at the surface's step (15), so a warning banner, a destructive button and the two badges read as the surface carrying the tone. Light mode keeps Neutral's pair.
 - `StatusDot` is a fixed 8 px in Astryx; nothing resizes it. It is never shown without its word, and never as an icon-only cell (sheet tiles 67, 71, 74).
 - Dispositions and lifecycle carry no tone: the product does not colour an auditor's conclusion, and revoked or retired are states, not failures.
 
@@ -357,8 +358,9 @@ States the inventory found in code but the sheet did not capture:
 
 ### 4.1 Frames
 
-- A headed region of a page is a `Section` (default variant) through the `Region` wrapper.
-- **One frame level.** Nothing with a border sits inside something with a border. Inside a `Section` use `Divider`, `List` and `Table`.
+- A headed region of a page is a `Region` (`ui/Region.tsx`): its title, one supporting line beside it (a count, an "as of" time), its own actions at the end of the title row. The Region draws no frame.
+- When a region's content needs a frame, it is exactly one `Panel` (`ui/Panel.tsx`), the only wrapper that draws a border: `padded` for a block, `rows` for rows separated by dividers, `columns` for cells side by side (the dividers follow the number of columns the Panel's own width allows), `flush` when the content draws its own spacing. Astryx `Section` only paints a background, which does not show on the surface canvas, so the border lives in `ui/ui.css`.
+- **One frame level.** Nothing with a border sits inside something with a border. Inside a `Panel` use `Divider`, `List` and `Table`. `tests/visual-hierarchy.spec.ts` fails on any bordered box inside another on the views it covers.
 - A table that fills its region: `Section padding={0}`. A register's main table sits directly on the page with no frame.
 - `Card` is only for discrete, independent items laid out as a set (the connector cards on Connections). Never as a page region, never nested, never inside a `Section`, never with a colour variant.
 - `muted` is not used. Attention is a `Banner`'s job.
@@ -378,6 +380,21 @@ Astryx `Heading` takes its size from `level`. Its `type` prop only offers displa
 | Anything smaller | `Text type="label"`; never a fourth heading size |
 | Title of a peek, drawer or dialog | `DrawerHeader` / `DialogHeader` title |
 | Section title inside a peek or drawer | `Heading level={3}` with `accessibilityLevel={2}` |
+
+**Type scale.** Five steps, each an Astryx text token; no other size appears on a page.
+
+| Step | Token | Neutral | Used for |
+| --- | --- | --- | --- |
+| 1 | `--text-heading-1-size` | 24 px | Page title |
+| 2 | `--text-heading-2-size` | 20 px | Region title |
+| 3 | `--text-heading-3-size` | 17 px | Sub-region title; a count that leads a cell (`Text type="large"`) |
+| 4 | `--text-body-size` | 14 px | Body, labels, links, buttons and machine identifiers (`body`, `label`, `code`) |
+| 5 | `--text-supporting-size` | 12 px | Supporting lines: counts, "as of" times, column headings, navigation group labels |
+
+- No display size, and nothing below 12 px: `--font-size-xs` (10 px) and the `heading-6` size are not used.
+- Module CSS never sets `font-size`, `line-height` or `letter-spacing`; a size comes only from `Text type` and `Heading level`. A machine identifier is `Text type="code"`, not a `Code` chip, unless it is copied from a receipt.
+- `tests/visual-hierarchy.spec.ts` resolves the five tokens in the page and fails on any visible text of another size on the views it covers.
+- The number of steps and the smallest size are a product owner decision; five steps and 12 px are the proposal in use.
 
 - Never set `type`, `weight`, `size`, letter spacing or line height on a heading.
 - A record page shows no module title above the record title; the breadcrumb names the module. This removes the "Policies / Policies / Access control policy" stack.
@@ -404,7 +421,8 @@ Astryx `Heading` takes its size from `level`. Its `type` prop only offers displa
 - **A row title is a `Link`** whose `href` is the peek URL, so it can be opened in a new tab and copied. A `Button` never navigates.
 - No Back buttons on pages: `Breadcrumbs` in `PageHeader`, above the title, at every width. `Back` exists only between the steps of a stepped drawer or setup page.
 - One primary button per view, in `PageHeader`, a peek footer or a drawer footer. Other header actions are secondary; `Cancel` and in-row actions are ghost.
-- Touch targets: one rule in `ui/ui.css` on `var(--spacing-11)`. The 12 CSS copies and 14 inline styles go.
+- **One secondary-action style.** An action that changes something in place, in a page header or at the end of a region's title row, is `Button variant="secondary"` at the default size. An action that goes somewhere is a `Link`. `ghost` is only for `Cancel`, icon buttons and in-row actions, never for a region action beside a secondary one. A choice between two or three views of one list is a `SegmentedControl`, not a pair of buttons.
+- Touch targets: one rule in `ui/ui.css` on `var(--spacing-11)`, below 40rem and on a coarse pointer, for every button, tab, menu item and link outside running text (a link inside a sentence keeps its line, as WCAG 2.5.8 allows). The 12 CSS copies and 14 inline styles go.
 - No inline `style` objects for size or spacing.
 
 ### 4.5 Feedback
@@ -506,7 +524,8 @@ Existing and kept as they are: `format.ts`, `DateText`, `DateField`, `Identifier
 | `status/LifecycleText` (exists, widened) | `StatusMark` | `kind` (record type), `state` | `PolicyStatus`, `ScopeStatus`, `EngagementStates`, `pack-display`, finding and remediation badges; `ExceptionStateText` and `RemediationStatusText` become thin maps onto it |
 | `status/DueText` (exists) | `StatusMark`, `DateText` | `state`, `date` | "Open · Overdue", raw ISO due dates |
 | `PageHeader` (exists, extended) | `Breadcrumbs`, `Heading`, `Text`, `Button`, `MoreMenu` | `title`, `description`, `breadcrumbs?`, `status?`, `primaryAction?`, `secondaryActions?`, `menuItems?` | `WorkspacePageHeader`, five in-body record headers, in-body toolbars |
-| `Region` | `Section`, `Heading`, `HStack` | `title`, `level?: 2 \| 3`, `count?`, `actions?`, `flush?`, `children` | 37 frame rules, `Card` page regions |
+| `Region` (exists) | `Heading`, `HStack`, `Text` | `title`, `headingId?`, `level?: 2 \| 3`, `meta?`, `description?`, `actions?`, `isFocusTarget?`, `children` | Each module's region header row |
+| `Panel` (exists) | a bordered surface in `ui/ui.css` | `as?`, `layout?: "padded" \| "rows" \| "columns" \| "flush"`, `children` | 37 frame rules, `Card` page regions, `overview-surface`, tinted empty boxes |
 | `overlay/PeekPanel` | `Drawer hasScrim={false}`, `Layout`, `DrawerHeader` | `label`, `isOpen`, `onClose`, `onPrevious?`, `onNext?`, `children` | Five split grids, the inline Controls detail |
 | `record/RecordPeek` | `PeekPanel`, `MetadataList`, `LifecycleText`, `Person`, `DueText` | `title`, `reference`, `kind`, `status`, `facts`, `tabs?: {label, count, href}[]`, `primaryAction?`, `pageHref?`, `menuItems?` | Detail sheets |
 | `overlay/FormDrawer` | `Drawer purpose="form"`, `Layout`, `DrawerHeader`, `FormLayout`, `Banner`, `LayoutFooter`, `Stepper`, `AlertDialog` | `title`, `subtitle?`, `size?: "default" \| "wide"`, `isOpen`, `onClose`, `onSubmit`, `submitLabel`, `isSubmitting`, `isDirty`, `error?`, `disabledReason?`, `steps?` | 28 inline forms, 9 form shells, 3 flex shims |
