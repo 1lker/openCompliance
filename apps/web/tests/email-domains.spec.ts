@@ -117,10 +117,10 @@ test("an empty list offers one action, Add domain, and lists the domain as enter
   await expectAccessible(page);
   await page.getByRole("button", { name: "Add domain" }).click();
   const drawer = page.getByRole("dialog", { name: "Add domain" });
-  await drawer.getByLabel("Domain").fill("not a domain");
-  await drawer.getByRole("button", { name: "Add domain" }).click();
+  await drawer.getByRole("textbox", { name: "Domain" }).fill("not a domain");
+  await expect(drawer.getByRole("button", { name: "Add domain" })).toBeDisabled();
   expect(writes).toEqual([]);
-  await drawer.getByLabel("Domain").fill("Northwind.example.");
+  await drawer.getByRole("textbox", { name: "Domain" }).fill("Northwind.example.");
   await drawer.getByLabel("DKIM selectors").fill("google, selector1\nselector2");
   await drawer.getByRole("button", { name: "Add domain" }).click();
   await expect(page.getByRole("region", { name: "northwind.example" })).toBeVisible();
@@ -138,7 +138,7 @@ test("runs now, edits the schedule and removes a domain", async ({ page }) => {
   await page.getByRole("button", { name: "Edit schedule" }).click();
   const drawer = page.getByRole("dialog", { name: "Edit schedule" });
   await drawer.getByLabel("Interval (hours)").fill("0");
-  await drawer.getByRole("button", { name: "Save schedule" }).click();
+  await expect(drawer.getByRole("button", { name: "Save schedule" })).toBeDisabled();
   await drawer.getByLabel("Interval (hours)").fill("12");
   await drawer.getByRole("button", { name: "Save schedule" }).click();
   await expect(page.getByText("Every 12 hours.")).toBeVisible();
