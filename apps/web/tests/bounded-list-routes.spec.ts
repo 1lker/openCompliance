@@ -25,6 +25,7 @@ const BOUNDED_BY_DEFINITION: Record<string, string> = {
   "/api/checks/{id}/exceptions": "a check returns the newest page of the earlier exceptions of its rule and target; older ones page through /exceptions/earlier",
   "/api/connectors/inventory": "one entry per enabled connector, from the fixed set the release supports",
   "/api/connectors/google-workspace/status": "the scopes are the fixed read-only set the release asks for; the roster is the tenant's administrators, which every collection reads in full",
+  "/api/email-domains": "the organization's own sending domains, which an operator lists by hand; each carries the fixed set of the release's rules",
   "/api/example/roster": "the bundled example workspace has a fixed roster",
   "/api/vendors/{id}": "a vendor returns its 30 newest reviews and the first page of its revisions; older ones page through /revisions",
   "/api/overview": "recent checks are the latest five",
