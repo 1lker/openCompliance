@@ -29,7 +29,8 @@ export function MemberPerson({ person, memberId, operator, secondary }: {
   person: PersonRecord | null | undefined; memberId: string; operator?: boolean; secondary?: string;
 }) {
   if (person) return <Person person={person} secondary={secondary} operator={operator} />;
-  return <UnnamedMember memberId={memberId} secondary={operator === false ? FORMER_OPERATOR_LABEL : secondary} />;
+  const status = operator === false ? [secondary, FORMER_OPERATOR_LABEL].filter(Boolean).join(" · ") : secondary;
+  return <UnnamedMember memberId={memberId} secondary={status} />;
 }
 
 /** The signed-in member and their workspace. */
