@@ -24,14 +24,17 @@ function isTime(value: unknown): value is string {
 function isExport(value: unknown): value is HandoffExport {
   return isRecord(value) && typeof value.id === "string" && isTime(value.exportedAt)
     && isRecord(value.exportedBy) && isPersonOf(value.exportedBy, typeof value.exportedBy.id === "string" ? value.exportedBy.id : null)
-    && typeof value.packageDigest === "string" && typeof value.keyFingerprint === "string"
+    && typeof value.packageDigest === "string" && Number.isSafeInteger(value.packageSize) && typeof value.keyFingerprint === "string"
     && typeof value.engagementState === "string" && states.includes(value.engagementState);
 }
 
 function isKey(value: unknown): value is SigningKey {
   return isRecord(value) && typeof value.id === "string" && typeof value.publicKey === "string" && typeof value.fingerprint === "string"
     && isTime(value.activatedAt) && (value.retiredAt === null || isTime(value.retiredAt))
-    && isRecord(value.createdBy) && isPersonOf(value.createdBy, typeof value.createdBy.id === "string" ? value.createdBy.id : null);
+    && (value.createdBy === null
+      ? typeof value.createdForExportId === "string"
+      : isRecord(value.createdBy) && isPersonOf(value.createdBy, typeof value.createdBy.id === "string" ? value.createdBy.id : null)
+        && value.createdForExportId === null);
 }
 
 const exportsPath = (engagementId: string) => `/api/audit-engagements/${encodeURIComponent(engagementId)}/exports`;

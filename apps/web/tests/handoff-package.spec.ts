@@ -22,21 +22,21 @@ const newFingerprint = "61d2 0f8b 93ce 4a17 b5e6 2c09 d84f 7a31 e0b9 5c62 1f4a 8
 const pastExports: HandoffExport[] = [
   {
     id: "2", exportedAt: "2026-12-01T15:42:00Z", exportedBy: daniel, engagementState: "open",
-    packageDigest: `sha256:${"7c3e9a41".repeat(8)}`, keyFingerprint: activeFingerprint,
+    packageDigest: `sha256:${"7c3e9a41".repeat(8)}`, packageSize: 2_418_903, keyFingerprint: activeFingerprint,
   },
   {
     id: "1", exportedAt: "2026-11-20T10:05:00Z", exportedBy: priya, engagementState: "open",
-    packageDigest: `sha256:${"e2b15d08".repeat(8)}`, keyFingerprint: retiredFingerprint,
+    packageDigest: `sha256:${"e2b15d08".repeat(8)}`, packageSize: 1_906_112, keyFingerprint: retiredFingerprint,
   },
 ];
 const keys: SigningKey[] = [
   {
     id: "2", publicKey: "6Zw1E1y8mJ5o0b3+VtqN6pQhVYw0k1u8b0r2mJx4n7A=", fingerprint: activeFingerprint,
-    activatedAt: "2026-11-24T08:30:00Z", retiredAt: null, createdBy: priya,
+    activatedAt: "2026-11-24T08:30:00Z", retiredAt: null, createdBy: priya, createdForExportId: null,
   },
   {
     id: "1", publicKey: "q3s7HkPz1wF0b9cXr2LmV5uT8yN4eJ6aD1gK0oQ3iZE=", fingerprint: retiredFingerprint,
-    activatedAt: "2026-11-02T09:00:00Z", retiredAt: "2026-11-24T08:30:00Z", createdBy: daniel,
+    activatedAt: "2026-11-02T09:00:00Z", retiredAt: "2026-11-24T08:30:00Z", createdBy: null, createdForExportId: "1",
   },
 ];
 
@@ -88,8 +88,9 @@ test("lists every exported package with who exported it, when and its digest, be
   await expect(past.getByRole("listitem")).toHaveCount(2);
   await expect(past.getByRole("listitem").first()).toContainText("Daniel Okafor");
   await expect(past.getByRole("listitem").first()).toContainText("Open at export");
-  await expect(past.getByRole("button", { name: "Copy package digest" })).toHaveCount(2);
+  await expect(past.getByRole("button", { name: "Copy manifest digest" })).toHaveCount(2);
   await expect(panel.getByRole("button", { name: "Copy signing key fingerprint" })).toBeVisible();
+  await expect(panel.getByText(activeFingerprint, { exact: true })).toBeVisible();
   await expect(panel.getByText("no certification decision and no audit opinion", { exact: false })).toBeVisible();
   await expectNoHorizontalOverflow(page);
   await expectAccessible(page);
@@ -150,6 +151,7 @@ test("rotates the signing key after a confirmation, keeps the retired key listed
   await expect(list.getByRole("listitem")).toHaveCount(2);
   await expect(list.getByRole("listitem").first()).toContainText("Active");
   await expect(list.getByRole("listitem").nth(1)).toContainText("Retired");
+  await expect(list.getByText(retiredFingerprint, { exact: true })).toBeVisible();
 
   await page.getByRole("button", { name: "Rotate key", exact: true }).click();
   const dialog = page.getByRole("alertdialog", { name: "Rotate the signing key?" });

@@ -15,7 +15,7 @@ import { useToast } from "@astryxdesign/core/Toast";
 import { useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { DateText } from "../ui/DateText";
-import { Identifier } from "../ui/Identifier";
+import { Fingerprint } from "../ui/Fingerprint";
 import { Person } from "../ui/Person";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import type { SigningKey } from "./transport";
@@ -27,16 +27,20 @@ function KeyRow({ signingKey }: { signingKey: SigningKey }) {
   const retiredAt = signingKey.retiredAt;
   return (
     <ListItem
-      label={<Identifier value={signingKey.fingerprint} label="signing key fingerprint" />}
+      label={<Fingerprint value={signingKey.fingerprint} label="signing key fingerprint" />}
       description={(
         <VStack gap={1}>
           {retiredAt
             ? <LifecycleText kind="record" state="retired" detail={<>signed from <DateText value={signingKey.activatedAt} /> to <DateText value={retiredAt} /></>} />
             : <LifecycleText kind="record" state="active" detail={<>signs every package since <DateText value={signingKey.activatedAt} /></>} />}
-          <HStack gap={1} wrap="wrap" vAlign="center">
-            <Text type="supporting">Created by</Text>
-            <Person person={signingKey.createdBy} />
-          </HStack>
+          {signingKey.createdBy
+            ? (
+              <HStack gap={1} wrap="wrap" vAlign="center">
+                <Text type="supporting">Created by</Text>
+                <Person person={signingKey.createdBy} />
+              </HStack>
+            )
+            : <Text type="supporting">Created by Open Compliance for the workspace's first handoff export</Text>}
         </VStack>
       )}
     />
@@ -99,7 +103,7 @@ export function SigningKeySection({ access, onAccessChange }: {
           <Icon icon="warning" size="sm" color="warning" />
           <Text>
             Not set up. The administrator of the server that runs Open Compliance sets{" "}
-            <Code>OPEN_COMPLIANCE_HANDOFF_SIGNING_SECRET_FILE</Code> and restarts it. Until then no handoff package can be exported.
+            <Code>OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE</Code> and restarts it. Until then no handoff package can be exported.
           </Text>
         </HStack>
       )}

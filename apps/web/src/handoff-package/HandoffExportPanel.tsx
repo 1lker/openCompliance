@@ -13,7 +13,9 @@ import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useToast } from "@astryxdesign/core/Toast";
 import type { ApiError, WorkspaceAccess } from "../api";
+import { formatBytes } from "../evidence-documents/transport";
 import { DateText } from "../ui/DateText";
+import { Fingerprint } from "../ui/Fingerprint";
 import { Identifier } from "../ui/Identifier";
 import { Person } from "../ui/Person";
 import { LifecycleText } from "../ui/status/LifecycleText";
@@ -35,8 +37,9 @@ function ExportRow({ item }: { item: HandoffExport }) {
         <VStack gap={1}>
           <LifecycleText kind="engagement_at_export" state={item.engagementState as EngagementStateAtExport} />
           <HStack gap={1} wrap="wrap" vAlign="center">
-            <Text type="supporting">Package digest</Text>
-            <Identifier value={item.packageDigest} label="package digest" />
+            <Text type="supporting">Manifest digest</Text>
+            <Identifier value={item.packageDigest} label="manifest digest" />
+            <Text type="supporting">· {formatBytes(item.packageSize)}</Text>
           </HStack>
         </VStack>
       )}
@@ -100,7 +103,7 @@ export function HandoffExportPanel({ access, engagementId, isOpen, onClose, onMi
                 <Banner
                   status="warning"
                   title="Signing is not set up"
-                  description="No package can be exported until the administrator of the server that runs Open Compliance sets OPEN_COMPLIANCE_HANDOFF_SIGNING_SECRET_FILE and restarts it."
+                  description="No package can be exported until the administrator of the server that runs Open Compliance sets OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE and restarts it."
                 />
               )}
               <VStack gap={2}>
@@ -120,10 +123,10 @@ export function HandoffExportPanel({ access, engagementId, isOpen, onClose, onMi
                 {status === "loading" && !history && <Skeleton width="60%" height="var(--spacing-4)" radius={1} />}
                 {history?.signingFingerprint && (
                   <>
-                    <HStack gap={1} wrap="wrap" vAlign="center">
+                    <VStack gap={1}>
                       <Text type="supporting">Fingerprint</Text>
-                      <Identifier value={history.signingFingerprint} label="signing key fingerprint" />
-                    </HStack>
+                      <Fingerprint value={history.signingFingerprint} label="signing key fingerprint" />
+                    </VStack>
                     <Text type="supporting">
                       Give this fingerprint to the auditor by a channel other than the package, so they can check
                       where it came from when they verify it offline.
@@ -149,7 +152,7 @@ export function HandoffExportPanel({ access, engagementId, isOpen, onClose, onMi
                   <EmptyState
                     isCompact
                     title="No package exported yet"
-                    description="Each export is listed here with who exported it, when, and its digest."
+                    description="Each export is listed here with who exported it, when, its manifest digest and its file size."
                   />
                 )}
                 {history && history.exports.length > 0 && (

@@ -268,6 +268,7 @@ test("operator creates engagement with period checks, stable requestId retry, im
       exportedAt: "2026-01-17T09:30:00Z",
       exportedBy: { id: "operator", displayName: "Priya Shah" },
       packageDigest: digestB,
+      packageSize: 4_096,
       keyFingerprint: fingerprint,
       engagementState: "open",
     });
