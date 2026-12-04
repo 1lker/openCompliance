@@ -14,7 +14,7 @@ async fn audit_statement_is_explicitly_granted_retained_and_exported() {
     sqlx::migrate!().run(&pool).await.unwrap();
     let workspace = access::random_token().unwrap();
     let foreign_workspace = access::random_token().unwrap();
-    let app = crate::app(
+    let app = crate::handoff_package::tests::signed_app(
         AppState {
             pool: pool.clone(),
             evidence_store: None,

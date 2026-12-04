@@ -60,6 +60,7 @@ pub(crate) mod document_versions;
 pub(crate) mod feedback;
 pub(crate) mod github_window_sample;
 pub(crate) mod handoff;
+pub(crate) mod handoff_history;
 pub(crate) mod manual_evidence;
 pub(crate) mod period;
 mod prowler;
