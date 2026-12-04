@@ -160,7 +160,7 @@ export default function ExternalFindings({
             <FindingsList
               findings={findings}
               selectedId={vm.activeFindingId}
-              currentMemberId={access.memberId}
+              viewer={access}
               nextAfter={vm.listState.nextAfter}
               loadingMore={vm.loadingMoreFindings}
               loadMoreError={vm.loadMoreFindingsError}
@@ -181,7 +181,7 @@ export default function ExternalFindings({
           <FindingDetailSheet
             detailState={vm.detailState}
             isTester={vm.isTester}
-            currentMemberId={access.memberId}
+            viewer={access}
             detailHeadingRef={vm.detailHeadingRef}
             loadingOlderReports={vm.loadingOlderReports}
             loadOlderReportsError={vm.loadOlderReportsError}

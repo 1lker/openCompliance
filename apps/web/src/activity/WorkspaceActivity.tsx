@@ -21,6 +21,7 @@ import {
   statementExported,
   type ActivityEvent,
 } from "./transport";
+import { useMemberPeople } from "../people/useMemberPeople";
 import { useWorkspaceActivity } from "./useWorkspaceActivity";
 import { vendorReadEventLabels } from "./vendorEventLabels";
 
@@ -136,17 +137,43 @@ function idTargets(event: ActivityEvent) {
   });
 }
 
-function ActivityRow({ event }: { event: ActivityEvent }) {
+
+/** The person an event names: by name when the server sent one, else by member ID. */
+function eventPerson(person: ActivityEvent["member"], memberId: string) {
+  return person ?? memberId;
+}
+
+/**
+ * One event as a sentence that starts with who did it: the operator who changed a membership,
+ * otherwise the recorded member. A membership change also names the member it changed, and an
+ * example role switch names the member whose session it ended.
+ */
+function ActivityRow({ event, people }: { event: ActivityEvent; people: ReturnType<typeof useMemberPeople> }) {
+  const actor = event.actorMemberId !== null
+    ? eventPerson(event.actor, event.actorMemberId)
+    : eventPerson(event.member, event.memberId);
   const ids = idTargets(event);
   return (
     <ListItem
-      label={<Text weight="semibold">{labels.get(event.kind) ?? "Recorded activity"}</Text>}
+      label={(
+        <HStack gap={2} wrap="wrap" vAlign="center">
+          {people(actor)}
+          <Text weight="semibold">{labels.get(event.kind) ?? "Recorded activity"}</Text>
+        </HStack>
+      )}
       description={(
         <VStack gap={1}>
-          <HStack gap={3} wrap="wrap">
+          <HStack gap={3} wrap="wrap" vAlign="center">
             <Text type="supporting"><CheckTimestamp value={event.recordedAt} /></Text>
-            {event.previousMemberId !== null && <ActivityId label="From member" value={event.previousMemberId} />}
-            <ActivityId label={event.previousMemberId !== null ? "To member" : "Member"} value={event.memberId} />
+            {event.actorMemberId !== null && (
+              <HStack gap={1} vAlign="center"><Text type="supporting">Member</Text>{people(eventPerson(event.member, event.memberId))}</HStack>
+            )}
+            {event.previousMemberId !== null && (
+              <HStack gap={1} vAlign="center">
+                <Text type="supporting">Switched from</Text>
+                {people(eventPerson(event.previousMember, event.previousMemberId))}
+              </HStack>
+            )}
           </HStack>
           {namedTargets(event).map(({ label, value }) => <ActivityText key={label} label={label} value={value} />)}
           {ids.length > 0 && (
@@ -169,6 +196,7 @@ export default function WorkspaceActivity({ access, onAccessChange }: {
   onAccessChange: (error?: ApiError) => void;
 }) {
   const { state, loadOlder, retry } = useWorkspaceActivity(access, onAccessChange);
+  const people = useMemberPeople(access);
   if (state.kind === "loading") return <WorkspacePending view="activity" />;
   if (state.kind === "unavailable") {
     return (
@@ -191,7 +219,7 @@ export default function WorkspaceActivity({ access, onAccessChange }: {
   return (
     <VStack as="section" aria-label="Recorded workspace activity" gap={3}>
       <List aria-label="Activity events" hasDividers>
-        {state.events.map((event) => <ActivityRow key={event.id} event={event} />)}
+        {state.events.map((event) => <ActivityRow key={event.id} event={event} people={people} />)}
       </List>
       {state.paging === "error" && <Text as="p" role="alert">Could not load older activity.</Text>}
       {state.nextBefore !== null && (

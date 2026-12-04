@@ -1,6 +1,5 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { Code } from "@astryxdesign/core/Code";
 import { ComplexSelector, type ComplexSelectorStatus } from "@astryxdesign/core/ComplexSelector";
 import { HStack } from "@astryxdesign/core/HStack";
 import { Icon } from "@astryxdesign/core/Icon";
@@ -12,6 +11,7 @@ import { useListFocus } from "@astryxdesign/core/hooks";
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { UNNAMED_PERSON_LABEL, type PersonRecord } from "../ui/Person";
+import { roleLabels } from "../workspace-nav";
 import type { AssignmentRole } from "./transport";
 import { useAssignmentMembers } from "./useAssignmentMembers";
 import "./assignment-members.css";
@@ -177,7 +177,7 @@ export function AssignmentMemberSelector({
       onOpenChange={handleOpenChange}
       triggerLabel={
         selected ? (
-          selected.isId ? <Code size="inherit"><bdi>{selected.text}</bdi></Code> : <bdi>{selected.text}</bdi>
+          <bdi>{selected.text}</bdi>
         ) : undefined
       }
       placeholder={placeholder}
@@ -190,7 +190,7 @@ export function AssignmentMemberSelector({
           <TextInput
             ref={searchInputRef}
             label={`Filter ${roleNoun} members`}
-            placeholder="Start of a name or member ID"
+            placeholder="Start of a name"
             value={members.prefix}
             onChange={members.setPrefix}
             onKeyDown={handleSearchKeyDown}
@@ -268,16 +268,10 @@ export function AssignmentMemberSelector({
                       }
                     }}
                   >
-                    {label.isId ? (
-                      <Code size="inherit" className="assignment-member-code">
-                        <bdi>{memberId}</bdi>
-                      </Code>
-                    ) : (
-                      <VStack gap={0} className="assignment-member-name">
-                        <Text type="body"><bdi>{label.text}</bdi></Text>
-                        {shared && <Text type="supporting" color="secondary"><bdi>{memberId}</bdi></Text>}
-                      </VStack>
-                    )}
+                    <VStack gap={0}>
+                      <Text type="body"><bdi>{label.text}</bdi> · {roleLabels[role]}</Text>
+                      {shared && <Text type="supporting" color="secondary"><bdi>{memberId}</bdi></Text>}
+                    </VStack>
                     {isSelected && <Icon icon="check" size="sm" color="accent" />}
                   </button>
                 );

@@ -3,16 +3,17 @@ import { HStack } from "@astryxdesign/core/HStack";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import type { Ref } from "react";
+import { personInSentence } from "../program-scope/ScopeRecords";
 import { DateText } from "../ui/DateText";
+import type { PersonRecord } from "../ui/Person";
 import { PolicyDate } from "./dates";
-import PolicyPerson from "./PolicyPerson";
 import PolicyStatus from "./PolicyStatus";
 import type { PolicyRevision } from "./transport";
 
-function RecordLine({ label, memberId, timestamp }: { label: string; memberId: string; timestamp: string }) {
+function RecordLine({ label, member, timestamp }: { label: string; member: PersonRecord | string; timestamp: string }) {
   return (
     <Text as="p" type="supporting" hasTabularNumbers>
-      {label} <PolicyPerson memberId={memberId} /> · <DateText value={timestamp} withTime />
+      {label} <bdi>{personInSentence(member)}</bdi> · <DateText value={timestamp} withTime />
     </Text>
   );
 }
@@ -22,7 +23,7 @@ function PolicyPublication({ revision }: { revision: PolicyRevision }) {
   if (!publication) return null;
   return (
     <VStack gap={1}>
-      <RecordLine label="Scheduled by" memberId={publication.publishedByMemberId} timestamp={publication.publishedAt} />
+      <RecordLine label="Scheduled by" member={publication.publishedBy ?? publication.publishedByMemberId} timestamp={publication.publishedAt} />
       <Text as="p" type="supporting" hasTabularNumbers>
         Effective from <PolicyDate value={publication.effectiveFrom} missing="" /> · Next review{" "}
         <PolicyDate value={publication.nextReviewOn} missing="not set" />
@@ -41,7 +42,7 @@ function PolicyApproval({ revision }: { revision: PolicyRevision }) {
   return (
     <VStack gap={1}>
       <RecordLine label={review.decision === "approved" ? "Approved by" : "Changes requested by"}
-        memberId={review.reviewedByMemberId} timestamp={review.reviewedAt} />
+        member={review.reviewedBy ?? review.reviewedByMemberId} timestamp={review.reviewedAt} />
       {review.singleOperator && <Text as="p" type="supporting" weight="semibold">No independent approver: the author approved this revision.</Text>}
       <Text as="p" type="supporting" style={{ whiteSpace: "pre-wrap" }}>Reason: {review.reason}</Text>
     </VStack>
@@ -56,7 +57,7 @@ export default function PolicyRevisionView({ revision, headingRef }: { revision:
           <Heading level={3} ref={headingRef} tabIndex={headingRef ? -1 : undefined}>Revision {revision.revision}</Heading>
           <PolicyStatus state={revision.state} />
         </HStack>
-        <RecordLine label="Drafted by" memberId={revision.createdByMemberId} timestamp={revision.createdAt} />
+        <RecordLine label="Drafted by" member={revision.createdBy ?? revision.createdByMemberId} timestamp={revision.createdAt} />
         {revision.change && (
           <Text as="p" type="supporting" style={{ whiteSpace: "pre-wrap" }}>
             {revision.change.class === "material" ? "Material change: people must acknowledge it again" : "Minor change"}
@@ -64,7 +65,7 @@ export default function PolicyRevisionView({ revision, headingRef }: { revision:
           </Text>
         )}
         {revision.submission && (
-          <RecordLine label="Submitted for review by" memberId={revision.submission.submittedByMemberId} timestamp={revision.submission.submittedAt} />
+          <RecordLine label="Submitted for review by" member={revision.submission.submittedBy ?? revision.submission.submittedByMemberId} timestamp={revision.submission.submittedAt} />
         )}
         <PolicyApproval revision={revision} />
         <PolicyPublication revision={revision} />

@@ -40,10 +40,10 @@ function validText(value: unknown, max: number): value is string {
   return typeof value === "string" && value.length > 0 && !value.includes("\0") && [...value].length <= max;
 }
 
-function decodeAssignee(value: unknown, memberId: string, active: boolean): EvidenceRequest["assignee"] {
+function decodeAssignee(value: unknown, memberId: string): EvidenceRequest["assignee"] {
   if (value === undefined) return undefined;
   const person = decodePerson(value, memberId);
-  if (person?.active !== active) throw new ControlScopeError();
+  if (!person) throw new ControlScopeError();
   return person;
 }
 
@@ -51,8 +51,10 @@ function decodeAssignee(value: unknown, memberId: string, active: boolean): Evid
 function decodePerson(value: unknown, memberId: string): PersonRecord | undefined {
   if (value === undefined) return undefined;
   const { id, displayName, active } = record(value);
-  if (id !== memberId || typeof displayName !== "string" || typeof active !== "boolean") throw new ControlScopeError();
-  return { id: memberId, displayName, active };
+  if (id !== memberId || typeof displayName !== "string" || (active !== undefined && typeof active !== "boolean")) {
+    throw new ControlScopeError();
+  }
+  return active === undefined ? { id: memberId, displayName } : { id: memberId, displayName, active };
 }
 
 function decodePeriod(value: unknown): EvidenceRequest["period"] {
@@ -80,7 +82,7 @@ function decodeEvidenceRequest(value: unknown, expectedControlId: string): Evide
     }
     parent = { requestId, manualEvidenceId };
   }
-  const assignee = decodeAssignee(rawAssignee, assigneeMemberId, assigneeActive);
+  const assignee = decodeAssignee(rawAssignee, assigneeMemberId);
   const requestedBy = decodePerson(rawRequestedBy, requestedByMemberId);
   const period = decodePeriod(rawPeriod);
   const base = { id, controlId, controlRevision, controlTitle, prompt, assigneeMemberId, assigneeActive,

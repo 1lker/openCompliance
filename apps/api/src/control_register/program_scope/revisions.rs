@@ -17,6 +17,7 @@ use crate::{
     access::{self, Member},
     api_error,
     control_register::{ControlQuery, PAGE_SIZE, invalid, operator, positive_id},
+    people::{PersonRef, person_sql},
 };
 
 #[derive(Deserialize, ToSchema)]
@@ -41,6 +42,8 @@ pub(crate) struct ScopeEntryRevision {
     description: String,
     revised_at: DateTime<Utc>,
     revised_by_member_id: String,
+    #[sqlx(json)]
+    revised_by: PersonRef,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -81,12 +84,14 @@ pub(crate) async fn list(
         .map(|value| i32::try_from(positive_id(value)?).map_err(|_| invalid()))
         .transpose()?;
     register_entry(&mut tx, &member, id).await?;
-    let mut revisions = sqlx::query_as::<_, ScopeEntryRevision>(
-        "SELECT revision, name, description, revised_at, revised_by_member_id
-         FROM program_scope_entry_snapshots
+    let mut revisions = sqlx::query_as::<_, ScopeEntryRevision>(concat!(
+        "SELECT revision, name, description, revised_at, revised_by_member_id, ",
+        person_sql!("snapshot.workspace_id", "snapshot.revised_by_member_id"),
+        " AS revised_by
+         FROM program_scope_entry_snapshots snapshot
          WHERE workspace_id=$1 AND scope_entry_id=$2 AND ($3::integer IS NULL OR revision < $3)
-         ORDER BY revision DESC LIMIT $4",
-    )
+         ORDER BY revision DESC LIMIT $4"
+    ))
     .bind(&member.workspace_id)
     .bind(id)
     .bind(before)

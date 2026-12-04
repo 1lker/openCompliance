@@ -94,7 +94,7 @@ async function enterProposal(page: Page) {
   const form = governance(page).getByRole("region", { name: "Propose exception", exact: true });
   await expect(form.getByRole("heading", { name: "Propose exception" })).toBeFocused();
   await form.getByRole("combobox", { name: /^Exception owner/ }).click();
-  await page.getByRole("option", { name: ownerName, exact: true }).click();
+  await page.getByRole("option", { name: `${ownerName} · Operator`, exact: true }).click();
   await form.getByRole("textbox", { name: /^Proposal rationale/ }).fill(` ${proposal.reason} `);
   await form.getByLabel("Expires at (UTC)").fill("2037-12-04T13:15");
   return form;
@@ -649,7 +649,7 @@ test("shows check exception activity alongside the original recorded review even
   const list = page.getByRole("list", { name: "Activity events" });
   const approved = list.getByRole("listitem").filter({ hasText: "Check exception approved" });
   await expect(approved).toContainText("Check: check-42");
-  await expect(approved).toContainText(`Member: ${reviewer.memberId}`);
+  await expect(approved).toContainText(reviewer.memberId);
   await expect(list).toContainText("Check exception proposed");
   await expect(list).toContainText("Review disposition recorded");
   await expect(list.getByRole("listitem").filter({ hasText: "Verified exception retest linked" })).toContainText("Check: check-42");
@@ -671,7 +671,7 @@ test("an operator renews an expired exception from the Needs attention link, nam
   const form = section.getByRole("region", { name: "Renew exception", exact: true });
   await expect(form.getByRole("heading", { name: "Renew exception" })).toBeFocused();
   await form.getByRole("combobox", { name: /^Exception owner/ }).click();
-  await page.getByRole("option", { name: ownerName, exact: true }).click();
+  await page.getByRole("option", { name: `${ownerName} · Operator`, exact: true }).click();
   await form.getByRole("textbox", { name: /^Proposal rationale/ }).fill(proposal.reason);
   await form.getByLabel("Expires at (UTC)").fill("2037-12-04T13:15");
   await form.getByRole("combobox", { name: /^Accepted risk/ }).click();

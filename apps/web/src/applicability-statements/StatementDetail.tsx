@@ -21,7 +21,7 @@ export default function StatementDetail({ access, statement, onAccessError }: {
   return (
     <VStack as="section" aria-label="Statement details" gap={3}>
       <Heading level={2} ref={heading} tabIndex={-1}>{statement.title}</Heading>
-      <ScopeRecordTime member={statement.createdByMemberId} timestamp={statement.createdAt} label="Recorded by" />
+      <ScopeRecordTime member={statement.createdBy ?? statement.createdByMemberId} timestamp={statement.createdAt} label="Recorded by" />
       {controls.page && (
         <>
           <StatementExportAction access={access} statement={statement} entries={controls.page.items} onAccessError={onAccessError} />

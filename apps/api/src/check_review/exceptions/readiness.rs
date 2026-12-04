@@ -14,6 +14,7 @@ use crate::{
     access::{self, Member},
     api_error,
     control_register::positive_id,
+    people::{PersonRef, person_json},
 };
 
 const PAGE_SIZE: usize = 30;
@@ -59,6 +60,9 @@ struct ExceptionReadinessRow {
     evidence_revision_digest: String,
     pinned_check_result: PinnedExceptionCheckResult,
     owner_member_id: String,
+    /// The owner by display name. Whether they are still a member of the workspace is
+    /// `owner.active`; `ownerActive` is whether they are still an operator.
+    owner: PersonRef,
     owner_active: bool,
     expires_at: DateTime<Utc>,
     state: ExceptionState,
@@ -170,6 +174,7 @@ pub(crate) async fn list(
                     'checkTitle',receipt.evidence->'title','pinnedCheckResult',receipt.evidence->'status',
                     'evidenceRevisionDigest',page.evidence_revision_digest,'expiresAt',page.expires_at,
                     'state',page.state,'recordedDecision',page.decision,'ownerMemberId',page.owner_member_id,
+                    'owner',{owner},
                     'ownerActive',EXISTS (
                         SELECT 1 FROM workspace_members owner WHERE owner.workspace_id=page.workspace_id
                         AND owner.member_id=page.owner_member_id AND owner.role='operator'
@@ -183,6 +188,7 @@ pub(crate) async fn list(
                 JOIN review_evidence_receipts receipt
                   ON (receipt.workspace_id,receipt.check_id,receipt.evidence_revision_digest)=
                      (page.workspace_id,page.check_id,page.evidence_revision_digest)), '[]'::jsonb) AS exceptions",
+        owner = person_json("page.workspace_id", "page.owner_member_id"),
     ))
     .bind(&member.workspace_id)
     .bind(cursor.map(|(expires, _, _)| expires))

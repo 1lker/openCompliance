@@ -86,7 +86,7 @@ export function CreateFindingForm({
             <AssignmentMemberSelector
               access={access}
               role="tester"
-              label="Tester member ID"
+              label="Tester"
               value={testerId}
               onChange={onTesterIdChange}
               onReturnedIdsChange={onReturnedTesterIdsChange}
@@ -100,7 +100,7 @@ export function CreateFindingForm({
             <AssignmentMemberSelector
               access={access}
               role="operator"
-              label="Remediation owner member ID"
+              label="Remediation owner"
               value={ownerId}
               onChange={onOwnerIdChange}
               onReturnedIdsChange={onReturnedOwnerIdsChange}

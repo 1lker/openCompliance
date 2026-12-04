@@ -106,7 +106,7 @@ export default function ApplicabilityStatements({ access, onAccessChange }: {
               } description={(
                 <VStack gap={1}>
                   <Text type="supporting">{statement.entryCount} {statement.entryCount === 1 ? "control" : "controls"}</Text>
-                  <ScopeRecordTime member={statement.createdByMemberId} timestamp={statement.createdAt} label="Recorded by" />
+                  <ScopeRecordTime member={statement.createdBy ?? statement.createdByMemberId} timestamp={statement.createdAt} label="Recorded by" />
                 </VStack>
               )} />
             ))}

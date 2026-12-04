@@ -4,12 +4,14 @@ import type { components } from "../src/generated/schema";
 import { scanAccessibility } from "./support/accessibility";
 import { releasedTeam } from "./support/auditTeam";
 import { routeChecks } from "./support/checkRoutes";
+import { person } from "./support/people";
 
 const operator = { workspaceId: "alpha", memberId: "operator", role: "operator" } as const;
 const reviewer = { workspaceId: "alpha", memberId: "auditor", role: "reviewer" } as const;
 const engagement = {
   id: "audit-1", workspaceId: "alpha", title: "Access review assessment", ...releasedTeam,
   createdByMemberId: "operator", periodFrom: "2026-11-01", periodUntil: "2026-12-01", periodState: "ended", createdAt: "2026-12-02T12:00:00Z",
+  createdBy: person("operator", "Priya Shah"),
 } satisfies components["schemas"]["AuditEngagement"];
 const control = {
   id: "12", title: "Quarterly access review", objective: "Confirm timely review", scope: "Production",

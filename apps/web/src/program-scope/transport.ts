@@ -2,6 +2,7 @@ import type { WorkspaceAccess } from "../api";
 import { isValidMemberId } from "../assignment-members/transport";
 import { ControlScopeError, requestControlResponse } from "../controls/transport";
 import type { paths } from "../generated/schema";
+import { peopleOf, type OptionalPeople } from "../people/personRecord";
 
 type Entries = paths["/api/program/scope"];
 type Assignments = paths["/api/controls/{id}/scope-links"];
@@ -12,11 +13,17 @@ type Create = Entries["post"]["requestBody"]["content"]["application/json"];
 type Revise = Revisions["post"]["requestBody"]["content"]["application/json"];
 type Retire = paths["/api/program/scope/{id}/retirement"]["post"]["requestBody"]["content"]["application/json"];
 type Attach = Assignments["post"]["requestBody"]["content"]["application/json"];
-export type ScopeRegisterEntry = Entries["get"]["responses"][200]["content"]["application/json"]["entries"][number];
+export type ScopeRegisterEntry = OptionalPeople<
+  Entries["get"]["responses"][200]["content"]["application/json"]["entries"][number],
+  "createdBy" | "revisedBy"
+>;
 export type ScopeStatus = ScopeRegisterEntry["status"];
 export type ScopeFilter = "active" | "retired";
-export type ScopePeriod = Detail["periods"][number];
-export type ScopeRevision = Revisions["get"]["responses"][200]["content"]["application/json"]["revisions"][number];
+export type ScopePeriod = OptionalPeople<Detail["periods"][number], "enteredBy" | "retiredBy">;
+export type ScopeRevision = OptionalPeople<
+  Revisions["get"]["responses"][200]["content"]["application/json"]["revisions"][number],
+  "revisedBy"
+>;
 export type OpenEvidenceRequest = OpenWork["evidenceRequests"][number];
 export type ScopeOpenWork = { requests: OpenEvidenceRequest[]; total: number };
 export type ScopeDetail = { entry: ScopeRegisterEntry; periods: ScopePeriod[] };
@@ -99,8 +106,10 @@ function decodeRegisterEntry(value: unknown): ScopeRegisterEntry {
     || !isValidMemberId(revisedByMemberId) || !statuses.has(status) || !isProgramRecordId(latestPeriodId)
     || !isScopeDay(inScopeFrom) || (retiredOn !== null && !isScopeDay(retiredOn))
     || !isCount(linkedControls) || !isCount(linkedRisks)) throw new ControlScopeError();
+  const people = peopleOf(record(value), { createdBy: "createdByMemberId", revisedBy: "revisedByMemberId" });
+  if (!people) throw new ControlScopeError();
   return {
-    ...base, revision, revisedAt, revisedByMemberId, status: status as ScopeStatus, latestPeriodId, inScopeFrom,
+    ...people, ...base, revision, revisedAt, revisedByMemberId, status: status as ScopeStatus, latestPeriodId, inScopeFrom,
     retiredOn, linkedControls, linkedRisks,
   };
 }
@@ -119,7 +128,11 @@ function decodePeriod(value: unknown): ScopePeriod {
     || (retiredByMemberId !== null && !isValidMemberId(retiredByMemberId)) || !optionalText(retirementReason)) {
     throw new ControlScopeError();
   }
-  return { id, inScopeFrom, enteredAt, enteredByMemberId, entryReason, retiredOn, retiredAt, retiredByMemberId, retirementReason };
+  const people = peopleOf(record(value), { enteredBy: "enteredByMemberId", retiredBy: "retiredByMemberId" });
+  if (!people) throw new ControlScopeError();
+  return {
+    ...people, id, inScopeFrom, enteredAt, enteredByMemberId, entryReason, retiredOn, retiredAt, retiredByMemberId, retirementReason,
+  };
 }
 
 function decodeRevision(value: unknown): ScopeRevision & { id: string } {
@@ -128,7 +141,9 @@ function decodeRevision(value: unknown): ScopeRevision & { id: string } {
     || typeof description !== "string" || !isTimestamp(revisedAt) || !isValidMemberId(revisedByMemberId)) {
     throw new ControlScopeError();
   }
-  return { id: String(revision), revision, name, description, revisedAt, revisedByMemberId };
+  const people = peopleOf(record(value), { revisedBy: "revisedByMemberId" });
+  if (!people) throw new ControlScopeError();
+  return { ...people, id: String(revision), revision, name, description, revisedAt, revisedByMemberId };
 }
 
 function decodeOpenRequest(value: unknown): OpenEvidenceRequest {

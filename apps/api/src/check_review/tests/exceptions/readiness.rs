@@ -161,6 +161,14 @@ async fn exception_readiness_shows_scoped_pinned_history_and_stable_pages() {
     .execute(&pool)
     .await
     .unwrap();
+    sqlx::query(
+        "INSERT INTO workspace_member_profiles (workspace_id,member_id,display_name)
+         VALUES ($1,'owner','Priya Shah'),($1,'tester','Daniel Moreau')",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
     access::revoke(&pool, &workspace, "owner").await.unwrap();
 
     let mut fixtures: Vec<_> = (1..=31)
@@ -178,6 +186,16 @@ async fn exception_readiness_shows_scoped_pinned_history_and_stable_pages() {
         &[("fixture-30".into(), 90_030, 2, None)],
     )
     .await;
+
+    // A member who stays on in another role still owns the exception, but can no longer act on it.
+    sqlx::query(
+        "UPDATE check_exception_proposals SET owner_member_id='tester'
+         WHERE workspace_id=$1 AND check_id='past-rejected'",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
 
     let state_expression = crate::check_review::exceptions::EXCEPTION_STATE;
     let at_boundary: String = sqlx::query_scalar(&format!(
@@ -207,6 +225,9 @@ async fn exception_readiness_shows_scoped_pinned_history_and_stable_pages() {
         assert_eq!(row["state"], "pending");
         assert_eq!(row["recordedDecision"], Value::Null);
         assert_eq!(row["hasVerifiedRetest"], false);
+        assert_eq!(row["owner"]["id"], "operator");
+        assert_eq!(row["owner"]["active"], true);
+        assert_eq!(row["ownerActive"], true);
     }
     let cursor = &first["nextAfter"];
     assert_eq!(cursor["exceptionId"], "90030");
@@ -236,6 +257,11 @@ async fn exception_readiness_shows_scoped_pinned_history_and_stable_pages() {
     assert_eq!(closed_rows[0]["checkId"], "past-rejected");
     assert_eq!(closed_rows[0]["state"], "rejected");
     assert_eq!(closed_rows[0]["recordedDecision"], "rejected");
+    assert_eq!(
+        closed_rows[0]["owner"],
+        json!({"id":"tester","displayName":"Daniel Moreau","active":true})
+    );
+    assert_eq!(closed_rows[0]["ownerActive"], false);
     assert_eq!(closed_rows[1]["state"], "expired");
     assert_eq!(closed_rows[1]["recordedDecision"], Value::Null);
     let archived = &closed_rows[2];
@@ -245,8 +271,12 @@ async fn exception_readiness_shows_scoped_pinned_history_and_stable_pages() {
     assert_eq!(archived["recordedDecision"], "approved");
     assert_eq!(archived["pinnedCheckResult"], "failed");
     assert_eq!(archived["ownerMemberId"], "owner");
+    assert_eq!(
+        archived["owner"],
+        json!({"id":"owner","displayName":"Priya Shah","active":false})
+    );
     assert_eq!(archived["ownerActive"], false);
-    assert_eq!(archived.as_object().unwrap().len(), 11);
+    assert_eq!(archived.as_object().unwrap().len(), 12);
     assert!(
         DateTime::parse_from_rfc3339(archived["expiresAt"].as_str().unwrap()).unwrap()
             <= DateTime::parse_from_rfc3339(closed["asOf"].as_str().unwrap()).unwrap()

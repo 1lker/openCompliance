@@ -112,13 +112,15 @@ impl Fixture {
         enforced: &[bool],
         error: Option<SourceError>,
     ) -> String {
-        let result = google_result(tenant, finished, enforced, error);
-        let mut tx = self.pool.begin().await.unwrap();
-        let id = contract::record(&mut tx, &self.workspace, &result)
-            .await
-            .unwrap();
-        tx.commit().await.unwrap();
-        id
+        record_google_run(
+            &self.pool,
+            &self.workspace,
+            tenant,
+            finished,
+            enforced,
+            error,
+        )
+        .await
     }
 
     async fn digest(&self, check: &str, cookie: &str) -> String {
@@ -131,6 +133,23 @@ impl Fixture {
             .unwrap()
             .to_owned()
     }
+}
+
+/// Records one Google Workspace run of `workspace` and returns its check ID; the tests of other
+/// modules use it to get a failed check.
+pub(crate) async fn record_google_run(
+    pool: &PgPool,
+    workspace: &str,
+    tenant: &str,
+    finished: DateTime<Utc>,
+    enforced: &[bool],
+    error: Option<SourceError>,
+) -> String {
+    let result = google_result(tenant, finished, enforced, error);
+    let mut tx = pool.begin().await.unwrap();
+    let id = contract::record(&mut tx, workspace, &result).await.unwrap();
+    tx.commit().await.unwrap();
+    id
 }
 
 /// One Google Workspace run for a tenant: each account enforces 2-Step Verification or not.

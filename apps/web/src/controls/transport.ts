@@ -1,13 +1,13 @@
 import { ApiError, type WorkspaceAccess } from "../api";
 import { isValidMemberId } from "../assignment-members/transport";
 import type { components, paths } from "../generated/schema";
+import { isPersonOf, type OptionalPeople } from "../people/personRecord";
 import { isEvidenceType, type EvidenceTypeFilter } from "./evidenceType";
 
 type ControlsEndpoint = paths["/api/controls"];
 type RevisionsEndpoint = paths["/api/controls/{id}/revisions"];
-/** `owner` is absent from older releases, which send only the member ID. */
-export type Control = Omit<components["schemas"]["Control"], "owner">
-  & Partial<Pick<components["schemas"]["Control"], "owner">>;
+/** `owner` and `revisedBy` are absent from older releases, which send only the member IDs. */
+export type Control = OptionalPeople<components["schemas"]["Control"], "owner" | "revisedBy">;
 export type ControlPage = Omit<ControlsEndpoint["get"]["responses"][200]["content"]["application/json"], "controls">
   & { controls: Control[] };
 export type ControlDefinition = components["schemas"]["ControlDefinition"];
@@ -69,6 +69,9 @@ function isControl(value: unknown): value is Control {
     && typeof value.revision === "number" && Number.isSafeInteger(value.revision) && value.revision > 0
     && typeof value.revisedAt === "string" && Number.isFinite(Date.parse(value.revisedAt))
     && isValidMemberId(value.revisedByMemberId)
+    && (value.revisedBy === undefined || isPersonOf(value.revisedBy, value.revisedByMemberId))
+    && (value.evidenceAssignee == null
+      || isPersonOf(value.evidenceAssignee, typeof value.evidenceAssigneeMemberId === "string" ? value.evidenceAssigneeMemberId : null))
     && (value.evidenceCadence == null || isEvidenceType(value.evidenceCadence))
     && (value.automatedRule == null || typeof value.automatedRule === "string");
 }
