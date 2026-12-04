@@ -4,6 +4,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { TopNav, TopNavHeading, TopNavItem } from "@astryxdesign/core/TopNav";
 import { VStack } from "@astryxdesign/core/VStack";
 import type { MouseEvent, ReactNode } from "react";
+import AboutButton from "../about/AboutButton";
 import type { WorkspaceAccess } from "../api";
 import ExampleWorkspaceTag from "../example-roles/ExampleWorkspaceTag";
 import { useExampleIdentity } from "../example-roles/useExampleRoster";
@@ -31,7 +32,7 @@ export default function ParticipantShell({
               ))}
             </HStack>
           )}
-          endContent={<HStack gap={2} wrap="wrap" vAlign="center" className="participant-top-actions">{isExampleWorkspace && roleSwitchMenu}{appearanceMenu}{signOutControl}</HStack>} />
+          endContent={<HStack gap={2} wrap="wrap" vAlign="center" className="participant-top-actions">{isExampleWorkspace && roleSwitchMenu}{appearanceMenu}<AboutButton layout="topbar" />{signOutControl}</HStack>} />
       )}>
         <VStack gap={4} className="evidence-page evidence-page-editorial" style={{ overflowWrap: "anywhere" }}>
           <VStack gap={1}>
