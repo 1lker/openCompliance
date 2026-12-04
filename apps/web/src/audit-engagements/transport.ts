@@ -5,6 +5,7 @@ import { isProgramRecordId } from "../program-scope/transport";
 import { isManualEvidence } from "../controls/manualEvidenceTransport";
 import { ControlScopeError } from "../controls/transport";
 import { decodeSavedWindowSample } from "./githubWindowTransport";
+import type { SelectedPolicy } from "./assurance";
 import {
   isAuditEngagement,
   isAuditFeedbackEvent,
@@ -54,6 +55,13 @@ function isSelectedDocumentVersion(value: unknown): value is SelectedDocumentVer
     && typeof value.digest === "string" && isValidSha256(value.digest)
     && typeof value.evidenceOn === "string" && typeof value.uploadedAt === "string"
     && (value.withdrawnAt === null || typeof value.withdrawnAt === "string");
+}
+
+function isSelectedPolicy(value: unknown): value is SelectedPolicy {
+  return isRecord(value)
+    && typeof value.policyId === "string" && /^[1-9][0-9]*$/.test(value.policyId)
+    && typeof value.revision === "number" && Number.isSafeInteger(value.revision) && value.revision > 0
+    && isNonEmptyString(value.title) && typeof value.effectiveFrom === "string";
 }
 
 export function auditDocumentDownloadHref(engagementId: string, { documentId, version }: SelectedDocumentVersion): string {
@@ -182,6 +190,10 @@ export async function getAuditEngagement(
   const documentVersions = payload.documentVersions;
   if (documentVersions !== undefined
     && (!Array.isArray(documentVersions) || !documentVersions.every(isSelectedDocumentVersion))) throw new ControlScopeError();
+  const policies = payload.policies;
+  if (policies !== undefined && (!Array.isArray(policies) || !policies.every(isSelectedPolicy))) {
+    throw new Error("Invalid audit engagement detail");
+  }
   const selectedProwler = payload.prowlerEvidence;
   if (selectedProwler !== undefined && !Array.isArray(selectedProwler)) throw new ControlScopeError();
   if (payload.selections.length + (payload.manualEvidenceSelections?.length ?? 0) + (selectedProwler?.length ?? 0)
@@ -206,6 +218,7 @@ export async function getAuditEngagement(
     ...(payload.applicabilityStatement == null ? {} : { applicabilityStatement: decodeStatement(payload.applicabilityStatement) }),
     ...(githubWindowSample && { githubWindowSample }),
     ...(documentVersions?.length ? { documentVersions } : {}),
+    ...(policies?.length ? { policies } : {}),
   };
 }
 
