@@ -156,22 +156,22 @@ test("operator reads both tests, opens a run's receipt and follows the link to t
   expect((await scanPage(page)).violations).toEqual([]);
 
   await page.getByRole("link", { name: "Change approval" }).click();
-  await expect(page).toHaveURL(/view=tests&rule=github\.change-approval/);
+  await expect(page).toHaveURL(/\/tests\?rule=github\.change-approval/);
   await expect(page.getByRole("heading", { name: "Change approval", level: 2 })).toBeFocused();
   await expect(page.getByRole("link", { name: "Pull request #184" }))
-    .toHaveAttribute("href", "/?view=evidence&check=github-approval-6a1f");
+    .toHaveAttribute("href", "/evidence?check=github-approval-6a1f");
   const receipt = page.getByRole("link", { name: "Pull request #181" });
-  await expect(receipt).toHaveAttribute("href", "/?view=evidence&check=github-approval-31c0");
+  await expect(receipt).toHaveAttribute("href", "/evidence?check=github-approval-31c0");
   await page.getByRole("button", { name: "Mappings", exact: true }).click();
   await expect(page.getByRole("region", { name: "Controls that pin this test" }).getByRole("link", { name: "Independent change approval" }))
-    .toHaveAttribute("href", "/?view=controls&control=12");
+    .toHaveAttribute("href", "/controls?control=12");
   const intended = page.getByRole("region", { name: "Controls that name this test" });
   await expect(intended.getByRole("link", { name: "Independent approval of production changes" }))
-    .toHaveAttribute("href", "/?view=controls&control=15&revision=1");
+    .toHaveAttribute("href", "/controls?control=15&revision=1");
   await expect(intended.getByRole("row")).toHaveCount(3);
   expect((await scanPage(page)).violations).toEqual([]);
   await page.getByRole("link", { name: "Tests", exact: true }).first().click();
-  await expect(page).toHaveURL(/\?view=tests$/);
+  await expect(page).toHaveURL(/\/tests$/);
 });
 
 test("a test no control names yet points the operator to the starter control meant for it", async ({ page }) => {
@@ -187,7 +187,7 @@ test("a test no control names yet points the operator to the starter control mea
   await page.getByRole("button", { name: "Mappings", exact: true }).click();
   const intended = page.getByRole("region", { name: "Controls that name this test" });
   await expect(intended.getByText(/Two-step verification for administrators/)).toBeVisible();
-  await expect(intended.getByRole("link", { name: "Open Frameworks" })).toHaveAttribute("href", "/?view=frameworks");
+  await expect(intended.getByRole("link", { name: "Open Frameworks" })).toHaveAttribute("href", "/frameworks");
   const pinned = page.getByRole("region", { name: "Controls that pin this test" });
   await expect(pinned.getByText(/Two-step verification for administrators/)).toHaveCount(0);
   const requirements = page.getByRole("region", { name: "Requirements it can support" });
@@ -205,17 +205,17 @@ test("an adopted starter control is not offered again, and one revised away from
   };
 
   const adopted = await mappings("adopted");
-  await expect(adopted.getByRole("link", { name: twoStepControl.title })).toHaveAttribute("href", "/?view=controls&control=21&revision=1");
+  await expect(adopted.getByRole("link", { name: twoStepControl.title })).toHaveAttribute("href", "/controls?control=21&revision=1");
   await expect(adopted.getByRole("link", { name: "Open Frameworks" })).toHaveCount(0);
   expect((await scanPage(page)).violations).toEqual([]);
 
   const revised = await mappings("revised_away");
-  await expect(revised.getByRole("link", { name: twoStepControl.title })).toHaveAttribute("href", "/?view=controls&control=21&revision=2");
+  await expect(revised.getByRole("link", { name: twoStepControl.title })).toHaveAttribute("href", "/controls?control=21&revision=2");
   await expect(revised.getByRole("link", { name: "Open Frameworks" })).toHaveCount(0);
   expect((await scanPage(page)).violations).toEqual([]);
 
   const offered = await mappings("not_adopted");
-  await expect(offered.getByRole("link", { name: "Open Frameworks" })).toHaveAttribute("href", "/?view=frameworks");
+  await expect(offered.getByRole("link", { name: "Open Frameworks" })).toHaveAttribute("href", "/frameworks");
   await expect(offered.getByRole("link", { name: twoStepControl.title })).toHaveCount(0);
 });
 
@@ -232,7 +232,7 @@ test("a disabled test's record sends the operator to connect its source", async 
   await page.goto("/?view=tests&rule=google-workspace.selected-super-admin-2sv");
   await expect(page.getByRole("heading", { name: "Super admin 2-Step Verification", level: 2 })).toBeVisible();
   await expect(page.getByText("Disabled", { exact: true })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Open Google Workspace" })).toHaveAttribute("href", "/?view=google-workspace");
+  await expect(page.getByRole("link", { name: "Open Google Workspace" })).toHaveAttribute("href", "/google-workspace");
   await expect(page.getByText("Passed", { exact: true })).toHaveCount(0);
   expect((await scanPage(page)).violations).toEqual([]);
 });

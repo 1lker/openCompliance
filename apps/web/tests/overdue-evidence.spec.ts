@@ -32,7 +32,7 @@ const request: EvidenceRequest = { ...old, status: "open", overdue: true, submis
 const readiness = /\/api\/workspace\/readiness\/evidence-requests(?:\?|$)/;
 const exactControl = `**/api/controls/${old.controlId}/revisions`;
 const exactRequest = `**/api/controls/${old.controlId}/evidence-requests/${old.id}`;
-const focusPath = `/?view=controls&control=${old.controlId}&request=${old.id}`;
+const focusPath = `/controls?control=${old.controlId}&request=${old.id}`;
 const asOf = "2026-12-10";
 
 function cursor(row: Row) {

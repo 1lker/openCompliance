@@ -118,7 +118,7 @@ test("operator approves a personal-data vendor only with a recorded reason, then
   await expectNoViolations(page);
 
   await table.getByRole("link", { name: "Courier Mail" }).click();
-  await expect(page).toHaveURL(/view=vendors&vendor=12/);
+  await expect(page).toHaveURL(/\/vendors\?vendor=12/);
   await expect(page.getByRole("heading", { name: "Courier Mail", level: 1 })).toBeVisible();
   await page.getByRole("button", { name: "Approve", exact: true }).click();
   const drawer = page.getByRole("dialog", { name: "Approve vendor" });
@@ -424,7 +424,7 @@ test("the Vendors breadcrumb is a link carrying the register's search and return
   await page.getByRole("link", { name: "Ledger Payroll" }).click();
   await expect(page.getByRole("heading", { name: "Ledger Payroll", level: 1 })).toBeVisible();
   const crumb = page.getByRole("navigation", { name: "Vendor navigation" }).getByRole("link", { name: "Vendors" });
-  await expect(crumb).toHaveAttribute("href", "?view=vendors&list=subprocessors&q=ledger");
+  await expect(crumb).toHaveAttribute("href", "/vendors?list=subprocessors&q=ledger");
   await crumb.click();
   await expect(page).toHaveURL(/list=subprocessors&q=ledger$/);
   await expect(page.getByRole("searchbox", { name: "Search vendors" })).toHaveValue("ledger");

@@ -18,6 +18,7 @@ import { WorkspacePending } from "../WorkspaceFeedback";
 import type { ProbeId, ProbeStatus, SetupCheckResult, SetupProbe } from "./transport";
 import type { SetupCheckState } from "./useSetupCheck";
 import "./setup-check.css";
+import { workspaceHref } from "../routes/paths";
 
 const probeLabels: Record<ProbeId, string> = {
   oidc_discovery: "Identity provider",
@@ -151,7 +152,7 @@ function NextStep({ result }: { result: SetupCheckResult }) {
       {!fixFirst && result.nextStep === "open_github_connection" && (
         <>
           <Text>Everything this workspace needs is working. Capture a pull request to record your first check.</Text>
-          <HStack><Link href="/?view=github" hasUnderline>Open the GitHub connection</Link></HStack>
+          <HStack><Link href={workspaceHref("github")} hasUnderline>Open the GitHub connection</Link></HStack>
         </>
       )}
       {!fixFirst && result.nextStep === "enable_connector" && (

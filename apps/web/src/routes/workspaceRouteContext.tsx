@@ -1,0 +1,43 @@
+import { createContext, useContext, type ReactNode } from "react";
+import type { NotificationsController } from "../notifications/useNotifications";
+import type { useSetupCheck } from "../setup-check/useSetupCheck";
+import { useWorkspaceSession } from "../workspace-session/useWorkspaceSession";
+
+/** The verified workspace session the shell and every routed screen render with. */
+export type WorkspaceRouteSession = ReturnType<typeof useWorkspaceSession>;
+
+const WorkspaceRouteContext = createContext<WorkspaceRouteSession | null>(null);
+
+export function WorkspaceSessionProvider({ children }: { children: ReactNode }) {
+  const session = useWorkspaceSession();
+  return <WorkspaceRouteContext.Provider value={session}>{children}</WorkspaceRouteContext.Provider>;
+}
+
+export function useWorkspaceRoute(): WorkspaceRouteSession {
+  const session = useContext(WorkspaceRouteContext);
+  if (!session) throw new Error("Workspace screen rendered outside the workspace session");
+  return session;
+}
+
+/**
+ * What the shell's page-header actions share with the screen they act on. Each request counts
+ * presses of a header button; the screen opens its form (or runs its action) on each new count.
+ */
+export type ShellActions = {
+  memberAddRequest: number;
+  controlCreateRequest: number;
+  engagementCreateRequest: number;
+  connectorValidateRequest: number;
+  setupCheck: ReturnType<typeof useSetupCheck>;
+  notifications: NotificationsController;
+  onGoogleHeaderAction: (action: ReactNode) => void;
+  onGoogleCloudHeaderAction: (action: ReactNode) => void;
+};
+
+export const ShellActionsContext = createContext<ShellActions | null>(null);
+
+export function useShellActions(): ShellActions {
+  const actions = useContext(ShellActionsContext);
+  if (!actions) throw new Error("Workspace screen rendered outside the workspace shell");
+  return actions;
+}

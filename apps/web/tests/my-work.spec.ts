@@ -183,7 +183,7 @@ test("shows the member's own work in groups, most urgent first, with a link to w
 
   const overdue = page.getByRole("region", { name: "Overdue" });
   const requestRow = overdue.getByRole("row").filter({ hasText: "Production change approval" });
-  const requestHref = "/?view=controls&control=701&request=301";
+  const requestHref = "/controls?control=701&request=301";
   await expect(requestRow.getByRole("link", { name: "Production change approval" })).toHaveAttribute("href", requestHref);
   await expect(requestRow.getByRole("button", { name: "Upload evidence" })).toBeVisible();
   await expect(requestRow.getByText("Overdue · due 28 Nov 2026 · 5 days late")).toBeVisible();
@@ -194,7 +194,7 @@ test("shows the member's own work in groups, most urgent first, with a link to w
   await expect(exceptionRow.getByText("Overdue · due 30 Nov 2026 · 3 days late")).toBeVisible();
   await expect(exceptionRow.getByRole("link", { name: "Open check" })).toHaveAttribute(
     "href",
-    `/?view=evidence&check=chk-failed-102&revision=sha256%3A${"a".repeat(64)}&exception=9`,
+    `/evidence?check=chk-failed-102&revision=sha256%3A${"a".repeat(64)}&exception=9`,
   );
   const wide = (page.viewportSize()?.width ?? 1440) >= 640;
   if (wide) {
@@ -206,18 +206,18 @@ test("shows the member's own work in groups, most urgent first, with a link to w
 
   const reviewRow = page.getByRole("region", { name: "Due soon" }).getByRole("row").filter({ hasText: "Access review" });
   await expect(reviewRow.getByRole("link", { name: "Review control" }))
-    .toHaveAttribute("href", "/?view=controls&control=702&revision=3");
+    .toHaveAttribute("href", "/controls?control=702&revision=3");
   await expect(reviewRow.getByText("Due 6 Dec 2026")).toBeVisible();
   await expect(reviewRow.locator('time[datetime="2026-12-06"]')).toHaveText("6 Dec 2026");
 
   const upcoming = page.getByRole("region", { name: "Upcoming" });
   await expect(upcoming.getByRole("link", { name: /Quarterly independent/ }))
-    .toHaveAttribute("href", "/?view=controls&control=703&revision=1");
+    .toHaveAttribute("href", "/controls?control=703&revision=1");
   await expect(upcoming.getByText("Due 17 Dec 2026")).toBeVisible();
 
   const undated = page.getByRole("region", { name: "No due date" });
   await expect(undated.getByRole("link", { name: /Enable branch protection/ }))
-    .toHaveAttribute("href", "/?view=evidence&check=chk-failed-101");
+    .toHaveAttribute("href", "/evidence?check=chk-failed-101");
   await expect(undated.getByRole("row").getByText("No due date")).toHaveCount(0);
   await expect(undated.getByRole("columnheader")).toHaveText(wide ? ["Item", "Action"] : ["Item"]);
 
@@ -249,7 +249,7 @@ test("lists decisions that wait on a reviewer by how long they have waited, neve
   await expect(rows.nth(2).getByText("Waiting since 1 Dec 2026")).toBeVisible();
   await expect(rows.nth(1).getByRole("link", { name: "Decide" })).toHaveAttribute(
     "href",
-    `/?view=evidence&check=chk-failed-201&revision=sha256%3A${"b".repeat(64)}&exception=14`,
+    `/evidence?check=chk-failed-201&revision=sha256%3A${"b".repeat(64)}&exception=14`,
   );
   await expect(page.getByText(/Overdue|Decide by/)).toHaveCount(0);
   await expectNoHorizontalOverflow(page);
@@ -390,9 +390,9 @@ test("is reachable from the navigation of every role", async ({ page }) => {
     await page.goto(access.role === "operator" ? "/" : "/?view=roadmap");
     const nav = await openNavigation(page);
     const link = nav.getByRole("link", { name: "My work", exact: true });
-    await expect(link).toHaveAttribute("href", "/?view=my-work");
+    await expect(link).toHaveAttribute("href", "/my-work");
     await link.click();
-    await expect(page).toHaveURL("/?view=my-work");
+    await expect(page).toHaveURL("/my-work");
     await expect(page.getByRole("heading", { level: 1, name: "My work" })).toBeVisible();
     await expect(page.getByRole("heading", { level: 2, name: "Nothing is assigned to you" })).toBeVisible();
   }
@@ -408,17 +408,17 @@ test("lets a participant move between My work and Assigned policies", async ({ p
   await page.goto("/?view=my-work");
   await expect(page.getByRole("heading", { level: 1, name: "My work" })).toBeVisible();
   const row = page.getByRole("link", { name: /Acceptable use policy/ });
-  await expect(row).toHaveAttribute("href", "/?view=assigned-policies");
+  await expect(row).toHaveAttribute("href", "/assigned-policies");
   await expect(page.getByRole("link", { name: "Program overview" })).toHaveCount(0);
   await expect(page.getByText("northwind", { exact: true })).toHaveCount(0);
 
   await page.getByRole("link", { name: "Assigned policies", exact: true }).click();
-  await expect(page).toHaveURL("/?view=assigned-policies");
+  await expect(page).toHaveURL("/assigned-policies");
   await expect(page.getByRole("heading", { level: 1, name: "Assigned policies" })).toBeVisible();
   await expect(page.getByText("northwind", { exact: true })).toHaveCount(0);
 
   await page.getByRole("link", { name: "My work", exact: true }).click();
-  await expect(page).toHaveURL("/?view=my-work");
+  await expect(page).toHaveURL("/my-work");
   await expect(page.getByRole("link", { name: /Acceptable use policy/ })).toBeVisible();
   await expectNoHorizontalOverflow(page);
 });
@@ -431,7 +431,7 @@ test("links operators and auditors to the program overview", async ({ page }) =>
     }),
   }));
   await page.goto("/?view=my-work");
-  await expect(page.getByRole("link", { name: /FY2026 SOC 2 Type II audit/ })).toHaveAttribute("href", "/?view=engagements&engagement=12");
+  await expect(page.getByRole("link", { name: /FY2026 SOC 2 Type II audit/ })).toHaveAttribute("href", "/audit-engagements?engagement=12");
   await expect(page.getByRole("link", { name: "Program overview" })).toHaveAttribute("href", "/");
 });
 

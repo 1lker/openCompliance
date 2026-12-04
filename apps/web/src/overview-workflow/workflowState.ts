@@ -3,9 +3,10 @@ import type { Overview } from "../api";
 import { type CoverageLag, formatBehind, RUN_REASONS } from "../collection-coverage/coverageText";
 import type { FreshnessCounts, ScopeCheckOutcomes } from "../scoped-control-evidence/transport";
 import { formatDateTime } from "../ui/format";
+import { workspaceHref } from "../routes/paths";
 
 export function evidenceHref(checkId: string) {
-  return `/?${new URLSearchParams({ view: "evidence", check: checkId })}`;
+  return workspaceHref("evidence", { check: checkId });
 }
 
 export type CoverageSnapshot =
@@ -148,7 +149,7 @@ function deriveSourceStage({
         readiness: "pending",
         summary: "Checking GitHub connector schedule status.",
         actionLabel: "Inspect connector scope",
-        actionHref: "/?view=github",
+        actionHref: workspaceHref("github"),
       };
     }
 
@@ -163,7 +164,7 @@ function deriveSourceStage({
           readiness: "gap",
           summary: "Configure a GitHub App connection to schedule and record checks.",
           actionLabel: "Configure GitHub scope",
-          actionHref: "/?view=github",
+          actionHref: workspaceHref("github"),
         };
       }
 
@@ -205,7 +206,7 @@ function deriveSourceStage({
       readiness: "unavailable",
       summary: "Recorded GitHub source coverage is unavailable in the synthetic demo workspace.",
       actionLabel: "Inspect connector scope",
-      actionHref: "/?view=github",
+      actionHref: workspaceHref("github"),
     };
   }
 
@@ -219,7 +220,7 @@ function deriveSourceStage({
       readiness: "pending",
       summary: "Loading GitHub repository scope and recorded collection coverage.",
       actionLabel: "Inspect connector scope",
-      actionHref: "/?view=github",
+      actionHref: workspaceHref("github"),
     };
   }
 
@@ -233,7 +234,7 @@ function deriveSourceStage({
       readiness: "unavailable",
       summary: "Recorded GitHub coverage could not be verified right now.",
       actionLabel: "Inspect connector scope",
-      actionHref: "/?view=github",
+      actionHref: workspaceHref("github"),
     };
   }
 
@@ -247,7 +248,7 @@ function deriveSourceStage({
       readiness: "gap",
       summary: "Connect a GitHub installation and repository scope to capture evidence.",
       actionLabel: "Configure GitHub scope",
-      actionHref: "/?view=github",
+      actionHref: workspaceHref("github"),
     };
   }
 
@@ -262,7 +263,7 @@ function deriveSourceStage({
       scopeCode: coverage.repository ?? undefined,
       summary: "Saved repository scope has no recorded verification check yet.",
       actionLabel: "Verify GitHub scope",
-      actionHref: "/?view=github",
+      actionHref: workspaceHref("github"),
     };
   }
 
@@ -277,7 +278,7 @@ function deriveSourceStage({
       scopeCode: coverage.repository ?? undefined,
       summary: "Verifying scheduled GitHub collection settings for this repository scope.",
       actionLabel: "Inspect connector scope",
-      actionHref: "/?view=github",
+      actionHref: workspaceHref("github"),
     };
   }
 
@@ -307,7 +308,7 @@ function deriveSourceStage({
       scopeCode: coverage.repository ?? undefined,
       summary: "Configure a GitHub App connection to schedule and record checks.",
       actionLabel: "Configure GitHub scope",
-      actionHref: "/?view=github",
+      actionHref: workspaceHref("github"),
     };
   }
 
@@ -435,7 +436,7 @@ function deriveSourceStage({
     scopeCode: coverage.repository ?? undefined,
     summary: "Verified repository scope with complete latest window and current freshness.",
     actionLabel: "Inspect connector scope",
-    actionHref: "/?view=github",
+    actionHref: workspaceHref("github"),
   };
 }
 
@@ -459,7 +460,7 @@ function deriveChecksStage({
       readiness: "pending",
       summary: "Loading recorded check results for this workspace.",
       actionLabel: "Browse check evidence",
-      actionHref: "/?view=evidence",
+      actionHref: workspaceHref("evidence"),
     };
   }
 
@@ -475,7 +476,7 @@ function deriveChecksStage({
       readiness: "gap",
       summary: "No recorded check evaluations yet; capture a pull request or window first.",
       actionLabel: "Record pull request check",
-      actionHref: "/?view=github",
+      actionHref: workspaceHref("github"),
     };
   }
 
@@ -507,7 +508,7 @@ function deriveChecksStage({
       scopeCode: firstFailed?.repository,
       summary: openNotes.length > 0 ? `${countsText} · ${openNotes.join(" · ")}.` : `${countsText}.`,
       actionLabel: firstFailed ? "Inspect failed check" : "Review failed checks",
-      actionHref: firstFailed ? evidenceHref(firstFailed.id) : "/?view=evidence",
+      actionHref: firstFailed ? evidenceHref(firstFailed.id) : workspaceHref("evidence"),
     };
   }
 
@@ -523,7 +524,7 @@ function deriveChecksStage({
       scopeCode: firstIncomplete?.repository,
       summary: `${insufficient} of ${total} recorded ${total === 1 ? "check" : "checks"} evaluated as insufficient evidence.`,
       actionLabel: firstIncomplete ? "Inspect incomplete check" : "Review incomplete checks",
-      actionHref: firstIncomplete ? evidenceHref(firstIncomplete.id) : "/?view=evidence",
+      actionHref: firstIncomplete ? evidenceHref(firstIncomplete.id) : workspaceHref("evidence"),
     };
   }
 
@@ -538,7 +539,7 @@ function deriveChecksStage({
       readiness: "gap",
       summary: `${attentionOnly.join(" · ")}.`,
       actionLabel: "Review failed checks",
-      actionHref: "/?view=evidence",
+      actionHref: workspaceHref("evidence"),
     };
   }
 
@@ -580,7 +581,7 @@ function deriveChecksStage({
       readiness: "pending",
       summary: "Loading exception and remediation records for recorded check evaluations.",
       actionLabel: "Browse check evidence",
-      actionHref: "/?view=evidence",
+      actionHref: workspaceHref("evidence"),
     };
   }
 
@@ -608,7 +609,7 @@ function deriveChecksStage({
       readiness: "unavailable",
       summary: "GitHub remediation tasks could not be loaded.",
       actionLabel: "Browse check evidence",
-      actionHref: "/?view=evidence",
+      actionHref: workspaceHref("evidence"),
     };
   }
 
@@ -623,7 +624,7 @@ function deriveChecksStage({
     scopeCode: latest?.repository,
     summary: `All ${total} recorded ${total === 1 ? "check" : "checks"} evaluated as passed. Source coverage and reviewer disposition are tracked separately.`,
     actionLabel: "Browse check evidence",
-    actionHref: latest ? evidenceHref(latest.id) : "/?view=evidence",
+    actionHref: latest ? evidenceHref(latest.id) : workspaceHref("evidence"),
   };
 }
 
@@ -642,7 +643,7 @@ function deriveControlsStage({
       readiness: "unavailable",
       summary: "Control catalogue and program scope are unavailable in the synthetic demo workspace.",
       actionLabel: "Inspect check rules",
-      actionHref: "/?view=evidence",
+      actionHref: workspaceHref("evidence"),
     };
   }
 
@@ -670,7 +671,7 @@ function deriveControlsStage({
       readiness: "pending",
       summary: "Loading overdue evidence requests and scoped control readiness.",
       actionLabel: "Manage control catalogue",
-      actionHref: "/?view=controls",
+      actionHref: workspaceHref("controls"),
     };
   }
 
@@ -684,7 +685,7 @@ function deriveControlsStage({
       readiness: "gap",
       summary: "No program scope entries recorded yet to connect controls and evidence.",
       actionLabel: "Create program scope",
-      actionHref: "/?view=program-scope",
+      actionHref: workspaceHref("program-scope"),
     };
   }
 
@@ -698,7 +699,7 @@ function deriveControlsStage({
       readiness: "unavailable",
       summary: "Control or overdue-evidence readiness could not be verified.",
       actionLabel: "Manage control catalogue",
-      actionHref: "/?view=controls",
+      actionHref: workspaceHref("controls"),
     };
   }
 
@@ -721,7 +722,7 @@ function deriveControlsStage({
           ? `${scopedControls.scopeName} links only to older control revisions.`
           : `No applicable controls assigned to ${scopedControls.scopeName}.`,
       actionLabel: "Link controls to scope",
-      actionHref: "/?view=program-scope",
+      actionHref: workspaceHref("program-scope"),
     };
   }
 
@@ -751,7 +752,7 @@ function deriveControlsStage({
       readiness: "gap",
       summary: `${gapCount} of ${totalScoped} ${totalScoped === 1 ? "control" : "controls"} in ${scopedControls.scopeName} ${gapCount === 1 ? "lacks" : "lack"} current-revision evidence.`,
       actionLabel: "Resolve control evidence gap",
-      actionHref: scopedControls.firstGapHref ?? "/?view=controls",
+      actionHref: scopedControls.firstGapHref ?? workspaceHref("controls"),
     };
   }
 
@@ -780,7 +781,7 @@ function deriveControlsStage({
       readiness: "gap",
       summary: `${scopedControls.earlierScopeOnly} applicable ${scopedControls.earlierScopeOnly === 1 ? "control has" : "controls have"} scope links only on earlier revisions.`,
       actionLabel: "Update program scope",
-      actionHref: "/?view=program-scope",
+      actionHref: workspaceHref("program-scope"),
     };
   }
 
@@ -809,7 +810,7 @@ function deriveControlsStage({
     readiness: "ready",
     summary: `${scopedControls.currentEvidence} scoped ${scopedControls.currentEvidence === 1 ? "control has" : "controls have"} current-revision evidence in ${scopedControls.scopeName}. ${outcomes.passed} pinned ${outcomes.passed === 1 ? "check passed" : "checks passed"}.${freshness && freshness.dueSoon > 0 ? ` ${freshness.dueSoon} due soon.` : ""}`,
     actionLabel: "Inspect linked control",
-    actionHref: scopedControls.firstLinkedHref ?? "/?view=controls",
+    actionHref: scopedControls.firstLinkedHref ?? workspaceHref("controls"),
   };
 }
 
@@ -860,7 +861,7 @@ export function deriveOperatorWorkflowStages(
       readiness: "gap",
       summary: `Resolve or document ${gapAreas.join(", ")} when selecting pinned records for reviewers.`,
       actionLabel: "Prepare audit engagement",
-      actionHref: "/?view=engagements",
+      actionHref: workspaceHref("engagements"),
     };
   } else if (upstream.some((stage) => stage.readiness === "unavailable")) {
     auditStage = {
@@ -872,7 +873,7 @@ export function deriveOperatorWorkflowStages(
       readiness: "unavailable",
       summary: "Upstream coverage, check, or control readiness is unavailable; verify records before scoping.",
       actionLabel: "Open audit engagements",
-      actionHref: "/?view=engagements",
+      actionHref: workspaceHref("engagements"),
     };
   } else if (upstream.some((stage) => stage.readiness === "pending")) {
     auditStage = {
@@ -884,7 +885,7 @@ export function deriveOperatorWorkflowStages(
       readiness: "pending",
       summary: "Waiting for source coverage, check governance, and scoped control evidence to finish loading.",
       actionLabel: "Open audit engagements",
-      actionHref: "/?view=engagements",
+      actionHref: workspaceHref("engagements"),
     };
   } else {
     auditStage = {
@@ -896,7 +897,7 @@ export function deriveOperatorWorkflowStages(
       readiness: "ready",
       summary: "Group pinned check windows, manual evidence, and applicability for scoped reviewer handoff.",
       actionLabel: "Select records for audit",
-      actionHref: "/?view=engagements",
+      actionHref: workspaceHref("engagements"),
     };
   }
 

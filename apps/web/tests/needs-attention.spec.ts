@@ -170,12 +170,12 @@ test.describe("Needs attention workflow derivation", () => {
           phase: "ready",
           total: 1,
           scopeEvidenceGaps: 1,
-          firstScopeGapHref: "/?view=controls&control=702&revision=1",
+          firstScopeGapHref: "/controls?control=702&revision=1",
         },
       }),
     );
     expect(stages[2]?.readiness).toBe("gap");
-    expect(stages[2]?.actionHref).toBe("/?view=controls&control=702&revision=1");
+    expect(stages[2]?.actionHref).toBe("/controls?control=702&revision=1");
     expect(stages[3]?.readiness).toBe("gap");
   });
 
@@ -207,18 +207,18 @@ test("lists each non-empty group with counts and exact record links", async ({ p
   await expect(attentionSection.getByRole("link")).toHaveCount(36);
 
   const reviewLink = attentionSection.getByRole("link", { name: /Production change approval/ }).first();
-  await expect(reviewLink).toHaveAttribute("href", "/?view=controls&control=701&revision=2");
+  await expect(reviewLink).toHaveAttribute("href", "/controls?control=701&revision=2");
   await expect(attentionSection.locator('time[datetime="2026-12-02"]')).toHaveCount(1);
   const exceptionLink = attentionSection.getByRole("link", { name: /Branch protection/ });
   // An expired exception opens its renewal on the check page.
-  await expect(exceptionLink).toHaveAttribute("href", "/?view=evidence&check=chk-failed-101&renew=41");
+  await expect(exceptionLink).toHaveAttribute("href", "/evidence?check=chk-failed-101&renew=41");
   // A remediation task of a check links to the check; a source with no page has no link.
   await expect(attentionSection.getByRole("link", { name: /Super admin 2-Step Verification/ }))
-    .toHaveAttribute("href", "/?view=evidence&check=google-directory-2sv-run-2");
+    .toHaveAttribute("href", "/evidence?check=google-directory-2sv-run-2");
   await expect(attentionSection.getByRole("link", { name: /Vendor penetration test finding/ })).toHaveCount(0);
   // A vendor finding's item links to its place on the vendor page.
   await expect(attentionSection.getByRole("link", { name: /No breach notice window in the contract/ }))
-    .toHaveAttribute("href", "/?view=vendors&vendor=9&item=53");
+    .toHaveAttribute("href", "/vendors?vendor=9&item=53");
   await expect(attentionSection.getByRole("listitem").filter({ hasText: "Vendor penetration test finding" })).toHaveCount(1);
   await expect(attentionSection.locator('time[datetime="2026-12-02T08:00:00Z"]')).toHaveCount(1);
 
@@ -300,6 +300,6 @@ test("lists overdue vendor reviews and expiring vendor certificates with links t
   await expect(attentionSection.getByRole("heading", { name: "Vendor certificates expiring soon", level: 3 })).toBeVisible();
   const links = attentionSection.getByRole("link", { name: /Ledger Payroll/ });
   await expect(links).toHaveCount(2);
-  await expect(links.first()).toHaveAttribute("href", "/?view=vendors&vendor=9");
+  await expect(links.first()).toHaveAttribute("href", "/vendors?vendor=9");
   await expect(attentionSection.locator('time[datetime="2026-11-01"]')).toHaveCount(1);
 });
