@@ -523,11 +523,7 @@ fn alert_notifications(snapshot: &Snapshot, parameters: &Parameters) -> Evaluati
             .notified_roles
             .iter()
             .all(|required| roles.iter().any(|role| role.eq_ignore_ascii_case(required)));
-        met |= contact_enabled(contact)
-            && (contact_has_email(contact) || roles_on)
-            && severity_accepted
-            && roles_on
-            && roles_covered;
+        met |= contact_enabled(contact) && roles_on && severity_accepted && roles_covered;
         eval.fact(
             format!("notifications-{}", resource_name(contact)),
             "Alert notifications",

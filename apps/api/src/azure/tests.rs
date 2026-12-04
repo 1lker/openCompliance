@@ -235,7 +235,7 @@ async fn results(recorded: &Recorded, parameters: Parameters) -> Vec<CheckResult
     run::collect(recorded, &config(parameters)).await
 }
 
-fn of<'a>(results: &'a [CheckResult], rule: RuleIdentity) -> &'a CheckResult {
+fn of(results: &[CheckResult], rule: RuleIdentity) -> &CheckResult {
     results
         .iter()
         .find(|result| result.collection().rule.id == rule.id)
@@ -891,14 +891,14 @@ async fn verify_names_each_missing_permission_and_a_foreign_tenant_per_subscript
     let checks = verify_with(&recorded, &config(parameters())).await;
     assert_eq!(checks[0].access(), SubscriptionAccess::OtherTenant);
     assert!(
-        !recorded
+        recorded
             .requested
             .lock()
             .unwrap()
             .iter()
             .filter(|url| **url == permissions)
             .nth(1)
-            .is_some(),
+            .is_none(),
         "the permissions of another tenant's subscription are not read"
     );
 }
@@ -1407,15 +1407,23 @@ mod routes {
         .unwrap();
         assert!(off["nextRunAt"].is_null());
         assert_eq!(schedule::claim_due(&pool, &settings).await.unwrap(), None);
-        configure_schedule(
-            State(state.clone()),
-            with(),
-            operator.clone(),
-            every(6, true),
+        let on = serde_json::to_value(
+            configure_schedule(
+                State(state.clone()),
+                with(),
+                operator.clone(),
+                every(6, true),
+            )
+            .await
+            .map_err(|(status, _)| status)
+            .unwrap()
+            .0,
         )
-        .await
-        .map_err(|(status, _)| status)
         .unwrap();
+        assert_eq!(
+            on["schedule"],
+            serde_json::json!({ "enabled": true, "intervalHours": 6 })
+        );
 
         // A disconnected connector starts no scheduled run and refuses Run now.
         sqlx::query(
