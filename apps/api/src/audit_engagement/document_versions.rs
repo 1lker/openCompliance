@@ -10,8 +10,7 @@ use sqlx::{FromRow, PgConnection};
 use utoipa::ToSchema;
 
 use super::{
-    AccessMode, AuditEngagement, EngagementActor, MAX_SELECTIONS, actor, engagement_in_scope,
-    invalid, not_found,
+    AuditEngagement, EngagementActor, MAX_SELECTIONS, engagement_in_scope, invalid, not_found,
     period::{Governing, GoverningDateKind},
     selection_unavailable,
 };
@@ -139,7 +138,7 @@ pub(crate) async fn download(
 ) -> Result<Response, ApiFailure> {
     let document = positive_id(&document_id)?;
     let version = i32::try_from(positive_id(&version)?).map_err(|_| invalid())?;
-    let (mut tx, member) = actor(&state, &headers, AccessMode::Read).await?;
+    let (mut tx, member) = access::guard(&state, &headers).await?;
     let engagement = engagement_in_scope(&mut tx, &member, &id, false).await?;
     let selected = sqlx::query_as::<_, SelectedDocumentVersion>(&format!(
         "SELECT {SELECTED_FIELDS} FROM audit_engagement_document_versions s {SELECTED_JOINS}
@@ -205,7 +204,7 @@ pub(crate) async fn withdraw(
     headers: HeaderMap,
     payload: Result<Json<EngagementActor>, JsonRejection>,
 ) -> Result<Json<WithdrawnDocumentVersion>, ApiFailure> {
-    let (mut tx, member) = actor(&state, &headers, AccessMode::Manage).await?;
+    let (mut tx, member) = access::guard(&state, &headers).await?;
     let Json(binding) = payload.map_err(|_| invalid())?;
     binding.validate(&member)?;
     let document = positive_id(&document_id)?;

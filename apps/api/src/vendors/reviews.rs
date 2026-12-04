@@ -18,11 +18,9 @@ use super::{
 };
 use crate::{
     ApiError, ApiFailure, AppState,
-    access::{self, Member, Role},
+    access::{self, Member},
     api_error,
-    control_register::{
-        PAGE_SIZE, TEXT_MAX, TITLE_MAX, invalid, not_found, operator, positive_id, text,
-    },
+    control_register::{PAGE_SIZE, TEXT_MAX, TITLE_MAX, invalid, not_found, positive_id, text},
     my_work::DueSoonWindow,
     people::{NamesPeople, PersonRef, person_json},
     remediation_tasks::store::{FindingRemediation, finding_remediation_json},
@@ -328,7 +326,7 @@ pub(super) async fn latest(
     .bind(&member.workspace_id)
     .bind(vendor_id)
     .bind(PAGE_SIZE as i64)
-    .bind(member.role == Role::Operator)
+    .bind(member.is_operator())
     .bind(&member.member_id)
     .fetch_all(connection)
     .await
@@ -349,7 +347,7 @@ async fn by_revision(
     .bind(&member.workspace_id)
     .bind(vendor_id)
     .bind(revision)
-    .bind(member.role == Role::Operator)
+    .bind(member.is_operator())
     .bind(&member.member_id)
     .fetch_optional(connection)
     .await
@@ -595,7 +593,7 @@ pub(crate) async fn for_risk(
     Path(id): Path<String>,
     headers: HeaderMap,
 ) -> Result<Json<RiskVendorFindings>, ApiFailure> {
-    let (mut tx, member) = operator(&state, &headers, false).await?;
+    let (mut tx, member) = crate::access::guard(&state, &headers).await?;
     let risk = require_risk(&mut tx, &member, &id).await?;
     let findings = sqlx::query_as::<_, RiskVendorFinding>(
         "SELECT f.id::text AS id,f.title,r.vendor_id::text AS vendor_id,v.name AS vendor_name,

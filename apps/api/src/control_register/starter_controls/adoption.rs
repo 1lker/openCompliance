@@ -21,7 +21,7 @@ use crate::{
     ApiError, ApiFailure, AppState,
     access::{self, Member},
     api_error,
-    control_register::{evidence_schedule::EvidenceSchedule, invalid, not_found, operator},
+    control_register::{evidence_schedule::EvidenceSchedule, invalid, not_found},
     framework_packs::{Origin, WriteBinding, catalogue},
 };
 
@@ -114,7 +114,7 @@ pub(crate) async fn list(
     State(state): State<AppState>,
     headers: HeaderMap,
 ) -> Result<Json<StarterLibrary>, ApiFailure> {
-    let (mut tx, member) = operator(&state, &headers, false).await?;
+    let (mut tx, member) = crate::access::guard(&state, &headers).await?;
     let library = library::shipped()?;
     let active = active_packs(&mut tx, &member).await?;
     let decisions = decisions(&mut tx, &member).await?;
@@ -330,7 +330,7 @@ pub(crate) async fn adopt(
     headers: HeaderMap,
     payload: Result<Json<AdoptStarterControls>, JsonRejection>,
 ) -> Result<(StatusCode, Json<AdoptionResponse>), ApiFailure> {
-    let (mut tx, member) = operator(&state, &headers, true).await?;
+    let (mut tx, member) = crate::access::guard(&state, &headers).await?;
     let Json(mut input) = payload.map_err(|_| invalid())?;
     input.binding.authorize(&member)?;
     let request_id = std::mem::take(&mut input.binding.request_id);

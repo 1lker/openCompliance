@@ -16,7 +16,7 @@ use crate::{
     ApiError, ApiFailure, AppState,
     access::{self, Member},
     api_error,
-    control_register::{invalid, operator, positive_id, text},
+    control_register::{invalid, positive_id, text},
 };
 
 #[derive(Deserialize, ToSchema)]
@@ -99,7 +99,7 @@ pub(crate) async fn submit(
     headers: HeaderMap,
     payload: Result<Json<SubmitPolicy>, JsonRejection>,
 ) -> Result<(StatusCode, Json<PolicyRevisionResponse>), ApiFailure> {
-    let (mut tx, member) = operator(&state, &headers, true).await?;
+    let (mut tx, member) = crate::access::guard(&state, &headers).await?;
     let id = positive_id(&id)?;
     let number = revision_number(&number)?;
     let Json(input) = payload.map_err(|_| invalid())?;
@@ -170,7 +170,7 @@ pub(crate) async fn review(
     headers: HeaderMap,
     payload: Result<Json<ReviewPolicy>, JsonRejection>,
 ) -> Result<(StatusCode, Json<PolicyRevisionResponse>), ApiFailure> {
-    let (mut tx, member) = operator(&state, &headers, true).await?;
+    let (mut tx, member) = crate::access::guard(&state, &headers).await?;
     let id = positive_id(&id)?;
     let number = revision_number(&number)?;
     let Json(input) = payload.map_err(|_| invalid())?;
@@ -276,7 +276,7 @@ pub(crate) async fn publish(
     headers: HeaderMap,
     payload: Result<Json<PublishPolicy>, JsonRejection>,
 ) -> Result<(StatusCode, Json<PolicyRevisionResponse>), ApiFailure> {
-    let (mut tx, member) = operator(&state, &headers, true).await?;
+    let (mut tx, member) = crate::access::guard(&state, &headers).await?;
     let id = positive_id(&id)?;
     let number = revision_number(&number)?;
     let Json(input) = payload.map_err(|_| invalid())?;

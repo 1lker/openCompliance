@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, PgConnection};
 use utoipa::{IntoParams, ToSchema};
 
-use super::{PAGE_SIZE, invalid, not_found, operator, positive_id, text};
+use super::{PAGE_SIZE, invalid, not_found, positive_id, text};
 use crate::{
     ApiError, ApiFailure, AppState,
     access::{self, Member},
@@ -262,7 +262,7 @@ pub(crate) async fn list(
     headers: HeaderMap,
     query: Result<Query<ScopeQuery>, QueryRejection>,
 ) -> Result<Json<ScopeEntryPage>, ApiFailure> {
-    let (mut tx, member) = operator(&state, &headers, false).await?;
+    let (mut tx, member) = crate::access::guard(&state, &headers).await?;
     let Query(query) = query.map_err(|_| invalid())?;
     let before = query.before.as_deref().map(positive_id).transpose()?;
     let retired = matches!(query.status, ScopeFilter::Retired);
@@ -341,7 +341,7 @@ pub(crate) async fn detail(
     Path(id): Path<String>,
     headers: HeaderMap,
 ) -> Result<Json<ScopeEntryDetail>, ApiFailure> {
-    let (mut tx, member) = operator(&state, &headers, false).await?;
+    let (mut tx, member) = crate::access::guard(&state, &headers).await?;
     let id = positive_id(&id)?;
     let entry = register_entry(&mut tx, &member, id).await?;
     let periods = sqlx::query_as::<_, ScopePeriod>(concat!(
@@ -387,7 +387,7 @@ pub(crate) async fn create(
     headers: HeaderMap,
     payload: Result<Json<CreateScopeEntry>, JsonRejection>,
 ) -> Result<(StatusCode, Json<ScopeEntryResponse>), ApiFailure> {
-    let (mut tx, member) = operator(&state, &headers, true).await?;
+    let (mut tx, member) = crate::access::guard(&state, &headers).await?;
     let Json(mut input) = payload.map_err(|_| invalid())?;
     input.normalize(&member)?;
     let created = sqlx::query_as::<_, ScopeEntry>(&format!(

@@ -16,10 +16,7 @@ use crate::{
     ApiError, ApiFailure, AppState,
     access::{self, Member},
     api_error,
-    github_routes::{
-        self, denied, operator, require_same_operator, require_same_operator_for_write,
-        source_error,
-    },
+    github_routes::{self, denied, source_error},
     github_schedule::PREPARE_TIMEOUT,
 };
 
@@ -130,11 +127,11 @@ pub(crate) async fn list(
     State(state): State<AppState>,
     headers: HeaderMap,
 ) -> Result<Json<Repositories>, ApiFailure> {
-    let member = operator(&state, &headers).await?;
+    let member = access::current_member(&state, &headers).await?;
     let workspace = member.workspace_id.clone();
     let connection = github_routes::connection_for(&state, &member, &workspace).await?;
     let mut tx = state.pool.begin().await.map_err(access::unavailable)?;
-    require_same_operator(&mut tx, &state.access, &headers, &member).await?;
+    access::require_same_member(&mut tx, &state, &headers, &member).await?;
     let report = report(&mut tx, &member.workspace_id, connection.installation_id())
         .await
         .map_err(access::unavailable)?;
@@ -173,7 +170,7 @@ pub(crate) async fn verify(
 ) -> Result<Json<Repositories>, ApiFailure> {
     state.access.require_private_mode()?;
     state.access.require_origin(&headers)?;
-    let member = operator(&state, &headers).await?;
+    let member = access::current_member(&state, &headers).await?;
     let Json(payload) = payload.map_err(|_| invalid())?;
     if member.member_id != payload.member_id {
         return Err(denied());
@@ -185,7 +182,7 @@ pub(crate) async fn verify(
 
     // Recheck the operator before disclosing even a provider error.
     let mut tx = state.pool.begin().await.map_err(access::unavailable)?;
-    require_same_operator_for_write(&mut tx, &state.access, &headers, &member).await?;
+    access::require_same_member(&mut tx, &state, &headers, &member).await?;
     let listed = listed.map_err(source_error)?;
     let installation = connection.installation_id();
     record_listing(&mut tx, &member.workspace_id, installation, &listed)
@@ -235,7 +232,7 @@ pub(crate) async fn decisions(
 ) -> Result<Json<Repositories>, ApiFailure> {
     state.access.require_private_mode()?;
     state.access.require_origin(&headers)?;
-    let member = operator(&state, &headers).await?;
+    let member = access::current_member(&state, &headers).await?;
     let Json(payload) = payload.map_err(|_| invalid())?;
     if member.member_id != payload.member_id {
         return Err(denied());
@@ -252,7 +249,7 @@ pub(crate) async fn decisions(
 
     let installation = connection.installation_id();
     let mut tx = state.pool.begin().await.map_err(access::unavailable)?;
-    require_same_operator_for_write(&mut tx, &state.access, &headers, &member).await?;
+    access::require_same_member(&mut tx, &state, &headers, &member).await?;
     for (repository, decision) in &decisions {
         decide(
             &mut tx,

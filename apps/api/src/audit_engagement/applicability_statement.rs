@@ -7,9 +7,7 @@ use serde::Serialize;
 use sqlx::{FromRow, PgConnection};
 use utoipa::ToSchema;
 
-use super::{
-    AccessMode, AuditEngagement, AuditTarget, actor, engagement_in_scope, event, invalid, not_found,
-};
+use super::{AuditEngagement, AuditTarget, engagement_in_scope, event, invalid, not_found};
 use crate::{
     ApiError, ApiFailure, AppState,
     access::{self, Member},
@@ -150,7 +148,7 @@ pub(crate) async fn read(
     headers: HeaderMap,
     query: Result<Query<ControlQuery>, QueryRejection>,
 ) -> Result<Json<StatementDetail>, ApiFailure> {
-    let (mut tx, member) = actor(&state, &headers, AccessMode::Read).await?;
+    let (mut tx, member) = access::guard(&state, &headers).await?;
     let engagement = engagement_in_scope(&mut tx, &member, &id, false).await?;
     let Query(query) = query.map_err(|_| invalid())?;
     let before = query.before.as_deref().map(positive_id).transpose()?;

@@ -148,7 +148,11 @@ async fn compensating_control_preserves_exact_revision_and_locks_control_before_
         call(&app, &route, &operator, Some(removed)).await,
         (StatusCode::CONFLICT, json!({"error":"request_id_reused"}))
     );
-    assert_eq!(call(&app, "/api/controls", &reviewer, None).await, hidden);
+    let wrong_role = (StatusCode::FORBIDDEN, json!({"error":"role_not_allowed"}));
+    assert_eq!(
+        call(&app, "/api/controls", &reviewer, None).await,
+        wrong_role
+    );
     assert_eq!(call(&app, &before, &ungranted, None).await, hidden);
     let (_, review) = call(&app, &before, &reviewer, None).await;
     assert_eq!(review["exception"]["compensatingControl"], selected);
