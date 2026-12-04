@@ -709,7 +709,7 @@ async fn a_newer_library_never_overwrites_operator_edits() {
     let after =
         serde_json::to_value(ok(updates::difference(&mut tx, member(), id, &v2).await)).unwrap();
     tx.rollback().await.unwrap();
-    assert_eq!(after["adoptedVersion"], 2);
+    assert_eq!(after["adoptedVersion"], next_version);
     assert_eq!(after["changes"], json!([]));
 }
 
