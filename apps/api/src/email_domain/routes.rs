@@ -16,7 +16,7 @@ use sqlx::{Postgres, Transaction};
 use utoipa::ToSchema;
 
 use super::{
-    INTERVAL_HOURS, catalog,
+    catalog,
     records::{domain_valid, selector_valid},
     resolver::DnsResolver,
     rules::{ALL, Domain},
@@ -27,6 +27,7 @@ use crate::{
     ApiError, ApiFailure, AppState,
     access::{self, Member},
     api_error, github_routes,
+    github_schedule_store::INTERVAL_HOURS,
 };
 
 const DOMAIN_ADDED: &str = "email_domain_added";
@@ -77,7 +78,6 @@ pub(crate) struct EmailDomain {
 pub(crate) struct EmailDomainSchedule {
     interval_hours: i32,
     next_run_at: DateTime<Utc>,
-    running: bool,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -95,7 +95,10 @@ pub(crate) struct EmailDomains {
     /// The resolver the records are read through.
     resolver: String,
     domains: Vec<EmailDomain>,
+    /// Null until the operator saves a schedule; nothing runs on its own before then.
     schedule: Option<EmailDomainSchedule>,
+    /// True while a run, scheduled or started with Run now, is reading the domains.
+    running: bool,
     last_run: Option<EmailDomainRun>,
 }
 
@@ -136,7 +139,7 @@ async fn read(
     let mut results = store::latest_results(tx, &workspace)
         .await
         .map_err(access::unavailable)?;
-    let schedule = store::schedule(tx, &workspace)
+    let state = store::schedule(tx, &workspace)
         .await
         .map_err(access::unavailable)?;
     let last_run = store::last_run(tx, &workspace)
@@ -193,11 +196,11 @@ async fn read(
         access: member,
         resolver: resolver.describe().to_owned(),
         domains,
-        schedule: schedule.map(|schedule| EmailDomainSchedule {
+        schedule: state.schedule.map(|schedule| EmailDomainSchedule {
             interval_hours: schedule.interval_hours,
             next_run_at: schedule.next_due_at,
-            running: schedule.running,
         }),
+        running: state.running,
         last_run: last_run.map(|run| EmailDomainRun {
             finished_at: run.finished_at,
             complete: run.complete,
@@ -260,7 +263,7 @@ pub(crate) async fn list(
     operation_id = "addEmailDomain",
     request_body = AddEmailDomain,
     responses(
-        (status = 200, description = "The domain is listed and the first run is due now", body = EmailDomains),
+        (status = 200, description = "The domain is listed; Run now reads it", body = EmailDomains),
         (status = 400, description = "The domain or a selector is not a valid DNS name", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Operator access is required, or the request origin was refused", body = ApiError),
@@ -365,11 +368,11 @@ pub(crate) async fn remove_domain(
     operation_id = "setEmailDomainSchedule",
     request_body = SetEmailDomainSchedule,
     responses(
-        (status = 200, description = "The hours between scheduled runs are saved", body = EmailDomains),
+        (status = 200, description = "The schedule is saved and its first run is due one interval after the last run, or after now when there was none", body = EmailDomains),
         (status = 400, description = "The interval is outside 1 to 168 hours", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Operator access is required, or the request origin was refused", body = ApiError),
-        (status = 404, description = "No domain is listed, or unavailable in the public demo", body = ApiError),
+        (status = 404, description = "Unavailable in the public demo", body = ApiError),
         (status = 500, description = "The schedule could not be saved", body = ApiError)
     )
 )]
@@ -389,12 +392,9 @@ pub(crate) async fn set_schedule(
         ));
     }
     let (mut tx, member) = writer(&state, &headers).await?;
-    if !store::set_interval(&mut tx, &member.workspace_id, payload.interval_hours)
+    store::save_schedule(&mut tx, &member.workspace_id, payload.interval_hours)
         .await
-        .map_err(access::unavailable)?
-    {
-        return Err(not_found());
-    }
+        .map_err(access::unavailable)?;
     record_event(&mut tx, &member, SCHEDULE_CHANGED).await?;
     let view = read(&mut tx, member, resolver.as_ref()).await?;
     tx.commit().await.map_err(access::unavailable)?;

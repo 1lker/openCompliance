@@ -913,7 +913,7 @@ async fn finished(test: &Fixture) -> Value {
             None,
         )
         .await;
-        if state["schedule"]["running"] == json!(false) && state["lastRun"] != Value::Null {
+        if state["running"] == json!(false) && state["lastRun"] != Value::Null {
             return state;
         }
     }
@@ -941,6 +941,11 @@ async fn adding_a_domain_and_running_it_shows_each_rules_result() {
     assert_eq!(status, StatusCode::OK);
     assert_eq!(state["domains"][0]["name"], "example.com");
     assert_eq!(state["domains"][0]["results"], json!([]));
+    assert_eq!(
+        state["schedule"],
+        Value::Null,
+        "the first domain starts no schedule"
+    );
     assert_eq!(add(&test, "example.com", &[]).await.0, StatusCode::CONFLICT);
 
     let (status, started) = call(
@@ -952,7 +957,7 @@ async fn adding_a_domain_and_running_it_shows_each_rules_result() {
     )
     .await;
     assert_eq!(status, StatusCode::ACCEPTED);
-    assert_eq!(started["schedule"]["running"], true);
+    assert_eq!(started["running"], true);
     assert_eq!(
         call(
             &test.router,
@@ -978,6 +983,28 @@ async fn adding_a_domain_and_running_it_shows_each_rules_result() {
     );
     assert_eq!(state["lastRun"]["complete"], true);
     assert_eq!(state["resolver"], "recorded answers");
+    assert_eq!(state["schedule"], Value::Null, "Run now starts no schedule");
+    let unscheduled: bool = sqlx::query_scalar("SELECT interval_hours IS NULL AND next_due_at IS NULL AND lease_expires_at IS NULL FROM email_domain_schedules WHERE workspace_id = $1")
+        .bind(&test.workspace).fetch_one(&test.pool).await.unwrap();
+    assert!(
+        unscheduled,
+        "a manual run leaves no interval and no due time, and releases its lease"
+    );
+    let (status, saved) = call(
+        &test.router,
+        &test.operator,
+        Method::PUT,
+        "/api/email-domains/schedule",
+        Some(json!({"intervalHours": 12})),
+    )
+    .await;
+    assert_eq!(
+        (status, saved["schedule"]["intervalHours"].clone()),
+        (StatusCode::OK, json!(12))
+    );
+    let counted_from_the_last_run: bool = sqlx::query_scalar("SELECT next_due_at > statement_timestamp() + interval '11 hours' FROM email_domain_schedules WHERE workspace_id = $1")
+        .bind(&test.workspace).fetch_one(&test.pool).await.unwrap();
+    assert!(counted_from_the_last_run);
     let health = crate::connector_contract::health::current(
         &mut test.pool.acquire().await.unwrap(),
         &test.workspace,
@@ -1137,18 +1164,6 @@ async fn invalid_requests_are_refused_and_a_removed_domain_is_no_longer_listed()
         .await
         .0,
         StatusCode::CONFLICT
-    );
-    assert_eq!(
-        call(
-            &test.router,
-            &test.operator,
-            Method::PUT,
-            "/api/email-domains/schedule",
-            Some(json!({"intervalHours": 24}))
-        )
-        .await
-        .0,
-        StatusCode::NOT_FOUND
     );
     for name in ["example", "http://example.com", "exa mple.com", ""] {
         assert_eq!(

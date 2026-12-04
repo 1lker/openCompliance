@@ -58,12 +58,14 @@ CREATE TABLE email_domains (
     PRIMARY KEY (workspace_id, name)
 );
 
--- One schedule per workspace, created with its first domain. A run holds the lease while it reads.
+-- One row per workspace holds the run lease and, once the operator saves a schedule, its interval.
+-- The interval and the next due time stay null until then, and only a saved schedule is ever due.
 CREATE TABLE email_domain_schedules (
     workspace_id text PRIMARY KEY REFERENCES workspaces (id) CHECK (workspace_id <> 'demo'),
-    interval_hours integer NOT NULL CHECK (interval_hours BETWEEN 1 AND 168),
-    next_due_at timestamptz NOT NULL CHECK (isfinite(next_due_at)),
-    lease_expires_at timestamptz CHECK (lease_expires_at IS NULL OR isfinite(lease_expires_at))
+    interval_hours integer CHECK (interval_hours BETWEEN 1 AND 168),
+    next_due_at timestamptz CHECK (isfinite(next_due_at)),
+    lease_expires_at timestamptz CHECK (lease_expires_at IS NULL OR isfinite(lease_expires_at)),
+    CHECK ((interval_hours IS NULL) = (next_due_at IS NULL))
 );
 
 CREATE TABLE email_domain_runs (

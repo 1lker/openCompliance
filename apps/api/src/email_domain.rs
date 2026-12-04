@@ -46,10 +46,5 @@ pub(super) const DMARC_TREE_WALK_QUERIES: usize = 8;
 /// (spfAcceptedAllQualifiers).
 pub(super) const ACCEPTED_ALL_QUALIFIERS: [Qualifier; 2] = [Qualifier::Fail, Qualifier::SoftFail];
 
-/// Hours between scheduled runs until the operator changes it, and the bounds of the
-/// choice: the same range as the GitHub schedule.
-pub(super) const DEFAULT_INTERVAL_HOURS: i32 = 24;
-pub(super) const INTERVAL_HOURS: std::ops::RangeInclusive<i32> = 1..=168;
-
 /// The version of the reader recorded with every result.
 pub(super) const COLLECTOR_VERSION: &str = "email-domain-reader-1";

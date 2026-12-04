@@ -3,7 +3,7 @@
 use chrono::{DateTime, Utc};
 use sqlx::{PgConnection, Row, postgres::PgRow};
 
-use super::{DEFAULT_INTERVAL_HOURS, resolver::Dnssec, rules::Domain};
+use super::{resolver::Dnssec, rules::Domain};
 use crate::connector_contract::CoverageReason;
 use crate::connector_contract::{
     Provider,
@@ -51,8 +51,8 @@ pub(crate) async fn domains(
     .collect()
 }
 
-/// Adds a domain, creating the workspace's schedule with the first one. Returns false when
-/// the domain is already listed.
+/// Adds a domain. Nothing runs until the operator saves a schedule or chooses Run now. Returns
+/// false when the domain is already listed.
 pub(crate) async fn add(
     connection: &mut PgConnection,
     workspace: &str,
@@ -74,15 +74,6 @@ pub(crate) async fn add(
     .rows_affected()
         == 1;
     if added {
-        sqlx::query(
-            "INSERT INTO email_domain_schedules (workspace_id, interval_hours, next_due_at)
-             VALUES ($1, $2, statement_timestamp())
-             ON CONFLICT (workspace_id) DO NOTHING",
-        )
-        .bind(workspace)
-        .bind(DEFAULT_INTERVAL_HOURS)
-        .execute(&mut *connection)
-        .await?;
         health::record_change(
             connection,
             workspace,
@@ -134,13 +125,19 @@ pub(crate) async fn remove(
 pub(crate) struct Schedule {
     pub(crate) interval_hours: i32,
     pub(crate) next_due_at: DateTime<Utc>,
+}
+
+/// The workspace's saved schedule, if any, and whether a run holds the lease now.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct ScheduleState {
+    pub(crate) schedule: Option<Schedule>,
     pub(crate) running: bool,
 }
 
 pub(crate) async fn schedule(
     connection: &mut PgConnection,
     workspace: &str,
-) -> Result<Option<Schedule>, sqlx::Error> {
+) -> Result<ScheduleState, sqlx::Error> {
     let row = sqlx::query(
         "SELECT interval_hours, next_due_at,
                 COALESCE(lease_expires_at > statement_timestamp(), false) AS running
@@ -149,38 +146,46 @@ pub(crate) async fn schedule(
     .bind(workspace)
     .fetch_optional(connection)
     .await?;
-    row.map(|row| {
-        Ok(Schedule {
-            interval_hours: row.try_get("interval_hours")?,
-            next_due_at: row.try_get("next_due_at")?,
-            running: row.try_get("running")?,
-        })
+    let Some(row) = row else {
+        return Ok(ScheduleState {
+            schedule: None,
+            running: false,
+        });
+    };
+    let interval_hours: Option<i32> = row.try_get("interval_hours")?;
+    let next_due_at: Option<DateTime<Utc>> = row.try_get("next_due_at")?;
+    Ok(ScheduleState {
+        schedule: interval_hours
+            .zip(next_due_at)
+            .map(|(interval_hours, next_due_at)| Schedule {
+                interval_hours,
+                next_due_at,
+            }),
+        running: row.try_get("running")?,
     })
-    .transpose()
 }
 
-/// Changes the interval and counts the next run from the last one. Returns false when the
-/// workspace has no schedule yet.
-pub(crate) async fn set_interval(
+/// Saves the schedule, starting it when there was none, and counts the next run from the last
+/// one.
+pub(crate) async fn save_schedule(
     connection: &mut PgConnection,
     workspace: &str,
     interval_hours: i32,
-) -> Result<bool, sqlx::Error> {
-    Ok(sqlx::query(
-        "UPDATE email_domain_schedules SET
-             interval_hours = $2,
-             next_due_at = COALESCE(
-                 (SELECT max(finished_at) FROM email_domain_runs WHERE workspace_id = $1),
-                 statement_timestamp()
-             ) + make_interval(hours => $2)
-         WHERE workspace_id = $1",
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "INSERT INTO email_domain_schedules (workspace_id, interval_hours, next_due_at)
+         VALUES ($1, $2, COALESCE(
+             (SELECT max(finished_at) FROM email_domain_runs WHERE workspace_id = $1),
+             statement_timestamp()
+         ) + make_interval(hours => $2))
+         ON CONFLICT (workspace_id) DO UPDATE SET
+             interval_hours = EXCLUDED.interval_hours, next_due_at = EXCLUDED.next_due_at",
     )
     .bind(workspace)
     .bind(interval_hours)
     .execute(connection)
-    .await?
-    .rows_affected()
-        == 1)
+    .await?;
+    Ok(())
 }
 
 const TAKE: &str = "lease_expires_at = statement_timestamp() + ($1::bigint * interval '1 second')";
@@ -206,16 +211,18 @@ pub(crate) async fn claim_due(
     .await
 }
 
-/// Takes the workspace's schedule for a run it asked for. None when a run holds it or
-/// no domain is listed.
+/// Takes the run lease for a run the operator asked for, with or without a saved schedule.
+/// False when a run holds it or no domain is listed.
 pub(crate) async fn claim_now(
     connection: &mut PgConnection,
     workspace: &str,
 ) -> Result<bool, sqlx::Error> {
     Ok(sqlx::query(&format!(
-        "UPDATE email_domain_schedules SET {TAKE}
-         WHERE workspace_id = $2 AND {FREE}
-           AND EXISTS (SELECT 1 FROM email_domains WHERE workspace_id = $2)"
+        "INSERT INTO email_domain_schedules (workspace_id, lease_expires_at)
+         SELECT $2::text, statement_timestamp() + ($1::bigint * interval '1 second')
+         WHERE EXISTS (SELECT 1 FROM email_domains WHERE workspace_id = $2)
+         ON CONFLICT (workspace_id) DO UPDATE SET {TAKE}
+         WHERE {FREE}"
     ))
     .bind(LEASE_SECONDS)
     .bind(workspace)
@@ -268,7 +275,8 @@ pub(crate) async fn finish(
     .await?;
     sqlx::query(
         "UPDATE email_domain_schedules SET lease_expires_at = NULL,
-             next_due_at = $2 + make_interval(hours => interval_hours)
+             next_due_at = CASE WHEN interval_hours IS NULL THEN NULL
+                 ELSE $2 + make_interval(hours => interval_hours) END
          WHERE workspace_id = $1",
     )
     .bind(workspace)
