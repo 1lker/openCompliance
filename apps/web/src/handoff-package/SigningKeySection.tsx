@@ -132,6 +132,7 @@ export function SigningKeySection({ access, onAccessChange }: {
               : "This key signs every package from now on. Give the auditor its fingerprint.",
           ].filter(Boolean).join(" ")}
           actionLabel={actionLabel}
+          actionVariant="primary"
           isActionLoading={busy}
           onAction={() => void confirm()}
         />

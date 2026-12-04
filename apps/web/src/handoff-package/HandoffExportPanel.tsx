@@ -125,8 +125,8 @@ export function HandoffExportPanel({ access, engagementId, isOpen, onClose, onMi
                       <Identifier value={history.signingFingerprint} label="signing key fingerprint" />
                     </HStack>
                     <Text type="supporting">
-                      Give this fingerprint to the auditor by a channel other than the package. They check it with
-                      verify-handoff and the --fingerprint option.
+                      Give this fingerprint to the auditor by a channel other than the package, so they can check
+                      where it came from when they verify it offline.
                     </Text>
                   </>
                 )}
