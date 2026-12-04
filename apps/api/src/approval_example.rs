@@ -11,7 +11,8 @@ use serde::Deserialize;
 use sqlx::PgPool;
 
 use crate::{
-    evidence_store::EvidenceStore, github_approval::ApprovalSnapshot, github_store, oidc_store,
+    access::WORKSPACE, evidence_store::EvidenceStore, github_approval::ApprovalSnapshot,
+    github_store, oidc_store,
 };
 
 pub(crate) mod content;
@@ -22,7 +23,6 @@ pub(crate) mod switch;
 #[cfg(test)]
 mod tests;
 
-pub(crate) const WORKSPACE: &str = "approval-example";
 /// Private evidence directory of the example when `OPEN_COMPLIANCE_EVIDENCE_DIRECTORY` is
 /// unset: the image's `/var/lib/open-compliance/evidence`, under the working directory, which
 /// the default `WEB_DIST` is also relative to.

@@ -4,9 +4,8 @@ use serde::Serialize;
 use sqlx::PgConnection;
 use utoipa::ToSchema;
 
-use super::WORKSPACE;
 use crate::{
-    access::{self, AccessPolicy, Role},
+    access::{self, AccessPolicy, Role, WORKSPACE},
     members::{store, types::MemberError},
 };
 

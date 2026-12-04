@@ -20,6 +20,8 @@ use ended::{AccessEndedRefusal, SessionRefusal};
 pub(crate) mod ended;
 
 pub(crate) const DEMO_WORKSPACE: &str = "demo";
+/// The workspace the approval example seeds.
+pub(crate) const WORKSPACE: &str = "approval-example";
 /// Matches the default expiry of the sessions table.
 pub(crate) const SESSION_MAX_AGE_SECONDS: u32 = 8 * 60 * 60;
 
