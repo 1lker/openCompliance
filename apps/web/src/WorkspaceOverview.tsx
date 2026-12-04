@@ -1,4 +1,3 @@
-import { Badge } from "@astryxdesign/core/Badge";
 import { Code } from "@astryxdesign/core/Code";
 import { Heading } from "@astryxdesign/core/Heading";
 import { HStack } from "@astryxdesign/core/HStack";
@@ -6,32 +5,13 @@ import { Icon, type IconName } from "@astryxdesign/core/Icon";
 import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
-import type { CheckStatus, Overview } from "./api";
+import type { Overview } from "./api";
 import { evidenceHref } from "./overview-workflow/workflowState";
+import { CheckResultBadge } from "./ui/status/CheckResultBadge";
 import "./ui/icons";
 import "./workspace-overview.css";
 
 export { evidenceHref };
-
-const results: Record<
-  CheckStatus,
-  {
-    label: string;
-    icon: IconName | `oc:${string}`;
-    variant: "neutral" | "error" | "warning";
-    tone: "passed" | "failed" | "insufficient";
-  }
-> = {
-  passed: { label: "Passed", icon: "check", variant: "neutral", tone: "passed" },
-  failed: { label: "Failed", icon: "close", variant: "error", tone: "failed" },
-  not_applicable: { label: "Not applicable", icon: "oc:notApplicable", variant: "neutral", tone: "passed" },
-  insufficient_evidence: {
-    label: "Insufficient evidence",
-    icon: "warning",
-    variant: "warning",
-    tone: "insufficient",
-  },
-};
 
 const fullDateFormatter = new Intl.DateTimeFormat("en-GB", {
   day: "numeric",
@@ -94,18 +74,6 @@ export function CheckTimestamp({ value, compact = false }: { value: string; comp
     <time dateTime={value} className="check-timestamp">
       {text}
     </time>
-  );
-}
-
-export function CheckResult({ status }: { status: CheckStatus }) {
-  const { label, icon, variant, tone } = results[status];
-  return (
-    <Badge
-      className={`result-badge result-badge-${tone}`}
-      variant={variant}
-      icon={<Icon icon={icon} />}
-      label={<span className="result-label">{label}</span>}
-    />
   );
 }
 
@@ -259,7 +227,7 @@ export default function WorkspaceOverview({ overview }: { overview: Overview }) 
                   </Text>
                 </div>
                 <div className="overview-ledger-outcome">
-                  <CheckResult status={check.status} />
+                  <CheckResultBadge result={check.status} />
                 </div>
               </li>
             ))}

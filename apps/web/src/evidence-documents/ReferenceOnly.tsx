@@ -1,13 +1,6 @@
-import { HStack } from "@astryxdesign/core/HStack";
-import { Icon } from "@astryxdesign/core/Icon";
-import { Text } from "@astryxdesign/core/Text";
+import { LifecycleText } from "../ui/status/LifecycleText";
 
-/** Marks manual evidence that records a reference and hash but holds no stored file. */
+/** Marks evidence or a report that records a reference and hash but holds no stored file. */
 export function ReferenceOnly() {
-  return (
-    <HStack gap={1} vAlign="center" wrap="nowrap">
-      <Icon icon="externalLink" size="sm" color="secondary" />
-      <Text type="supporting" color="secondary">Reference only, no stored file</Text>
-    </HStack>
-  );
+  return <LifecycleText kind="stored_file" state="reference_only" />;
 }

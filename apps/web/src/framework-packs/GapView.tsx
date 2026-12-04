@@ -3,7 +3,6 @@ import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Heading } from "@astryxdesign/core/Heading";
 import { HStack } from "@astryxdesign/core/HStack";
-import { Icon } from "@astryxdesign/core/Icon";
 import { Link } from "@astryxdesign/core/Link";
 import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
@@ -21,18 +20,10 @@ import MapControlDrawer, { type MapStart } from "./MapControlDrawer";
 import { OriginLabel, packHref } from "./pack-display";
 import { readGaps, type GapView as Gaps, type PackKey, type Requirement } from "./transport";
 import { useFrameworkResource, useIsNarrow } from "./useFrameworkPacks";
+import { CoverageText } from "../ui/status/CoverageText";
 import "./framework-packs.css";
 
 type Filter = "all" | "no_control" | "mapped";
-
-function NoControl() {
-  return (
-    <HStack gap={1} vAlign="center" className="framework-no-control">
-      <Icon icon="warning" color="warning" size="sm" />
-      <Text>No control</Text>
-    </HStack>
-  );
-}
 
 function Code({ children }: { children: string }) {
   return <Text className="framework-mono">{children}</Text>;
@@ -68,7 +59,7 @@ function buildTree(requirements: Requirement[], keep: Set<string>, selected: str
     return {
       id: requirement.identifier,
       label: <Text><Code>{requirement.identifier}</Code> {requirement.title}</Text>,
-      endContent: requirement.state === "no_control" ? <NoControl />
+      endContent: requirement.state === "no_control" ? <CoverageText coverage="no_control" />
         : requirement.state === "mapped" ? <Text type="supporting" className="framework-count">{requirement.controls.length} mapped</Text>
           : undefined,
       isSelected: requirement.identifier === selected,
@@ -194,11 +185,7 @@ export default function GapView({ access, pack, requirement, onNavigateSearch, o
               <MetadataListItem label="Active since"><Text><CheckTimestamp value={view.pack.activation.recordedAt} compact /></Text></MetadataListItem>
             )}
             <MetadataListItem label="Requirements"><Text className="framework-count">{total}</Text></MetadataListItem>
-            <MetadataListItem label="No control">
-              {view.counts.noControl > 0
-                ? <HStack gap={1} vAlign="center"><Icon icon="warning" color="warning" size="sm" /><Text className="framework-count">{view.counts.noControl}</Text></HStack>
-                : <Text className="framework-count">0</Text>}
-            </MetadataListItem>
+            <MetadataListItem label="No control"><Text className="framework-count">{view.counts.noControl}</Text></MetadataListItem>
             <MetadataListItem label="Mapped"><Text className="framework-count">{view.counts.mapped}</Text></MetadataListItem>
           </MetadataList>
         </VStack>

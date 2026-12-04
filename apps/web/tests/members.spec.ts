@@ -83,7 +83,7 @@ test("operators add a member and see the one-time code once", async ({ page }) =
   await expect(page.getByRole("heading", { name: "Members", exact: true, level: 1 })).toBeVisible();
   const table = page.getByRole("table", { name: "Workspace members" });
   await expect(table.getByText("Olivia Operator · You")).toBeVisible();
-  await expect(table.getByText("Ended", { exact: true })).toBeVisible();
+  await expect(table.locator('[data-status-form="plain"]').filter({ hasText: /^Ended/ }).first()).toBeVisible();
   const scan = await scanAccessibility(page, (axe) =>
     axe.include("#astryx-app-shell-main").withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]));
   expect(scan.violations).toEqual([]);

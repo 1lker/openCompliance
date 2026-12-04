@@ -1,7 +1,6 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Heading } from "@astryxdesign/core/Heading";
-import { Icon } from "@astryxdesign/core/Icon";
 import { HStack } from "@astryxdesign/core/HStack";
 import { Link } from "@astryxdesign/core/Link";
 import { List, ListItem } from "@astryxdesign/core/List";
@@ -19,7 +18,9 @@ import ScheduleDrawer, { isInterval } from "./github-schedule/ScheduleDrawer";
 import type { ScheduleSnapshot } from "./overview-workflow/workflowState";
 import { DateText } from "./ui/DateText";
 import "./ui/icons";
-import { CheckResult, evidenceHref } from "./WorkspaceOverview";
+import { evidenceHref } from "./WorkspaceOverview";
+import { CheckResultBadge } from "./ui/status/CheckResultBadge";
+import { CoverageText, type Coverage } from "./ui/status/CoverageText";
 
 const schedulePath = "/api/connectors/github/schedule";
 const defaultIntervalHours = 24;
@@ -124,6 +125,12 @@ function sameAccess(
   );
 }
 
+/** A complete run covered its window; an incomplete one that still recorded checks covered part of it. */
+function runCoverage(run: Run): Coverage {
+  if (run.complete) return "covered";
+  return run.checkIds.length > 0 ? "partial" : "not_covered";
+}
+
 function RunRow({ run, onBackfill }: { run: Run; onBackfill?: () => void }) {
   const explanation = run.reason ? RUN_REASONS.get(run.reason) : undefined;
   return (
@@ -138,16 +145,11 @@ function RunRow({ run, onBackfill }: { run: Run; onBackfill?: () => void }) {
           <HStack as="span" gap={3} wrap="wrap" vAlign="center">
             <HStack as="span" gap={1} vAlign="center">
               <Text type="supporting">Result</Text>
-              <CheckResult status={run.result} />
+              <CheckResultBadge result={run.result} />
             </HStack>
-            <HStack as="span" gap={1} vAlign="center" className="oc-status-text">
+            <HStack as="span" gap={1} vAlign="center">
               <Text type="supporting">Coverage</Text>
-              <Icon
-                icon={run.complete ? "oc:coverageCurrent" : "warning"}
-                size="sm"
-                color={run.complete ? "secondary" : "warning"}
-              />
-              <Text type="body">{run.complete ? "Complete" : "Incomplete"}</Text>
+              <CoverageText coverage={runCoverage(run)} />
             </HStack>
           </HStack>
           <Text type="supporting" color="secondary">

@@ -5,7 +5,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import type { ProwlerEvidence } from "../controls/prowlerEvidenceTransport";
 import { CheckTimestamp } from "../WorkspaceOverview";
-import { ProwlerCoverageBadge, ProwlerFreshnessBadge, ProwlerVerdictBadge } from "./EngagementBadges";
+import { ImportFreshnessText, ScannerCoverageText, ScannerVerdictText } from "../ui/status/ScannerReportText";
 import { PeriodAnswerText } from "./EngagementStates";
 import type { RecordPeriod } from "./types";
 
@@ -29,9 +29,9 @@ export default function ProwlerEvidenceMetadata({
   return (
     <VStack gap={2}>
       <HStack gap={2} wrap="wrap" vAlign="center">
-        <ProwlerVerdictBadge verdict={evidence.reportedVerdict} />
-        <ProwlerCoverageBadge coverage={evidence.reportedCoverage} />
-        <ProwlerFreshnessBadge freshness={evidence.freshnessAtImport} />
+        <ScannerVerdictText verdict={evidence.reportedVerdict} />
+        <ScannerCoverageText coverage={evidence.reportedCoverage} />
+        <ImportFreshnessText freshness={evidence.freshnessAtImport} />
         {periodAnswer !== undefined && <PeriodAnswerText answer={periodAnswer ?? undefined} failed={periodFailed} />}
       </HStack>
       {showDisclaimer && (

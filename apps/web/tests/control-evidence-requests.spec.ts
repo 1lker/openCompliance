@@ -144,7 +144,7 @@ test("submits a past request with an exact historical custody record and recogni
       : route.fulfill({ status: 200, json: { access: assignee, request: submitted(originalEvidence, overdue) } });
   });
   const panel = await openRequests(page, changed);
-  await expect(panel).toContainText("Open · Overdue");
+  await expect(panel.locator('[data-status-form="attention"]')).toContainText("Overdue");
   await expect(panel).toContainText(`${control.title} · Revision 1`);
   expect(pages).toEqual([]);
   await panel.getByRole("button", { name: "Submit evidence", exact: true }).press("Enter");

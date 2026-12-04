@@ -1,10 +1,8 @@
-import { Badge } from "@astryxdesign/core/Badge";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Code } from "@astryxdesign/core/Code";
 import { Heading } from "@astryxdesign/core/Heading";
 import { HStack } from "@astryxdesign/core/HStack";
-import { Icon, type IconName } from "@astryxdesign/core/Icon";
 import { List, ListItem } from "@astryxdesign/core/List";
 import { Selector } from "@astryxdesign/core/Selector";
 import { Spinner } from "@astryxdesign/core/Spinner";
@@ -14,88 +12,14 @@ import { useLayoutEffect, useRef } from "react";
 import type { WorkspaceAccess } from "../api";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import ProwlerEvidenceForm from "./ProwlerEvidenceForm";
-import {
-  PROWLER_CHECK_ID,
-  PROWLER_SCANNER_VERSION,
-  type FreshnessAtImport,
-  type ReportedCoverage,
-  type ReportedVerdict,
-} from "./prowlerEvidenceTransport";
+import { ImportFreshnessText, ScannerCoverageText, ScannerVerdictText } from "../ui/status/ScannerReportText";
+import { PROWLER_CHECK_ID, PROWLER_SCANNER_VERSION } from "./prowlerEvidenceTransport";
 import type { Control } from "./transport";
 import {
   useControlProwlerEvidence,
   type ProwlerRevisionFilter,
 } from "./useControlProwlerEvidence";
 import "./prowler-evidence.css";
-
-type BadgeSpec = {
-  label: string;
-  icon: IconName;
-  variant: "neutral" | "warning" | "error";
-  toneClass: string;
-};
-
-const VERDICT_BADGES: Record<ReportedVerdict, BadgeSpec> = {
-  pass: {
-    label: "Scanner reported: Pass",
-    icon: "check",
-    variant: "neutral",
-    toneClass: "prowler-badge-neutral",
-  },
-  fail: {
-    label: "Scanner reported: Fail",
-    icon: "close",
-    variant: "error",
-    toneClass: "prowler-badge-error",
-  },
-};
-
-const COVERAGE_BADGES: Record<ReportedCoverage, BadgeSpec> = {
-  complete: {
-    label: "Coverage: Complete",
-    icon: "check",
-    variant: "neutral",
-    toneClass: "prowler-badge-neutral",
-  },
-  partial: {
-    label: "Coverage: Partial",
-    icon: "warning",
-    variant: "warning",
-    toneClass: "prowler-badge-warning",
-  },
-  unknown: {
-    label: "Coverage: Unknown",
-    icon: "info",
-    variant: "warning",
-    toneClass: "prowler-badge-warning",
-  },
-};
-
-const FRESHNESS_BADGES: Record<FreshnessAtImport, BadgeSpec> = {
-  recent: {
-    label: "Freshness at import: Recent",
-    icon: "info",
-    variant: "neutral",
-    toneClass: "prowler-badge-neutral",
-  },
-  stale: {
-    label: "Freshness at import: Stale",
-    icon: "warning",
-    variant: "warning",
-    toneClass: "prowler-badge-warning",
-  },
-};
-
-function ProwlerStatusBadge({ spec }: { spec: BadgeSpec }) {
-  return (
-    <Badge
-      className={`prowler-badge ${spec.toneClass}`}
-      variant={spec.variant}
-      icon={<Icon icon={spec.icon} />}
-      label={<span className="prowler-badge-label">{spec.label}</span>}
-    />
-  );
-}
 
 function serializeFilter(filter: ProwlerRevisionFilter): string {
   if (filter === "all") return "all";
@@ -373,9 +297,9 @@ export default function ControlProwlerEvidence({
                     description={
                       <VStack gap={2}>
                         <HStack gap={2} wrap="wrap">
-                          <ProwlerStatusBadge spec={VERDICT_BADGES[item.reportedVerdict]} />
-                          <ProwlerStatusBadge spec={COVERAGE_BADGES[item.reportedCoverage]} />
-                          <ProwlerStatusBadge spec={FRESHNESS_BADGES[item.freshnessAtImport]} />
+                          <ScannerVerdictText verdict={item.reportedVerdict} />
+                          <ScannerCoverageText coverage={item.reportedCoverage} />
+                          <ImportFreshnessText freshness={item.freshnessAtImport} />
                         </HStack>
                         <VStack gap={1}>
                           <Text type="supporting">

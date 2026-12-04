@@ -9,6 +9,9 @@ import { DateText } from "../ui/DateText";
 import { Identifier } from "../ui/Identifier";
 import { formatDateTime } from "../ui/format";
 import { INACTIVE_PERSON_LABEL, Person, type PersonRecord } from "../ui/Person";
+import { DispositionText } from "../ui/status/DispositionText";
+import { DueText } from "../ui/status/DueText";
+import { LifecycleText } from "../ui/status/LifecycleText";
 import ManualEvidenceDetails from "./ManualEvidenceDetails";
 
 /** Who did something to the request and when: the person by name, or the member ID as plain text from older releases. */
@@ -24,10 +27,9 @@ export default function EvidenceRequestFacts({ request, hideSubmission }: { requ
   return (
     <VStack gap={2} hAlign="start">
       <Text type="supporting">{request.controlTitle} · Revision {request.controlRevision}</Text>
-      <Text type="supporting">
-        {request.status === "submitted" ? "Submitted" : request.overdue ? "Open · Overdue" : "Open"}
-        {" · Due "}<DateText value={request.dueOn} />
-      </Text>
+      {request.status === "submitted"
+        ? <LifecycleText kind="evidence_request" state="submitted" detail={<>due <DateText value={request.dueOn} /></>} />
+        : <DueText date={request.dueOn} state={request.overdue ? "overdue" : "due_soon"} />}
       {request.period && (
         <Text type="supporting">
           Covers <DateText value={request.period.start} /> – <DateText value={request.period.end} />
@@ -53,7 +55,7 @@ export default function EvidenceRequestFacts({ request, hideSubmission }: { requ
       {request.review && (
         <VStack as="section" aria-labelledby={headingId} gap={1}>
           <Heading level={4} id={headingId}>Internal review</Heading>
-          <Text type="supporting" weight="semibold">{request.review.decision === "accepted" ? "Accepted" : "Follow-up requested"}</Text>
+          <DispositionText disposition={request.review.decision === "accepted" ? "accepted" : "follow_up_requested"} />
           <Text as="p" type="supporting" style={{ whiteSpace: "pre-wrap" }}>{request.review.reason}</Text>
           <RecordedBy label="Reviewed" person={request.review.reviewedBy} member={request.review.reviewedByMemberId}
             timestamp={request.review.reviewedAt} />

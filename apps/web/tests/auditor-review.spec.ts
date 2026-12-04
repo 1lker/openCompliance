@@ -227,12 +227,6 @@ test("binds CheckDetail to same-response review evidence and records/revises dis
   const reviewRegion = page.getByRole("region", { name: "Independent review", exact: true });
   await expect(reviewRegion).toBeVisible();
   await expect(reviewRegion.getByText("Pending review", { exact: true })).toBeVisible();
-  const dispositionToken = reviewRegion.locator(".auditor-review-header-title + *");
-  const tokenColors = () => dispositionToken.evaluate((node) => {
-    const { backgroundColor, color, borderTopColor } = getComputedStyle(node);
-    return { backgroundColor, color, borderTopColor };
-  });
-  const pendingColors = await tokenColors();
   const metadata = reviewRegion.locator(".auditor-review-metadata");
   await expect(metadata.getByText(truncateMiddle(digestV1), { exact: true })).toBeVisible();
   await expect(metadata.getByRole("button", { name: "Copy revision fingerprint", exact: true })).toBeVisible();
@@ -296,8 +290,6 @@ test("binds CheckDetail to same-response review evidence and records/revises dis
     "2026-10-16T09:45:12.222222Z",
   );
   expect(capturedPayloads[1]?.requestId).not.toBe(capturedPayloads[0]?.requestId);
-  // A disposition is never toned: every conclusion reads in the pending Token's colors.
-  expect(await tokenColors()).toEqual(pendingColors);
 
   const historyToggle = reviewRegion.getByRole("button", { name: /Disposition history \(2 revisions\)/ });
   await expect(historyToggle).toHaveAttribute("aria-expanded", "false");
@@ -309,12 +301,16 @@ test("binds CheckDetail to same-response review evidence and records/revises dis
   await expectNoHorizontalOverflow(page);
   await expectAccessible(page);
 
-  // Dark mode with a non-monochrome accent leaves the disposition Token unchanged and WCAG AA accessible.
+  // A disposition is a finished outcome with no tone: never a badge, and its mark ignores the accent.
+  const accepted = reviewRegion.locator('[data-status-form="done"]', { hasText: "Accepted" }).first();
+  await expect(accepted).toBeVisible();
+  await expect(reviewRegion.locator(".astryx-badge", { hasText: "Accepted" })).toHaveCount(0);
+  const mark = accepted.locator('[role="img"]');
   await switchAppearance(page, "Dark", "Monochrome");
   await expect(page.getByRole("main")).toHaveCSS("color-scheme", "dark");
-  const monochromeColors = await tokenColors();
+  const monochromeMark = await mark.evaluate((node) => getComputedStyle(node).backgroundColor);
   await switchAppearance(page, "Dark", "Blue");
-  expect(await tokenColors()).toEqual(monochromeColors);
+  await expect(mark).toHaveCSS("background-color", monochromeMark);
   await expectNoHorizontalOverflow(page);
   await expectAccessible(page);
 });
@@ -588,11 +584,13 @@ test("enforces follow-up role boundaries, renders superseded threads read-only, 
   await expect(supersededObsCard).toContainText("Observation: Independent review recorded (observation-1)");
   await expect(reviewRegion.getByText("Check-wide", { exact: true })).toHaveCount(1);
 
-  // Verify Dark mode + Blue accent accessibility & neutrality on Superseded badge + open snapshot panel.
+  // Verify Dark mode + Blue accent accessibility; a superseded follow-up is a plain word that takes no accent.
   await switchAppearance(page, "Dark", "Blue");
-  const supersededBadge = reviewRegion.locator(".followup-badge-superseded").first();
-  const supBg = await supersededBadge.evaluate((node) => getComputedStyle(node).backgroundColor);
-  const [supR = 0, supG = 0, supB = 0] = (supBg.match(/\d+/g) ?? []).map(Number);
+  const supersededMark = supersededObsCard.locator('[data-status-form="plain"]').filter({ hasText: "Superseded" });
+  await expect(supersededMark).toHaveCount(1);
+  await expect(supersededObsCard.locator(".astryx-badge")).toHaveCount(0);
+  const supColor = await supersededMark.evaluate((node) => getComputedStyle(node.lastElementChild ?? node).color);
+  const [supR = 0, supG = 0, supB = 0] = (supColor.match(/\d+/g) ?? []).map(Number);
   expect(Math.abs(supR - supG)).toBeLessThanOrEqual(4);
   expect(Math.abs(supR - supB)).toBeLessThanOrEqual(4);
   await expectNoHorizontalOverflow(page);

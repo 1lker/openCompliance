@@ -1,21 +1,11 @@
-import { HStack } from "@astryxdesign/core/HStack";
-import { Icon, type IconName } from "@astryxdesign/core/Icon";
 import { Text } from "@astryxdesign/core/Text";
 import { DueText } from "../ui/status/DueText";
-import { policyStateLabel, type Policy, type PolicyState } from "./transport";
+import { LifecycleText } from "../ui/status/LifecycleText";
+import type { Policy, PolicyState } from "./transport";
 
-const stateIcons: Record<PolicyState, IconName> = {
-  draft: "copy", in_review: "search", changes_requested: "wrench", approved: "success",
-  in_force: "checkDouble", superseded: "chevronsRight", retired: "stop",
-};
-
+/** The policy's state, then its revision as plain text beside the mark: `Approved · Revision 1`. */
 export default function PolicyStatus({ state, revision }: { state: PolicyState; revision?: number }) {
-  return (
-    <HStack as="span" gap={1} vAlign="center">
-      <Icon icon={stateIcons[state]} size="xsm" color="inherit" />
-      <Text as="span" type="supporting">{policyStateLabel(state)}{revision === undefined ? "" : ` · revision ${revision}`}</Text>
-    </HStack>
-  );
+  return <LifecycleText kind="policy" state={state} detail={revision === undefined ? undefined : `Revision ${revision}`} />;
 }
 
 export function PolicyNextReview({ policy }: { policy: Pick<Policy, "inForceRevision" | "reviewDue" | "nextReviewOn"> }) {

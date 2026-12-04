@@ -136,7 +136,7 @@ test("a run whose rule and target has an exception waiting for a decision shows 
     await page.goto(`/?view=evidence&check=${later.id}`);
     const waiting = governance(page).getByRole("region", { name: "Exception waiting for a decision", exact: true });
     await expect(waiting.getByText(/propose or renew one after it is decided/)).toBeVisible();
-    await expect(waiting.locator(`time[datetime='${pending.proposedAt}']`)).toBeVisible();
+    await expect(waiting.locator(`[data-status-form="plain"] time[datetime='${pending.proposedAt}']`)).toBeVisible();
     await expect(waiting.getByRole("link", { name: "Open the exception" }))
       .toHaveAttribute("href", `/?view=evidence&check=${excepted.id}`);
     await expect(governance(page).getByRole("button", { name: /Renew exception|Propose exception/ })).toHaveCount(0);
@@ -144,7 +144,8 @@ test("a run whose rule and target has an exception waiting for a decision shows 
     // The pending exception is listed once; the earlier, rejected one stays in the chain.
     const chain = governance(page).getByRole("region", { name: "Earlier exceptions" });
     await expect(chain.getByRole("listitem")).toHaveCount(1);
-    await expect(chain.getByText("Rejected", { exact: true })).toBeVisible();
+    await expect(chain.locator('[data-status-form="plain"]', { hasText: "Rejected" })).toBeVisible();
+    await expect(governance(page).locator(".astryx-badge")).toHaveCount(0);
     await accessible(page);
     await contained(page);
   });

@@ -1,6 +1,5 @@
-import { HStack } from "@astryxdesign/core/HStack";
-import { Icon } from "@astryxdesign/core/Icon";
 import { Text } from "@astryxdesign/core/Text";
+import { LifecycleText } from "../ui/status/LifecycleText";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import { packKey, type PackKey, type PackSummary } from "./transport";
 
@@ -15,14 +14,9 @@ export function OriginLabel({ pack }: { pack: Pick<PackSummary, "origin"> }) {
   return <Text type="supporting">{pack.origin === "custom" ? "Custom pack" : "Official identifiers"}</Text>;
 }
 
-/** Record lifecycle: an icon and a word, neutral in every state. */
+/** Record lifecycle: on while the framework is active, a plain word otherwise. */
 export function PackStatus({ pack }: { pack: Pick<PackSummary, "active" | "activation"> }) {
-  return (
-    <HStack gap={1} vAlign="center">
-      <Icon icon={pack.active ? "success" : "stop"} size="sm" />
-      <Text>{pack.active ? "Active" : "Not active"}</Text>
-    </HStack>
-  );
+  return <LifecycleText kind="framework" state={pack.active ? "active" : "not_active"} />;
 }
 
 export function ActiveSince({ pack }: { pack: Pick<PackSummary, "active" | "activation"> }) {

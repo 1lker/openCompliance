@@ -75,8 +75,8 @@ test("shows an operator the channels, reminder settings and every delivery by pe
 
   await expect(page.getByRole("heading", { name: "Notifications", level: 1 })).toBeVisible();
   const channels = page.getByRole("list", { name: "Notification channels" });
-  await expect(channels.getByRole("listitem").filter({ hasText: "Email" }).getByRole("img", { name: "Needs attention" })).toBeVisible();
-  await expect(channels.getByRole("listitem").filter({ hasText: "Webhook" }).getByRole("img", { name: "Connected" })).toBeVisible();
+  await expect(channels.getByRole("listitem").filter({ hasText: "Email" }).locator('[data-status-form="attention"]')).toBeVisible();
+  await expect(channels.getByRole("listitem").filter({ hasText: "Webhook" }).locator('[data-status-form="on"]')).toBeVisible();
   await expect(page.getByText("Within 3 days")).toBeVisible();
 
   const table = page.getByRole("table", { name: "Delivery log" });
@@ -120,7 +120,7 @@ test("explains that nothing is sent until the server has a channel, and offers n
 
   await expect(page.getByRole("button", { name: "Send test" })).toBeDisabled();
   const channels = page.getByRole("list", { name: "Notification channels" });
-  await expect(channels.getByRole("img", { name: "Not connected" })).toHaveCount(2);
+  await expect(channels.locator('[data-status-form="plain"]')).toHaveCount(2);
   await expect(page.getByRole("heading", { name: "No messages yet" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Reminders" })).toHaveCount(0);
   await expectAccessible(page);
@@ -142,9 +142,9 @@ test("filters the delivery log by status on the server and offers the way back t
   await page.getByRole("combobox", { name: "Status" }).click();
   await page.getByRole("option", { name: "Failed", exact: true }).click();
   await expect(table.getByRole("row")).toHaveCount(2);
-  await expect(table.getByRole("row").filter({ hasText: "Priya Shah" })).toContainText("Failed");
+  await expect(table.getByRole("row").filter({ hasText: "Priya Shah" }).locator('[data-status-form="failure"]')).toHaveCount(1);
   // Channel health does not follow the filter.
-  await expect(page.getByRole("list", { name: "Notification channels" }).getByRole("img", { name: "Connected" })).toBeVisible();
+  await expect(page.getByRole("list", { name: "Notification channels" }).locator('[data-status-form="on"]')).toBeVisible();
 
   await page.getByRole("combobox", { name: "Status" }).click();
   await page.getByRole("option", { name: "Sent", exact: true }).click();

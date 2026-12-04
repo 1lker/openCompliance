@@ -11,10 +11,3 @@
   font-size: var(--font-size-sm);
   line-height: var(--text-supporting-leading);
 }
-
-/* The dot is Astryx's fixed 8px field; the state icon needs the room of the icons beside the other rows. */
-.setup-check-detail .setup-check-health-dot,
-.setup-check-detail .setup-check-health-dot > span {
-  inline-size: var(--spacing-4);
-  block-size: var(--spacing-4);
-}

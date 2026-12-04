@@ -1,4 +1,3 @@
-import { Badge } from "@astryxdesign/core/Badge";
 import { Button } from "@astryxdesign/core/Button";
 import { Card } from "@astryxdesign/core/Card";
 import { Code } from "@astryxdesign/core/Code";
@@ -10,8 +9,9 @@ import { VStack } from "@astryxdesign/core/VStack";
 import { useEffect, useState, type FormEvent } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { AssignmentMemberSelector } from "../assignment-members/AssignmentMemberSelector";
-import { CheckResult } from "../WorkspaceOverview";
-import { RemediationStatusBadge, TabularTimestamp } from "./RemediationPrimitives";
+import { CheckResultBadge } from "../ui/status/CheckResultBadge";
+import { RemediationOwner, RemediationStatusText, TabularTimestamp } from "./RemediationPrimitives";
+import { taskOwnerId } from "./selectors";
 import type { RemediationTask } from "./types";
 
 export interface RemediationOwnerPanelProps {
@@ -39,6 +39,7 @@ export function RemediationOwnerPanel({
 }: RemediationOwnerPanelProps) {
   const isVerified = task?.proof != null;
   const ownerRemoved = task !== null && !task.ownerMemberId;
+  const ownerId = task ? taskOwnerId(task) : null;
   const showForm = canAssign && !isVerified && (task === null || editing);
   const [selectedOwner, setSelectedOwner] = useState(task?.ownerMemberId ?? "");
 
@@ -73,20 +74,16 @@ export function RemediationOwnerPanel({
           <VStack gap={3}>
             <MetadataList label={{ position: "top" }} orientation="horizontal">
               <MetadataListItem label="Recorded check outcome">
-                <CheckResult status="failed" />
+                <CheckResultBadge result="failed" />
               </MetadataListItem>
               <MetadataListItem label="Remediation status">
-                <RemediationStatusBadge status={isVerified ? "verified" : "open"} />
+                <RemediationStatusText status={isVerified ? "verified" : "open"} />
               </MetadataListItem>
               <MetadataListItem label="Owner">
-                {task.ownerMemberId ? (
-                  <Code className="remediation-code-wrap">{task.ownerMemberId}</Code>
-                ) : (
-                  <HStack as="span" gap={1.5} wrap="wrap" vAlign="center">
-                    <Badge variant="neutral" label="Owner removed" />
-                    <Text type="supporting" color="secondary">History retained</Text>
-                  </HStack>
-                )}
+                <VStack gap={0.5}>
+                  {ownerId && <RemediationOwner memberId={ownerId} currentMemberId={access.memberId} />}
+                  {ownerRemoved && <Text type="supporting" color="secondary">History retained</Text>}
+                </VStack>
               </MetadataListItem>
               <MetadataListItem label="Opened (UTC)">
                 <TabularTimestamp value={task.openedAt} />
