@@ -38,9 +38,13 @@ if [ -n "$image" ]; then
 fi
 
 override=$(mktemp)
+# A throwaway handoff signing secret of the 32 bytes the server requires, readable by the app's user.
+signing_secret=$(mktemp)
+head -c 32 /dev/urandom > "$signing_secret"
+chmod 0644 "$signing_secret"
 export COMPOSE_FILE="compose.yaml:$override"
 cleanup() {
-    compose down --volumes >/dev/null && rm "$override"
+    compose down --volumes >/dev/null && rm "$override" "$signing_secret"
 }
 trap cleanup EXIT
 
@@ -50,6 +54,9 @@ services:
     environment: !override
       APP_ORIGIN: "$origin"
       DATABASE_URL: postgres://portable:portable@db:5432/portable
+      OPEN_COMPLIANCE_HANDOFF_SIGNING_SECRET_FILE: /run/secrets/handoff_signing_secret
+    secrets:
+      - handoff_signing_secret
 YAML
 if [ -n "$image" ]; then
     cat >> "$override" <<YAML
@@ -58,6 +65,11 @@ if [ -n "$image" ]; then
     pull_policy: never
 YAML
 fi
+cat >> "$override" <<YAML
+secrets:
+  handoff_signing_secret:
+    file: "$signing_secret"
+YAML
 
 compose up --build -d
 curl -fsS --retry 20 --retry-all-errors --retry-delay 1 "$origin/api/health" >/dev/null
