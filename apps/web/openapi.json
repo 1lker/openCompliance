@@ -21993,7 +21993,7 @@
           },
           "running": {
             "type": "boolean",
-            "description": "True while the run is unfinished and within the run lease. A run cut off by a restart\nis unfinished but no longer running, and Run now admits a new one."
+            "description": "True while the run is unfinished and its lease, which it renews after each subscription,\nhas not expired. A run cut off by a restart is unfinished but no longer running once its\nlease expires, and Run now closes it and admits a new one."
           },
           "startedAt": {
             "type": "string",

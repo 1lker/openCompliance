@@ -3488,8 +3488,9 @@ export interface components {
             /** @description True when an operator chose Run now. */
             requested: boolean;
             /**
-             * @description True while the run is unfinished and within the run lease. A run cut off by a restart
-             *     is unfinished but no longer running, and Run now admits a new one.
+             * @description True while the run is unfinished and its lease, which it renews after each subscription,
+             *     has not expired. A run cut off by a restart is unfinished but no longer running once its
+             *     lease expires, and Run now closes it and admits a new one.
              */
             running: boolean;
             /** Format: date-time */
