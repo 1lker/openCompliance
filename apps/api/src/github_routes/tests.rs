@@ -43,18 +43,40 @@ async fn post_fixture(
     path: &str,
     body: Value,
 ) -> (StatusCode, Value) {
-    let response = post_fixture_response(router, cookie, path, body).await;
+    request_fixture(router, cookie, axum::http::Method::POST, path, body).await
+}
+
+async fn post_fixture_response(router: &Router, cookie: &str, path: &str, body: Value) -> Response {
+    request_fixture_response(router, cookie, axum::http::Method::POST, path, body).await
+}
+
+async fn request_fixture(
+    router: &Router,
+    cookie: &str,
+    method: axum::http::Method,
+    path: &str,
+    body: Value,
+) -> (StatusCode, Value) {
+    let response = request_fixture_response(router, cookie, method, path, body).await;
     (
         response.status(),
         serde_json::from_slice(&to_bytes(response.into_body(), 4096).await.unwrap()).unwrap(),
     )
 }
 
-async fn post_fixture_response(router: &Router, cookie: &str, path: &str, body: Value) -> Response {
+async fn request_fixture_response(
+    router: &Router,
+    cookie: &str,
+    method: axum::http::Method,
+    path: &str,
+    body: Value,
+) -> Response {
     router
         .clone()
         .oneshot(
-            Request::post(path)
+            Request::builder()
+                .method(method)
+                .uri(path)
                 .header(header::CONTENT_TYPE, "application/json")
                 .header(header::ORIGIN, ORIGIN)
                 .header(header::COOKIE, cookie)

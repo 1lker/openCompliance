@@ -868,6 +868,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/connectors/google-cloud": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getGoogleCloudConnection"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/connectors/google-cloud/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["runGoogleCloudTests"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/connectors/google-cloud/schedule": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["configureGoogleCloudSchedule"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/connectors/google-cloud/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["verifyGoogleCloudConnection"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/connectors/google-workspace/callback": {
         parameters: {
             query?: never;
@@ -3729,7 +3793,7 @@ export interface components {
             secretReference: components["schemas"]["ConnectorSecretReference"];
         };
         /** @enum {string} */
-        ConnectorProvider: "github" | "google_workspace";
+        ConnectorProvider: "github" | "google_workspace" | "google_cloud";
         ConnectorResourceCheck: {
             /** @description Read permissions the credential must grant when a permission is missing. */
             missingPermissions: string[];
@@ -5026,6 +5090,107 @@ export interface components {
             superAdmin: boolean;
             viaGroup: boolean;
         };
+        /**
+         * @description The connection as the operator sees it. When the connector is not configured for this
+         *     workspace only `configured: false` and the tests are returned.
+         */
+        GoogleCloudConnection: {
+            access: components["schemas"]["Member"];
+            configured: boolean;
+            credentialSource: null | components["schemas"]["GoogleCloudCredentialSource"];
+            health: components["schemas"]["ConnectorHealth"];
+            lastRun: null | components["schemas"]["GoogleCloudRun"];
+            /**
+             * @description In projects scope only the configured projects; in organization scope the projects the
+             *     latest complete walk listed, so a project that was deleted or moved out of the
+             *     organization stops showing its last result. Until a walk completes, every project a run
+             *     has recorded.
+             */
+            projects: components["schemas"]["GoogleCloudProject"][];
+            schedule: null | components["schemas"]["GoogleCloudSchedule"];
+            /** @description The configured project IDs, or the organization ID. */
+            scope: string[];
+            scopeKind: null | components["schemas"]["GoogleCloudScopeKind"];
+            serviceAccount: string | null;
+            tests: components["schemas"]["GoogleCloudTest"][];
+        };
+        /** @enum {string} */
+        GoogleCloudCredentialSource: "application_default" | "key_file";
+        /** @enum {string} */
+        GoogleCloudCredentialState: "accepted" | "unreadable" | "refused" | "unavailable";
+        GoogleCloudProject: {
+            projectId: string;
+            projectName: string;
+            tests: components["schemas"]["GoogleCloudTestResult"][];
+        };
+        GoogleCloudProjectAccess: {
+            /** @description Permissions the shipped tests need that the service account lacks here. */
+            missingPermissions: string[];
+            projectId: string;
+            projectName: string;
+            /** @description False when Google refused or could not answer the permission check. */
+            reachable: boolean;
+        };
+        GoogleCloudRun: {
+            /** @description Whether every project and every test read its full scope. Empty while running. */
+            complete: boolean | null;
+            /** Format: date-time */
+            finishedAt: string | null;
+            /** Format: int32 */
+            projects: number | null;
+            /** @description True when an operator chose Run now. */
+            requested: boolean;
+            /** Format: date-time */
+            startedAt: string;
+        };
+        GoogleCloudRunStarted: {
+            access: components["schemas"]["Member"];
+            runId: string;
+        };
+        /** @description The schedule an operator saved for the workspace. */
+        GoogleCloudSchedule: {
+            enabled: boolean;
+            /** Format: int32 */
+            intervalHours: number;
+            /**
+             * Format: date-time
+             * @description Null while the schedule is off.
+             */
+            nextRunAt: string | null;
+        };
+        GoogleCloudScheduleRequest: {
+            enabled: boolean;
+            /** Format: int32 */
+            intervalHours: number;
+        };
+        /** @enum {string} */
+        GoogleCloudScopeKind: "projects" | "organization";
+        GoogleCloudTest: {
+            ruleId: string;
+            title: string;
+        };
+        GoogleCloudTestResult: {
+            checkId: string;
+            /** Format: date-time */
+            checkedAt: string;
+            coverage: components["schemas"]["ConnectorCoverage"];
+            coverageReasons: components["schemas"]["ConnectorCoverageReason"][];
+            result: components["schemas"]["CheckStatus"];
+            ruleId: string;
+            title: string;
+        };
+        GoogleCloudVerification: {
+            access: components["schemas"]["Member"];
+            /** Format: date-time */
+            checkedAt: string;
+            credential: components["schemas"]["GoogleCloudCredentialState"];
+            health: components["schemas"]["ConnectorHealth"];
+            projects: components["schemas"]["GoogleCloudProjectAccess"][];
+            /** @description False when the organization walk could not list every project. */
+            projectsComplete: boolean;
+            /** @description Every permission the shipped tests read with. */
+            requiredPermissions: string[];
+        };
         GoogleConsentCallback: {
             code: string;
             state: string;
@@ -5399,6 +5564,11 @@ export interface components {
         LibraryEntry: {
             /** @description Identifier of the shipped automated rule that checks this control. */
             automatedRule?: string | null;
+            /**
+             * @description Shipped connector tests, with their versions, that give evidence for this control
+             *     alongside the evidence its type names.
+             */
+            connectorTests?: string[];
             evidenceType: components["schemas"]["EvidenceType"];
             /** @description Stable across library versions. */
             id: string;
@@ -5813,6 +5983,11 @@ export interface components {
             edition: string;
             framework: string;
             licenceNote: string;
+            /**
+             * Format: int64
+             * @description Requirements with at least one mapped control, out of `requirementCount`.
+             */
+            mappedRequirementCount: number;
             name: string;
             origin: components["schemas"]["Origin"];
             recorded: null | components["schemas"]["Recorded"];
@@ -6131,7 +6306,7 @@ export interface components {
             status: components["schemas"]["Status"];
         };
         /** @enum {string} */
-        ProbeId: "oidc_discovery" | "oidc_acr" | "github_app" | "github_workspace" | "google_client" | "google_workspace" | "prowler_workspace" | "tls_certificate" | "evidence_directory" | "clock_skew" | "active_operator";
+        ProbeId: "oidc_discovery" | "oidc_acr" | "github_app" | "github_workspace" | "google_client" | "google_workspace" | "google_cloud" | "prowler_workspace" | "tls_certificate" | "evidence_directory" | "clock_skew" | "active_operator";
         /** @enum {string} */
         ProblemCode: "malformed_file" | "unsupported_format_version" | "invalid_framework" | "invalid_edition" | "invalid_name" | "invalid_note" | "unknown_legacy_framework" | "no_requirements" | "invalid_identifier" | "duplicate_identifier" | "empty_title" | "invalid_title" | "invalid_description" | "missing_parent" | "parent_cycle" | "malformed_row" | "no_controls" | "invalid_objective" | "invalid_scope" | "invalid_review_interval" | "unknown_requirement" | "ambiguous_requirement";
         /** @enum {string} */
@@ -12216,6 +12391,207 @@ export interface operations {
             };
             /** @description GitHub could not start collection */
             502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getGoogleCloudConnection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The Google Cloud connection and the latest result of each test per project */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GoogleCloudConnection"];
+                };
+            };
+            /** @description A session is required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    runGoogleCloudTests: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The run started; its results appear on the connection as each project is read */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GoogleCloudRunStarted"];
+                };
+            };
+            /** @description A session is required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Cross-origin request refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The connector is not configured for this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A run is already in progress */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    configureGoogleCloudSchedule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GoogleCloudScheduleRequest"];
+            };
+        };
+        responses: {
+            /** @description The schedule was saved; the connection with it */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GoogleCloudConnection"];
+                };
+            };
+            /** @description Invalid interval */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A session is required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Cross-origin request refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The connector is not configured for this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    verifyGoogleCloudConnection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Whether the service account can be used and which permissions each project lacks */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GoogleCloudVerification"];
+                };
+            };
+            /** @description A session is required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Cross-origin request refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The connector is not configured for this workspace */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

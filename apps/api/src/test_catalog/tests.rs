@@ -429,7 +429,7 @@ fn library_codes(library: &Library, rule: &str) -> BTreeSet<(String, String, Str
     library
         .entries
         .iter()
-        .filter(|entry| entry.automated_rule.as_deref() == Some(rule))
+        .filter(|entry| entry.named_rules().any(|named| named == rule))
         .flat_map(|entry| &entry.mappings)
         .flat_map(|mapping| {
             mapping.requirements.iter().map(|code| {
@@ -1209,7 +1209,8 @@ async fn older_result_keeps_its_version_and_conditions_after_a_rule_version_chan
     changed.rule.version = NEXT.version;
     let versions: &'static [RuleVersion] = Box::leak(Box::new([NEXT, SHIPPED[0].versions[0]]));
     changed.versions = versions;
-    let rules = [changed, SHIPPED[1]];
+    let mut rules = SHIPPED.to_vec();
+    rules[0] = changed;
     assert_eq!(validate(&rules, shipped_library()), Ok(()));
 
     let mut connection = pool.acquire().await.unwrap();
@@ -1222,6 +1223,7 @@ async fn older_result_keeps_its_version_and_conditions_after_a_rule_version_chan
         &Sources {
             health: vec![(Provider::Github, HealthState::Configured)],
             github_interval_hours: None,
+            google_cloud_interval_hours: None,
         },
         &rules,
         shipped_library(),

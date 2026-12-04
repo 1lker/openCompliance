@@ -1,7 +1,7 @@
 import type { IconName } from "@astryxdesign/core/Icon";
 import type { ComponentType, SVGProps } from "react";
 import type { WorkspaceAccess } from "./api";
-import { ApplicabilityIcon, ConnectorCoverageIcon, ConnectorsIcon, FrameworksIcon, GoogleWorkspaceIcon, MembersIcon, NotificationsIcon, PoliciesIcon, SetupCheckIcon, TestsIcon, VendorsIcon } from "./nav-icons";
+import { ApplicabilityIcon, ConnectorCoverageIcon, ConnectorsIcon, FrameworksIcon, GoogleCloudIcon, GoogleWorkspaceIcon, MembersIcon, NotificationsIcon, PoliciesIcon, SetupCheckIcon, TestsIcon, VendorsIcon } from "./nav-icons";
 import { workspaceHref } from "./routes/paths";
 import { isRoleRestricted } from "./workspace-session/selectors";
 
@@ -17,6 +17,7 @@ export const views = {
   overview: { label: "Overview", href: "/" },
   evidence: { label: "Evidence", href: workspaceHref("evidence") },
   "google-workspace": { label: "Google Workspace", href: workspaceHref("google-workspace") },
+  "google-cloud": { label: "Google Cloud", href: workspaceHref("google-cloud") },
   engagements: { label: "Audit engagements", href: workspaceHref("engagements") },
   findings: { label: "External findings", href: workspaceHref("findings") },
   controls: { label: "Controls", href: workspaceHref("controls") },
@@ -48,6 +49,7 @@ export const viewIcons: Record<View, NavIcon> = {
   evidence: "copy",
   github: "wrench",
   "google-workspace": GoogleWorkspaceIcon,
+  "google-cloud": GoogleCloudIcon,
   controls: "check",
   "program-scope": "funnel",
   "risk-register": "warning",
@@ -76,6 +78,7 @@ export const roleViewKeys: Record<WorkspaceAccess["role"], readonly ViewKey[]> =
     "overview",
     "evidence",
     "google-workspace",
+    "google-cloud",
     "engagements",
     "findings",
     "controls",
@@ -112,7 +115,7 @@ export const workflowNavGroups: readonly {
   {
     id: "monitoring",
     title: "Monitoring & evidence",
-    items: ["overview", "evidence", "github", "google-workspace", "connectors", "connector-coverage", "tests"],
+    items: ["overview", "evidence", "github", "google-workspace", "google-cloud", "connectors", "connector-coverage", "tests"],
   },
   {
     id: "controls",

@@ -28,4 +28,9 @@ export const providerDisplay: Record<ConnectorProvider, ProviderDisplay> = {
     resources: "Customer and users",
     setup: { href: workspaceHref("google-workspace"), label: "Open Google Workspace", guideAnchor: "google-workspace-setup" },
   },
+  google_cloud: {
+    label: "Google Cloud",
+    resources: "Projects",
+    setup: { href: workspaceHref("google-cloud"), label: "Open Google Cloud", guideAnchor: "google-cloud-setup" },
+  },
 };
