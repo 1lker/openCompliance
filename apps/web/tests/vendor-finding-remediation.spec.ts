@@ -130,6 +130,9 @@ test("an operator opens an item from a vendor finding and closes it with a note"
   await expect(finding.getByText("Priya Shah")).toBeVisible();
   await expect(finding.getByRole("button", { name: "Open item" })).toHaveCount(0);
   await expectNoViolations(page, "#astryx-app-shell-main");
+  // On a narrow screen the toast sits over the finding, so it is dismissed first.
+  await page.getByRole("region", { name: "Notifications" }).getByRole("button", { name: "Dismiss notification" }).click();
+  await expect(toast(page, "Remediation item opened.")).toBeHidden();
 
   await finding.getByRole("button", { name: "Close item" }).click();
   const closing = page.getByRole("dialog", { name: "Close item" });
