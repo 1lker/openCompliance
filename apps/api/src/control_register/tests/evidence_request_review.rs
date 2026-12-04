@@ -88,10 +88,14 @@ async fn review_pins_submitted_custody_and_creates_one_follow_up_on_the_original
         call(&app, &review_path, Some(&foreign), Some(body.clone())).await,
         hidden
     );
-    assert_eq!(call(&app, &parent_path, Some(&auditor), None).await, hidden);
+    let wrong_role = (StatusCode::FORBIDDEN, json!({"error":"role_not_allowed"}));
+    assert_eq!(
+        call(&app, &parent_path, Some(&auditor), None).await,
+        wrong_role
+    );
     assert_eq!(
         call(&app, &review_path, Some(&auditor), Some(body.clone())).await,
-        hidden
+        wrong_role
     );
     assert_eq!(
         call(&app, &open_review_path, Some(&operator), Some(body.clone())).await,

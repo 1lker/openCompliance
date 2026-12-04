@@ -175,9 +175,10 @@ async fn external_findings_preserve_assigned_tester_reports_and_retest_history()
         call(&app, FINDINGS, &operator, Some(invalid_roles)).await,
         missing
     );
+    let wrong_role = (StatusCode::FORBIDDEN, json!({"error":"role_not_allowed"}));
     assert_eq!(
         call(&app, FINDINGS, &tester, Some(create.clone())).await,
-        missing
+        wrong_role
     );
     let (left, right) = tokio::join!(
         call(&app, FINDINGS, &operator, Some(create.clone())),
@@ -204,8 +205,12 @@ async fn external_findings_preserve_assigned_tester_reports_and_retest_history()
     let id = finding["id"].as_str().unwrap().to_owned();
     let detail = format!("{FINDINGS}/{id}");
     let reports = format!("{detail}/reports");
-    for cookie in [&auditor, &foreign, &other_tester] {
-        assert_eq!(call(&app, &detail, cookie, None).await, missing);
+    for (cookie, refused) in [
+        (&auditor, &wrong_role),
+        (&foreign, &missing),
+        (&other_tester, &missing),
+    ] {
+        assert_eq!(call(&app, &detail, cookie, None).await, *refused);
     }
     assert_eq!(
         call(&app, FINDINGS, &tester, None).await.1["findings"],
@@ -295,13 +300,13 @@ async fn external_findings_preserve_assigned_tester_reports_and_retest_history()
     }
     assert_eq!(
         call(&app, "/api/checks/private/review", &tester, None).await,
-        missing
+        wrong_role
     );
     let revision = format!(
         "/api/checks/private/review/revisions/sha256:{}",
         "a".repeat(64)
     );
-    assert_eq!(call(&app, &revision, &tester, None).await, missing);
+    assert_eq!(call(&app, &revision, &tester, None).await, wrong_role);
     assert_eq!(
         call(&app, "/api/check-summaries", &auditor, None).await.1["checks"][0]["id"],
         "private"

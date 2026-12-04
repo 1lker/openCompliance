@@ -749,7 +749,7 @@ async fn schedule_values_are_per_control_and_changing_them_keeps_history() {
         )
         .await
         .0,
-        StatusCode::NOT_FOUND
+        StatusCode::FORBIDDEN
     );
     let (status, revised) = call(
         &fixture.app,
@@ -912,9 +912,10 @@ async fn period_requests_reject_overlaps_other_roles_and_other_workspaces_and_re
     let body = json!({"workspaceId":fixture.workspace,"memberId":"operator","requestId":"gap-request",
         "expectedRevision":1,"periodStart":last.0});
     let hidden = (StatusCode::NOT_FOUND, json!({"error":"not_found"}));
+    let wrong_role = (StatusCode::FORBIDDEN, json!({"error":"role_not_allowed"}));
     assert_eq!(
         call(&fixture.app, &path, Some(&fixture.participant), None).await,
-        hidden
+        wrong_role
     );
     assert_eq!(
         call(
@@ -924,7 +925,7 @@ async fn period_requests_reject_overlaps_other_roles_and_other_workspaces_and_re
             Some(body.clone())
         )
         .await,
-        hidden
+        wrong_role
     );
     assert_eq!(
         call(&fixture.app, &path, Some(&fixture.foreign), None).await,

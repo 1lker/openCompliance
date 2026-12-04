@@ -137,7 +137,7 @@ async fn only_an_operator_reads_the_setup_check_for_its_own_workspace() {
 
     assert_eq!(get(&app, None).await.0, StatusCode::UNAUTHORIZED);
     for cookie in [&reviewer, &tester, &participant] {
-        assert_eq!(get(&app, Some(cookie)).await.0, StatusCode::NOT_FOUND);
+        assert_eq!(get(&app, Some(cookie)).await.0, StatusCode::FORBIDDEN);
     }
     let (status, own) = get(&app, Some(&operator)).await;
     assert_eq!(status, StatusCode::OK);

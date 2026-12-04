@@ -252,8 +252,15 @@ async fn tester_attaches_the_report_file_and_the_server_fingerprints_it() {
     };
     assert_eq!(objects(), 0);
 
-    // Only the assigned tester uploads; other roles and workspaces see no finding.
-    for cookie in [&other_tester, &participant, &operator, &auditor] {
+    let wrong_role = (StatusCode::FORBIDDEN, json!({"error":"role_not_allowed"}));
+    // Only the assigned tester uploads: another tester and other workspaces see no finding, and
+    // other roles are refused.
+    for (cookie, refused) in [
+        (&other_tester, &hidden),
+        (&participant, &wrong_role),
+        (&operator, &wrong_role),
+        (&auditor, &wrong_role),
+    ] {
         let member = if cookie == &other_tester {
             "other-tester"
         } else if cookie == &participant {
@@ -271,7 +278,7 @@ async fn tester_attaches_the_report_file_and_the_server_fingerprints_it() {
                 bytes.clone()
             )
             .await,
-            hidden,
+            *refused,
             "{member}"
         );
     }
@@ -531,10 +538,15 @@ async fn tester_attaches_the_report_file_and_the_server_fingerprints_it() {
     assert_eq!(status, StatusCode::OK);
     assert_eq!(details["reports"][1]["file"], file);
 
-    // Reviewers outside an engagement, participants, unassigned testers and other workspaces
-    // see no file, exactly like a missing one.
-    for cookie in [&auditor, &participant, &other_tester, &foreign] {
-        assert_eq!(call(&app, &file_path, cookie, None).await, hidden);
+    // Unassigned testers and other workspaces see no file, exactly like a missing one; reviewers
+    // outside an engagement and participants are refused by role.
+    for (cookie, refused) in [
+        (&auditor, &wrong_role),
+        (&participant, &wrong_role),
+        (&other_tester, &hidden),
+        (&foreign, &hidden),
+    ] {
+        assert_eq!(call(&app, &file_path, cookie, None).await, *refused);
     }
 
     // A reviewer reads the file only through an engagement that selected the report.

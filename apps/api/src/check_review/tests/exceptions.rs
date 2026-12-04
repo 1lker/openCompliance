@@ -181,9 +181,10 @@ async fn check_exceptions_retain_failed_receipts_and_require_an_independent_acti
         call(&app, &decision_path, &ungranted, Some(approval.clone())).await,
         hidden
     );
+    let wrong_role = (StatusCode::FORBIDDEN, json!({"error":"role_not_allowed"}));
     assert_eq!(
         call(&app, &decision_path, &foreign, Some(approval.clone())).await,
-        hidden
+        wrong_role
     );
     for member in ["operator", "owner"] {
         access::revoke(&pool, &workspace, member).await.unwrap();
