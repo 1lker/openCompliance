@@ -75,17 +75,19 @@ struct User {
     login: Option<String>,
 }
 
-/// GitHub's longest username, 39 characters, plus the `[bot]` suffix an app's account carries.
-const MAX_LOGIN_BYTES: usize = 39 + "[bot]".len();
+/// GitHub's longest username, in bytes, without the suffix an app's account carries.
+const MAX_LOGIN_BYTES: usize = 39;
+const BOT_SUFFIX: &str = "[bot]";
 
-/// A login as GitHub writes one: letters, digits, `-`, `_` (managed users) and `[bot]`. Anything
-/// else is not recorded, so the capture never carries text a reader could mistake for a sentence.
+/// A login as GitHub writes one: 1 to 39 letters, digits, `-` or `_` (managed users), then
+/// optionally `[bot]`. Anything else is not recorded, so the capture never carries text a reader
+/// could mistake for a sentence.
 fn recorded_login(login: String) -> Option<String> {
-    let valid = !login.is_empty()
-        && login.len() <= MAX_LOGIN_BYTES
-        && login
+    let name = login.strip_suffix(BOT_SUFFIX).unwrap_or(&login);
+    let valid = (1..=MAX_LOGIN_BYTES).contains(&name.len())
+        && name
             .bytes()
-            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'[' | b']'));
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'));
     valid.then_some(login)
 }
 
@@ -495,14 +497,26 @@ mod tests {
         assert_eq!(review.reviewer_login.as_deref(), Some("sample-reviewer"));
         assert_eq!(review.reviewer_id.unwrap().get(), 9_007_199_254_740_994);
 
-        let long = "a".repeat(MAX_LOGIN_BYTES + 1);
+        let longest = "a".repeat(MAX_LOGIN_BYTES);
+        let longest_bot = format!("{longest}{BOT_SUFFIX}");
+        let too_long = "a".repeat(MAX_LOGIN_BYTES + 1);
+        let too_long_bot = format!("{too_long}{BOT_SUFFIX}");
         for (login, expected) in [
             ("dependabot[bot]", Some("dependabot[bot]")),
             ("octo_acme", Some("octo_acme")),
+            ("a", Some("a")),
+            (longest.as_str(), Some(longest.as_str())),
+            (longest_bot.as_str(), Some(longest_bot.as_str())),
             ("two words", None),
             ("line\\nbreak", None),
             ("", None),
-            (long.as_str(), None),
+            ("[bot]", None),
+            ("a]b[", None),
+            ("[bot]x", None),
+            ("a[bot][bot]", None),
+            ("a[b]ot", None),
+            (too_long.as_str(), None),
+            (too_long_bot.as_str(), None),
         ] {
             let reviews = APPROVED.replace("sample-reviewer", login);
             let snapshot = fixture(&reviews, "[]");
