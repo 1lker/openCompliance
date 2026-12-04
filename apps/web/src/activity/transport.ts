@@ -27,6 +27,8 @@ export type ActivityEvent = Omit<components["schemas"]["ActivityEvent"], "member
   vendorName: string | null;
   googleAdministrator: string | null;
   googleRosterDecision: GoogleRosterDecisionRecord | null;
+  /** The reason the operator gave for a Google Workspace roster decision. */
+  googleRosterReason: string | null;
   /** The current `owner/name` of the GitHub repository a repository decision is about. */
   githubRepositoryName: string | null;
 };
@@ -214,13 +216,14 @@ function decodeEvent(value: unknown): ActivityEvent {
   };
 }
 
-/** The administrator and the decision the server adds to a Google Workspace roster decision. */
-function decodeGoogleRosterDecision({ googleAdministrator, googleRosterDecision }: Record<string, unknown>) {
+/** The administrator, the decision and its reason the server adds to a Google Workspace roster decision. */
+function decodeGoogleRosterDecision({ googleAdministrator, googleRosterDecision, googleRosterReason }: Record<string, unknown>) {
   const decision = optionalText(googleRosterDecision);
   if (decision !== null && !googleRosterDecisions.has(decision)) throw new Error("Invalid activity detail");
   return {
     googleAdministrator: optionalText(googleAdministrator),
     googleRosterDecision: decision as GoogleRosterDecisionRecord | null,
+    googleRosterReason: optionalText(googleRosterReason),
   };
 }
 

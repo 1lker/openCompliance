@@ -1,19 +1,13 @@
 import { Code } from "@astryxdesign/core/Code";
 import { List, ListItem } from "@astryxdesign/core/List";
-import { Fragment } from "react";
+import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { GOOGLE_SCOPE_NAMES } from "./transport";
 
-/** The scope URL with a break opportunity after each slash and dot, so it wraps between its parts. */
+/** The scope URL, wrapping between its parts. */
 function ScopeUrl({ scope }: { scope: string }) {
-  const parts = scope.split(/(?<=[/.])/);
   return (
-    <Code size="inherit" className="gws-scope-url">
-      {parts.map((part, index) => (
-        <Fragment key={index}>
-          {index > 0 && <wbr />}
-          {part}
-        </Fragment>
-      ))}
+    <Code size="inherit" className="oc-break-at-separators">
+      <BreakAtSeparators value={scope} />
     </Code>
   );
 }

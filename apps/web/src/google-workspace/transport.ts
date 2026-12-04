@@ -13,6 +13,7 @@ import type {
   GoogleLatestRunContract,
   GoogleRecordedRunContract,
   GoogleRosterDecision,
+  GoogleRosterDecisionEntry,
   GoogleRosterDifferenceKind,
   GoogleRosterDifferenceView,
   GoogleRosterEntry,
@@ -742,10 +743,38 @@ function decodeRoles(value: unknown): GoogleAdministratorRoles {
   return { superAdmin: value.superAdmin, delegated: value.delegated, viaGroup: value.viaGroup };
 }
 
+const RECORDED_DECISIONS: ReadonlySet<string> = new Set(["added", "removed", "excluded", "returned"]);
+const NEW_CAUSES: ReadonlySet<string> = new Set(["became_administrator", "roles_changed", "returned", "found_at_upgrade"]);
+
+function decodeDecisionHistory(value: unknown): GoogleRosterDecisionEntry[] {
+  if (!Array.isArray(value)) throw new GooglePayloadError("Invalid Google roster decisions");
+  return value.map((record: unknown) => {
+    if (
+      !isPlainRecord(record)
+      || Object.keys(record).length !== 4
+      || typeof record.decision !== "string"
+      || !RECORDED_DECISIONS.has(record.decision)
+      || typeof record.reason !== "string"
+      || record.reason.length === 0
+      || !isValidTimestamp(record.decidedAt)
+      || !isPlainRecord(record.decidedBy)
+      || !isPersonOf(record.decidedBy, typeof record.decidedBy.id === "string" ? record.decidedBy.id : null)
+    ) {
+      throw new GooglePayloadError("Invalid Google roster decision");
+    }
+    return {
+      decision: record.decision as GoogleRosterDecisionEntry["decision"],
+      reason: record.reason,
+      decidedAt: record.decidedAt,
+      decidedBy: record.decidedBy as GoogleRosterDecisionEntry["decidedBy"],
+    };
+  });
+}
+
 function decodeRosterEntry(value: unknown): GoogleRosterEntry {
   if (
     !isPlainRecord(value)
-    || Object.keys(value).length !== 8
+    || Object.keys(value).length !== 9
     || !isValidDirectoryId(value.userId)
     || !isOptionalText(value.email)
     || !isOptionalText(value.name)
@@ -770,15 +799,18 @@ function decodeRosterEntry(value: unknown): GoogleRosterEntry {
     decidedAt: value.decidedAt,
     decidedBy: value.decidedBy as GoogleRosterEntry["decidedBy"],
     reason: value.reason,
+    decisions: decodeDecisionHistory(value.decisions),
   };
 }
 
 function decodeDifferenceView(value: unknown): GoogleRosterDifferenceView {
   if (
     !isPlainRecord(value)
-    || Object.keys(value).length !== 6
+    || Object.keys(value).length !== 8
     || !isOptionalText(value.email)
     || !isOptionalText(value.name)
+    || (value.cause !== null && (typeof value.cause !== "string" || !NEW_CAUSES.has(value.cause)))
+    || (value.kind === "new") === (value.cause === null)
   ) {
     throw new GooglePayloadError("Invalid Google roster difference");
   }
@@ -791,7 +823,16 @@ function decodeDifferenceView(value: unknown): GoogleRosterDifferenceView {
   ) {
     throw new GooglePayloadError("Google roster difference names another administrator");
   }
-  return { userId, email: value.email, name: value.name, kind, administrator, exclusion };
+  return {
+    userId,
+    email: value.email,
+    name: value.name,
+    kind,
+    administrator,
+    exclusion,
+    cause: value.cause as GoogleRosterDifferenceView["cause"],
+    decisions: decodeDecisionHistory(value.decisions),
+  };
 }
 
 /** The connection, schedule and roster of the workspace's Google Workspace connector. */
@@ -879,7 +920,7 @@ export async function saveGoogleWorkspaceSchedule(
 export async function decideGoogleRosterDifference(
   access: WorkspaceAccess,
   userId: string,
-  decision: { decision: GoogleRosterDecision; reason: string },
+  decision: { decision: GoogleRosterDecision; reason: string; shownRoles: GoogleAdministratorRoles | null },
   signal: AbortSignal,
 ): Promise<GoogleWorkspaceStatus> {
   if (!isValidDirectoryId(userId)) throw new ApiError(404);

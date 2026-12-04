@@ -134,17 +134,19 @@ export default function GoogleConnectionSection({
             <Heading level={3} id={scheduleHeadingId}>
               Schedule
             </Heading>
-            {canConnect && grant && (
+            {canConnect && (grant || enabled) && (
               <HStack gap={2} wrap="wrap">
-                <Button
-                  label={enabled ? "Edit schedule" : "Enable schedule"}
-                  variant="secondary"
-                  isDisabled={busy}
-                  onClick={() => {
-                    setScheduleError("");
-                    setEditingSchedule(true);
-                  }}
-                />
+                {grant && (
+                  <Button
+                    label={enabled ? "Edit schedule" : "Enable schedule"}
+                    variant="secondary"
+                    isDisabled={busy}
+                    onClick={() => {
+                      setScheduleError("");
+                      setEditingSchedule(true);
+                    }}
+                  />
+                )}
                 {enabled && (
                   <Button
                     label="Disable schedule"

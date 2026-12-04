@@ -13,6 +13,7 @@ import {
   startGoogleWorkspaceConsent,
 } from "./transport";
 import type {
+  GoogleAdministratorRoles,
   GoogleConnectionAction,
   GoogleConsentState,
   GoogleExportState,
@@ -26,6 +27,17 @@ import { useActionToast } from "../ui/feedback";
 const REQUEST_TIMEOUT_MS = 10_000;
 const EXPORT_TIMEOUT_MS = 20_000;
 const REVALIDATE_INTERVAL_MS = 15_000;
+
+/** Shown in the roster drawer when the roster changed after it opened; the drawer then shows what is current. */
+export const ROSTER_CHANGED_MESSAGE = "This administrator's roles or roster state changed since you opened this. Review them again.";
+
+/** The server refused a roster decision because the roster changed after the drawer opened. */
+class RosterChangedError extends Error {
+  constructor() {
+    super("The roster changed");
+    this.name = "RosterChangedError";
+  }
+}
 
 function isAuthError(error: unknown): error is ApiError {
   return error instanceof ApiError && (error.status === 401 || error.status === 403);
@@ -322,6 +334,7 @@ export function useGoogleWorkspaceConnector(
       done: string,
       failed: string,
       inForm: boolean,
+      failedFor?: (failure: unknown) => string | null,
     ): Promise<string | null> => {
       const lifetime = lifetimeRef.current;
       if (!lifetime || lifetime.signal.aborted || actionRef.current !== null) return failed;
@@ -345,8 +358,9 @@ export function useGoogleWorkspaceConnector(
           onAccessChangeRef.current(failure);
           return failed;
         }
-        if (!inForm) toast.failed(failed);
-        return failed;
+        const message = failedFor?.(failure) ?? failed;
+        if (!inForm) toast.failed(message);
+        return message;
       } finally {
         if (actionRef.current === controller) {
           actionRef.current = null;
@@ -382,13 +396,30 @@ export function useGoogleWorkspaceConnector(
   );
 
   const decide = useCallback(
-    (userId: string, decision: GoogleRosterDecision, reason: string) =>
+    (userId: string, decision: GoogleRosterDecision, reason: string, shownRoles: GoogleAdministratorRoles | null) =>
       change(
         "decide",
-        (signal) => decideGoogleRosterDifference(access, userId, { decision, reason }, signal),
+        async (signal) => {
+          try {
+            return await decideGoogleRosterDifference(access, userId, { decision, reason, shownRoles }, signal);
+          } catch (failure) {
+            // The roster changed since the drawer opened: show what is current, then ask again.
+            if (failure instanceof ApiError && failure.status === 409) {
+              const status = await loadGoogleWorkspaceStatus(access, signal);
+              if (!signal.aborted) {
+                setViewState((current) =>
+                  current.kind === "ready" ? { ...current, status, health: status.health } : current,
+                );
+              }
+              throw new RosterChangedError();
+            }
+            throw failure;
+          }
+        },
         decision === "accept" ? "Difference accepted." : "Administrator excluded.",
         "Could not save the decision. Try again.",
         true,
+        (failure) => (failure instanceof RosterChangedError ? ROSTER_CHANGED_MESSAGE : null),
       ),
     [access, change],
   );

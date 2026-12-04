@@ -142,6 +142,9 @@ function namedTargets(event: ActivityEvent) {
   if (event.kind === rosterDecision && event.googleRosterDecision !== null) {
     named.push({ label: "Decision", value: rosterDecisionLabels[event.googleRosterDecision] });
   }
+  if (event.kind === rosterDecision && event.googleRosterReason !== null) {
+    named.push({ label: "Reason", value: event.googleRosterReason });
+  }
   return named;
 }
 

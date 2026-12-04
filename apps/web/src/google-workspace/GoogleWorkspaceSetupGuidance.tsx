@@ -1,10 +1,10 @@
-import { Code } from "@astryxdesign/core/Code";
 import { Heading } from "@astryxdesign/core/Heading";
 import { List, ListItem } from "@astryxdesign/core/List";
 import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useId } from "react";
+import { Identifier } from "../ui/Identifier";
 import { GOOGLE_DIRECTORY_CALLBACK_PATH, GOOGLE_SCOPES } from "./transport";
 
 type ServerSettingRow = {
@@ -69,20 +69,14 @@ export default function GoogleWorkspaceSetupGuidance() {
           </Text>
         </MetadataListItem>
         <MetadataListItem label="Redirect address for the Google OAuth client">
-          <Code className="gws-code">
-            <bdi>{callbackUri}</bdi>
-          </Code>
+          <Identifier value={callbackUri} label="redirect address" isWhole />
         </MetadataListItem>
         <MetadataListItem label="Read-only access Google is asked for">
           <List density="compact" edge="flush">
             {GOOGLE_SCOPES.map((scope) => (
               <ListItem
                 key={scope}
-                label={
-                  <Code className="gws-code">
-                    <bdi>{scope}</bdi>
-                  </Code>
-                }
+                label={<Identifier value={scope} label="scope" isWhole />}
               />
             ))}
           </List>
@@ -103,11 +97,7 @@ export default function GoogleWorkspaceSetupGuidance() {
           {SERVER_SETTINGS.map((setting) => (
             <ListItem
               key={setting.key}
-              label={
-                <Code className="gws-code">
-                  <bdi>{setting.key}</bdi>
-                </Code>
-              }
+              label={<Identifier value={setting.key} label="setting name" isWhole />}
               description={
                 <Text as="span" type="supporting" color="secondary">
                   {setting.description}

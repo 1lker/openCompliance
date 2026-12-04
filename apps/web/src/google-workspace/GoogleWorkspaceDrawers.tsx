@@ -1,14 +1,29 @@
+import { Heading } from "@astryxdesign/core/Heading";
+import { List, ListItem } from "@astryxdesign/core/List";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { VStack } from "@astryxdesign/core/VStack";
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
+import { DateText } from "../ui/DateText";
 import { fieldStatus, type FieldProblem } from "../ui/feedback";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
+import { Person } from "../ui/Person";
 import GoogleAccountName from "./GoogleAccountName";
 import GoogleScopeList from "./GoogleScopeList";
-import { DIFFERENCE_LABELS, ENTRY_STATE_LABELS, ROLE_CHANGED, administratorRoles } from "./roster";
-import type { GoogleRosterDecision, GoogleRosterDifferenceView, GoogleRosterEntry } from "./types";
+import {
+  DIFFERENCE_LABELS,
+  ENTRY_STATE_LABELS,
+  RECORDED_DECISION_LABELS,
+  administratorRoles,
+  differenceDescription,
+} from "./roster";
+import type {
+  GoogleRosterDecision,
+  GoogleRosterDecisionEntry,
+  GoogleRosterDifferenceView,
+  GoogleRosterEntry,
+} from "./types";
 
 /** The reason limit the server applies to roster decisions, as for every follow-up text. */
 export const REASON_LIMIT = 2000;
@@ -61,6 +76,33 @@ export function ConsentDrawer({
 
 const DECISION_RULE = "Choose accept or exclude.";
 const REASON_RULE = "Enter why, as Activity will record it.";
+
+/** Every decision kept for the account, newest first: what was decided, why, who decided and when. */
+function EarlierDecisions({ decisions }: { decisions: readonly GoogleRosterDecisionEntry[] }) {
+  const headingId = useId();
+  if (decisions.length === 0) return null;
+  return (
+    <VStack as="section" aria-labelledby={headingId} gap={2}>
+      <Heading level={3} id={headingId}>
+        Earlier decisions
+      </Heading>
+      <List hasDividers aria-labelledby={headingId}>
+        {decisions.map((record) => (
+          <ListItem
+            key={`${record.decidedAt}-${record.decision}`}
+            label={RECORDED_DECISION_LABELS[record.decision]}
+            description={(
+              <VStack gap={1}>
+                <Text as="span">{record.reason}</Text>
+                <Person person={record.decidedBy} secondary={<DateText value={record.decidedAt} withTime />} />
+              </VStack>
+            )}
+          />
+        ))}
+      </List>
+    </VStack>
+  );
+}
 
 /** What the decision drawer settles: an open difference, or an excluded account to return to the roster. */
 export type RosterDecisionTarget =
@@ -150,9 +192,9 @@ export function RosterDecisionDrawer({
           )}
         />
       )}
-      {difference?.exclusion && (
+      {difference && (
         <Text as="p" type="supporting" color="secondary">
-          {ROLE_CHANGED}. It was excluded with this reason: {difference.exclusion.reason}
+          {differenceDescription(difference)}
         </Text>
       )}
       {!returning && (
@@ -186,6 +228,7 @@ export function RosterDecisionDrawer({
         isDisabled={busy}
         status={fieldStatus(problem, "reason")}
       />
+      {account && <EarlierDecisions decisions={account.decisions} />}
     </FormDrawer>
   );
 }

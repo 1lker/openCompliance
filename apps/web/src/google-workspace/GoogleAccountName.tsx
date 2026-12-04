@@ -1,6 +1,7 @@
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import type { ReactNode } from "react";
+import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { truncateMiddle } from "../ui/truncate";
 
 /**
@@ -24,11 +25,11 @@ export default function GoogleAccountName({
     (line): line is string => line !== null,
   );
   return (
-    <VStack gap={0.5} className="gws-account">
-      <Text as="span" weight="semibold">{primary}</Text>
+    <VStack gap={0.5} className="oc-break-at-separators">
+      <Text as="span" weight="semibold"><BreakAtSeparators value={primary} /></Text>
       {secondary.map((line) => (
         <Text key={line} as="span" type="supporting" color="secondary">
-          {line}
+          <BreakAtSeparators value={line} />
         </Text>
       ))}
       {supporting}

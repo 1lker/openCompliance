@@ -18,9 +18,24 @@ import GoogleRosterSection from "./GoogleRosterSection";
 import { ConsentDrawer, RosterDecisionDrawer, type RosterDecisionTarget } from "./GoogleWorkspaceDrawers";
 import GoogleWorkspaceSetupGuidance from "./GoogleWorkspaceSetupGuidance";
 import { GOOGLE_SCOPES } from "./transport";
+import type { GoogleWorkspaceStatus } from "./types";
 import { useGoogleWorkspaceConnector } from "./useGoogleWorkspaceConnector";
 import "./google-workspace.css";
 import { views } from "../workspace-nav";
+
+/** The drawer's account as the latest status shows it, so a refreshed roster replaces what the drawer opened with. */
+function currentTarget(
+  target: RosterDecisionTarget | null,
+  status: GoogleWorkspaceStatus | null,
+): RosterDecisionTarget | null {
+  if (!target || !status) return target;
+  if (target.kind === "difference") {
+    const difference = status.roster.differences.find((item) => item.userId === target.difference.userId);
+    return difference ? { kind: "difference", difference } : target;
+  }
+  const entry = status.roster.entries.find((item) => item.userId === target.entry.userId);
+  return entry ? { kind: "excluded", entry } : target;
+}
 
 export default function GoogleWorkspaceConnector({
   access,
@@ -124,11 +139,17 @@ export default function GoogleWorkspaceConnector({
   const revoked = status !== null && status.health === "revoked" && status.grant === null;
   const canConnect = canStartConsent && !blocked;
 
+  const target = currentTarget(reviewing, status);
+
   async function saveDecision(decision: "accept" | "exclude", reason: string) {
-    if (!reviewing) return;
+    if (!target) return;
     setDecisionError("");
-    const userId = reviewing.kind === "difference" ? reviewing.difference.userId : reviewing.entry.userId;
-    const failure = await decide(userId, decision, reason);
+    const userId = target.kind === "difference" ? target.difference.userId : target.entry.userId;
+    const administrator = target.kind === "difference" ? target.difference.administrator : null;
+    const shownRoles = administrator
+      ? { superAdmin: administrator.superAdmin, delegated: administrator.delegated, viaGroup: administrator.viaGroup }
+      : null;
+    const failure = await decide(userId, decision, reason, shownRoles);
     if (failure) setDecisionError(failure);
     else setReviewing(null);
   }
@@ -162,7 +183,7 @@ export default function GoogleWorkspaceConnector({
           status="error"
           role="alert"
           title="Google no longer accepts the stored access"
-          description="The schedule stays on, and each scheduled run records insufficient evidence until an operator reconnects. Earlier collections and checks stay. Any operator in this workspace can reconnect."
+          description="The schedule stays on, and each scheduled run records insufficient evidence until an operator reconnects or disables the schedule. Earlier collections and checks stay. Any operator in this workspace can reconnect."
         />
       )}
 
@@ -246,7 +267,7 @@ export default function GoogleWorkspaceConnector({
       />
 
       <RosterDecisionDrawer
-        target={reviewing}
+        target={target}
         busy={action === "decide"}
         error={decisionError}
         onSave={(decision, reason) => void saveDecision(decision, reason)}

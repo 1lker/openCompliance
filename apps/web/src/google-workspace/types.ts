@@ -82,6 +82,9 @@ export type GoogleRosterDecision = Schemas["GoogleRosterDecision"];
 export type GoogleRosterDifferenceView = Schemas["GoogleRosterDifferenceView"];
 export type GoogleRosterEntry = Schemas["GoogleRosterEntry"];
 export type GoogleRosterEntryState = Schemas["GoogleRosterEntryState"];
+export type GoogleNewAdministratorCause = Schemas["GoogleNewAdministratorCause"];
+export type GoogleRosterDecisionEntry = Schemas["GoogleRosterDecisionEntry"];
+export type GoogleRosterDecisionRecord = Schemas["GoogleRosterDecisionRecord"];
 
 export type NarrowedGoogleLatestRun = {
   latest: NarrowedGoogleRecordedRun | null;
