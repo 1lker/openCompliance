@@ -472,8 +472,15 @@ fn install_refused(code: &str) -> Response {
     params(("code" = Option<String>, Query), ("state" = Option<String>, Query), ("error" = Option<String>, Query)),
     responses(
         (status = 200, description = "Same-origin install confirmation", body = String, content_type = "text/html"),
-        (status = 303, description = "The install was cancelled or its answer is invalid; back to the Slack connection screen, which names the reason")))]
-pub(crate) async fn callback(Query(input): Query<Return>) -> Response {
+        (status = 303, description = "The install was cancelled or its answer is invalid; back to the Slack connection screen, which names the reason"),
+        (status = 404, description = "No Slack connector on this server")))]
+pub(crate) async fn callback(
+    config: Option<Extension<Arc<Config>>>,
+    Query(input): Query<Return>,
+) -> Response {
+    if config.is_none() {
+        return hidden().into_response();
+    }
     let (Some(state), Some(code), None) = (input.state, input.code, input.error.as_deref()) else {
         return install_refused(if input.error.is_some() {
             "slack_install_cancelled"
