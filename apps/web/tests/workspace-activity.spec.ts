@@ -232,28 +232,34 @@ test("rejects incomplete, invalid and unexpected control or policy targets", asy
 });
 
 const vendorRead = {
-  ...first, id: "9007199254740997", kind: "audit_vendor_read", memberId: "assigned-reviewer",
+  ...first, id: "9007199254740999", kind: "audit_vendor_read", memberId: "assigned-reviewer",
   auditEngagementId: "engagement-fixture", auditItemId: "12",
 } satisfies LegacyEvent;
 
-test("lists an audit reviewer's vendor reads with the engagement and the vendor", async ({ page }) => {
+test("lists an audit reviewer's vendor reads with the engagement and the vendor by name", async ({ page }) => {
   await mockSession(page, () => operator);
+  const named = { auditEngagementTitle: "2026 SOC 2 audit", vendorName: "Payments processor" };
   await page.route(activityPath, (route) => route.fulfill({ json: { access: operator, events: [
-    vendorRead,
-    { ...vendorRead, id: "9007199254740996", kind: "audit_vendor_revisions_read" },
+    { ...vendorRead, ...named },
+    { ...vendorRead, ...named, id: "9007199254740998", kind: "audit_vendor_revisions_read" },
+    { ...vendorRead, id: "9007199254740997" },
     first,
   ], nextBefore: null } }));
 
   await page.goto("/?view=activity");
-  const list = activityList(page);
-  await expect(list.getByRole("listitem")).toHaveCount(3);
-  for (const label of ["Vendor viewed", "Vendor history viewed"]) {
-    const row = list.getByRole("listitem").filter({ hasText: label });
-    await expect(row).toContainText("Member: assigned-reviewer");
-    await expect(row).toContainText("Audit engagement: engagement-fixture");
-    await expect(row).toContainText("Audit item: 12");
+  const rows = activityList(page).getByRole("listitem");
+  await expect(rows).toHaveCount(4);
+  for (const [index, label] of [[0, "Vendor viewed"], [1, "Vendor history viewed"]] as const) {
+    await expect(rows.nth(index)).toContainText(label);
+    await expect(rows.nth(index)).toContainText("Member: assigned-reviewer");
+    await expect(rows.nth(index)).toContainText("Audit engagement: 2026 SOC 2 audit");
+    await expect(rows.nth(index)).toContainText("Vendor: Payments processor");
+    await expect(rows.nth(index)).not.toContainText("Audit item");
   }
-  await expect(list.getByRole("link")).toHaveCount(0);
+  // Without a name from the server, the vendor is shown by its ID.
+  await expect(rows.nth(2)).toContainText("Vendor: 12");
+  await expect(rows.nth(2)).not.toContainText("Audit item");
+  await expect(activityList(page).getByRole("link")).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
 });
 

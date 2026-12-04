@@ -115,6 +115,8 @@ async fn recorded_for_reviewers_only(suffix: &str, kind: &str) {
     assert_eq!(listed["memberId"], "auditor");
     assert_eq!(listed["auditEngagementId"], first);
     assert_eq!(listed["auditItemId"], selected["id"]);
+    assert_eq!(listed["vendorName"], "Payments processor");
+    assert_eq!(listed["auditEngagementTitle"], "2026 SOC 2 audit");
 
     // A vendor reachable through two open engagements is recorded against each of them.
     let second = engage(&fx, "second", "auditor", &[&selected]).await;
