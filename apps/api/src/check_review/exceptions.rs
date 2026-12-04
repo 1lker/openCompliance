@@ -906,10 +906,11 @@ async fn lock_control_revision(
     Ok(available.is_some())
 }
 
-/// A renewal names the newest exception of the check's subject once it is decided or expired,
-/// or once it is pending but can no longer be decided (`awaits_decision`). For a connector check the subject is every run of the same provider, rule and target, so a
-/// renewal may be proposed on a later run than the one the renewed exception was decided on.
-/// Returns the check of the renewed exception.
+/// A renewal names the newest exception of the check's subject once that exception is decided,
+/// expired, or pending but no longer decidable (`awaits_decision`). For a connector check the
+/// subject is every run of the same provider, rule and target, so a renewal may be proposed on a
+/// later run than the one the renewed exception was decided on. Returns the check of the renewed
+/// exception.
 async fn require_renewable(
     state: &AppState,
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
