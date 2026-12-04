@@ -33,6 +33,7 @@ const github: Entry = {
   ],
   howToFix: "Require an approving review from someone other than the author before merging, and ask for a new review after pushing more changes. When evidence is insufficient, give the GitHub App read access to pull requests and run the check again.",
   versions: [changeApproval],
+  connectorHealth: "configured",
   state: "run",
   scopes: [{
     targetId: "77", targetName: "northwind/payments-api", result: "failed", ruleVersion: changeApproval.version,
@@ -60,6 +61,7 @@ const google: Entry = {
     failsWhen: "A selected account is suspended, is not a super admin, or does not have 2-Step Verification enrolled and enforced.",
     insufficientWhen: "One or more selected accounts could not be read, for example because consent was withdrawn, a permission is missing or Google was unavailable.",
   }],
+  connectorHealth: "not_configured",
   state: "disabled",
   scopes: [],
 };
@@ -100,6 +102,12 @@ function detail(access: WorkspaceAccess, entry: Entry = github): Detail {
     controls: access.role === "operator" && entry.state === "run"
       ? [{ controlId: "12", title: "Independent change approval", controlRevision: 2, checkId: "github-approval-31c0" }]
       : [],
+    intendedControls: access.role === "operator" && entry.provider === "github"
+      ? [
+        { controlId: "12", title: "Independent change approval", controlRevision: 2, ruleVersion: changeApproval.version },
+        { controlId: "15", title: "Independent approval of production changes", controlRevision: 1, ruleVersion: changeApproval.version },
+      ]
+      : [],
   };
 }
 
@@ -138,8 +146,12 @@ test("operator reads both tests, opens a run's receipt and follows the link to t
   const receipt = page.getByRole("link", { name: "Pull request #181" });
   await expect(receipt).toHaveAttribute("href", "/?view=evidence&check=github-approval-31c0");
   await page.getByRole("button", { name: "Mappings", exact: true }).click();
-  await expect(page.getByRole("link", { name: "Independent change approval" }))
+  await expect(page.getByRole("region", { name: "Controls that pin this test" }).getByRole("link", { name: "Independent change approval" }))
     .toHaveAttribute("href", "/?view=controls&control=12");
+  const intended = page.getByRole("region", { name: "Controls that name this test" });
+  await expect(intended.getByRole("link", { name: "Independent approval of production changes" }))
+    .toHaveAttribute("href", "/?view=controls&control=15&revision=1");
+  await expect(intended.getByRole("row")).toHaveCount(3);
   expect((await scanPage(page)).violations).toEqual([]);
   await page.getByRole("link", { name: "Tests", exact: true }).first().click();
   await expect(page).toHaveURL(/\?view=tests$/);
@@ -169,6 +181,7 @@ test("a reviewer reads only the tests behind their selections and no controls", 
   await expect(page.getByRole("heading", { name: "Change approval", level: 2 })).toBeVisible();
   await page.getByRole("button", { name: "Mappings", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Controls that pin this test" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Controls that name this test" })).toHaveCount(0);
   await expect(page.getByText("A.8.32", { exact: true })).toBeVisible();
 });
 

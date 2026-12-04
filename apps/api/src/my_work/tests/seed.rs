@@ -228,8 +228,10 @@ pub(super) async fn engagement(
 ) -> String {
     let id: String = sqlx::query_scalar(
         "INSERT INTO audit_engagements
-            (workspace_id,title,period_from,period_until,reviewer_member_id,created_by_member_id,request_id,request_digest)
-         VALUES ($1,$2,'2026-01-01','2026-12-31',$3,'engagement-owner',$2,decode(repeat('a',64),'hex'))
+            (workspace_id,title,period_from,period_until,reviewer_member_id,created_by_member_id,request_id,request_digest,
+             released_at,released_by_member_id)
+         VALUES ($1,$2,'2026-01-01','2026-12-31',$3,'engagement-owner',$2,decode(repeat('a',64),'hex'),
+                 statement_timestamp(),'engagement-owner')
          RETURNING id",
     )
     .bind(workspace)

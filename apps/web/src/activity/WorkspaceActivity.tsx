@@ -7,6 +7,7 @@ import { List, ListItem } from "@astryxdesign/core/List";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import type { ApiError, WorkspaceAccess } from "../api";
+import { DateText } from "../ui/DateText";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import { controlEventLabels } from "./controlEventLabels";
@@ -38,6 +39,12 @@ const labels = new Map([
   ["audit_engagement_created", "Audit engagement created"],
   ["audit_engagement_read", "Audit engagement viewed"],
   ["audit_engagement_revoked", "Audit engagement revoked"],
+  ["audit_reviewer_invited", "Reviewer invited to an audit engagement"],
+  ["audit_reviewer_removed", "Reviewer removed from an audit engagement"],
+  ["audit_engagement_released", "Audit engagement released to the audit team"],
+  ["audit_access_extended", "Audit team access extended"],
+  ["audit_engagement_completed", "Audit engagement completed"],
+  ["audit_engagement_reopened", "Audit engagement reopened"],
   ["audit_feedback_read", "Audit feedback viewed"],
   ["audit_feedback_recorded", "Audit feedback recorded"],
   ["audit_handoff_exported", "Audit handoff exported"],
@@ -88,7 +95,43 @@ function ActivityId({ label, value }: { label: string; value: string }) {
   );
 }
 
+/** Audit team events whose item is the reviewer, and access changes whose item is the recorded change. */
+const reviewerEvents: ReadonlySet<string> = new Set(["audit_reviewer_invited", "audit_reviewer_removed"]);
+const accessChangeEvents: ReadonlySet<string> = new Set(["audit_access_extended", "audit_engagement_reopened"]);
+
+/** A line of recorded text, on its own line so a long name or reason wraps. */
+function ActivityText({ label, value }: { label: string; value: string }) {
+  return <Text type="supporting">{label}: <bdi>{value}</bdi></Text>;
+}
+
+/** The engagement by its title and the reviewer by name, where the server sent them. */
+function namedTargets(event: ActivityEvent) {
+  const named: Array<{ label: string; value: string }> = [];
+  if (event.auditEngagementId !== null && event.auditEngagementTitle !== null) {
+    named.push({ label: "Audit engagement", value: event.auditEngagementTitle });
+  }
+  if (reviewerEvents.has(event.kind) && event.reviewerDisplayName !== null) {
+    named.push({ label: "Reviewer", value: event.reviewerDisplayName });
+  }
+  return named;
+}
+
+/** Targets still shown by ID: those without a name, leaving out the internal ID of a recorded access change. */
+function idTargets(event: ActivityEvent) {
+  return targets.flatMap(([label, field]): Array<{ field: string; label: string; value: string }> => {
+    const value = event[field];
+    if (value === null) return [];
+    if (field === "auditEngagementId" && event.auditEngagementTitle !== null) return [];
+    if (field === "auditItemId" && accessChangeEvents.has(event.kind)) return [];
+    if (field === "auditItemId" && reviewerEvents.has(event.kind)) {
+      return event.reviewerDisplayName !== null ? [] : [{ field, label: "Reviewer", value: String(value) }];
+    }
+    return [{ field, label, value: String(value) }];
+  });
+}
+
 function ActivityRow({ event }: { event: ActivityEvent }) {
+  const ids = idTargets(event);
   return (
     <ListItem
       label={<Text weight="semibold">{labels.get(event.kind) ?? "Recorded activity"}</Text>}
@@ -99,11 +142,16 @@ function ActivityRow({ event }: { event: ActivityEvent }) {
             {event.previousMemberId !== null && <ActivityId label="From member" value={event.previousMemberId} />}
             <ActivityId label={event.previousMemberId !== null ? "To member" : "Member"} value={event.memberId} />
           </HStack>
-          {targets.some(([, field]) => event[field] !== null) && (
+          {namedTargets(event).map(({ label, value }) => <ActivityText key={label} label={label} value={value} />)}
+          {ids.length > 0 && (
             <HStack gap={3} wrap="wrap">
-              {targets.map(([label, field]) => event[field] !== null && <ActivityId key={field} label={label} value={String(event[field])} />)}
+              {ids.map(({ field, label, value }) => <ActivityId key={field} label={label} value={value} />)}
             </HStack>
           )}
+          {event.accessEndsOn !== null && (
+            <Text type="supporting">Access until <DateText value={event.accessEndsOn} /></Text>
+          )}
+          {event.accessChangeReason !== null && <ActivityText label="Reason" value={event.accessChangeReason} />}
         </VStack>
       )}
     />

@@ -4,32 +4,8 @@ import { INACTIVE_PERSON_LABEL, Person } from "../ui/Person";
 import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { DateText } from "../ui/DateText";
+import { evidenceLabel } from "./evidenceType";
 import type { Control } from "./transport";
-
-const CADENCE_LABELS: Record<NonNullable<Control["evidenceCadence"]>, string> = {
-  continuous_automated: "Continuous automated check",
-  periodic_manual: "Periodic manual evidence",
-  event_driven: "Recorded when the event happens",
-  one_time_design: "One-time design evidence",
-};
-
-export const INTERVAL_LABELS: Record<NonNullable<Control["evidenceInterval"]>, string> = {
-  monthly: "Every month",
-  quarterly: "Every quarter",
-  half_yearly: "Every half year",
-  yearly: "Every year",
-};
-
-/** "Periodic manual evidence · Every quarter · 10 days' grace", or "No evidence schedule". */
-export function evidenceScheduleLabel(control: Control) {
-  if (!control.evidenceCadence) return "No evidence schedule";
-  const parts = [CADENCE_LABELS[control.evidenceCadence]];
-  if (control.evidenceInterval) parts.push(INTERVAL_LABELS[control.evidenceInterval]);
-  if (control.evidenceGraceDays) {
-    parts.push(`${control.evidenceGraceDays} ${control.evidenceGraceDays === 1 ? "day" : "days"} of grace`);
-  }
-  return parts.join(" · ");
-}
 
 export function applicabilityLabel(control: Control) {
   return control.applicability === "applicable" ? "Applicable" : "Excluded";
@@ -59,7 +35,7 @@ export function ControlFields({ control }: { control: Control }) {
         </MetadataListItem>
       )}
       <MetadataListItem label="Next review"><DateText value={control.nextReviewOn} /></MetadataListItem>
-      <MetadataListItem label="Evidence collection">{evidenceScheduleLabel(control)}</MetadataListItem>
+      <MetadataListItem label="Evidence type">{evidenceLabel(control)}</MetadataListItem>
     </MetadataList>
   );
 }

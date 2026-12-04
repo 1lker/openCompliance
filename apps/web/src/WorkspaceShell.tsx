@@ -278,6 +278,7 @@ export default function WorkspaceShell({
   collapsedRoleSwitchMenu,
   actions,
   description,
+  hasOwnHeader = false,
   onNavigate,
   children,
 }: {
@@ -292,6 +293,8 @@ export default function WorkspaceShell({
   collapsedRoleSwitchMenu?: ReactNode;
   actions?: ReactNode;
   description?: string;
+  /** The content renders its own PageHeader, as a record detail does with the record's name as its title. */
+  hasOwnHeader?: boolean;
   onNavigate?: (event: MouseEvent) => void;
   children: ReactNode;
 }) {
@@ -447,7 +450,7 @@ export default function WorkspaceShell({
       topNav={access ? signedInCompactTopNav : publicTopNav}
     >
       <VStack gap={access ? 5 : 6} className={pageWidthClass}>
-        {description ? (
+        {hasOwnHeader ? null : description ? (
           <PageHeader title={title} description={description} secondaryActions={actions} />
         ) : (
           <WorkspacePageHeader title={title} actions={actions} />

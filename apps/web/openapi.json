@@ -4,7 +4,8 @@
     "title": "Open Compliance API",
     "description": "",
     "license": {
-      "name": ""
+      "name": "Apache-2.0",
+      "identifier": "Apache-2.0"
     },
     "version": "0.1.0"
   },
@@ -481,6 +482,107 @@
         }
       }
     },
+    "/api/audit-engagements/{id}/access": {
+      "post": {
+        "tags": [
+          "audit_engagement::team"
+        ],
+        "operationId": "extendAuditAccess",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Audit engagement ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExtendAccess"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Access extended; the change and its reason are recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditEngagement"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, a missing reason, or an end date that is not after the current one or already past",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or actor binding refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Only operators extend access; the engagement is unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The engagement is completed or revoked, or has no access window",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The window would exceed the deployment's maximum",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/audit-engagements/{id}/applicability-statement": {
       "get": {
         "tags": [
@@ -629,6 +731,97 @@
           },
           "404": {
             "description": "Check revision unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/audit-engagements/{id}/complete": {
+      "post": {
+        "tags": [
+          "audit_engagement::team"
+        ],
+        "operationId": "completeAuditEngagement",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Audit engagement ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EngagementActor"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Engagement completed, or already completed. Selections and dispositions are read-only and the audit team's access has ended.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditEngagement"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or actor binding refused, or the reviewer is not the lead",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The engagement is unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The engagement is revoked",
             "content": {
               "application/json": {
                 "schema": {
@@ -918,6 +1111,16 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "The engagement is completed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         }
       }
@@ -1180,7 +1383,7 @@
             }
           },
           "409": {
-            "description": "Request ID conflict or follow-up already resolved",
+            "description": "Request ID conflict, follow-up already resolved, or the engagement is completed",
             "content": {
               "application/json": {
                 "schema": {
@@ -1340,100 +1543,6 @@
         }
       }
     },
-    "/api/audit-engagements/{id}/findings/{finding_id}/reports/{report_id}/file": {
-      "get": {
-        "tags": [
-          "audit_engagement"
-        ],
-        "operationId": "downloadAuditExternalReportFile",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "description": "Audit engagement ID",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "finding_id",
-            "in": "path",
-            "description": "External finding ID",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "report_id",
-            "in": "path",
-            "description": "Selected report ID",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "The selected report's stored file as an attachment, never rendered inline",
-            "content": {
-              "application/octet-stream": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "type": "integer",
-                    "format": "int32",
-                    "minimum": 0
-                  }
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Sign-in required",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Report or its stored file unavailable in this scope",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Stored bytes are missing or no longer match their hash",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "Private document storage is not configured",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/api/audit-engagements/{id}/github-window-sample": {
       "post": {
         "tags": [
@@ -1523,7 +1632,7 @@
             }
           },
           "409": {
-            "description": "Window or sample unavailable, or a different sample is pinned",
+            "description": "Window or sample unavailable, a different sample is pinned, or the engagement is completed",
             "content": {
               "application/json": {
                 "schema": {
@@ -1534,6 +1643,389 @@
           },
           "500": {
             "description": "Window sample could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/audit-engagements/{id}/release": {
+      "post": {
+        "tags": [
+          "audit_engagement::team"
+        ],
+        "operationId": "releaseAuditEngagement",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Audit engagement ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EngagementActor"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Selections released to the audit team, or already released",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditEngagement"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or actor binding refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Only operators release; the engagement is unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The engagement is completed or revoked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/audit-engagements/{id}/reopen": {
+      "post": {
+        "tags": [
+          "audit_engagement::team"
+        ],
+        "operationId": "reopenAuditEngagement",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Audit engagement ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReopenEngagement"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Engagement reopened; the reopening and its reason are recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditEngagement"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input or a missing reason",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or actor binding refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Only operators reopen; the engagement is unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The engagement is not completed, or is revoked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/audit-engagements/{id}/reviewers": {
+      "post": {
+        "tags": [
+          "audit_engagement::team"
+        ],
+        "operationId": "inviteAuditReviewer",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Audit engagement ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InviteReviewer"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Reviewer on the audit team. A new reviewer in access-code mode receives a one-time code, included once. Repeating a request returns the reviewer; an unused code is replaced by a new one.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvitedReviewer"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or actor binding refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Only operators invite; the engagement or the reviewer member is unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The engagement is completed or revoked, the member ID or identity is already in use, or the request ID was used for a different request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The reviewer could not be invited",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/audit-engagements/{id}/reviewers/{memberId}/remove": {
+      "post": {
+        "tags": [
+          "audit_engagement::team"
+        ],
+        "operationId": "removeAuditReviewer",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Audit engagement ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "memberId",
+            "in": "path",
+            "description": "Reviewer to remove",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EngagementActor"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Reviewer removed, or already removed. Their recorded feedback stays attributed; a reviewer left with no current engagement is signed out.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EngagementReviewer"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or actor binding refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Only operators remove reviewers; the engagement or reviewer is unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The engagement is completed (the team is locked until it is reopened) or revoked",
             "content": {
               "application/json": {
                 "schema": {
@@ -2434,7 +2926,7 @@
             }
           },
           "400": {
-            "description": "Invalid proposal or expiry",
+            "description": "Invalid proposal, an expiry in the past, or an expiry beyond the maximum exception length (expiry_beyond_maximum)",
             "content": {
               "application/json": {
                 "schema": {
@@ -2485,6 +2977,95 @@
           },
           "500": {
             "description": "Exception could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/checks/{id}/exceptions/{exception_id}/covered-runs": {
+      "get": {
+        "tags": [
+          "check_review::exceptions::coverage"
+        ],
+        "operationId": "listExceptionCoveredRuns",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Check the exception was decided on",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "exception_id",
+            "in": "path",
+            "description": "Exception ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "description": "Return runs older than this covered check ID",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Later failed runs the exception covered, newest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CoveredRunPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid exception ID or cursor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Check or exception unavailable in scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Covered runs unavailable",
             "content": {
               "application/json": {
                 "schema": {
@@ -4727,6 +5308,25 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "evidenceCadence",
+            "in": "query",
+            "description": "Only controls whose current definition has this evidence type; not_set for controls without one",
+            "required": false,
+            "schema": {
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/EvidenceCadence"
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "not_set"
+                  ]
+                }
+              ]
+            }
           }
         ],
         "responses": {
@@ -4741,7 +5341,7 @@
             }
           },
           "400": {
-            "description": "Invalid page cursor",
+            "description": "Invalid page cursor or evidence type",
             "content": {
               "application/json": {
                 "schema": {
@@ -8017,189 +8617,6 @@
         }
       }
     },
-    "/api/external-findings/{id}/report-files": {
-      "post": {
-        "tags": [
-          "external_findings::report_files"
-        ],
-        "operationId": "uploadExternalReportFile",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "description": "External finding ID",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "workspaceId",
-            "in": "query",
-            "description": "Active workspace",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "memberId",
-            "in": "query",
-            "description": "Signed-in tester",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "requestId",
-            "in": "query",
-            "description": "Idempotency key for this upload",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "fileName",
-            "in": "query",
-            "description": "Original file name",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "description": "The original report bytes, checked like a document upload. The server computes the SHA-256 and takes no digest from the client.",
-          "content": {
-            "application/octet-stream": {
-              "schema": {
-                "type": "array",
-                "items": {
-                  "type": "integer",
-                  "format": "int32",
-                  "minimum": 0
-                }
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "Original upload for the exact request",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ReportFile"
-                }
-              }
-            }
-          },
-          "201": {
-            "description": "Report file stored; name it as reportFileId when recording the report",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ReportFile"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Invalid metadata, a file name with control or bidirectional characters, or an empty file",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Sign-in required",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Request origin or session binding refused",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Finding unavailable in this scope",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Request ID already belongs to a different upload",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "413": {
-            "description": "File exceeds the document size limit",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "415": {
-            "description": "File type is not on the document allow-list, or the file name or leading bytes do not match it",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "File could not be stored",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "Private document storage is not configured",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/api/external-findings/{id}/reports": {
       "post": {
         "tags": [
@@ -8249,7 +8666,7 @@
             }
           },
           "400": {
-            "description": "Invalid input, a digest sent with a stored file, or a report file this tester did not upload to this finding",
+            "description": "Invalid input",
             "content": {
               "application/json": {
                 "schema": {
@@ -8290,91 +8707,6 @@
           },
           "409": {
             "description": "Report sequence, date, or request ID conflict",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/external-findings/{id}/reports/{report_id}/file": {
-      "get": {
-        "tags": [
-          "external_findings::report_files"
-        ],
-        "operationId": "downloadExternalReportFile",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "description": "External finding ID",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "report_id",
-            "in": "path",
-            "description": "Report ID",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "The stored report bytes as an attachment, never rendered inline",
-            "content": {
-              "application/octet-stream": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "type": "integer",
-                    "format": "int32",
-                    "minimum": 0
-                  }
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Sign-in required",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Finding, report or stored file unavailable in this scope",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Stored bytes are missing or no longer match their hash",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "Private document storage is not configured",
             "content": {
               "application/json": {
                 "schema": {
@@ -9900,7 +10232,7 @@
         "operationId": "callback",
         "responses": {
           "303": {
-            "description": "App session created"
+            "description": "App session created (a reviewer lands on their engagements), or no session because the reviewer's audit access has ended (redirects to the sign-in screen with `signIn=access_ended`)"
           },
           "401": {
             "description": "Identity sign-in was invalid or unavailable",
@@ -12753,6 +13085,77 @@
         }
       }
     },
+    "/api/program/risks/{id}/vendor-findings": {
+      "get": {
+        "tags": [
+          "vendors::reviews"
+        ],
+        "operationId": "listRiskVendorFindings",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Risk ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Vendor review findings linked to the risk",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RiskVendorFindings"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid risk ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Risk unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Findings could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/program/scope": {
       "get": {
         "tags": [
@@ -13579,6 +13982,292 @@
         }
       }
     },
+    "/api/remediations": {
+      "get": {
+        "tags": [
+          "remediation_tasks"
+        ],
+        "operationId": "listRemediationTasks",
+        "parameters": [
+          {
+            "name": "before",
+            "in": "query",
+            "description": "Return tasks before this task ID",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "checkId",
+            "in": "query",
+            "description": "Only the tasks of this check's subject: its rule and target for a connector check",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sourceKind",
+            "in": "query",
+            "description": "Only the tasks of this source kind; requires sourceId",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/SourceKind"
+            }
+          },
+          {
+            "name": "sourceId",
+            "in": "query",
+            "description": "Only the tasks of this source's subject",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Remediation tasks of every check source, newest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemediationTaskPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid cursor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Operator role required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Tasks unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "remediation_tasks"
+        ],
+        "operationId": "assignRemediationTask",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AssignRemediationTask"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Task of the source's subject opened, reassigned, returned or replayed for the same request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemediationTask"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or owner, a due date before today (UTC), or a due date other than the default without a reason",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, session or operator role refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Source unavailable in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Source not failing or already fixed, severity or due date fixed, or request reused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "RemediationTask could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/remediations/due-dates": {
+      "get": {
+        "tags": [
+          "remediation_tasks"
+        ],
+        "operationId": "getRemediationDueDates",
+        "parameters": [
+          {
+            "name": "sourceKind",
+            "in": "query",
+            "description": "Source kind of the record a task would be opened from",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/SourceKind"
+            }
+          },
+          {
+            "name": "sourceId",
+            "in": "query",
+            "description": "The failed check, the check with the noted exception, or the finding",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default due date of each severity for a source that can take a task now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DueDateDefaults"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid source",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Operator role required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Source unavailable in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Source not failing or already fixed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Due dates unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/remediations/github": {
       "get": {
         "tags": [
@@ -13849,6 +14538,107 @@
         }
       }
     },
+    "/api/remediations/{id}/fix": {
+      "post": {
+        "tags": [
+          "remediation_tasks"
+        ],
+        "operationId": "recordRemediationFix",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Remediation task ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordRemediationFix"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Task closed with the evidence document of the fix",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemediationTask"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, session or operator role refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Task or document version unavailable in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The source closes only by a later complete passing run, or the task closed with other evidence",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Fix could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/session": {
       "get": {
         "tags": [
@@ -13867,11 +14657,11 @@
             }
           },
           "401": {
-            "description": "A session is required",
+            "description": "A session is required, or the reviewer's audit access has ended: then the explanation is included and every session of the reviewer has ended",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiError"
+                  "$ref": "#/components/schemas/AccessEndedRefusal"
                 }
               }
             }
@@ -13928,11 +14718,11 @@
             }
           },
           "401": {
-            "description": "Code is invalid, expired, or already used",
+            "description": "Code is invalid, expired, or already used, or the reviewer's audit access has ended: then the explanation is included and no session starts",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiError"
+                  "$ref": "#/components/schemas/AccessEndedRefusal"
                 }
               }
             }
@@ -14611,6 +15401,1038 @@
         }
       }
     },
+    "/api/vendors": {
+      "get": {
+        "tags": [
+          "vendors"
+        ],
+        "operationId": "listVendors",
+        "parameters": [
+          {
+            "name": "before",
+            "in": "query",
+            "description": "Use nextBefore from the preceding page",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "description": "Text the vendor name contains, ignoring case",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "view",
+            "in": "query",
+            "description": "all, or subprocessors: vendors marked as subprocessors that are in use",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/VendorView"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Up to 30 vendors, newest first; a reviewer sees only vendors selected in their open engagements",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid page cursor or view",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "This role cannot read the vendor register",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Vendor register unavailable in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Vendors could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "vendors"
+        ],
+        "operationId": "createVendor",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateVendor"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The original vendor for an identical request by this operator",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorResponse"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Vendor proposed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid vendor fields",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, session binding or role refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Vendor register or owner unavailable in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Request ID already used for a different vendor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The vendor could not be stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/vendors/{id}": {
+      "get": {
+        "tags": [
+          "vendors"
+        ],
+        "operationId": "getVendor",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Vendor ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The vendor with its latest reviews and revisions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid vendor ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "This role cannot read the vendor, or the vendor is not selected in the reviewer's engagement",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Vendor not found in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Vendor could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/vendors/{id}/approval": {
+      "post": {
+        "tags": [
+          "vendors"
+        ],
+        "operationId": "approveVendor",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Vendor ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApproveVendor"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Original revision for the exact request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorResponse"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Approval recorded with the approver, date and conditions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid fields, or personal data shared without a data processing agreement reference or recorded reason",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, session binding or role refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Vendor unavailable in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Expected revision is stale, the vendor is not proposed, or the request ID belongs to a different change",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The revision could not be stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/vendors/{id}/offboarding": {
+      "post": {
+        "tags": [
+          "vendors"
+        ],
+        "operationId": "offboardVendor",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Vendor ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OffboardVendor"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Original revision for the exact request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorResponse"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Vendor ended with its data return or deletion confirmation; its history stays",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid fields",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, session binding or role refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Vendor unavailable in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Expected revision is stale, the vendor has already ended, or the request ID belongs to a different change",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The revision could not be stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/vendors/{id}/reviews": {
+      "post": {
+        "tags": [
+          "vendors::reviews"
+        ],
+        "operationId": "recordVendorReview",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Vendor ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordVendorReview"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Original review for the exact request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorReviewResponse"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "VendorReview recorded; the vendor's next review date moves by its tier's interval",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorReviewResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid fields, a review date after today (review_date_in_future), or a review that does not examine what the vendor's tier requires (review_evidence_required)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, session binding or role refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Vendor, document version or risk unavailable in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Expected revision is stale, the vendor has no tier or has ended, or the request ID belongs to a different change",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The review could not be stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/vendors/{id}/revisions": {
+      "get": {
+        "tags": [
+          "vendors"
+        ],
+        "operationId": "listVendorRevisions",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Vendor ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "description": "Use revisionsNextBefore from the vendor, or nextBefore from the preceding history page",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Up to 30 vendor revisions, newest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorRevisionPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid vendor ID or revision cursor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "This role cannot read the vendor, or the vendor is not selected in the reviewer's engagement",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Vendor not found in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Vendor revisions could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "vendors"
+        ],
+        "operationId": "editVendor",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Vendor ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EditVendor"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Original revision for the exact request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorResponse"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Vendor details revised",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid fields, or personal data shared by an approved or in-use vendor without a data processing agreement reference or recorded reason (dpa_reference_required)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, session binding or role refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Vendor or owner unavailable in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Expected revision is stale, the vendor has ended, or the request ID belongs to a different change",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The revision could not be stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/vendors/{id}/tier": {
+      "post": {
+        "tags": [
+          "vendors"
+        ],
+        "operationId": "answerVendorTierQuestions",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Vendor ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnswerTierQuestions"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Original revision for the exact request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorResponse"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Tier and next review date set by the documented rule",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "An answer is missing, unknown or extra",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, session binding or role refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Vendor unavailable in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Expected revision is stale, the vendor has ended, or the request ID belongs to a different change",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The revision could not be stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/vendors/{id}/use": {
+      "post": {
+        "tags": [
+          "vendors"
+        ],
+        "operationId": "startVendorUse",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Vendor ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StartVendorUse"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Original revision for the exact request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorResponse"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Vendor marked in use",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, session binding or role refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Vendor unavailable in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Expected revision is stale, the vendor is not approved, or the request ID belongs to a different change",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The revision could not be stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/workspace/activity": {
       "get": {
         "tags": [
@@ -14719,7 +16541,7 @@
           {
             "name": "prefix",
             "in": "query",
-            "description": "Literal member ID prefix, up to 64 characters",
+            "description": "Literal prefix of the member ID or, ignoring case, of the display name; up to 64 characters",
             "required": false,
             "schema": {
               "type": "string"
@@ -14737,7 +16559,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Up to 30 member IDs from the active operator workspace, in ascending order",
+            "description": "Up to 30 members of the active operator workspace with their display names, in ascending member ID order",
             "content": {
               "application/json": {
                 "schema": {
@@ -15178,6 +17000,66 @@
   },
   "components": {
     "schemas": {
+      "AccessEndReason": {
+        "type": "string",
+        "enum": [
+          "ended",
+          "completed",
+          "revoked",
+          "removed"
+        ]
+      },
+      "AccessEnded": {
+        "type": "object",
+        "description": "The most recently ended engagement of a reviewer whose access has ended.",
+        "required": [
+          "engagementTitle",
+          "endedOn",
+          "reason",
+          "invitedByDisplayName"
+        ],
+        "properties": {
+          "endedOn": {
+            "type": "string",
+            "format": "date",
+            "description": "UTC date the access ended."
+          },
+          "engagementTitle": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Title of the engagement, only when the reviewer could open it: it was released to them\nand they were not removed from its team."
+          },
+          "invitedByDisplayName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Who invited the reviewer, when their profile has a name."
+          },
+          "reason": {
+            "$ref": "#/components/schemas/AccessEndReason"
+          }
+        }
+      },
+      "AccessEndedRefusal": {
+        "type": "object",
+        "description": "Body of a sign-in refused because the reviewer's audit access has ended.",
+        "required": [
+          "error",
+          "accessEnded"
+        ],
+        "properties": {
+          "accessEnded": {
+            "$ref": "#/components/schemas/AccessEnded"
+          },
+          "error": {
+            "type": "string",
+            "description": "Always `access_ended`."
+          }
+        }
+      },
       "AcknowledgePolicy": {
         "type": "object",
         "required": [
@@ -15237,6 +17119,21 @@
           "controlRevision"
         ],
         "properties": {
+          "accessChangeReason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Reason recorded with an extension of audit team access or a reopening."
+          },
+          "accessEndsOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "New last UTC date of audit team access, for an extension."
+          },
           "actorMemberId": {
             "type": [
               "string",
@@ -15255,6 +17152,13 @@
               "string",
               "null"
             ]
+          },
+          "auditEngagementTitle": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Title of the audit engagement the event is about."
           },
           "auditItemId": {
             "type": [
@@ -15344,12 +17248,12 @@
             "type": "string",
             "format": "date-time"
           },
-          "reportFileId": {
+          "reviewerDisplayName": {
             "type": [
               "string",
               "null"
             ],
-            "description": "Stored report file a report file download read."
+            "description": "Display name of the reviewer an audit team invitation or removal is about."
           },
           "role": {
             "oneOf": [
@@ -15593,6 +17497,31 @@
           }
         }
       },
+      "AnswerTierQuestions": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/VendorRevisionBinding"
+          },
+          {
+            "type": "object",
+            "required": [
+              "answers"
+            ],
+            "properties": {
+              "answers": {
+                "type": "object",
+                "description": "One option ID for every tier question, by question ID.",
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "propertyNames": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        ]
+      },
       "ApiError": {
         "type": "object",
         "required": [
@@ -15737,6 +17666,39 @@
           }
         ]
       },
+      "ApproveVendor": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/VendorRevisionBinding"
+          },
+          {
+            "type": "object",
+            "required": [
+              "approvedOn"
+            ],
+            "properties": {
+              "approvedOn": {
+                "type": "string",
+                "format": "date"
+              },
+              "conditions": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Conditions of the approval, up to 2,000 characters."
+              },
+              "dpaExemptionReason": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Required when the vendor receives personal data and has no data processing agreement reference."
+              }
+            }
+          }
+        ]
+      },
       "AssignPolicyAcknowledgement": {
         "type": "object",
         "required": [
@@ -15754,6 +17716,59 @@
           },
           "requestId": {
             "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "AssignRemediationTask": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId",
+          "sourceKind",
+          "sourceId",
+          "ownerMemberId",
+          "severity"
+        ],
+        "properties": {
+          "dueOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "Day the fix is due (UTC); the severity's default when absent. Fixed when the task is first\nrecorded."
+          },
+          "dueReason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why the due date differs from the severity's default; required when it does."
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "ownerMemberId": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "severity": {
+            "$ref": "#/components/schemas/Severity",
+            "description": "How urgent the fix is. Fixed when the task is first recorded."
+          },
+          "sourceId": {
+            "type": "string",
+            "description": "The failed check, the check with the noted exception, or the finding."
+          },
+          "sourceKind": {
+            "$ref": "#/components/schemas/SourceKind"
           },
           "workspaceId": {
             "type": "string"
@@ -15821,6 +17836,22 @@
             "type": "string"
           },
           "title": {
+            "type": "string"
+          }
+        }
+      },
+      "AssignmentMember": {
+        "type": "object",
+        "description": "A member offered in the picker, by display name (empty when the member has not set one).",
+        "required": [
+          "memberId",
+          "displayName"
+        ],
+        "properties": {
+          "displayName": {
+            "type": "string"
+          },
+          "memberId": {
             "type": "string"
           }
         }
@@ -16016,10 +18047,15 @@
         "required": [
           "overdueReviews",
           "expiredExceptions",
+          "overdueRemediations",
           "missingOwners",
           "scopeEvidenceGaps",
           "policyReviews",
-          "auditorFollowUps"
+          "auditorFollowUps",
+          "vendorReviewsOverdue",
+          "vendorReviewsDueSoon",
+          "vendorCertificatesExpiring",
+          "vendorCertificatesExpired"
         ],
         "properties": {
           "auditorFollowUps": {
@@ -16028,11 +18064,15 @@
           },
           "expiredExceptions": {
             "$ref": "#/components/schemas/AttentionGroup",
-            "description": "Approved exceptions past expiry whose check has not passed and has no verified retest."
+            "description": "Approved exceptions past expiry whose check still fails and has no verified retest."
           },
           "missingOwners": {
             "$ref": "#/components/schemas/AttentionGroup",
             "description": "Controls and risks whose owner is not a current operator, and open remediations without one."
+          },
+          "overdueRemediations": {
+            "$ref": "#/components/schemas/AttentionGroup",
+            "description": "Open remediation tasks whose due date is before today in UTC."
           },
           "overdueReviews": {
             "$ref": "#/components/schemas/AttentionGroup",
@@ -16045,6 +18085,22 @@
           "scopeEvidenceGaps": {
             "$ref": "#/components/schemas/AttentionGroup",
             "description": "Applicable controls whose current revision is linked to a scope entry and has no fresh evidence (stale or never provided); one row per control."
+          },
+          "vendorCertificatesExpired": {
+            "$ref": "#/components/schemas/AttentionGroup",
+            "description": "Vendors whose latest certificate expired before today in UTC."
+          },
+          "vendorCertificatesExpiring": {
+            "$ref": "#/components/schemas/AttentionGroup",
+            "description": "Vendors whose latest certificate expires within the due-soon window; empty when none is set."
+          },
+          "vendorReviewsDueSoon": {
+            "$ref": "#/components/schemas/AttentionGroup",
+            "description": "Vendors whose next review falls within the due-soon window; empty when none is set."
+          },
+          "vendorReviewsOverdue": {
+            "$ref": "#/components/schemas/AttentionGroup",
+            "description": "Vendors whose next review date is before today in UTC."
           }
         }
       },
@@ -16056,7 +18112,8 @@
           "remediation",
           "exception",
           "policy",
-          "follow_up"
+          "follow_up",
+          "vendor"
         ]
       },
       "AttentionRow": {
@@ -16067,6 +18124,7 @@
           "label",
           "ownerMemberId",
           "ownerActive",
+          "ownerName",
           "since",
           "checkId",
           "evidenceRevisionDigest",
@@ -16088,7 +18146,7 @@
           },
           "id": {
             "type": "string",
-            "description": "Program record ID: control, risk, remediation, exception, policy or follow-up."
+            "description": "Program record ID: control, risk, remediation, exception, policy, follow-up or vendor."
           },
           "label": {
             "type": "string"
@@ -16103,6 +18161,13 @@
               "null"
             ],
             "description": "Owner recorded on the record; null when the record has no owner."
+          },
+          "ownerName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Display name of the owner from their member profile; null when none is recorded."
           },
           "recordKind": {
             "$ref": "#/components/schemas/AttentionRecordKind"
@@ -16126,6 +18191,24 @@
               "null"
             ],
             "description": "UTC date or timestamp that makes the record need attention, when one applies."
+          },
+          "sourceId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The check or finding a remediation task was opened from."
+          },
+          "sourceKind": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SourceKind",
+                "description": "Source kind of a remediation task."
+              }
+            ]
           }
         }
       },
@@ -16168,23 +18251,87 @@
           "id",
           "workspaceId",
           "title",
-          "reviewerMemberId",
           "periodFrom",
           "periodUntil",
           "periodState",
+          "state",
+          "accessStartsOn",
+          "accessEndsOn",
+          "releasedAt",
+          "completedAt",
+          "completedByMemberId",
+          "activeReviewers",
+          "removedReviewers",
+          "reviewItems",
+          "itemsToReview",
+          "invitedByDisplayName",
           "createdByMemberId",
-          "createdAt"
+          "createdByDisplayName",
+          "createdAt",
+          "revokedByDisplayName"
         ],
         "properties": {
+          "accessEndsOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "Last UTC date of audit team access."
+          },
+          "accessStartsOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "First UTC date of audit team access. Engagements recorded before access windows have none."
+          },
+          "activeReviewers": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Reviewers who currently have the engagement."
+          },
+          "completedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "completedByMemberId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "createdAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "createdByDisplayName": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "createdByMemberId": {
             "type": "string"
           },
           "id": {
             "type": "string"
+          },
+          "invitedByDisplayName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Who invited the current member, when the current member is on the audit team."
+          },
+          "itemsToReview": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Selected checks and reports with no disposition yet."
           },
           "periodFrom": {
             "type": "string",
@@ -16198,8 +18345,22 @@
             "type": "string",
             "format": "date"
           },
-          "reviewerMemberId": {
-            "type": "string"
+          "releasedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "removedReviewers": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Reviewers the operator removed."
+          },
+          "reviewItems": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Selected checks and reports that take a reviewer disposition."
           },
           "revokedAt": {
             "type": [
@@ -16208,11 +18369,21 @@
             ],
             "format": "date-time"
           },
+          "revokedByDisplayName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "revokedByMemberId": {
             "type": [
               "string",
               "null"
             ]
+          },
+          "state": {
+            "$ref": "#/components/schemas/EngagementState",
+            "description": "Where the engagement stands for the audit team, judged on the server's UTC date."
           },
           "title": {
             "type": "string"
@@ -16227,6 +18398,7 @@
         "required": [
           "access",
           "engagement",
+          "reviewers",
           "selections"
         ],
         "properties": {
@@ -16274,10 +18446,23 @@
               "$ref": "#/components/schemas/SelectedProwlerEvidence"
             }
           },
+          "reviewers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EngagementReviewer"
+            },
+            "description": "The audit team. Reviewers see the current team; operators also see removed reviewers."
+          },
           "selections": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/AuditSelection"
+            }
+          },
+          "vendorIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
             }
           }
         }
@@ -16411,10 +18596,18 @@
           "kind",
           "selection",
           "authorMemberId",
+          "authorDisplayName",
           "authorRole",
           "recordedAt"
         ],
         "properties": {
+          "authorDisplayName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Display name of the member who recorded the entry, when their profile has one."
+          },
           "authorMemberId": {
             "type": "string"
           },
@@ -16657,6 +18850,45 @@
             "$ref": "#/components/schemas/Outcome"
           }
         }
+      },
+      "CertificateInput": {
+        "type": "object",
+        "required": [
+          "name",
+          "expiresOn"
+        ],
+        "properties": {
+          "document": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/DocumentVersionRef",
+                "description": "The certificate's document version; without it the certificate does not count towards\nwhat the tier requires a review to examine."
+              }
+            ]
+          },
+          "expiresOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "name": {
+            "type": "string",
+            "description": "Certificate name, such as the standard and certifying body, up to 160 characters."
+          }
+        },
+        "additionalProperties": false
+      },
+      "CertificateState": {
+        "type": "string",
+        "description": "The state of the certificate from the latest review that recorded one.",
+        "enum": [
+          "no_certificate",
+          "valid",
+          "expiring",
+          "expired"
+        ]
       },
       "ChangeRole": {
         "type": "object",
@@ -16926,6 +19158,7 @@
         "type": "object",
         "required": [
           "id",
+          "checkId",
           "ownerMemberId",
           "proposedByMemberId",
           "proposedAt",
@@ -16935,6 +19168,10 @@
           "decision"
         ],
         "properties": {
+          "checkId": {
+            "type": "string",
+            "description": "The check the exception was recorded on: this check, or for a connector check another\nrun of the same rule and target."
+          },
           "compensatingControl": {
             "oneOf": [
               {
@@ -16974,6 +19211,27 @@
           },
           "reason": {
             "type": "string"
+          },
+          "renewsExceptionId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Earlier exception this proposal renews; that exception and its decision stay unchanged."
+          },
+          "riskId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Risk this exception accepts, when one was named."
+          },
+          "riskTitle": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Current title of that risk."
           },
           "state": {
             "$ref": "#/components/schemas/ExceptionState"
@@ -17199,6 +19457,13 @@
           "internal",
           "confidential",
           "restricted"
+        ]
+      },
+      "ClosedBy": {
+        "type": "string",
+        "enum": [
+          "run",
+          "evidence"
         ]
       },
       "CollectionCadence": {
@@ -18169,6 +20434,105 @@
           }
         }
       },
+      "CoveredRun": {
+        "type": "object",
+        "description": "One failed run an exception covered.",
+        "required": [
+          "checkId",
+          "checkedAt",
+          "ruleVersion",
+          "evidenceRevisionDigest",
+          "recordedAt"
+        ],
+        "properties": {
+          "checkId": {
+            "type": "string"
+          },
+          "checkedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "evidenceRevisionDigest": {
+            "type": "string",
+            "description": "Evidence revision of the run when it arrived."
+          },
+          "recordedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "ruleVersion": {
+            "type": "string"
+          }
+        }
+      },
+      "CoveredRunPage": {
+        "type": "object",
+        "required": [
+          "exceptionId",
+          "runs"
+        ],
+        "properties": {
+          "exceptionId": {
+            "type": "string"
+          },
+          "nextBefore": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Pass as `before` for the next page; absent on the last page."
+          },
+          "runs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CoveredRun"
+            },
+            "description": "Newest run first."
+          }
+        }
+      },
+      "CoveringException": {
+        "type": "object",
+        "description": "The approved exception that covered a failed run when the run arrived.",
+        "required": [
+          "exceptionId",
+          "checkId",
+          "owner",
+          "reason",
+          "expiresAt",
+          "state",
+          "recordedAt"
+        ],
+        "properties": {
+          "checkId": {
+            "type": "string",
+            "description": "The check the exception was decided on."
+          },
+          "exceptionId": {
+            "type": "string",
+            "description": "Exception ID."
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "owner": {
+            "$ref": "#/components/schemas/RemediationPerson"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "recordedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When this run arrived and was recorded as covered."
+          },
+          "state": {
+            "$ref": "#/components/schemas/ExceptionState",
+            "description": "The exception's state now; coverage recorded earlier stays recorded."
+          }
+        }
+      },
       "CreateApplicabilityStatement": {
         "type": "object",
         "required": [
@@ -18217,12 +20581,23 @@
             "required": [
               "requestId",
               "title",
-              "reviewerMemberId",
               "periodFrom",
               "periodUntil",
+              "accessStartsOn",
+              "accessEndsOn",
               "selections"
             ],
             "properties": {
+              "accessEndsOn": {
+                "type": "string",
+                "format": "date",
+                "description": "Last UTC date the audit team may sign in to the engagement."
+              },
+              "accessStartsOn": {
+                "type": "string",
+                "format": "date",
+                "description": "First UTC date the audit team may sign in to the engagement."
+              },
               "applicabilityStatementId": {
                 "type": [
                   "string",
@@ -18275,7 +20650,11 @@
                 "type": "string"
               },
               "reviewerMemberId": {
-                "type": "string"
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Optional lead reviewer, an existing reviewer member. More reviewers are invited from the engagement."
               },
               "selections": {
                 "type": "array",
@@ -18286,6 +20665,13 @@
               },
               "title": {
                 "type": "string"
+              },
+              "vendorIds": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Vendors the reviewer may read, included in the shared 50-item limit."
               }
             }
           }
@@ -18575,6 +20961,60 @@
           },
           "workspaceId": {
             "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "CreateVendor": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/VendorWriteBinding"
+          },
+          {
+            "$ref": "#/components/schemas/VendorFields"
+          }
+        ]
+      },
+      "DataDisposition": {
+        "type": "string",
+        "enum": [
+          "returned",
+          "deleted"
+        ]
+      },
+      "DataShared": {
+        "type": "string",
+        "enum": [
+          "none",
+          "internal",
+          "personal",
+          "special_category"
+        ]
+      },
+      "DataSharedTiers": {
+        "type": "object",
+        "required": [
+          "source",
+          "tiers"
+        ],
+        "properties": {
+          "source": {
+            "type": "string"
+          },
+          "tiers": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/Tier"
+            },
+            "propertyNames": {
+              "type": "string",
+              "enum": [
+                "none",
+                "internal",
+                "personal",
+                "special_category"
+              ]
+            }
           }
         },
         "additionalProperties": false
@@ -19073,6 +21513,24 @@
           }
         }
       },
+      "DocumentVersionRef": {
+        "type": "object",
+        "description": "One version of a document in the document library.",
+        "required": [
+          "documentId",
+          "version"
+        ],
+        "properties": {
+          "documentId": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false
+      },
       "DocumentVersionSelection": {
         "type": "object",
         "description": "A document version pinned to a control, chosen for the engagement by its pin.",
@@ -19219,6 +21677,56 @@
           "not_configured"
         ]
       },
+      "DueDateDefaults": {
+        "type": "object",
+        "description": "The default due date of each severity for one source, from the day it was discovered.",
+        "required": [
+          "discoveredOn",
+          "today",
+          "defaults"
+        ],
+        "properties": {
+          "defaults": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SeverityDueDate"
+            },
+            "description": "One default per severity, most severe first."
+          },
+          "discoveredOn": {
+            "type": "string",
+            "format": "date",
+            "description": "UTC day the source was discovered: the failing run, the finding's first report, or the\nday the disposition was recorded."
+          },
+          "today": {
+            "type": "string",
+            "format": "date",
+            "description": "Today in UTC by the server clock; a task cannot start with a due date before it."
+          }
+        }
+      },
+      "EditVendor": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/VendorRevisionBinding"
+          },
+          {
+            "$ref": "#/components/schemas/VendorFields"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "dpaExemptionReason": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Why the vendor receives personal data without a data processing agreement, up to 2,000\ncharacters. Replaces the recorded reason. An approved or in-use vendor that shares personal\ndata needs either this or a data processing agreement reference."
+              }
+            }
+          }
+        ]
+      },
       "EngagementActor": {
         "type": "object",
         "required": [
@@ -19233,6 +21741,81 @@
             "type": "string"
           }
         }
+      },
+      "EngagementReviewer": {
+        "type": "object",
+        "required": [
+          "memberId",
+          "displayName",
+          "lead",
+          "invitedAt",
+          "invitedByMemberId",
+          "invitedByDisplayName",
+          "removedAt",
+          "removedByDisplayName",
+          "signedIn"
+        ],
+        "properties": {
+          "displayName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "invitedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "invitedByDisplayName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "invitedByMemberId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "lead": {
+            "type": "boolean",
+            "description": "The lead reviewer may complete the engagement."
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "removedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "removedByDisplayName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "signedIn": {
+            "type": "boolean",
+            "description": "Whether the reviewer has signed in at least once. In OIDC mode the invitation completes then."
+          }
+        }
+      },
+      "EngagementState": {
+        "type": "string",
+        "description": "Where an engagement stands for its audit team. Checked in this order: completed, access\nended (revoked or past its last access date), reviewer removed (no reviewer left after a\nremoval), draft (not released), access scheduled (released, but its first access date is\nstill ahead), in review (feedback recorded) and released.",
+        "enum": [
+          "draft",
+          "access_scheduled",
+          "released",
+          "in_review",
+          "completed",
+          "access_ended",
+          "reviewer_removed"
+        ]
       },
       "EntryMapping": {
         "type": "object",
@@ -19272,6 +21855,7 @@
           "continuous_automated",
           "periodic_manual",
           "event_driven",
+          "policy",
           "one_time_design"
         ]
       },
@@ -19741,8 +22325,15 @@
       },
       "EvidenceSchedule": {
         "type": "object",
-        "description": "The evidence schedule fields of a control definition. All are absent on controls that\ndeclare no schedule; such controls keep counting any evidence on their current revision.",
+        "description": "The evidence fields of a control definition. All are absent on controls that declare no\nevidence type; such controls keep counting any evidence on their current revision.",
         "properties": {
+          "automatedRule": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The test that checks a continuous automated control, with its version, such as\n`google-workspace.selected-super-admin-2sv@1`. Optional, only for that type, and always\na test this release knows."
+          },
           "evidenceAssigneeMemberId": {
             "type": [
               "string",
@@ -19788,6 +22379,39 @@
           "recurring_manual_evidence",
           "policy",
           "record"
+        ]
+      },
+      "ExaminedDocument": {
+        "type": "object",
+        "required": [
+          "documentId",
+          "version",
+          "title",
+          "fileName"
+        ],
+        "properties": {
+          "documentId": {
+            "type": "string"
+          },
+          "fileName": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "ExaminedKind": {
+        "type": "string",
+        "description": "What a review can examine.",
+        "enum": [
+          "report",
+          "questionnaire",
+          "certificate"
         ]
       },
       "ExampleRoster": {
@@ -20002,7 +22626,9 @@
           "checkId",
           "evidenceRevisionDigest",
           "eligible",
-          "exception"
+          "exception",
+          "earlier",
+          "coveredBy"
         ],
         "properties": {
           "access": {
@@ -20010,6 +22636,24 @@
           },
           "checkId": {
             "type": "string"
+          },
+          "coveredBy": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CoveringException",
+                "description": "The approved exception that covered this failed run when it arrived, if one did."
+              }
+            ]
+          },
+          "earlier": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CheckException"
+            },
+            "description": "Earlier exceptions of the check's subject, newest first: the renewal chain of `exception`,\nor for a check with none of its own, the exceptions of earlier runs it may renew."
           },
           "eligible": {
             "type": "boolean",
@@ -20027,6 +22671,29 @@
                 "$ref": "#/components/schemas/CheckException"
               }
             ]
+          },
+          "latestExpiresAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Latest expiry a proposal made now may have: the maximum exception length from now. Set\non the read, not on write responses, so a replayed write returns the same body."
+          },
+          "maximumMonths": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The maximum exception length in calendar months that `latestExpiresAt` comes from; set\nwith it."
+          },
+          "proposalWaitsFor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The exception, proposed on another run of the check's rule and target, that a proposal or\nrenewal on this check waits for while a reviewer can still decide it. Set on the read, not\non write responses, and only when that exception is listed in `earlier`."
           }
         }
       },
@@ -20058,6 +22725,32 @@
         ],
         "properties": {
           "memberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ExtendAccess": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "accessEndsOn",
+          "reason"
+        ],
+        "properties": {
+          "accessEndsOn": {
+            "type": "string",
+            "format": "date",
+            "description": "New last UTC date of access, after the current one."
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "reason": {
             "type": "string"
           },
           "workspaceId": {
@@ -20155,8 +22848,7 @@
           {
             "type": "object",
             "required": [
-              "reports",
-              "reportFileLimits"
+              "reports"
             ],
             "properties": {
               "nextBeforeRevision": {
@@ -20165,17 +22857,6 @@
                   "null"
                 ],
                 "format": "int32"
-              },
-              "reportFileLimits": {
-                "oneOf": [
-                  {
-                    "type": "null"
-                  },
-                  {
-                    "$ref": "#/components/schemas/DocumentLimits",
-                    "description": "Limits for attaching the original report file; null when private document storage is\nnot configured, so only the custodian reference can be recorded."
-                  }
-                ]
               },
               "reports": {
                 "type": "array",
@@ -20186,6 +22867,32 @@
             }
           }
         ]
+      },
+      "FindingInput": {
+        "type": "object",
+        "required": [
+          "title"
+        ],
+        "properties": {
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "riskId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Risk in the risk register this finding feeds."
+          },
+          "title": {
+            "type": "string",
+            "description": "Up to 160 characters."
+          }
+        },
+        "additionalProperties": false
       },
       "FindingPage": {
         "type": "object",
@@ -20223,6 +22930,26 @@
           },
           "workspaceId": {
             "type": "string"
+          }
+        }
+      },
+      "FixDocument": {
+        "type": "object",
+        "required": [
+          "id",
+          "version",
+          "title"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },
@@ -21368,6 +24095,118 @@
           }
         }
       },
+      "InviteReviewer": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId",
+          "person"
+        ],
+        "properties": {
+          "lead": {
+            "type": "boolean",
+            "description": "Make this reviewer the lead. The first reviewer of an engagement is always the lead."
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "person": {
+            "$ref": "#/components/schemas/InvitedPerson"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "InvitedPerson": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "An existing reviewer member of the workspace.",
+            "required": [
+              "memberId",
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "member"
+                ]
+              },
+              "memberId": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "A new reviewer, added through member management. In access-code mode a one-time code is\nreturned once; in OIDC mode the identity subject is required and the invitation completes\nat the reviewer's first sign-in.",
+            "required": [
+              "newMemberId",
+              "displayName",
+              "kind"
+            ],
+            "properties": {
+              "contactEmail": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "displayName": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "new"
+                ]
+              },
+              "newMemberId": {
+                "type": "string"
+              },
+              "oidcSubject": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "InvitedReviewer": {
+        "type": "object",
+        "required": [
+          "access",
+          "reviewer"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "accessCode": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/OneTimeCode",
+                "description": "Shown once for a new reviewer in access-code mode. Never stored or logged."
+              }
+            ]
+          },
+          "reviewer": {
+            "$ref": "#/components/schemas/EngagementReviewer"
+          }
+        }
+      },
       "LibraryEntry": {
         "type": "object",
         "required": [
@@ -21962,6 +24801,7 @@
         "required": [
           "access",
           "memberIds",
+          "members",
           "nextAfter"
         ],
         "properties": {
@@ -21973,6 +24813,13 @@
             "items": {
               "type": "string"
             }
+          },
+          "members": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AssignmentMember"
+            },
+            "description": "The same members in the same order, with their display names."
           },
           "nextAfter": {
             "type": [
@@ -22270,6 +25117,34 @@
           }
         }
       },
+      "OffboardVendor": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/VendorRevisionBinding"
+          },
+          {
+            "type": "object",
+            "required": [
+              "endedOn",
+              "dataDisposition",
+              "confirmation"
+            ],
+            "properties": {
+              "confirmation": {
+                "type": "string",
+                "description": "How the return or deletion of data was confirmed, up to 2,000 characters."
+              },
+              "dataDisposition": {
+                "$ref": "#/components/schemas/DataDisposition"
+              },
+              "endedOn": {
+                "type": "string",
+                "format": "date"
+              }
+            }
+          }
+        ]
+      },
       "OfferedEntry": {
         "allOf": [
           {
@@ -22278,6 +25153,7 @@
           {
             "type": "object",
             "required": [
+              "evidence",
               "status",
               "controlId"
             ],
@@ -22288,6 +25164,10 @@
                   "null"
                 ],
                 "description": "The control created from this entry."
+              },
+              "evidence": {
+                "$ref": "#/components/schemas/EvidenceSchedule",
+                "description": "How a control adopted from this entry is evidenced."
               },
               "status": {
                 "$ref": "#/components/schemas/EntryStatus"
@@ -23751,6 +26631,14 @@
           "ambiguous_requirement"
         ]
       },
+      "ProcessingRole": {
+        "type": "string",
+        "enum": [
+          "none",
+          "processor",
+          "subprocessor"
+        ]
+      },
       "ProgramRisk": {
         "type": "object",
         "required": [
@@ -23767,7 +26655,8 @@
           "createdByMemberId",
           "revision",
           "revisedAt",
-          "revisedByMemberId"
+          "revisedByMemberId",
+          "exceptions"
         ],
         "properties": {
           "createdAt": {
@@ -23776,6 +26665,13 @@
           },
           "createdByMemberId": {
             "type": "string"
+          },
+          "exceptions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RiskException"
+            },
+            "description": "Check exceptions that name this risk as the one they accept, newest first."
           },
           "id": {
             "type": "string"
@@ -23944,8 +26840,22 @@
           "reason": {
             "type": "string"
           },
+          "renewsExceptionId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Decided or expired exception of this check that this proposal renews."
+          },
           "requestId": {
             "type": "string"
+          },
+          "riskId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Risk the exception accepts."
           },
           "workspaceId": {
             "type": "string"
@@ -24305,6 +27215,32 @@
         },
         "additionalProperties": false
       },
+      "RecordRemediationFix": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "documentId",
+          "documentVersion"
+        ],
+        "properties": {
+          "documentId": {
+            "type": "string",
+            "description": "Evidence document of the fix."
+          },
+          "documentVersion": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "RecordReport": {
         "allOf": [
           {
@@ -24314,6 +27250,8 @@
             "type": "object",
             "required": [
               "assessedOn",
+              "documentReference",
+              "documentDigest",
               "summary",
               "outcome"
             ],
@@ -24323,31 +27261,87 @@
                 "format": "date"
               },
               "documentDigest": {
-                "type": [
-                  "string",
-                  "null"
-                ],
-                "description": "SHA-256 of the exact document bytes the custodian keeps, prefixed with sha256:. Never sent\nwith reportFileId: the server computes a stored file's digest itself."
+                "type": "string",
+                "description": "SHA-256 of the exact document bytes, prefixed with sha256:."
               },
               "documentReference": {
-                "type": [
-                  "string",
-                  "null"
-                ],
-                "description": "Opaque reference to a document the testing organization keeps. Send it with\ndocumentDigest only when the report stays with the custodian."
+                "type": "string",
+                "description": "Opaque reference to a document retained by the testing organization."
               },
               "outcome": {
                 "$ref": "#/components/schemas/ReportOutcome"
               },
-              "reportFileId": {
+              "summary": {
+                "type": "string"
+              }
+            }
+          }
+        ]
+      },
+      "RecordVendorReview": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/VendorRevisionBinding"
+          },
+          {
+            "type": "object",
+            "required": [
+              "reviewedOn",
+              "decision"
+            ],
+            "properties": {
+              "certificate": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/CertificateInput"
+                  }
+                ]
+              },
+              "decision": {
+                "$ref": "#/components/schemas/VendorReviewDecision"
+              },
+              "findings": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/FindingInput"
+                },
+                "description": "Findings of the review; the request body limit bounds how many fit."
+              },
+              "notes": {
                 "type": [
                   "string",
                   "null"
                 ],
-                "description": "The original report file uploaded to this finding by the same tester."
+                "description": "Up to 2,000 characters."
               },
-              "summary": {
-                "type": "string"
+              "questionnaire": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/DocumentVersionRef",
+                    "description": "Completed questionnaire version."
+                  }
+                ]
+              },
+              "report": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/DocumentVersionRef",
+                    "description": "Received report version, such as an assurance report."
+                  }
+                ]
+              },
+              "reviewedOn": {
+                "type": "string",
+                "format": "date"
               }
             }
           }
@@ -24554,6 +27548,93 @@
         },
         "additionalProperties": false
       },
+      "RemediationHistoryEntry": {
+        "type": "object",
+        "required": [
+          "kind",
+          "recordedAt"
+        ],
+        "properties": {
+          "actor": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RemediationPerson"
+              }
+            ]
+          },
+          "defaultDueOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "dueOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "dueReason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "kind": {
+            "$ref": "#/components/schemas/HistoryKind"
+          },
+          "owner": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RemediationPerson"
+              }
+            ]
+          },
+          "recordedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "severity": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Severity",
+                "description": "On the opening assignment: the severity, its default due date, the chosen due date and\nthe reason for a different date."
+              }
+            ]
+          }
+        }
+      },
+      "RemediationPerson": {
+        "type": "object",
+        "description": "A member by name; `active` is false once they left the workspace or its operator role.",
+        "required": [
+          "id",
+          "displayName",
+          "active"
+        ],
+        "properties": {
+          "active": {
+            "type": "boolean"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          }
+        }
+      },
       "RemediationResponse": {
         "type": "object",
         "required": [
@@ -24581,6 +27662,227 @@
             "type": "string"
           }
         }
+      },
+      "RemediationTask": {
+        "type": "object",
+        "required": [
+          "id",
+          "sourceKind",
+          "sourceId",
+          "title",
+          "failedAt",
+          "unowned",
+          "overdue",
+          "status",
+          "history"
+        ],
+        "properties": {
+          "checkId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The check to open for this task, when the source is a check."
+          },
+          "closedBy": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ClosedBy"
+              }
+            ]
+          },
+          "defaultDueOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The due date the severity gave by default; absent on GitHub scheduled-check tasks."
+          },
+          "dueOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "Fixed when the task is first recorded; absent on GitHub tasks recorded before due dates."
+          },
+          "dueReason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why the due date differs from the default, when it does."
+          },
+          "failedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "fixDocument": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/FixDocument"
+              }
+            ]
+          },
+          "history": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RemediationHistoryEntry"
+            },
+            "description": "Assignments, owner changes and recorded closures, oldest first."
+          },
+          "id": {
+            "type": "string"
+          },
+          "overdue": {
+            "type": "boolean"
+          },
+          "owner": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RemediationPerson",
+                "description": "Kept when the owner loses the operator role, cleared when the owner leaves the\nworkspace; either way `unowned` says the task needs a new owner."
+              }
+            ]
+          },
+          "proofCheckId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "proofCheckedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "provider": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`github` for GitHub checks; otherwise the connector; absent for findings."
+          },
+          "severity": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Severity",
+                "description": "Chosen when the task was opened; absent on GitHub scheduled-check tasks."
+              }
+            ]
+          },
+          "sourceId": {
+            "type": "string",
+            "description": "The record the task was opened from: a check or a finding."
+          },
+          "sourceKind": {
+            "$ref": "#/components/schemas/SourceKind"
+          },
+          "status": {
+            "$ref": "#/components/schemas/RemediationTaskStatus",
+            "description": "Verified once a later complete passing run of the subject exists (automated sources)\nor an operator recorded the fix with evidence (other sources)."
+          },
+          "targetName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "unowned": {
+            "type": "boolean"
+          },
+          "verifiedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "verifiedBy": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RemediationPerson",
+                "description": "The operator who recorded the closure; absent when a run closed the task."
+              }
+            ]
+          }
+        }
+      },
+      "RemediationTaskPage": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "tasks"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "nextBefore": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tasks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RemediationTask"
+            }
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        }
+      },
+      "RemediationTaskStatus": {
+        "type": "string",
+        "enum": [
+          "open",
+          "verified"
+        ]
+      },
+      "ReopenEngagement": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "reason"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
       },
       "ReplayAcknowledgement": {
         "type": "object",
@@ -24629,6 +27931,7 @@
           "recordedByMemberId",
           "assessedOn",
           "recordedAt",
+          "documentReference",
           "documentDigest",
           "summary",
           "outcome"
@@ -24639,26 +27942,10 @@
             "format": "date"
           },
           "documentDigest": {
-            "type": "string",
-            "description": "SHA-256 of the report bytes, prefixed with sha256:. For a stored file the server computed it."
+            "type": "string"
           },
           "documentReference": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "Custodian reference of a report that stays with the custodian; absent when the file is stored."
-          },
-          "file": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/ReportFile",
-                "description": "The stored original report file, when the tester attached one."
-              }
-            ]
+            "type": "string"
           },
           "findingId": {
             "type": "string"
@@ -24682,41 +27969,6 @@
           },
           "summary": {
             "type": "string"
-          }
-        }
-      },
-      "ReportFile": {
-        "type": "object",
-        "description": "An original report file the server stored for a finding.",
-        "required": [
-          "id",
-          "fileName",
-          "sizeBytes",
-          "contentType",
-          "digest",
-          "uploadedAt"
-        ],
-        "properties": {
-          "contentType": {
-            "type": "string"
-          },
-          "digest": {
-            "type": "string",
-            "description": "SHA-256 the server computed over the stored bytes, prefixed with sha256:."
-          },
-          "fileName": {
-            "type": "string"
-          },
-          "id": {
-            "type": "string"
-          },
-          "sizeBytes": {
-            "type": "integer",
-            "format": "int64"
-          },
-          "uploadedAt": {
-            "type": "string",
-            "format": "date-time"
           }
         }
       },
@@ -25257,6 +28509,16 @@
           }
         ]
       },
+      "ReviewState": {
+        "type": "string",
+        "description": "The review time state, computed on the server against its UTC date and the due-soon setting.",
+        "enum": [
+          "not_scheduled",
+          "upcoming",
+          "due_soon",
+          "overdue"
+        ]
+      },
       "ReviseControl": {
         "allOf": [
           {
@@ -25466,6 +28728,34 @@
           }
         }
       },
+      "RiskException": {
+        "type": "object",
+        "required": [
+          "id",
+          "checkId",
+          "checkTitle",
+          "state",
+          "expiresAt"
+        ],
+        "properties": {
+          "checkId": {
+            "type": "string"
+          },
+          "checkTitle": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string"
+          },
+          "state": {
+            "$ref": "#/components/schemas/ExceptionState"
+          }
+        }
+      },
       "RiskLevel": {
         "type": "string",
         "enum": [
@@ -25518,6 +28808,57 @@
           "avoid",
           "transfer"
         ]
+      },
+      "RiskVendorFinding": {
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "vendorId",
+          "vendorName",
+          "reviewId",
+          "reviewedOn"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "reviewId": {
+            "type": "string"
+          },
+          "reviewedOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "title": {
+            "type": "string"
+          },
+          "vendorId": {
+            "type": "string"
+          },
+          "vendorName": {
+            "type": "string"
+          }
+        }
+      },
+      "RiskVendorFindings": {
+        "type": "object",
+        "required": [
+          "access",
+          "findings"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "findings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RiskVendorFinding"
+            },
+            "description": "Up to 30 vendor review findings linked to the risk, newest first."
+          }
+        }
       },
       "Role": {
         "type": "string",
@@ -26470,6 +29811,32 @@
           }
         }
       },
+      "Severity": {
+        "type": "string",
+        "description": "How urgent a fix is, on the CVSS qualitative scale. The operator chooses it when opening a\ntask; it sets the default due date and is fixed with the task.",
+        "enum": [
+          "critical",
+          "high",
+          "medium",
+          "low"
+        ]
+      },
+      "SeverityDueDate": {
+        "type": "object",
+        "required": [
+          "severity",
+          "dueOn"
+        ],
+        "properties": {
+          "dueOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "severity": {
+            "$ref": "#/components/schemas/Severity"
+          }
+        }
+      },
       "SignIn": {
         "type": "object",
         "required": [
@@ -26494,6 +29861,16 @@
           "complete"
         ]
       },
+      "SourceKind": {
+        "type": "string",
+        "description": "The record a task is opened from. Other modules open tasks for their own findings by adding\na kind here (and to the `remediation_tasks_source` constraint) and calling [`open`].",
+        "enum": [
+          "github_scheduled_check",
+          "connector_check",
+          "review_disposition",
+          "external_finding"
+        ]
+      },
       "StartLogin": {
         "type": "object",
         "required": [
@@ -26504,6 +29881,13 @@
             "type": "string"
           }
         }
+      },
+      "StartVendorUse": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/VendorRevisionBinding"
+          }
+        ]
       },
       "StarterLibrary": {
         "type": "object",
@@ -27043,12 +30427,17 @@
           "requirements",
           "howToFix",
           "versions",
+          "connectorHealth",
           "state",
           "scopes"
         ],
         "properties": {
           "cadence": {
             "$ref": "#/components/schemas/TestCadence"
+          },
+          "connectorHealth": {
+            "$ref": "#/components/schemas/ConnectorHealth",
+            "description": "The latest recorded health of the source connection, separate from any result."
           },
           "howToFix": {
             "type": "string"
@@ -27095,6 +30484,33 @@
               "$ref": "#/components/schemas/TestRuleVersion"
             },
             "description": "Newest first; the first is the version this release runs."
+          }
+        }
+      },
+      "TestIntendedControl": {
+        "type": "object",
+        "description": "A control whose current revision names the rule as the one that checks it, before any\nresult is pinned to it.",
+        "required": [
+          "controlId",
+          "title",
+          "controlRevision",
+          "ruleVersion"
+        ],
+        "properties": {
+          "controlId": {
+            "type": "string"
+          },
+          "controlRevision": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The control's current revision."
+          },
+          "ruleVersion": {
+            "type": "string",
+            "description": "The rule version the control names."
+          },
+          "title": {
+            "type": "string"
           }
         }
       },
@@ -27155,7 +30571,8 @@
         "required": [
           "entry",
           "runs",
-          "controls"
+          "controls",
+          "intendedControls"
         ],
         "properties": {
           "access": {
@@ -27172,10 +30589,18 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/TestPinnedControl"
-            }
+            },
+            "description": "Controls that pin one of the rule's checks as evidence."
           },
           "entry": {
             "$ref": "#/components/schemas/TestCatalogEntry"
+          },
+          "intendedControls": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TestIntendedControl"
+            },
+            "description": "Controls whose current revision names this rule, whether or not it has run."
           },
           "nextAfter": {
             "type": [
@@ -27357,6 +30782,128 @@
           }
         }
       },
+      "Tier": {
+        "type": "string",
+        "description": "Ordered from least to most critical.",
+        "enum": [
+          "low",
+          "medium",
+          "high"
+        ]
+      },
+      "TierOption": {
+        "type": "object",
+        "required": [
+          "id",
+          "label",
+          "tier"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "tier": {
+            "$ref": "#/components/schemas/Tier"
+          }
+        },
+        "additionalProperties": false
+      },
+      "TierQuestion": {
+        "type": "object",
+        "required": [
+          "id",
+          "text",
+          "source",
+          "options"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TierOption"
+            }
+          },
+          "source": {
+            "type": "string",
+            "description": "Framework references the question rests on."
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "TierRule": {
+        "type": "object",
+        "required": [
+          "id",
+          "reviewInterval",
+          "reviewMustExamineOneOf",
+          "source"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/Tier"
+          },
+          "reviewInterval": {
+            "$ref": "#/components/schemas/ReviewInterval"
+          },
+          "reviewMustExamineOneOf": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExaminedKind"
+            },
+            "description": "A review of a vendor in this tier examines at least one of these. Empty means no requirement."
+          },
+          "source": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "Tiering": {
+        "type": "object",
+        "description": "The tiering rule as shipped, served to the web so forms show the same questions.",
+        "required": [
+          "formatVersion",
+          "note",
+          "dataShared",
+          "questions",
+          "tiers"
+        ],
+        "properties": {
+          "dataShared": {
+            "$ref": "#/components/schemas/DataSharedTiers"
+          },
+          "formatVersion": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "note": {
+            "type": "string"
+          },
+          "questions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TierQuestion"
+            }
+          },
+          "tiers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TierRule"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
       "TreatmentControlLink": {
         "type": "object",
         "required": [
@@ -27526,6 +31073,694 @@
           }
         },
         "additionalProperties": false
+      },
+      "Vendor": {
+        "type": "object",
+        "required": [
+          "id",
+          "revision",
+          "change",
+          "name",
+          "service",
+          "ownerMemberId",
+          "ownerName",
+          "dataShared",
+          "processingRole",
+          "country",
+          "contractReference",
+          "contractSignedOn",
+          "dpaReference",
+          "dpaSignedOn",
+          "status",
+          "tier",
+          "tierAnswers",
+          "tierAssessedOn",
+          "lastReviewedOn",
+          "nextReviewOn",
+          "reviewState",
+          "approvedByMemberId",
+          "approvedByName",
+          "approvedOn",
+          "approvalConditions",
+          "dpaExemptionReason",
+          "endedOn",
+          "dataDisposition",
+          "dispositionConfirmation",
+          "certificateName",
+          "certificateExpiresOn",
+          "certificateState",
+          "revisedByMemberId",
+          "revisedByName",
+          "revisedAt",
+          "createdByMemberId",
+          "createdAt"
+        ],
+        "properties": {
+          "approvalConditions": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "approvedByMemberId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "approvedByName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "approvedOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "certificateExpiresOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "certificateName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Certificate from the latest review that recorded one."
+          },
+          "certificateState": {
+            "$ref": "#/components/schemas/CertificateState"
+          },
+          "change": {
+            "$ref": "#/components/schemas/VendorChange",
+            "description": "What the latest revision changed."
+          },
+          "contractReference": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "contractSignedOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "country": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "createdByMemberId": {
+            "type": "string"
+          },
+          "dataDisposition": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/DataDisposition"
+              }
+            ]
+          },
+          "dataShared": {
+            "$ref": "#/components/schemas/DataShared"
+          },
+          "dispositionConfirmation": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "dpaExemptionReason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why a vendor receiving personal data was approved without a data processing agreement."
+          },
+          "dpaReference": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "dpaSignedOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "endedOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "id": {
+            "type": "string"
+          },
+          "lastReviewedOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "name": {
+            "type": "string"
+          },
+          "nextReviewOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "ownerMemberId": {
+            "type": "string"
+          },
+          "ownerName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "processingRole": {
+            "$ref": "#/components/schemas/ProcessingRole"
+          },
+          "reviewState": {
+            "$ref": "#/components/schemas/ReviewState"
+          },
+          "revisedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "revisedByMemberId": {
+            "type": "string"
+          },
+          "revisedByName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "service": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/VendorStatus"
+          },
+          "tier": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Tier"
+              }
+            ]
+          },
+          "tierAnswers": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "Answers to the tier questions by question ID.",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "tierAssessedOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          }
+        }
+      },
+      "VendorCertificate": {
+        "type": "object",
+        "required": [
+          "name",
+          "expiresOn",
+          "document"
+        ],
+        "properties": {
+          "document": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ExaminedDocument"
+              }
+            ]
+          },
+          "expiresOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "VendorChange": {
+        "type": "string",
+        "enum": [
+          "created",
+          "edited",
+          "tiered",
+          "approved",
+          "in_use",
+          "reviewed",
+          "ended"
+        ]
+      },
+      "VendorDetail": {
+        "type": "object",
+        "required": [
+          "access",
+          "tiering",
+          "vendor",
+          "reviews",
+          "revisions",
+          "revisionsNextBefore"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "reviews": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VendorReview"
+            },
+            "description": "Up to 30 reviews, newest first."
+          },
+          "revisions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Vendor"
+            },
+            "description": "Up to 30 revisions, newest first."
+          },
+          "revisionsNextBefore": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Pass to `GET /api/vendors/{id}/revisions` for older revisions; null when there are none."
+          },
+          "tiering": {
+            "$ref": "#/components/schemas/Tiering"
+          },
+          "vendor": {
+            "$ref": "#/components/schemas/Vendor"
+          }
+        }
+      },
+      "VendorFields": {
+        "type": "object",
+        "description": "The fields an operator records on a vendor.",
+        "required": [
+          "name",
+          "service",
+          "ownerMemberId",
+          "dataShared",
+          "processingRole",
+          "country"
+        ],
+        "properties": {
+          "contractReference": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "contractSignedOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "country": {
+            "type": "string",
+            "description": "Country where the vendor processes data, up to 160 characters."
+          },
+          "dataShared": {
+            "$ref": "#/components/schemas/DataShared"
+          },
+          "dpaReference": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Data processing agreement reference."
+          },
+          "dpaSignedOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "name": {
+            "type": "string",
+            "description": "Up to 160 characters after trimming."
+          },
+          "ownerMemberId": {
+            "type": "string"
+          },
+          "processingRole": {
+            "$ref": "#/components/schemas/ProcessingRole"
+          },
+          "service": {
+            "type": "string",
+            "description": "The service provided, up to 2,000 characters after trimming."
+          }
+        }
+      },
+      "VendorFinding": {
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "description",
+          "riskId",
+          "riskTitle"
+        ],
+        "properties": {
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "riskId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Linked risk; null when none, or when the reader cannot open the risk register."
+          },
+          "riskTitle": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "VendorPage": {
+        "type": "object",
+        "required": [
+          "access",
+          "tiering",
+          "vendors",
+          "total",
+          "nextBefore"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "nextBefore": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tiering": {
+            "$ref": "#/components/schemas/Tiering"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Vendors matching the view and search across all pages."
+          },
+          "vendors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Vendor"
+            }
+          }
+        }
+      },
+      "VendorResponse": {
+        "type": "object",
+        "required": [
+          "access",
+          "vendor"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "vendor": {
+            "$ref": "#/components/schemas/Vendor"
+          }
+        }
+      },
+      "VendorReview": {
+        "type": "object",
+        "required": [
+          "id",
+          "vendorId",
+          "vendorRevision",
+          "reviewedOn",
+          "reviewerMemberId",
+          "reviewerName",
+          "report",
+          "questionnaire",
+          "certificate",
+          "documentsNotShared",
+          "decision",
+          "decisionNotes",
+          "findings",
+          "recordedAt"
+        ],
+        "properties": {
+          "certificate": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/VendorCertificate"
+              }
+            ]
+          },
+          "decision": {
+            "$ref": "#/components/schemas/VendorReviewDecision"
+          },
+          "decisionNotes": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "documentsNotShared": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Examined document versions left out above because they are not shared with an open\nengagement of the reviewer reading; always 0 for operators."
+          },
+          "findings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VendorFinding"
+            }
+          },
+          "id": {
+            "type": "string"
+          },
+          "questionnaire": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ExaminedDocument"
+              }
+            ]
+          },
+          "recordedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "report": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ExaminedDocument"
+              }
+            ]
+          },
+          "reviewedOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "reviewerMemberId": {
+            "type": "string"
+          },
+          "reviewerName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "vendorId": {
+            "type": "string"
+          },
+          "vendorRevision": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The vendor revision the review recorded."
+          }
+        }
+      },
+      "VendorReviewDecision": {
+        "type": "string",
+        "enum": [
+          "continue",
+          "continue_with_conditions",
+          "end_relationship"
+        ]
+      },
+      "VendorReviewResponse": {
+        "type": "object",
+        "required": [
+          "access",
+          "vendor",
+          "review"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "review": {
+            "$ref": "#/components/schemas/VendorReview"
+          },
+          "vendor": {
+            "$ref": "#/components/schemas/Vendor"
+          }
+        }
+      },
+      "VendorRevisionBinding": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/VendorWriteBinding"
+          },
+          {
+            "type": "object",
+            "required": [
+              "expectedRevision"
+            ],
+            "properties": {
+              "expectedRevision": {
+                "type": "integer",
+                "format": "int32"
+              }
+            }
+          }
+        ],
+        "description": "Every vendor change names the revision it was made against."
+      },
+      "VendorRevisionPage": {
+        "type": "object",
+        "required": [
+          "access",
+          "revisions",
+          "nextBefore"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "nextBefore": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "revisions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Vendor"
+            }
+          }
+        }
+      },
+      "VendorStatus": {
+        "type": "string",
+        "enum": [
+          "proposed",
+          "approved",
+          "in_use",
+          "ended"
+        ]
+      },
+      "VendorView": {
+        "type": "string",
+        "enum": [
+          "all",
+          "subprocessors"
+        ]
+      },
+      "VendorWriteBinding": {
+        "type": "object",
+        "description": "Binds a write to the signed-in member and names it for replay.",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        }
       },
       "VerifiedProof": {
         "type": "object",
@@ -27786,7 +32021,8 @@
           "decide_exception",
           "acknowledge_policy",
           "record_report",
-          "review_audit"
+          "review_audit",
+          "record_vendor_review"
         ]
       },
       "WorkGroup": {
@@ -27944,7 +32180,9 @@
           "expired_exception",
           "policy_acknowledgement",
           "finding",
-          "engagement"
+          "engagement",
+          "vendor_review",
+          "vendor_certificate"
         ]
       },
       "WorkState": {

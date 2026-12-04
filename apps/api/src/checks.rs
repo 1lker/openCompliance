@@ -155,6 +155,25 @@ pub(crate) async fn read(
     let Some((workspace, reviewer)) = scope(member) else {
         return Ok(Vec::new());
     };
+    read_scoped(connection, workspace, reviewer, check_id).await
+}
+
+/// Reads one check of a workspace as its operators see it, for a writer that records the check's
+/// evidence revision without a signed-in member.
+pub(crate) async fn read_for_operators(
+    connection: &mut PgConnection,
+    workspace: &str,
+    check_id: &str,
+) -> Result<Vec<Check>, sqlx::Error> {
+    read_scoped(connection, workspace, None, check_id).await
+}
+
+async fn read_scoped(
+    connection: &mut PgConnection,
+    workspace: &str,
+    reviewer: Option<&str>,
+    check_id: &str,
+) -> Result<Vec<Check>, sqlx::Error> {
     sqlx::query_as(&format!(
         r#"
         SELECT checks.*,

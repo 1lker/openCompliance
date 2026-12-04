@@ -1,18 +1,18 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import type { ISODateString } from "@astryxdesign/core/Calendar";
-import { DateInput } from "@astryxdesign/core/DateInput";
 import { Divider } from "@astryxdesign/core/Divider";
-import { Heading } from "@astryxdesign/core/Heading";
+import { Drawer, DrawerHeader } from "@astryxdesign/core/Drawer";
 import { HStack } from "@astryxdesign/core/HStack";
+import { Selector } from "@astryxdesign/core/Selector";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { VStack } from "@astryxdesign/core/VStack";
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type RefObject } from "react";
+import { useCallback, useMemo, useRef, useState, type FormEvent } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import type { Statement } from "../applicability-statements/transport";
-import { AssignmentMemberSelector } from "../assignment-members/AssignmentMemberSelector";
 import { ControlScopeError } from "../controls/transport";
+import { DateField } from "../ui/DateField";
 import CreateEngagementWindow from "./CreateEngagementWindow";
 import { CreateEngagementSelectionPicker } from "./CreateEngagementSelectionPicker";
 import EngagementStatementPicker from "./EngagementStatementPicker";
@@ -24,7 +24,6 @@ import {
   canonicalizeProwlerSelections,
   canonicalizeSelections,
   isAuthError,
-  isValidId,
   isValidIsoDate,
   isValidTitle,
   manualRecord,
@@ -44,6 +43,7 @@ import {
   type SelectedManualEvidence,
 } from "./types";
 import { useCreateEngagementCandidates } from "./useCreateEngagementCandidates";
+import { useReviewerDirectory } from "./useReviewerDirectory";
 import { useStableRequestId } from "./useStableRequestId";
 
 type EngagementPins = {
@@ -74,24 +74,49 @@ function refusalSummary(count: number) {
     : `${count} selected records cannot be included.`;
 }
 
-export function CreateEngagementForm({
+function asDate(value: string) {
+  return isValidIsoDate(value) ? (value as ISODateString) : undefined;
+}
+
+/** The create form in its side drawer. The drawer opens from the page header's primary action. */
+export function CreateEngagementDrawer({ isOpen, ...props }: {
+  isOpen: boolean;
+  access: WorkspaceAccess;
+  onCreated: (engagement: AuditEngagement) => void;
+  onCancel: () => void;
+  onAuthFailure: (error?: ApiError) => void;
+}) {
+  return (
+    <Drawer isOpen={isOpen} onOpenChange={(open) => { if (!open) props.onCancel(); }} purpose="form"
+      label="Create audit engagement" width={720}>
+      <DrawerHeader
+        title="Create audit engagement"
+        subtitle="The audit team sees it after you release it, during its access window."
+        onOpenChange={(open) => { if (!open) props.onCancel(); }}
+      />
+      {isOpen && <CreateEngagementForm {...props} />}
+    </Drawer>
+  );
+}
+
+function CreateEngagementForm({
   access,
   onCreated,
   onCancel,
   onAuthFailure,
-  headingRef,
 }: {
   access: WorkspaceAccess;
   onCreated: (engagement: AuditEngagement) => void;
   onCancel: () => void;
   onAuthFailure: (error?: ApiError) => void;
-  headingRef: RefObject<HTMLHeadingElement | null>;
 }) {
   const [title, setTitle] = useState("");
-  const [reviewerMemberId, setReviewerMemberId] = useState("");
-  const [returnedReviewerIds, setReturnedReviewerIds] = useState<ReadonlySet<string>>(() => new Set());
+  const [leadMemberId, setLeadMemberId] = useState<string>();
+  const reviewerDirectory = useReviewerDirectory(access, true);
   const [periodFrom, setPeriodFrom] = useState("");
   const [periodUntil, setPeriodUntil] = useState("");
+  const [accessStartsOn, setAccessStartsOn] = useState("");
+  const [accessEndsOn, setAccessEndsOn] = useState("");
   const [pinned, setPinned] = useState<EngagementPins>({
     selections: [],
     manualEvidence: [],
@@ -111,10 +136,6 @@ export function CreateEngagementForm({
     scopeInvalid.current = true;
     onAuthFailure(failure);
   }, [onAuthFailure]);
-
-  useEffect(() => {
-    headingRef.current?.focus();
-  }, [headingRef]);
 
   const addSelection = useCallback((selection: AuditSelection) => {
     setPinned((prev) => {
@@ -194,11 +215,17 @@ export function CreateEngagementForm({
     .map(({ pin }) => ({ controlId: pin.controlId, pinId: pin.id }))
     .sort((a, b) => a.controlId.localeCompare(b.controlId) || a.pinId.localeCompare(b.pinId)), [documents]);
   const normalizedTitle = title.trim();
-  const normalizedReviewer = reviewerMemberId.trim();
+  const normalizedReviewer = leadMemberId ?? "";
   const periodValid = isValidIsoDate(periodFrom) && isValidIsoDate(periodUntil) && periodFrom < periodUntil;
-  const reviewerValid = isValidId(normalizedReviewer)
-    && normalizedReviewer !== access.memberId
-    && returnedReviewerIds.has(normalizedReviewer);
+  const accessValid = isValidIsoDate(accessStartsOn) && isValidIsoDate(accessEndsOn) && accessStartsOn <= accessEndsOn;
+  const reviewerOptions = reviewerDirectory.status === "ready"
+    ? reviewerDirectory.reviewers.filter((member) => member.deactivatedAt === null && member.memberId !== access.memberId)
+      .map((member) => ({
+        value: member.memberId,
+        label: member.displayName?.trim() || member.memberId,
+        description: member.contactEmail ?? undefined,
+      }))
+    : [];
   const titleValid = isValidTitle(normalizedTitle);
   const selectionCount = countSelections(pinned);
   // A refusal answers the period that was submitted and applies to the records still selected: once the
@@ -226,15 +253,15 @@ export function CreateEngagementForm({
     && (windowSample.window.populationCount === 0 || windowSample.samples.length > 0));
   const canonicalWindow = useMemo(() => windowSample ? canonicalWindowSample(windowSample) : undefined, [windowSample]);
   const canSubmit = titleValid
-    && reviewerValid
     && periodValid
+    && accessValid
     && selectionCount >= 1
     && selectionCount <= 50
     && windowValid;
   const missing = [
     !titleValid && "a title",
-    !reviewerValid && "a reviewer",
     !periodValid && "a valid UTC period",
+    !accessValid && "the audit team's access dates",
     selectionCount < 1 && "at least one evidence selection",
     !windowValid && "a collection window that fits the period with its sample",
   ].filter((entry): entry is string => Boolean(entry));
@@ -248,6 +275,8 @@ export function CreateEngagementForm({
         reviewerMemberId: normalizedReviewer,
         periodFrom,
         periodUntil,
+        accessStartsOn,
+        accessEndsOn,
         selections: canonicalSelections,
         manualEvidenceSelections: canonicalManualSelections,
         prowlerEvidenceSelections: canonicalProwlerSelections,
@@ -255,7 +284,7 @@ export function CreateEngagementForm({
         githubWindowSample: canonicalWindow,
         documentVersionSelections: canonicalDocumentSelections,
       }),
-    [access.memberId, access.workspaceId, canonicalDocumentSelections, canonicalManualSelections, canonicalProwlerSelections, canonicalSelections, canonicalWindow, normalizedReviewer, normalizedTitle, periodFrom, periodUntil, statement?.id],
+    [access.memberId, access.workspaceId, canonicalDocumentSelections, canonicalManualSelections, canonicalProwlerSelections, canonicalSelections, canonicalWindow, normalizedReviewer, normalizedTitle, periodFrom, periodUntil, accessStartsOn, accessEndsOn, statement?.id],
   );
   const { getRequestId, rotateRequestId } = useStableRequestId(normalizedKey);
 
@@ -275,9 +304,11 @@ export function CreateEngagementForm({
           memberId: access.memberId,
           requestId,
           title: normalizedTitle,
-          reviewerMemberId: normalizedReviewer,
+          ...(normalizedReviewer ? { reviewerMemberId: normalizedReviewer } : {}),
           periodFrom,
           periodUntil,
+          accessStartsOn,
+          accessEndsOn,
           selections: canonicalSelections,
           ...(canonicalManualSelections.length ? { manualEvidenceSelections: canonicalManualSelections } : {}),
           ...(canonicalProwlerSelections.length ? { prowlerEvidenceSelections: canonicalProwlerSelections } : {}),
@@ -317,10 +348,14 @@ export function CreateEngagementForm({
         } else if (error.code === "invalid_github_window_sample" || error.code === "invalid_github_population"
           || error.code === "github_window_incomplete") {
           setSubmitError("This collection window or its exact sample is unavailable. Choose the window and sample again.");
+        } else if (error.code === "invalid_access_window") {
+          setSubmitError("The access window must start on or before its last day, and the last day cannot be in the past.");
+        } else if (error.code === "access_window_too_long") {
+          setSubmitError("This access window is longer than this deployment allows. Choose an earlier last day.");
         } else if (error.status === 404) {
           setSubmitError("The reviewer or a selected evidence record is unavailable in this workspace.");
         } else if (error.status === 400) {
-          setSubmitError("Verify the title, reviewer member ID, UTC dates, and selected items.");
+          setSubmitError("Check the title, the lead reviewer, the dates and the selected items.");
         } else {
           setSubmitError("Could not create the audit engagement. Try again.");
         }
@@ -334,21 +369,9 @@ export function CreateEngagementForm({
   }
 
   return (
-    <VStack
-      as="section"
-      gap={5}
-      className="engagements-detail-sheet engagements-form-section"
-      aria-labelledby="create-engagement-heading"
-    >
-      <HStack gap={3} justify="between" vAlign="center" wrap="wrap">
-        <Heading level={2} id="create-engagement-heading" tabIndex={-1} ref={headingRef}>
-          Create audit engagement
-        </Heading>
-        <Button label="Cancel" variant="ghost" onClick={onCancel} isDisabled={submitting} />
-      </HStack>
-
+    <VStack gap={0} className="engagements-form-section">
       <form ref={formRef} onSubmit={(event) => void handleSubmit(event)}>
-        <VStack gap={4}>
+        <VStack gap={4} padding={4}>
           {refused.length > 0 && (
             <div ref={refusalBannerRef} tabIndex={-1}>
               <Banner
@@ -380,47 +403,19 @@ export function CreateEngagementForm({
             }
           />
 
-          <AssignmentMemberSelector
-            access={access}
-            role="reviewer"
-            label="Reviewer member ID"
-            description="Provisioned reviewer in this workspace (different from the operator)."
-            placeholder="Select reviewer"
-            value={reviewerMemberId}
-            onChange={setReviewerMemberId}
-            onReturnedIdsChange={setReturnedReviewerIds}
-            onAuthFailure={(error) => guardAccess(error?.status === 404 ? undefined : error)}
-            isRequired
-            isDisabled={submitting}
-            width="100%"
-            status={
-              reviewerMemberId.trim().length > 0 && !reviewerValid
-                ? {
-                    type: "error",
-                    message:
-                      normalizedReviewer === access.memberId
-                        ? "Reviewer must be a different member from the operator."
-                        : "Select a provisioned reviewer from the workspace members list.",
-                  }
-                : undefined
-            }
-          />
-
           <div className="engagements-period-grid">
-            <DateInput
-              label="Period start (UTC, inclusive)"
-              description="First included UTC date."
-              presentation="native"
-              value={isValidIsoDate(periodFrom) ? (periodFrom as ISODateString) : undefined}
+            <DateField
+              label="Audit period start"
+              description="UTC, first included day."
+              value={asDate(periodFrom)}
               onChange={(next) => setPeriodFrom(next ?? "")}
               isRequired
               isDisabled={submitting}
             />
-            <DateInput
-              label="Period end (UTC, exclusive)"
-              description="First excluded UTC date."
-              presentation="native"
-              value={isValidIsoDate(periodUntil) ? (periodUntil as ISODateString) : undefined}
+            <DateField
+              label="Audit period end"
+              description="UTC, first excluded day."
+              value={asDate(periodUntil)}
               onChange={(next) => setPeriodUntil(next ?? "")}
               isRequired
               isDisabled={submitting}
@@ -431,6 +426,44 @@ export function CreateEngagementForm({
               }
             />
           </div>
+
+          <div className="engagements-period-grid">
+            <DateField
+              label="Access starts"
+              description="UTC. The audit team can sign in from this day."
+              value={asDate(accessStartsOn)}
+              onChange={(next) => setAccessStartsOn(next ?? "")}
+              isRequired
+              isDisabled={submitting}
+            />
+            <DateField
+              label="Access ends"
+              description="UTC, last day included. It cannot be in the past."
+              value={asDate(accessEndsOn)}
+              onChange={(next) => setAccessEndsOn(next ?? "")}
+              isRequired
+              isDisabled={submitting}
+              status={
+                isValidIsoDate(accessStartsOn) && isValidIsoDate(accessEndsOn) && accessStartsOn > accessEndsOn
+                  ? { type: "error", message: "Access must end on or after the day it starts." }
+                  : undefined
+              }
+            />
+          </div>
+
+          <Selector
+            label="Lead reviewer"
+            description={reviewerDirectory.status === "error"
+              ? "Reviewers could not be loaded. You can invite the audit team after creating the engagement."
+              : "The lead reviewer can complete the engagement. Invite more reviewers from the engagement."}
+            placeholder={reviewerOptions.length > 0 ? "Choose by name" : "No reviewers in this workspace yet"}
+            options={reviewerOptions}
+            value={leadMemberId}
+            onChange={(value) => setLeadMemberId(value ?? undefined)}
+            isOptional
+            isDisabled={submitting || reviewerOptions.length === 0}
+            width="100%"
+          />
 
           <Divider />
 
@@ -526,15 +559,7 @@ export function CreateEngagementForm({
 
           {submitError && <Banner status="error" role="alert" title={submitError} />}
 
-          <HStack gap={2} wrap="wrap">
-            <Button
-              type="submit"
-              label="Create engagement"
-              variant="primary"
-              className="engagements-touch-action"
-              isLoading={submitting}
-              isDisabled={!canSubmit}
-            />
+          <HStack gap={2} wrap="wrap" justify="end" vAlign="center">
             {!canSubmit && missing.length > 0 && (
               <Text type="supporting" color="secondary" role="status">
                 {`Add ${missing.join(", ")} to create the engagement.`}
@@ -546,6 +571,14 @@ export function CreateEngagementForm({
               className="engagements-touch-action"
               isDisabled={submitting}
               onClick={onCancel}
+            />
+            <Button
+              type="submit"
+              label="Create engagement"
+              variant="primary"
+              className="engagements-touch-action"
+              isLoading={submitting}
+              isDisabled={!canSubmit}
             />
           </HStack>
         </VStack>

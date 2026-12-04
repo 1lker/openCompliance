@@ -162,12 +162,12 @@ test("assigned tester reports and auditor reviews only selected evidence in Comp
     await expect(opPage).toHaveURL("/?view=engagements");
     await expect(opPage.getByRole("heading", { name: "Audit engagements", exact: true, level: 1 })).toBeVisible();
 
-    await opPage.getByRole("button", { name: "New engagement", exact: true }).click();
+    await opPage.getByRole("button", { name: "Create engagement", exact: true }).click();
     await opPage.getByLabel("Engagement title").fill(engagementTitle);
-    await opPage.getByRole("combobox", { name: /^Reviewer member ID/ }).click();
-    await opPage.getByRole("option", { name: "alpha-auditor", exact: true }).click();
-    await opPage.getByLabel("Period start (UTC, inclusive)").fill("2026-01-10");
-    await opPage.getByLabel("Period end (UTC, exclusive)").fill("2026-01-20");
+    await opPage.getByLabel("Audit period start").fill("2026-01-10");
+    await opPage.getByLabel("Audit period end").fill("2026-01-20");
+    await opPage.getByLabel("Access starts").fill("2026-12-01");
+    await opPage.getByLabel("Access ends").fill("2027-12-31");
 
     await opPage.getByRole("button", { name: "Select Alpha in-window passed check", exact: true }).click();
     await expect(opPage.getByRole("button", { name: "Remove Alpha in-window passed check", exact: true })).toBeVisible();

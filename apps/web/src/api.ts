@@ -1,4 +1,5 @@
 import type { components, paths } from "./generated/schema";
+import { clearAccessEnded, noteSessionRefusal } from "./access-ended/accessEnded";
 
 type CheckPageResponse =
   paths["/api/check-summaries"]["get"]["responses"][200]["content"]["application/json"];
@@ -123,7 +124,7 @@ function decodeObservation(value: unknown): Observation {
   };
 }
 
-function decodeCheckSource(value: unknown): CheckSource {
+export function decodeCheckSource(value: unknown): CheckSource {
   if (
     !isRecord(value)
     || typeof value.provider !== "string"
@@ -307,7 +308,11 @@ export async function changeSession(code?: string): Promise<void> {
   const response = await fetch("/api/session", code === undefined
     ? { method: "DELETE" }
     : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code }) });
-  if (!response.ok) throw new ApiError(response.status);
+  if (!response.ok) {
+    if (code !== undefined) await noteSessionRefusal(response);
+    throw new ApiError(response.status);
+  }
+  if (code !== undefined) clearAccessEnded();
 }
 
 async function requestCheckDownload(
@@ -337,6 +342,9 @@ export function downloadVerificationBundle(id: string, workspaceId: string, sign
 
 export async function loadSession(signal?: AbortSignal): Promise<WorkspaceAccess> {
   const response = await fetch("/api/session", { signal, cache: "no-store" });
-  if (!response.ok) throw new ApiError(response.status);
+  if (!response.ok) {
+    await noteSessionRefusal(response);
+    throw new ApiError(response.status);
+  }
   return decodeWorkspaceAccess(await response.json());
 }

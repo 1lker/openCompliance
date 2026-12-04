@@ -10,7 +10,7 @@ import { useState, type ReactNode } from "react";
 import WorkspaceActivity from "./activity/WorkspaceActivity";
 import ApplicabilityStatements from "./applicability-statements/ApplicabilityStatements";
 import { AppearanceMenu, useAppearance } from "./appearance";
-import AuditEngagements from "./AuditEngagements";
+import AuditEngagements, { CREATE_ENGAGEMENT_BUTTON_ID } from "./AuditEngagements";
 import ControlRegister from "./controls/ControlRegister";
 import EvidenceDocuments from "./evidence-documents/EvidenceDocuments";
 import { EvidenceSections, UploadDocumentAction } from "./evidence-documents/EvidenceSections";
@@ -38,6 +38,7 @@ import AssignedPolicies from "./policy-acknowledgements/AssignedPolicies";
 import ParticipantShell from "./policy-acknowledgements/ParticipantShell";
 import ProgramScope from "./program-scope/ProgramScope";
 import RiskRegister from "./risk-register/RiskRegister";
+import VendorRegister from "./vendors/VendorRegister";
 import SetupCheck, { SetupCheckAction } from "./setup-check/SetupCheck";
 import { useSetupCheck } from "./setup-check/useSetupCheck";
 import NotificationsView, { NOTIFICATIONS_DESCRIPTION, NotificationsAction } from "./notifications/NotificationsView";
@@ -93,6 +94,7 @@ function WorkspaceApp({
     restoreSelectionFocus,
     clearSelectionFocus,
     refresh,
+    signedIn,
     endSession,
     navigate,
     onNavigateSearch,
@@ -102,6 +104,7 @@ function WorkspaceApp({
     onAccessChange,
   } = useWorkspaceSession();
   const [memberAddRequest, setMemberAddRequest] = useState(0);
+  const [engagementCreateRequest, setEngagementCreateRequest] = useState(0);
   const [connectorValidateRequest, setConnectorValidateRequest] = useState(0);
   const roleSwitch = (layout: "rail" | "collapsed" | "topbar") => access && <ExampleRoleMenu access={access} layout={layout} />;
   const [googleHeaderAction, setGoogleHeaderAction] = useState<ReactNode>(null);
@@ -121,7 +124,7 @@ function WorkspaceApp({
     return <WorkspaceEntryPending appearanceMenu={appearanceMenu} />;
   }
   if (isProtectedView(view) && state.kind === "sign_in") {
-    return <WorkspaceSignIn view={view} onSuccess={refresh} appearanceMenu={appearanceMenu} />;
+    return <WorkspaceSignIn view={view} onSuccess={signedIn} appearanceMenu={appearanceMenu} />;
   }
   if (access?.role === "participant") {
     return (
@@ -157,6 +160,7 @@ function WorkspaceApp({
 
   const documentsAvailable = access?.role === "operator" && access.workspaceId !== "demo";
   let content: ReactNode;
+  let vendorHeader = false;
   if (view === "roadmap") {
     content = <Roadmap />;
   } else if (needsTesterHomeRedirect) {
@@ -242,6 +246,7 @@ function WorkspaceApp({
         access={access}
         search={search}
         verifyingNavigation={verifyingNavigation}
+        createRequest={engagementCreateRequest}
         onNavigateSearch={onNavigateSearch}
         onAccessChange={onAccessChange}
       />
@@ -262,7 +267,7 @@ function WorkspaceApp({
     content = verifyingNavigation ? (
       <WorkspacePending view="controls" />
     ) : route.kind === "catalogue" ? (
-      <ControlRegister key={sessionKey} access={access} onAccessChange={onAccessChange} />
+      <ControlRegister key={sessionKey} access={access} search={search} onNavigateSearch={onNavigateSearch} onAccessChange={onAccessChange} />
     ) : route.kind === "evidence-request" ? (
       <FocusedEvidenceRequest key={`${sessionKey}:${search}`} access={access} focus={route.focus} onAccessChange={onAccessChange} />
     ) : (
@@ -315,6 +320,14 @@ function WorkspaceApp({
       <WorkspacePending view="risk-register" />
     ) : (
       <RiskRegister key={sessionKey} access={access} onAccessChange={onAccessChange} />
+    );
+  } else if (view === "vendors" && (access?.role === "operator" || access?.role === "reviewer") && access.workspaceId !== "demo") {
+    vendorHeader = !verifyingNavigation;
+    content = verifyingNavigation ? (
+      <WorkspacePending view="vendors" />
+    ) : (
+      <VendorRegister key={sessionKey} access={access} search={search} onNavigateSearch={onNavigateSearch}
+        onAccessChange={onAccessChange} />
     );
   } else if (view === "applicability-statements" && access?.role === "operator") {
     content = verifyingNavigation ? (
@@ -426,12 +439,16 @@ function WorkspaceApp({
         onNavigate={navigate}
         description={view === "my-work" && !roleRestricted ? MY_WORK_DESCRIPTION
           : view === "notifications" && !roleRestricted ? NOTIFICATIONS_DESCRIPTION : undefined}
+        hasOwnHeader={vendorHeader}
         actions={access?.role === "operator" && view === "google-workspace" && !roleRestricted && !verifyingNavigation ? (
           googleHeaderAction
         ) : view === "my-work" && (access?.role === "operator" || access?.role === "reviewer") && !roleRestricted ? (
           <Button label="Program overview" href={views.overview.href} variant="secondary" />
         ) : access?.role === "operator" && view === "members" && !roleRestricted && !verifyingNavigation ? (
           <Button id={ADD_MEMBER_BUTTON_ID} label="Add member" variant="primary" onClick={() => setMemberAddRequest((count) => count + 1)} />
+        ) : access?.role === "operator" && view === "engagements" && !roleRestricted && !verifyingNavigation ? (
+          <Button id={CREATE_ENGAGEMENT_BUTTON_ID} label="Create engagement" variant="primary"
+            onClick={() => setEngagementCreateRequest((count) => count + 1)} />
         ) : access?.role === "operator" && view === "connectors" && !roleRestricted && !verifyingNavigation ? (
           <Button id={VALIDATE_CONNECTORS_BUTTON_ID} label="Validate GitHub" variant="primary"
             onClick={() => setConnectorValidateRequest((count) => count + 1)} />

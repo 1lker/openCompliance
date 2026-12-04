@@ -168,6 +168,10 @@ The server audits reads and exports and checks workspace and reviewer permission
 
 Omit `CHECK_ID` when provisioning a reviewer for an audit engagement. Assign the reviewer and select the evidence through the audit engagements API.
 
+An engagement has an audit team of one or more reviewers, one of them the lead. The team sees the engagement only after the operator releases it, and only from its first to its last access date (UTC, both included). Access to an engagement ends after its last access date, when it is completed or revoked, or when the operator removes the reviewer; a reviewer with no engagement left is told why at sign-in. Completion also locks the team until the operator reopens the engagement. Extending the access window and reopening each record a reason, which Activity shows.
+
+Set `OPEN_COMPLIANCE_AUDIT_ACCESS_MAX_DAYS` to the longest access window the server accepts, as a whole number of days greater than zero, counting the first and the last day. When it is unset, the operator chooses any last access date. A longer window or extension is refused with `422 access_window_too_long`. An invalid value stops the server at startup.
+
 Reissuing a code replaces unused codes for that membership. Revocation removes its sessions, codes, reviewer grants, active finding assignments, and engagement access. Dated reports and their recorded authors remain in history.
 
 Compose defaults to an HTTP loopback origin. Set `OPEN_COMPLIANCE_ORIGIN` to the exact browser-facing origin when using a different local hostname, the Vite dev server, or an HTTPS reverse proxy. Operator-issued codes are available in preview mode. An unset authentication mode selects preview only for an HTTP loopback origin and a database that has never used OIDC. Set `OPEN_COMPLIANCE_AUTH_MODE=preview` to opt in to codes on an HTTPS private preview. HTTPS origins use a Secure session cookie. Keep the local default database connection credentials confined to the isolated Compose preview network.
@@ -179,6 +183,10 @@ Run `scripts/test-evidence-access.sh` to verify both roles in Chromium and WebKi
 Every member opens **My work** from the navigation to see only the work assigned to them, grouped as overdue, due soon, upcoming, waiting for you and no due date. Operators see control reviews they own, evidence requests and remediation tasks assigned to them and the expired exceptions they own that Overview also lists. Reviewers see their audit engagements and the exception proposals waiting for their decision, listed by how long they have waited and never as overdue. Testers see their findings and participants the policies they have to acknowledge. Overdue means the same as on the program Overview, measured against the database clock. A group shows 30 items and a **Show more** button for the rest.
 
 Set `OPEN_COMPLIANCE_DUE_SOON_DAYS` to a whole number of days greater than zero to show dated work that falls within that many days under **Due soon**. When it is unset, dated work that is not overdue is listed as upcoming. An invalid value stops the server at startup and fails `check-deployment`.
+
+## Vendor register
+
+Operators keep vendors under **Vendors**: tier, approval, reviews of exact evidence document versions and certificates, findings linked to risks, a subprocessor list and offboarding with history. Overdue and due-soon vendor reviews and expiring or expired certificates appear in Needs attention. Reviewers read only the vendors selected in their audit engagement. [Vendor register](docs/vendor-register.md)
 
 ## Starter controls
 

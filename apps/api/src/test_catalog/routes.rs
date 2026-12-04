@@ -16,7 +16,10 @@ use crate::{
     ApiError, ApiFailure, AppState,
     access::{self, Member, Role},
     api_error,
-    connector_contract::{Provider, health},
+    connector_contract::{
+        Provider,
+        health::{self, HealthState},
+    },
     connector_inventory::{self, CollectionState, github},
     control_register::not_found,
     page_cursor::{AfterQuery, after_cursor},
@@ -45,37 +48,54 @@ fn viewer(member: &Member) -> Viewer<'_> {
     }
 }
 
-/// Configured sources: the deployment's GitHub connection for this workspace and a
-/// Google Workspace connection with recorded health, each only while the connector
-/// inventory lets it collect. A disconnected source, or GitHub with its configured
-/// repository left out of the selection, reads as disabled.
+/// Each source's connection health for the workspace, as the connector inventory gates it. A
+/// source the deployment does not configure, one an operator disconnected, or GitHub with its
+/// configured repository left out of the selection reads as not configured: its rules are
+/// disabled and no view calls it connected. A source that collects reads its recorded health;
+/// GitHub, configured by the deployment, reads as configured until a run or validation records
+/// one.
 async fn sources(
     state: &AppState,
     tx: &mut Transaction<'static, Postgres>,
     workspace: &str,
 ) -> Result<Sources, ApiFailure> {
-    let mut configured = Vec::new();
-    if let Some(connection) = state
+    let github = match state
         .github
         .as_deref()
         .filter(|connection| connection.workspace() == workspace)
-        && github::collecting(tx, connection)
-            .await
-            .map_err(access::unavailable)?
     {
-        configured.push(Provider::Github);
-    }
-    let google = health::current(tx, workspace, Provider::GoogleWorkspace)
+        Some(connection)
+            if github::collecting(tx, connection)
+                .await
+                .map_err(access::unavailable)? =>
+        {
+            match health::current(tx, workspace, Provider::Github)
+                .await
+                .map_err(access::unavailable)?
+            {
+                HealthState::NotConfigured => HealthState::Configured,
+                recorded => recorded,
+            }
+        }
+        _ => HealthState::NotConfigured,
+    };
+    let recorded = health::current(tx, workspace, Provider::GoogleWorkspace)
         .await
-        .map_err(access::unavailable)?
-        != health::HealthState::NotConfigured;
-    if connector_inventory::collection_state(tx, workspace, Provider::GoogleWorkspace, google)
-        .await
-        .map_err(access::unavailable)?
-        == CollectionState::Connected
+        .map_err(access::unavailable)?;
+    let google = match connector_inventory::collection_state(
+        tx,
+        workspace,
+        Provider::GoogleWorkspace,
+        recorded != HealthState::NotConfigured,
+    )
+    .await
+    .map_err(access::unavailable)?
     {
-        configured.push(Provider::GoogleWorkspace);
-    }
+        CollectionState::Connected => recorded,
+        CollectionState::NotConfigured | CollectionState::Disconnected => {
+            HealthState::NotConfigured
+        }
+    };
     let github_interval_hours = sqlx::query_scalar::<_, i32>(
         "SELECT interval_hours FROM github_check_schedules WHERE workspace_id = $1 AND enabled",
     )
@@ -84,7 +104,10 @@ async fn sources(
     .await
     .map_err(access::unavailable)?;
     Ok(Sources {
-        configured,
+        health: vec![
+            (Provider::Github, github),
+            (Provider::GoogleWorkspace, google),
+        ],
         github_interval_hours,
     })
 }

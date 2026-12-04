@@ -17,6 +17,7 @@ import sys
 import tarfile
 import tempfile
 import time
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
@@ -131,7 +132,8 @@ def run(scratch):
         except HTTPError as error:
             response = error
         with response:
-            return response.status, response.read(), dict(response.headers)
+            # Header names are case-insensitive; the server sends them in lower case.
+            return response.status, response.read(), response.headers
 
     def document_fixture(project, operator):
         versions = [b"Synthetic access review, version one\n", b"Synthetic access review, version two\n"]
@@ -222,12 +224,16 @@ def run(scratch):
                 **documents[number - 1],
             }, 201))
         selection = {"kind": "report", "findingId": finding["id"], "reportId": reports[0]["id"]}
+        access_starts = datetime.now(timezone.utc).date()
         engagement = json_request("/api/audit-engagements", operator, {
             **owner, "requestId": "recovery-engagement", "title": "Recovery audit",
             "reviewerMemberId": actor["memberId"], "periodFrom": "2026-01-01", "periodUntil": "2027-01-01",
+            "accessStartsOn": access_starts.isoformat(),
+            "accessEndsOn": (access_starts + timedelta(days=30)).isoformat(),
             "selections": [{"kind": "check", "checkId": check, "evidenceRevisionDigest": revision}, selection],
         }, 201)
         path = f"/api/audit-engagements/{engagement['id']}"
+        json_request(f"{path}/release", operator, owner)
         follow_up = json_request(f"{path}/feedback", auditor, {
             **actor, "requestId": "recovery-follow-up", "action": "follow_up",
             "selection": selection, "prompt": "Confirm the report reference.",

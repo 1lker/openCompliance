@@ -8,6 +8,8 @@ mod expired_exceptions;
 mod findings;
 mod policy_acknowledgements;
 mod remediation_tasks;
+mod vendor_certificates;
+mod vendor_reviews;
 
 /// Every kind of work in the queue. Add a work type by writing one source module and listing it here.
 pub(super) const SOURCES: &[&Source] = &[
@@ -19,4 +21,6 @@ pub(super) const SOURCES: &[&Source] = &[
     &policy_acknowledgements::SOURCE,
     &findings::SOURCE,
     &engagements::SOURCE,
+    &vendor_reviews::SOURCE,
+    &vendor_certificates::SOURCE,
 ];

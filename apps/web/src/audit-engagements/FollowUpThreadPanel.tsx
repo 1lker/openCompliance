@@ -21,6 +21,7 @@ import {
   isValidFeedbackText,
   roleLabel,
 } from "./helpers";
+import { FeedbackAuthor } from "./EngagementFeedbackSection";
 import { recordAuditEngagementFeedback } from "./transport";
 import { EngagementApiError, type AuditEngagement, type FeedbackSelection } from "./types";
 import { useFollowUpThread } from "./useEngagementFeedback";
@@ -282,9 +283,7 @@ export function FollowUpThreadPanel({
           <VStack gap={2} className="engagements-subpanel">
             <HStack gap={2} justify="between" vAlign="center" wrap="wrap">
               <HStack gap={2} wrap="wrap" vAlign="center">
-                <Code color="secondary" className="engagements-code">
-                  <bdi>{thread.followUp.authorMemberId}</bdi>
-                </Code>
+                <FeedbackAuthor memberId={thread.followUp.authorMemberId} displayName={thread.followUp.authorDisplayName} />
                 <Badge variant="neutral" label={roleLabel(thread.followUp.authorRole)} />
                 <Text type="supporting" color="secondary">
                   <CheckTimestamp value={thread.followUp.recordedAt} />
@@ -310,9 +309,7 @@ export function FollowUpThreadPanel({
                   label={
                     <HStack gap={2} wrap="wrap" vAlign="center">
                       <FeedbackKindBadge kind={entry.kind} />
-                      <Code color="secondary" className="engagements-code">
-                        <bdi>{entry.authorMemberId}</bdi>
-                      </Code>
+                      <FeedbackAuthor memberId={entry.authorMemberId} displayName={entry.authorDisplayName} />
                       <Badge variant="neutral" label={roleLabel(entry.authorRole)} />
                     </HStack>
                   }

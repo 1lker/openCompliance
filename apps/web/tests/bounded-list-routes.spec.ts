@@ -22,10 +22,13 @@ const PAGING_PARAMETER = /^(limit|before|after[A-Za-z]*)$/;
 /** Collections that are bounded by what they describe, not by a page. */
 const BOUNDED_BY_DEFINITION: Record<string, string> = {
   "/api/audit-engagements/{id}": "an engagement pins at most 50 selections",
+  "/api/connectors/inventory": "one entry per enabled connector, from the fixed set the release supports",
   "/api/example/roster": "the bundled example workspace has a fixed roster",
+  "/api/vendors/{id}": "a vendor returns its 30 newest reviews and the first page of its revisions; older ones page through /revisions",
   "/api/overview": "recent checks are the latest five",
   "/api/program/scope/{id}": "an entry returns its 30 newest in-scope periods",
   "/api/program/scope/{id}/open-work": "the server caps the open evidence requests it returns",
+  "/api/remediations/due-dates": "one default due date per severity, from the fixed set of four",
   "/api/starter-controls": "the library ships with the product and has a fixed size",
   "/api/test-catalog": "the shipped test catalog plus the distinct rule IDs in the workspace's records",
   "/api/workspace/setup-check": "the setup check runs a fixed set of probes",
@@ -34,6 +37,7 @@ const BOUNDED_BY_DEFINITION: Record<string, string> = {
 /** Lists of one record's own history that have no page yet; each is a follow-up, not a precedent. */
 const UNPAGED_PER_RECORD: Record<string, string> = {
   "/api/checks/{id}/drafts": "every follow-up draft of one check; one is pending at a time",
+  "/api/checks/{id}/exceptions": "the earlier exceptions of one check's rule and target, its renewal chain",
 };
 
 const shape = (path: string) => path

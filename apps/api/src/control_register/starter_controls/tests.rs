@@ -563,11 +563,15 @@ async fn a_newer_library_never_overwrites_operator_edits() {
     let id: i64 = control.parse().unwrap();
     let update_path = format!("/api/starter-controls/controls/{control}/library-update");
 
-    // A starter control starts without an evidence schedule.
+    // A starter control starts with its library entry's evidence type and test.
     let (_, controls) = call(&app, "/api/controls", Some(&operator), None).await;
-    assert!(
-        controls["controls"][0]["evidenceCadence"].is_null(),
+    assert_eq!(
+        controls["controls"][0]["evidenceCadence"], "continuous_automated",
         "{controls}"
+    );
+    assert_eq!(
+        controls["controls"][0]["automatedRule"],
+        "github.change-approval@1"
     );
     // The operator edits the objective and schedules quarterly evidence.
     let mut revision = controls["controls"][0].clone();
