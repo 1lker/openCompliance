@@ -6360,6 +6360,7 @@ export interface components {
             createdBy: components["schemas"]["PersonRef"];
             /** @description SHA-256 of the raw public key, in groups for reading aloud. */
             fingerprint: string;
+            id: string;
             /** @description The raw Ed25519 public key, base64-encoded. */
             publicKey: string;
             /**
@@ -6374,6 +6375,7 @@ export interface components {
             configured: boolean;
             /** @description The active key first, then retired keys, newest first. */
             keys: components["schemas"]["SigningKey"][];
+            nextAfter: string | null;
         };
         /** @enum {string} */
         SourceCoverage: "complete";
@@ -14893,7 +14895,10 @@ export interface operations {
     };
     listHandoffSigningKeys: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description nextAfter of the previous page */
+                after?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -14907,6 +14912,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SigningKeys"];
+                };
+            };
+            /** @description Invalid cursor */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
             /** @description Sign-in required */

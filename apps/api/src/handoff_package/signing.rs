@@ -122,6 +122,7 @@ pub(crate) enum SigningError {
 #[derive(Clone, Debug, FromRow, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct SigningKey {
+    pub(crate) id: String,
     /// The raw Ed25519 public key, base64-encoded.
     pub(crate) public_key: String,
     /// SHA-256 of the raw public key, in groups for reading aloud.
@@ -143,21 +144,26 @@ fn aad(workspace: &str, public_key: &[u8]) -> Vec<u8> {
     aad
 }
 
-/// Every key of the workspace, the active one first, then retired ones newest first.
+/// One page of the workspace's keys, newest first: the active key, then retired ones. The next
+/// page starts after the key ID `after`.
 pub(crate) async fn list(
     connection: &mut PgConnection,
     workspace: &str,
+    after: Option<i64>,
+    limit: i64,
 ) -> Result<Vec<SigningKey>, sqlx::Error> {
     sqlx::query_as(concat!(
-        "SELECT encode(k.public_key, 'base64') AS public_key, k.fingerprint, k.activated_at,
-                k.retired_at, ",
+        "SELECT k.id::text AS id, encode(k.public_key, 'base64') AS public_key, k.fingerprint,
+                k.activated_at, k.retired_at, ",
         person_sql!("k.workspace_id", "k.created_by_member_id"),
         " AS created_by
          FROM handoff_signing_keys k
-         WHERE k.workspace_id = $1
-         ORDER BY k.retired_at IS NOT NULL, k.activated_at DESC, k.id DESC"
+         WHERE k.workspace_id = $1 AND ($2::bigint IS NULL OR k.id < $2)
+         ORDER BY k.id DESC LIMIT $3"
     ))
     .bind(workspace)
+    .bind(after)
+    .bind(limit)
     .fetch_all(connection)
     .await
 }

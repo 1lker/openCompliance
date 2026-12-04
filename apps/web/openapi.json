@@ -9887,6 +9887,17 @@
           "handoff_package::routes"
         ],
         "operationId": "listHandoffSigningKeys",
+        "parameters": [
+          {
+            "name": "after",
+            "in": "query",
+            "description": "nextAfter of the previous page",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "The workspace's handoff signing keys with their fingerprints and active dates; never a private key",
@@ -9894,6 +9905,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/SigningKeys"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid cursor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
@@ -31049,6 +31070,7 @@
         "type": "object",
         "description": "A signing key as operators see it: never the private part.",
         "required": [
+          "id",
           "publicKey",
           "fingerprint",
           "activatedAt",
@@ -31069,6 +31091,9 @@
             "type": "string",
             "description": "SHA-256 of the raw public key, in groups for reading aloud."
           },
+          "id": {
+            "type": "string"
+          },
           "publicKey": {
             "type": "string",
             "description": "The raw Ed25519 public key, base64-encoded."
@@ -31088,7 +31113,8 @@
         "required": [
           "access",
           "configured",
-          "keys"
+          "keys",
+          "nextAfter"
         ],
         "properties": {
           "access": {
@@ -31104,6 +31130,12 @@
               "$ref": "#/components/schemas/SigningKey"
             },
             "description": "The active key first, then retired keys, newest first."
+          },
+          "nextAfter": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },

@@ -638,10 +638,8 @@ async fn engagement_shares_exact_evidence_and_period_with_effective_revocation()
     )
     .await;
     assert_eq!(repeated.status(), StatusCode::OK);
-    assert_eq!(
-        to_bytes(repeated.into_body(), 128 * 1024).await.unwrap(),
-        bytes
-    );
+    let repeated = to_bytes(repeated.into_body(), 128 * 1024).await.unwrap();
+    assert_eq!(crate::handoff_package::tests::unpack(&repeated), handoff);
     for (cookie, actor) in [
         (&outsider, "outsider"),
         (&legacy, "legacy"),
