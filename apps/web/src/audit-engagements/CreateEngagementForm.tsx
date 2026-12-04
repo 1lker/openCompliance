@@ -444,42 +444,43 @@ function CreateEngagementForm({
         disabled={submitting}
         atLimit={selectionCount >= 50}
         refusedPolicyIds={refused.flatMap(({ record }) => record.kind === "policy" ? [record.policyId] : [])}
+        dates={(
+          pointInTime ? (
+            <DateField
+              label="As of"
+              description="UTC. Evidence dated up to and including this day is taken."
+              value={asDate(asOfOn)}
+              onChange={(next) => setAsOfOn(next ?? "")}
+              isRequired
+              isDisabled={submitting}
+            />
+          ) : (
+            <div className="engagements-period-grid">
+              <DateField
+                label="Audit period start"
+                description="UTC, first included day."
+                value={asDate(periodDates.from)}
+                onChange={(next) => setPeriodFrom(next ?? "")}
+                isRequired
+                isDisabled={submitting}
+              />
+              <DateField
+                label="Audit period end"
+                description="UTC, first excluded day."
+                value={asDate(periodDates.until)}
+                onChange={(next) => setPeriodUntil(next ?? "")}
+                isRequired
+                isDisabled={submitting}
+                status={
+                  isValidIsoDate(periodDates.from) && isValidIsoDate(periodDates.until) && periodDates.from >= periodDates.until
+                    ? { type: "error", message: "Period end must be after period start." }
+                    : undefined
+                }
+              />
+            </div>
+          )
+        )}
       />
-
-      {pointInTime ? (
-        <DateField
-          label="As of"
-          description="UTC. Evidence dated up to and including this day is taken."
-          value={asDate(asOfOn)}
-          onChange={(next) => setAsOfOn(next ?? "")}
-          isRequired
-          isDisabled={submitting}
-        />
-      ) : (
-        <div className="engagements-period-grid">
-          <DateField
-            label="Audit period start"
-            description="UTC, first included day."
-            value={asDate(periodDates.from)}
-            onChange={(next) => setPeriodFrom(next ?? "")}
-            isRequired
-            isDisabled={submitting}
-          />
-          <DateField
-            label="Audit period end"
-            description="UTC, first excluded day."
-            value={asDate(periodDates.until)}
-            onChange={(next) => setPeriodUntil(next ?? "")}
-            isRequired
-            isDisabled={submitting}
-            status={
-              isValidIsoDate(periodDates.from) && isValidIsoDate(periodDates.until) && periodDates.from >= periodDates.until
-                ? { type: "error", message: "Period end must be after period start." }
-                : undefined
-            }
-          />
-        </div>
-      )}
 
       <div className="engagements-period-grid">
         <DateField

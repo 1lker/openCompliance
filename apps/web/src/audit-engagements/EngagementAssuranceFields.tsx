@@ -1,8 +1,9 @@
 import { MultiSelector } from "@astryxdesign/core/MultiSelector";
 import { Selector } from "@astryxdesign/core/Selector";
 import { TextInput } from "@astryxdesign/core/TextInput";
+import type { ReactNode } from "react";
 import { packKey } from "../framework-packs/transport";
-import { ASSURANCE_TYPES, MAX_FIRM_CHARS, type AssuranceType } from "./assurance";
+import { ASSURANCE_TYPES, isPointInTime, MAX_FIRM_CHARS, type AssuranceType } from "./assurance";
 import type { useAssuranceChoices } from "./useAssuranceChoices";
 
 export type AssuranceInput = {
@@ -13,8 +14,19 @@ export type AssuranceInput = {
   policyIds: string[];
 };
 
-/** What the engagement assures: its type, auditor firm, framework pack, program scope and policies. */
-export function EngagementAssuranceFields({ value, onChange, choices, disabled, atLimit, refusedPolicyIds }: {
+/** How policies are pinned for the chosen type, while the engagement is open and once it closes. */
+function policiesDescription(type: AssuranceType | undefined) {
+  if (type === undefined) return "Each policy is pinned to the versions in force on the engagement's dates.";
+  return isPointInTime(type)
+    ? "Each policy is pinned to the version in force on the as-of date. Until the engagement closes, a version published later for that date replaces it."
+    : "Each policy is pinned to every version in force during the period. Until the engagement closes, versions published later for the period are added.";
+}
+
+/**
+ * What the engagement assures: its type, then the dates the type takes, auditor firm, framework
+ * pack, program scope and policies.
+ */
+export function EngagementAssuranceFields({ value, onChange, choices, disabled, atLimit, refusedPolicyIds, dates }: {
   value: AssuranceInput;
   onChange: (next: AssuranceInput) => void;
   choices: ReturnType<typeof useAssuranceChoices>;
@@ -22,6 +34,8 @@ export function EngagementAssuranceFields({ value, onChange, choices, disabled, 
   atLimit: boolean;
   /** Policies the server refused on submit: none of their versions was in force on the dates. */
   refusedPolicyIds: readonly string[];
+  /** The as-of date or period fields, shown right after the type that decides them. */
+  dates: ReactNode;
 }) {
   const refusedTitles = choices.policies
     .filter((policy) => refusedPolicyIds.includes(policy.id))
@@ -44,6 +58,7 @@ export function EngagementAssuranceFields({ value, onChange, choices, disabled, 
         isDisabled={disabled}
         width="100%"
       />
+      {dates}
       <TextInput
         label="Auditor firm"
         value={value.firm}
@@ -78,8 +93,7 @@ export function EngagementAssuranceFields({ value, onChange, choices, disabled, 
       />
       <MultiSelector
         label="Policies"
-        description={unavailable
-          ?? "Each policy is pinned to the version in force on the as-of date, or to every version in force during the period."}
+        description={unavailable ?? policiesDescription(value.type)}
         placeholder={choices.policies.length > 0 ? "Choose policies" : "No published policies yet"}
         options={choices.policies.map((policy) => ({ value: policy.id, label: policy.title }))}
         value={value.policyIds}

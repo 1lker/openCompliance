@@ -12,10 +12,10 @@ export const ASSURANCE_TYPES: readonly { value: Exclude<AssuranceType, "unspecif
   { value: "iso27001_stage1", label: "ISO/IEC 27001 stage 1", description: "Documentation review at a date" },
   { value: "iso27001_stage2", label: "ISO/IEC 27001 stage 2", description: "Implementation over a period" },
   { value: "iso27001_surveillance", label: "ISO/IEC 27001 surveillance", description: "Continued operation over a period" },
-  { value: "gdpr_review", label: "GDPR review", description: "Processing records and safeguards at a date" },
+  { value: "gdpr_review", label: "GDPR review", description: "Processing records and safeguards over a period" },
 ];
 
-const POINT_IN_TIME: ReadonlySet<AssuranceType> = new Set(["soc2_type1", "iso27001_stage1", "gdpr_review"]);
+const POINT_IN_TIME: ReadonlySet<AssuranceType> = new Set(["soc2_type1", "iso27001_stage1"]);
 
 /** Longest auditor firm name the server accepts, the same bound as an engagement title. */
 export const MAX_FIRM_CHARS = 160;
