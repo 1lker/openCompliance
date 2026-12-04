@@ -22,9 +22,9 @@ use crate::{
 /// Serializes run starts of one workspace across server instances.
 const LOCK_KEY: &str = "azure_runs:";
 
-/// A started run and the connector inventory row's change time when it started. The run
-/// stores its work only while the row is unchanged, so a disconnect during the run, even one
-/// followed by a reconnect, stores nothing.
+/// A started run and the connector inventory row's change time when it started. The run reads
+/// and stores its work only while the row is unchanged, so a disconnect during the run, even
+/// one followed by a reconnect, stops it and stores nothing.
 #[derive(Clone, Debug)]
 pub(crate) struct Claim {
     pub(crate) id: i64,
@@ -116,25 +116,63 @@ pub(crate) async fn claim_requested(
     Ok(id.map(|id| Claim { id, fence }))
 }
 
-/// Gives a run in progress a fresh lease. A run renews it after each subscription it reads;
-/// a lease nobody renews is a run no server instance is working on, and the next claim closes
-/// it. False when the run was closed meanwhile.
+/// Whether the connector is connected and unchanged since the run started, with the inventory
+/// row held `FOR SHARE` until the caller's transaction ends.
+pub(crate) async fn connected_since(
+    connection: &mut PgConnection,
+    workspace: &str,
+    claim: &Claim,
+) -> Result<bool, sqlx::Error> {
+    Ok(
+        crate::connector_inventory::require_connected(connection, workspace, Provider::Azure)
+            .await
+            .is_ok()
+            && changed_at(connection, workspace).await? == claim.fence,
+    )
+}
+
+/// What renewing a run's lease found.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Renewal {
+    Renewed,
+    /// The run was closed meanwhile.
+    Closed,
+    /// The connector was disconnected, even if reconnected since, so the run can store
+    /// nothing. Its lease is left as it is.
+    Disconnected,
+}
+
+/// Gives a run in progress a fresh lease while the connector is still connected and unchanged
+/// since the claim, in one transaction that holds the inventory row and then the run's row. A
+/// run renews it after each subscription it reads; a lease nobody renews is a run no server
+/// instance is working on, and the next claim closes it.
 pub(crate) async fn renew_lease(
     pool: &PgPool,
     workspace: &str,
-    run: i64,
-) -> Result<bool, sqlx::Error> {
-    sqlx::query(
+    claim: &Claim,
+) -> Result<Renewal, sqlx::Error> {
+    let mut tx = pool.begin().await?;
+    if !connected_since(&mut tx, workspace, claim).await? {
+        return Ok(Renewal::Disconnected);
+    }
+    let renewed = sqlx::query(
         "UPDATE azure_runs
          SET lease_expires_at = statement_timestamp() + make_interval(secs => $3)
          WHERE workspace_id = $1 AND id = $2 AND finished_at IS NULL",
     )
     .bind(workspace)
-    .bind(run)
+    .bind(claim.id)
     .bind(f64::from(LEASE_SECONDS))
-    .execute(pool)
-    .await
-    .map(|done| done.rows_affected() == 1)
+    .execute(&mut *tx)
+    .await?
+    .rows_affected()
+        == 1;
+    tx.commit().await?;
+    Ok(if renewed {
+        Renewal::Renewed
+    } else {
+        Renewal::Closed
+    })
 }
 
 /// Closes the workspace's unfinished runs whose lease has expired as incomplete, in a

@@ -9,7 +9,7 @@ use super::{
     auth::{self, AuthError},
     collect::{self, Refusal, Snapshot, Subscription},
     rules,
-    schedule::{self, Claim},
+    schedule::{self, Claim, Renewal},
     source::{Arm, Fetch, SourceError},
 };
 use crate::connector_contract::{
@@ -70,15 +70,18 @@ impl From<sqlx::Error> for RunError {
     }
 }
 
-/// A run's hold on its record: the run renews its lease after each subscription it reads.
+/// A run's hold on its record: the run renews its lease after each subscription it reads, for
+/// as long as the connector is connected and unchanged since its claim.
 #[derive(Clone, Copy)]
 pub(crate) struct Lease<'a> {
     pub(crate) pool: &'a PgPool,
-    pub(crate) run: i64,
+    pub(crate) claim: &'a Claim,
 }
 
 /// Every check of one run, before it is stored. With a lease, the run renews it after each
-/// subscription and stops once the run was closed.
+/// subscription and stops once the run was closed. When the connector was disconnected during
+/// the run, it reads no further subscription and returns what it read; the run then records as
+/// disconnected and stores none of it.
 pub(crate) async fn collect(
     fetch: &impl Fetch,
     config: &Config,
@@ -94,10 +97,12 @@ pub(crate) async fn collect(
             started_at,
             Utc::now(),
         ));
-        if let Some(lease) = lease
-            && !schedule::renew_lease(lease.pool, &config.workspace, lease.run).await?
-        {
-            return Err(RunError::Closed);
+        if let Some(lease) = lease {
+            match schedule::renew_lease(lease.pool, &config.workspace, lease.claim).await? {
+                Renewal::Renewed => {}
+                Renewal::Closed => return Err(RunError::Closed),
+                Renewal::Disconnected => break,
+            }
         }
     }
     Ok(results)
@@ -143,10 +148,7 @@ pub(crate) async fn execute(
     client: &reqwest::Client,
     claim: &Claim,
 ) -> Result<Summary, RunError> {
-    let lease = Lease {
-        pool,
-        run: claim.id,
-    };
+    let lease = Lease { pool, claim };
     let (results, refused) = match auth::token(client, &config.tenant_id, &config.credentials).await
     {
         Ok(token) => (
@@ -171,11 +173,7 @@ pub(crate) async fn record_run(
     refused: bool,
 ) -> Result<Summary, RunError> {
     let mut tx = pool.begin().await?;
-    let connected =
-        crate::connector_inventory::require_connected(&mut tx, &config.workspace, Provider::Azure)
-            .await
-            .is_ok()
-            && schedule::changed_at(&mut tx, &config.workspace).await? == claim.fence;
+    let connected = schedule::connected_since(&mut tx, &config.workspace, claim).await?;
     if !unfinished(&mut tx, &config.workspace, claim.id).await? {
         return Err(RunError::Closed);
     }

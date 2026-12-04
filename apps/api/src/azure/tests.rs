@@ -21,6 +21,8 @@ use crate::{
 };
 
 const SUBSCRIPTION: &str = "6f1c2a4e-8b1d-4c39-9a57-0d2e4b6c8a11";
+/// Sorts after `SUBSCRIPTION`, so a run reads it second.
+const OTHER_SUBSCRIPTION: &str = "a3d5f7b9-2c4e-4a68-8d0f-1b3c5e7a9d21";
 const TENANT: &str = "2b7e9c41-5d3a-4f68-b0c2-71a9e8d4f356";
 const OTHER_TENANT: &str = "9d4a1e27-3c6b-48f0-a5d9-e2b17c3f6a80";
 const SQL_SERVER_ID: &str = "/subscriptions/6f1c2a4e-8b1d-4c39-9a57-0d2e4b6c8a11/resourceGroups/northwind-data/providers/Microsoft.Sql/servers/northwind-orders";
@@ -1425,7 +1427,9 @@ mod routes {
     };
     use sqlx::PgPool;
 
-    use super::{STORAGE, SUBSCRIPTION, compliant, config, parameters};
+    use super::{
+        OTHER_SUBSCRIPTION, Recorded, STORAGE, SUBSCRIPTION, compliant, config, parameters,
+    };
     use crate::{
         ApiFailure, AppState,
         access::{self, AccessPolicy, Role},
@@ -1439,8 +1443,8 @@ mod routes {
             },
             rules::{KEY_VAULT_RECOVERABLE, RULES, STORAGE_SECURE_TRANSFER},
             run::{self, Lease, RunError},
-            schedule,
-            source::SourceError,
+            schedule::{self, Renewal},
+            source::{Fetch, SourceError},
         },
         connector_contract::Provider,
         github_schedule_store::LEASE_SECONDS,
@@ -1869,14 +1873,19 @@ mod routes {
         (pool, state)
     }
 
-    fn settings_for(workspace: &str) -> Arc<Config> {
+    fn settings_reading(workspace: &str, subscriptions: &[&str]) -> Arc<Config> {
         let mut settings = config(parameters());
         settings.workspace = workspace.to_owned();
+        settings.subscriptions = subscriptions.iter().map(|id| (*id).to_owned()).collect();
         settings.credentials = Credentials::ClientSecret {
             client_id: "4c8e2f17-9a3b-4d61-8e05-b7f2a1c9d340".into(),
             file: "/nonexistent/open-compliance-azure-secret".into(),
         };
         Arc::new(settings)
+    }
+
+    fn settings_for(workspace: &str) -> Arc<Config> {
+        settings_reading(workspace, &[SUBSCRIPTION])
     }
 
     async fn view(
@@ -2024,10 +2033,11 @@ mod routes {
         let reading = requested(&pool, &settings).await;
         // The run has been reading longer than the lease and renews it after a subscription.
         outlive_lease(&pool, reading.id).await;
-        assert!(
-            schedule::renew_lease(&pool, &workspace, reading.id)
+        assert_eq!(
+            schedule::renew_lease(&pool, &workspace, &reading)
                 .await
-                .unwrap()
+                .unwrap(),
+            Renewal::Renewed
         );
         let seen = view(&state, &settings, &operator).await;
         assert_eq!(seen["lastRun"]["running"], true);
@@ -2039,7 +2049,7 @@ mod routes {
         outlive_lease(&pool, reading.id).await;
         let lease = Lease {
             pool: &pool,
-            run: reading.id,
+            claim: &reading,
         };
         let results = run::collect(&compliant(), &settings, Some(lease))
             .await
@@ -2123,7 +2133,7 @@ mod routes {
         let second = requested(&pool, &settings).await;
         let lease = Lease {
             pool: &pool,
-            run: second.id,
+            claim: &second,
         };
         let complete = run::collect(&compliant(), &settings, Some(lease))
             .await
@@ -2135,14 +2145,15 @@ mod routes {
         assert_eq!(usize::try_from(after_second.0).unwrap(), RULES.len());
         assert_eq!(after_second.1, 1);
         // The first run's reads end later: it can neither renew nor record.
-        assert!(
-            !schedule::renew_lease(&pool, &workspace, first.id)
+        assert_eq!(
+            schedule::renew_lease(&pool, &workspace, &first)
                 .await
-                .unwrap()
+                .unwrap(),
+            Renewal::Closed
         );
         let lease = Lease {
             pool: &pool,
-            run: first.id,
+            claim: &first,
         };
         assert!(matches!(
             run::collect(&compliant(), &settings, Some(lease)).await,
@@ -2200,6 +2211,91 @@ mod routes {
             Ok(StatusCode::ACCEPTED)
         );
         assert_eq!(ended(&pool, cut.id).await, (true, Some(false)));
+    }
+
+    /// Recorded Azure responses, where the operator disconnects the connector on the
+    /// Connectors screen during the first read, and in some tests connects it again.
+    struct DisconnectedDuringFirstRead<'a> {
+        recorded: Recorded,
+        pool: &'a PgPool,
+        workspace: &'a str,
+        reconnects: bool,
+        disconnected: std::sync::atomic::AtomicBool,
+    }
+
+    impl DisconnectedDuringFirstRead<'_> {
+        fn reads_of(&self, subscription: &str) -> usize {
+            self.recorded
+                .requested
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .iter()
+                .filter(|url| url.contains(subscription))
+                .count()
+        }
+    }
+
+    impl Fetch for DisconnectedDuringFirstRead<'_> {
+        async fn get(&self, url: String) -> Result<serde_json::Value, SourceError> {
+            if !self
+                .disconnected
+                .swap(true, std::sync::atomic::Ordering::SeqCst)
+            {
+                set_connected(self.pool, self.workspace, false).await;
+                if self.reconnects {
+                    set_connected(self.pool, self.workspace, true).await;
+                }
+            }
+            self.recorded.get(url).await
+        }
+    }
+
+    #[tokio::test]
+    #[ignore = "requires OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL for disposable PostgreSQL"]
+    async fn a_disconnect_during_a_collection_stops_it_at_the_next_subscription_and_run_now_after_the_reconnect_is_accepted()
+     {
+        let (pool, state) = setup().await;
+        // The operator disconnects while the run reads its first subscription; in one case
+        // Azure is connected again before the run notices.
+        for reconnects in [false, true] {
+            let workspace = access::random_token().unwrap();
+            let operator = session(&pool, &workspace, "priya", Role::Operator).await;
+            let settings = settings_reading(&workspace, &[SUBSCRIPTION, OTHER_SUBSCRIPTION]);
+            set_connected(&pool, &workspace, true).await;
+            let claim = requested(&pool, &settings).await;
+            let fetch = DisconnectedDuringFirstRead {
+                recorded: compliant(),
+                pool: &pool,
+                workspace: &workspace,
+                reconnects,
+                disconnected: std::sync::atomic::AtomicBool::new(false),
+            };
+            let lease = Lease {
+                pool: &pool,
+                claim: &claim,
+            };
+            let results = run::collect(&fetch, &settings, Some(lease)).await.unwrap();
+            assert!(fetch.reads_of(SUBSCRIPTION) > 0);
+            assert_eq!(fetch.reads_of(OTHER_SUBSCRIPTION), 0);
+
+            // The run records as disconnected and stores nothing.
+            set_connected(&pool, &workspace, true).await;
+            let summary = run::record_run(&pool, &settings, &claim, &results, false)
+                .await
+                .unwrap();
+            assert!(summary.disconnected);
+            assert_eq!(stored(&pool, &workspace).await, (0, 0));
+            assert_eq!(ended(&pool, claim.id).await, (true, Some(false)));
+            let seen = view(&state, &settings, &operator).await;
+            assert_eq!(seen["lastRun"]["running"], false);
+            let started = run_as(&state, Some(Extension(settings.clone())), operator.clone()).await;
+            assert_eq!(
+                started
+                    .map(|(status, _)| status)
+                    .map_err(|(status, _)| status),
+                Ok(StatusCode::ACCEPTED)
+            );
+        }
     }
 
     #[tokio::test]
