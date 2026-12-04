@@ -624,14 +624,21 @@ async fn tester_attaches_the_report_file_and_the_server_fingerprints_it() {
     .await;
     assert_eq!(status, StatusCode::OK, "{evidence}");
     assert_eq!(evidence["report"]["file"], file);
-    for cookie in [&auditor, &participant, &foreign] {
+    for (cookie, refused) in [
+        (&auditor, &hidden),
+        (&participant, &wrong_role),
+        (&foreign, &hidden),
+    ] {
         assert_eq!(
             call(&app, &through(&unselected), cookie, None).await,
-            hidden
+            *refused
         );
     }
-    for cookie in [&participant, &foreign] {
-        assert_eq!(call(&app, &through(&selected), cookie, None).await, hidden);
+    for (cookie, refused) in [(&participant, &wrong_role), (&foreign, &hidden)] {
+        assert_eq!(
+            call(&app, &through(&selected), cookie, None).await,
+            *refused
+        );
     }
 
     // The file route follows the audit team's rule for every engagement route: once an engagement

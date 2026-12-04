@@ -325,12 +325,15 @@ async fn a_participant_answers_their_own_request_with_a_file_and_a_second_operat
             .await,
         hidden
     );
-    for (member, session) in [("tester", &tester), ("operator", &foreign)] {
+    for (member, session, refused) in [
+        ("tester", &tester, &wrong_role),
+        ("operator", &foreign, &hidden),
+    ] {
         assert_eq!(
             fixture
                 .upload(&upload_path(member, "refused", &request), session, bytes)
                 .await,
-            hidden,
+            *refused,
             "{member}"
         );
     }

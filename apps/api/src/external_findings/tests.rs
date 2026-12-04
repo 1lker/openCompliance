@@ -242,7 +242,7 @@ async fn external_findings_preserve_assigned_tester_reports_and_retest_history()
     );
     assert_eq!(
         call(&app, &reports, &operator, Some(original.clone())).await,
-        missing
+        wrong_role
     );
     original["memberId"] = json!("other-tester");
     assert_eq!(

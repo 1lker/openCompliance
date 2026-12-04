@@ -453,7 +453,7 @@ async fn engagement_shares_exact_evidence_and_period_with_effective_revocation()
             Some(feedback_body("operator", "wrong-role", request.clone()))
         )
         .await,
-        hidden
+        wrong_role
     );
     let (status, question) = call(
         &app,
@@ -657,10 +657,10 @@ async fn engagement_shares_exact_evidence_and_period_with_effective_revocation()
     assert_eq!(repeated.status(), StatusCode::OK);
     let repeated = to_bytes(repeated.into_body(), 128 * 1024).await.unwrap();
     assert_eq!(crate::handoff_package::tests::unpack(&repeated), handoff);
-    for (cookie, actor) in [
-        (&outsider, "outsider"),
-        (&legacy, "legacy"),
-        (&tester, "tester"),
+    for (cookie, actor, refused) in [
+        (&outsider, "outsider", &hidden),
+        (&legacy, "legacy", &hidden),
+        (&tester, "tester", &wrong_role),
     ] {
         assert_eq!(
             call(
@@ -670,7 +670,7 @@ async fn engagement_shares_exact_evidence_and_period_with_effective_revocation()
                 Some(json!({"workspaceId":workspace,"memberId":actor}))
             )
             .await,
-            hidden
+            *refused
         );
     }
     assert_eq!(

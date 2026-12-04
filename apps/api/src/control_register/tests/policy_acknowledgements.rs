@@ -192,7 +192,10 @@ async fn assigned_policy_participant_has_no_existing_resource_access_or_inherite
         call(&app, &detail_path, Some(&operator), None).await,
         (StatusCode::FORBIDDEN, json!({"error":"role_not_allowed"}))
     );
-    assert_eq!(call(&app, &policy, Some(&participant), None).await, hidden);
+    assert_eq!(
+        call(&app, &policy, Some(&participant), None).await,
+        (StatusCode::FORBIDDEN, json!({"error":"role_not_allowed"}))
+    );
     let (status, detail) = call(&app, &detail_path, Some(&participant), None).await;
     assert_eq!(status, StatusCode::OK, "{detail}");
     assert_eq!(
