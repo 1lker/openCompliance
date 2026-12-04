@@ -22,10 +22,17 @@
 
 ### Add an API route
 
-1. Register it in `api_routes` in `apps/api/src/main.rs` with `route_guard::get` / `post` / `put` / `delete` and its requirement: `OPERATOR`, `OPERATOR_OR_REVIEWER`, `ANY_MEMBER`, `Members(&[…roles])`, or `Public("why no session is needed")`. There is no other way to add a route.
-2. In the handler, call `access::guard(&state, &headers)` for the transaction and the member. Do not check roles or sessions in the handler.
-3. Add the handler to the OpenAPI `paths(...)` list.
-4. Run `cargo test route_guard` and the database-backed route matrix (`every_route_answers_every_role_by_its_declared_requirement`): it walks every registered route with every role and no session, and the contract test fails if the route is not in OpenAPI.
+1. **Register.** Add it to `api_routes` in `apps/api/src/main.rs` with `route_guard::get` / `post` / `put` / `delete` and its requirement: `OPERATOR`, `OPERATOR_OR_REVIEWER`, `ANY_MEMBER`, `Members(&[…roles])`, or `Public("why no session is needed")`. A public route also goes in `PUBLIC_ROUTES` in `apps/api/src/route_guard/tests.rs`, with its reason, where a reviewer sees it. `route_guard::app` builds the only router, and outside `route_guard.rs` the source check refuses `Router::`, `routing::`, `route_service(`, `nest_service(`, `fallback_service(`, `.nest(` and `.fallback(`: there is no other way to add a route.
+2. **Guard.** The handler writes only in the transaction the guard opened or checked:
+   - Usually `access::guard(&state, &headers)` gives the transaction and the member. It reads the session again and, for any method but `GET` and `HEAD`, holds the sign-in policy row until the transaction ends.
+   - A handler that calls a network service before it writes (a connector) calls `access::current_member(&state, &headers)` first, does the network work with no transaction open, then opens the write transaction and runs `access::require_same_member(&mut tx, &state, &headers, &member)` as its first statement. GitHub does this today: `github_routes.rs`, `github_routes/coverage.rs`, `github_repositories/routes.rs`, `github_schedule.rs`, `github_remediation.rs`, `remediation_tasks.rs`. A write transaction opened without `require_same_member` writes without the policy lock, and no other check notices.
+   - Never compare roles or look up a session in the handler. What an admitted role sees comes from the `Member` methods in `access.rs`; a scope that is not the operator's is the narrow one, and a role a scope does not expect is refused.
+3. **Contract.** Add the handler to the OpenAPI `paths(...)` list.
+4. **Run the checks.** `cargo test route_guard` runs the source check, the contract check and the public route list. The route matrix (`every_route_answers_every_role_by_its_declared_requirement`) is ignored without a database; run it with `OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL=<scratch database url> cargo test route_guard -- --include-ignored`, or run every database test with `scripts/test-database.sh <admin-database-url> [prefix]`.
+5. **Cover what the matrix does not.** The matrix calls every route with no session and with every role, also with a malformed ID. It does not cover:
+   - another workspace's record: add a test that it answers 404 with the same body as a missing record (for example `another_workspaces_connector_reads_exactly_like_no_connector` in `setup_check/tests.rs`);
+   - public routes: they are pinned by `PUBLIC_ROUTES` only;
+   - the policy lock held through a write: add the writer to `github_routes/tests/writer_policy_lock.rs`.
 
 ## Web routes and data
 
