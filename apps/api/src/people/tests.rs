@@ -218,6 +218,11 @@ async fn every_route_names_people_from_the_session_workspace_only() {
     let vendor_path = format!("/api/vendors/{}", vendor["id"].as_str().unwrap());
     for (step, request, fields) in [
         (
+            "tier",
+            "names-tier",
+            json!({"answers": {"system_access": "no", "service_dependency": "no"}}),
+        ),
+        (
             "approval",
             "names-approve",
             json!({"approvedOn": today, "conditions": "Annual report on file"}),

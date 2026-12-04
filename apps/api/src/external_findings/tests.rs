@@ -209,7 +209,7 @@ async fn external_findings_preserve_assigned_tester_reports_and_retest_history()
     }
     assert_eq!(
         call(&app, FINDINGS, &tester, None).await.1["findings"],
-        json!([finding])
+        crate::people::without_status(&json!([finding]))
     );
     assert_eq!(
         call(&app, FINDINGS, &other_tester, None).await.1["findings"],

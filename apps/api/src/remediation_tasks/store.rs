@@ -254,7 +254,7 @@ fn task_select() -> String {
                 COALESCE(record.provider, CASE WHEN subject.id IS NOT NULL THEN 'github' END) AS provider,
                 COALESCE(first_failure.checked_at, subject.checked_at, finding.created_at, task.opened_at)
                     AS failed_at,
-                {owner} AS owner, NOT {OPERATOR_MEMBER} AS unowned, task.severity, task.default_due_on,
+                COALESCE({owner}, 'null'::jsonb) AS owner, NOT {OPERATOR_MEMBER} AS unowned, task.severity, task.default_due_on,
                 task.due_on, task.due_reason,
                 COALESCE(closure.proof_id IS NULL AND task.verified_at IS NULL AND {overdue}, false) AS overdue,
                 CASE WHEN task.verified_at IS NULL AND closure.proof_id IS NULL THEN 'open' ELSE 'verified' END AS status,
@@ -268,7 +268,7 @@ fn task_select() -> String {
                     WHERE (document.workspace_id, document.id) = (task.workspace_id, task.fix_document_id)
                 ), 'null'::jsonb) AS fix_document,
                 COALESCE(task.verified_at, proof.checked_at) AS verified_at,
-                {verifier} AS verified_by,
+                COALESCE({verifier}, 'null'::jsonb) AS verified_by,
                 COALESCE((
                     SELECT jsonb_agg(jsonb_build_object(
                         'kind', entry.kind, 'actor', {actor}, 'owner', {entry_owner}, 'recordedAt', entry.recorded_at

@@ -526,7 +526,10 @@ async fn engagement_shares_exact_evidence_and_period_with_effective_revocation()
     let (status, active_thread) = call(&app, &thread, &operator, None).await;
     assert_eq!(status, StatusCode::OK, "{active_thread}");
     assert_eq!(active_thread["resolved"], true);
-    assert_eq!(active_thread["followUp"], question);
+    assert_eq!(
+        crate::people::without_status(&active_thread["followUp"]),
+        crate::people::without_status(&question)
+    );
     assert_eq!(active_thread["entries"].as_array().unwrap().len(), 50);
     assert_eq!(active_thread["entries"][0]["kind"], "resolution");
     let older_thread = format!(
@@ -1169,7 +1172,10 @@ async fn engagements_pin_manual_evidence_and_export_only_selected_records() {
     let (status, thread) = call(&app, &thread_path, &auditor, None).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(thread["resolved"], true);
-    assert_eq!(thread["entries"], json!([resolved, replied]));
+    assert_eq!(
+        thread["entries"],
+        crate::people::without_status(&json!([resolved, replied]))
+    );
     assert_eq!(call(&app, &thread_path, &outsider, None).await, hidden);
     let mut late = response;
     late["requestId"] = json!("late");

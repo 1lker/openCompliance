@@ -152,7 +152,10 @@ async fn audit_statement_is_explicitly_granted_retained_and_exported() {
         assert_eq!(call(&app, &read, denied, None).await, hidden);
     }
     let (_, detail) = call(&app, &root, &reviewer, None).await;
-    assert_eq!(&detail["applicabilityStatement"], statement);
+    assert_eq!(
+        detail["applicabilityStatement"],
+        crate::people::without_status(statement)
+    );
     assert_eq!(detail["selections"], json!([]));
 
     let check_id = capture(&pool, &workspace, 14, Some("2026-01-08T12:00:00Z")).await;

@@ -217,7 +217,7 @@ test("the expiry picker stops at the server's limit and a renewal from a later r
     await expect(expiry).toHaveAttribute("max", "2027-09-04T09:30");
     await expect(form.getByText("At most 9 months, until 4 Sep 2027, 09:30 UTC.", { exact: false })).toBeVisible();
     await form.getByRole("combobox", { name: /^Exception owner/ }).click();
-    await page.getByRole("option", { name: owner.displayName, exact: true }).click();
+    await page.getByRole("option", { name: `${owner.displayName} · Operator`, exact: true }).click();
     await form.getByRole("textbox", { name: /^Proposal rationale/ }).fill("The rule changed; the gap is the same.");
     await expiry.fill("2027-09-05T09:00");
     await form.getByRole("button", { name: "Submit renewal proposal", exact: true }).click();

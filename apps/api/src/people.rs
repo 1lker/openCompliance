@@ -71,6 +71,27 @@ pub(crate) fn person_json(workspace: &str, member: &str) -> String {
     )
 }
 
+/// Test helper: `value` as a tester, reviewer or participant reads it: every person object
+/// without its membership status.
+#[cfg(test)]
+pub(crate) fn without_status(value: &serde_json::Value) -> serde_json::Value {
+    match value {
+        serde_json::Value::Object(map) => {
+            let person = map.contains_key("id") && map.contains_key("displayName");
+            serde_json::Value::Object(
+                map.iter()
+                    .filter(|(key, _)| !(person && key.as_str() == "active"))
+                    .map(|(key, item)| (key.clone(), without_status(item)))
+                    .collect(),
+            )
+        }
+        serde_json::Value::Array(items) => {
+            serde_json::Value::Array(items.iter().map(without_status).collect())
+        }
+        other => other.clone(),
+    }
+}
+
 /// Test helper: `value` as read after member `id` left the workspace, so every person object
 /// naming them is no longer active.
 #[cfg(test)]
