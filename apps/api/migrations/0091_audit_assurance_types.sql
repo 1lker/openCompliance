@@ -1,7 +1,8 @@
 -- An engagement states the kind of assurance it gives, the framework pack it is judged against,
--- the program scope it covers and the auditor firm. Point-in-time types are judged at an as-of
--- date, kept as the one-day period starting on it; period types keep their operating period.
--- Engagements recorded before this migration keep their period and their type is unspecified.
+-- the program scope it covers and the auditor firm. Point-in-time types (SOC 2 Type 1, ISO/IEC
+-- 27001 stage 1) are judged at an as-of date, kept as the one-day period starting on it; period
+-- types keep their operating period. Engagements recorded before this migration keep their
+-- period and their type is unspecified.
 ALTER TABLE audit_engagements
     ADD COLUMN assurance_type text NOT NULL DEFAULT 'unspecified' CHECK (assurance_type IN (
         'unspecified', 'soc2_type1', 'soc2_type2', 'iso27001_stage1', 'iso27001_stage2',
@@ -12,7 +13,7 @@ ALTER TABLE audit_engagements
     ADD COLUMN auditor_firm text CHECK (length(auditor_firm) BETWEEN 1 AND 160),
     ADD FOREIGN KEY (workspace_id, framework_pack_id) REFERENCES framework_packs (workspace_id, id),
     ADD CONSTRAINT audit_engagements_assurance_dates CHECK (
-        CASE WHEN assurance_type IN ('soc2_type1', 'iso27001_stage1', 'gdpr_review')
+        CASE WHEN assurance_type IN ('soc2_type1', 'iso27001_stage1')
         THEN as_of_on IS NOT NULL AND period_from = as_of_on AND period_until = as_of_on + 1
         ELSE as_of_on IS NULL
         END

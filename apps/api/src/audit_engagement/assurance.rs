@@ -22,9 +22,10 @@ use crate::{
 /// Longest auditor firm name, the same bound as an engagement title.
 const MAX_FIRM_CHARS: usize = 160;
 
-/// The assurance an engagement gives. Point-in-time types (SOC 2 Type 1, ISO/IEC 27001 stage 1,
-/// GDPR review) are judged at an as-of date; the others over an operating period. Engagements
-/// recorded before types existed are unspecified and keep their period.
+/// The assurance an engagement gives. Point-in-time types (SOC 2 Type 1, ISO/IEC 27001 stage 1)
+/// are judged at an as-of date; the others, a GDPR review included, over an operating period.
+/// Engagements recorded before types existed are unspecified and keep their period; a new
+/// engagement may still omit its type, for clients written before types existed.
 #[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum AssuranceType {
@@ -44,10 +45,7 @@ impl AssuranceType {
     }
 
     pub(crate) fn point_in_time(self) -> bool {
-        matches!(
-            self,
-            Self::Soc2Type1 | Self::Iso27001Stage1 | Self::GdprReview
-        )
+        matches!(self, Self::Soc2Type1 | Self::Iso27001Stage1)
     }
 
     pub(super) fn stored(self) -> &'static str {
