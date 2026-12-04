@@ -189,6 +189,41 @@ test("asks for an international name in its xn-- form and refuses a name too lon
   expect(writes).toEqual([]);
 });
 
+test("lists every record a result read, also two that read alike", async ({ page }) => {
+  const missing = { label: "DKIM key", detail: "The name has no TXT record.", observedAt: checkedAt };
+  const twice: Result = {
+    ...result("email-domain-dkim-key-published", "DKIM key published", "failed", "DKIM keys published for northwind.example.", "DKIM key", ""),
+    observations: [
+      { ...missing, source: "DNS TXT google._domainkey.northwind.example through the system resolver" },
+      { ...missing, source: "DNS TXT selector1._domainkey.northwind.example through the system resolver" },
+    ],
+  };
+  await open(page, { ...listed, domains: [{ ...domain, results: [twice] }] });
+  await page.getByRole("button", { name: "DKIM key published" }).click();
+  const records = page.getByRole("dialog", { name: "DKIM key published" }).getByRole("region", { name: "Records as read" });
+  await expect(records.getByText("The name has no TXT record.")).toHaveCount(2);
+  await expect(records.getByText("google._domainkey.northwind.example", { exact: false })).toBeVisible();
+  await expect(records.getByText("selector1._domainkey.northwind.example", { exact: false })).toBeVisible();
+});
+
+test("reads a run in progress again at the connector screens' interval", async ({ page }) => {
+  // The interval every connector screen revalidates at (REVALIDATE_INTERVAL_MS).
+  const interval = 15_000;
+  await page.clock.install();
+  const reads: string[] = [];
+  page.on("request", (request) => {
+    if (request.method() === "GET" && path.test(new URL(request.url()).pathname)) reads.push(request.url());
+  });
+  await open(page, listed);
+  await page.getByRole("button", { name: "Run now" }).click();
+  await expect(page.getByText("A run is in progress. Results update here when it ends.")).toBeVisible();
+  const before = reads.length;
+  await page.clock.runFor(interval - 1_000);
+  expect(reads.length).toBe(before);
+  await page.clock.runFor(1_000);
+  await expect.poll(() => reads.length).toBe(before + 1);
+});
+
 test("reads in the dark appearance", async ({ page }) => {
   await page.addInitScript(() => {
     window.localStorage.setItem("open-compliance.appearance", JSON.stringify({ mode: "dark", accent: "monochrome" }));

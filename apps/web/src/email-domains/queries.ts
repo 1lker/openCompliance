@@ -2,6 +2,7 @@ import { queryOptions } from "@tanstack/react-query";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
 import { shouldRetry, sessionScopeKey } from "../data/queryClient";
+import { REVALIDATE_INTERVAL_MS } from "../google-workspace/useGoogleWorkspaceConnector";
 import { bounded } from "../program-scope/useScopeRecords";
 import { loadEmailDomains } from "./transport";
 
@@ -10,9 +11,6 @@ export const emailDomainKeys = {
   all: (access: WorkspaceAccess) => ["email-domains", ...sessionScopeKey(access)] as const,
   list: (access: WorkspaceAccess) => [...emailDomainKeys.all(access), "list"] as const,
 };
-
-/** How often a run in progress is looked at until it ends. */
-export const RUN_POLL_MS = 3_000;
 
 /** A failure that means the caller may not read the domains: never retried, the list is withdrawn. */
 export function isAccessFailure(failure: unknown) {
@@ -25,6 +23,6 @@ export function emailDomainsQuery(access: WorkspaceAccess) {
     queryKey: emailDomainKeys.list(access),
     queryFn: ({ signal }) => loadEmailDomains(access, bounded(signal)),
     retry: (failureCount: number, failure: unknown) => !isAccessFailure(failure) && shouldRetry(failureCount, failure),
-    refetchInterval: (query) => (query.state.data?.running ? RUN_POLL_MS : false),
+    refetchInterval: (query) => (query.state.data?.running ? REVALIDATE_INTERVAL_MS : false),
   });
 }

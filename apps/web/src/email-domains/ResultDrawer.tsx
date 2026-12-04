@@ -30,8 +30,8 @@ export default function ResultDrawer({ domain, result, onClose }: {
           )}
           <VStack gap={2} as="section" aria-label="Records as read">
             <Heading level={3}>Records as read</Heading>
-            {result.observations.map((observation) => (
-              <VStack gap={0.5} key={`${observation.label}:${observation.detail}`}>
+            {result.observations.map((observation, index) => (
+              <VStack gap={0.5} key={`${index}:${observation.source}`}>
                 <Text weight="semibold">{observation.label}</Text>
                 <Text><Code size="inherit">{observation.detail}</Code></Text>
                 <Text type="supporting" color="secondary">
