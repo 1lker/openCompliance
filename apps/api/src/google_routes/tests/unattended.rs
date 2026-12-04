@@ -263,10 +263,22 @@ async fn scheduled_collection_runs_without_a_browser_and_never_absorbs_roster_ch
     };
     let operator = sign_in(&pool, &app, &workspace, "owner", Role::Operator).await;
     let refused = [
-        sign_in(&pool, &app, &workspace, "auditor", Role::Reviewer).await,
-        sign_in(&pool, &app, &workspace, "pentester", Role::Tester).await,
-        sign_in(&pool, &app, &workspace, "staff", Role::Participant).await,
-        sign_in(&pool, &app, &other, "owner", Role::Operator).await,
+        (
+            sign_in(&pool, &app, &workspace, "auditor", Role::Reviewer).await,
+            StatusCode::FORBIDDEN,
+        ),
+        (
+            sign_in(&pool, &app, &workspace, "pentester", Role::Tester).await,
+            StatusCode::FORBIDDEN,
+        ),
+        (
+            sign_in(&pool, &app, &workspace, "staff", Role::Participant).await,
+            StatusCode::FORBIDDEN,
+        ),
+        (
+            sign_in(&pool, &app, &other, "owner", Role::Operator).await,
+            StatusCode::NOT_FOUND,
+        ),
     ];
 
     // Consent stores a sealed token and runs the first discovery: nothing is in the roster yet,
@@ -323,7 +335,7 @@ async fn scheduled_collection_runs_without_a_browser_and_never_absorbs_roster_ch
     );
 
     // Every role but the operator, and an operator of another workspace, is refused.
-    for cookie in &refused {
+    for (cookie, expected) in &refused {
         for (method, path, body) in [
             ("GET", format!("{BASE}/status"), None),
             (
@@ -340,7 +352,7 @@ async fn scheduled_collection_runs_without_a_browser_and_never_absorbs_roster_ch
             ("POST", format!("{BASE}/start"), None),
         ] {
             let (code, _) = client.send(method, &path, cookie, body).await;
-            assert_eq!(code, StatusCode::NOT_FOUND, "{method} {path}");
+            assert_eq!(code, *expected, "{method} {path}");
         }
     }
 

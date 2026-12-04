@@ -79,178 +79,187 @@ async fn session_bound_consent_is_single_use_and_receipts_are_scoped() {
     let other_session = make_session(workspace.clone(), Role::Operator).await;
     let foreign = make_session(access::random_token().unwrap(), Role::Operator).await;
     let config = Config::fixture(workspace, "/run/secrets/google_workspace_client_secret");
-    let run = || {
-        start(
-            State(state.clone()),
-            Some(Extension(config.clone())),
-            owner.clone(),
-        )
-    };
-    let nonce = |url: Json<GoogleConsentStart>| {
-        Url::parse(&url.authorization_url)
-            .unwrap()
-            .query_pairs()
-            .find(|(k, _)| k == "state")
-            .unwrap()
-            .1
-            .into_owned()
-    };
-    let old = nonce(run().await.map_err(|e| e.0).unwrap());
-    let fresh = nonce(run().await.map_err(|e| e.0).unwrap());
-    let input = Callback {
-        state: fresh,
-        code: "fixture".into(),
-    };
-    assert!(
-        consume(
-            &state,
-            Some(Extension(config.clone())),
-            &owner,
-            &Callback {
-                state: old,
-                code: "fixture".into()
-            }
-        )
-        .await
-        .is_err()
-    );
-    assert!(
-        consume(
-            &state,
-            Some(Extension(config.clone())),
-            &other_session,
-            &input
-        )
-        .await
-        .is_err()
-    );
-    assert!(
-        consume(&state, Some(Extension(config.clone())), &foreign, &input)
+    // The handlers are called directly, as the routes the guard admitted an operator to.
+    crate::route_guard::serving(
+        &state.access,
+        axum::http::Method::POST,
+        "/connectors/google-workspace/complete",
+        async {
+            let run = || {
+                start(
+                    State(state.clone()),
+                    Some(Extension(config.clone())),
+                    owner.clone(),
+                )
+            };
+            let nonce = |url: Json<GoogleConsentStart>| {
+                Url::parse(&url.authorization_url)
+                    .unwrap()
+                    .query_pairs()
+                    .find(|(k, _)| k == "state")
+                    .unwrap()
+                    .1
+                    .into_owned()
+            };
+            let old = nonce(run().await.map_err(|e| e.0).unwrap());
+            let fresh = nonce(run().await.map_err(|e| e.0).unwrap());
+            let input = Callback {
+                state: fresh,
+                code: "fixture".into(),
+            };
+            assert!(
+                consume(
+                    &state,
+                    Some(Extension(config.clone())),
+                    &owner,
+                    &Callback {
+                        state: old,
+                        code: "fixture".into()
+                    }
+                )
+                .await
+                .is_err()
+            );
+            assert!(
+                consume(
+                    &state,
+                    Some(Extension(config.clone())),
+                    &other_session,
+                    &input
+                )
+                .await
+                .is_err()
+            );
+            assert!(
+                consume(&state, Some(Extension(config.clone())), &foreign, &input)
+                    .await
+                    .is_err()
+            );
+            let take = || consume(&state, Some(Extension(config.clone())), &owner, &input);
+            let (first, second) = tokio::join!(take(), take());
+            assert_ne!(first.is_ok(), second.is_ok());
+            let (_, member, _, _) = first.or(second).ok().unwrap();
+            let run = record_consent(
+                &pool,
+                &member,
+                &Collection {
+                    administrators: Err(SourceError::ScopeDenied),
+                    accounts: Err(SourceError::ScopeDenied),
+                },
+            )
             .await
-            .is_err()
-    );
-    let take = || consume(&state, Some(Extension(config.clone())), &owner, &input);
-    let (first, second) = tokio::join!(take(), take());
-    assert_ne!(first.is_ok(), second.is_ok());
-    let (_, member, _, _) = first.or(second).ok().unwrap();
-    let run = record_consent(
-        &pool,
-        &member,
-        &Collection {
-            administrators: Err(SourceError::ScopeDenied),
-            accounts: Err(SourceError::ScopeDenied),
-        },
-    )
-    .await
-    .unwrap();
-    assert_eq!(run.receipt["check"]["outcome"], "insufficient_evidence");
-    assert_eq!(
-        latest(State(state.clone()), owner.clone())
+            .unwrap();
+            assert_eq!(run.receipt["check"]["outcome"], "insufficient_evidence");
+            assert_eq!(
+                latest(State(state.clone()), owner.clone())
+                    .await
+                    .map_err(|e| e.0)
+                    .unwrap()
+                    .latest
+                    .as_ref()
+                    .unwrap()
+                    .receipt,
+                run.receipt
+            );
+            assert!(
+                latest(State(state.clone()), foreign.clone())
+                    .await
+                    .map_err(|e| e.0)
+                    .unwrap()
+                    .latest
+                    .is_none()
+            );
+            // A receipt of the earlier selected super-admin list stays exportable and replays offline.
+            let v1 = json!({"customerId":"C1","selectedUserIds":["123"],"coverage":"incomplete",
+                "sourceError":"scope_denied","check":{"ruleVersion":open_compliance_api::google_workspace::RULE_VERSION,
+                "outcome":"insufficient_evidence"},"observations":[]});
+            let run_id: i64 = sqlx::query_scalar(
+                "INSERT INTO google_directory_runs (workspace_id, member_id, receipt) VALUES ($1, $2, $3) RETURNING id",
+            )
+            .bind(&member.workspace_id)
+            .bind(&member.member_id)
+            .bind(&v1)
+            .fetch_one(&pool)
             .await
-            .map_err(|e| e.0)
-            .unwrap()
-            .latest
-            .as_ref()
-            .unwrap()
-            .receipt,
-        run.receipt
-    );
-    assert!(
-        latest(State(state.clone()), foreign.clone())
-            .await
-            .map_err(|e| e.0)
-            .unwrap()
-            .latest
-            .is_none()
-    );
-    // A receipt of the earlier selected super-admin list stays exportable and replays offline.
-    let v1 = json!({"customerId":"C1","selectedUserIds":["123"],"coverage":"incomplete",
-        "sourceError":"scope_denied","check":{"ruleVersion":open_compliance_api::google_workspace::RULE_VERSION,
-        "outcome":"insufficient_evidence"},"observations":[]});
-    let run_id: i64 = sqlx::query_scalar(
-        "INSERT INTO google_directory_runs (workspace_id, member_id, receipt) VALUES ($1, $2, $3) RETURNING id",
-    )
-    .bind(&member.workspace_id)
-    .bind(&member.member_id)
-    .bind(&v1)
-    .fetch_one(&pool)
-    .await
-    .unwrap();
-    let run = GoogleRun {
-        id: run_id.to_string(),
-        receipt: v1,
-        check_id: String::new(),
-    };
-    // The previous incomplete run stays addressable after a later passing collection.
-    let id = axum::extract::Path(run.id.clone());
-    let exported = export(
-        State(state.clone()),
-        axum::extract::Path(run.id.clone()),
-        owner.clone(),
-    )
-    .await
-    .map_err(|e| e.0)
-    .unwrap();
-    let digest = exported.headers()["x-content-sha256"]
-        .to_str()
-        .unwrap()
-        .to_owned();
-    let bytes = axum::body::to_bytes(exported.into_body(), 65536)
-        .await
-        .unwrap();
-    let result =
-        open_compliance_api::google_workspace::portable::verify(bytes.as_ref(), &digest).unwrap();
-    assert_eq!(serde_json::to_value(result).unwrap(), run.receipt["check"]);
-    assert_eq!(
-        export(State(state.clone()), id, foreign)
-            .await
-            .unwrap_err()
-            .0,
-        StatusCode::NOT_FOUND
-    );
-    // A policy writer may start after the operator session is read. Consent must
-    // wait for that writer before consuming the verifier or contacting Google.
-    let pending = Callback {
-        state: nonce(
-            start(
+            .unwrap();
+            let run = GoogleRun {
+                id: run_id.to_string(),
+                receipt: v1,
+                check_id: String::new(),
+            };
+            // The previous incomplete run stays addressable after a later passing collection.
+            let id = axum::extract::Path(run.id.clone());
+            let exported = export(
                 State(state.clone()),
-                Some(Extension(config.clone())),
+                axum::extract::Path(run.id.clone()),
                 owner.clone(),
             )
             .await
             .map_err(|e| e.0)
-            .unwrap(),
-        ),
-        code: "fixture".into(),
-    };
-    let mut rotating = pool.begin().await.unwrap();
-    sqlx::query("SELECT 1 FROM oidc_session_policy WHERE id FOR UPDATE")
-        .execute(&mut *rotating)
-        .await
-        .unwrap();
-    let callback = consume(&state, Some(Extension(config.clone())), &owner, &pending);
-    tokio::pin!(callback);
-    assert!(
-        tokio::time::timeout(std::time::Duration::from_millis(200), &mut callback)
-            .await
-            .is_err()
-    );
-    rotating.rollback().await.unwrap();
-    assert!(callback.await.is_ok());
-    access::revoke(&pool, &member.workspace_id, &member.member_id)
-        .await
-        .unwrap();
-    assert!(
-        complete(
-            State(state.clone()),
-            Some(Extension(config.clone())),
-            owner.clone(),
-            Form(Callback {
-                state: "0".repeat(64),
-                code: "fixture".into()
-            })
-        )
-        .await
-        .is_err()
-    );
+            .unwrap();
+            let digest = exported.headers()["x-content-sha256"]
+                .to_str()
+                .unwrap()
+                .to_owned();
+            let bytes = axum::body::to_bytes(exported.into_body(), 65536)
+                .await
+                .unwrap();
+            let result =
+                open_compliance_api::google_workspace::portable::verify(bytes.as_ref(), &digest).unwrap();
+            assert_eq!(serde_json::to_value(result).unwrap(), run.receipt["check"]);
+            assert_eq!(
+                export(State(state.clone()), id, foreign)
+                    .await
+                    .unwrap_err()
+                    .0,
+                StatusCode::NOT_FOUND
+            );
+            // A policy writer may start after the operator session is read. Consent must
+            // wait for that writer before consuming the verifier or contacting Google.
+            let pending = Callback {
+                state: nonce(
+                    start(
+                        State(state.clone()),
+                        Some(Extension(config.clone())),
+                        owner.clone(),
+                    )
+                    .await
+                    .map_err(|e| e.0)
+                    .unwrap(),
+                ),
+                code: "fixture".into(),
+            };
+            let mut rotating = pool.begin().await.unwrap();
+            sqlx::query("SELECT 1 FROM oidc_session_policy WHERE id FOR UPDATE")
+                .execute(&mut *rotating)
+                .await
+                .unwrap();
+            let callback = consume(&state, Some(Extension(config.clone())), &owner, &pending);
+            tokio::pin!(callback);
+            assert!(
+                tokio::time::timeout(std::time::Duration::from_millis(200), &mut callback)
+                    .await
+                    .is_err()
+            );
+            rotating.rollback().await.unwrap();
+            assert!(callback.await.is_ok());
+            access::revoke(&pool, &member.workspace_id, &member.member_id)
+                .await
+                .unwrap();
+            assert!(
+                complete(
+                    State(state.clone()),
+                    Some(Extension(config.clone())),
+                    owner.clone(),
+                    Form(Callback {
+                        state: "0".repeat(64),
+                        code: "fixture".into()
+                    })
+                )
+                .await
+                .is_err()
+            );
+        },
+    )
+    .await;
 }

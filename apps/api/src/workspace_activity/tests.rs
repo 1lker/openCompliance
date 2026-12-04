@@ -200,8 +200,9 @@ async fn reads_only_recorded_workspace_activity_through_an_operator_session() {
         get(&app, &format!("{ACTIVITY}?before=invalid"), None).await,
         unauthenticated
     );
+    let wrong_role = (StatusCode::FORBIDDEN, json!({"error":"role_not_allowed"}));
     for cookie in [&reviewer, &tester] {
-        assert_eq!(get(&app, ACTIVITY, Some(cookie)).await, hidden);
+        assert_eq!(get(&app, ACTIVITY, Some(cookie)).await, wrong_role);
     }
     let public = crate::app(
         AppState {

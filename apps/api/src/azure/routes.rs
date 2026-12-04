@@ -210,7 +210,7 @@ pub(crate) async fn read(
     config: Option<Extension<Arc<Config>>>,
     headers: HeaderMap,
 ) -> Result<Json<Connection>, ApiFailure> {
-    let (mut tx, member) = access::workspace_operator(&state, &headers).await?;
+    let (mut tx, member) = access::guard(&state, &headers).await?;
     let Some(config) = configured_for(config, &member.workspace_id) else {
         tx.commit().await.map_err(access::unavailable)?;
         return Ok(Json(Connection {
@@ -364,7 +364,7 @@ pub(crate) async fn configure_schedule(
     payload: Result<Json<ScheduleRequest>, JsonRejection>,
 ) -> Result<Json<Connection>, ApiFailure> {
     state.access.require_origin(&headers)?;
-    let (mut tx, member) = access::workspace_operator(&state, &headers).await?;
+    let (mut tx, member) = access::guard(&state, &headers).await?;
     let config = configured_for(config, &member.workspace_id).ok_or_else(hidden)?;
     let Json(payload) =
         payload.map_err(|_| api_error(StatusCode::BAD_REQUEST, "invalid_request"))?;
@@ -598,8 +598,7 @@ pub(crate) async fn verify(
     headers: HeaderMap,
 ) -> Result<Json<Verification>, ApiFailure> {
     state.access.require_origin(&headers)?;
-    let (tx, member) = access::workspace_operator(&state, &headers).await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    let member = access::current_member(&state, &headers).await?;
     let config = configured_for(config, &member.workspace_id).ok_or_else(hidden)?;
     let client = schedule::client()
         .map_err(|_| api_error(StatusCode::INTERNAL_SERVER_ERROR, "connector_unavailable"))?;
@@ -629,17 +628,15 @@ pub(crate) async fn verify(
             reason: Some(CoverageReason::MissingPermission),
         },
     };
-    // The reads ran without a database lock; recheck the operator before recording.
-    let (mut tx, current) = access::workspace_operator(&state, &headers).await?;
-    if current.workspace_id != member.workspace_id || current.member_id != member.member_id {
-        return Err(hidden());
-    }
+    // The reads ran with no transaction open; the write rechecks the member first.
+    let mut tx = state.pool.begin().await.map_err(access::unavailable)?;
+    access::require_same_member(&mut tx, &state, &headers, &member).await?;
     health::record_change(&mut tx, &member.workspace_id, Provider::Azure, change)
         .await
         .map_err(access::unavailable)?;
     tx.commit().await.map_err(access::unavailable)?;
     Ok(Json(Verification {
-        access: current,
+        access: member,
         checked_at: Utc::now(),
         credential_source: config.credentials.source(),
         credential,
@@ -675,7 +672,7 @@ pub(crate) async fn run_now(
     headers: HeaderMap,
 ) -> Result<(StatusCode, Json<RunStarted>), ApiFailure> {
     state.access.require_origin(&headers)?;
-    let (mut tx, member) = access::workspace_operator(&state, &headers).await?;
+    let (mut tx, member) = access::guard(&state, &headers).await?;
     let Some(config) = configured_for(config, &member.workspace_id) else {
         return Err(hidden());
     };

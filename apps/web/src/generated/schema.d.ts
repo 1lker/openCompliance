@@ -7986,8 +7986,17 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -8046,7 +8055,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -8055,7 +8064,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Origin or actor binding refused */
+            /** @description Origin or actor binding refused; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -8132,8 +8141,17 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -8191,8 +8209,17 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -8260,7 +8287,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -8269,7 +8296,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Origin refused */
+            /** @description Origin refused; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -8319,8 +8346,17 @@ export interface operations {
                     "application/json": components["schemas"]["AuditEngagementDetail"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -8391,7 +8427,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -8400,7 +8436,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Origin or actor binding refused */
+            /** @description Origin or actor binding refused; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -8471,8 +8507,17 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -8534,8 +8579,17 @@ export interface operations {
                     "application/json": components["schemas"]["AuditCheckEvidence"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -8588,7 +8642,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -8597,7 +8651,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Origin or actor binding refused, or the reviewer is not the lead */
+            /** @description Origin or actor binding refused, or the reviewer is not the lead; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -8651,8 +8705,17 @@ export interface operations {
                     "application/json": components["schemas"]["AuditManualEvidence"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -8705,7 +8768,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -8714,7 +8777,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Access to this version was withdrawn, or it is another version of a selected document; the attempt is recorded */
+            /** @description Access to this version was withdrawn, or it is another version of a selected document; the attempt is recorded; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -8790,7 +8853,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -8799,7 +8862,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Origin or actor binding refused */
+            /** @description Origin or actor binding refused; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -8862,7 +8925,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -8871,7 +8934,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Origin or actor binding refused */
+            /** @description Origin or actor binding refused; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -8951,8 +9014,17 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -9013,8 +9085,17 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -9076,7 +9157,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -9085,7 +9166,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Origin or actor binding refused */
+            /** @description Origin or actor binding refused; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -9149,8 +9230,17 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -9194,8 +9284,17 @@ export interface operations {
                     "application/json": components["schemas"]["AuditReportEvidence"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -9239,8 +9338,17 @@ export interface operations {
                     "application/octet-stream": number[];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -9320,7 +9428,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -9329,7 +9437,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Origin or actor binding refused */
+            /** @description Origin or actor binding refused; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -9401,7 +9509,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -9410,7 +9518,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Origin or actor binding refused */
+            /** @description Origin or actor binding refused; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -9473,7 +9581,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -9482,7 +9590,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Origin or actor binding refused */
+            /** @description Origin or actor binding refused; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -9545,7 +9653,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -9554,7 +9662,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Origin or actor binding refused */
+            /** @description Origin or actor binding refused; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -9628,7 +9736,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -9637,7 +9745,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Origin or actor binding refused */
+            /** @description Origin or actor binding refused; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -9700,7 +9808,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -9709,7 +9817,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Origin or actor binding refused */
+            /** @description Origin or actor binding refused; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -9785,8 +9893,17 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description A session is required */
+            /** @description A session is required; or a current session is required */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -9826,8 +9943,17 @@ export interface operations {
                     "application/json": components["schemas"]["CheckDetail"];
                 };
             };
-            /** @description A session is required */
+            /** @description A session is required; or a current session is required */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -9889,7 +10015,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description A session is required */
+            /** @description A session is required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -9898,7 +10024,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Request origin is not allowed */
+            /** @description Request origin is not allowed; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -9963,7 +10089,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description A session is required */
+            /** @description A session is required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -9972,7 +10098,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Request origin is not allowed */
+            /** @description Request origin is not allowed; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -10022,7 +10148,7 @@ export interface operations {
                     "application/json": components["schemas"]["CheckDraftState"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -10031,7 +10157,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Operator role required */
+            /** @description Operator role required; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -10103,7 +10229,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -10112,7 +10238,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Operator role or session binding required */
+            /** @description Operator role or session binding required; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -10213,7 +10339,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -10222,7 +10348,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Operator role or session binding required */
+            /** @description Operator role or session binding required; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -10293,13 +10419,22 @@ export interface operations {
                     "application/json": components["schemas"]["ReviewErrorBody"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["ReviewErrorBody"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
             /** @description Check or revision unavailable in scope */
@@ -10365,7 +10500,7 @@ export interface operations {
                     "application/json": components["schemas"]["ReviewErrorBody"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -10374,7 +10509,7 @@ export interface operations {
                     "application/json": components["schemas"]["ReviewErrorBody"];
                 };
             };
-            /** @description Origin, actor or operator role refused */
+            /** @description Origin, actor or operator role refused; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -10445,13 +10580,22 @@ export interface operations {
                     "application/json": components["schemas"]["ReviewErrorBody"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["ReviewErrorBody"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
             /** @description Check unavailable in scope */
@@ -10509,13 +10653,22 @@ export interface operations {
                     "application/json": components["schemas"]["ReviewErrorBody"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["ReviewErrorBody"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
             /** @description Check or exception unavailable in scope */
@@ -10574,7 +10727,7 @@ export interface operations {
                     "application/json": components["schemas"]["ReviewErrorBody"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -10583,7 +10736,7 @@ export interface operations {
                     "application/json": components["schemas"]["ReviewErrorBody"];
                 };
             };
-            /** @description Origin, actor or independent reviewer role refused */
+            /** @description Origin, actor or independent reviewer role refused; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -10666,7 +10819,7 @@ export interface operations {
                     "application/json": components["schemas"]["ReviewErrorBody"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -10675,7 +10828,7 @@ export interface operations {
                     "application/json": components["schemas"]["ReviewErrorBody"];
                 };
             };
-            /** @description Origin, actor or operator role refused */
+            /** @description Origin, actor or operator role refused; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -10747,7 +10900,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description A session is required */
+            /** @description A session is required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -10756,7 +10909,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Request origin is not allowed */
+            /** @description Request origin is not allowed; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -10806,8 +10959,17 @@ export interface operations {
                     "application/json": components["schemas"]["ReviewResponse"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -10869,7 +11031,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -10878,7 +11040,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Reviewer or session binding required */
+            /** @description Reviewer or session binding required; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -10959,7 +11121,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -10968,7 +11130,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Reviewer or session binding required */
+            /** @description Reviewer or session binding required; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -11042,7 +11204,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -11051,7 +11213,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Reviewer or session binding required */
+            /** @description Reviewer or session binding required; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -11125,7 +11287,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -11134,7 +11296,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Operator or session binding required */
+            /** @description Operator or session binding required; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -11204,8 +11366,17 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -11268,8 +11439,17 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -11525,7 +11705,7 @@ export interface operations {
                     "application/json": components["schemas"]["ConnectionStatus"];
                 };
             };
-            /** @description A session is required */
+            /** @description A session is required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -11534,7 +11714,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Operator access is required */
+            /** @description Operator access is required; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -11585,7 +11765,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description A session is required */
+            /** @description A session is required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -11594,7 +11774,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Scope, role, or request origin was refused */
+            /** @description Scope, role, or request origin was refused; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -11659,7 +11839,7 @@ export interface operations {
                     "application/json": components["schemas"]["RecordedConnectionCoverage"];
                 };
             };
-            /** @description A session is required */
+            /** @description A session is required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -11668,7 +11848,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Operator access is required */
+            /** @description Operator access is required; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -11715,7 +11895,7 @@ export interface operations {
                     "application/json": components["schemas"]["GitHubRepositories"];
                 };
             };
-            /** @description A session is required */
+            /** @description A session is required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -11724,7 +11904,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Operator access is required */
+            /** @description Operator access is required; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -11793,7 +11973,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Scope, role, actor binding, or request origin was refused */
+            /** @description Scope, role, actor binding, or request origin was refused; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -11871,7 +12051,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Scope, role, actor binding, or request origin was refused */
+            /** @description Scope, role, actor binding, or request origin was refused; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -11948,7 +12128,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description A session is required */
+            /** @description A session is required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -11957,7 +12137,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Operator access is required */
+            /** @description Operator access is required; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -12017,7 +12197,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description A session is required */
+            /** @description A session is required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -12026,7 +12206,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Scope, role, or request origin was refused */
+            /** @description Scope, role, or request origin was refused; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -12122,7 +12302,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Scope, role, actor binding, or request origin was refused */
+            /** @description Scope, role, actor binding, or request origin was refused; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -12200,7 +12380,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description A session is required */
+            /** @description A session is required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -12209,7 +12389,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Scope, role, or request origin was refused */
+            /** @description Scope, role, or request origin was refused; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -12315,14 +12495,14 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content?: never;
             };
-            /** @description Origin refused */
+            /** @description Origin refused; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -12370,7 +12550,7 @@ export interface operations {
                     "application/json": components["schemas"]["GoogleDisconnect"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -12379,7 +12559,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Origin refused */
+            /** @description Origin refused; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -12426,12 +12606,21 @@ export interface operations {
                     "application/json": components["schemas"]["GoogleLatestRun"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description The route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
             };
             /** @description Operator access required */
             404: {
@@ -12476,7 +12665,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -12485,7 +12674,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Origin refused */
+            /** @description Origin refused; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -12544,14 +12733,14 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content?: never;
             };
-            /** @description Origin refused */
+            /** @description Origin refused; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -12605,7 +12794,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -12614,7 +12803,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Origin refused */
+            /** @description Origin refused; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -12661,14 +12850,14 @@ export interface operations {
                     "application/json": components["schemas"]["GoogleConsentStart"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content?: never;
             };
-            /** @description Origin refused */
+            /** @description Origin refused; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -12709,8 +12898,17 @@ export interface operations {
                     "application/json": components["schemas"]["GoogleWorkspaceStatus"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -12747,7 +12945,7 @@ export interface operations {
                     "application/json": components["schemas"]["ConnectorInventory"];
                 };
             };
-            /** @description A session is required */
+            /** @description A session is required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -12756,7 +12954,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Operator access is required */
+            /** @description Operator access is required; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -12806,7 +13004,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Operator access or request origin was refused */
+            /** @description Operator access or request origin was refused; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -12856,7 +13054,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Operator access or request origin was refused */
+            /** @description Operator access or request origin was refused; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -12919,7 +13117,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Operator access or request origin was refused */
+            /** @description Operator access or request origin was refused; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -12991,7 +13189,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Operator access or request origin was refused */
+            /** @description Operator access or request origin was refused; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -13059,7 +13257,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Operator access or request origin was refused */
+            /** @description Operator access or request origin was refused; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -13129,8 +13327,17 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -13198,7 +13405,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -13207,7 +13414,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Origin or session binding refused */
+            /** @description Origin or session binding refused; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -13278,8 +13485,17 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -13350,7 +13566,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -13359,7 +13575,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Origin or session binding refused */
+            /** @description Origin or session binding refused; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -13430,8 +13646,17 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -13502,7 +13727,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -13511,7 +13736,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Origin or session binding refused */
+            /** @description Origin or session binding refused; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -13586,8 +13811,17 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -13658,7 +13892,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -13667,7 +13901,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Origin or session binding refused */
+            /** @description Origin or session binding refused; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -13738,8 +13972,17 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -13810,7 +14053,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -13819,7 +14062,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Origin or actor binding refused */
+            /** @description Origin or actor binding refused; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -13898,8 +14141,17 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -13988,7 +14240,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -13997,7 +14249,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Origin, session binding or assignee refused */
+            /** @description Origin, session binding or assignee refused; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -14107,7 +14359,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -14116,7 +14368,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Origin or actor binding refused */
+            /** @description Origin or actor binding refused; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -14208,7 +14460,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -14217,7 +14469,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Origin or actor binding refused, or the submitter reviews their own submission while another member could review it (evidence_review_not_independent) */
+            /** @description Origin or actor binding refused, or the submitter reviews their own submission while another member could review it (evidence_review_not_independent); or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -14300,7 +14552,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -14309,7 +14561,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Origin, session or assignee refused */
+            /** @description Origin, session or assignee refused; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -14389,8 +14641,17 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -14461,7 +14722,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -14470,7 +14731,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Origin or session binding refused */
+            /** @description Origin or session binding refused; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -14541,8 +14802,17 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -14613,7 +14883,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -14622,7 +14892,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Origin or session binding refused */
+            /** @description Origin or session binding refused; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -14693,8 +14963,17 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -14765,7 +15044,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -14774,7 +15053,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Origin or session binding refused */
+            /** @description Origin or session binding refused; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -14845,8 +15124,17 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -14917,7 +15205,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -14926,7 +15214,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Origin or session binding refused */
+            /** @description Origin or session binding refused; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -14997,8 +15285,17 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -15069,7 +15366,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -15078,7 +15375,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Origin or session binding refused */
+            /** @description Origin or session binding refused; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -15150,7 +15447,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -15159,7 +15456,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description This role cannot open private documents; the attempt is recorded */
+            /** @description This role cannot open private documents; the attempt is recorded; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -15246,7 +15543,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -15255,7 +15552,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Origin, session binding or role refused; a role refusal is recorded */
+            /** @description Origin, session binding or role refused; a role refusal is recorded; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -15353,7 +15650,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -15362,7 +15659,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description This role cannot open the document; the attempt is recorded */
+            /** @description This role cannot open the document; the attempt is recorded; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -15446,7 +15743,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -15455,7 +15752,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Origin, session binding or role refused; a role refusal is recorded */
+            /** @description Origin, session binding or role refused; a role refusal is recorded; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -15543,7 +15840,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -15552,7 +15849,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Origin or role refused; a role refusal is recorded */
+            /** @description Origin or role refused; a role refusal is recorded; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -15622,7 +15919,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -15631,7 +15928,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description This role cannot download the document; the attempt is recorded */
+            /** @description This role cannot download the document; the attempt is recorded; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -15786,8 +16083,17 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -15846,7 +16152,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -15855,7 +16161,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Request origin or session binding refused */
+            /** @description Request origin or session binding refused; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -15917,8 +16223,17 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -15990,7 +16305,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -15999,7 +16314,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Request origin or session binding refused */
+            /** @description Request origin or session binding refused; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -16107,7 +16422,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -16116,7 +16431,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Request origin or session binding refused */
+            /** @description Request origin or session binding refused; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -16168,8 +16483,17 @@ export interface operations {
                     "application/octet-stream": number[];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -16236,8 +16560,17 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -16298,8 +16631,17 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -16367,7 +16709,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -16376,7 +16718,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Origin or session binding refused */
+            /** @description Origin or session binding refused; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -16454,7 +16796,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -16463,7 +16805,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Origin or session binding refused */
+            /** @description Origin or session binding refused; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -16530,7 +16872,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -16539,7 +16881,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Origin or session binding refused */
+            /** @description Origin or session binding refused; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -16624,7 +16966,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -16633,7 +16975,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Origin or session binding refused */
+            /** @description Origin or session binding refused; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -16710,8 +17052,17 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -16778,7 +17129,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -16787,7 +17138,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Operator access is required */
+            /** @description Operator access is required; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -16847,7 +17198,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -16856,7 +17207,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Operator access, the request origin or the session binding was refused */
+            /** @description Operator access, the request origin or the session binding was refused; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -16953,7 +17304,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -16962,7 +17313,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Only operators manage members */
+            /** @description Only operators manage members; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -17022,7 +17373,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -17031,7 +17382,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Only operators manage members, or the request origin or session binding is wrong */
+            /** @description Only operators manage members, or the request origin or session binding is wrong; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -17103,7 +17454,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -17112,7 +17463,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Only operators manage members, or the request origin or session binding is wrong */
+            /** @description Only operators manage members, or the request origin or session binding is wrong; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -17184,7 +17535,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -17193,7 +17544,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Only operators manage members, or the request origin or session binding is wrong */
+            /** @description Only operators manage members, or the request origin or session binding is wrong; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -17265,7 +17616,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -17274,7 +17625,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Only operators manage members, or the request origin or session binding is wrong */
+            /** @description Only operators manage members, or the request origin or session binding is wrong; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -17339,8 +17690,17 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -17401,8 +17761,17 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -17462,7 +17831,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -17471,7 +17840,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Operator access is required */
+            /** @description Operator access is required; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -17518,7 +17887,7 @@ export interface operations {
                     "application/json": components["schemas"]["Notifications"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -17527,7 +17896,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Operator access or request origin was refused */
+            /** @description Operator access or request origin was refused; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -17668,8 +18037,17 @@ export interface operations {
                     "application/json": components["schemas"]["Overview"];
                 };
             };
-            /** @description A session is required */
+            /** @description A session is required; or a current session is required */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -17718,8 +18096,17 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -17777,8 +18164,17 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -17849,7 +18245,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -17858,7 +18254,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Origin or actor binding refused */
+            /** @description Origin or actor binding refused; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -17926,8 +18322,17 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -17995,7 +18400,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -18004,7 +18409,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Origin or session binding refused */
+            /** @description Origin or session binding refused; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -18084,8 +18489,17 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -18149,7 +18563,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -18158,7 +18572,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Origin or actor binding refused */
+            /** @description Origin or actor binding refused; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -18226,8 +18640,17 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -18295,7 +18718,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -18304,7 +18727,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Origin or actor binding refused */
+            /** @description Origin or actor binding refused; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -18372,8 +18795,17 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -18431,8 +18863,17 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -18494,8 +18935,17 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -18557,7 +19007,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -18566,7 +19016,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Origin or actor binding refused */
+            /** @description Origin or actor binding refused; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -18647,7 +19097,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -18656,7 +19106,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Origin or actor binding refused */
+            /** @description Origin or actor binding refused; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -18737,7 +19187,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -18746,7 +19196,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Origin or actor binding refused */
+            /** @description Origin or actor binding refused; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -18817,8 +19267,17 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -18889,7 +19348,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -18898,7 +19357,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Origin or actor binding refused */
+            /** @description Origin or actor binding refused; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -18971,8 +19430,17 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -19045,7 +19513,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -19054,7 +19522,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Origin or actor binding refused */
+            /** @description Origin or actor binding refused; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -19124,8 +19592,17 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -19207,7 +19684,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -19216,7 +19693,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Origin or actor binding refused */
+            /** @description Origin or actor binding refused; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -19299,7 +19776,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -19308,7 +19785,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Origin or actor binding refused */
+            /** @description Origin or actor binding refused; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -19391,7 +19868,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -19400,7 +19877,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Origin or actor binding refused */
+            /** @description Origin or actor binding refused; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -19468,8 +19945,17 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -19537,7 +20023,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -19546,7 +20032,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Origin or session binding refused */
+            /** @description Origin or session binding refused; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -19617,8 +20103,17 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -19689,7 +20184,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -19698,7 +20193,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Origin or session binding refused */
+            /** @description Origin or session binding refused; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -19769,8 +20264,17 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -19841,7 +20345,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -19850,7 +20354,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Origin or session binding refused */
+            /** @description Origin or session binding refused; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -19918,8 +20422,17 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -19979,8 +20492,17 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -20048,7 +20570,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -20057,7 +20579,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Origin or session binding refused */
+            /** @description Origin or session binding refused; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -20125,8 +20647,17 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -20189,8 +20720,17 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -20248,8 +20788,17 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -20320,7 +20869,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -20329,7 +20878,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Origin or session binding refused */
+            /** @description Origin or session binding refused; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -20410,7 +20959,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -20419,7 +20968,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Origin or session binding refused */
+            /** @description Origin or session binding refused; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -20490,8 +21039,17 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -20562,7 +21120,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -20571,7 +21129,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Origin or session binding refused */
+            /** @description Origin or session binding refused; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -20645,7 +21203,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -20654,7 +21212,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Operator role required */
+            /** @description Operator role required; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -20705,7 +21263,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -20714,7 +21272,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Origin, session or operator role refused */
+            /** @description Origin, session or operator role refused; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -20784,7 +21342,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -20793,7 +21351,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Operator role required */
+            /** @description Operator role required; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -20861,7 +21419,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description A session is required */
+            /** @description A session is required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -20870,7 +21428,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Operator access is required */
+            /** @description Operator access is required; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -20930,7 +21488,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description A session is required */
+            /** @description A session is required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -20939,7 +21497,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Scope, role, member, or origin was refused */
+            /** @description Scope, role, member, or origin was refused; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -21011,7 +21569,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description A session is required */
+            /** @description A session is required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -21020,7 +21578,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Scope, role, member, or origin was refused */
+            /** @description Scope, role, member, or origin was refused; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -21092,7 +21650,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -21101,7 +21659,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Origin, session or operator role refused */
+            /** @description Origin, session or operator role refused; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -21173,7 +21731,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -21182,7 +21740,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Origin, session or operator role refused */
+            /** @description Origin, session or operator role refused; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -21397,8 +21955,17 @@ export interface operations {
                     "application/json": components["schemas"]["StarterLibrary"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -21466,7 +22033,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -21475,7 +22042,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Origin or session binding refused */
+            /** @description Origin or session binding refused; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -21543,8 +22110,17 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -21615,7 +22191,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -21624,7 +22200,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Origin or session binding refused */
+            /** @description Origin or session binding refused; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -21702,7 +22278,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -21711,7 +22287,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Origin or session binding refused */
+            /** @description Origin or session binding refused; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -21785,7 +22361,7 @@ export interface operations {
                     "application/json": components["schemas"]["TestCatalog"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -21794,7 +22370,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Operator or reviewer access is required */
+            /** @description Operator or reviewer access is required; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -21856,7 +22432,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -21865,7 +22441,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Operator or reviewer access is required */
+            /** @description Operator or reviewer access is required; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -21928,7 +22504,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -21937,7 +22513,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description This role cannot read the vendor register */
+            /** @description This role cannot read the vendor register; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -22006,7 +22582,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -22015,7 +22591,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Origin, session binding or role refused */
+            /** @description Origin, session binding or role refused; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -22083,7 +22659,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -22092,7 +22668,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description This role cannot read the vendor register */
+            /** @description This role cannot read the vendor register; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -22164,7 +22740,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -22173,7 +22749,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Origin, session binding or role refused */
+            /** @description Origin, session binding or role refused; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -22254,7 +22830,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -22263,7 +22839,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Origin, session binding or role refused */
+            /** @description Origin, session binding or role refused; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -22344,7 +22920,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -22353,7 +22929,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Origin, session binding or role refused */
+            /** @description Origin, session binding or role refused; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -22424,7 +23000,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -22433,7 +23009,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description This role cannot read the vendor register */
+            /** @description This role cannot read the vendor register; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -22505,7 +23081,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -22514,7 +23090,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Origin, session binding or role refused */
+            /** @description Origin, session binding or role refused; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -22595,7 +23171,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -22604,7 +23180,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Origin, session binding or role refused */
+            /** @description Origin, session binding or role refused; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -22685,7 +23261,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -22694,7 +23270,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Origin, session binding or role refused */
+            /** @description Origin, session binding or role refused; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -22762,8 +23338,17 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -22829,7 +23414,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -22838,7 +23423,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Operator session binding changed */
+            /** @description Operator session binding changed; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -22899,8 +23484,17 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -22964,8 +23558,17 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -23029,8 +23632,17 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -23076,8 +23688,17 @@ export interface operations {
                     "application/json": components["schemas"]["NeedsAttention"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -23123,8 +23744,17 @@ export interface operations {
                     "application/json": components["schemas"]["SetupCheck"];
                 };
             };
-            /** @description A session is required */
+            /** @description A session is required; or a current session is required */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

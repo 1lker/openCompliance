@@ -40,6 +40,7 @@ mod page_cursor;
 mod people;
 mod portable_bundle;
 mod remediation_tasks;
+mod route_guard;
 mod server_secret;
 mod setup_check;
 mod test_catalog;
@@ -57,13 +58,12 @@ use std::{
 };
 
 use axum::{
-    Extension, Json, Router,
+    Extension, Json,
     extract::{
         DefaultBodyLimit, Path as RoutePath, Query, State,
         rejection::{JsonRejection, QueryRejection},
     },
     http::{HeaderMap, HeaderValue, StatusCode, header},
-    routing::{delete, get, post, put},
 };
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
@@ -73,15 +73,16 @@ use sqlx::{
     postgres::{PgConnectOptions, PgPoolOptions},
 };
 use tokio::net::TcpListener;
-use tower_http::{
-    services::{ServeDir, ServeFile},
-    set_header::SetResponseHeaderLayer,
-};
 use utoipa::{OpenApi, ToSchema};
 
 use access::{AccessPolicy, Role};
 use checks::{Check, CheckCursor, CheckDetail, CheckSummaries, Overview};
 use evidence_store::EvidenceStore;
+use route_guard::{
+    ANY_MEMBER, ApiRoutes, OPERATOR, OPERATOR_OR_REVIEWER,
+    Requirement::{Members, MembersOrPublicDemo, MembersRecordingRefusals, Public},
+    app,
+};
 
 static MIGRATIONS: Migrator = sqlx::migrate!();
 
@@ -376,7 +377,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
     }
     if arguments == ["--print-openapi"] {
         test_catalog::ensure_shipped_valid()?;
-        println!("{}", Api::openapi().to_pretty_json()?);
+        println!("{}", contract()?.to_pretty_json()?);
         return Ok(());
     }
     if let [command, path] = arguments.as_slice()
@@ -877,670 +878,907 @@ fn access_command(arguments: &[String]) -> io::Result<Option<AccessCommand<'_>>>
     }
 }
 
-fn app(state: AppState, web_dist: &Path) -> Router {
-    let api = Router::new()
-        .route("/health", get(health))
+pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
+    ApiRoutes::new()
+        .route(
+            "/health",
+            route_guard::get(Public("probes readiness before anyone signs in"), health),
+        )
         .route(
             "/connectors/google-workspace/runs/{id}/export",
-            post(google_routes::export),
+            route_guard::post(OPERATOR, google_routes::export),
         )
         .route(
             "/connectors/google-workspace/start",
-            post(google_routes::start),
+            route_guard::post(OPERATOR, google_routes::start),
         )
         .route(
             "/connectors/google-workspace/callback",
-            get(google_routes::callback),
+            route_guard::get(
+                Public("Google returns the browser here; the next step re-checks the session"),
+                google_routes::callback,
+            ),
         )
         .route(
             "/connectors/google-workspace/complete",
-            post(google_routes::complete).layer(DefaultBodyLimit::max(8192)),
+            route_guard::post(OPERATOR, google_routes::complete).layer(DefaultBodyLimit::max(8192)),
         )
         .route(
             "/connectors/google-workspace/latest",
-            get(google_routes::latest),
+            route_guard::get(OPERATOR, google_routes::latest),
+        )
+        .route(
+            "/connectors/github",
+            route_guard::get(OPERATOR, github_routes::status),
         )
         .route(
             "/connectors/google-workspace/status",
-            get(google_routes::screen::status),
+            route_guard::get(OPERATOR, google_routes::screen::status),
         )
         .route(
             "/connectors/google-workspace/schedule",
-            put(google_routes::screen::configure_schedule),
+            route_guard::put(OPERATOR, google_routes::screen::configure_schedule),
         )
         .route(
             "/connectors/google-workspace/roster/{user_id}",
-            post(google_routes::screen::decide),
+            route_guard::post(OPERATOR, google_routes::screen::decide),
         )
         .route(
             "/connectors/google-workspace/disconnect",
-            post(google_routes::screen::disconnect),
+            route_guard::post(OPERATOR, google_routes::screen::disconnect),
         )
-        .route("/connectors/azure", get(azure::routes::read))
-        .route("/connectors/azure/verify", post(azure::routes::verify))
-        .route("/connectors/azure/runs", post(azure::routes::run_now))
+        .route(
+            "/connectors/azure",
+            route_guard::get(OPERATOR, azure::routes::read),
+        )
+        .route(
+            "/connectors/azure/verify",
+            route_guard::post(OPERATOR, azure::routes::verify),
+        )
+        .route(
+            "/connectors/azure/runs",
+            route_guard::post(OPERATOR, azure::routes::run_now),
+        )
         .route(
             "/connectors/azure/schedule",
-            put(azure::routes::configure_schedule),
+            route_guard::put(OPERATOR, azure::routes::configure_schedule)
+                .layer(DefaultBodyLimit::max(1024)),
         )
-        .route("/connectors/github", get(github_routes::status))
         .route(
             "/connectors/inventory",
-            get(connector_inventory::routes::list),
+            route_guard::get(OPERATOR, connector_inventory::routes::list),
         )
         .route(
             "/connectors/inventory/{provider}/validate",
-            post(connector_inventory::routes::validate),
+            route_guard::post(OPERATOR, connector_inventory::routes::validate),
         )
         .route(
             "/connectors/inventory/{provider}/scope",
-            put(connector_inventory::routes::change_scope),
+            route_guard::put(OPERATOR, connector_inventory::routes::change_scope),
         )
         .route(
             "/connectors/inventory/{provider}/secret-reference",
-            put(connector_inventory::routes::rotate_secret_reference),
+            route_guard::put(
+                OPERATOR,
+                connector_inventory::routes::rotate_secret_reference,
+            ),
         )
         .route(
             "/connectors/inventory/{provider}/disconnect",
-            post(connector_inventory::routes::disconnect),
+            route_guard::post(OPERATOR, connector_inventory::routes::disconnect),
         )
         .route(
             "/connectors/inventory/{provider}/reconnect",
-            post(connector_inventory::routes::reconnect),
+            route_guard::post(OPERATOR, connector_inventory::routes::reconnect),
         )
         .route(
             "/connectors/github/coverage",
-            get(github_routes::coverage::read),
+            route_guard::get(OPERATOR, github_routes::coverage::read),
         )
         .route(
             "/connectors/github/verify",
-            post(github_routes::verify).layer(DefaultBodyLimit::max(1024)),
+            route_guard::post(OPERATOR, github_routes::verify).layer(DefaultBodyLimit::max(1024)),
         )
         .route(
             "/connectors/github/repositories",
-            get(github_repositories::routes::list),
+            route_guard::get(OPERATOR, github_repositories::routes::list),
         )
         .route(
             "/connectors/github/repositories/verify",
-            post(github_repositories::routes::verify).layer(DefaultBodyLimit::max(1024)),
+            route_guard::post(OPERATOR, github_repositories::routes::verify)
+                .layer(DefaultBodyLimit::max(1024)),
         )
         .route(
             "/connectors/github/repositories/decisions",
-            post(github_repositories::routes::decisions)
+            route_guard::post(OPERATOR, github_repositories::routes::decisions)
                 .layer(DefaultBodyLimit::max(control_register::BODY_LIMIT)),
         )
         .route(
             "/connectors/github/capture",
-            post(github_routes::capture).layer(DefaultBodyLimit::max(1024)),
+            route_guard::post(OPERATOR, github_routes::capture).layer(DefaultBodyLimit::max(1024)),
         )
         .route(
             "/connectors/github/window",
-            post(github_routes::capture_window).layer(DefaultBodyLimit::max(1024)),
+            route_guard::post(OPERATOR, github_routes::capture_window)
+                .layer(DefaultBodyLimit::max(1024)),
         )
         .route(
             "/connectors/github/schedule",
-            get(github_schedule::history)
-                .post(github_schedule::configure)
+            route_guard::get(OPERATOR, github_schedule::history)
+                .post(OPERATOR, github_schedule::configure)
                 .layer(DefaultBodyLimit::max(1024)),
         )
         .route(
             "/remediations/github",
-            get(github_remediation::history)
-                .post(github_remediation::assign)
+            route_guard::get(OPERATOR, github_remediation::history)
+                .post(OPERATOR, github_remediation::assign)
                 .layer(DefaultBodyLimit::max(1024)),
         )
         .route(
             "/remediations/github/{id}/verify",
-            post(github_remediation::verify).layer(DefaultBodyLimit::max(1024)),
+            route_guard::post(OPERATOR, github_remediation::verify)
+                .layer(DefaultBodyLimit::max(1024)),
         )
         .route(
             "/remediations",
-            get(remediation_tasks::list)
-                .post(remediation_tasks::assign)
+            route_guard::get(OPERATOR, remediation_tasks::list)
+                .post(OPERATOR, remediation_tasks::assign)
                 .layer(DefaultBodyLimit::max(control_register::BODY_LIMIT)),
         )
-        .route("/remediations/due-dates", get(remediation_tasks::due_dates))
+        .route(
+            "/remediations/due-dates",
+            route_guard::get(OPERATOR, remediation_tasks::due_dates),
+        )
         .route(
             "/remediations/{id}/fix",
-            post(remediation_tasks::fix).layer(DefaultBodyLimit::max(1024)),
+            route_guard::post(OPERATOR, remediation_tasks::fix).layer(DefaultBodyLimit::max(1024)),
         )
         .route(
             "/remediations/{id}/close",
-            post(remediation_tasks::close)
+            route_guard::post(OPERATOR, remediation_tasks::close)
                 .layer(DefaultBodyLimit::max(control_register::BODY_LIMIT)),
         )
-        .route("/checks/{id}/review", get(check_review::read))
+        .route(
+            "/checks/{id}/review",
+            route_guard::get(OPERATOR_OR_REVIEWER, check_review::read),
+        )
         .route(
             "/checks/{id}/exceptions",
-            get(check_review::exceptions::read)
-                .post(check_review::exceptions::propose)
+            route_guard::get(OPERATOR_OR_REVIEWER, check_review::exceptions::read)
+                .post(OPERATOR, check_review::exceptions::propose)
                 .layer(DefaultBodyLimit::max(32 * 1024)),
         )
         .route(
             "/checks/{id}/exceptions/earlier",
-            get(check_review::exceptions::earlier),
+            route_guard::get(OPERATOR_OR_REVIEWER, check_review::exceptions::earlier),
         )
         .route(
             "/checks/{id}/exceptions/{exception_id}/decision",
-            post(check_review::exceptions::decide).layer(DefaultBodyLimit::max(32 * 1024)),
+            route_guard::post(Members(&[Role::Reviewer]), check_review::exceptions::decide)
+                .layer(DefaultBodyLimit::max(32 * 1024)),
         )
         .route(
             "/checks/{id}/exceptions/{exception_id}/retest",
-            post(check_review::exceptions::retest::link).layer(DefaultBodyLimit::max(2 * 1024)),
+            route_guard::post(OPERATOR, check_review::exceptions::retest::link)
+                .layer(DefaultBodyLimit::max(2 * 1024)),
         )
         .route(
             "/checks/{id}/exceptions/{exception_id}/covered-runs",
-            get(check_review::exceptions::coverage::list),
+            route_guard::get(
+                OPERATOR_OR_REVIEWER,
+                check_review::exceptions::coverage::list,
+            ),
         )
         .route(
             "/checks/{id}/review/revisions/{digest}",
-            get(check_review::read_revision),
+            route_guard::get(OPERATOR_OR_REVIEWER, check_review::read_revision),
         )
         .route(
             "/checks/{id}/review/revisions/{digest}/control-links",
-            get(control_register::evidence_links::for_receipt),
+            route_guard::get(OPERATOR, control_register::evidence_links::for_receipt),
         )
         .route(
             "/checks/{id}/review/disposition",
-            post(check_review::disposition).layer(DefaultBodyLimit::max(16 * 1024)),
+            route_guard::post(Members(&[Role::Reviewer]), check_review::disposition)
+                .layer(DefaultBodyLimit::max(16 * 1024)),
         )
         .route(
             "/checks/{id}/review/follow-ups",
-            post(check_review::request_follow_up).layer(DefaultBodyLimit::max(16 * 1024)),
+            route_guard::post(Members(&[Role::Reviewer]), check_review::request_follow_up)
+                .layer(DefaultBodyLimit::max(16 * 1024)),
         )
         .route(
             "/checks/{id}/review/follow-ups/{follow_up_id}/responses",
-            post(check_review::respond).layer(DefaultBodyLimit::max(16 * 1024)),
+            route_guard::post(OPERATOR, check_review::respond)
+                .layer(DefaultBodyLimit::max(16 * 1024)),
         )
         .route(
             "/checks/{id}/review/follow-ups/{follow_up_id}/resolve",
-            post(check_review::resolve).layer(DefaultBodyLimit::max(16 * 1024)),
+            route_guard::post(Members(&[Role::Reviewer]), check_review::resolve)
+                .layer(DefaultBodyLimit::max(16 * 1024)),
         )
         .route(
             "/external-findings",
-            get(external_findings::list)
-                .post(external_findings::create)
-                .layer(DefaultBodyLimit::max(16 * 1024)),
+            route_guard::get(
+                Members(&[Role::Operator, Role::Tester]),
+                external_findings::list,
+            )
+            .post(OPERATOR, external_findings::create)
+            .layer(DefaultBodyLimit::max(16 * 1024)),
         )
-        .route("/external-findings/{id}", get(external_findings::read))
+        .route(
+            "/external-findings/{id}",
+            route_guard::get(
+                Members(&[Role::Operator, Role::Tester]),
+                external_findings::read,
+            ),
+        )
         .route(
             "/external-findings/{id}/reports",
-            post(external_findings::record_report).layer(DefaultBodyLimit::max(16 * 1024)),
+            route_guard::post(Members(&[Role::Tester]), external_findings::record_report)
+                .layer(DefaultBodyLimit::max(16 * 1024)),
         )
         .route(
             "/external-findings/{id}/report-files",
-            post(external_findings::report_files::upload),
+            route_guard::post(
+                Members(&[Role::Tester]),
+                external_findings::report_files::upload,
+            ),
         )
         .route(
             "/external-findings/{id}/reports/{report_id}/file",
-            get(external_findings::report_files::download),
+            route_guard::get(
+                Members(&[Role::Operator, Role::Tester]),
+                external_findings::report_files::download,
+            ),
         )
         .route(
             "/audit-engagements",
-            get(audit_engagement::list)
-                .post(audit_engagement::create)
+            route_guard::get(OPERATOR_OR_REVIEWER, audit_engagement::list)
+                .post(OPERATOR, audit_engagement::create)
                 .layer(DefaultBodyLimit::max(32 * 1024)),
         )
         .route(
             "/audit-engagements/period-preview",
-            post(audit_engagement::period::preview).layer(DefaultBodyLimit::max(32 * 1024)),
+            route_guard::post(OPERATOR, audit_engagement::period::preview)
+                .layer(DefaultBodyLimit::max(32 * 1024)),
         )
         .route(
             "/audit-engagements/github-windows",
-            get(audit_engagement::github_window_sample::list),
+            route_guard::get(OPERATOR, audit_engagement::github_window_sample::list),
         )
         .route(
             "/audit-engagements/github-windows/{runId}",
-            get(audit_engagement::github_window_sample::detail),
+            route_guard::get(OPERATOR, audit_engagement::github_window_sample::detail),
         )
-        .route("/audit-engagements/{id}", get(audit_engagement::read))
+        .route(
+            "/audit-engagements/{id}",
+            route_guard::get(OPERATOR_OR_REVIEWER, audit_engagement::read),
+        )
         .route(
             "/audit-engagements/{id}/github-window-sample",
-            post(audit_engagement::github_window_sample::attach)
+            route_guard::post(OPERATOR, audit_engagement::github_window_sample::attach)
                 .layer(DefaultBodyLimit::max(32 * 1024)),
         )
         .route(
             "/audit-engagements/{id}/applicability-statement",
-            get(audit_engagement::applicability_statement::read),
+            route_guard::get(
+                OPERATOR_OR_REVIEWER,
+                audit_engagement::applicability_statement::read,
+            ),
         )
         .route(
             "/audit-engagements/{id}/export",
-            post(audit_engagement::handoff::export).layer(DefaultBodyLimit::max(1024)),
+            route_guard::post(OPERATOR_OR_REVIEWER, audit_engagement::handoff::export)
+                .layer(DefaultBodyLimit::max(1024)),
         )
         .route(
             "/audit-engagements/{id}/revoke",
-            post(audit_engagement::revoke).layer(DefaultBodyLimit::max(1024)),
+            route_guard::post(OPERATOR, audit_engagement::revoke)
+                .layer(DefaultBodyLimit::max(1024)),
         )
         .route(
             "/audit-engagements/{id}/reviewers",
-            post(audit_engagement::team::invite).layer(DefaultBodyLimit::max(2 * 1024)),
+            route_guard::post(OPERATOR, audit_engagement::team::invite)
+                .layer(DefaultBodyLimit::max(2 * 1024)),
         )
         .route(
             "/audit-engagements/{id}/reviewers/{memberId}/remove",
-            post(audit_engagement::team::remove).layer(DefaultBodyLimit::max(1024)),
+            route_guard::post(OPERATOR, audit_engagement::team::remove)
+                .layer(DefaultBodyLimit::max(1024)),
         )
         .route(
             "/audit-engagements/{id}/release",
-            post(audit_engagement::team::release).layer(DefaultBodyLimit::max(1024)),
+            route_guard::post(OPERATOR, audit_engagement::team::release)
+                .layer(DefaultBodyLimit::max(1024)),
         )
         .route(
             "/audit-engagements/{id}/access",
-            post(audit_engagement::team::extend).layer(DefaultBodyLimit::max(16 * 1024)),
+            route_guard::post(OPERATOR, audit_engagement::team::extend)
+                .layer(DefaultBodyLimit::max(16 * 1024)),
         )
         .route(
             "/audit-engagements/{id}/complete",
-            post(audit_engagement::team::complete).layer(DefaultBodyLimit::max(1024)),
+            route_guard::post(OPERATOR_OR_REVIEWER, audit_engagement::team::complete)
+                .layer(DefaultBodyLimit::max(1024)),
         )
         .route(
             "/audit-engagements/{id}/reopen",
-            post(audit_engagement::team::reopen).layer(DefaultBodyLimit::max(16 * 1024)),
+            route_guard::post(OPERATOR, audit_engagement::team::reopen)
+                .layer(DefaultBodyLimit::max(16 * 1024)),
         )
         .route(
             "/audit-engagements/{id}/checks/{check_id}/revisions/{digest}",
-            get(audit_engagement::read_check),
+            route_guard::get(OPERATOR_OR_REVIEWER, audit_engagement::read_check),
         )
         .route(
             "/audit-engagements/{id}/findings/{finding_id}/reports/{report_id}",
-            get(audit_engagement::read_report),
+            route_guard::get(OPERATOR_OR_REVIEWER, audit_engagement::read_report),
         )
         .route(
             "/audit-engagements/{id}/findings/{finding_id}/reports/{report_id}/file",
-            get(audit_engagement::read_report_file),
+            route_guard::get(OPERATOR_OR_REVIEWER, audit_engagement::read_report_file),
         )
         .route(
             "/audit-engagements/{id}/controls/{control_id}/manual-evidence/{manual_evidence_id}",
-            get(audit_engagement::manual_evidence::read),
+            route_guard::get(
+                OPERATOR_OR_REVIEWER,
+                audit_engagement::manual_evidence::read,
+            ),
         )
         .route(
             "/audit-engagements/{id}/feedback",
-            get(audit_engagement::feedback::list)
-                .post(audit_engagement::feedback::record)
+            route_guard::get(OPERATOR_OR_REVIEWER, audit_engagement::feedback::list)
+                .post(OPERATOR_OR_REVIEWER, audit_engagement::feedback::record)
                 .layer(DefaultBodyLimit::max(16 * 1024)),
         )
         .route(
             "/audit-engagements/{id}/feedback/{follow_up_id}",
-            get(audit_engagement::feedback::thread),
+            route_guard::get(OPERATOR_OR_REVIEWER, audit_engagement::feedback::thread),
         )
-        .route("/overview", get(workspace_overview))
+        .route(
+            "/overview",
+            route_guard::get(
+                MembersOrPublicDemo(&[Role::Operator, Role::Reviewer, Role::Tester]),
+                workspace_overview,
+            ),
+        )
         .route(
             "/controls/{id}/revisions",
-            get(control_register::revisions::list)
-                .post(control_register::revisions::append)
+            route_guard::get(OPERATOR, control_register::revisions::list)
+                .post(OPERATOR, control_register::revisions::append)
                 .layer(DefaultBodyLimit::max(control_register::BODY_LIMIT)),
         )
         .route(
             "/controls/{id}/evidence-links",
-            get(control_register::evidence_links::list)
-                .post(control_register::evidence_links::attach)
+            route_guard::get(OPERATOR, control_register::evidence_links::list)
+                .post(OPERATOR, control_register::evidence_links::attach)
                 .layer(DefaultBodyLimit::max(2 * 1024)),
         )
         .route(
             "/controls/{id}/manual-evidence",
-            get(control_register::manual_evidence::list)
-                .post(control_register::manual_evidence::record)
+            route_guard::get(OPERATOR, control_register::manual_evidence::list)
+                .post(OPERATOR, control_register::manual_evidence::record)
                 .layer(DefaultBodyLimit::max(2 * 1024)),
         )
         .route(
             "/controls/{id}/evidence-periods",
-            get(control_register::evidence_schedule::periods::list)
-                .post(control_register::evidence_schedule::periods::request)
+            route_guard::get(OPERATOR, control_register::evidence_schedule::periods::list)
+                .post(
+                    OPERATOR,
+                    control_register::evidence_schedule::periods::request,
+                )
                 .layer(DefaultBodyLimit::max(2 * 1024)),
         )
         .route(
             "/controls/{id}/framework-references",
-            get(control_register::framework_references::list)
-                .post(control_register::framework_references::attach)
+            route_guard::get(OPERATOR, control_register::framework_references::list)
+                .post(OPERATOR, control_register::framework_references::attach)
                 .layer(DefaultBodyLimit::max(2 * 1024)),
         )
         .route(
             "/program/scope",
-            get(control_register::program_scope::list)
-                .post(control_register::program_scope::create)
+            route_guard::get(OPERATOR, control_register::program_scope::list)
+                .post(OPERATOR, control_register::program_scope::create)
                 .layer(DefaultBodyLimit::max(
                     control_register::program_scope::BODY_LIMIT,
                 )),
         )
         .route(
             "/program/scope/{id}",
-            get(control_register::program_scope::detail),
+            route_guard::get(OPERATOR, control_register::program_scope::detail),
         )
         .route(
             "/program/scope/{id}/revisions",
-            get(control_register::program_scope::revisions::list)
-                .post(control_register::program_scope::revisions::append)
+            route_guard::get(OPERATOR, control_register::program_scope::revisions::list)
+                .post(OPERATOR, control_register::program_scope::revisions::append)
                 .layer(DefaultBodyLimit::max(
                     control_register::program_scope::BODY_LIMIT,
                 )),
         )
         .route(
             "/program/scope/{id}/retirement",
-            post(control_register::program_scope::periods::retire).layer(DefaultBodyLimit::max(
-                control_register::program_scope::BODY_LIMIT,
-            )),
+            route_guard::post(OPERATOR, control_register::program_scope::periods::retire).layer(
+                DefaultBodyLimit::max(control_register::program_scope::BODY_LIMIT),
+            ),
         )
         .route(
             "/program/scope/{id}/periods",
-            post(control_register::program_scope::periods::reenter).layer(DefaultBodyLimit::max(
-                control_register::program_scope::BODY_LIMIT,
-            )),
+            route_guard::post(OPERATOR, control_register::program_scope::periods::reenter).layer(
+                DefaultBodyLimit::max(control_register::program_scope::BODY_LIMIT),
+            ),
         )
         .route(
             "/program/scope/{id}/coverage",
-            get(control_register::program_scope::periods::coverage),
+            route_guard::get(OPERATOR, control_register::program_scope::periods::coverage),
         )
         .route(
             "/program/scope/{id}/open-work",
-            get(control_register::program_scope::periods::open_work),
+            route_guard::get(
+                OPERATOR,
+                control_register::program_scope::periods::open_work,
+            ),
         )
         .route(
             "/controls/{id}/prowler-evidence",
-            get(control_register::prowler::list)
-                .post(control_register::prowler::attach)
+            route_guard::get(OPERATOR, control_register::prowler::list)
+                .post(OPERATOR, control_register::prowler::attach)
                 .layer(DefaultBodyLimit::max(control_register::prowler::BODY_LIMIT)),
         )
         .route(
             "/controls/{id}/scope-links",
-            get(control_register::scope_links::list)
-                .post(control_register::scope_links::attach)
+            route_guard::get(OPERATOR, control_register::scope_links::list)
+                .post(OPERATOR, control_register::scope_links::attach)
                 .layer(DefaultBodyLimit::max(2 * 1024)),
         )
         .route(
             "/program/risks",
-            get(control_register::program_risks::list)
-                .post(control_register::program_risks::create)
+            route_guard::get(OPERATOR, control_register::program_risks::list)
+                .post(OPERATOR, control_register::program_risks::create)
                 .layer(DefaultBodyLimit::max(64 * 1024)),
         )
         .route(
             "/program/risks/{id}/revisions",
-            get(control_register::program_risks::revisions::list)
-                .post(control_register::program_risks::revisions::append)
+            route_guard::get(OPERATOR, control_register::program_risks::revisions::list)
+                .post(OPERATOR, control_register::program_risks::revisions::append)
                 .layer(DefaultBodyLimit::max(64 * 1024)),
         )
         .route(
             "/program/risks/{id}/treatment-controls",
-            get(control_register::program_risks::treatment_controls::list)
-                .post(control_register::program_risks::treatment_controls::attach)
-                .layer(DefaultBodyLimit::max(2 * 1024)),
+            route_guard::get(
+                OPERATOR,
+                control_register::program_risks::treatment_controls::list,
+            )
+            .post(
+                OPERATOR,
+                control_register::program_risks::treatment_controls::attach,
+            )
+            .layer(DefaultBodyLimit::max(2 * 1024)),
         )
         .route(
             "/program/applicability-statements",
-            get(control_register::applicability_statements::list)
-                .post(control_register::applicability_statements::create)
+            route_guard::get(OPERATOR, control_register::applicability_statements::list)
+                .post(OPERATOR, control_register::applicability_statements::create)
                 .layer(DefaultBodyLimit::max(3 * 1024 * 1024)),
         )
         .route(
             "/program/applicability-statements/{id}",
-            get(control_register::applicability_statements::detail),
+            route_guard::get(OPERATOR, control_register::applicability_statements::detail),
         )
         .route(
             "/program/applicability-statements/{id}/export",
-            post(control_register::applicability_statements::export::download)
-                .layer(DefaultBodyLimit::max(2 * 1024)),
+            route_guard::post(
+                OPERATOR,
+                control_register::applicability_statements::export::download,
+            )
+            .layer(DefaultBodyLimit::max(2 * 1024)),
         )
         .route(
             "/controls/{id}/evidence-requests",
-            get(control_register::evidence_requests::list)
-                .post(control_register::evidence_requests::create)
+            route_guard::get(OPERATOR, control_register::evidence_requests::list)
+                .post(OPERATOR, control_register::evidence_requests::create)
                 .layer(DefaultBodyLimit::max(32 * 1024)),
         )
         .route(
             "/controls/{id}/evidence-requests/{evidence_request_id}/submit",
-            post(control_register::evidence_requests::submit)
-                .layer(DefaultBodyLimit::max(16 * 1024)),
+            route_guard::post(
+                Members(control_register::evidence_requests::roles::ASSIGNABLE_ROLES),
+                control_register::evidence_requests::submit,
+            )
+            .layer(DefaultBodyLimit::max(16 * 1024)),
         )
         .route(
             "/controls/{id}/evidence-requests/{evidence_request_id}",
-            get(control_register::evidence_requests::detail),
+            route_guard::get(
+                Members(control_register::evidence_requests::roles::ASSIGNABLE_ROLES),
+                control_register::evidence_requests::detail,
+            ),
         )
         .route(
             "/controls/{id}/evidence-requests/{evidence_request_id}/review",
-            post(control_register::evidence_requests::review::record)
-                .layer(DefaultBodyLimit::max(32 * 1024)),
+            route_guard::post(
+                OPERATOR,
+                control_register::evidence_requests::review::record,
+            )
+            .layer(DefaultBodyLimit::max(32 * 1024)),
         )
         .route(
             "/controls/{id}/evidence-requests/{evidence_request_id}/reassign",
-            post(control_register::evidence_requests::reassign::record)
-                .layer(DefaultBodyLimit::max(16 * 1024)),
+            route_guard::post(
+                OPERATOR,
+                control_register::evidence_requests::reassign::record,
+            )
+            .layer(DefaultBodyLimit::max(16 * 1024)),
         )
         .route(
             "/controls/{id}/evidence-requests/{evidence_request_id}/documents",
-            post(control_register::evidence_requests::files::upload),
+            route_guard::post(
+                Members(control_register::evidence_requests::roles::ASSIGNABLE_ROLES),
+                control_register::evidence_requests::files::upload,
+            ),
         )
         .route(
             "/program/policies",
-            get(control_register::policies::list)
-                .post(control_register::policies::create)
+            route_guard::get(OPERATOR, control_register::policies::list)
+                .post(OPERATOR, control_register::policies::create)
                 .layer(DefaultBodyLimit::max(256 * 1024)),
         )
         .route(
             "/program/policies/{id}",
-            get(control_register::policies::detail),
+            route_guard::get(OPERATOR, control_register::policies::detail),
         )
         .route(
             "/program/policies/{id}/revisions",
-            get(control_register::policies::history)
-                .post(control_register::policies::revise)
+            route_guard::get(OPERATOR, control_register::policies::history)
+                .post(OPERATOR, control_register::policies::revise)
                 .layer(DefaultBodyLimit::max(256 * 1024)),
         )
         .route(
             "/program/policies/{id}/revisions/{revision}/review",
-            post(control_register::policies::transitions::review)
+            route_guard::post(OPERATOR, control_register::policies::transitions::review)
                 .layer(DefaultBodyLimit::max(32 * 1024)),
         )
         .route(
             "/program/policies/{id}/revisions/{revision}/publish",
-            post(control_register::policies::transitions::publish)
+            route_guard::post(OPERATOR, control_register::policies::transitions::publish)
                 .layer(DefaultBodyLimit::max(2 * 1024)),
         )
         .route(
             "/program/policies/{id}/revisions/{revision}/acknowledgements",
-            get(control_register::policies::acknowledgements::list_for_policy)
-                .post(control_register::policies::acknowledgements::assign)
-                .layer(DefaultBodyLimit::max(2 * 1024)),
+            route_guard::get(
+                OPERATOR,
+                control_register::policies::acknowledgements::list_for_policy,
+            )
+            .post(
+                OPERATOR,
+                control_register::policies::acknowledgements::assign,
+            )
+            .layer(DefaultBodyLimit::max(2 * 1024)),
         )
         .route(
             "/program/policies/review-due",
-            get(control_register::policies::governance::review_due),
+            route_guard::get(OPERATOR, control_register::policies::governance::review_due),
         )
         .route(
             "/program/policies/{id}/governance",
-            post(control_register::policies::governance::update)
+            route_guard::post(OPERATOR, control_register::policies::governance::update)
                 .layer(DefaultBodyLimit::max(2 * 1024)),
         )
         .route(
             "/program/policies/{id}/retire",
-            post(control_register::policies::governance::retire)
+            route_guard::post(OPERATOR, control_register::policies::governance::retire)
                 .layer(DefaultBodyLimit::max(2 * 1024)),
         )
         .route(
             "/program/policies/{id}/periodic-reviews",
-            post(control_register::policies::governance::record_review)
-                .layer(DefaultBodyLimit::max(32 * 1024)),
+            route_guard::post(
+                OPERATOR,
+                control_register::policies::governance::record_review,
+            )
+            .layer(DefaultBodyLimit::max(32 * 1024)),
         )
         .route(
             "/program/policies/{id}/comparison",
-            get(control_register::policies::comparison::compare),
+            route_guard::get(OPERATOR, control_register::policies::comparison::compare),
         )
         .route(
             "/program/policies/{id}/revisions/{revision}/submit",
-            post(control_register::policies::transitions::submit)
+            route_guard::post(OPERATOR, control_register::policies::transitions::submit)
                 .layer(DefaultBodyLimit::max(2 * 1024)),
         )
         .route(
             "/program/policies/{id}/revisions/{revision}/export",
-            get(control_register::policies::comparison::export),
+            route_guard::get(OPERATOR, control_register::policies::comparison::export),
         )
         .route(
             "/policy-acknowledgements",
-            get(control_register::policies::acknowledgements::list_mine),
+            route_guard::get(
+                Members(&[Role::Participant]),
+                control_register::policies::acknowledgements::list_mine,
+            ),
         )
         .route(
             "/policy-acknowledgements/{id}",
-            get(control_register::policies::acknowledgements::detail),
+            route_guard::get(
+                Members(&[Role::Participant]),
+                control_register::policies::acknowledgements::detail,
+            ),
         )
         .route(
             "/policy-acknowledgements/{id}/acknowledge",
-            post(control_register::policies::acknowledgements::acknowledge)
-                .layer(DefaultBodyLimit::max(2 * 1024)),
+            route_guard::post(
+                Members(&[Role::Participant]),
+                control_register::policies::acknowledgements::acknowledge,
+            )
+            .layer(DefaultBodyLimit::max(2 * 1024)),
         )
         .route(
             "/workspace/readiness/evidence-requests",
-            get(control_register::evidence_requests::readiness::list),
+            route_guard::get(
+                OPERATOR,
+                control_register::evidence_requests::readiness::list,
+            ),
         )
         .route(
             "/workspace/readiness/control-evidence",
-            get(control_register::readiness::list),
+            route_guard::get(OPERATOR, control_register::readiness::list),
         )
         .route(
             "/workspace/readiness/needs-attention",
-            get(control_register::needs_attention::list),
+            route_guard::get(OPERATOR, control_register::needs_attention::list),
         )
         .route(
             "/workspace/readiness/exceptions",
-            get(check_review::exceptions::readiness::list),
+            route_guard::get(OPERATOR, check_review::exceptions::readiness::list),
         )
-        .route("/workspace/members", get(assignment_members::list))
+        .route(
+            "/workspace/members",
+            route_guard::get(OPERATOR, assignment_members::list),
+        )
         .route(
             "/members",
-            get(members::routes::list)
-                .post(members::routes::add)
+            route_guard::get(OPERATOR, members::routes::list)
+                .post(OPERATOR, members::routes::add)
                 .layer(DefaultBodyLimit::max(2 * 1024)),
         )
         .route(
             "/members/{member_id}/access-code",
-            post(members::routes::reissue_code).layer(DefaultBodyLimit::max(1024)),
+            route_guard::post(OPERATOR, members::routes::reissue_code)
+                .layer(DefaultBodyLimit::max(1024)),
         )
         .route(
             "/members/{member_id}/role",
-            post(members::routes::change_role).layer(DefaultBodyLimit::max(1024)),
+            route_guard::post(OPERATOR, members::routes::change_role)
+                .layer(DefaultBodyLimit::max(1024)),
         )
         .route(
             "/members/{member_id}/deactivate",
-            post(members::routes::deactivate).layer(DefaultBodyLimit::max(1024)),
+            route_guard::post(OPERATOR, members::routes::deactivate)
+                .layer(DefaultBodyLimit::max(1024)),
         )
-        .route("/workspace/activity", get(workspace_activity::list))
-        .route("/workspace/setup-check", get(setup_check::read))
+        .route(
+            "/workspace/activity",
+            route_guard::get(OPERATOR, workspace_activity::list),
+        )
+        .route(
+            "/workspace/setup-check",
+            route_guard::get(OPERATOR, setup_check::read),
+        )
         .route(
             "/documents",
-            get(evidence_documents::list).post(evidence_documents::upload),
+            route_guard::get(
+                MembersRecordingRefusals(&[Role::Operator]),
+                evidence_documents::list,
+            )
+            .post(
+                MembersRecordingRefusals(&[Role::Operator]),
+                evidence_documents::upload,
+            ),
         )
-        .route("/documents/{id}", get(evidence_documents::detail))
+        .route(
+            "/documents/{id}",
+            route_guard::get(
+                MembersRecordingRefusals(&[Role::Operator]),
+                evidence_documents::detail,
+            ),
+        )
         .route(
             "/documents/{id}/versions",
-            post(evidence_documents::upload_version),
+            route_guard::post(
+                MembersRecordingRefusals(&[Role::Operator]),
+                evidence_documents::upload_version,
+            ),
         )
         .route(
             "/documents/{id}/versions/{version}/download",
-            get(evidence_documents::download),
+            route_guard::get(
+                MembersRecordingRefusals(&[Role::Operator]),
+                evidence_documents::download,
+            ),
         )
         .route(
             "/documents/{id}/versions/{version}",
-            delete(evidence_documents::holders::delete_version),
+            route_guard::delete(
+                MembersRecordingRefusals(&[Role::Operator]),
+                evidence_documents::holders::delete_version,
+            ),
         )
         .route(
             "/controls/{id}/document-pins",
-            get(control_register::document_pins::list)
-                .post(control_register::document_pins::pin)
+            route_guard::get(OPERATOR, control_register::document_pins::list)
+                .post(OPERATOR, control_register::document_pins::pin)
                 .layer(DefaultBodyLimit::max(2 * 1024)),
         )
         .route(
             "/audit-engagements/{id}/documents/{document_id}/versions/{version}/download",
-            get(audit_engagement::document_versions::download),
+            route_guard::get(
+                OPERATOR_OR_REVIEWER,
+                audit_engagement::document_versions::download,
+            ),
         )
         .route(
             "/audit-engagements/{id}/documents/{document_id}/versions/{version}/withdraw",
-            post(audit_engagement::document_versions::withdraw).layer(DefaultBodyLimit::max(1024)),
+            route_guard::post(OPERATOR, audit_engagement::document_versions::withdraw)
+                .layer(DefaultBodyLimit::max(1024)),
         )
         .route(
             "/controls",
-            get(control_register::list)
-                .post(control_register::create)
+            route_guard::get(OPERATOR, control_register::list)
+                .post(OPERATOR, control_register::create)
                 .layer(DefaultBodyLimit::max(control_register::BODY_LIMIT)),
         )
-        .route("/check-summaries", get(list_check_summaries))
-        .route("/checks/{id}", get(check_detail))
-        .route("/authentication", get(oidc_routes::options))
+        .route(
+            "/check-summaries",
+            route_guard::get(
+                MembersOrPublicDemo(&[Role::Operator, Role::Reviewer, Role::Tester]),
+                list_check_summaries,
+            ),
+        )
+        .route(
+            "/checks/{id}",
+            route_guard::get(
+                MembersOrPublicDemo(&[Role::Operator, Role::Reviewer, Role::Tester]),
+                check_detail,
+            ),
+        )
+        .route(
+            "/authentication",
+            route_guard::get(
+                Public("the sign-in page lists the sign-in methods before a session exists"),
+                oidc_routes::options,
+            ),
+        )
         .route(
             "/oidc/start",
-            post(oidc_routes::start).layer(DefaultBodyLimit::max(1024)),
+            route_guard::post(
+                Public("starts single sign-on before a session exists"),
+                oidc_routes::start,
+            )
+            .layer(DefaultBodyLimit::max(1024)),
         )
-        .route("/oidc/callback", get(oidc_routes::callback))
+        .route(
+            "/oidc/callback",
+            route_guard::get(
+                Public("the identity provider returns the browser here to finish sign-in"),
+                oidc_routes::callback,
+            ),
+        )
         .route(
             "/checks/{id}/export",
-            post(export_check).layer(DefaultBodyLimit::max(1024)),
+            route_guard::post(
+                Members(&[Role::Operator, Role::Reviewer, Role::Tester]),
+                export_check,
+            )
+            .layer(DefaultBodyLimit::max(1024)),
         )
         .route(
             "/checks/{id}/bundle",
-            post(export_bundle).layer(DefaultBodyLimit::max(1024)),
+            route_guard::post(
+                Members(&[Role::Operator, Role::Reviewer, Role::Tester]),
+                export_bundle,
+            )
+            .layer(DefaultBodyLimit::max(1024)),
         )
         .route(
             "/checks/{id}/connector-record",
-            post(connector_contract::routes::export).layer(DefaultBodyLimit::max(1024)),
+            route_guard::post(
+                Members(&[Role::Operator, Role::Reviewer, Role::Tester]),
+                connector_contract::routes::export,
+            )
+            .layer(DefaultBodyLimit::max(1024)),
         )
         .route(
             "/session",
-            get(access::current_session)
-                .post(access::sign_in)
-                .delete(access::sign_out)
-                .layer(DefaultBodyLimit::max(1024)),
+            route_guard::get(
+                Public("answers whether the browser has a session, and why it ended"),
+                access::current_session,
+            )
+            .post(Public("signs in with an access code"), access::sign_in)
+            .delete(
+                Public("signs out, also when the session has already ended"),
+                access::sign_out,
+            )
+            .layer(DefaultBodyLimit::max(1024)),
         )
-        .route("/test-catalog", get(test_catalog::routes::list))
-        .route("/test-catalog/{ruleId}", get(test_catalog::routes::read))
-        .route("/framework-packs", get(framework_packs::packs::list))
+        .route(
+            "/test-catalog",
+            route_guard::get(OPERATOR_OR_REVIEWER, test_catalog::routes::list),
+        )
+        .route(
+            "/test-catalog/{ruleId}",
+            route_guard::get(OPERATOR_OR_REVIEWER, test_catalog::routes::read),
+        )
+        .route(
+            "/framework-packs",
+            route_guard::get(OPERATOR, framework_packs::packs::list),
+        )
         .route(
             "/framework-packs/imports/preview",
-            post(framework_packs::packs::preview),
+            route_guard::post(OPERATOR, framework_packs::packs::preview),
         )
         .route(
             "/framework-packs/imports",
-            post(framework_packs::packs::import),
+            route_guard::post(OPERATOR, framework_packs::packs::import),
         )
         .route(
             "/framework-packs/{origin}/{framework}/{edition}/activation",
-            post(framework_packs::packs::set_activation).layer(DefaultBodyLimit::max(1024)),
+            route_guard::post(OPERATOR, framework_packs::packs::set_activation)
+                .layer(DefaultBodyLimit::max(1024)),
         )
         .route(
             "/framework-packs/{origin}/{framework}/{edition}/requirements",
-            get(framework_packs::gaps::requirements),
+            route_guard::get(OPERATOR, framework_packs::gaps::requirements),
         )
         .route(
             "/framework-packs/{origin}/{framework}/{edition}/mappings",
-            post(framework_packs::gaps::map).layer(DefaultBodyLimit::max(1024)),
+            route_guard::post(OPERATOR, framework_packs::gaps::map)
+                .layer(DefaultBodyLimit::max(1024)),
         )
         .route(
             "/framework-packs/controls/{id}/requirements",
-            get(framework_packs::gaps::for_control),
+            route_guard::get(OPERATOR, framework_packs::gaps::for_control),
         )
         .route(
             "/checks/{id}/drafts",
-            get(check_drafts::read)
-                .post(check_drafts::generate)
+            route_guard::get(OPERATOR, check_drafts::read)
+                .post(OPERATOR, check_drafts::generate)
                 .layer(DefaultBodyLimit::max(1024)),
         )
         .route(
             "/checks/{id}/drafts/{draft_id}/decisions",
-            post(check_drafts::decide).layer(DefaultBodyLimit::max(16 * 1024)),
+            route_guard::post(OPERATOR, check_drafts::decide)
+                .layer(DefaultBodyLimit::max(16 * 1024)),
         )
-        .route("/my-work", get(my_work::list))
-        .route("/my-work/{group}", get(my_work::list_group))
-        .route("/notifications", get(notifications::routes::list))
+        .route("/my-work", route_guard::get(ANY_MEMBER, my_work::list))
+        .route(
+            "/my-work/{group}",
+            route_guard::get(ANY_MEMBER, my_work::list_group),
+        )
+        .route(
+            "/notifications",
+            route_guard::get(OPERATOR, notifications::routes::list),
+        )
         .route(
             "/notifications/test",
-            post(notifications::routes::send_test).layer(DefaultBodyLimit::max(1024)),
+            route_guard::post(OPERATOR, notifications::routes::send_test)
+                .layer(DefaultBodyLimit::max(1024)),
         )
-        .merge(approval_example::switch::routes(&state.access))
+        .merge(approval_example::switch::routes(access))
         .route(
             "/starter-controls",
-            get(control_register::starter_controls::adoption::list),
+            route_guard::get(OPERATOR, control_register::starter_controls::adoption::list),
         )
         .route(
             "/starter-controls/adoptions",
-            post(control_register::starter_controls::adoption::adopt)
-                .layer(DefaultBodyLimit::max(control_register::BODY_LIMIT)),
+            route_guard::post(
+                OPERATOR,
+                control_register::starter_controls::adoption::adopt,
+            )
+            .layer(DefaultBodyLimit::max(control_register::BODY_LIMIT)),
         )
         .route(
             "/starter-controls/imports",
-            post(control_register::starter_controls::import::import)
+            route_guard::post(OPERATOR, control_register::starter_controls::import::import)
                 .layer(DefaultBodyLimit::disable())
                 .layer(axum::middleware::from_fn(
                     control_register::starter_controls::import::limit_body,
@@ -1548,70 +1786,84 @@ fn app(state: AppState, web_dist: &Path) -> Router {
         )
         .route(
             "/starter-controls/controls/{id}/library-update",
-            get(control_register::starter_controls::updates::read)
-                .post(control_register::starter_controls::updates::apply_update)
+            route_guard::get(OPERATOR, control_register::starter_controls::updates::read)
+                .post(
+                    OPERATOR,
+                    control_register::starter_controls::updates::apply_update,
+                )
                 .layer(DefaultBodyLimit::max(control_register::BODY_LIMIT)),
         )
         .route(
             "/vendors",
-            get(vendors::list)
-                .post(vendors::create)
+            route_guard::get(OPERATOR_OR_REVIEWER, vendors::list)
+                .post(OPERATOR, vendors::create)
                 .layer(DefaultBodyLimit::max(control_register::BODY_LIMIT)),
         )
-        .route("/vendors/{id}", get(vendors::detail))
+        .route(
+            "/vendors/{id}",
+            route_guard::get(OPERATOR_OR_REVIEWER, vendors::detail),
+        )
         .route(
             "/vendors/{id}/revisions",
-            get(vendors::revisions)
-                .post(vendors::edit)
+            route_guard::get(OPERATOR_OR_REVIEWER, vendors::revisions)
+                .post(OPERATOR, vendors::edit)
                 .layer(DefaultBodyLimit::max(control_register::BODY_LIMIT)),
         )
         .route(
             "/vendors/{id}/tier",
-            post(vendors::answer_tier).layer(DefaultBodyLimit::max(control_register::BODY_LIMIT)),
+            route_guard::post(OPERATOR, vendors::answer_tier)
+                .layer(DefaultBodyLimit::max(control_register::BODY_LIMIT)),
         )
         .route(
             "/vendors/{id}/approval",
-            post(vendors::approve).layer(DefaultBodyLimit::max(control_register::BODY_LIMIT)),
+            route_guard::post(OPERATOR, vendors::approve)
+                .layer(DefaultBodyLimit::max(control_register::BODY_LIMIT)),
         )
         .route(
             "/vendors/{id}/use",
-            post(vendors::start_use).layer(DefaultBodyLimit::max(control_register::BODY_LIMIT)),
+            route_guard::post(OPERATOR, vendors::start_use)
+                .layer(DefaultBodyLimit::max(control_register::BODY_LIMIT)),
         )
         .route(
             "/vendors/{id}/offboarding",
-            post(vendors::offboard).layer(DefaultBodyLimit::max(control_register::BODY_LIMIT)),
+            route_guard::post(OPERATOR, vendors::offboard)
+                .layer(DefaultBodyLimit::max(control_register::BODY_LIMIT)),
         )
         .route(
             "/vendors/{id}/reviews",
-            post(vendors::reviews::record)
+            route_guard::post(OPERATOR, vendors::reviews::record)
                 .layer(DefaultBodyLimit::max(control_register::BODY_LIMIT)),
         )
         .route(
             "/program/risks/{id}/vendor-findings",
-            get(vendors::reviews::for_risk),
+            route_guard::get(OPERATOR, vendors::reviews::for_risk),
         )
         .route(
             "/audit-engagements/{id}/exports",
-            get(audit_engagement::handoff_history::list),
+            route_guard::get(
+                OPERATOR_OR_REVIEWER,
+                audit_engagement::handoff_history::list,
+            ),
         )
-        .route("/handoff-signing-keys", get(handoff_package::routes::list))
+        .route(
+            "/handoff-signing-keys",
+            route_guard::get(OPERATOR, handoff_package::routes::list),
+        )
         .route(
             "/handoff-signing-keys/rotate",
-            post(handoff_package::routes::rotate).layer(DefaultBodyLimit::max(1024)),
+            route_guard::post(OPERATOR, handoff_package::routes::rotate)
+                .layer(DefaultBodyLimit::max(1024)),
         )
-        .fallback(api_not_found)
-        .layer(SetResponseHeaderLayer::overriding(
-            header::CACHE_CONTROL,
-            HeaderValue::from_static("no-store"),
-        ))
-        .with_state(state);
+}
 
-    Router::new()
-        .nest("/api", api)
-        .nest_service("/assets", ServeDir::new(web_dist.join("assets")))
-        .fallback_service(
-            ServeDir::new(web_dist).fallback(ServeFile::new(web_dist.join("index.html"))),
-        )
+/// The published API contract: every documented route, with the refusals its declared
+/// requirement adds.
+fn contract() -> io::Result<utoipa::openapi::OpenApi> {
+    let mut access = AccessPolicy::new("http://127.0.0.1:3000", false, false)?;
+    access.approval_example = true;
+    let mut contract = Api::openapi();
+    route_guard::document(&mut contract, api_routes(&access).declared());
+    Ok(contract)
 }
 
 #[utoipa::path(
@@ -1761,16 +2013,12 @@ async fn begin_checks_read(
     state: &AppState,
     headers: &HeaderMap,
 ) -> Result<(Transaction<'static, Postgres>, Option<access::Member>), ApiFailure> {
-    let mut tx = state.pool.begin().await.map_err(access::unavailable)?;
-    let member = if state.access.public_demo {
-        None
-    } else {
-        access::member(&mut tx, &state.access, headers).await?
-    };
-    if member.is_none() && !state.access.public_demo {
-        return Err(api_error(StatusCode::UNAUTHORIZED, "sign_in_required"));
+    if state.access.public_demo {
+        let tx = state.pool.begin().await.map_err(access::unavailable)?;
+        return Ok((tx, None));
     }
-    Ok((tx, member))
+    let (tx, member) = access::guard(state, headers).await?;
+    Ok((tx, Some(member)))
 }
 
 async fn finish_checks_read(
@@ -1914,15 +2162,7 @@ async fn scoped_export(
     headers: &HeaderMap,
     payload: Result<Json<ExportRequest>, JsonRejection>,
 ) -> Result<(Transaction<'static, Postgres>, access::Member, Check), ApiFailure> {
-    if state.access.public_demo {
-        return Err(api_error(StatusCode::UNAUTHORIZED, "sign_in_required"));
-    }
-    state.access.require_origin(headers)?;
-    let mut tx = state.pool.begin().await.map_err(access::unavailable)?;
-    let member = access::member(&mut tx, &state.access, headers)
-        .await?
-        .ok_or_else(|| api_error(StatusCode::UNAUTHORIZED, "sign_in_required"))?;
-    access::require_current_sign_in(&mut tx, &state.access).await?;
+    let (mut tx, member) = access::guard(state, headers).await?;
     let Json(payload) =
         payload.map_err(|_| api_error(StatusCode::BAD_REQUEST, "invalid_request"))?;
     if payload.workspace_id != member.workspace_id {
@@ -1951,10 +2191,6 @@ async fn finish_export(
     .await
     .map_err(access::unavailable)?;
     tx.commit().await.map_err(access::unavailable)
-}
-
-async fn api_not_found() -> ApiFailure {
-    api_error(StatusCode::NOT_FOUND, "not_found")
 }
 
 fn api_error(status: StatusCode, error: &'static str) -> ApiFailure {

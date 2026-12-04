@@ -181,9 +181,10 @@ async fn assignment_member_pages_require_current_operator_workspace_and_exact_ro
         get(&app, "/api/checks/reviewable", Some(&reviewer)).await.0,
         StatusCode::OK
     );
+    let wrong_role = (StatusCode::FORBIDDEN, json!({"error":"role_not_allowed"}));
     for (cookie, member) in [(&reviewer, "reviewer-granted"), (&tester, "tester-visible")] {
         let denied = path(&workspace, member, "reviewer", None, None);
-        assert_eq!(get(&app, &denied, Some(cookie)).await, hidden);
+        assert_eq!(get(&app, &denied, Some(cookie)).await, wrong_role);
     }
     assert_eq!(get(&app, &first_path, Some(&foreign)).await, hidden);
     assert_eq!(

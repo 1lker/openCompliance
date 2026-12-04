@@ -79,10 +79,11 @@ async fn attaches_scoped_report_to_exact_control_revision_and_preserves_reported
         call(&unconfigured, &path, Some(&operator), Some(input.clone())).await,
         hidden
     );
-    assert_eq!(call(&app, &path, Some(&reviewer), None).await, hidden);
+    let wrong_role = (StatusCode::FORBIDDEN, json!({"error":"role_not_allowed"}));
+    assert_eq!(call(&app, &path, Some(&reviewer), None).await, wrong_role);
     assert_eq!(
         call(&app, &path, Some(&reviewer), Some(input.clone())).await,
-        hidden
+        wrong_role
     );
     assert_eq!(call(&app, &path, Some(&foreign), None).await, hidden);
     assert_eq!(

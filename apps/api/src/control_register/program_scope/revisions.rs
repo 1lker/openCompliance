@@ -16,7 +16,7 @@ use crate::{
     ApiError, ApiFailure, AppState,
     access::{self, Member},
     api_error,
-    control_register::{ControlQuery, PAGE_SIZE, invalid, operator, positive_id},
+    control_register::{ControlQuery, PAGE_SIZE, invalid, positive_id},
     people::{PersonRef, person_sql},
 };
 
@@ -75,7 +75,7 @@ pub(crate) async fn list(
     headers: HeaderMap,
     query: Result<Query<ControlQuery>, QueryRejection>,
 ) -> Result<Json<ScopeEntryRevisionPage>, ApiFailure> {
-    let (mut tx, member) = operator(&state, &headers, false).await?;
+    let (mut tx, member) = crate::access::guard(&state, &headers).await?;
     let id = positive_id(&id)?;
     let Query(query) = query.map_err(|_| invalid())?;
     let before = query
@@ -142,7 +142,7 @@ pub(crate) async fn append(
     headers: HeaderMap,
     payload: Result<Json<ReviseScopeEntry>, JsonRejection>,
 ) -> Result<(StatusCode, Json<ScopeEntryResponse>), ApiFailure> {
-    let (mut tx, member) = operator(&state, &headers, true).await?;
+    let (mut tx, member) = crate::access::guard(&state, &headers).await?;
     let id = positive_id(&id)?;
     let Json(input) = payload.map_err(|_| invalid())?;
     bind_session(

@@ -12,7 +12,7 @@ use utoipa::ToSchema;
 
 use crate::{
     ApiError, ApiFailure, AppState,
-    access::{self, Member, Role},
+    access::{self, Member},
     api_error,
     check_review_store::{self as store, Action, CheckReview, Disposition, Receipt},
     checks,
@@ -233,7 +233,7 @@ pub(crate) async fn read_revision(
     .bind(&member.workspace_id)
     .bind(&id)
     .bind(&digest)
-    .bind(member.role == Role::Operator)
+    .bind(member.is_operator())
     .fetch_optional(&mut *tx)
     .await
     .map_err(database_error)?
@@ -283,7 +283,6 @@ pub(crate) async fn disposition(
         &headers,
         &id,
         payload.binding,
-        Role::Reviewer,
         Action::Disposition {
             disposition: payload.disposition,
             rationale,
@@ -326,7 +325,6 @@ pub(crate) async fn request_follow_up(
         &headers,
         &id,
         payload.binding,
-        Role::Reviewer,
         Action::Request {
             observation_id,
             prompt,
@@ -374,7 +372,6 @@ pub(crate) async fn respond(
         &headers,
         &id,
         payload.binding,
-        Role::Operator,
         Action::Respond {
             follow_up_id: positive_id(&follow_up_id)?,
             note,
@@ -416,7 +413,6 @@ pub(crate) async fn resolve(
         &headers,
         &id,
         payload.binding,
-        Role::Reviewer,
         Action::Resolve {
             follow_up_id: positive_id(&follow_up_id)?,
             resolution_note,
@@ -430,7 +426,6 @@ async fn mutate(
     headers: &HeaderMap,
     id: &str,
     binding: Binding,
-    role: Role,
     action: Action,
 ) -> MutationResult {
     if !crate::valid_id(&binding.request_id) || !valid_revision(&binding.evidence_revision_digest) {
@@ -442,14 +437,6 @@ async fn mutate(
     }
     if member.member_id != binding.member_id {
         return Err(api_error(StatusCode::FORBIDDEN, "session_changed").into());
-    }
-    if member.role != role {
-        let reason = if role == Role::Reviewer {
-            "reviewer_role_required"
-        } else {
-            "operator_role_required"
-        };
-        return Err(api_error(StatusCode::FORBIDDEN, reason).into());
     }
     if store::recorded_request(
         &mut tx,
@@ -534,7 +521,7 @@ pub(crate) async fn authorize(
     id: &str,
     write: bool,
 ) -> Result<(Transaction<'static, Postgres>, Member), ReviewFailure> {
-    let (mut tx, member) = authorize_member(state, headers, write).await?;
+    let (mut tx, member) = authorize_member(state, headers).await?;
     let lock = if write {
         CheckLock::Write
     } else {
@@ -544,31 +531,11 @@ pub(crate) async fn authorize(
     Ok((tx, member))
 }
 
-async fn authorize_member(
+pub(crate) async fn authorize_member(
     state: &AppState,
     headers: &HeaderMap,
-    write: bool,
 ) -> Result<(Transaction<'static, Postgres>, Member), ReviewFailure> {
-    state.access.require_private_mode()?;
-    if write {
-        state.access.require_origin(headers)?;
-    }
-    let mut tx = state.pool.begin().await.map_err(database_error)?;
-    let member = access::member(&mut tx, &state.access, headers)
-        .await?
-        .ok_or_else(sign_in_required)?;
-    if member.role == Role::Tester {
-        return Err(not_found());
-    }
-    if write {
-        let current = access::sign_in_is_current(&mut tx, &state.access)
-            .await
-            .map_err(database_error)?;
-        if !current {
-            return Err(sign_in_required());
-        }
-    }
-    Ok((tx, member))
+    Ok(access::guard(state, headers).await?)
 }
 
 pub(crate) enum CheckLock {
@@ -583,7 +550,7 @@ pub(crate) async fn require_check(
     id: &str,
     lock: CheckLock,
 ) -> Result<(), ReviewFailure> {
-    if member.role == Role::Reviewer {
+    if !member.is_operator() {
         sqlx::query_scalar::<_, i32>(
             "SELECT 1 FROM review_grants WHERE workspace_id = $1 AND check_id = $2 AND member_id = $3 FOR SHARE"
         ).bind(&member.workspace_id).bind(id).bind(&member.member_id).fetch_optional(&mut *connection)
@@ -761,10 +728,6 @@ fn invalid(reason: &'static str) -> ReviewFailure {
 
 fn not_found() -> ReviewFailure {
     api_error(StatusCode::NOT_FOUND, "not_found").into()
-}
-
-fn sign_in_required() -> ReviewFailure {
-    api_error(StatusCode::UNAUTHORIZED, "sign_in_required").into()
 }
 
 fn unavailable() -> ReviewFailure {

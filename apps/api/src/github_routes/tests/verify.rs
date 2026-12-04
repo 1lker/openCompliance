@@ -268,7 +268,7 @@ async fn verifies_only_configured_read_scope_and_rechecks_access_without_recordi
             json!({"workspaceId":workspace,"memberId":"reviewer"})
         )
         .await,
-        (StatusCode::FORBIDDEN, json!({"error":"permission_denied"}))
+        (StatusCode::FORBIDDEN, json!({"error":"role_not_allowed"}))
     );
     assert_eq!(
         post_fixture(&router, &foreign, PATH, body.clone()).await,

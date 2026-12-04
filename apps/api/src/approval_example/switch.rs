@@ -1,8 +1,7 @@
 use axum::{
-    Json, Router,
+    Json,
     extract::{DefaultBodyLimit, State, rejection::JsonRejection},
     http::{HeaderMap, HeaderValue, StatusCode, header},
-    routing::{get, post},
 };
 use serde::{Deserialize, Serialize};
 use sqlx::PgConnection;
@@ -16,6 +15,7 @@ use crate::{
     ApiError, ApiFailure, AppState,
     access::{self, AccessPolicy, SESSION_MAX_AGE_SECONDS, SessionError},
     api_error, oidc_store,
+    route_guard::{self, ApiRoutes, Requirement},
 };
 
 const SWITCH_BODY_LIMIT: usize = 1024;
@@ -35,15 +35,27 @@ pub(crate) struct SwitchRole {
 
 /// Example-only routes. A deployment outside the example mode gets no routes, so
 /// every path falls through to the API's not-found response.
-pub(crate) fn routes(access: &AccessPolicy) -> Router<AppState> {
+pub(crate) fn routes(access: &AccessPolicy) -> ApiRoutes {
     if !available(access) {
-        return Router::new();
+        return ApiRoutes::new();
     }
-    Router::new()
-        .route("/example/roster", get(roster_list))
+    ApiRoutes::new()
+        .route(
+            "/example/roster",
+            route_guard::get(
+                Requirement::Public(
+                    "the approval example lists its synthetic members before sign-in",
+                ),
+                roster_list,
+            ),
+        )
         .route(
             "/example/session",
-            post(switch).layer(DefaultBodyLimit::max(SWITCH_BODY_LIMIT)),
+            route_guard::post(
+                Requirement::Public("the approval example switches between its synthetic members"),
+                switch,
+            )
+            .layer(DefaultBodyLimit::max(SWITCH_BODY_LIMIT)),
         )
 }
 
