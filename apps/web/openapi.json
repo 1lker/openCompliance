@@ -21003,7 +21003,7 @@
           "manualEvidenceSelections": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/ManualEvidenceSelection"
+              "$ref": "#/components/schemas/PinnedManualEvidence"
             }
           },
           "prowlerEvidence": {
@@ -28580,6 +28580,17 @@
                 "format": "date-time",
                 "description": "When the server recorded the evidence: its upload time. The evidence date says what\nday the evidence is about and governs every period check."
               },
+              "submittedBy": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/PersonRef",
+                    "description": "The submitter by display name. People by name are left out of the handoff export, which\nkeeps its format."
+                  }
+                ]
+              },
               "submittedByMemberId": {
                 "type": "string"
               },
@@ -30058,6 +30069,35 @@
           "failed"
         ]
       },
+      "PinnedManualEvidence": {
+        "type": "object",
+        "description": "A pinned manual evidence record as the engagement lists it: by its title and the title of the\ncontrol it was recorded for, at the revision it was recorded for.",
+        "required": [
+          "controlId",
+          "manualEvidenceId",
+          "title",
+          "controlTitle",
+          "controlRevision"
+        ],
+        "properties": {
+          "controlId": {
+            "type": "string"
+          },
+          "controlRevision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "controlTitle": {
+            "type": "string"
+          },
+          "manualEvidenceId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
       "PinnedSelection": {
         "oneOf": [
           {
@@ -31163,6 +31203,17 @@
           },
           "sourceDigest": {
             "type": "string"
+          },
+          "submittedBy": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PersonRef",
+                "description": "The submitter by display name. People by name are left out of what an engagement pins and\nof the handoff export, which keeps its format."
+              }
+            ]
           },
           "submittedByMemberId": {
             "type": "string"

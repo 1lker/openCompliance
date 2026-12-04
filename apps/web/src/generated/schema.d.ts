@@ -5373,10 +5373,6 @@ export interface components {
              *     day the evidence is about and governs every period check.
              */
             recordedAt: string;
-            /**
-             * @description The submitter by display name. People by name are left out of the handoff export, which
-             *     keeps its format.
-             */
             submittedBy?: null | components["schemas"]["PersonRef"];
             submittedByMemberId: string;
             title: string;
@@ -5822,9 +5818,10 @@ export interface components {
         };
         /** @enum {string} */
         PinnedExceptionCheckResult: "failed";
-        /** @description A selected check revision or external report with the title people know it by. */
-        /** @description A pinned manual evidence record as the engagement lists it: by its title and the title of the
-         *     control it was recorded for, at the revision it was recorded for. */
+        /**
+         * @description A pinned manual evidence record as the engagement lists it: by its title and the title of the
+         *     control it was recorded for, at the revision it was recorded for.
+         */
         PinnedManualEvidence: {
             controlId: string;
             /** Format: int32 */
@@ -5833,6 +5830,7 @@ export interface components {
             manualEvidenceId: string;
             title: string;
         };
+        /** @description A selected check revision or external report with the title people know it by. */
         PinnedSelection: {
             checkId: string;
             evidenceRevisionDigest: string;
@@ -6114,10 +6112,6 @@ export interface components {
             resourceId: string;
             scannerVersion: string;
             sourceDigest: string;
-            /**
-             * @description The submitter by display name. People by name are left out of what an engagement pins and
-             *     of the handoff export, which keeps its format.
-             */
             submittedBy?: null | components["schemas"]["PersonRef"];
             submittedByMemberId: string;
         };
