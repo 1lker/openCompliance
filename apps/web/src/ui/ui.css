@@ -178,18 +178,19 @@
 
 /*
  * DESIGN.md 4.4: one touch-target rule. Below 40rem, and on any coarse pointer, every control is at least
- * var(--spacing-11) in both directions. A link inside running text keeps its line (WCAG 2.5.8 exempts it).
+ * var(--spacing-11) in both directions. A link inside running text, a paragraph or the inline span an Astryx Text
+ * renders, keeps its line (WCAG 2.5.8 exempts it).
  */
 @media (width < 40rem), (pointer: coarse) {
   :where(
     button, summary, select, [role="button"], [role="tab"], [role="switch"], [role="menuitem"], [role="combobox"],
-    a[href]:not(p a)
+    a[href]:not(:is(p, span) a)
   ) {
     min-block-size: var(--spacing-11);
     min-inline-size: var(--spacing-11);
   }
 
-  :where(a[href]:not(p a)) {
+  :where(a[href]:not(:is(p, span) a)) {
     display: inline-flex;
     align-items: center;
   }
