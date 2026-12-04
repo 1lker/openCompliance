@@ -18,6 +18,7 @@ import { VStack } from "@astryxdesign/core/VStack";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { AssignmentMemberSelector } from "../assignment-members/AssignmentMemberSelector";
+import { evidenceLabel } from "../controls/evidenceType";
 import { ControlApiError } from "../controls/transport";
 import { problemText } from "../framework-packs/ImportPackDrawer";
 import { newRequestId } from "../framework-packs/transport";
@@ -36,13 +37,6 @@ const intervalText: Record<OfferedEntry["reviewInterval"], string> = {
   quarterly: "Suggested review: quarterly",
   half_yearly: "Suggested review: every six months",
   yearly: "Suggested review: yearly",
-};
-
-const evidenceText: Record<OfferedEntry["evidenceType"], string> = {
-  automated_rule: "Checked automatically",
-  recurring_manual_evidence: "Recurring evidence",
-  policy: "Policy",
-  record: "Record",
 };
 
 const listProblemText: Record<ControlListProblem["code"], string> = {
@@ -357,7 +351,7 @@ export default function StarterControlsDrawer({ access, isOpen, onClose, onScope
                     <VStack gap={1}>
                       <Text type="supporting">{entry.objective}</Text>
                       <Text type="supporting">
-                        {[intervalText[entry.reviewInterval], evidenceText[entry.evidenceType],
+                        {[intervalText[entry.reviewInterval], evidenceLabel(entry.evidence),
                           entry.status === "not_adopted" ? "Not adopted before" : ""].filter(Boolean).join(" · ")}
                       </Text>
                       <CodeGroups groups={codesFor(entry)} />

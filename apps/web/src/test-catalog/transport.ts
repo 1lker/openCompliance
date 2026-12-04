@@ -8,6 +8,7 @@ export type TestScopeState = components["schemas"]["TestScopeState"];
 export type UnknownTestRule = components["schemas"]["UnknownTestRule"];
 export type TestRuleDetail = components["schemas"]["TestRuleDetail"];
 export type TestRun = components["schemas"]["TestRun"];
+export type TestIntendedControl = components["schemas"]["TestIntendedControl"];
 export type TestCadence = components["schemas"]["TestCadence"];
 export type TestRuleVersion = components["schemas"]["TestRuleVersion"];
 export type TestRequirement = components["schemas"]["TestRequirement"];
@@ -38,6 +39,7 @@ export async function readCatalog(access: WorkspaceAccess, signal: AbortSignal):
 export async function readRule(access: WorkspaceAccess, ruleId: string, after: string | null, signal: AbortSignal): Promise<TestRuleDetail> {
   const query = after ? `?${new URLSearchParams({ after })}` : "";
   const payload = await read(`${catalogPath}/${encodeURIComponent(ruleId)}${query}`, access, signal);
-  if (!isRecord(payload.entry) || !Array.isArray(payload.runs) || !Array.isArray(payload.controls)) throw new ApiError(500);
+  if (!isRecord(payload.entry) || !Array.isArray(payload.runs) || !Array.isArray(payload.controls)
+    || !Array.isArray(payload.intendedControls)) throw new ApiError(500);
   return payload as TestRuleDetail;
 }

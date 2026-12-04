@@ -2,6 +2,7 @@ import { ApiError, type WorkspaceAccess } from "../api";
 import { isValidMemberId } from "../assignment-members/transport";
 import type { components, paths } from "../generated/schema";
 import { isPersonOf, type OptionalPeople } from "../people/personRecord";
+import { isEvidenceType, type EvidenceTypeFilter } from "./evidenceType";
 
 type ControlsEndpoint = paths["/api/controls"];
 type RevisionsEndpoint = paths["/api/controls/{id}/revisions"];
@@ -70,7 +71,9 @@ function isControl(value: unknown): value is Control {
     && isValidMemberId(value.revisedByMemberId)
     && (value.revisedBy === undefined || isPersonOf(value.revisedBy, value.revisedByMemberId))
     && (value.evidenceAssignee == null
-      || isPersonOf(value.evidenceAssignee, typeof value.evidenceAssigneeMemberId === "string" ? value.evidenceAssigneeMemberId : null));
+      || isPersonOf(value.evidenceAssignee, typeof value.evidenceAssigneeMemberId === "string" ? value.evidenceAssigneeMemberId : null))
+    && (value.evidenceCadence == null || isEvidenceType(value.evidenceCadence))
+    && (value.automatedRule == null || typeof value.automatedRule === "string");
 }
 
 function requireScope(payload: unknown, access: WorkspaceAccess, role: "operator" | "participant" = "operator"): asserts payload is Record<string, unknown> {
@@ -90,8 +93,16 @@ async function request(path: string, options: RequestInit): Promise<{ payload: u
   return { payload, status: response.status };
 }
 
-export async function listControls(access: WorkspaceAccess, before: string | null, signal: AbortSignal): Promise<ControlPage> {
-  const path = before ? `${controlsPath}?${new URLSearchParams({ before })}` : controlsPath;
+export async function listControls(
+  access: WorkspaceAccess,
+  before: string | null,
+  signal: AbortSignal,
+  evidenceType?: EvidenceTypeFilter,
+): Promise<ControlPage> {
+  const query = new URLSearchParams();
+  if (before) query.set("before", before);
+  if (evidenceType) query.set("evidenceCadence", evidenceType);
+  const path = query.size ? `${controlsPath}?${query}` : controlsPath;
   const { payload } = await request(path, { signal });
   requireScope(payload, access);
   const { controls, nextBefore } = payload;
