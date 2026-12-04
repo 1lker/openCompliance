@@ -416,6 +416,7 @@ Astryx `Heading` takes its size from `level`. Its `type` prop only offers displa
 | A form field is wrong | The input's `status`, under that field |
 | A form failed for a reason no field owns | Error `Banner` at the top of the drawer, `collapsible={false}` |
 | A lasting condition of the page | `Banner`: denied (warning, says who can grant access), refresh failed (warning, keeps the last result with its load time and `Retry`), load failed (error with `Retry`). One per page; never stacked |
+| A capability the server is not set up for (document storage, follow-up drafting, Prowler import) | `NotSetUp`, in place of the action it makes impossible. Never a `Banner`, never a warning, never `Retry` |
 | An async result with no visible change | `useAnnounce` |
 
 - `LayerProvider`, the Astryx app-level host that mounts the `ToastViewport`, is mounted once in `App.tsx`.
@@ -427,6 +428,7 @@ Astryx `Heading` takes its size from `level`. Its `type` prop only offers displa
 - Loading a known layout is its `Skeleton`, sized in spacing tokens. `Spinner` only inside a busy button or where the size is unknown.
 - Empty is an `EmptyState` with a title, one sentence naming the next step, and at most one action; `isCompact` inside a region or peek. A denied view is the denied `Banner`, not an "unavailable" empty state.
 - One retry label: `Retry`.
+- A capability the server is not set up for is not a fault and not a warning. `NotSetUp` shows it before the person starts the work: the capability's name with the plain `Not connected` status (connection health, 2.2), one sentence on what cannot be done yet, and who can change that. An operator reads that the administrator of the server that runs Open Compliance sets it up, with an `Open Setup check` link; every other role is told to ask an operator. It never says `deployment`, `model provider`, an environment variable name or an HTTP status. The action it replaces is not drawn (no `Upload document` that opens a form which then fails), the page's own empty state is not drawn beside it (one empty state per empty fact), and what is already stored stays readable.
 
 ### 4.6 Primary action per view
 
@@ -435,7 +437,7 @@ Astryx `Heading` takes its size from `level`. Its `type` prop only offers displa
 | Home, My work / queue, Activity | none | Rows carry their own action |
 | Evidence (checks) | none | `Download evidence` secondary; `Download verification bundle` in the `MoreMenu` |
 | Evidence, an open check | `Assign failed run` when the check failed; otherwise none | Never two primaries |
-| Evidence (documents) | `Upload document` | |
+| Evidence (documents) | `Upload document` | Not drawn while private storage is not set up: `NotSetUp` says so in its place |
 | Controls / a control | `New control` / `Edit control` | |
 | Risks / a risk | `Add risk` / `Reassess risk` | |
 | Program scope / an entry | `Add scope entry` / `Edit` | `Retire` in the menu |
@@ -524,6 +526,7 @@ Existing and kept as they are: `format.ts`, `DateText`, `DateField`, `Identifier
 | `pickers/RecordPicker` | `FormDrawer size="wide"`, `FilterBar`, `Table` selection, `Token` tray, infinite scroll | `kind`, `limit`, `selected`, `onSubmit`, `submitLabel` | 13 picker variants, per-row Select buttons |
 | `DateTimeField`, `DateRangeField` | `DateTimeInput`, `DateRangeInput` with the shared format | field props | Native date inputs, the `datetime-local` shim |
 | `states/PageSkeleton` | `Skeleton` | `template: "register" \| "record" \| "peek" \| "form"` | Bespoke skeletons, spinner panes |
+| `NotSetUp` | `ConnectorHealthText`, `Heading`, `Text`, `Link` | `capability`, `consequence`, `access`, `headingLevel?: 2 \| 3 \| 4` | The "Not configured" banner, "configure … in your deployment" and "connect a model provider" texts, an upload form that fails after it is filled |
 | `states/PageFailure` (named in UX-FOUNDATION) | `Banner`, `DateText`, `Button` | `kind: "denied" \| "refresh" \| "load"`, `loadedAt?`, `onRetry?`, `grantedBy?` | 28 "unavailable" empty states, mixed banners |
 | `feedback.ts` → `useActionToast` | `useToast` | `done(message, {undo?, href?})`, `failed(message, {retry?})` | Inline success text, success banners |
 | `url.ts` | router | `usePeek()`, `peekHref(kind, id)`, `useListState()` | Per-module URL code, `replaceState` selection |

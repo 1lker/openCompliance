@@ -11,7 +11,9 @@ import { useAppearance } from "../../appearance";
 import "../../styles.css";
 import { DateField } from "../DateField";
 import { DateText } from "../DateText";
+import type { WorkspaceAccess } from "../../api";
 import { Identifier } from "../Identifier";
+import { NotSetUp } from "../NotSetUp";
 import { PageHeader } from "../PageHeader";
 import { Person, type PersonRecord } from "../Person";
 import { CHECK_RESULT_FORMS, CheckResultBadge, type CheckResult } from "../status/CheckResultBadge";
@@ -33,6 +35,8 @@ const longName: PersonRecord = {
   active: true,
 };
 
+const operatorAccess: WorkspaceAccess = { workspaceId: "northwind", memberId: "priya-shah", role: "operator" };
+const reviewerAccess: WorkspaceAccess = { workspaceId: "northwind", memberId: "daniel-okafor", role: "reviewer" };
 const revisionFingerprint = "sha256:4be1a07f6d9c2e51b83a0f4c7d29e6b1a5c38d70f4e92b6a1c05d83e7f2ac09a";
 const asOf = "2026-12-03T09:00:00Z";
 /** A state a newer server could send that this client's families do not list. */
@@ -127,6 +131,24 @@ export default function Gallery() {
           {healthStates.map((state) => (
             <Specimen key={state} id={`health-${state}`} label={state}><ConnectorHealthText state={state} /></Specimen>
           ))}
+        </Group>
+
+        <Group id="gallery-not-set-up" title="Not set up">
+          <Specimen id="not-set-up-operator" label="Operator">
+            <NotSetUp
+              capability="Document storage"
+              consequence="Files cannot be uploaded or downloaded until private storage is set up."
+              access={operatorAccess}
+              headingLevel={3}
+            />
+          </Specimen>
+          <Specimen id="not-set-up-member" label="Any other role">
+            <NotSetUp
+              capability="Follow-up drafting"
+              consequence="Follow-up requests cannot be drafted for you. Write them yourself until it is set up."
+              access={reviewerAccess}
+            />
+          </Specimen>
         </Group>
 
         <Group id="gallery-coverage" title="Source coverage">
