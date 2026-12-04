@@ -344,6 +344,22 @@ impl Fixture {
         current.0 + Days::new(u64::try_from(grace).unwrap())
     }
 
+    /// Moves the time `revision` was recorded to `time` (UTC) on `day`.
+    async fn revised_at(&self, control: i64, revision: i32, day: NaiveDate, time: &str) {
+        sqlx::query(
+            "UPDATE program_control_revisions SET revised_at=($4::date+$5::time) AT TIME ZONE 'UTC'
+             WHERE workspace_id=$1 AND control_id=$2 AND revision=$3",
+        )
+        .bind(&self.workspace)
+        .bind(control)
+        .bind(revision)
+        .bind(day)
+        .bind(time)
+        .execute(&self.pool)
+        .await
+        .unwrap();
+    }
+
     async fn request_rows(&self, control: i64) -> i64 {
         sqlx::query_scalar(
             "SELECT count(*) FROM control_evidence_requests WHERE workspace_id=$1 AND control_id=$2",
@@ -1924,6 +1940,60 @@ async fn a_period_judged_by_a_revision_without_recurring_evidence_is_not_require
     );
     let row = fixture.row(control).await;
     assert_eq!(row["freshness"]["state"], "stale", "{row}");
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_revision_judges_the_period_whose_last_day_it_was_recorded_on_and_not_the_one_before() {
+    let fixture = fixture().await;
+    let current = fixture.period("monthly", fixture.today).await;
+    let before = fixture.period("monthly", previous(current.0, 1)).await;
+    // Each control has a revision-1 record for last month and is revised to monthly again: one at
+    // 00:00:00 UTC on the first day of this month, one at 23:59:59 UTC on last month's last day.
+    let next_day = fixture
+        .control(
+            "revised-at-midnight",
+            "periodic_manual",
+            Some("monthly"),
+            None,
+            None,
+        )
+        .await;
+    let last_day = fixture
+        .control(
+            "revised-in-the-last-second",
+            "periodic_manual",
+            Some("monthly"),
+            None,
+            None,
+        )
+        .await;
+    for (control, day, time) in [
+        (next_day, current.0, "00:00:00"),
+        (last_day, before.1, "23:59:59"),
+    ] {
+        fixture.evidence(control, before.1, Some(before)).await;
+        fixture.revise_on(control, 2, Some("monthly"), day).await;
+        fixture.revised_at(control, 2, day, time).await;
+    }
+
+    // Last month ended under revision 1 for the first control, so its record covers it.
+    let judged = period_starting(&fixture.periods(next_day, "").await, before.0);
+    assert_eq!(judged["revision"], 1, "{judged}");
+    assert_eq!(judged["state"], "covered");
+    // Revision 2 was in force on last month's last day for the second, so the record does not count.
+    let judged = period_starting(&fixture.periods(last_day, "").await, before.0);
+    assert_eq!(judged["revision"], 2, "{judged}");
+    assert_eq!(judged["state"], "gap");
+    // The job asks for last month for the second control only.
+    assert_eq!(
+        job::run_for(&fixture.pool, Some(before.0), Some(&fixture.workspace))
+            .await
+            .unwrap(),
+        1
+    );
+    assert_eq!(fixture.request_rows(next_day).await, 0);
+    assert_eq!(fixture.request_rows(last_day).await, 1);
 }
 
 #[tokio::test]
