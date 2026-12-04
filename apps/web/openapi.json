@@ -4327,6 +4327,66 @@
         }
       }
     },
+    "/api/connector-coverage": {
+      "get": {
+        "tags": [
+          "connector_coverage::routes"
+        ],
+        "operationId": "readConnectorCoverage",
+        "responses": {
+          "200": {
+            "description": "Every connector the release supports with its state and tests, and for each active framework how many requirements have an intended automated test, only manual evidence, or a test that is connected and has completed a run",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectorCoverageView"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Operator access is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unavailable in public demo mode",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The coverage could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/connectors/github": {
       "get": {
         "tags": [
@@ -21615,6 +21675,216 @@
           "out_of_licence",
           "unconfirmed_roster"
         ]
+      },
+      "ConnectorCoverageView": {
+        "type": "object",
+        "required": [
+          "access",
+          "frameworks",
+          "connectors"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "connectors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConnectorCoverageViewConnector"
+            },
+            "description": "Every connector the release supports, in catalog order."
+          },
+          "frameworks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConnectorCoverageViewFramework"
+            },
+            "description": "The workspace's active frameworks, in the order they were recorded."
+          }
+        }
+      },
+      "ConnectorCoverageViewConnector": {
+        "type": "object",
+        "required": [
+          "provider",
+          "state",
+          "lastCompleteRunAt",
+          "tests",
+          "manualWithout"
+        ],
+        "properties": {
+          "lastCompleteRunAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "The newest complete run of any of the connector's tests."
+          },
+          "manualWithout": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConnectorCoverageViewRequirement"
+            },
+            "description": "Requirements of the active frameworks that only this connector's tests would cover: they\nstay manual evidence if the connector is never connected."
+          },
+          "provider": {
+            "$ref": "#/components/schemas/ConnectorProvider"
+          },
+          "state": {
+            "$ref": "#/components/schemas/ConnectorCoverageViewState"
+          },
+          "tests": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConnectorCoverageViewTest"
+            }
+          }
+        }
+      },
+      "ConnectorCoverageViewFramework": {
+        "type": "object",
+        "description": "Counts for one active framework, over its requirements that controls can map to.",
+        "required": [
+          "origin",
+          "framework",
+          "edition",
+          "name",
+          "requirementCount",
+          "withTest",
+          "manualOnly",
+          "covered"
+        ],
+        "properties": {
+          "covered": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Requirements covered by a test whose connector is set up and healthy and that has\ncompleted a run."
+          },
+          "edition": {
+            "type": "string"
+          },
+          "framework": {
+            "type": "string"
+          },
+          "manualOnly": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Requirements with no intended automated test, so with manual evidence only."
+          },
+          "name": {
+            "type": "string"
+          },
+          "origin": {
+            "$ref": "#/components/schemas/Origin"
+          },
+          "requirementCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "withTest": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Requirements with at least one intended automated test."
+          }
+        }
+      },
+      "ConnectorCoverageViewRequirement": {
+        "type": "object",
+        "description": "A requirement of an active framework a test can provide evidence for.",
+        "required": [
+          "framework",
+          "frameworkName",
+          "edition",
+          "identifier",
+          "title"
+        ],
+        "properties": {
+          "edition": {
+            "type": "string"
+          },
+          "framework": {
+            "type": "string"
+          },
+          "frameworkName": {
+            "type": "string"
+          },
+          "identifier": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "ConnectorCoverageViewState": {
+        "type": "string",
+        "description": "Where a connector stands for the workspace. Only a `Healthy` connector has tests that count\nas coverage.",
+        "enum": [
+          "not_set_up",
+          "never_run",
+          "healthy",
+          "degraded",
+          "failing"
+        ]
+      },
+      "ConnectorCoverageViewTest": {
+        "type": "object",
+        "required": [
+          "ruleId",
+          "title",
+          "checks",
+          "lastCompleteRunAt",
+          "covers",
+          "requirements",
+          "intendedControls",
+          "starterControls"
+        ],
+        "properties": {
+          "checks": {
+            "type": "string",
+            "description": "What the version this release runs checks, in plain language."
+          },
+          "covers": {
+            "type": "boolean",
+            "description": "Whether the test counts as coverage now: its connector is set up and healthy, and the\ntest has completed a run."
+          },
+          "intendedControls": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TestIntendedControl"
+            },
+            "description": "The workspace's controls whose current revision names the test."
+          },
+          "lastCompleteRunAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "The newest run of this test that read its whole scope, in any scope."
+          },
+          "requirements": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConnectorCoverageViewRequirement"
+            },
+            "description": "The requirements of the active frameworks the test provides evidence for."
+          },
+          "ruleId": {
+            "type": "string"
+          },
+          "starterControls": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TestStarterControl"
+            },
+            "description": "Starter controls that name the test and that the workspace has not adopted."
+          },
+          "title": {
+            "type": "string"
+          }
+        }
       },
       "ConnectorDisconnection": {
         "type": "object",
