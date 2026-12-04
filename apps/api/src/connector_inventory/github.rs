@@ -331,29 +331,6 @@ pub(crate) fn run_health(complete: bool, reason: Option<&str>) -> HealthChange {
     HealthChange { state, reason }
 }
 
-/// Records the health of a finished run inside its transaction. A complete run that read its
-/// key from the current reference retires the reference the last rotation replaced; `used`
-/// is None for a run that used the environment bootstrap.
-pub(crate) async fn finish_run(
-    transaction: &mut PgConnection,
-    workspace: &str,
-    complete: bool,
-    reason: Option<&str>,
-    used: Option<&str>,
-) -> Result<(), sqlx::Error> {
-    health::record(
-        transaction,
-        workspace,
-        Provider::Github,
-        run_health(complete, reason),
-    )
-    .await?;
-    if complete && let Some(used) = used {
-        store::retire_previous_reference(transaction, workspace, Provider::Github, used).await?;
-    }
-    Ok(())
-}
-
 /// Records the health of a finished job over several repositories inside its transaction:
 /// healthy when every repository completed, degraded when only some did, otherwise as the
 /// first incomplete repository left it. A job in which any repository completed with the

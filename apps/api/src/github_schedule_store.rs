@@ -235,20 +235,6 @@ pub(crate) async fn lock_claim(
     .map(|current| current.is_some())
 }
 
-/// Records one repository's run of a claimed job and advances the schedule, as a job of one
-/// repository does.
-pub(crate) async fn finish(
-    transaction: &mut Transaction<'_, Postgres>,
-    job: &Job,
-    repository_id: NonZeroU64,
-    completion: Completion,
-    resume: Resume,
-    alert_after: u32,
-) -> Result<(), sqlx::Error> {
-    record_run(transaction, job, repository_id, completion, alert_after).await?;
-    advance(transaction, job, resume).await
-}
-
 /// Records one repository's run of a claimed job, and raises a collection alert when it makes
 /// that repository's incomplete streak reach `alert_after` runs. Returns the run ID.
 pub(crate) async fn record_run(
@@ -520,6 +506,20 @@ mod tests {
 
     use super::*;
 
+    /// Records one repository's run of a claimed job and advances the schedule, as a job of
+    /// one repository does.
+    async fn finish(
+        transaction: &mut Transaction<'_, Postgres>,
+        job: &Job,
+        repository_id: NonZeroU64,
+        completion: Completion,
+        resume: Resume,
+        alert_after: u32,
+    ) -> Result<(), sqlx::Error> {
+        record_run(transaction, job, repository_id, completion, alert_after).await?;
+        advance(transaction, job, resume).await
+    }
+
     async fn claim_committed(
         pool: &PgPool,
         workspace: &str,
@@ -735,8 +735,9 @@ mod tests {
             history.schedule.unwrap().next_run_at,
             Some(job.due_at + chrono::Duration::hours(24))
         );
+        // Nothing comes before the workspace's first run.
         assert!(
-            read(&mut tx, &workspace, Some(job.fence))
+            read(&mut tx, &workspace, Some(1))
                 .await
                 .unwrap()
                 .runs
