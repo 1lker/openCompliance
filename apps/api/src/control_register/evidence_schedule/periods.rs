@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, PgConnection, types::Json as DbJson};
 use utoipa::ToSchema;
 
-use super::{EvidenceCadence, EvidenceInterval, dated_evidence};
+use super::{EvidenceCadence, EvidenceInterval, period_evidence};
 use crate::{
     ApiError, ApiFailure, AppState,
     access::{self, Member},
@@ -189,12 +189,7 @@ pub(crate) async fn list(
     let overdue = date_overdue("request.due_on");
     // Valid on the period's last day, or today while the period is under way: for the current
     // period this is the rule freshness applies.
-    let dated = dated_evidence(
-        "$1",
-        "$2",
-        None,
-        &format!("LEAST(upper(periods.range)-1,{TODAY_UTC})"),
-    );
+    let evidence = period_evidence("$1", "$2", None, "periods.range");
     let snapshot = sqlx::query_as::<_, PeriodSnapshot>(&format!(
         "WITH control AS MATERIALIZED ({current}),
          periods AS (
@@ -206,8 +201,7 @@ pub(crate) async fn list(
          ), described AS (
             SELECT lower(periods.range) AS start,upper(periods.range)-1 AS last_day,
                    upper(periods.range)<={TODAY_UTC} AS ended,
-                   (SELECT count(*) FROM ({dated}) dated
-                    WHERE dated.valid AND dated.covers && periods.range) AS evidence_count,
+                   (SELECT count(*) FROM ({evidence}) evidence) AS evidence_count,
                    (SELECT jsonb_build_object(
                         'id',request.id::text,
                         'submitted',NOT {REQUEST_UNSUBMITTED},
@@ -481,7 +475,8 @@ struct PeriodPlan {
 /// database back this up, and a violation reads as an overlap. The request goes to the named
 /// assignee while they are an active operator, otherwise to the control owner with the
 /// assignee recorded as `reassigned_from`. It is due a grace window after the period starts
-/// or, when asked later, after the day it is made.
+/// or, when asked later, after the day it is made, and never on the day it is made: without a
+/// grace window that ends later, it is due the next day.
 pub(super) async fn request_period(
     connection: &mut PgConnection,
     input: PeriodRequestInput<'_>,
@@ -507,8 +502,9 @@ pub(super) async fn request_period(
                 CASE WHEN named_active THEN schedule.named ELSE schedule.owner END AS assignee,
                 CASE WHEN schedule.named IS NOT NULL AND NOT named_active THEN schedule.named END AS reassigned_from,
                 COALESCE(schedule.definition->>'objective','') AS prompt,
-                GREATEST(lower(schedule.range),{TODAY_UTC})
-                    +COALESCE((schedule.definition->>'evidenceGraceDays')::integer,0) AS due_on,
+                GREATEST(GREATEST(lower(schedule.range),{TODAY_UTC})
+                             +COALESCE((schedule.definition->>'evidenceGraceDays')::integer,0),
+                         {TODAY_UTC}+1) AS due_on,
                 schedule.revised_by_member_id
          FROM schedule
          CROSS JOIN LATERAL (

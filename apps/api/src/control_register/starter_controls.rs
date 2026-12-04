@@ -79,7 +79,8 @@ async fn today(connection: &mut PgConnection) -> Result<NaiveDate, ApiFailure> {
         .map_err(access::unavailable)
 }
 
-/// A new control's definition: applicable, owned by `owner`, first review one interval from today.
+/// A new control's definition: applicable, owned by `owner`, first review one interval from
+/// today, evidenced as `evidence` says.
 fn definition(
     title: &str,
     objective: &str,
@@ -87,6 +88,7 @@ fn definition(
     owner: &str,
     today: NaiveDate,
     interval: library::ReviewInterval,
+    evidence: EvidenceSchedule,
 ) -> Result<ControlDefinition, ApiFailure> {
     let mut definition = ControlDefinition {
         title: title.to_owned(),
@@ -98,7 +100,7 @@ fn definition(
         next_review_on: today
             .checked_add_months(Months::new(interval.months()))
             .ok_or_else(super::invalid)?,
-        evidence: EvidenceSchedule::default(),
+        evidence,
     };
     definition.normalize()?;
     Ok(definition)

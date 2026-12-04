@@ -172,6 +172,12 @@ fn find<'a>(rules: &'a [CatalogRule], rule_id: &str) -> Option<&'a CatalogRule> 
     rules.iter().find(|entry| entry.rule.id == rule_id)
 }
 
+/// The shipped rule that a rule identifier with its version, such as
+/// `github.change-approval@1`, names: any version this release describes.
+pub(crate) fn rule_of(identifier: &str) -> Option<&'static CatalogRule> {
+    SHIPPED.iter().find(|entry| entry.knows_version(identifier))
+}
+
 impl CatalogRule {
     fn provider(&self) -> Provider {
         self.rule.provider
