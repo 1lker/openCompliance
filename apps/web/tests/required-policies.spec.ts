@@ -279,7 +279,7 @@ async function createFromRow(page: Page) {
   const drawer = startFlow(page);
   await expect(drawer.getByRole("checkbox", { name: /^Risk management policy/ })).toBeChecked();
   await drawer.getByRole("button", { name: "Continue", exact: true }).click();
-  await drawer.getByRole("button", { name: /^Create \d+ controls?$/ }).click();
+  await drawer.getByRole("button", { name: "Create 1 control", exact: true }).click();
   await expect(drawer.getByText("1 control created")).toBeVisible();
   return { drawer, add };
 }
@@ -309,7 +309,8 @@ test("the flow opened from a row offers and records only that row's starter cont
   await expect(drawer.getByRole("checkbox", { name: /^Change management policy/ })).toHaveCount(0);
   await drawer.getByRole("button", { name: "Continue", exact: true }).click();
   await expect(drawer.getByText("recorded as not adopted", { exact: false })).toHaveCount(0);
-  await drawer.getByRole("button", { name: /^Create \d+ controls?$/ }).click();
+  await expect(drawer.getByText(/^Creates 1 control mapped to /)).toBeVisible();
+  await drawer.getByRole("button", { name: "Create 1 control", exact: true }).click();
   await expect(drawer.getByText("1 control created")).toBeVisible();
   expect(adoptions).toHaveLength(1);
   expect(adoptions[0]).toMatchObject({ entryIds: ["risk-management-policy"], shownEntryIds: ["risk-management-policy"] });

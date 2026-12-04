@@ -55,6 +55,11 @@ const listProblemText: Record<ControlListProblem["code"], string> = {
 const stepLabels: Record<StarterStep, string> = { frameworks: "Frameworks", controls: "Controls", owner: "Owner", review: "Review" };
 const FIRST_STEP: StarterStep = "frameworks";
 
+/** "1 control" or "3 controls". */
+function controlCount(count: number): string {
+  return count === 1 ? "1 control" : `${count} controls`;
+}
+
 /** Conflicts that a retry with the same request cannot clear: the library or workspace moved on. */
 const staleSelection: Record<string, string> = {
   library_changed: "The starter set changed since you opened it. Nothing was created. Review the selection and create again.",
@@ -241,7 +246,7 @@ export default function StarterControlsDrawer({ access, search, openOn, entryId,
   /** Leaves the flow. `viewedControls` is set when the person goes on to the controls themselves. */
   function close(options: { viewedControls?: boolean; added?: boolean } = {}) {
     if (created && !options.viewedControls) {
-      toast.done(`${created.count === 1 ? "1 control" : `${created.count} controls`} created from the starter set.`, { href: workspaceHref("controls") });
+      toast.done(`${controlCount(created.count)} created from the starter set.`, { href: workspaceHref("controls") });
     }
     const addedControls = created !== undefined || options.added === true;
     const controlIds = created?.controlIds ?? [];
@@ -506,7 +511,7 @@ export default function StarterControlsDrawer({ access, search, openOn, entryId,
         <VStack gap={4}>
           {ownerPicker}
           <Text as="p">
-            Creates {selectedIds.length} controls mapped to {packNames.join(" and ")}.
+            Creates {controlCount(selectedIds.length)} mapped to {packNames.join(" and ")}.
             {offered.length - selectedIds.length === 1
               ? " The one you did not select is recorded as not adopted, so its requirements stay visible as gaps."
               : offered.length > selectedIds.length
@@ -573,7 +578,7 @@ export default function StarterControlsDrawer({ access, search, openOn, entryId,
     : reviewingMappings ? { label: "Add mappings", run: () => addMappings.mutate() }
       : step === "frameworks" ? { label: "Continue", run: () => (toActivate.length > 0 ? setConfirming(toActivate.map((pack) => pack.name)) : goTo("controls")) }
         : step === "controls" ? { label: "Continue", run: () => goTo("owner") }
-          : step === "owner" ? { label: `Create ${selectedIds.length} controls`, run: () => create.mutate() }
+          : step === "owner" ? { label: `Create ${controlCount(selectedIds.length)}`, run: () => create.mutate() }
             : { label: "Open controls", run: openControls };
   const backTo: StarterStep | undefined = step === "controls" ? "frameworks" : step === "owner" ? "controls" : undefined;
   const stepping = mode === "starter" && !reviewingMappings && step === "controls";
