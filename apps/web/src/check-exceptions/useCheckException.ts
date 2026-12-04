@@ -117,9 +117,9 @@ export function useCheckException(
 
   // A decided or expired exception is renewed by a new proposal that names it. A later run of the
   // same rule and target with no exception of its own renews the newest exception of an earlier run,
-  // and waits while that one, proposed on another run, is still waiting for a decision.
+  // and waits while the server says one proposed on another run can still be decided.
   const newest = proposal ? undefined : data?.earlier[0];
-  const pendingElsewhere = newest?.state === "pending" && newest.checkId !== scope.checkId ? newest : undefined;
+  const pendingElsewhere = proposal ? undefined : data?.earlier.find((item) => item.id === data.proposalWaitsFor);
   const renewalOf = proposal ?? newest;
   const renewable = !!renewalOf && renewalOf.state !== "pending";
   const canPropose = !historical && status === "ready" && data?.eligible && (!proposal || renewable)

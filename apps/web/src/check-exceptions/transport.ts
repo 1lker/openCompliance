@@ -73,6 +73,8 @@ export type ExceptionResponse = {
   /** The maximum exception length in months that `latestExpiresAt` comes from, sent with it. */
   maximumMonths: number | null;
   coveredBy: CoveringException | null;
+  /** The exception in `earlier`, proposed on another run, that a proposal here waits for while it can still be decided. */
+  proposalWaitsFor: string | null;
   serverClockOffset: number;
 };
 export type ExceptionScope = { access: WorkspaceAccess; checkId: string; digest: string; expectedExceptionId?: string };
@@ -254,6 +256,7 @@ async function request(scope: ExceptionScope, path: string, signal: AbortSignal,
   }
   const {
     access, checkId, evidenceRevisionDigest, eligible, exception, earlier = [], latestExpiresAt, maximumMonths, coveredBy,
+    proposalWaitsFor,
   } = record(value);
   let actual: WorkspaceAccess;
   try {
@@ -278,6 +281,7 @@ async function request(scope: ExceptionScope, path: string, signal: AbortSignal,
     latestExpiresAt: timestamp(latestExpiresAt) ? latestExpiresAt : null,
     maximumMonths: Number.isSafeInteger(maximumMonths) && (maximumMonths as number) > 0 ? maximumMonths as number : null,
     coveredBy: decodeCoveringException(coveredBy),
+    proposalWaitsFor: typeof proposalWaitsFor === "string" ? proposalWaitsFor : null,
   };
 }
 

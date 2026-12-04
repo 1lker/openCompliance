@@ -6,6 +6,7 @@ import { scanAccessibility } from "./support/accessibility";
 import { routeChecks } from "./support/checkRoutes";
 
 const operator = { workspaceId: "northwind", memberId: "operator-primary", role: "operator" } satisfies WorkspaceAccess;
+const reviewer = { workspaceId: "northwind", memberId: "reviewer-primary", role: "reviewer" } satisfies WorkspaceAccess;
 const run = (suffix: string, checkedAt: string): Check => ({
   id: `google-directory-2sv-${suffix.repeat(8)}`, title: "Super admin 2-Step Verification",
   repository: "Google Workspace C03n7wnd", status: "failed", checkedAt,
@@ -42,15 +43,15 @@ const maximumMonths = 12;
 
 type Envelope = {
   exception: CheckException | null; earlier?: CheckException[]; coveredBy?: CoveringException | null;
-  latestExpiresAt?: string; maximumMonths?: number;
+  latestExpiresAt?: string; maximumMonths?: number; proposalWaitsFor?: string;
 };
 
-async function workspace(page: Page, check: Check, envelope: Envelope) {
-  await page.route("**/api/session", (request) => request.fulfill({ json: operator }));
-  await routeChecks(page, (request) => request.fulfill({ json: { access: operator, checks: [check] } }));
+async function workspace(page: Page, check: Check, envelope: Envelope, access: WorkspaceAccess = operator) {
+  await page.route("**/api/session", (request) => request.fulfill({ json: access }));
+  await routeChecks(page, (request) => request.fulfill({ json: { access, checks: [check] } }));
   await page.route(`**/api/checks/${check.id}/review`, (request) => {
     const response: ReviewResponse = {
-      ...operator, checkId: check.id, evidenceRevisionDigest: digest, evidence: check, disposition: "pending_review",
+      ...access, checkId: check.id, evidenceRevisionDigest: digest, evidence: check, disposition: "pending_review",
       currentDisposition: null, dispositionHistory: [], followUps: [],
     };
     return request.fulfill({ json: response });
@@ -58,23 +59,23 @@ async function workspace(page: Page, check: Check, envelope: Envelope) {
   await page.route(new RegExp(`/api/checks/${check.id}/exceptions(?:\\?|$)`), (request) => {
     if (request.request().method() !== "GET") return request.fallback();
     return request.fulfill({ json: {
-      access: operator, checkId: check.id, evidenceRevisionDigest: digest, eligible: true, earlier: [], coveredBy: null,
+      access, checkId: check.id, evidenceRevisionDigest: digest, eligible: true, earlier: [], coveredBy: null,
       latestExpiresAt, maximumMonths, ...envelope,
     } });
   });
   await page.route(/\/api\/remediations(?:\?|$)/, (request) => request.fulfill({ json: {
-    workspaceId: operator.workspaceId, memberId: operator.memberId, tasks: [], nextBefore: null,
+    workspaceId: access.workspaceId, memberId: access.memberId, tasks: [], nextBefore: null,
   } }));
   await page.route("**/api/remediations/github*", (request) => request.fulfill({ status: 404 }));
   await page.route("**/api/connectors/github/schedule*", (request) => request.fulfill({ status: 404 }));
   await page.route("**/api/workspace/readiness/evidence-requests*", (request) => request.fulfill({ status: 404 }));
   await page.route("**/api/workspace/members?*", (request) => request.fulfill({ json: {
-    access: operator, memberIds: [owner.id], members: [{ memberId: owner.id, displayName: owner.displayName }], nextAfter: null,
+    access, memberIds: [owner.id], members: [{ memberId: owner.id, displayName: owner.displayName }], nextAfter: null,
   } }));
   await page.route(/\/api\/program\/risks(?:\?|$)/, (request) =>
-    request.fulfill({ json: { access: operator, risks: [], nextBefore: null } }));
+    request.fulfill({ json: { access, risks: [], nextBefore: null } }));
   await page.route(/\/api\/controls(?:\?|$)/, (request) =>
-    request.fulfill({ json: { access: operator, controls: [], nextBefore: null } }));
+    request.fulfill({ json: { access, controls: [], nextBefore: null } }));
 }
 
 function governance(page: Page) {
@@ -131,9 +132,10 @@ test("a run whose rule and target has an exception waiting for a decision shows 
       ...exception, id: "9", proposedAt: "2026-11-10T10:00:00Z", expiresAt: "2026-12-10T00:00:00Z", state: "rejected",
       decision: { ...exception.decision!, decision: "rejected", decidedAt: "2026-11-11T10:00:00Z" },
     };
-    await workspace(page, later, { exception: null, earlier: [pending, rejected] });
+    await workspace(page, later, { exception: null, earlier: [pending, rejected], proposalWaitsFor: pending.id });
     await page.goto(`/?view=evidence&check=${later.id}`);
     const waiting = governance(page).getByRole("region", { name: "Exception waiting for a decision", exact: true });
+    await expect(waiting.getByText(/propose or renew one after it is decided/)).toBeVisible();
     await expect(waiting.locator(`time[datetime='${pending.proposedAt}']`)).toBeVisible();
     await expect(waiting.getByRole("link", { name: "Open the exception" }))
       .toHaveAttribute("href", `/?view=evidence&check=${excepted.id}`);
@@ -146,6 +148,29 @@ test("a run whose rule and target has an exception waiting for a decision shows 
     await accessible(page);
     await contained(page);
   });
+
+test("a reviewer sees the exception waiting for a decision without being told to propose", async ({ page }) => {
+  const pending: CheckException = { ...exception, state: "pending", decision: null };
+  await workspace(page, later, { exception: null, earlier: [pending], proposalWaitsFor: pending.id }, reviewer);
+  await page.goto(`/?view=evidence&check=${later.id}`);
+  const waiting = governance(page).getByRole("region", { name: "Exception waiting for a decision", exact: true });
+  await expect(waiting.locator(`time[datetime='${pending.proposedAt}']`)).toBeVisible();
+  await expect(waiting.getByText(/propose or renew/)).toHaveCount(0);
+  await expect(governance(page).getByRole("button", { name: /Renew exception|Propose exception/ })).toHaveCount(0);
+  await accessible(page);
+  await contained(page);
+});
+
+test("a pending exception that can no longer be decided does not hold up a proposal on this run", async ({ page }) => {
+  const stale: CheckException = { ...exception, state: "pending", decision: null };
+  await workspace(page, later, { exception: null, earlier: [stale] });
+  await page.goto(`/?view=evidence&check=${later.id}`);
+  await expect(governance(page).getByRole("button", { name: "Propose exception", exact: true })).toBeVisible();
+  await expect(governance(page).getByRole("region", { name: "Exception waiting for a decision" })).toHaveCount(0);
+  await expect(governance(page).getByRole("region", { name: "Earlier exceptions" }).getByRole("listitem")).toHaveCount(1);
+  await accessible(page);
+  await contained(page);
+});
 
 test("an approved exception lists the later runs it covered, newest first, with older pages", async ({ page }) => {
   await workspace(page, excepted, { exception });
