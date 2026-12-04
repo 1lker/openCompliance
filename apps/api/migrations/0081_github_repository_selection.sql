@@ -76,6 +76,7 @@ ALTER TABLE access_events ADD CHECK (kind IN (
     'audit_access_extended', 'audit_engagement_completed', 'audit_engagement_reopened',
     'external_report_file_downloaded',
     'audit_vendor_read', 'audit_vendor_revisions_read',
+    'handoff_signing_key_created', 'handoff_signing_key_rotated',
     'github_repository_selected', 'github_repository_out_of_scope'
 ));
 

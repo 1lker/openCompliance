@@ -906,8 +906,12 @@ async fn only_operators_of_the_workspace_decide_and_only_listed_repositories_can
         assert_eq!(status, StatusCode::FORBIDDEN, "{path}");
     }
 
-    // Other roles of the same workspace are refused.
-    for (member, role) in [("tester", Role::Tester), ("participant", Role::Participant)] {
+    // Other roles of the same workspace are refused; operator routes do not exist for a
+    // participant, as for every GitHub connector route.
+    for (member, role, refused) in [
+        ("tester", Role::Tester, StatusCode::FORBIDDEN),
+        ("participant", Role::Participant, StatusCode::NOT_FOUND),
+    ] {
         let cookie = session(
             &test.pool,
             &test.state.access,
@@ -924,7 +928,7 @@ async fn only_operators_of_the_workspace_decide_and_only_listed_repositories_can
             None,
         )
         .await;
-        assert_eq!(status, StatusCode::FORBIDDEN, "{member}");
+        assert_eq!(status, refused, "{member}");
         let (status, _) = call(
             &test.router,
             &cookie,
@@ -935,7 +939,16 @@ async fn only_operators_of_the_workspace_decide_and_only_listed_repositories_can
             ]})),
         )
         .await;
-        assert_eq!(status, StatusCode::FORBIDDEN, "{member}");
+        assert_eq!(status, refused, "{member}");
+        let (status, _) = call(
+            &test.router,
+            &cookie,
+            Method::POST,
+            "/api/connectors/github/repositories/verify",
+            Some(json!({"workspaceId": test.workspace, "memberId": member})),
+        )
+        .await;
+        assert_eq!(status, refused, "{member}");
     }
     let report = test.repositories().await;
     assert_eq!(report["rollUp"]["selected"], 0);
