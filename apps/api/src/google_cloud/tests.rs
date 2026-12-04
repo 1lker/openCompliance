@@ -427,7 +427,7 @@ async fn ssh_and_rdp_open_to_the_internet_fail() {
 async fn disabled_egress_and_private_rules_do_not_fail_and_ranges_are_a_parameter() {
     for rule in [
         json!({ "name": "off", "disabled": true, "sourceRanges": ["0.0.0.0/0"], "allowed": [{ "IPProtocol": "tcp", "ports": ["22"] }] }),
-        json!({ "name": "out", "direction": "EGRESS", "destinationRanges": ["0.0.0.0/0"], "allowed": [{ "IPProtocol": "tcp", "ports": ["22"] }] }),
+        json!({ "name": "out", "direction": "EGRESS", "sourceRanges": ["0.0.0.0/0"], "destinationRanges": ["0.0.0.0/0"], "allowed": [{ "IPProtocol": "tcp", "ports": ["22"] }] }),
         json!({ "name": "office", "sourceRanges": ["10.0.0.0/8"], "allowed": [{ "IPProtocol": "tcp" }] }),
     ] {
         assert!(passed(
