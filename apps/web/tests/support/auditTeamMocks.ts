@@ -59,7 +59,7 @@ export type TeamWorld = {
 
 /** An operator's Northwind workspace with audit engagements and the audit team routes, kept in `world`. */
 export async function mockOperatorWorld(page: Page, world: TeamWorld) {
-  await mockPeriodPreview(page, { "check-1": { date: "2026-11-12", kind: "checked" } });
+  await mockPeriodPreview(page, { "check-1": { date: "2026-11-12", kind: "checked" }, "7": { date: "2026-03-01", kind: "in_force" } });
   await routeAssuranceChoices(page, operator);
   await routeContinuity(page, operator);
   await page.route("**/api/session", (route) => route.fulfill({ json: operator }));
