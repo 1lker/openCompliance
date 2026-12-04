@@ -6,6 +6,7 @@ import {
   type ExceptionDraft, type ExceptionResponse, type ExceptionScope,
 } from "./transport";
 import { beyondMaximumText } from "./ExceptionForm";
+import { useActionToast } from "../ui/feedback";
 
 export const bounded = (signal: AbortSignal) => AbortSignal.any([signal, AbortSignal.timeout(10_000)]);
 const expiryRecheckInterval = 5_000;
@@ -23,7 +24,7 @@ export function useCheckException(
   const [saving, setSaving] = useState(false);
   const [rechecking, setRechecking] = useState(false);
   const [error, setError] = useState("");
-  const [confirmation, setConfirmation] = useState("");
+  const toast = useActionToast();
   const [conflict, setConflict] = useState<"revision" | "proposal">();
   const lifetime = useRef<AbortController | null>(null);
   const pending = useRef<AbortController | null>(null);
@@ -42,7 +43,6 @@ export function useCheckException(
     setData(undefined);
     setFormOpen(false);
     setSaving(false);
-    setConfirmation("");
     setStatus("unavailable");
     if ((failure instanceof ApiError && failure.status === 404)
       || (scope.expectedExceptionId && failure instanceof ExceptionScopeError && !failure.recheckSession)) accessActions.current.onCheckUnavailable();
@@ -152,7 +152,7 @@ export function useCheckException(
         maximumMonths: result.maximumMonths ?? data?.maximumMonths ?? null,
       });
       setFormOpen(false);
-      setConfirmation(input.kind === "retest" ? "Verified retest linked."
+      toast.done(input.kind === "retest" ? "Verified retest linked."
         : input.kind === "proposal" ? (input.proposal.renewsExceptionId ? "Renewal proposal recorded." : "Exception proposal recorded.")
         : "Exception decision recorded.");
       if (input.kind !== "retest" && !result.eligible) setConflict("revision");
@@ -184,12 +184,12 @@ export function useCheckException(
   }
 
   return {
-    data, status, formOpen, saving, rechecking, error, confirmation, conflict, canPropose, canDecide, canLinkRetest, reload, save,
+    data, status, formOpen, saving, rechecking, error, conflict, canPropose, canDecide, canLinkRetest, reload, save,
     pendingElsewhere,
     renewsExceptionId: renewable ? renewalOf?.id : undefined,
     /** The newest earlier exception when it can no longer be decided: a new proposal stands in for it. */
     replacedByProposal: newest?.state === "undecidable" ? newest.id : undefined,
-    openForm: () => { setError(""); setConfirmation(""); setFormOpen(true); },
+    openForm: () => { setError(""); setFormOpen(true); },
     closeForm: () => { if (!pending.current) setFormOpen(false); },
     ownerAccessError,
   };

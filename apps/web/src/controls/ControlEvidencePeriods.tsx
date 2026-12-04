@@ -157,7 +157,7 @@ export default function ControlEvidencePeriods({
       )}
       {state.kind === "ready" && state.nextBefore !== null && (
         <VStack hAlign="start" gap={1}>
-          {paging === "error" && <Text as="p" role="alert" type="supporting">Older periods could not be loaded. Try again.</Text>}
+          {paging === "error" && <Banner status="error" role="alert" title="Older periods could not be loaded. Try again." />}
           <Button label="Load older periods" variant="secondary" size="sm" isLoading={paging === "loading"} onClick={() => void loadOlder()} />
         </VStack>
       )}

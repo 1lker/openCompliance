@@ -3,6 +3,7 @@ import { ApiError, type WorkspaceAccess } from "../api";
 import { ControlApiError } from "../controls/transport";
 import { bounded, useScopeRecords } from "../program-scope/useScopeRecords";
 import { createRisk, listRiskRevisions, listRisks, reviseRisk, type Risk, type RiskDefinition } from "./transport";
+import { useActionToast } from "../ui/feedback";
 
 type Receipt = { risk: Risk; confirmation: string; state: "loading" | "error" };
 
@@ -24,7 +25,7 @@ export function useRiskRegister(access: WorkspaceAccess, onAccessChange: (error?
   const [form, setForm] = useState<"new" | Risk>();
   const [historyId, setHistoryId] = useState<string>();
   const [busy, setBusy] = useState(false);
-  const [confirmation, setConfirmation] = useState("");
+  const toast = useActionToast();
   const [error, setError] = useState("");
   const [receipt, setReceipt] = useState<Receipt>();
   const pending = useRef(false);
@@ -76,7 +77,7 @@ export function useRiskRegister(access: WorkspaceAccess, onAccessChange: (error?
       const latest = await readLatest(saved.risk, minimum, signal);
       if (signal.aborted) return;
       remember(latest);
-      setConfirmation(saved.confirmation);
+      toast.done(saved.confirmation);
       setReceipt(undefined);
     } catch (failure) {
       if (!signal.aborted && !records.rejectScope(failure)) setReceipt({ ...saved, state: "error" });
@@ -103,7 +104,7 @@ export function useRiskRegister(access: WorkspaceAccess, onAccessChange: (error?
         await confirmReceipt({ risk: result.risk, confirmation: message, state: "loading" }, signal);
       } else {
         remember(result.risk);
-        setConfirmation(message);
+        toast.done(message);
       }
     }, (failure) => {
       if (failure instanceof ControlApiError && failure.code === "request_id_reused") {
@@ -130,11 +131,10 @@ export function useRiskRegister(access: WorkspaceAccess, onAccessChange: (error?
   }
 
   return {
-    records, form, initial, history, busy, confirmation, error, conflict, receipt, save, reload, reloadRisk,
+    records, form, initial, history, busy, error, conflict, receipt, save, reload, reloadRisk,
     retryReceipt: () => { if (receipt) void act((signal) => confirmReceipt(receipt, signal), () => undefined); },
     openForm: (risk: "new" | Risk) => {
       setHistoryId(undefined);
-      setConfirmation("");
       setError("");
       setForm(risk);
     },

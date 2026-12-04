@@ -3,6 +3,7 @@ import type { WorkspaceAccess } from "../api";
 import { attachEvidence, listEvidence, listEvidenceChoices, previewEvidence } from "./evidenceTransport";
 import type { CheckCursor, CheckSummary, EvidenceLink, EvidencePreview } from "./evidenceTransport";
 import { ControlApiError, type Control } from "./transport";
+import { useActionToast } from "../ui/feedback";
 
 type Links = { links: EvidenceLink[]; nextBefore: string | null };
 type Choices = { checks: CheckSummary[]; nextCursor: CheckCursor | null };
@@ -24,7 +25,7 @@ export function useControlEvidence(
   const [preview, setPreview] = useState<EvidencePreview>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [saved, setSaved] = useState(false);
+  const toast = useActionToast();
   const listing = useRef<AbortController | null>(null);
   const interaction = useRef<AbortController | null>(null);
 
@@ -82,7 +83,6 @@ export function useControlEvidence(
 
   function choose(cursor: CheckCursor | null = null) {
     setStage("choose");
-    setSaved(false);
     setPreview(undefined);
     if (!cursor) setChoices(undefined);
     return act(async (signal) => {
@@ -116,14 +116,14 @@ export function useControlEvidence(
     return act(async (signal) => {
       await attachEvidence(access, id, revision, preview, bounded(signal));
       if (signal.aborted) return;
-      setSaved(true);
+      toast.done("Evidence linked.");
       setStage("closed");
       void loadLinks();
     }, "Could not link this evidence. The selection has not changed.");
   }
 
   return {
-    page, listBusy, listError, stage, choices, preview, busy, error, saved,
+    page, listBusy, listError, stage, choices, preview, busy, error,
     loadLinks, choose, inspect, close, attach,
     reloadControl: () => act(onReloadControl, "Could not load the current control revision."),
   };

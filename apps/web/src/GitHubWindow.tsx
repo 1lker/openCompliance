@@ -1,3 +1,4 @@
+import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import type { ISODateString } from "@astryxdesign/core/Calendar";
 import { DateInput } from "@astryxdesign/core/DateInput";
@@ -236,7 +237,7 @@ export default function GitHubWindow({
               : "Choose a later end date through today in UTC."}
           </Text>
         )}
-        {error && <Text as="p" role="alert">{error}</Text>}
+        {error && <Banner status="error" role="alert" title={error} />}
         <Button type="submit" label={backfill ? "Collect backfill window" : "Collect date window"}
           isLoading={busy} isDisabled={!valid || blocked} />
         {result && (

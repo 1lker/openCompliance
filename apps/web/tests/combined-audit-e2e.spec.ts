@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import { expect, test, type Page } from "@playwright/test";
 import type { components } from "../src/generated/schema";
 import { scanAccessibility } from "./support/accessibility";
+import { notifications } from "./support/toast";
 
 const project = process.env.OPEN_COMPLIANCE_AUDIT_TEST_PROJECT;
 const repoRoot = new URL("../../../", import.meta.url);
@@ -217,11 +218,11 @@ test("assigned tester reports and auditor reviews only selected evidence in Comp
     await audPage.getByRole("radio", { name: "Follow-up requested", exact: true }).check();
     await audPage.getByLabel("Disposition rationale").fill("Need confirmation of fallback endpoint config.");
     await audPage.getByRole("button", { name: "Record disposition", exact: true }).click();
-    await expect(audPage.getByRole("heading", { name: "Disposition recorded", exact: true })).toBeVisible();
+    await expect(notifications(audPage).getByText("Disposition recorded.", { exact: true })).toBeVisible();
 
     await audPage.getByLabel("Follow-up prompt").fill("Please confirm fallback ingress port 8443 cipher policy.");
     await audPage.getByRole("button", { name: "Open follow-up", exact: true }).click();
-    await expect(audPage.getByRole("heading", { name: "Follow-up opened", exact: true })).toBeVisible();
+    await expect(notifications(audPage).getByText("Follow-up opened.", { exact: true })).toBeVisible();
 
     expect(forbiddenAuditorRequests).toEqual([]);
     await expectZeroAxeViolations(audPage);

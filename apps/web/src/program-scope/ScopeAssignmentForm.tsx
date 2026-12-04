@@ -1,3 +1,4 @@
+import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Heading } from "@astryxdesign/core/Heading";
 import { HStack } from "@astryxdesign/core/HStack";
@@ -53,7 +54,7 @@ export default function ScopeAssignmentForm({ access, revision, busy, error, onA
               {selected.description}
             </Text>
           )}
-          {error && <Text as="p" role="alert">{error}</Text>}
+          {error && <Banner status="error" role="alert" title={error} />}
           <HStack gap={2} wrap="wrap">
             <Button type="submit" label="Save scope assignment" isDisabled={locked || !selected} isLoading={busy}
               aria-describedby={selected ? "selected-scope-description" : undefined} />

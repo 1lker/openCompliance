@@ -1,3 +1,4 @@
+import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Heading } from "@astryxdesign/core/Heading";
 import { HStack } from "@astryxdesign/core/HStack";
@@ -39,7 +40,7 @@ export function EvidenceSignIn({
       {method === "loading" && <Spinner label="Loading sign-in options" />}
       {method === "unavailable" && (
         <>
-          <Text as="p" role="alert">Could not load sign-in options.</Text>
+          <Banner status="error" role="alert" title="Could not load sign-in options." />
           <Button label="Retry" onClick={() => {
             setMethod("loading");
             setAttempt((previous) => previous + 1);
@@ -115,7 +116,7 @@ function AccessCodeSignIn({ onSuccess }: { onSuccess: () => void }) {
           value={code}
           onChange={setCode}
         />
-        {error && <Text as="p" role="alert">{error}</Text>}
+        {error && <Banner status="error" role="alert" title={error} />}
         <Button type="submit" label="Sign in" isLoading={busy} isDisabled={!code.trim()} />
       </VStack>
     </form>
@@ -195,7 +196,7 @@ export function EvidenceExportAction({
           />
         )}
       </HStack>
-      {error && <Text as="p" role="alert" type="supporting" className="workspace-action-error">{error}</Text>}
+      {error && <Banner status="error" role="alert" title={error} />}
     </VStack>
   );
 }

@@ -1,3 +1,4 @@
+import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Code } from "@astryxdesign/core/Code";
 import { Heading } from "@astryxdesign/core/Heading";
@@ -41,7 +42,7 @@ function ExistingEvidence({ access, request, busy, error, onConfirm, onScopeErro
         <VStack gap={2}>
           <Text as="p" weight="semibold">{selected.title}</Text>
           <ManualEvidenceDetails evidence={selected} />
-          {error && <Text as="p" role="alert">{error}</Text>}
+          {error && <Banner status="error" role="alert" title={error} />}
           <HStack gap={2} wrap="wrap">
             <Button label="Confirm evidence submission" variant="primary" isLoading={busy}
               onClick={() => onConfirm({ kind: "existing", evidence: selected })} />

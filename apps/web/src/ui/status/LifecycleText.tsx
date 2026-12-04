@@ -110,6 +110,7 @@ export const LIFECYCLES = {
     done: done("Done"),
   },
   pin: { pinned: on("Pinned") },
+  download: { matched: done("Matched") },
   two_step_enrollment: { enrolled: on("Enrolled"), not_enrolled: attention("Not enrolled") },
   two_step_enforcement: { enforced: on("Enforced"), not_enforced: attention("Not enforced") },
 } as const satisfies Record<string, Record<string, LifecycleEntry>>;

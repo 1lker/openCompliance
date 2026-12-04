@@ -5,6 +5,7 @@ import type { ReviewResponse } from "../src/auditor-review/types";
 import type { Control } from "../src/controls/transport";
 import type { components } from "../src/generated/schema";
 import { scanAccessibility } from "./support/accessibility";
+import { notifications } from "./support/toast";
 
 type Link = components["schemas"]["EvidenceLink"];
 type Attach = components["schemas"]["AttachEvidence"];
@@ -183,7 +184,7 @@ test("pins an exact check, requires reselection after stale evidence and pages o
   await expect(confirmation.getByText(secondDigest)).toBeVisible();
   expect(submitted).toHaveLength(1);
   await confirmation.getByRole("button", { name: "Confirm link" }).click();
-  await expect(links.getByRole("status").filter({ hasText: "Evidence linked." })).toBeVisible();
+  await expect(notifications(page).getByText("Evidence linked.")).toBeVisible();
   await expect(links.getByRole("button", { name: "Link evidence", exact: true })).toBeFocused();
   const pinned = links.getByRole("listitem").filter({ hasText: check.title });
   await expect(pinned.getByText("Control revision 1")).toBeVisible();
@@ -223,7 +224,7 @@ test("reloads the latest control revision without selecting or attaching evidenc
   await links.getByRole("button", { name: "Link evidence", exact: true }).click();
   await selectCheck(page);
   await confirmation.getByRole("button", { name: "Confirm link" }).click();
-  await expect(links.getByRole("status").filter({ hasText: "Evidence linked." })).toBeVisible();
+  await expect(notifications(page).getByText("Evidence linked.")).toBeVisible();
   expect(submitted).toEqual([payload(1, firstDigest), payload(2, firstDigest)]);
 });
 
