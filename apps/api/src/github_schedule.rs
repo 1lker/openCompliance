@@ -140,7 +140,7 @@ pub(crate) async fn configure(
     state.access.require_origin(&headers)?;
     let Json(payload) =
         payload.map_err(|_| api_error(StatusCode::BAD_REQUEST, "invalid_request"))?;
-    if !(1..=168).contains(&payload.interval_hours) {
+    if !schedules::INTERVAL_HOURS.contains(&payload.interval_hours) {
         return Err(api_error(
             StatusCode::BAD_REQUEST,
             "invalid_schedule_interval",
