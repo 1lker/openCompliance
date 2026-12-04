@@ -10,10 +10,7 @@
 }
 
 .remediation-plan-block {
-  padding: var(--spacing-3);
-  border: var(--border-width) solid var(--color-border);
-  border-radius: var(--radius-inner);
-  background-color: var(--color-background-muted);
+  min-inline-size: 0;
 }
 
 .remediation-plan-text {

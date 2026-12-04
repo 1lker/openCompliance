@@ -95,6 +95,17 @@ const badgeComponents = {
 
 const appComponents = { ...progressBarComponents, ...badgeComponents };
 
+/**
+ * Neutral's dark warning and error fills are the light tone at a quarter opacity, which turns olive and maroon over
+ * the dark surface. In dark mode both fills take the hue's own stop at the surface's step, so a warning banner, a
+ * destructive button and the two status badges read as the surface carrying the tone. Light mode keeps Neutral's pair.
+ */
+const darkSurfaceStep = "15";
+const statusFills = {
+  "--color-warning-muted": [neutralPalettes.yellow.dark["90"], neutralPalettes.yellow.dark[darkSurfaceStep]],
+  "--color-error-muted": [neutralPalettes.red.light["85"], neutralPalettes.red.dark[darkSurfaceStep]],
+} satisfies Record<string, [string, string]>;
+
 function accentColors(value: Accent): [string, string] {
   if (value === "monochrome") {
     return [neutralPalettes.neutral.light["10"], neutralPalettes.neutral.dark["95"]];
@@ -108,6 +119,7 @@ const monochromeTheme = defineTheme({
   extends: neutralTheme,
   tokens: {
     "--color-border-emphasized": emphasizedBorder,
+    ...statusFills,
   },
   components: appComponents,
 });
@@ -125,6 +137,7 @@ function accentTheme(value: Exclude<Accent, "monochrome">) {
       "--color-text-accent": accent,
       "--color-icon-accent": accent,
       "--color-border-emphasized": emphasizedBorder,
+      ...statusFills,
     },
     components: appComponents,
   });

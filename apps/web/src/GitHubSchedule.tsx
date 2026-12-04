@@ -17,6 +17,7 @@ import GitHubWindow from "./GitHubWindow";
 import ScheduleDrawer, { isInterval } from "./github-schedule/ScheduleDrawer";
 import type { ScheduleSnapshot } from "./overview-workflow/workflowState";
 import { DateText } from "./ui/DateText";
+import { Panel } from "./ui/Panel";
 import "./ui/icons";
 import { evidenceHref } from "./WorkspaceOverview";
 import { CheckResultBadge } from "./ui/status/CheckResultBadge";
@@ -405,7 +406,8 @@ export default function GitHubSchedule({
           <Spinner label="Loading GitHub schedule" />
         )
       ) : (
-        <VStack gap={4} className="overview-surface overview-surface-padded">
+        <Panel>
+          <VStack gap={4}>
           {!summary.configured && (
             <Banner
               status="warning"
@@ -502,7 +504,8 @@ export default function GitHubSchedule({
               </HStack>
             )}
           </VStack>
-        </VStack>
+          </VStack>
+        </Panel>
       )}
       {summary?.configured && (
         <ScheduleDrawer
