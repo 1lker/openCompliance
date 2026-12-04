@@ -958,3 +958,79 @@ async fn a_reconnect_keeps_a_running_runs_lease_and_that_run_records_nothing() {
     assert_eq!(run.await.unwrap(), Err(schedule::RunError::NotConnected));
     assert_eq!(count(&pool, RUNS, &workspace).await, 0);
 }
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn an_expired_lease_is_claimed_again_and_a_late_release_keeps_the_new_one() {
+    let pool = database().await;
+    let state = state(&pool);
+    let workspace = access::random_token().unwrap();
+    let priya = session(&pool, &workspace, "priya", Role::Operator).await;
+    let fake = FakeSlack::start(vec![auth_test("T0NORTHWIND")]).await;
+    let config = Config::fixture(workspace.clone(), token_file(TOKEN), fake.slack.clone());
+    as_route(
+        &state,
+        routes::start(
+            State(state.clone()),
+            Some(Extension(config)),
+            priya,
+            choice(Some(5)),
+        ),
+    )
+    .await
+    .map_err(|error| error.0)
+    .unwrap();
+    let mut connection = pool.acquire().await.unwrap();
+    let first = store::claim_due(&mut connection, &workspace)
+        .await
+        .unwrap()
+        .unwrap();
+    // The server stops inside the run. Later the next due time passes, and the lease still
+    // blocks the schedule.
+    let due_again = "UPDATE slack_connections SET next_due_at = statement_timestamp() - interval '1 second'
+                     WHERE workspace_id = $1";
+    sqlx::query(due_again)
+        .bind(&workspace)
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert_eq!(
+        store::claim_due(&mut connection, &workspace).await.unwrap(),
+        None
+    );
+    // Once the lease has expired, the next claim takes the run over.
+    sqlx::query(
+        "UPDATE slack_connections SET lease_until = statement_timestamp() - interval '1 second'
+         WHERE workspace_id = $1",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let second = store::claim_due(&mut connection, &workspace)
+        .await
+        .unwrap()
+        .expect("an expired lease must not block the schedule");
+    // The cut-off run's late release ends its own lease only, not the new run's.
+    store::release(&mut connection, &workspace, first)
+        .await
+        .unwrap();
+    sqlx::query(due_again)
+        .bind(&workspace)
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert_eq!(
+        store::claim_due(&mut connection, &workspace).await.unwrap(),
+        None
+    );
+    store::release(&mut connection, &workspace, second)
+        .await
+        .unwrap();
+    assert!(
+        store::claim_due(&mut connection, &workspace)
+            .await
+            .unwrap()
+            .is_some()
+    );
+}
