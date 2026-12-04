@@ -13,7 +13,7 @@ import type { ApiError, WorkspaceAccess } from "../api";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import GapView from "./GapView";
-import { ActiveSince, OriginLabel, PackStatus, packHref } from "./pack-display";
+import { ActiveSince, OriginLabel, PackStatus, packHref, packSearch } from "./pack-display";
 import { listPacks, newRequestId, packKey, parsePackKey, setActivation, type PackSummary } from "./transport";
 import { useFrameworkResource, useIsNarrow } from "./useFrameworkPacks";
 import "./framework-packs.css";
@@ -69,7 +69,7 @@ function PackCatalogue({ access, onNavigateSearch, onAccessChange }: Omit<Props,
       if (updated.active) {
         toast.done(`${updated.name} activated.`);
         if (stay) await packs.load();
-        else onNavigateSearch(packHref(updated).slice(1));
+        else onNavigateSearch(packSearch(updated));
       } else {
         toast.done(`${updated.name} deactivated.`, { undo: () => void toggle(updated, true) });
         await packs.load();

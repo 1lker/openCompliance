@@ -68,16 +68,25 @@ pub(crate) const SHIPPED: &[CatalogRule] = &[
         }],
     },
     CatalogRule {
-        rule: google::RULE,
-        resource_scope: "The super admin accounts selected in the connected Google Workspace tenant.",
-        how_to_fix: "Turn on 2-Step Verification for each listed account and enforce it in the Google Admin console. When evidence is insufficient, reconnect Google Workspace with read access to users and run the check again.",
-        versions: &[RuleVersion {
-            version: google::RULE.version,
-            checks: "Every selected super admin account is active, enrolled in 2-Step Verification and has it enforced.",
-            passes_when: "Every selected account is an active super admin with 2-Step Verification enrolled and enforced.",
-            fails_when: "A selected account is suspended, is not a super admin, or does not have 2-Step Verification enrolled and enforced.",
-            insufficient_when: "One or more selected accounts could not be read, for example because consent was withdrawn, a permission is missing or Google was unavailable.",
-        }],
+        rule: google::ADMIN_RULE,
+        resource_scope: "The administrator roster an operator confirmed for the connected Google Workspace tenant.",
+        how_to_fix: "Turn on 2-Step Verification for each listed account and enforce it in the Google Admin console. Accept or exclude every roster difference. When evidence is insufficient, reconnect Google Workspace with every requested read-only scope and run the check again.",
+        versions: &[
+            RuleVersion {
+                version: google::ADMIN_RULE.version,
+                checks: "Every active account in the confirmed administrator roster is enrolled in 2-Step Verification and has it enforced. Enrollment and enforcement are recorded as separate parts; suspended and archived administrators are reported separately.",
+                passes_when: "Every administrator Google reports is in the confirmed roster or excluded with a reason, and every active roster account is enrolled and enforced.",
+                fails_when: "An active roster account is not enrolled in 2-Step Verification or does not have it enforced.",
+                insufficient_when: "Role assignments or a roster account could not be read, a scope was not granted, consent was withdrawn, or an administrator difference is not yet accepted or excluded.",
+            },
+            RuleVersion {
+                version: google::RULE.version,
+                checks: "Every selected super admin account is active, enrolled in 2-Step Verification and has it enforced.",
+                passes_when: "Every selected account is an active super admin with 2-Step Verification enrolled and enforced.",
+                fails_when: "A selected account is suspended, is not a super admin, or does not have 2-Step Verification enrolled and enforced.",
+                insufficient_when: "One or more selected accounts could not be read, for example because consent was withdrawn, a permission is missing or Google was unavailable.",
+            },
+        ],
     },
 ];
 

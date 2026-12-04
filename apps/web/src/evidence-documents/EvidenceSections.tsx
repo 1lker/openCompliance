@@ -1,5 +1,6 @@
 import { Button } from "@astryxdesign/core/Button";
 import { Tab, TabList } from "@astryxdesign/core/TabList";
+import { hrefForViewSearch } from "../routes/paths";
 import { views } from "../workspace-nav";
 import { documentsSearch } from "./route";
 import { requestDocumentUpload, useDocumentStorageSetUp } from "./uploadRequests";
@@ -9,7 +10,7 @@ export function EvidenceSections({ current }: { current: "checks" | "documents" 
   return (
     <TabList value={current} onChange={() => undefined} hasDivider>
       <Tab value="checks" label="Checks" href={views.evidence.href} />
-      <Tab value="documents" label="Documents" href={`/${documentsSearch}`} />
+      <Tab value="documents" label="Documents" href={hrefForViewSearch(documentsSearch)} />
     </TabList>
   );
 }

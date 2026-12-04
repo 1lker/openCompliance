@@ -116,7 +116,7 @@ test("assigned tester reports and auditor reviews only selected evidence in Comp
 
     // 2. External Tester signs in at `/`, normalizes to `/?view=findings`, records Original report + Retest
     await signInUi(testerPage, "/", "alpha", "alpha-tester", "tester");
-    await expect(testerPage).toHaveURL(/\/\?view=findings/);
+    await expect(testerPage).toHaveURL(/\/external-findings/);
     await expect(testerPage.getByRole("heading", { name: "External findings", exact: true, level: 1 })).toBeVisible();
 
     await testerPage.getByRole("button", { name: new RegExp(findingTitle) }).click();
@@ -160,7 +160,7 @@ test("assigned tester reports and auditor reviews only selected evidence in Comp
     // 3. Operator navigates to Audit engagements and creates an engagement pinning a check + the new report
     const opNav = await openNavigation(opPage);
     await opNav.getByRole("link", { name: "Audit engagements", exact: true }).click();
-    await expect(opPage).toHaveURL("/?view=engagements");
+    await expect(opPage).toHaveURL("/audit-engagements");
     await expect(opPage.getByRole("heading", { name: "Audit engagements", exact: true, level: 1 })).toBeVisible();
 
     await opPage.getByRole("button", { name: "Create engagement", exact: true }).click();

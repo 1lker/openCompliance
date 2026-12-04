@@ -20,6 +20,7 @@ import {
   isNotFoundError,
   isValidFeedbackText,
   roleLabel,
+  type SelectionTitles,
 } from "./helpers";
 import { FeedbackAuthor } from "./EngagementFeedbackSection";
 import { recordAuditEngagementFeedback } from "./transport";
@@ -28,6 +29,7 @@ import { useFollowUpThread } from "./useEngagementFeedback";
 import { useStableRequestId } from "./useStableRequestId";
 
 export function FollowUpThreadPanel({
+  titles,
   access,
   engagement,
   followUpId,
@@ -38,6 +40,7 @@ export function FollowUpThreadPanel({
   onEngagementMissing,
   onAuthFailure,
 }: {
+  titles: SelectionTitles;
   access: WorkspaceAccess;
   engagement: AuditEngagement;
   followUpId: string;
@@ -290,7 +293,7 @@ export function FollowUpThreadPanel({
                 </Text>
               </HStack>
               <Button
-                label={`Inspect ${formatSelectionLabel(thread.followUp.selection)}`}
+                label={`Inspect ${formatSelectionLabel(thread.followUp.selection, titles)}`}
                 variant="ghost"
                 size="sm"
                 onClick={() => onInspectSelection(thread.followUp.selection)}

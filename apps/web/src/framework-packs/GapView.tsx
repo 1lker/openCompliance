@@ -16,12 +16,13 @@ import type { ApiError, WorkspaceAccess } from "../api";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import MapControlDrawer, { type MapStart } from "./MapControlDrawer";
-import { OriginLabel, packHref } from "./pack-display";
+import { OriginLabel, packSearch } from "./pack-display";
 import { readGaps, type GapView as Gaps, type PackKey, type Requirement } from "./transport";
 import { useFrameworkResource, useIsNarrow } from "./useFrameworkPacks";
 import { CoverageText } from "../ui/status/CoverageText";
 import "./framework-packs.css";
 import { useActionToast } from "../ui/feedback";
+import { workspaceHref } from "../routes/paths";
 
 type Filter = "all" | "no_control" | "mapped";
 
@@ -92,13 +93,13 @@ function MappedControls({ requirement, narrow, onMap }: { requirement: Requireme
             key: "title", header: "Control",
             renderCell: (control) => (
               <VStack gap={1}>
-                <Link href={`/?view=controls&control=${encodeURIComponent(control.controlId)}`} hasUnderline>{control.title}</Link>
+                <Link href={workspaceHref("controls", { control: control.controlId })} hasUnderline>{control.title}</Link>
                 <Text type="supporting">{applicability(control.applicability)} · mapped <CheckTimestamp value={control.mappedAt} /></Text>
               </VStack>
             ),
           },
         ] : [
-          { key: "title", header: "Control", renderCell: (control) => <Link href={`/?view=controls&control=${encodeURIComponent(control.controlId)}`} hasUnderline>{control.title}</Link> },
+          { key: "title", header: "Control", renderCell: (control) => <Link href={workspaceHref("controls", { control: control.controlId })} hasUnderline>{control.title}</Link> },
           { key: "applicability", header: "Applicability", renderCell: (control) => <Text>{applicability(control.applicability)}</Text> },
           { key: "mappedAt", header: "Mapped", renderCell: (control) => <Text type="supporting"><CheckTimestamp value={control.mappedAt} /></Text> },
         ]}
@@ -126,7 +127,7 @@ export default function GapView({ access, pack, requirement, onNavigateSearch, o
   const lastRequirement = useRef<string | null>(null);
 
   const open = useCallback((id: string | null) => {
-    onNavigateSearch(packHref(pack, id ?? undefined).slice(1));
+    onNavigateSearch(packSearch(pack, id ?? undefined));
   }, [onNavigateSearch, pack]);
 
   const view = gaps.data?.value;
@@ -151,13 +152,13 @@ export default function GapView({ access, pack, requirement, onNavigateSearch, o
   if (gaps.status === "unavailable") {
     return <EmptyState title="Framework unavailable" headingLevel={2}
       description="This framework is not available in the current workspace."
-      actions={<Link href="/?view=frameworks" hasUnderline>All frameworks</Link>} />;
+      actions={<Link href={workspaceHref("frameworks")} hasUnderline>All frameworks</Link>} />;
   }
   if (!view) {
     if (gaps.status === "error" && gaps.failureCode === "pack_inactive") {
       return <EmptyState title="Framework not active" headingLevel={2}
         description="Activate this framework from the frameworks list to see its requirements."
-        actions={<Link href="/?view=frameworks" hasUnderline>All frameworks</Link>} />;
+        actions={<Link href={workspaceHref("frameworks")} hasUnderline>All frameworks</Link>} />;
     }
     return gaps.status === "error" ? (
       <Banner status="error" role="alert" title="Could not load requirements."

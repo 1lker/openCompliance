@@ -49,6 +49,7 @@ import { FindingRemediation } from "./FindingRemediation";
 import { CertificateText, ReviewDue, VendorOwner, VendorStatusText } from "./VendorFacts";
 import { History } from "./VendorHistory";
 import { useActionToast } from "../ui/feedback";
+import { hrefForViewSearch, workspaceHref } from "../routes/paths";
 
 function todayUtc() {
   return new Date().toISOString().slice(0, 10);
@@ -137,7 +138,7 @@ function VendorList({ route, state, operator, loadingMore, onRetry, onMore, onOp
     key: "vendor", header: "Vendor", width: proportional(1),
     renderCell: (vendor) => (
       <VStack gap={1}>
-        <Link href={`?${new URLSearchParams({ view: "vendors", vendor: vendor.id })}`}
+        <Link href={workspaceHref("vendors", { vendor: vendor.id })}
           onClick={(event) => { event.preventDefault(); onOpen(vendor.id); }}>{vendor.name}</Link>
         <Text type="supporting">{[personInSentence(vendor.owner), vendor.tier ? `${tierLabels[vendor.tier]} tier` : "No tier"].join(" · ")}</Text>
         <VendorStatusText status={vendor.status} />
@@ -149,7 +150,7 @@ function VendorList({ route, state, operator, loadingMore, onRetry, onMore, onOp
       key: "vendor", header: "Vendor", width: proportional(2, { minWidth: 200 }),
       renderCell: (vendor) => (
         <VStack gap={0.5}>
-          <Link href={`?${new URLSearchParams({ view: "vendors", vendor: vendor.id })}`}
+          <Link href={workspaceHref("vendors", { vendor: vendor.id })}
             onClick={(event) => { event.preventDefault(); onOpen(vendor.id); }}>{vendor.name}</Link>
           <Text type="supporting" color="secondary">{vendor.service}</Text>
         </VStack>
@@ -251,7 +252,7 @@ function VendorRecord({ route, state, access, onTask, onRetry, onSaved, onBack, 
   useEffect(() => { if (vendorId && !itemShown) heading.current?.focus(); }, [vendorId, itemShown]);
   const crumbs = (
     <Breadcrumbs label="Vendor navigation">
-      <BreadcrumbItem href={buildVendorSearch({ ...route, vendorId: null })}
+      <BreadcrumbItem href={hrefForViewSearch(buildVendorSearch({ ...route, vendorId: null }))}
         onClick={(event) => { event.preventDefault(); onBack(); }}>Vendors</BreadcrumbItem>
       <BreadcrumbItem isCurrent>{detail?.vendor.name ?? "Vendor"}</BreadcrumbItem>
     </Breadcrumbs>

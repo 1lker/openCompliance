@@ -112,6 +112,11 @@ export function CheckDetail({
         <Heading level={3} id="check-details-heading">Details</Heading>
         <MetadataList label={{ position: "top" }}>
           <MetadataListItem label="Check"><Identifier value={check.id} label="check" /></MetadataListItem>
+          {shownRevision?.checkId === check.id && (
+            <MetadataListItem label="Revision fingerprint">
+              <Identifier value={shownRevision.digest} label="revision fingerprint" />
+            </MetadataListItem>
+          )}
         </MetadataList>
       </VStack>
 

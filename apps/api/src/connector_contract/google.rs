@@ -1,8 +1,11 @@
-//! Google Directory 2-Step Verification rule on the connector contract.
+//! The Google Directory 2-Step Verification rule on the connector contract: the administrator
+//! roster version every collection records, and the earlier selected-list version that stored
+//! receipts still replay through.
 
 use chrono::{DateTime, Utc};
 use open_compliance_api::google_workspace::{
-    self as directory, AccountObservation, READ_SCOPE, RULE_VERSION, Scope, SourceError,
+    self as directory, AccountObservation, READ_SCOPE, RULE_VERSION, SCOPES, Scope, SourceError,
+    admins::{self, Difference, DifferenceKind},
 };
 use serde::Deserialize;
 use sqlx::{PgPool, types::Json};
@@ -25,7 +28,21 @@ pub(crate) const RULE: RuleIdentity = RuleIdentity {
     statement: "Every selected super admin account must be active, enrolled in 2-Step Verification and have it enforced.",
 };
 
+/// The current version of [`RULE`]: the confirmed administrator roster replaces the selected
+/// list, and enrollment and enforcement are recorded as separate parts.
+pub(crate) const ADMIN_RULE: RuleIdentity = RuleIdentity {
+    id: RULE.id,
+    version: admins::RULE_VERSION,
+    provider: Provider::GoogleWorkspace,
+    permissions: &SCOPES,
+    check_prefix: "google-admin-2sv",
+    record_addressed: true,
+    title: "Administrator 2-Step Verification",
+    statement: "Every account in the confirmed Google Workspace administrator roster must be enrolled in 2-Step Verification and have it enforced. Suspended and archived administrators are reported separately.",
+};
+
 const COLLECTOR_VERSION: &str = "google-directory-collector@1";
+const ADMIN_COLLECTOR_VERSION: &str = "google-directory-admin-collector@1";
 const SOURCE: &str = "Google Admin SDK Directory API";
 
 fn reason(error: SourceError) -> CoverageReason {
@@ -55,6 +72,136 @@ pub(crate) fn health(error: Option<SourceError>, observed_any: bool) -> HealthCh
             reason: Some(reason(error)),
         },
     }
+}
+
+/// What one administrator collection established, before it is stored.
+pub(crate) struct AdminAssessment {
+    pub(crate) result: CheckResult,
+    pub(crate) evaluation: admins::Evaluation,
+}
+
+/// The administrator rule over one collection. Coverage is complete only when discovery and
+/// every account read finished and the roster has no open difference.
+pub(crate) fn admin_result(
+    customer: &str,
+    expected: &[String],
+    collection: &admins::Collection,
+    differences: &[Difference],
+    started_at: DateTime<Utc>,
+    finished_at: DateTime<Utc>,
+) -> AdminAssessment {
+    let accounts = collection.accounts.as_deref().unwrap_or_default();
+    let observed_any = !accounts.is_empty()
+        || collection
+            .administrators
+            .as_ref()
+            .is_ok_and(|found| !found.is_empty());
+    let mut coverage = Coverage::complete();
+    for error in [
+        &collection.administrators.as_ref().err(),
+        &collection.accounts.as_ref().err(),
+    ]
+    .into_iter()
+    .flatten()
+    {
+        coverage = coverage.and(observed_any, reason(**error));
+    }
+    if !differences.is_empty() {
+        coverage = coverage.and(true, CoverageReason::UnconfirmedRoster);
+    }
+    let complete = coverage.state() == super::CoverageState::Complete;
+    let evaluation = admins::evaluate(customer, expected, accounts, complete);
+    if !evaluation.unread.is_empty() {
+        coverage = coverage.and(true, CoverageReason::SourceUnavailable);
+    }
+    let evaluated = match evaluation.outcome {
+        directory::Outcome::Passed => Outcome::Passed,
+        directory::Outcome::Failed => Outcome::Failed,
+        directory::Outcome::InsufficientEvidence => Outcome::InsufficientEvidence,
+    };
+    let part = |key: &str, label: &str, part: admins::Part, verb: &str| Observation {
+        key: key.to_owned(),
+        label: label.to_owned(),
+        detail: format!(
+            "{} of {} active administrators in the roster {verb}. This part {}.",
+            part.satisfied,
+            part.total,
+            if part.passed() {
+                "passed"
+            } else {
+                "did not pass"
+            }
+        ),
+        source: SOURCE.to_owned(),
+        observed_at: finished_at,
+    };
+    let mut facts = vec![
+        part(
+            "enrollment",
+            "2-Step Verification enrollment",
+            evaluation.enrollment,
+            "are enrolled",
+        ),
+        part(
+            "enforcement",
+            "2-Step Verification enforcement",
+            evaluation.enforcement,
+            "have it enforced",
+        ),
+    ];
+    facts.extend(
+        accounts
+            .iter()
+            .filter(|account| expected.contains(&account.user_id))
+            .map(|account| Observation {
+                key: format!("account-{}", account.user_id),
+                label: "Administrator in the roster".to_owned(),
+                detail: account_detail(account),
+                source: format!("{SOURCE}, user {}", account.user_id),
+                observed_at: finished_at,
+            }),
+    );
+    facts.extend(differences.iter().map(|difference| {
+        Observation {
+            key: format!("roster-{}", difference.user_id),
+            label: "Roster difference".to_owned(),
+            detail: match difference.kind {
+                DifferenceKind::New => "New administrator, not yet in roster.",
+                DifferenceKind::Removed => "Removed: no longer holds an administrator role.",
+                DifferenceKind::Unexpected => "Unexpected administrator, not in roster.",
+            }
+            .to_owned(),
+            source: format!("{SOURCE} role assignments, user {}", difference.user_id),
+            observed_at: finished_at,
+        }
+    }));
+    let mut requested_scope = vec![customer.to_owned()];
+    requested_scope.extend(expected.iter().cloned());
+    let result = CheckResult::new(
+        Collection {
+            rule: ADMIN_RULE,
+            target: Target {
+                id: customer.to_owned(),
+                name: format!("Google Workspace {customer}"),
+            },
+            run: CollectionRun {
+                requested_scope,
+                window_from: None,
+                as_of: finished_at,
+                collector_version: ADMIN_COLLECTOR_VERSION,
+                started_at,
+                finished_at,
+            },
+            coverage,
+        },
+        evaluated,
+        facts,
+        format!(
+            "2-Step Verification for the {} administrators in the confirmed roster of Google Workspace {customer}.",
+            expected.len()
+        ),
+    );
+    AdminAssessment { result, evaluation }
 }
 
 pub(crate) fn result(

@@ -8,6 +8,7 @@ import type {
   FeedbackSelection,
   AuditFeedbackKind,
   AuditSelection,
+  PinnedSelection,
   EngagementReviewer,
   EngagementState,
   ExternalFinding,
@@ -63,6 +64,13 @@ function isReportOutcome(value: unknown): value is ReportOutcome {
     || value === "resolved"
     || value === "still_open"
     || value === "inconclusive";
+}
+
+/** A selection as the engagement detail sends it: with the title people know it by. */
+export function isPinnedSelection(value: unknown): value is PinnedSelection {
+  if (!isAuditSelection(value)) return false;
+  const { title, revisionNumber } = value as Record<string, unknown>;
+  return isNonEmptyString(title) && (value.kind === "check" || (Number.isInteger(revisionNumber) && Number(revisionNumber) > 0));
 }
 
 export function isAuditSelection(value: unknown): value is AuditSelection {
@@ -461,11 +469,24 @@ export function isNotFoundError(error: unknown): boolean {
   return error instanceof ApiError && error.status === 404;
 }
 
-export function formatSelectionLabel(selection: FeedbackSelection): string {
-  if (selection.kind === "manual_evidence") return `Manual evidence ${selection.manualEvidenceId} for control ${selection.controlId}, revision ${selection.controlRevision}`;
+/** Selection titles by `selectionKey`, as the engagement detail or the candidate lists name them. */
+export type SelectionTitles = ReadonlyMap<string, string>;
+
+/** A pinned check by its title, an external report by its finding's title and revision. */
+export function pinnedSelectionLabel(selection: PinnedSelection): string {
   return selection.kind === "check"
-    ? `Check ${selection.checkId}`
-    : `Finding ${selection.findingId} / Report ${selection.reportId}`;
+    ? selection.title
+    : `External report · ${selection.title}, revision ${selection.revisionNumber}`;
+}
+
+export function selectionTitles(selections: readonly PinnedSelection[]): SelectionTitles {
+  return new Map(selections.map((selection) => [selectionKey(selection), pinnedSelectionLabel(selection)]));
+}
+
+/** Names a selected item in words; an item whose title is not known is named by its kind, never by its ID. */
+export function formatSelectionLabel(selection: FeedbackSelection, titles: SelectionTitles = new Map()): string {
+  if (selection.kind === "manual_evidence") return `Manual evidence ${selection.manualEvidenceId} for control ${selection.controlId}, revision ${selection.controlRevision}`;
+  return titles.get(selectionKey(selection)) ?? (selection.kind === "check" ? "Check" : "External report");
 }
 
 export function roleLabel(role: WorkspaceAccess["role"]): string {

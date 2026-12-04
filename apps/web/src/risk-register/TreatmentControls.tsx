@@ -6,11 +6,14 @@ import { HStack } from "@astryxdesign/core/HStack";
 import { List, ListItem } from "@astryxdesign/core/List";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
+import { useMutation } from "@tanstack/react-query";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { ControlApiError, type Control } from "../controls/transport";
 import { ScopePageActions, ScopeRecordTime } from "../program-scope/ScopeRecords";
-import { bounded, useScopeRecords } from "../program-scope/useScopeRecords";
+import { usePagedRecordsQuery } from "../data/usePagedRecordsQuery";
+import { bounded } from "../program-scope/useScopeRecords";
+import { riskRegisterKeys } from "./queries";
 import TreatmentControlForm from "./TreatmentControlForm";
 import { attachTreatmentControl, listTreatmentControls } from "./treatmentControlTransport";
 import type { Risk } from "./transport";
@@ -22,7 +25,12 @@ export default function TreatmentControls({ access, risk, needsReload, onAccessE
 }) {
   const id = risk.id;
   const read = useCallback((before: string | null, signal: AbortSignal) => listTreatmentControls(access, id, before, signal), [access, id]);
-  const links = useScopeRecords(read, onAccessError);
+  const links = usePagedRecordsQuery(riskRegisterKeys.treatmentControls(access, id), read, onAccessError);
+  const attach = useMutation({
+    mutationFn: ({ control, signal }: { control: Control; signal: AbortSignal }) =>
+      attachTreatmentControl(access, risk, control, signal),
+    onSuccess: ({ link }) => links.remember(link),
+  });
   const [formOpen, setFormOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const toast = useActionToast();
@@ -62,9 +70,8 @@ export default function TreatmentControls({ access, risk, needsReload, onAccessE
   function save(control: Control) {
     if (!formOpen || needsReload || !links.page) return;
     void act(async (signal) => {
-      const result = await attachTreatmentControl(access, risk, control, bounded(signal));
+      const result = await attach.mutateAsync({ control, signal: bounded(signal) });
       if (signal.aborted) return;
-      links.remember(result.link);
       setFormOpen(false);
       toast.done(result.status === 200 ? "Treatment control already linked." : "Treatment control linked.");
     }, (failure) => {
