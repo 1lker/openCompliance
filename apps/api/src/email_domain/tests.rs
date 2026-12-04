@@ -1839,3 +1839,86 @@ async fn the_scheduled_claim_waits_for_a_live_lease_and_takes_an_expired_one() {
         crate::connector_contract::health::HealthState::Verified
     );
 }
+
+/// Whether Connector coverage counts the email domain DMARC record test, and how many SOC 2
+/// requirements it names.
+async fn dmarc_test_coverage(test: &Fixture) -> (bool, usize) {
+    let (status, view) = call(
+        &test.router,
+        &test.operator,
+        Method::GET,
+        "/api/connector-coverage",
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{view}");
+    let connector = view["connectors"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|connector| connector["provider"] == "email_domain")
+        .unwrap();
+    let dmarc = connector["tests"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|item| item["ruleId"] == Rule::DmarcPublished.identity().id)
+        .unwrap();
+    (
+        dmarc["covers"] == json!(true),
+        dmarc["requirements"].as_array().unwrap().len(),
+    )
+}
+
+async fn activate_soc2(test: &Fixture) {
+    let (status, body) = call(
+        &test.router,
+        &test.operator,
+        Method::POST,
+        "/api/framework-packs/shipped/aicpa-soc2-security/2017/activation",
+        Some(json!({
+            "workspaceId": test.workspace, "memberId": "priya",
+            "requestId": access::random_token().unwrap(), "active": true
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL"]
+async fn connector_coverage_counts_an_email_domain_test_once_its_latest_run_read_its_whole_scope() {
+    let test = fixture(recorded_with(&[])).await;
+    activate_soc2(&test).await;
+    let (covers, requirements) = dmarc_test_coverage(&test).await;
+    assert!(!covers);
+    assert!(requirements > 0);
+    add(&test, "example.com", &["google"]).await;
+    let (status, _) = call(
+        &test.router,
+        &test.operator,
+        Method::POST,
+        "/api/email-domains/run",
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    finished(&test).await;
+    assert_eq!(dmarc_test_coverage(&test).await, (true, requirements));
+
+    // A run whose lookups failed read only part of its scope: the test does not count.
+    let partial = fixture(Recorded::everything_failing(Reason::Timeout)).await;
+    activate_soc2(&partial).await;
+    add(&partial, "example.com", &["google"]).await;
+    let (status, _) = call(
+        &partial.router,
+        &partial.operator,
+        Method::POST,
+        "/api/email-domains/run",
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    finished(&partial).await;
+    assert!(!dmarc_test_coverage(&partial).await.0);
+}
