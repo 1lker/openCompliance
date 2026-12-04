@@ -1,10 +1,6 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import type { DateInputProps } from "@astryxdesign/core/DateInput";
-import { Drawer, DrawerHeader } from "@astryxdesign/core/Drawer";
-import { FormLayout } from "@astryxdesign/core/FormLayout";
-import { HStack } from "@astryxdesign/core/HStack";
-import { Layout, LayoutContent, LayoutFooter } from "@astryxdesign/core/Layout";
 import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { Text } from "@astryxdesign/core/Text";
@@ -15,6 +11,7 @@ import { AssignmentMemberSelector } from "../assignment-members/AssignmentMember
 import { DateField } from "../ui/DateField";
 import { DateText } from "../ui/DateText";
 import { formatDate } from "../ui/format";
+import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { severities, type DueDateDefaults, type RemediationTask, type Severity } from "./transport";
 import type { Assignment, WriteFailure } from "./useConnectorRemediation";
 
@@ -135,77 +132,57 @@ export default function AssignTaskDrawer({
 
   const title = recorded ? "Change owner" : copy.openTitle;
   return (
-    <Drawer isOpen={isOpen} onOpenChange={(next) => { if (!next) onClose(); }} label={title} purpose="form"
-      experimental={{ isFullWidthOnMobile: true }}>
-      <Layout
-        header={<DrawerHeader title={title} subtitle={copy.subtitle}
-          onOpenChange={(next) => { if (!next) onClose(); }} />}
-        content={(
-          <LayoutContent>
-            <FormLayout defaultOptionality="required">
-              {failure && <Banner status="error" role="alert" title={FAILURE_TEXT[failure]} />}
-              <AssignmentMemberSelector access={access} role="operator" label="Owner" value={owner}
-                onChange={setOwner} onAuthFailure={onAccessChange} isRequired isDisabled={busy} width="100%"
-                knownPeople={task?.owner ? [task.owner] : undefined} />
-              {fixedDue ? (
-                <MetadataList label={{ position: "top" }}>
-                  {task?.severity && (
-                    <MetadataListItem label="Severity">
-                      <Text type="body">{SEVERITY_LABEL[task.severity]} · fixed when the task was recorded</Text>
-                    </MetadataListItem>
-                  )}
-                  <MetadataListItem label="Due date">
-                    <Text type="body"><DateText value={fixedDue} /> · fixed when the task was recorded</Text>
-                  </MetadataListItem>
-                </MetadataList>
-              ) : (
-                <>
-                  {defaults.phase === "error" && (
-                    <Banner status="error" role="alert" title="Could not load the default due dates."
-                      endContent={<Button label="Retry" variant="secondary"
-                        onClick={() => readDefaults(new AbortController().signal)} />} />
-                  )}
-                  <RadioList label="Severity" value={severity ?? ""} isRequired isDisabled={busy || !ready}
-                    description={copy.severityDescription}
-                    onChange={(value) => { if ((severities as readonly string[]).includes(value)) chooseSeverity(value as Severity); }}>
-                    {severities.map((item) => {
-                      const itemDue = ready?.defaults.find((entry) => entry.severity === item)?.dueOn;
-                      return (
-                        <RadioListItem key={item} value={item} label={SEVERITY_LABEL[item]}
-                          description={itemDue ? <>Due <DateText value={itemDue} /></> : undefined} />
-                      );
-                    })}
-                  </RadioList>
-                  {defaultPassed && defaultDue && (
-                    <Text as="p" type="supporting">
-                      The default due date, <DateText value={defaultDue} />, has passed. Choose today or later and give a reason.
-                    </Text>
-                  )}
-                  <DateField label="Due date" description="UTC, today or later. Fixed once the task is recorded."
-                    value={due} onChange={setDue}
-                    min={(ready?.today ?? new Date().toISOString().slice(0, 10)) as DateInputProps["min"]}
-                    isDisabled={busy || !severity} />
-                  {differs && (
-                    <TextArea label="Reason for a different date" value={reason} onChange={setReason} rows={2}
-                      isRequired isDisabled={busy}
-                      description={defaultDue ? `The default for this severity is ${formatDate(defaultDue)}.` : undefined} />
-                  )}
-                </>
-              )}
-            </FormLayout>
-          </LayoutContent>
-        )}
-        footer={(
-          <LayoutFooter hasDivider>
-            <HStack gap={2} wrap="wrap" vAlign="center">
-              <Button label={title} variant="primary" isDisabled={missing !== "" || busy} isLoading={busy}
-                onClick={() => void submit()} />
-              <Button label="Cancel" variant="ghost" isDisabled={busy} onClick={onClose} />
-              {missing && <Text type="supporting">{missing}</Text>}
-            </HStack>
-          </LayoutFooter>
-        )}
-      />
-    </Drawer>
+    <FormDrawer isOpen={isOpen} title={title} subtitle={copy.subtitle} onClose={onClose} onSubmit={() => void submit()}
+      submitLabel={title} isSubmitting={busy} disabledReason={missing || undefined}
+      error={failure ? FAILURE_TEXT[failure] : undefined}>
+      <AssignmentMemberSelector access={access} role="operator" label="Owner" value={owner}
+        onChange={setOwner} onAuthFailure={onAccessChange} isRequired isDisabled={busy} width="100%"
+        knownPeople={task?.owner ? [task.owner] : undefined} />
+      {fixedDue ? (
+        <MetadataList label={{ position: "top" }}>
+          {task?.severity && (
+            <MetadataListItem label="Severity">
+              <Text type="body">{SEVERITY_LABEL[task.severity]} · fixed when the task was recorded</Text>
+            </MetadataListItem>
+          )}
+          <MetadataListItem label="Due date">
+            <Text type="body"><DateText value={fixedDue} /> · fixed when the task was recorded</Text>
+          </MetadataListItem>
+        </MetadataList>
+      ) : (
+        <>
+          {defaults.phase === "error" && (
+            <Banner status="error" role="alert" title="Could not load the default due dates."
+              endContent={<Button label="Retry" variant="secondary"
+                onClick={() => readDefaults(new AbortController().signal)} />} />
+          )}
+          <RadioList label="Severity" value={severity ?? ""} isRequired isDisabled={busy || !ready}
+            description={copy.severityDescription}
+            onChange={(value) => { if ((severities as readonly string[]).includes(value)) chooseSeverity(value as Severity); }}>
+            {severities.map((item) => {
+              const itemDue = ready?.defaults.find((entry) => entry.severity === item)?.dueOn;
+              return (
+                <RadioListItem key={item} value={item} label={SEVERITY_LABEL[item]}
+                  description={itemDue ? <>Due <DateText value={itemDue} /></> : undefined} />
+              );
+            })}
+          </RadioList>
+          {defaultPassed && defaultDue && (
+            <Text as="p" type="supporting">
+              The default due date, <DateText value={defaultDue} />, has passed. Choose today or later and give a reason.
+            </Text>
+          )}
+          <DateField label="Due date" description="UTC, today or later. Fixed once the task is recorded."
+            value={due} onChange={setDue}
+            min={(ready?.today ?? new Date().toISOString().slice(0, 10)) as DateInputProps["min"]}
+            isDisabled={busy || !severity} />
+          {differs && (
+            <TextArea label="Reason for a different date" value={reason} onChange={setReason} rows={2}
+              isRequired isDisabled={busy}
+              description={defaultDue ? `The default for this severity is ${formatDate(defaultDue)}.` : undefined} />
+          )}
+        </>
+      )}
+    </FormDrawer>
   );
 }

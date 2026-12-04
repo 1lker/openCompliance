@@ -1,13 +1,6 @@
-import { Banner } from "@astryxdesign/core/Banner";
-import { Button } from "@astryxdesign/core/Button";
-import { Drawer, DrawerHeader } from "@astryxdesign/core/Drawer";
-import { FormLayout } from "@astryxdesign/core/FormLayout";
-import { HStack } from "@astryxdesign/core/HStack";
-import { Layout, LayoutContent, LayoutFooter } from "@astryxdesign/core/Layout";
-import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { useEffect, useState, type FormEvent } from "react";
-import "./schedule-drawer.css";
+import { useEffect, useState } from "react";
+import { FormDrawer } from "../ui/overlay/FormDrawer";
 
 export const MAX_INTERVAL_HOURS = 168;
 
@@ -44,60 +37,24 @@ export default function ScheduleDrawer({
     if (isOpen) setInterval(String(intervalHours));
   }, [isOpen]);
 
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  function submit() {
     if (valid && !busy) onSave(hours);
   }
 
-  const close = (open: boolean) => {
-    if (!open && !busy) onClose();
-  };
-
   return (
-    <Drawer isOpen={isOpen} onOpenChange={close} label={title} purpose="form" experimental={{ isFullWidthOnMobile: true }}>
-      <form onSubmit={submit} noValidate className="schedule-drawer-form">
-        <Layout
-          header={
-            <DrawerHeader
-              title={title}
-              subtitle="Scheduled runs collect from the last complete checkpoint, in UTC."
-              onOpenChange={close}
-            />
-          }
-          content={
-            <LayoutContent>
-              <FormLayout defaultOptionality="required">
-                {error && <Banner status="error" role="alert" title={error} />}
-                <TextInput
-                  label="Interval (hours)"
-                  type="text"
-                  inputMode="numeric"
-                  description={INTERVAL_RULE}
-                  value={interval}
-                  onChange={setInterval}
-                  isDisabled={busy}
-                  width="100%"
-                />
-              </FormLayout>
-            </LayoutContent>
-          }
-          footer={
-            <LayoutFooter hasDivider>
-              <HStack gap={2} wrap="wrap" vAlign="center">
-                <Button
-                  type="submit"
-                  label={enabled ? "Save schedule" : "Enable schedule"}
-                  variant="primary"
-                  isLoading={busy}
-                  isDisabled={!valid || busy}
-                />
-                <Button label="Cancel" variant="ghost" isDisabled={busy} onClick={onClose} />
-                {!valid && <Text type="supporting">{INTERVAL_RULE}</Text>}
-              </HStack>
-            </LayoutFooter>
-          }
-        />
-      </form>
-    </Drawer>
+    <FormDrawer isOpen={isOpen} title={title} subtitle="Scheduled runs collect from the last complete checkpoint, in UTC."
+      onClose={onClose} onSubmit={submit} submitLabel={enabled ? "Save schedule" : "Enable schedule"} isSubmitting={busy}
+      disabledReason={valid ? undefined : INTERVAL_RULE} error={error || undefined}>
+      <TextInput
+        label="Interval (hours)"
+        type="text"
+        inputMode="numeric"
+        description={INTERVAL_RULE}
+        value={interval}
+        onChange={setInterval}
+        isDisabled={busy}
+        width="100%"
+      />
+    </FormDrawer>
   );
 }

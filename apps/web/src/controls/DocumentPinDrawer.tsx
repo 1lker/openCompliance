@@ -1,18 +1,14 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import type { ISODateString } from "@astryxdesign/core/Calendar";
-import { Drawer, DrawerHeader } from "@astryxdesign/core/Drawer";
-import { FormLayout } from "@astryxdesign/core/FormLayout";
 import { HStack } from "@astryxdesign/core/HStack";
-import { Layout, LayoutContent, LayoutFooter } from "@astryxdesign/core/Layout";
 import { Selector } from "@astryxdesign/core/Selector";
-import { SizeProvider, type ElementSize } from "@astryxdesign/core/SizeContext";
-import { Text } from "@astryxdesign/core/Text";
+import type { ElementSize } from "@astryxdesign/core/SizeContext";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useEffect, useRef, useState } from "react";
 import { listDocuments, loadDocument, type DocumentVersion, type EvidenceDocument } from "../evidence-documents/transport";
 import { DateField } from "../ui/DateField";
 import { formatDate } from "../ui/format";
+import { FormDrawer } from "../ui/overlay/FormDrawer";
 import type { PinChoice } from "./documentPinsTransport";
 import { isControlDate } from "./transport";
 
@@ -158,93 +154,59 @@ export function DocumentPinDrawer(props: DocumentPinDrawerProps) {
   }
 
   return (
-    <Drawer
-      isOpen={isOpen}
-      onOpenChange={(open) => { if (!open && !busy) onClose(); }}
-      label={label}
-      purpose="form"
-      width={480}
-      experimental={{ isFullWidthOnMobile: true }}
-    >
-      <SizeProvider value={size ?? null}>
-        <Layout
-          header={(
-            <DrawerHeader
-              title={label}
-              subtitle={subtitle}
-              onOpenChange={(open) => { if (!open && !busy) onClose(); }}
-            />
-          )}
-          content={(
-            <LayoutContent>
-              <form id="document-pin-form" noValidate onSubmit={(event) => { event.preventDefault(); submit(); }}>
-                <FormLayout defaultOptionality="required">
-                  {(error || loadError) && <Banner status="error" role="alert" title={error || loadError} />}
-                  <TextInput
-                    label="Search documents"
-                    type="search"
-                    value={search}
-                    onChange={setSearch}
-                    isOptional
-                    isDisabled={busy}
-                  />
-                  <Selector
-                    label="Document"
-                    placeholder={!documents ? "Loading documents" : documents.length === 0 ? "No documents match" : "Choose a document"}
-                    value={documentId ?? ""}
-                    onChange={(value) => { if (value) chooseDocument(value); }}
-                    options={documentOptions}
-                    status={submitted && !documentId ? { type: "error", message: "Choose a document." } : undefined}
-                    isDisabled={busy || documentOptions.length === 0}
-                  />
-                  {olderDocuments && (
-                    <HStack>
-                      <Button label="Load more documents" variant="secondary" isDisabled={busy}
-                        isLoading={loadingDocuments} onClick={() => readDocuments(search, olderDocuments)} />
-                    </HStack>
-                  )}
-                  <Selector
-                    label="Version"
-                    value={version === undefined ? "" : String(version)}
-                    onChange={(value) => { if (value) setVersion(Number(value)); }}
-                    options={(versions ?? []).map((item) => ({
-                      value: String(item.version),
-                      label: `Version ${item.version}, uploaded ${formatDate(item.uploadedAt)}`,
-                    }))}
-                    isDisabled={busy || !versions}
-                  />
-                  {documentId && olderVersions && (
-                    <HStack>
-                      <Button label="Load older versions" variant="secondary" isDisabled={busy}
-                        isLoading={loadingVersions} onClick={() => readVersions(documentId, olderVersions)} />
-                    </HStack>
-                  )}
-                  {withDate && (
-                    <DateField
-                      label="Evidence date"
-                      description="The date or period end this document is evidence for."
-                      value={evidenceOn}
-                      onChange={setEvidenceOn}
-                      status={submitted && dateMissing
-                        ? { type: "error", message: "Enter the evidence date." } : undefined}
-                      isDisabled={busy}
-                    />
-                  )}
-                </FormLayout>
-              </form>
-            </LayoutContent>
-          )}
-          footer={(
-            <LayoutFooter hasDivider>
-              <HStack gap={2} justify="end" vAlign="center" wrap="wrap">
-                {submitted && missing && <Text type="supporting" color="secondary">{missing}</Text>}
-                <Button label="Cancel" variant="secondary" onClick={onClose} isDisabled={busy} />
-                <Button label={submitLabel} variant="primary" onClick={submit} isLoading={busy} />
-              </HStack>
-            </LayoutFooter>
-          )}
+    <FormDrawer isOpen={isOpen} title={label} subtitle={subtitle} controlSize={size} onClose={onClose} onSubmit={submit}
+      submitLabel={submitLabel} isSubmitting={busy} disabledReason={submitted && missing ? missing : undefined}
+      error={error || loadError || undefined}>
+      <TextInput
+        label="Search documents"
+        type="search"
+        value={search}
+        onChange={setSearch}
+        isOptional
+        isDisabled={busy}
+      />
+      <Selector
+        label="Document"
+        placeholder={!documents ? "Loading documents" : documents.length === 0 ? "No documents match" : "Choose a document"}
+        value={documentId ?? ""}
+        onChange={(value) => { if (value) chooseDocument(value); }}
+        options={documentOptions}
+        status={submitted && !documentId ? { type: "error", message: "Choose a document." } : undefined}
+        isDisabled={busy || documentOptions.length === 0}
+      />
+      {olderDocuments && (
+        <HStack>
+          <Button label="Load more documents" variant="secondary" isDisabled={busy}
+            isLoading={loadingDocuments} onClick={() => readDocuments(search, olderDocuments)} />
+        </HStack>
+      )}
+      <Selector
+        label="Version"
+        value={version === undefined ? "" : String(version)}
+        onChange={(value) => { if (value) setVersion(Number(value)); }}
+        options={(versions ?? []).map((item) => ({
+          value: String(item.version),
+          label: `Version ${item.version}, uploaded ${formatDate(item.uploadedAt)}`,
+        }))}
+        isDisabled={busy || !versions}
+      />
+      {documentId && olderVersions && (
+        <HStack>
+          <Button label="Load older versions" variant="secondary" isDisabled={busy}
+            isLoading={loadingVersions} onClick={() => readVersions(documentId, olderVersions)} />
+        </HStack>
+      )}
+      {withDate && (
+        <DateField
+          label="Evidence date"
+          description="The date or period end this document is evidence for."
+          value={evidenceOn}
+          onChange={setEvidenceOn}
+          status={submitted && dateMissing
+            ? { type: "error", message: "Enter the evidence date." } : undefined}
+          isDisabled={busy}
         />
-      </SizeProvider>
-    </Drawer>
+      )}
+    </FormDrawer>
   );
 }
