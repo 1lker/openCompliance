@@ -1,0 +1,459 @@
+//! What the Google Workspace screen reads and changes: whether unattended collection can run,
+//! the stored grant, the schedule, the roster and its differences, and disconnecting.
+
+use std::sync::Arc;
+
+use axum::{
+    Extension, Json,
+    extract::{Path, State, rejection::JsonRejection},
+    http::{HeaderMap, StatusCode},
+};
+use chrono::{DateTime, Utc};
+use open_compliance_api::google_workspace::{
+    SCOPES,
+    admins::{Administrator, DifferenceKind},
+};
+use serde::{Deserialize, Serialize};
+use sqlx::PgConnection;
+use utoipa::ToSchema;
+
+use super::{Config, collect, grant, hidden, lock_policy, roster};
+use crate::{
+    ApiError, ApiFailure, AppState,
+    access::{self, Member},
+    api_error,
+    check_review::FOLLOW_UP_TEXT_LIMIT,
+    connector_contract::{
+        Provider,
+        health::{self, HealthState},
+    },
+    github_schedule_store::INTERVAL_HOURS,
+};
+
+pub(crate) const DISCONNECTED: &str = "google_workspace_disconnected";
+pub(crate) const SCHEDULE_CONFIGURED: &str = "google_schedule_configured";
+pub(crate) const ROSTER_CHANGED: &str = "google_roster_changed";
+
+type GoogleConfig = Option<Extension<Arc<Config>>>;
+
+/// Whether this server can keep a refresh token for collection without a browser.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[schema(as = GoogleUnattendedCollection)]
+pub(crate) enum Unattended {
+    Available,
+    /// The server encryption secret is not set up; only collection on demand runs.
+    NotSetUp,
+}
+
+#[derive(Debug, Serialize, sqlx::FromRow, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = GoogleWorkspaceSchedule)]
+pub(crate) struct Schedule {
+    pub(crate) enabled: bool,
+    pub(crate) interval_hours: i32,
+    /// Null while the schedule is off.
+    #[schema(required = true)]
+    pub(crate) next_run_at: Option<DateTime<Utc>>,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = GoogleRosterDifferenceView)]
+pub(crate) struct DifferenceView {
+    pub(crate) user_id: String,
+    pub(crate) kind: DifferenceKind,
+    /// The roles discovery found; null for a removed administrator.
+    #[schema(required = true)]
+    pub(crate) administrator: Option<Administrator>,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = GoogleRoster)]
+pub(crate) struct Roster {
+    /// Accounts in the checked population, then accounts kept out of it.
+    pub(crate) entries: Vec<roster::Entry>,
+    /// Open differences; coverage is complete only when there are none.
+    pub(crate) differences: Vec<DifferenceView>,
+    /// When the upgrade seeded the roster from the retired environment list.
+    #[schema(required = true)]
+    pub(crate) seeded_at: Option<DateTime<Utc>>,
+    /// The latest complete role-assignment discovery.
+    #[schema(required = true)]
+    pub(crate) discovered_at: Option<DateTime<Utc>>,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = GoogleWorkspaceStatus)]
+pub(crate) struct Status {
+    pub(crate) unattended: Unattended,
+    /// The read-only scopes consent asks for.
+    pub(crate) requested_scopes: Vec<String>,
+    /// The stored grant; null when none is stored.
+    #[schema(required = true)]
+    pub(crate) grant: Option<grant::GrantView>,
+    /// Requested scopes the stored grant lacks.
+    pub(crate) missing_scopes: Vec<String>,
+    /// Connection health, separate from coverage and every check result.
+    pub(crate) health: HealthState,
+    #[schema(required = true)]
+    pub(crate) schedule: Option<Schedule>,
+    pub(crate) roster: Roster,
+}
+
+fn configured(config: GoogleConfig, member: &Member) -> Result<Arc<Config>, ApiFailure> {
+    config
+        .filter(|config| config.workspace() == member.workspace_id)
+        .map(|Extension(config)| config)
+        .ok_or_else(hidden)
+}
+
+pub(crate) async fn read_schedule(
+    connection: &mut PgConnection,
+    workspace: &str,
+) -> Result<Option<Schedule>, sqlx::Error> {
+    sqlx::query_as(
+        "SELECT enabled, interval_hours, CASE WHEN enabled THEN next_due_at END AS next_run_at
+         FROM google_workspace_schedules WHERE workspace_id = $1",
+    )
+    .bind(workspace)
+    .fetch_optional(connection)
+    .await
+}
+
+async fn read_status(
+    connection: &mut PgConnection,
+    config: &Config,
+    workspace: &str,
+) -> Result<Status, sqlx::Error> {
+    let grant = grant::view(&mut *connection, workspace).await?;
+    let missing_scopes = grant
+        .as_ref()
+        .map(|grant| collect::missing_scopes(&grant.granted_scopes))
+        .unwrap_or_default();
+    let snapshot = roster::read(&mut *connection, workspace).await?;
+    let differences = snapshot
+        .differences(None)
+        .into_iter()
+        .map(|difference| DifferenceView {
+            administrator: snapshot.discovered.as_ref().and_then(|found| {
+                found
+                    .iter()
+                    .find(|admin| admin.user_id == difference.user_id)
+                    .cloned()
+            }),
+            user_id: difference.user_id,
+            kind: difference.kind,
+        })
+        .collect();
+    Ok(Status {
+        unattended: if config.seal().is_some() {
+            Unattended::Available
+        } else {
+            Unattended::NotSetUp
+        },
+        requested_scopes: SCOPES.iter().map(|scope| (*scope).to_owned()).collect(),
+        grant,
+        missing_scopes,
+        health: health::current(&mut *connection, workspace, Provider::GoogleWorkspace).await?,
+        schedule: read_schedule(&mut *connection, workspace).await?,
+        roster: Roster {
+            entries: roster::entries(&mut *connection, workspace).await?,
+            differences,
+            seeded_at: snapshot.seeded_at,
+            discovered_at: snapshot.discovered_at,
+        },
+    })
+}
+
+/// An operator write: the request origin, the operator, the connector of this workspace and a
+/// current sign-in, in one transaction.
+async fn operator_write(
+    state: &AppState,
+    config: GoogleConfig,
+    headers: &HeaderMap,
+) -> Result<
+    (
+        sqlx::Transaction<'static, sqlx::Postgres>,
+        Member,
+        Arc<Config>,
+    ),
+    ApiFailure,
+> {
+    state.access.require_origin(headers)?;
+    let (mut tx, member) = access::workspace_operator(state, headers).await?;
+    let config = configured(config, &member)?;
+    lock_policy(state, &mut tx).await?;
+    Ok((tx, member, config))
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/connectors/google-workspace/status",
+    operation_id = "getGoogleWorkspaceStatus",
+    responses(
+        (status = 200, description = "Unattended collection, the stored grant without its token, schedule, health and the administrator roster with its differences", body = Status),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 404, description = "Operator access required, or the connector is not set up for this workspace", body = ApiError)
+    )
+)]
+pub(crate) async fn status(
+    State(state): State<AppState>,
+    config: GoogleConfig,
+    headers: HeaderMap,
+) -> Result<Json<Status>, ApiFailure> {
+    let (mut tx, member) = access::workspace_operator(&state, &headers).await?;
+    let config = configured(config, &member)?;
+    let status = read_status(&mut tx, &config, &member.workspace_id)
+        .await
+        .map_err(access::unavailable)?;
+    tx.commit().await.map_err(access::unavailable)?;
+    Ok(Json(status))
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[schema(as = GoogleScheduleRequest)]
+pub(crate) struct ScheduleRequest {
+    interval_hours: i32,
+    enabled: bool,
+}
+
+#[utoipa::path(
+    put,
+    path = "/api/connectors/google-workspace/schedule",
+    operation_id = "configureGoogleWorkspaceSchedule",
+    request_body = ScheduleRequest,
+    responses(
+        (status = 200, description = "The schedule was changed", body = Status),
+        (status = 400, description = "Invalid interval", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Origin refused", body = ApiError),
+        (status = 404, description = "Operator access required, or the connector is not set up for this workspace", body = ApiError),
+        (status = 409, description = "Unattended collection is not set up, no grant is stored, or the connector is disconnected", body = ApiError)
+    )
+)]
+pub(crate) async fn configure_schedule(
+    State(state): State<AppState>,
+    config: GoogleConfig,
+    headers: HeaderMap,
+    payload: Result<Json<ScheduleRequest>, JsonRejection>,
+) -> Result<Json<Status>, ApiFailure> {
+    let (mut tx, member, config) = operator_write(&state, config, &headers).await?;
+    let Json(payload) =
+        payload.map_err(|_| api_error(StatusCode::BAD_REQUEST, "invalid_request"))?;
+    if !INTERVAL_HOURS.contains(&payload.interval_hours) {
+        return Err(api_error(
+            StatusCode::BAD_REQUEST,
+            "invalid_schedule_interval",
+        ));
+    }
+    if payload.enabled {
+        if config.seal().is_none() {
+            return Err(api_error(StatusCode::CONFLICT, "unattended_not_set_up"));
+        }
+        crate::connector_inventory::require_connected(
+            &mut tx,
+            &member.workspace_id,
+            Provider::GoogleWorkspace,
+        )
+        .await?;
+        if grant::read(&mut tx, &member.workspace_id, false)
+            .await
+            .map_err(access::unavailable)?
+            .is_none()
+        {
+            return Err(api_error(StatusCode::CONFLICT, "google_not_connected"));
+        }
+    }
+    sqlx::query(
+        "INSERT INTO google_workspace_schedules (workspace_id, interval_hours, enabled, next_due_at)
+         VALUES ($1, $2, $3, statement_timestamp() + make_interval(hours => $2))
+         ON CONFLICT (workspace_id) DO UPDATE SET
+            interval_hours = EXCLUDED.interval_hours, enabled = EXCLUDED.enabled,
+            next_due_at = EXCLUDED.next_due_at, lease_expires_at = NULL,
+            claim_fence = google_workspace_schedules.claim_fence + 1
+         WHERE (google_workspace_schedules.interval_hours, google_workspace_schedules.enabled)
+             IS DISTINCT FROM (EXCLUDED.interval_hours, EXCLUDED.enabled)",
+    )
+    .bind(&member.workspace_id)
+    .bind(payload.interval_hours)
+    .bind(payload.enabled)
+    .execute(&mut *tx)
+    .await
+    .map_err(access::unavailable)?;
+    access::event(
+        &mut tx,
+        &member.workspace_id,
+        &member.member_id,
+        SCHEDULE_CONFIGURED,
+        None,
+    )
+    .await
+    .map_err(access::unavailable)?;
+    let status = read_status(&mut tx, &config, &member.workspace_id)
+        .await
+        .map_err(access::unavailable)?;
+    tx.commit().await.map_err(access::unavailable)?;
+    Ok(Json(status))
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[schema(as = GoogleRosterDecisionRequest)]
+pub(crate) struct DecisionRequest {
+    decision: roster::Decision,
+    /// Why, as Activity and the roster record it.
+    reason: String,
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/connectors/google-workspace/roster/{userId}",
+    operation_id = "decideGoogleRosterDifference",
+    params(("userId" = String, Path, description = "Permanent Google user ID of the difference")),
+    request_body = DecisionRequest,
+    responses(
+        (status = 200, description = "The difference was accepted or excluded", body = Status),
+        (status = 400, description = "Invalid decision or reason", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Origin refused", body = ApiError),
+        (status = 404, description = "Operator access required, or the connector is not set up for this workspace", body = ApiError),
+        (status = 409, description = "No open difference for this account", body = ApiError)
+    )
+)]
+pub(crate) async fn decide(
+    State(state): State<AppState>,
+    config: GoogleConfig,
+    Path(user_id): Path<String>,
+    headers: HeaderMap,
+    payload: Result<Json<DecisionRequest>, JsonRejection>,
+) -> Result<Json<Status>, ApiFailure> {
+    let (mut tx, member, config) = operator_write(&state, config, &headers).await?;
+    let invalid = || api_error(StatusCode::BAD_REQUEST, "invalid_request");
+    let Json(payload) = payload.map_err(|_| invalid())?;
+    let reason = payload.reason.trim();
+    if reason.is_empty() || reason.chars().count() > FOLLOW_UP_TEXT_LIMIT {
+        return Err(invalid());
+    }
+    roster::lock(&mut tx, &member.workspace_id)
+        .await
+        .map_err(access::unavailable)?;
+    let difference = roster::read(&mut tx, &member.workspace_id)
+        .await
+        .map_err(access::unavailable)?
+        .differences(None)
+        .into_iter()
+        .find(|difference| difference.user_id == user_id)
+        .ok_or_else(|| api_error(StatusCode::CONFLICT, "roster_difference_not_found"))?;
+    roster::decide(
+        &mut tx,
+        &member.workspace_id,
+        &member.member_id,
+        &difference,
+        payload.decision,
+        reason,
+    )
+    .await
+    .map_err(access::unavailable)?;
+    access::event(
+        &mut tx,
+        &member.workspace_id,
+        &member.member_id,
+        ROSTER_CHANGED,
+        None,
+    )
+    .await
+    .map_err(access::unavailable)?;
+    let status = read_status(&mut tx, &config, &member.workspace_id)
+        .await
+        .map_err(access::unavailable)?;
+    tx.commit().await.map_err(access::unavailable)?;
+    Ok(Json(status))
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = GoogleDisconnect)]
+pub(crate) struct Disconnect {
+    /// Whether Google confirmed the token is revoked. When it did not, the stored token is
+    /// still deleted and the administrator removes the access from their Google account.
+    pub(crate) revoked_at_google: bool,
+    pub(crate) status: Status,
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/connectors/google-workspace/disconnect",
+    operation_id = "disconnectGoogleWorkspaceGrant",
+    responses(
+        (status = 200, description = "The token was revoked at Google where Google answered, the sealed token deleted and the schedule stopped; every earlier run and check stays", body = Disconnect),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Origin refused", body = ApiError),
+        (status = 404, description = "Operator access required, or the connector is not set up for this workspace", body = ApiError),
+        (status = 409, description = "No grant is stored", body = ApiError)
+    )
+)]
+pub(crate) async fn disconnect(
+    State(state): State<AppState>,
+    config: GoogleConfig,
+    headers: HeaderMap,
+) -> Result<Json<Disconnect>, ApiFailure> {
+    let (mut tx, member, config) = operator_write(&state, config.clone(), &headers).await?;
+    let stored = grant::read(&mut tx, &member.workspace_id, false)
+        .await
+        .map_err(access::unavailable)?
+        .ok_or_else(|| api_error(StatusCode::CONFLICT, "google_not_connected"))?;
+    tx.commit().await.map_err(access::unavailable)?;
+
+    let token = config
+        .seal()
+        .and_then(|seal| stored.token(seal, &member.workspace_id));
+    let revoked_at_google = match &token {
+        Some(token) => matches!(
+            config.oauth.revoke(token).await,
+            Ok(()) | Err(open_compliance_api::google_workspace::oauth::RefreshError::Refused)
+        ),
+        None => false,
+    };
+    drop(token);
+
+    let (mut tx, current, _) =
+        operator_write(&state, Some(Extension(config.clone())), &headers).await?;
+    if current.workspace_id != member.workspace_id || current.member_id != member.member_id {
+        return Err(hidden());
+    }
+    if grant::delete(&mut tx, &member.workspace_id, &stored.connection_id)
+        .await
+        .map_err(access::unavailable)?
+    {
+        sqlx::query(
+            "UPDATE google_workspace_schedules
+             SET enabled = false, lease_expires_at = NULL, claim_fence = claim_fence + 1
+             WHERE workspace_id = $1 AND enabled",
+        )
+        .bind(&member.workspace_id)
+        .execute(&mut *tx)
+        .await
+        .map_err(access::unavailable)?;
+        access::event(
+            &mut tx,
+            &member.workspace_id,
+            &member.member_id,
+            DISCONNECTED,
+            None,
+        )
+        .await
+        .map_err(access::unavailable)?;
+    }
+    let status = read_status(&mut tx, &config, &member.workspace_id)
+        .await
+        .map_err(access::unavailable)?;
+    tx.commit().await.map_err(access::unavailable)?;
+    Ok(Json(Disconnect {
+        revoked_at_google,
+        status,
+    }))
+}

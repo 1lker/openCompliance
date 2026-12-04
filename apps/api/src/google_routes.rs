@@ -1,3 +1,8 @@
+pub(crate) mod collect;
+pub(crate) mod grant;
+pub(crate) mod roster;
+pub(crate) mod screen;
+
 use std::{io, sync::Arc};
 
 use axum::{
@@ -7,31 +12,37 @@ use axum::{
     response::{Html, IntoResponse, Response},
 };
 use oauth2::{AuthorizationCode, ClientSecret, CsrfToken, PkceCodeChallenge, PkceCodeVerifier};
-use open_compliance_api::google_workspace::{Directory, Scope, evaluate, oauth::OAuth};
+use open_compliance_api::google_workspace::{Directory, Scope, oauth::OAuth, valid_customer};
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
+use serde_json::Value;
 use sha2::{Digest, Sha256};
 use utoipa::ToSchema;
 
 use crate::{
     ApiFailure, AppState, access, api_error,
     connector_contract::{
-        self, Provider,
+        Provider,
         health::{self, HealthState},
     },
     oidc_routes::setting,
 };
 
 const CALLBACK: &str = "/api/connectors/google-workspace/callback";
+pub(crate) const CONSENTED: &str = "google_workspace_consented";
 
 pub(crate) struct Config {
     workspace: String,
-    scope: Scope,
+    customer: String,
+    /// The retired `OPEN_COMPLIANCE_GOOGLE_USER_IDS` list; it only seeds the roster once.
+    legacy_user_ids: Option<Vec<String>>,
     secret_file: String,
     fingerprint: Vec<u8>,
     oauth: OAuth,
     secret: ClientSecret,
     directory: Directory,
+    /// Present when the server encryption secret is set up: consent then keeps a sealed refresh
+    /// token and collection can run on a schedule.
+    seal: Option<grant::TokenSeal>,
 }
 
 impl Config {
@@ -39,29 +50,60 @@ impl Config {
         &self.workspace
     }
 
+    pub(crate) fn customer(&self) -> &str {
+        &self.customer
+    }
+
     pub(crate) fn client(&self) -> (&OAuth, &ClientSecret) {
         (&self.oauth, &self.secret)
     }
 
+    pub(crate) fn directory(&self) -> &Directory {
+        &self.directory
+    }
+
+    pub(crate) fn seal(&self) -> Option<&grant::TokenSeal> {
+        self.seal.as_ref()
+    }
+
+    pub(crate) fn legacy_user_ids(&self) -> Option<&[String]> {
+        self.legacy_user_ids.as_deref()
+    }
+
     #[cfg(test)]
     pub(crate) fn fixture(workspace: String, secret_file: &str) -> Arc<Self> {
-        Arc::new(Self {
+        Arc::new(Self::synthetic(
             workspace,
-            scope: Scope::new("C01abc".into(), vec!["112233".into()]).unwrap(),
-            secret_file: secret_file.to_owned(),
-            fingerprint: vec![1; 32],
-            oauth: OAuth::new(
+            secret_file,
+            OAuth::new(
                 "fixture",
                 "http://localhost:3000/api/connectors/google-workspace/callback",
             )
             .unwrap(),
-            secret: ClientSecret::new("fixture-client-secret".into()),
-            directory: Directory::new().unwrap(),
-        })
+            Directory::new().unwrap(),
+            None,
+        ))
     }
 
-    pub(crate) fn scope(&self) -> &Scope {
-        &self.scope
+    #[cfg(test)]
+    pub(crate) fn synthetic(
+        workspace: String,
+        secret_file: &str,
+        oauth: OAuth,
+        directory: Directory,
+        seal: Option<grant::TokenSeal>,
+    ) -> Self {
+        Self {
+            workspace,
+            customer: "C01abc".into(),
+            legacy_user_ids: None,
+            secret_file: secret_file.to_owned(),
+            fingerprint: vec![1; 32],
+            oauth,
+            secret: ClientSecret::new("fixture-client-secret".into()),
+            directory,
+            seal,
+        }
     }
 
     /// Where the client secret was read from; the value itself stays in memory only.
@@ -73,66 +115,62 @@ impl Config {
         policy: &access::AccessPolicy,
         shared_oidc: bool,
     ) -> io::Result<Option<Arc<Self>>> {
-        let keys = [
-            "WORKSPACE",
-            "CUSTOMER",
-            "USER_IDS",
-            "CLIENT_ID",
-            "CLIENT_SECRET_FILE",
-        ];
+        let keys = ["WORKSPACE", "CUSTOMER", "CLIENT_ID", "CLIENT_SECRET_FILE"];
         let values = keys.map(|key| setting(&format!("OPEN_COMPLIANCE_GOOGLE_{key}")));
-        if values.iter().all(Option::is_none) {
+        let legacy = setting("OPEN_COMPLIANCE_GOOGLE_USER_IDS");
+        if values.iter().all(Option::is_none) && legacy.is_none() {
             return Ok(None);
         }
         let invalid = || io::Error::other("Invalid Google Workspace connector configuration");
-        let [
-            Some(workspace),
-            Some(customer),
-            Some(ids),
-            Some(client),
-            Some(file),
-        ] = values
-        else {
+        let [Some(workspace), Some(customer), Some(client), Some(file)] = values else {
             return Err(invalid());
         };
         if !shared_oidc
             || policy.public_demo
             || !crate::valid_id(&workspace)
             || workspace == access::DEMO_WORKSPACE
+            || !valid_customer(&customer)
         {
             return Err(invalid());
         }
-        let scope = Scope::new(
-            customer,
-            ids.split(',').map(|s| s.trim().to_owned()).collect(),
-        )
-        .map_err(|_| invalid())?;
+        let legacy_user_ids = legacy
+            .map(|ids| {
+                Scope::new(
+                    customer.clone(),
+                    ids.split(',').map(|s| s.trim().to_owned()).collect(),
+                )
+                .map(|scope| scope.user_ids().to_vec())
+                .map_err(|_| invalid())
+            })
+            .transpose()?;
         let redirect = format!("{}{CALLBACK}", policy.origin());
         let fingerprint = Sha256::digest(serde_json::to_vec(&(
-            scope.customer_id(),
-            scope.user_ids(),
-            &workspace,
-            &client,
-            &redirect,
+            &customer, &workspace, &client, &redirect,
         ))?)
         .to_vec();
         let secret = std::fs::read_to_string(&file).map_err(|_| invalid())?;
         if secret.trim().is_empty() {
             return Err(invalid());
         }
+        let seal = crate::server_secret::configure()?.map(|secret| grant::TokenSeal::new(&secret));
         Ok(Some(Arc::new(Self {
             workspace,
-            scope,
+            customer,
+            legacy_user_ids,
             secret_file: file,
             fingerprint,
             oauth: OAuth::new(&client, &redirect).map_err(|_| invalid())?,
             secret: ClientSecret::new(secret.trim().to_owned()),
             directory: Directory::new().map_err(|_| invalid())?,
+            seal,
         })))
     }
 }
 
-async fn lock_policy(state: &AppState, tx: &mut sqlx::PgConnection) -> Result<(), ApiFailure> {
+pub(crate) async fn lock_policy(
+    state: &AppState,
+    tx: &mut sqlx::PgConnection,
+) -> Result<(), ApiFailure> {
     let authorized = access::sign_in_is_current(tx, &state.access)
         .await
         .map_err(access::unavailable)?;
@@ -142,7 +180,7 @@ async fn lock_policy(state: &AppState, tx: &mut sqlx::PgConnection) -> Result<()
     Ok(())
 }
 
-async fn lock_session(
+pub(crate) async fn lock_session(
     state: &AppState,
     headers: &HeaderMap,
     tx: &mut sqlx::PgConnection,
@@ -160,7 +198,7 @@ async fn lock_session(
     Ok(())
 }
 
-fn hidden() -> ApiFailure {
+pub(crate) fn hidden() -> ApiFailure {
     api_error(StatusCode::NOT_FOUND, "not_found")
 }
 fn invalid() -> ApiFailure {
@@ -199,7 +237,7 @@ pub(crate) async fn start(
     let (challenge, verifier) = PkceCodeChallenge::new_random_sha256();
     let url = config
         .oauth
-        .authorization_url(CsrfToken::new(nonce), challenge)
+        .authorization_url(CsrfToken::new(nonce), challenge, config.seal.is_some())
         .map_err(|_| invalid())?;
     let changed=sqlx::query("UPDATE sessions SET google_state_digest=$2,google_pkce_verifier=$3,google_consent_scope=$4,google_consent_expires_at=statement_timestamp()+interval '10 minutes' WHERE digest=$1 AND expires_at>statement_timestamp()")
         .bind(session.as_slice())
@@ -240,7 +278,7 @@ pub(crate) async fn callback(Query(input): Query<Callback>) -> Result<Response, 
         return Err(invalid());
     }
     let html = format!(
-        r#"<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Google Workspace consent</title><main><h1>Google Workspace</h1><form method="post" action="/api/connectors/google-workspace/complete"><input type="hidden" name="state" value="{}"><input type="hidden" name="code" value="{}"><button>Collect selected admin evidence</button></form></main></html>"#,
+        r#"<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Google Workspace consent</title><main><h1>Google Workspace</h1><form method="post" action="/api/connectors/google-workspace/complete"><input type="hidden" name="state" value="{}"><input type="hidden" name="code" value="{}"><button>Collect administrator evidence</button></form></main></html>"#,
         input.state, input.code
     );
     Ok((
@@ -256,23 +294,22 @@ pub(crate) async fn callback(Query(input): Query<Callback>) -> Result<Response, 
         .into_response())
 }
 
+/// A stored run receipt: an administrator collection, or a collection of the earlier selected
+/// super-admin list.
 #[derive(Serialize, ToSchema)]
-#[serde(rename_all = "camelCase")]
-pub(crate) struct GoogleReceipt<'a> {
-    customer_id: &'a str,
-    selected_user_ids: &'a [String],
-    coverage: &'a str,
-    #[schema(required = true)]
-    source_error: Option<open_compliance_api::google_workspace::SourceError>,
-    check: open_compliance_api::google_workspace::Evaluation,
-    observations: &'a [open_compliance_api::google_workspace::AccountObservation],
+#[serde(untagged)]
+#[allow(dead_code)]
+#[schema(as = GoogleRunReceipt)]
+pub(crate) enum AnyReceipt {
+    Administrators(collect::Receipt),
+    SelectedList(open_compliance_api::google_workspace::portable::Receipt),
 }
 
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct GoogleRun {
     id: String,
-    #[schema(value_type=GoogleReceipt)]
+    #[schema(value_type=collect::Receipt)]
     receipt: Value,
     /// Evidence check recorded for this run.
     check_id: String,
@@ -283,7 +320,7 @@ pub(crate) struct GoogleRun {
 pub(crate) struct GoogleRecordedRun {
     id: String,
     recorded_at: chrono::DateTime<chrono::Utc>,
-    #[schema(value_type=GoogleReceipt)]
+    #[schema(value_type=AnyReceipt)]
     receipt: Value,
     /// Evidence check recorded for this run; absent until a stored receipt is replayed.
     #[schema(required = true)]
@@ -317,21 +354,90 @@ pub(crate) async fn complete(
         )
         .await
         .map_err(|_| api_error(StatusCode::BAD_GATEWAY, "google_exchange_failed"))?;
-    let started_at = chrono::Utc::now();
-    let (observations, source_error) = match grant.collect(&config.directory, &config.scope).await {
-        Ok(observations) => (observations, None),
-        Err(error) => (Vec::new(), Some(error)),
+    let expected = {
+        let mut connection = state.pool.acquire().await.map_err(access::unavailable)?;
+        roster::read(&mut connection, &member.workspace_id)
+            .await
+            .map_err(access::unavailable)?
+            .expected()
     };
-    record(
-        &state,
-        &headers,
-        &member,
-        &config.scope,
+    let started_at = chrono::Utc::now();
+    let open_compliance_api::google_workspace::oauth::Grant {
+        access: directory_grant,
+        refresh,
+        scopes,
+    } = grant;
+    let collection = directory_grant
+        .collect_admins(&config.directory, &config.customer, &expected, &scopes)
+        .await;
+
+    let (mut tx, current) = access::workspace_operator(&state, &headers).await?;
+    if current.workspace_id != member.workspace_id || current.member_id != member.member_id {
+        return Err(hidden());
+    }
+    lock_session(&state, &headers, &mut tx).await?;
+    // A disconnect since the consent started stops the run it would have stored.
+    crate::connector_inventory::require_connected(
+        &mut tx,
+        &current.workspace_id,
+        Provider::GoogleWorkspace,
+    )
+    .await?;
+    // A grant this consent replaces is not revoked at Google: revoking removes the client's
+    // whole grant for that Google account, which would also end the token just stored.
+    if let (Some(seal), Some(refresh)) = (config.seal.as_ref(), refresh.as_ref()) {
+        grant::store(
+            &mut tx,
+            seal,
+            &current.workspace_id,
+            &current.member_id,
+            refresh,
+            &scopes,
+        )
+        .await
+        .map_err(access::unavailable)?
+        .ok_or_else(|| {
+            api_error(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "google_grant_unavailable",
+            )
+        })?;
+        access::event(
+            &mut tx,
+            &current.workspace_id,
+            &current.member_id,
+            CONSENTED,
+            None,
+        )
+        .await
+        .map_err(access::unavailable)?;
+    }
+    let recorded = collect::record(
+        &mut tx,
+        &current.workspace_id,
+        &config.customer,
+        collect::Trigger::Consent {
+            member: &current.member_id,
+        },
+        &collection,
+        &scopes,
+        collect::health_after(&collection),
         started_at,
-        &observations,
-        source_error,
     )
     .await
+    .map_err(|error| match error {
+        collect::RecordError::Database(error) => access::unavailable(error),
+        collect::RecordError::Check => api_error(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "google_check_unavailable",
+        ),
+    })?;
+    tx.commit().await.map_err(access::unavailable)?;
+    Ok(Json(GoogleRun {
+        id: recorded.id.to_string(),
+        receipt: recorded.receipt,
+        check_id: recorded.check_id,
+    }))
 }
 
 async fn consume(
@@ -369,77 +475,6 @@ async fn consume(
         .execute(&mut *tx).await.map_err(access::unavailable)?;
     tx.commit().await.map_err(access::unavailable)?;
     Ok((config.0, member, verifier))
-}
-
-async fn record(
-    state: &AppState,
-    headers: &HeaderMap,
-    member: &access::Member,
-    scope: &Scope,
-    started_at: chrono::DateTime<chrono::Utc>,
-    observations: &[open_compliance_api::google_workspace::AccountObservation],
-    source_error: Option<open_compliance_api::google_workspace::SourceError>,
-) -> Result<Json<GoogleRun>, ApiFailure> {
-    let coverage = if source_error.is_none() {
-        "complete"
-    } else {
-        "incomplete"
-    };
-    let receipt = json!(GoogleReceipt {
-        customer_id: scope.customer_id(),
-        selected_user_ids: scope.user_ids(),
-        coverage,
-        source_error,
-        check: evaluate(scope, observations),
-        observations
-    });
-    let (mut tx, current) = access::workspace_operator(state, headers).await?;
-    if current.workspace_id != member.workspace_id || current.member_id != member.member_id {
-        return Err(hidden());
-    }
-    lock_session(state, headers, &mut tx).await?;
-    // A disconnect since the consent started stops the run it would have stored.
-    crate::connector_inventory::require_connected(
-        &mut tx,
-        &current.workspace_id,
-        Provider::GoogleWorkspace,
-    )
-    .await?;
-    let result = connector_contract::google::result(
-        scope,
-        started_at,
-        chrono::Utc::now(),
-        observations,
-        source_error,
-    );
-    let check_id = connector_contract::store::record(&mut tx, &current.workspace_id, &result)
-        .await
-        .map_err(|_| {
-            api_error(
-                StatusCode::INTERNAL_SERVER_ERROR,
-                "google_check_unavailable",
-            )
-        })?;
-    health::record(
-        &mut tx,
-        &current.workspace_id,
-        Provider::GoogleWorkspace,
-        connector_contract::google::health(source_error, !observations.is_empty()),
-    )
-    .await
-    .map_err(access::unavailable)?;
-    let id: i64 = sqlx::query_scalar("INSERT INTO google_directory_runs (workspace_id,member_id,receipt,check_id) VALUES ($1,$2,$3,$4) RETURNING id")
-        .bind(&current.workspace_id)
-        .bind(&current.member_id)
-        .bind(&receipt)
-        .bind(&check_id)
-        .fetch_one(&mut *tx).await.map_err(access::unavailable)?;
-    tx.commit().await.map_err(access::unavailable)?;
-    Ok(Json(GoogleRun {
-        id: id.to_string(),
-        receipt,
-        check_id,
-    }))
 }
 
 #[utoipa::path(get,path="/api/connectors/google-workspace/latest",operation_id="getLatestGoogleWorkspaceRun",

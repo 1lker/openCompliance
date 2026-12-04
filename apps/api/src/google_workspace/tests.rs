@@ -188,3 +188,249 @@ fn scope_requires_literal_customer_and_unique_bounded_id_selections() {
         );
     }
 }
+
+mod administrators {
+    use std::{
+        collections::BTreeSet,
+        sync::{
+            Arc,
+            atomic::{AtomicUsize, Ordering},
+        },
+        time::Duration,
+    };
+
+    use axum::{
+        Json, Router,
+        extract::{Path, Query},
+        http::StatusCode,
+        response::IntoResponse,
+        routing::get,
+    };
+    use serde_json::json;
+    use std::collections::HashMap;
+
+    use super::{account, directory_serving};
+    use crate::google_workspace::{
+        GROUP_MEMBER_SCOPE, Outcome, READ_SCOPE, ROLE_SCOPE, SCOPES, SourceError,
+        admins::{self, Administrator, DifferenceKind},
+    };
+
+    fn all_scopes() -> Vec<String> {
+        SCOPES.iter().map(|scope| scope.to_string()).collect()
+    }
+
+    /// Roles on one page; assignments over three pages, the middle one empty but carrying a
+    /// token; one group and one delegated role; the first second-page request rate limited.
+    fn source(limited: Arc<AtomicUsize>) -> Router {
+        Router::new()
+            .route(
+                "/admin/directory/v1/customer/Cfixture/roles",
+                get(async || {
+                    Json(json!({"items": [
+                        {"roleId": "1", "isSuperAdminRole": true},
+                        {"roleId": "2", "isSuperAdminRole": false}
+                    ]}))
+                }),
+            )
+            .route(
+                "/admin/directory/v1/customer/Cfixture/roleassignments",
+                get(async move |Query(query): Query<HashMap<String, String>>| {
+                    match query.get("pageToken").map(String::as_str) {
+                        None => Json(json!({"items": [
+                            {"roleId": "1", "assignedTo": "10", "assigneeType": "user"},
+                            {"roleId": "1", "assignedTo": "g1", "assigneeType": "group"}
+                        ], "nextPageToken": "empty"}))
+                        .into_response(),
+                        Some("empty") => Json(json!({"nextPageToken": "last"})).into_response(),
+                        Some("last") => {
+                            if limited.fetch_add(1, Ordering::SeqCst) == 0 {
+                                return StatusCode::TOO_MANY_REQUESTS.into_response();
+                            }
+                            Json(json!({"items": [
+                                {"roleId": "2", "assignedTo": "12", "assigneeType": "user"},
+                                {"roleId": "1", "assignedTo": "13"}
+                            ]}))
+                            .into_response()
+                        }
+                        _ => StatusCode::BAD_REQUEST.into_response(),
+                    }
+                }),
+            )
+            .route(
+                "/admin/directory/v1/groups/g1/members",
+                get(async |Query(query): Query<HashMap<String, String>>| {
+                    assert_eq!(query["includeDerivedMembership"], "true");
+                    Json(json!({"members": [
+                        {"id": "11", "type": "USER"},
+                        {"id": "g2", "type": "GROUP"}
+                    ]}))
+                }),
+            )
+            .route(
+                "/admin/directory/v1/users/{id}",
+                get(async |Path(id): Path<String>| {
+                    let mut body = account(&id);
+                    if id == "12" {
+                        body["isEnforcedIn2Sv"] = json!(false);
+                    }
+                    Json(body)
+                }),
+            )
+    }
+
+    #[tokio::test]
+    async fn discovery_reads_every_page_group_and_delegated_role_and_backs_off() {
+        let limited = Arc::new(AtomicUsize::new(0));
+        let directory = directory_serving(source(limited.clone()))
+            .await
+            .with_backoff_unit(Duration::from_millis(1));
+        let collection = directory
+            .collect_admins("Cfixture", &[], &all_scopes(), "fixture-access")
+            .await;
+        let found = collection.administrators.unwrap();
+        let admin = |id: &str, super_admin, delegated, via_group| Administrator {
+            user_id: id.into(),
+            super_admin,
+            delegated,
+            via_group,
+        };
+        assert_eq!(
+            found,
+            [
+                admin("10", true, false, false),
+                admin("11", true, false, true),
+                admin("12", false, true, false),
+                admin("13", true, false, false),
+            ]
+        );
+        assert_eq!(
+            limited.load(Ordering::SeqCst),
+            2,
+            "the rate-limited page was retried"
+        );
+        assert_eq!(collection.accounts.unwrap().len(), 4);
+    }
+
+    #[tokio::test]
+    async fn a_missing_role_or_group_scope_leaves_discovery_unread() {
+        let directory = directory_serving(source(Arc::new(AtomicUsize::new(1)))).await;
+        let users_only = directory
+            .collect_admins(
+                "Cfixture",
+                &["10".into()],
+                &[READ_SCOPE.into()],
+                "fixture-access",
+            )
+            .await;
+        assert_eq!(users_only.administrators, Err(SourceError::ScopeDenied));
+        assert_eq!(users_only.accounts.unwrap().len(), 1);
+        let no_groups = directory
+            .collect_admins(
+                "Cfixture",
+                &[],
+                &[READ_SCOPE.into(), ROLE_SCOPE.into()],
+                "fixture-access",
+            )
+            .await;
+        assert_eq!(no_groups.administrators, Err(SourceError::ScopeDenied));
+        let no_users = directory
+            .collect_admins(
+                "Cfixture",
+                &[],
+                &[ROLE_SCOPE.into(), GROUP_MEMBER_SCOPE.into()],
+                "fixture-access",
+            )
+            .await;
+        assert_eq!(no_users.accounts, Err(SourceError::ScopeDenied));
+    }
+
+    #[tokio::test]
+    async fn sustained_quota_errors_end_as_rate_limited() {
+        let app = Router::new().route(
+            "/admin/directory/v1/customer/Cfixture/roles",
+            get(async || {
+                (
+                    StatusCode::FORBIDDEN,
+                    Json(json!({"error": {"errors": [{"reason": "userRateLimitExceeded"}]}})),
+                )
+            }),
+        );
+        let directory = directory_serving(app)
+            .await
+            .with_backoff_unit(Duration::from_millis(1));
+        let collection = directory
+            .collect_admins("Cfixture", &[], &all_scopes(), "fixture-access")
+            .await;
+        assert_eq!(collection.administrators, Err(SourceError::RateLimited));
+    }
+
+    #[test]
+    fn enrollment_and_enforcement_are_separate_parts_and_only_complete_coverage_passes() {
+        let observation = |id: &str, enrolled: bool, enforced: bool| {
+            let mut value = account(id);
+            value["isEnrolledIn2Sv"] = json!(enrolled);
+            value["isEnforcedIn2Sv"] = json!(enforced);
+            serde_json::from_value(value).unwrap()
+        };
+        let expected = vec!["1".to_owned(), "2".to_owned()];
+        let both = [observation("1", true, true), observation("2", true, true)];
+        assert_eq!(
+            admins::evaluate("Cfixture", &expected, &both, true).outcome,
+            Outcome::Passed
+        );
+        assert_eq!(
+            admins::evaluate("Cfixture", &expected, &both, false).outcome,
+            Outcome::InsufficientEvidence
+        );
+        let enrolled_only = [observation("1", true, true), observation("2", true, false)];
+        let result = admins::evaluate("Cfixture", &expected, &enrolled_only, true);
+        assert_eq!(result.outcome, Outcome::Failed);
+        assert!(result.enrollment.passed());
+        assert!(!result.enforcement.passed());
+        let mut suspended = account("2");
+        suspended["suspended"] = json!(true);
+        suspended["isEnforcedIn2Sv"] = json!(false);
+        let result = admins::evaluate(
+            "Cfixture",
+            &expected,
+            &[
+                observation("1", true, true),
+                serde_json::from_value(suspended).unwrap(),
+            ],
+            true,
+        );
+        assert_eq!(result.outcome, Outcome::Passed);
+        assert_eq!(result.suspended, ["2"]);
+        assert_eq!(result.enforcement.total, 1);
+        let result = admins::evaluate("Cfixture", &expected, &both[..1], true);
+        assert_eq!(result.outcome, Outcome::InsufficientEvidence);
+        assert_eq!(result.unread, ["2"]);
+    }
+
+    #[test]
+    fn differences_never_change_the_roster_and_tell_new_from_unexpected() {
+        let expected: BTreeSet<String> = ["1", "2"].map(String::from).into();
+        let excluded: BTreeSet<String> = ["9"].map(String::from).into();
+        let found: Vec<Administrator> = ["1", "3", "4", "9"]
+            .map(|id| Administrator {
+                user_id: id.into(),
+                super_admin: true,
+                delegated: false,
+                via_group: false,
+            })
+            .into();
+        let differences = admins::differences(&expected, &excluded, &found, |id| id == "4");
+        let kinds: Vec<_> = differences
+            .iter()
+            .map(|difference| (difference.user_id.as_str(), difference.kind))
+            .collect();
+        assert_eq!(
+            kinds,
+            [
+                ("2", DifferenceKind::Removed),
+                ("3", DifferenceKind::Unexpected),
+                ("4", DifferenceKind::New),
+            ]
+        );
+    }
+}

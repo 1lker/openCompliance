@@ -321,7 +321,7 @@ async fn inventory_lists_every_enabled_provider_with_selection_and_last_complete
         .iter()
         .find(|item| item["provider"] == "google_workspace")
         .unwrap();
-    assert_eq!(google["resources"], json!(["C01abc", "112233"]));
+    assert_eq!(google["resources"], json!(["C01abc"]));
     assert_eq!(google["lastCompleteRunAt"], Value::Null);
 }
 

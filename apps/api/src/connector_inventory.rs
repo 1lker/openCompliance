@@ -215,7 +215,7 @@ pub(crate) struct Connector {
     provider: Provider,
     collection: CollectionState,
     health: Health,
-    /// Repositories for GitHub; the customer and selected users for Google Workspace.
+    /// Repositories for GitHub; the customer for Google Workspace.
     resources: Vec<String>,
     secret_reference: SecretReference,
     /// The reference replaced by the last rotation, kept until the new one completes a run.

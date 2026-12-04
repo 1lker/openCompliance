@@ -96,9 +96,7 @@ fn bootstraps(state: &AppState, google: &GoogleConfig, workspace: &str) -> Vec<B
     if let Some(Extension(config)) = google.as_ref()
         && config.workspace() == workspace
     {
-        let scope = config.scope();
-        let mut resources = vec![scope.customer_id().to_owned()];
-        resources.extend(scope.user_ids().iter().cloned());
+        let resources = vec![config.customer().to_owned()];
         items.push(Bootstrap {
             provider: Provider::GoogleWorkspace,
             resources,

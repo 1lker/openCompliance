@@ -411,12 +411,19 @@ fn naming_entry_mut<'a>(library: &'a mut Library, rule: &str) -> &'a mut Library
         .unwrap()
 }
 
-/// Every `(framework, edition, code)` the library entries naming `rule` map to.
-fn library_codes(library: &Library, rule: &str) -> BTreeSet<(String, String, String)> {
+/// Every `(framework, edition, code)` the library entries naming any version of the rule
+/// `rule_id` map to.
+fn library_codes(library: &Library, rule_id: &str) -> BTreeSet<(String, String, String)> {
     library
         .entries
         .iter()
-        .filter(|entry| entry.automated_rule.as_deref() == Some(rule))
+        .filter(|entry| {
+            entry
+                .automated_rule
+                .as_deref()
+                .and_then(|named| named.split_once('@'))
+                .is_some_and(|(id, _)| id == rule_id)
+        })
         .flat_map(|entry| &entry.mappings)
         .flat_map(|mapping| {
             mapping.requirements.iter().map(|code| {
@@ -508,7 +515,7 @@ fn each_rule_supports_the_union_of_the_codes_of_the_library_entries_that_name_it
             .collect();
         let unique: BTreeSet<_> = derived.iter().cloned().collect();
         assert_eq!(unique.len(), derived.len(), "{}", rule.rule.id);
-        assert_eq!(unique, library_codes(shipped, rule.rule.version));
+        assert_eq!(unique, library_codes(shipped, rule.rule.id));
     }
     let google = SHIPPED.iter().find(|rule| rule.rule.id == GOOGLE).unwrap();
     assert!(google.requirements(shipped).iter().any(|requirement| {
@@ -720,7 +727,7 @@ async fn every_shipped_rule_appears_once_with_version_permissions_scope_cadence_
         assert!(!listed["resourceScope"].as_str().unwrap().is_empty());
         assert_eq!(
             listed_codes(listed),
-            library_codes(shipped_library(), shipped.rule.version),
+            library_codes(shipped_library(), shipped.rule.id),
             "{}",
             shipped.rule.id
         );
@@ -1579,10 +1586,10 @@ async fn adopted_starter_controls_are_each_rules_intended_controls_apart_from_pi
 
     // Every catalog entry lists exactly the codes of the library entries that name it.
     let (_, catalog) = get(&app, "/api/test-catalog", &operator).await;
-    for (rule, version) in rules {
+    for (rule, _) in rules {
         assert_eq!(
             listed_codes(entry(&catalog, rule)),
-            library_codes(shipped, version),
+            library_codes(shipped, rule),
             "{rule}"
         );
     }

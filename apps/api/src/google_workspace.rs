@@ -1,16 +1,28 @@
-//! Read-only Google Directory observations for an explicitly selected super-admin roster.
+//! Read-only Google Directory observations: the administrators that role assignments name, and
+//! their 2-Step Verification settings. Stored receipts of the earlier selected super-admin list
+//! still replay through [`Scope`] and [`evaluate`].
 
+pub mod admins;
 pub mod oauth;
 pub mod portable;
 
 use std::{collections::BTreeSet, fmt, time::Duration};
 
-use reqwest::{Client, StatusCode, header, redirect::Policy};
+use reqwest::{Client, header, redirect::Policy};
 use serde::{Deserialize, Serialize};
 use url::Url;
 
 pub const RULE_VERSION: &str = "google-workspace.selected-super-admin-2sv@1";
+/// Users: `isEnrolledIn2Sv`, `isEnforcedIn2Sv`, `suspended` and `archived`.
 pub const READ_SCOPE: &str = "https://www.googleapis.com/auth/admin.directory.user.readonly";
+/// Roles and role assignments, which name every administrator.
+pub const ROLE_SCOPE: &str =
+    "https://www.googleapis.com/auth/admin.directory.rolemanagement.readonly";
+/// Members of groups that hold an administrator role.
+pub const GROUP_MEMBER_SCOPE: &str =
+    "https://www.googleapis.com/auth/admin.directory.group.member.readonly";
+/// Every scope consent asks for; each is read-only.
+pub const SCOPES: [&str; 3] = [READ_SCOPE, ROLE_SCOPE, GROUP_MEMBER_SCOPE];
 
 const DIRECTORY_ORIGIN: &str = "https://admin.googleapis.com/";
 const FIELDS: &str = "id,customerId,isAdmin,suspended,archived,isEnrolledIn2Sv,isEnforcedIn2Sv";
@@ -20,6 +32,11 @@ const MAX_TOKEN_LENGTH: usize = 8192;
 const MAX_BODY: usize = 4096;
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
 const COLLECTION_TIMEOUT: Duration = Duration::from_secs(30);
+/// Google's exponential backoff for Directory API quota errors waits one second, then doubles
+/// the wait up to sixteen seconds and stops:
+/// <https://developers.google.com/workspace/admin/directory/v1/limits>.
+const BACKOFF_UNIT: Duration = Duration::from_secs(1);
+const BACKOFF_DOUBLINGS: u32 = 4;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(rename_all = "snake_case")]
@@ -84,6 +101,11 @@ impl Scope {
     }
 }
 
+/// A permanent Google customer ID, never the `my_customer` alias.
+pub fn valid_customer(id: &str) -> bool {
+    valid_id(id) && id != "my_customer"
+}
+
 fn valid_id(id: &str) -> bool {
     (1..=MAX_ID_LENGTH).contains(&id.len())
         && id
@@ -91,7 +113,7 @@ fn valid_id(id: &str) -> bool {
             .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
 }
 
-#[derive(utoipa::ToSchema, Debug, Deserialize, PartialEq, Eq, Serialize)]
+#[derive(utoipa::ToSchema, Clone, Debug, Deserialize, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 #[schema(as = GoogleDirectoryObservation)]
 pub struct AccountObservation {
@@ -155,6 +177,7 @@ pub fn evaluate(scope: &Scope, observations: &[AccountObservation]) -> Evaluatio
 pub struct Directory {
     client: Client,
     endpoint: Url,
+    backoff_unit: std::time::Duration,
 }
 
 impl Directory {
@@ -162,7 +185,8 @@ impl Directory {
         Self::with_endpoint(Url::parse(DIRECTORY_ORIGIN).expect("valid Google Directory origin"))
     }
 
-    fn with_endpoint(endpoint: Url) -> Result<Self, SourceError> {
+    /// A Directory served from `endpoint`, such as a synthetic one in tests.
+    pub fn with_endpoint(endpoint: Url) -> Result<Self, SourceError> {
         let client = Client::builder()
             .https_only(endpoint.scheme() == "https")
             .redirect(Policy::none())
@@ -170,7 +194,17 @@ impl Directory {
             .user_agent("Open Compliance")
             .build()
             .map_err(|_| SourceError::Configuration)?;
-        Ok(Self { client, endpoint })
+        Ok(Self {
+            client,
+            endpoint,
+            backoff_unit: BACKOFF_UNIT,
+        })
+    }
+
+    /// The same backoff schedule counted in `unit` instead of seconds.
+    pub fn with_backoff_unit(mut self, unit: std::time::Duration) -> Self {
+        self.backoff_unit = unit;
+        self
     }
 
     /// Collects all selected account facts. A source failure returns no partial observations.
@@ -179,19 +213,16 @@ impl Directory {
         scope: &Scope,
         access_token: &str,
     ) -> Result<Vec<AccountObservation>, SourceError> {
-        if !(1..=MAX_TOKEN_LENGTH).contains(&access_token.len())
-            || !access_token.bytes().all(|byte| byte.is_ascii_graphic())
-        {
-            return Err(SourceError::Authentication);
-        }
-        let mut authorization = header::HeaderValue::from_str(&format!("Bearer {access_token}"))
-            .map_err(|_| SourceError::Authentication)?;
-        authorization.set_sensitive(true);
-
+        let authorization = bearer(access_token)?;
+        let deadline = tokio::time::Instant::now() + COLLECTION_TIMEOUT;
         tokio::time::timeout(COLLECTION_TIMEOUT, async {
             let mut observations = Vec::with_capacity(scope.user_ids.len());
             for user_id in &scope.user_ids {
-                observations.push(self.read_account(scope, user_id, &authorization).await?);
+                let account = self
+                    .read_account(&scope.customer_id, user_id, &authorization, deadline)
+                    .await?
+                    .ok_or(SourceError::ScopeDenied)?;
+                observations.push(account);
             }
             Ok(observations)
         })
@@ -199,52 +230,120 @@ impl Directory {
         .map_err(|_| SourceError::Unavailable)?
     }
 
+    /// One account's facts; `None` when the Directory has no such account.
     async fn read_account(
         &self,
-        scope: &Scope,
+        customer_id: &str,
         user_id: &str,
         authorization: &header::HeaderValue,
-    ) -> Result<AccountObservation, SourceError> {
+        deadline: tokio::time::Instant,
+    ) -> Result<Option<AccountObservation>, SourceError> {
+        let Some(bytes) = self
+            .get(
+                &["users", user_id],
+                &[("viewType", "admin_view"), ("fields", FIELDS)],
+                authorization,
+                MAX_BODY,
+                deadline,
+            )
+            .await?
+        else {
+            return Ok(None);
+        };
+        let account: AccountObservation =
+            serde_json::from_slice(&bytes).map_err(|_| SourceError::InvalidResponse)?;
+        if account.user_id != user_id || account.customer_id != customer_id {
+            return Err(SourceError::InvalidResponse);
+        }
+        Ok(Some(account))
+    }
+
+    /// One Directory read under `admin/directory/v1/`. Quota errors are retried on Google's
+    /// backoff schedule, or after the wait the response names, while the wait ends before
+    /// `deadline`. `None` when the resource does not exist.
+    async fn get(
+        &self,
+        path: &[&str],
+        query: &[(&str, &str)],
+        authorization: &header::HeaderValue,
+        limit: usize,
+        deadline: tokio::time::Instant,
+    ) -> Result<Option<Vec<u8>>, SourceError> {
         let mut url = self.endpoint.clone();
         url.path_segments_mut()
             .expect("Google Directory origin supports path segments")
             .pop_if_empty()
-            .extend(["admin", "directory", "v1", "users", user_id]);
-        let mut response = self
-            .client
-            .get(url)
-            .header(header::AUTHORIZATION, authorization.clone())
-            .header(header::ACCEPT, "application/json")
-            .query(&[("viewType", "admin_view"), ("fields", FIELDS)])
-            .send()
-            .await
-            .map_err(|_| SourceError::Unavailable)?;
-        match response.status() {
-            StatusCode::OK => {}
-            StatusCode::UNAUTHORIZED => return Err(SourceError::Authentication),
-            StatusCode::FORBIDDEN | StatusCode::NOT_FOUND => return Err(SourceError::ScopeDenied),
-            StatusCode::TOO_MANY_REQUESTS => return Err(SourceError::RateLimited),
-            _ => return Err(SourceError::Unavailable),
-        }
-
-        let mut bytes = Vec::new();
-        while let Some(chunk) = response
-            .chunk()
-            .await
-            .map_err(|_| SourceError::Unavailable)?
-        {
-            if chunk.len() > MAX_BODY - bytes.len() {
-                return Err(SourceError::InvalidResponse);
+            .extend(["admin", "directory", "v1"])
+            .extend(path);
+        let mut doublings = 0;
+        loop {
+            let response = self
+                .client
+                .get(url.clone())
+                .header(header::AUTHORIZATION, authorization.clone())
+                .header(header::ACCEPT, "application/json")
+                .query(query)
+                .send()
+                .await
+                .map_err(|_| SourceError::Unavailable)?;
+            let status = response.status();
+            let named_wait = response
+                .headers()
+                .get(header::RETRY_AFTER)
+                .and_then(|value| value.to_str().ok())
+                .and_then(|value| value.parse::<u64>().ok())
+                .map(std::time::Duration::from_secs);
+            let body = read_body(response, limit).await;
+            let quota = match status.as_u16() {
+                200 => return body.map(Some),
+                404 => return Ok(None),
+                401 => return Err(SourceError::Authentication),
+                429 => true,
+                403 => body.as_deref().is_ok_and(admins::quota_error),
+                _ => return Err(SourceError::Unavailable),
+            };
+            if !quota {
+                return Err(SourceError::ScopeDenied);
             }
-            bytes.extend_from_slice(&chunk);
+            if doublings > BACKOFF_DOUBLINGS {
+                return Err(SourceError::RateLimited);
+            }
+            let wait = named_wait.unwrap_or(self.backoff_unit * 2u32.pow(doublings));
+            if tokio::time::Instant::now() + wait >= deadline {
+                return Err(SourceError::RateLimited);
+            }
+            tokio::time::sleep(wait).await;
+            doublings += 1;
         }
-        let account: AccountObservation =
-            serde_json::from_slice(&bytes).map_err(|_| SourceError::InvalidResponse)?;
-        if account.user_id != user_id || account.customer_id != scope.customer_id {
+    }
+}
+
+fn bearer(access_token: &str) -> Result<header::HeaderValue, SourceError> {
+    if !(1..=MAX_TOKEN_LENGTH).contains(&access_token.len())
+        || !access_token.bytes().all(|byte| byte.is_ascii_graphic())
+    {
+        return Err(SourceError::Authentication);
+    }
+    let mut authorization = header::HeaderValue::from_str(&format!("Bearer {access_token}"))
+        .map_err(|_| SourceError::Authentication)?;
+    authorization.set_sensitive(true);
+    Ok(authorization)
+}
+
+/// The response body, refused when it is longer than `limit`.
+async fn read_body(mut response: reqwest::Response, limit: usize) -> Result<Vec<u8>, SourceError> {
+    let mut bytes = Vec::new();
+    while let Some(chunk) = response
+        .chunk()
+        .await
+        .map_err(|_| SourceError::Unavailable)?
+    {
+        if chunk.len() > limit - bytes.len() {
             return Err(SourceError::InvalidResponse);
         }
-        Ok(account)
+        bytes.extend_from_slice(&chunk);
     }
+    Ok(bytes)
 }
 
 #[cfg(test)]
