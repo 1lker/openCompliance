@@ -29,7 +29,7 @@ fn deployment_diagnostics_report_only_static_states_without_provider_discovery()
         (
             1,
             json!({
-                "access":"valid","authentication":"preview","github":"disabled","googleWorkspace":"disabled","googleCloud":"disabled",
+                "access":"valid","authentication":"preview","github":"disabled","googleWorkspace":"disabled","googleCloud":"disabled","slack":"disabled",
                 "prowler":"disabled","dueSoonWindow":"disabled","notifications":"disabled","evidenceStore":"disabled","database":"unavailable"
             })
         )
@@ -51,7 +51,7 @@ fn deployment_diagnostics_report_only_static_states_without_provider_discovery()
     assert_eq!(
         invalid,
         json!({
-            "access":"invalid","authentication":"not_checked","github":"not_checked","googleWorkspace":"not_checked","googleCloud":"not_checked",
+            "access":"invalid","authentication":"not_checked","github":"not_checked","googleWorkspace":"not_checked","googleCloud":"not_checked","slack":"not_checked",
             "prowler":"disabled","dueSoonWindow":"disabled","notifications":"disabled","evidenceStore":"invalid","database":"unavailable"
         })
     );
@@ -100,7 +100,7 @@ fn deployment_diagnostics_report_only_static_states_without_provider_discovery()
     assert_eq!(
         check(None, &oidc).1,
         json!({
-            "access":"valid","authentication":"oidc_configured","github":"disabled","googleWorkspace":"disabled","googleCloud":"disabled",
+            "access":"valid","authentication":"oidc_configured","github":"disabled","googleWorkspace":"disabled","googleCloud":"disabled","slack":"disabled",
             "prowler":"disabled","dueSoonWindow":"disabled","notifications":"disabled","evidenceStore":"configured","database":"unavailable"
         })
     );
@@ -479,8 +479,8 @@ async fn deployment_diagnostics_check_the_actual_migration_ledger_without_change
     read("incompatible", 1);
 }
 
-const OFFLINE_PREVIEW: &str = r#"{"access":"valid","authentication":"preview","github":"disabled","prowler":"disabled","dueSoonWindow":"disabled","notifications":"disabled","googleWorkspace":"disabled","googleCloud":"disabled","evidenceStore":"disabled","database":"unavailable"}"#;
-const OFFLINE_INVALID_ACCESS: &str = r#"{"access":"invalid","authentication":"not_checked","github":"not_checked","prowler":"disabled","dueSoonWindow":"disabled","notifications":"disabled","googleWorkspace":"not_checked","googleCloud":"not_checked","evidenceStore":"disabled","database":"unavailable"}"#;
+const OFFLINE_PREVIEW: &str = r#"{"access":"valid","authentication":"preview","github":"disabled","prowler":"disabled","dueSoonWindow":"disabled","notifications":"disabled","googleWorkspace":"disabled","googleCloud":"disabled","slack":"disabled","evidenceStore":"disabled","database":"unavailable"}"#;
+const OFFLINE_INVALID_ACCESS: &str = r#"{"access":"invalid","authentication":"not_checked","github":"not_checked","prowler":"disabled","dueSoonWindow":"disabled","notifications":"disabled","googleWorkspace":"not_checked","googleCloud":"not_checked","slack":"not_checked","evidenceStore":"disabled","database":"unavailable"}"#;
 const LIVE_SECRET: &str = "sentinel-client-secret-that-must-never-be-printed";
 
 fn run(args: &[&str], database: Option<&str>, settings: &[(&str, &str)]) -> (i32, String, String) {

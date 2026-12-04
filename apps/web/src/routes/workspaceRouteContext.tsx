@@ -38,6 +38,7 @@ export type ShellActions = {
   notifications: NotificationsController;
   onGoogleHeaderAction: (action: ReactNode) => void;
   onGoogleCloudHeaderAction: (action: ReactNode) => void;
+  onSlackHeaderAction: (action: ReactNode) => void;
   onEmailDomainsHeaderAction: (action: ReactNode) => void;
 };
 

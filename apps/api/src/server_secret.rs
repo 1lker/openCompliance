@@ -27,6 +27,8 @@ pub(crate) enum Purpose {
     HandoffSigningKey,
     /// The Google Workspace refresh tokens that unattended collection uses.
     GoogleRefreshToken,
+    /// The Slack user tokens that scheduled Slack tests use.
+    SlackUserToken,
 }
 
 impl Purpose {
@@ -35,6 +37,7 @@ impl Purpose {
         match self {
             Self::HandoffSigningKey => b"open-compliance/handoff-signing-key/v1",
             Self::GoogleRefreshToken => b"open-compliance/google-refresh-token/v1",
+            Self::SlackUserToken => b"open-compliance/slack-user-token/v1",
         }
     }
 }

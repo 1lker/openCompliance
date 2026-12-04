@@ -92,6 +92,7 @@ function WorkspaceApp({
   const roleSwitch = (layout: "rail" | "collapsed" | "topbar") => access && <ExampleRoleMenu access={access} layout={layout} />;
   const [googleHeaderAction, setGoogleHeaderAction] = useState<ReactNode>(null);
   const [googleCloudHeaderAction, setGoogleCloudHeaderAction] = useState<ReactNode>(null);
+  const [slackHeaderAction, setSlackHeaderAction] = useState<ReactNode>(null);
   const [emailDomainsHeaderAction, setEmailDomainsHeaderAction] = useState<ReactNode>(null);
 
   const setupCheck = useSetupCheck(
@@ -115,6 +116,7 @@ function WorkspaceApp({
     notifications,
     onGoogleHeaderAction: setGoogleHeaderAction,
     onGoogleCloudHeaderAction: setGoogleCloudHeaderAction,
+    onSlackHeaderAction: setSlackHeaderAction,
     onEmailDomainsHeaderAction: setEmailDomainsHeaderAction,
   };
 
@@ -230,6 +232,8 @@ function WorkspaceApp({
           googleHeaderAction
         ) : access?.role === "operator" && view === "google-cloud" && !roleRestricted && !verifyingNavigation ? (
           googleCloudHeaderAction
+        ) : access?.role === "operator" && view === "slack" && !roleRestricted && !verifyingNavigation ? (
+          slackHeaderAction
         ) : access?.role === "operator" && view === "email-domains" && !roleRestricted && !verifyingNavigation ? (
           emailDomainsHeaderAction
         ) : view === "my-work" && (access?.role === "operator" || access?.role === "reviewer") && !roleRestricted ? (

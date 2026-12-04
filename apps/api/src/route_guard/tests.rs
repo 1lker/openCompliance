@@ -659,7 +659,7 @@ fn test_code_is_found_by_its_module_declaration_not_its_file_name() {
 /// Every route that serves callers without a session, with the reason it needs none. A new public
 /// route fails `public_routes_are_the_reviewed_list` until it is added here, where its reason is
 /// reviewed.
-const PUBLIC_ROUTES: [(&str, &str); 10] = [
+const PUBLIC_ROUTES: [(&str, &str); 11] = [
     // Readiness probes run before anyone signs in.
     ("GET", "/health"),
     // Google returns the browser here; the next step checks the session again.
@@ -680,6 +680,9 @@ const PUBLIC_ROUTES: [(&str, &str); 10] = [
     ("GET", "/example/roster"),
     // The approval example switches between its synthetic members, only in example mode.
     ("POST", "/example/session"),
+    // Slack returns the browser here after an install, as a cross-site navigation that carries
+    // no session cookie; the page posts to /connectors/slack/complete, which checks the session.
+    ("GET", "/connectors/slack/callback"),
 ];
 
 type MethodAndPath = (String, String);

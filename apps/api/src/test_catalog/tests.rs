@@ -588,10 +588,16 @@ fn a_catalog_that_disagrees_with_the_library_refuses_to_start_naming_the_rule_an
     gdpr.requirements.push("ART-99".into());
     assert_eq!(
         validate(SHIPPED, &library),
-        Err(vec![CatalogProblem::UnknownRequirement {
-            rule: GOOGLE,
-            codes: vec!["eu-gdpr/2016-679 ART-99".into()],
-        }])
+        Err(vec![
+            CatalogProblem::UnknownRequirement {
+                rule: GOOGLE,
+                codes: vec!["eu-gdpr/2016-679 ART-99".into()],
+            },
+            CatalogProblem::UnknownRequirement {
+                rule: "slack.admins-2fa-or-sso",
+                codes: vec!["eu-gdpr/2016-679 ART-99".into()],
+            },
+        ])
     );
 
     let mut stale = SHIPPED.to_vec();
