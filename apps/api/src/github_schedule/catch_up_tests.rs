@@ -6,13 +6,13 @@ use std::{
     process::Command,
     sync::{
         Arc,
-        atomic::{AtomicBool, AtomicU64, Ordering},
+        atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering},
     },
 };
 
 use axum::{
     Router,
-    body::Body,
+    body::{Body, to_bytes},
     extract::{Path as UrlPath, Query, State as Fixture},
     http::{Request, header},
     response::{IntoResponse, Response},
@@ -38,10 +38,16 @@ const REPOSITORY_ID: u64 = 987;
 const INSTALLATION_ID: u64 = 2;
 /// The wait the synthetic source asks for when it rate limits a request.
 const RATE_LIMIT_WAIT_SECONDS: u64 = 60;
+/// Closed pull requests updated after the window: more than twenty full listing pages.
+const UPDATED_AFTER_THE_WINDOW: i64 = 2_050;
 
 #[derive(Clone)]
 struct Synthetic {
     merged: Arc<Vec<DateTime<Utc>>>,
+    /// Last updates of closed pull requests that never merged, numbered after the merged ones.
+    unmerged: Arc<Vec<DateTime<Utc>>>,
+    /// Highest listing page served.
+    deepest_page: Arc<AtomicUsize>,
     down: Arc<AtomicBool>,
     /// Pull request whose next detail read is refused with a rate limit; zero for none.
     rate_limit_pull: Arc<AtomicU64>,
@@ -109,20 +115,33 @@ async fn listing(
     Query(page): Query<Page>,
     headers: HeaderMap,
 ) -> Response {
-    let mut pulls: Vec<(u64, DateTime<Utc>)> = (1..=source.merged.len() as u64)
-        .filter_map(|number| source.merged_at(number).map(|merged| (number, merged)))
+    source.deepest_page.fetch_max(page.page, Ordering::Relaxed);
+    let merged_count = source.merged.len() as u64;
+    let mut pulls: Vec<(u64, DateTime<Utc>, Option<DateTime<Utc>>)> = (1..=merged_count)
+        .filter_map(|number| {
+            source
+                .merged_at(number)
+                .map(|merged| (number, merged + TimeDelta::minutes(1), Some(merged)))
+        })
+        .chain(
+            source
+                .unmerged
+                .iter()
+                .zip(merged_count + 1..)
+                .map(|(updated, number)| (number, *updated, None)),
+        )
         .collect();
     pulls.sort_by(|left, right| right.1.cmp(&left.1).then(right.0.cmp(&left.0)));
     let rows: Vec<Value> = pulls
         .iter()
         .skip((page.page - 1) * 100)
         .take(100)
-        .map(|(number, merged)| {
+        .map(|(number, updated, merged)| {
             json!({
                 "id": 1_000 + number, "number": number, "state": "closed",
                 "base": {"repo": {"id": REPOSITORY_ID, "full_name": "example/app"}},
-                "updated_at": timestamp(*merged + TimeDelta::minutes(1)),
-                "merged_at": timestamp(*merged),
+                "updated_at": timestamp(*updated),
+                "merged_at": merged.map(timestamp),
             })
         })
         .collect();
@@ -178,6 +197,13 @@ fn now() -> DateTime<Utc> {
 }
 
 async fn harness(merged: Vec<DateTime<Utc>>) -> Harness {
+    harness_with_unmerged(merged, Vec::new()).await
+}
+
+async fn harness_with_unmerged(
+    merged: Vec<DateTime<Utc>>,
+    unmerged: Vec<DateTime<Utc>>,
+) -> Harness {
     let pool = PgPool::connect(
         &std::env::var("OPEN_COMPLIANCE_COLLECTION_POLICY_TEST_DATABASE_URL").unwrap(),
     )
@@ -196,6 +222,8 @@ async fn harness(merged: Vec<DateTime<Utc>>) -> Harness {
     });
     let source = Synthetic {
         merged: Arc::new(merged),
+        unmerged: Arc::new(unmerged),
+        deepest_page: Arc::new(AtomicUsize::new(0)),
         down: Arc::new(AtomicBool::new(false)),
         rate_limit_pull: Arc::new(AtomicU64::new(0)),
     };
@@ -378,6 +406,56 @@ async fn a_busy_interval_of_180_pull_requests_ends_complete_without_operator_act
     .await
     .unwrap();
     assert!(windows.len() > 1, "a window over the limit is split");
+    assert_eq!(windows.first().unwrap().0, start);
+    assert_eq!(windows.last().unwrap().1, due);
+    assert!(windows.windows(2).all(|pair| pair[0].1 == pair[1].0));
+    test.server.abort();
+}
+
+/// Closed pull requests last updated one second apart from `after` on.
+fn updated_after(after: DateTime<Utc>) -> Vec<DateTime<Utc>> {
+    (1..=UPDATED_AFTER_THE_WINDOW)
+        .map(|second| after + TimeDelta::seconds(second))
+        .collect()
+}
+
+#[tokio::test]
+#[ignore = "requires openssl and OPEN_COMPLIANCE_COLLECTION_POLICY_TEST_DATABASE_URL for a disposable PostgreSQL DB"]
+async fn a_run_reaches_its_checkpoint_behind_more_than_2000_later_updated_pull_requests() {
+    // The slot fell due an hour ago; its next regular run is 23 hours away.
+    let start = now() - TimeDelta::hours(25);
+    let due = start + TimeDelta::hours(24);
+    let test = harness_with_unmerged(
+        merges(start, 60, TimeDelta::minutes(20)),
+        updated_after(due),
+    )
+    .await;
+    test.place(start, due).await;
+
+    assert!(run_once(&test.state, &settings()).await.unwrap());
+    let history = test.history().await;
+    assert_eq!(history.runs.len(), 1);
+    let run = &history.runs[0];
+    assert_eq!((run.complete, run.reason.as_deref()), (true, None));
+    assert_eq!(run.result, Outcome::Passed);
+    assert_eq!(test.checkpoint().await, Some(due));
+    assert_eq!(test.captures().await, 60);
+    assert!(test.source.deepest_page.load(Ordering::Relaxed) > 20);
+    assert_eq!(run.window_from, start);
+    let coverage = history.coverage.unwrap();
+    assert_eq!(coverage.state, CoverageState::Current);
+    assert_eq!(coverage.incomplete_runs, 0);
+
+    let windows: Vec<(DateTime<Utc>, DateTime<Utc>, bool)> = sqlx::query_as(
+        "SELECT window_from, window_until, failure IS NULL FROM github_collection_runs
+         WHERE workspace_id = $1 ORDER BY window_from",
+    )
+    .bind(&test.workspace)
+    .fetch_all(&test.pool)
+    .await
+    .unwrap();
+    assert!(windows.len() > 1, "a window over the limit is split");
+    assert!(windows.iter().all(|(_, _, complete)| *complete));
     assert_eq!(windows.first().unwrap().0, start);
     assert_eq!(windows.last().unwrap().1, due);
     assert!(windows.windows(2).all(|pair| pair[0].1 == pair[1].0));
@@ -618,6 +696,44 @@ async fn a_window_too_large_at_the_smallest_size_stays_incomplete_and_only_an_op
         .unwrap();
     assert_eq!(response.status(), StatusCode::FORBIDDEN);
     assert_eq!(test.checkpoint().await, Some(reached));
+    test.server.abort();
+}
+
+#[tokio::test]
+#[ignore = "requires openssl and OPEN_COMPLIANCE_COLLECTION_POLICY_TEST_DATABASE_URL for a disposable PostgreSQL DB"]
+async fn an_operator_backfill_completes_behind_more_than_2000_later_updated_pull_requests() {
+    let start = now() - TimeDelta::days(2);
+    let until = start + TimeDelta::hours(24);
+    let test =
+        harness_with_unmerged(merges(start, 10, TimeDelta::hours(1)), updated_after(until)).await;
+    let operator = oidc_session(&test, "operator", Role::Operator, None).await;
+    let router = crate::app(test.state.clone(), Path::new("unused"));
+    let backfill = json!({
+        "workspaceId": test.workspace, "memberId": "operator",
+        "from": timestamp(start), "until": timestamp(until),
+    });
+    let response = router
+        .oneshot(
+            Request::post("/api/connectors/github/window")
+                .header(header::CONTENT_TYPE, "application/json")
+                .header(header::ORIGIN, ORIGIN)
+                .header(header::COOKIE, operator)
+                .body(Body::from(backfill.to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let body: Value =
+        serde_json::from_slice(&to_bytes(response.into_body(), 4096).await.unwrap()).unwrap();
+    assert_eq!(
+        (&body["status"], &body["reason"]),
+        (&json!("complete"), &Value::Null)
+    );
+    assert_eq!(body["captured"], 10);
+    assert_eq!(test.checkpoint().await, Some(until));
+    assert_eq!(test.captures().await, 10);
+    assert!(test.source.deepest_page.load(Ordering::Relaxed) > 20);
     test.server.abort();
 }
 
