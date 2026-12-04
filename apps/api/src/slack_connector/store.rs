@@ -21,6 +21,8 @@ pub(crate) struct Stored {
     pub(crate) granted_scopes: Vec<String>,
     pub(crate) interval_hours: i32,
     pub(crate) max_owners_and_admins: Option<i32>,
+    pub(crate) enterprise_install: bool,
+    pub(crate) sso_enforces_mfa: bool,
     pub(crate) next_due_at: DateTime<Utc>,
     pub(crate) connected_at: DateTime<Utc>,
     pub(crate) connected_by: Json<PersonRef>,
@@ -42,7 +44,8 @@ pub(crate) async fn connection(
 ) -> Result<Option<Stored>, sqlx::Error> {
     let query = format!(
         "SELECT team_id, team_name, plan, sealed_token, granted_scopes, interval_hours,
-                max_owners_and_admins, next_due_at, connected_at,
+                max_owners_and_admins, enterprise_install, sso_enforces_mfa, next_due_at,
+                connected_at,
                 {} AS connected_by
          FROM slack_connections c WHERE workspace_id = $1 {}",
         person_sql!("c.workspace_id", "c.connected_by_member_id"),
@@ -54,11 +57,15 @@ pub(crate) async fn connection(
         .await
 }
 
-/// The schedule and limit an operator chose.
+/// The schedule, limit and install path an operator chose.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Choice {
     pub(crate) interval_hours: i32,
     pub(crate) max_owners_and_admins: Option<i32>,
+    /// An org-level install into a Slack Enterprise organization, with `admin.users:read`.
+    pub(crate) enterprise_install: bool,
+    /// The operator confirmed that the identity provider behind Slack SSO enforces MFA.
+    pub(crate) sso_enforces_mfa: bool,
 }
 
 pub(crate) async fn save_install_state(
@@ -71,12 +78,14 @@ pub(crate) async fn save_install_state(
     sqlx::query(
         "INSERT INTO slack_install_states
              (session_digest, workspace_id, member_id, state_digest, interval_hours,
-              max_owners_and_admins, expires_at)
-         VALUES ($1, $2, $3, $4, $5, $6, statement_timestamp() + interval '10 minutes')
+              max_owners_and_admins, enterprise_install, sso_enforces_mfa, expires_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, statement_timestamp() + interval '10 minutes')
          ON CONFLICT (session_digest) DO UPDATE SET
              workspace_id = EXCLUDED.workspace_id, member_id = EXCLUDED.member_id,
              state_digest = EXCLUDED.state_digest, interval_hours = EXCLUDED.interval_hours,
              max_owners_and_admins = EXCLUDED.max_owners_and_admins,
+             enterprise_install = EXCLUDED.enterprise_install,
+             sso_enforces_mfa = EXCLUDED.sso_enforces_mfa,
              expires_at = EXCLUDED.expires_at",
     )
     .bind(session)
@@ -85,6 +94,8 @@ pub(crate) async fn save_install_state(
     .bind(state_digest)
     .bind(choice.interval_hours)
     .bind(choice.max_owners_and_admins)
+    .bind(choice.enterprise_install)
+    .bind(choice.sso_enforces_mfa)
     .execute(connection)
     .await?;
     Ok(())
@@ -98,10 +109,10 @@ pub(crate) async fn take_install_state(
     member: &crate::access::Member,
     state_digest: &[u8],
 ) -> Result<Option<Choice>, sqlx::Error> {
-    let row = sqlx::query_as::<_, (i32, Option<i32>, bool)>(
+    let row = sqlx::query_as::<_, (i32, Option<i32>, bool, bool, bool)>(
         "DELETE FROM slack_install_states
          WHERE session_digest = $1 AND workspace_id = $2 AND member_id = $3
-         RETURNING interval_hours, max_owners_and_admins,
+         RETURNING interval_hours, max_owners_and_admins, enterprise_install, sso_enforces_mfa,
                    state_digest = $4 AND expires_at > statement_timestamp()",
     )
     .bind(session)
@@ -110,14 +121,16 @@ pub(crate) async fn take_install_state(
     .bind(state_digest)
     .fetch_optional(connection)
     .await?;
-    Ok(
-        row.and_then(|(interval_hours, max_owners_and_admins, valid)| {
+    Ok(row.and_then(
+        |(interval_hours, max_owners_and_admins, enterprise_install, sso_enforces_mfa, valid)| {
             valid.then_some(Choice {
                 interval_hours,
                 max_owners_and_admins,
+                enterprise_install,
+                sso_enforces_mfa,
             })
-        }),
-    )
+        },
+    ))
 }
 
 /// What a connect stores.
@@ -139,13 +152,16 @@ pub(crate) async fn connect(
     sqlx::query(
         "INSERT INTO slack_connections
              (workspace_id, team_id, team_name, plan, sealed_token, granted_scopes, interval_hours,
-              max_owners_and_admins, next_due_at, connected_by_member_id)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, statement_timestamp(), $9)
+              max_owners_and_admins, enterprise_install, sso_enforces_mfa, next_due_at,
+              connected_by_member_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, statement_timestamp(), $11)
          ON CONFLICT (workspace_id) DO UPDATE SET
              team_id = EXCLUDED.team_id, team_name = EXCLUDED.team_name, plan = EXCLUDED.plan,
              sealed_token = EXCLUDED.sealed_token, granted_scopes = EXCLUDED.granted_scopes,
              interval_hours = EXCLUDED.interval_hours,
              max_owners_and_admins = EXCLUDED.max_owners_and_admins,
+             enterprise_install = EXCLUDED.enterprise_install,
+             sso_enforces_mfa = EXCLUDED.sso_enforces_mfa,
              next_due_at = EXCLUDED.next_due_at, lease_until = NULL,
              connected_by_member_id = EXCLUDED.connected_by_member_id,
              connected_at = statement_timestamp()",
@@ -158,12 +174,16 @@ pub(crate) async fn connect(
     .bind(new.granted_scopes)
     .bind(new.choice.interval_hours)
     .bind(new.choice.max_owners_and_admins)
+    .bind(new.choice.enterprise_install)
+    .bind(new.choice.sso_enforces_mfa)
     .bind(&member.member_id)
     .execute(connection)
     .await?;
     Ok(())
 }
 
+/// Changes the schedule, the limit and the SSO confirmation. The install path stays as installed:
+/// changing it needs a new install.
 pub(crate) async fn update_choice(
     connection: &mut PgConnection,
     workspace: &str,
@@ -171,12 +191,14 @@ pub(crate) async fn update_choice(
 ) -> Result<bool, sqlx::Error> {
     let updated = sqlx::query(
         "UPDATE slack_connections SET interval_hours = $2, max_owners_and_admins = $3,
+             sso_enforces_mfa = $4,
              next_due_at = LEAST(next_due_at, statement_timestamp() + make_interval(hours => $2))
          WHERE workspace_id = $1",
     )
     .bind(workspace)
     .bind(choice.interval_hours)
     .bind(choice.max_owners_and_admins)
+    .bind(choice.sso_enforces_mfa)
     .execute(connection)
     .await?;
     Ok(updated.rows_affected() == 1)

@@ -7,7 +7,7 @@ use sqlx::PgPool;
 
 use super::{
     Config,
-    client::{Listing, SlackError},
+    client::{AdminListing, Listing, SlackError},
     rules::{self, Parameters, Plan, Reading},
     store::{self, NewRun, TestResult},
 };
@@ -48,14 +48,18 @@ pub(crate) async fn run_tests(
         .seal
         .open(workspace, &stored.team_id, &stored.sealed_token);
     let budget = Duration::from_secs(u64::from(LEASE_SECONDS.unsigned_abs()));
-    let (identity, listing) = match token {
-        None => (
+    let refused = |error| {
+        (
             None,
             Listing {
                 members: Vec::new(),
-                error: Some(SlackError::Authentication),
+                error: Some(error),
             },
-        ),
+            None,
+        )
+    };
+    let (identity, listing, admin): (_, _, Option<AdminListing>) = match token {
+        None => refused(SlackError::Authentication),
         Some(token) => {
             let read = async {
                 match config.slack.identify(&token).await {
@@ -64,35 +68,26 @@ pub(crate) async fn run_tests(
                             || identity.enterprise_id.as_deref()
                                 == Some(stored.team_id.as_str()) =>
                     {
-                        (Some(identity), config.slack.members(&token).await)
+                        // An org-level token lists the configured workspace; when the
+                        // organization itself is configured, Slack decides what it lists.
+                        let team = (identity.enterprise_id.as_deref()
+                            != Some(stored.team_id.as_str()))
+                        .then_some(stored.team_id.as_str());
+                        let listing = config.slack.members(&token, team).await;
+                        let admin = if stored.enterprise_install {
+                            Some(config.slack.admin_users(&token, team).await)
+                        } else {
+                            None
+                        };
+                        (Some(identity), listing, admin)
                     }
-                    Ok(_) => (
-                        None,
-                        Listing {
-                            members: Vec::new(),
-                            error: Some(SlackError::Authentication),
-                        },
-                    ),
-                    Err(error) => (
-                        None,
-                        Listing {
-                            members: Vec::new(),
-                            error: Some(error),
-                        },
-                    ),
+                    Ok(_) => refused(SlackError::Authentication),
+                    Err(error) => refused(error),
                 }
             };
             tokio::time::timeout(budget, read)
                 .await
-                .unwrap_or_else(|_| {
-                    (
-                        None,
-                        Listing {
-                            members: Vec::new(),
-                            error: Some(SlackError::Unavailable),
-                        },
-                    )
-                })
+                .unwrap_or_else(|_| refused(SlackError::Unavailable))
         }
     };
     let finished_at = Utc::now();
@@ -110,6 +105,8 @@ pub(crate) async fn run_tests(
         team_name,
         plan,
         listing: &listing,
+        admin: admin.as_ref(),
+        sso_enforces_mfa: stored.sso_enforces_mfa,
         started_at,
         finished_at,
     };

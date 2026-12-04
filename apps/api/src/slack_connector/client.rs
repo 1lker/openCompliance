@@ -111,12 +111,21 @@ pub(crate) struct Identity {
     pub(crate) granted_scopes: Vec<String>,
 }
 
-/// What an approved install returned.
+/// What an approved install returned. An org-level install into an Enterprise organization
+/// names the organization and may name no workspace.
 #[derive(Debug)]
 pub(crate) struct Install {
     pub(crate) token: UserToken,
-    pub(crate) team_id: String,
+    pub(crate) team_id: Option<String>,
+    pub(crate) enterprise_id: Option<String>,
     pub(crate) granted_scopes: Vec<String>,
+}
+
+impl Install {
+    /// Whether the install is for the expected workspace or its Enterprise organization.
+    pub(crate) fn belongs_to(&self, expected: &str) -> bool {
+        self.team_id.as_deref() == Some(expected) || self.enterprise_id.as_deref() == Some(expected)
+    }
 }
 
 /// One member as `users.list` describes it. `has_2fa` is only present for admin callers.
@@ -139,6 +148,23 @@ pub(crate) struct Member {
     pub(crate) is_primary_owner: bool,
     #[serde(default)]
     pub(crate) has_2fa: Option<bool>,
+}
+
+/// One user as `admin.users.list` describes it on an Enterprise organization install.
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
+pub(crate) struct AdminUser {
+    pub(crate) id: String,
+    #[serde(default)]
+    pub(crate) has_2fa: Option<bool>,
+    #[serde(default)]
+    pub(crate) has_sso: Option<bool>,
+}
+
+/// Every user `admin.users.list` returned, and the error that stopped it early, if any.
+#[derive(Debug, Default)]
+pub(crate) struct AdminListing {
+    pub(crate) users: Vec<AdminUser>,
+    pub(crate) error: Option<SlackError>,
 }
 
 impl Member {
@@ -205,11 +231,48 @@ struct NamedId {
     id: String,
 }
 
+/// One page of a cursor-paged Slack listing.
+trait Page: DeserializeOwned {
+    type Item;
+    fn split(self) -> (Vec<Self::Item>, String);
+}
+
 #[derive(Deserialize)]
 struct UsersPage {
     members: Vec<Member>,
     #[serde(default)]
     response_metadata: Option<Metadata>,
+}
+
+impl Page for UsersPage {
+    type Item = Member;
+    fn split(self) -> (Vec<Member>, String) {
+        (
+            self.members,
+            self.response_metadata
+                .map(|metadata| metadata.next_cursor)
+                .unwrap_or_default(),
+        )
+    }
+}
+
+#[derive(Deserialize)]
+struct AdminUsersPage {
+    users: Vec<AdminUser>,
+    #[serde(default)]
+    response_metadata: Option<Metadata>,
+}
+
+impl Page for AdminUsersPage {
+    type Item = AdminUser;
+    fn split(self) -> (Vec<AdminUser>, String) {
+        (
+            self.users,
+            self.response_metadata
+                .map(|metadata| metadata.next_cursor)
+                .unwrap_or_default(),
+        )
+    }
 }
 
 #[derive(Deserialize)]
@@ -328,14 +391,15 @@ impl Slack {
             .await?;
         let token = UserToken::parse(&access.authed_user.access_token)
             .ok_or(SlackError::InvalidResponse)?;
-        let team = if access.is_enterprise_install {
-            access.enterprise
-        } else {
-            access.team
-        };
+        let team_id = access.team.map(|team| team.id);
+        let enterprise_id = access.enterprise.map(|enterprise| enterprise.id);
+        if team_id.is_none() && (enterprise_id.is_none() || !access.is_enterprise_install) {
+            return Err(SlackError::InvalidResponse);
+        }
         Ok(Install {
             token,
-            team_id: team.ok_or(SlackError::InvalidResponse)?.id,
+            team_id,
+            enterprise_id,
             granted_scopes: scopes(&access.authed_user.scope),
         })
     }
@@ -355,41 +419,62 @@ impl Slack {
         })
     }
 
-    /// Every member of the workspace, page by page until Slack returns an empty cursor. A
-    /// failure keeps the members read so far and names the error.
-    pub(crate) async fn members(&self, token: &UserToken) -> Listing {
-        let mut listing = Listing::default();
+    /// Every item of a cursor-paged listing, page by page until Slack returns an empty cursor.
+    /// A failure keeps the items read so far and names the error. `team` names the workspace
+    /// an org-level token lists; a workspace token ignores it.
+    async fn paged<P: Page>(
+        &self,
+        method: &str,
+        token: &UserToken,
+        limit: Option<&str>,
+        team: Option<&str>,
+    ) -> (Vec<P::Item>, Option<SlackError>) {
+        let mut items = Vec::new();
         let mut cursor = String::new();
         loop {
-            let mut form = vec![("limit", USERS_PAGE_LIMIT)];
+            let mut form = Vec::new();
+            if let Some(limit) = limit {
+                form.push(("limit", limit));
+            }
+            if let Some(team) = team {
+                form.push(("team_id", team));
+            }
             if !cursor.is_empty() {
                 form.push(("cursor", cursor.as_str()));
             }
-            let page = self
-                .call::<UsersPage>("users.list", Some(token), &form)
-                .await;
-            match page {
+            match self.call::<P>(method, Some(token), &form).await {
                 Ok((page, _)) => {
-                    listing.members.extend(page.members);
-                    let next = page
-                        .response_metadata
-                        .map(|metadata| metadata.next_cursor)
-                        .unwrap_or_default();
+                    let (page, next) = page.split();
+                    items.extend(page);
                     if next.is_empty() {
-                        return listing;
+                        return (items, None);
                     }
                     if next == cursor {
-                        listing.error = Some(SlackError::InvalidResponse);
-                        return listing;
+                        return (items, Some(SlackError::InvalidResponse));
                     }
                     cursor = next;
                 }
-                Err(error) => {
-                    listing.error = Some(error);
-                    return listing;
-                }
+                Err(error) => return (items, Some(error)),
             }
         }
+    }
+
+    /// Every member of the workspace (`users.list`).
+    pub(crate) async fn members(&self, token: &UserToken, team: Option<&str>) -> Listing {
+        let (members, error) = self
+            .paged::<UsersPage>("users.list", token, Some(USERS_PAGE_LIMIT), team)
+            .await;
+        Listing { members, error }
+    }
+
+    /// Every user of the workspace with their two-factor and SSO state (`admin.users.list`,
+    /// Enterprise organization installs with `admin.users:read` only), at Slack's default
+    /// page size.
+    pub(crate) async fn admin_users(&self, token: &UserToken, team: Option<&str>) -> AdminListing {
+        let (users, error) = self
+            .paged::<AdminUsersPage>("admin.users.list", token, None, team)
+            .await;
+        AdminListing { users, error }
     }
 
     /// Withdraws the token (`auth.revoke`). An already revoked token counts as withdrawn.

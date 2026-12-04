@@ -16,7 +16,7 @@ use utoipa::ToSchema;
 use super::{
     Config, Install,
     client::{self, Identity, UserToken},
-    rules::{Plan, REQUIRED_SCOPES},
+    rules::{ADMIN_USERS_READ, Plan, REQUIRED_SCOPES, required_scopes},
     schedule::{self, RunError},
     store::{self, Choice, NewConnection, Run},
 };
@@ -26,11 +26,12 @@ use crate::{
         Provider,
         health::{self, HealthState},
     },
+    github_schedule_store::INTERVAL_HOURS,
     people::PersonRef,
 };
 
 /// Where the browser lands after an install.
-const SCREEN: &str = "/?view=slack";
+const SCREEN: &str = "/slack";
 
 fn hidden() -> ApiFailure {
     api_error(StatusCode::NOT_FOUND, "not_found")
@@ -50,6 +51,14 @@ pub(crate) struct ConnectionDetails {
     granted_scopes: Vec<String>,
     /// Scopes the shipped tests need that the token does not hold.
     missing_scopes: Vec<String>,
+    /// Installed on the whole Enterprise organization with `admin.users:read`, so the two-factor
+    /// tests can fail on real facts.
+    enterprise_install: bool,
+    /// The workspace is on Enterprise but was connected without `admin.users:read`: a reconnect
+    /// through the Enterprise install lets the two-factor tests fail on real facts.
+    enterprise_scope_missing: bool,
+    /// The operator confirmed that the identity provider behind Slack SSO enforces MFA.
+    sso_enforces_mfa: bool,
     interval_hours: i32,
     #[schema(required = true)]
     max_owners_and_admins: Option<i32>,
@@ -84,8 +93,8 @@ pub(crate) struct SlackConnection {
     health: HealthState,
 }
 
-fn missing(granted: &[String]) -> Vec<String> {
-    REQUIRED_SCOPES
+fn missing(granted: &[String], enterprise_install: bool) -> Vec<String> {
+    required_scopes(enterprise_install)
         .iter()
         .filter(|scope| !granted.iter().any(|held| held == *scope))
         .map(|scope| (*scope).to_owned())
@@ -120,7 +129,14 @@ async fn view(
         connection: stored
             .filter(|_| config.is_some())
             .map(|stored| ConnectionDetails {
-                missing_scopes: missing(&stored.granted_scopes),
+                missing_scopes: missing(&stored.granted_scopes, stored.enterprise_install),
+                enterprise_scope_missing: stored.plan == Plan::Enterprise.as_str()
+                    && !stored
+                        .granted_scopes
+                        .iter()
+                        .any(|scope| scope == ADMIN_USERS_READ),
+                enterprise_install: stored.enterprise_install,
+                sso_enforces_mfa: stored.sso_enforces_mfa,
                 plan: Plan::parse(&stored.plan).unwrap_or(Plan::NotEnterprise),
                 team_id: stored.team_id,
                 team_name: stored.team_name,
@@ -190,12 +206,21 @@ pub(crate) struct ChoiceRequest {
     interval_hours: i32,
     /// Largest number of active owners plus admins accepted; Slack states no number.
     max_owners_and_admins: Option<i32>,
+    /// When connecting: the workspace belongs to a Slack Enterprise organization, so the app is
+    /// installed on the whole organization and also asks for `admin.users:read`. A schedule
+    /// change keeps the install as it is.
+    #[serde(default)]
+    enterprise_install: bool,
+    /// The identity provider behind Slack SSO enforces multi-factor authentication, so SSO
+    /// sign-in counts for the two-factor tests on the Enterprise path.
+    #[serde(default)]
+    sso_enforces_mfa: bool,
 }
 
 impl ChoiceRequest {
     fn choice(&self) -> Result<Choice, ApiFailure> {
         // The same interval bounds as the GitHub schedule.
-        if !(1..=168).contains(&self.interval_hours)
+        if !INTERVAL_HOURS.contains(&self.interval_hours)
             || self.max_owners_and_admins.is_some_and(|limit| limit < 0)
         {
             return Err(api_error(StatusCode::BAD_REQUEST, "invalid_slack_schedule"));
@@ -203,6 +228,8 @@ impl ChoiceRequest {
         Ok(Choice {
             interval_hours: self.interval_hours,
             max_owners_and_admins: self.max_owners_and_admins,
+            enterprise_install: self.enterprise_install,
+            sso_enforces_mfa: self.sso_enforces_mfa,
         })
     }
 }
@@ -321,7 +348,7 @@ pub(crate) async fn start(
                 client_id,
                 redirect_uri,
                 config.team_id(),
-                REQUIRED_SCOPES,
+                required_scopes(choice.enterprise_install),
                 &nonce,
             );
             Ok(Json(SlackInstallStart {
@@ -414,7 +441,7 @@ pub(crate) async fn complete(
         .exchange(client_id, client_secret, &input.code, redirect_uri)
         .await
         .map_err(|_| api_error(StatusCode::BAD_GATEWAY, "slack_exchange_failed"))?;
-    if install.team_id != config.team_id() {
+    if !install.belongs_to(config.team_id()) {
         // A token for the wrong team is withdrawn, never kept.
         let _ = config.slack.revoke(&install.token).await;
         return Err(api_error(StatusCode::CONFLICT, "slack_team_mismatch"));

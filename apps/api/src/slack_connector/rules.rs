@@ -2,11 +2,13 @@
 //! into a check result; a fact the workspace's plan does not expose is insufficient evidence that
 //! names the plan, never a failure.
 
+use std::collections::HashMap;
+
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
-use super::client::{Identity, Listing, Member, SlackError};
+use super::client::{AdminListing, AdminUser, Identity, Listing, Member, SlackError};
 use crate::connector_contract::{
     CheckResult, Collection, CollectionRun, Coverage, CoverageReason, Observation, Outcome,
     Provider, RuleIdentity, Target,
@@ -17,6 +19,21 @@ use crate::connector_contract::{
 pub(crate) const USERS_READ: &str = "users:read";
 /// Every scope the connector requests, and so every scope Verify connection expects.
 pub(crate) const REQUIRED_SCOPES: &[&str] = &[USERS_READ];
+/// The Enterprise organization scope that shows each member's two-factor and SSO state
+/// (`admin.users.list`).
+pub(crate) const ADMIN_USERS_READ: &str = "admin.users:read";
+/// The scopes of an org-level install into a Slack Enterprise organization.
+pub(crate) const ENTERPRISE_SCOPES: &[&str] = &[USERS_READ, ADMIN_USERS_READ];
+
+/// The scopes an install requests: the admin scope only on the Enterprise path, because Slack
+/// does not say what an admin scope does on a workspace that is not Enterprise.
+pub(crate) fn required_scopes(enterprise_install: bool) -> &'static [&'static str] {
+    if enterprise_install {
+        ENTERPRISE_SCOPES
+    } else {
+        REQUIRED_SCOPES
+    }
+}
 
 const COLLECTOR_VERSION: &str = "slack-members-collector@1";
 const SOURCE: &str = "Slack Web API users.list";
@@ -101,7 +118,7 @@ impl Plan {
         match self {
             Self::Enterprise => (
                 CoverageReason::MissingPermission,
-                "Whether they sign in through SSO is read from admin.users.list, which this connector does not request yet.".to_owned(),
+                "Whether they sign in through SSO is read from admin.users.list, which needs the Enterprise organization install with admin.users:read.".to_owned(),
             ),
             Self::NotEnterprise => (
                 CoverageReason::OutOfLicence,
@@ -129,6 +146,10 @@ pub(crate) struct Reading<'a> {
     /// `None` when the token could not be identified, so the plan is unknown.
     pub(crate) plan: Option<Plan>,
     pub(crate) listing: &'a Listing,
+    /// `admin.users.list` on the Enterprise path; `None` on every other install.
+    pub(crate) admin: Option<&'a AdminListing>,
+    /// The operator confirmed that the identity provider behind Slack SSO enforces MFA.
+    pub(crate) sso_enforces_mfa: bool,
     pub(crate) started_at: DateTime<Utc>,
     pub(crate) finished_at: DateTime<Utc>,
 }
@@ -208,7 +229,22 @@ impl Reading<'_> {
         })
     }
 
-    /// Two-factor state of every member `in_scope` selects. A member with 2FA on passes; a
+    /// What `admin.users.list` says about one member, on the Enterprise path.
+    fn admin_facts(&self) -> HashMap<&str, &AdminUser> {
+        self.admin
+            .map(|admin| {
+                admin
+                    .users
+                    .iter()
+                    .map(|user| (user.id.as_str(), user))
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+
+    /// Two-factor state of every member `in_scope` selects. A member with 2FA on passes. On the
+    /// Enterprise path a member who signs in through SSO passes where the operator confirmed
+    /// that the identity provider enforces MFA, and a member with neither fails. Elsewhere a
     /// member whose 2FA state is hidden, or who has it off while SSO state is unreadable, is
     /// insufficient evidence for the reason the plan or the token gives.
     fn two_factor(
@@ -219,8 +255,16 @@ impl Reading<'_> {
         in_scope: impl Fn(&Member) -> bool,
     ) -> CheckResult {
         let mut coverage = self.coverage();
+        if let Some(error) = self.admin.and_then(|admin| admin.error) {
+            coverage = coverage.and(
+                self.admin.is_some_and(|admin| !admin.users.is_empty()),
+                reason(error),
+            );
+        }
+        let admin = self.admin_facts();
         let mut observations: Vec<Observation> = self.plan_observation().into_iter().collect();
         let mut settled = true;
+        let mut failed = false;
         let mut counted = 0_usize;
         for member in self
             .listing
@@ -229,14 +273,34 @@ impl Reading<'_> {
             .filter(|member| in_scope(member))
         {
             counted += 1;
-            let detail = match member.has_2fa {
-                Some(true) => "two-factor authentication is on.".to_owned(),
-                None => {
+            let facts = admin.get(member.id.as_str());
+            let detail = match (member.has_2fa, facts) {
+                (Some(true), _) => "two-factor authentication is on.".to_owned(),
+                (_, Some(user)) if user.has_2fa == Some(true) => {
+                    "two-factor authentication is on.".to_owned()
+                }
+                (_, Some(user)) if user.has_sso == Some(true) && self.sso_enforces_mfa => {
+                    "signs in through SSO, and the operator confirmed that the identity provider enforces multi-factor authentication.".to_owned()
+                }
+                (_, Some(user)) if user.has_sso == Some(true) => {
+                    settled = false;
+                    "signs in through SSO; the operator has not confirmed that the identity provider enforces multi-factor authentication.".to_owned()
+                }
+                (_, Some(user)) if user.has_2fa == Some(false) && user.has_sso == Some(false) => {
+                    failed = true;
+                    "neither two-factor authentication nor SSO is on.".to_owned()
+                }
+                (_, Some(_)) => {
+                    settled = false;
+                    coverage = coverage.and(true, CoverageReason::MissingPermission);
+                    "Slack did not show their two-factor or SSO state.".to_owned()
+                }
+                (None, None) => {
                     settled = false;
                     coverage = coverage.and(true, CoverageReason::MissingPermission);
                     "Slack did not show their two-factor state; it is only shown to a token of a workspace owner or admin, and not for invited members who have not signed up.".to_owned()
                 }
-                Some(false) => {
+                (Some(false), None) => {
                     settled = false;
                     let (gap, sso) = match self.plan {
                         Some(plan) => plan.sso_gap(),
@@ -251,7 +315,9 @@ impl Reading<'_> {
             };
             observations.push(self.observation(member, label, detail));
         }
-        let evaluated = if settled {
+        let evaluated = if failed {
+            Outcome::Failed
+        } else if settled {
             Outcome::Passed
         } else {
             Outcome::InsufficientEvidence

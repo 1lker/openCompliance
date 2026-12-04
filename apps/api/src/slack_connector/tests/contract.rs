@@ -22,8 +22,11 @@ use crate::{
     server_secret::EncryptionSecret,
     slack_connector::{
         Config, TokenSeal,
-        client::{Listing, Slack, SlackError, UserToken},
-        rules::{Parameters, Plan, REQUIRED_SCOPES, Reading},
+        client::{self, AdminListing, Listing, Slack, SlackError, UserToken},
+        rules::{
+            ADMIN_USERS_READ, ENTERPRISE_SCOPES, Parameters, Plan, REQUIRED_SCOPES, Reading,
+            required_scopes,
+        },
     },
 };
 
@@ -115,9 +118,32 @@ fn reading<'a>(listing: &'a Listing, plan: Option<Plan>) -> Reading<'a> {
         team_name: "Northwind",
         plan,
         listing,
+        admin: None,
+        sso_enforces_mfa: false,
         started_at: now,
         finished_at: now,
     }
+}
+
+/// A reading on the Enterprise path: the member list plus `admin.users.list`.
+fn enterprise_reading<'a>(
+    listing: &'a Listing,
+    admin: &'a AdminListing,
+    sso_enforces_mfa: bool,
+) -> Reading<'a> {
+    Reading {
+        admin: Some(admin),
+        sso_enforces_mfa,
+        ..reading(listing, Some(Plan::Enterprise))
+    }
+}
+
+fn admin_user(id: &str, two_factor: bool, sso: bool) -> Value {
+    json!({ "id": id, "is_active": true, "has_2fa": two_factor, "has_sso": sso })
+}
+
+fn admin_page(users: Vec<Value>, next_cursor: &str) -> Value {
+    json!({ "ok": true, "users": users, "response_metadata": { "next_cursor": next_cursor } })
 }
 
 fn token() -> UserToken {
@@ -166,7 +192,7 @@ fn two_pages(
 #[tokio::test]
 async fn every_page_is_read_and_members_with_two_factor_pass() {
     let fake = FakeSlack::start(two_pages(Some(true), Some(true))).await;
-    let listing = fake.slack.members(&token()).await;
+    let listing = fake.slack.members(&token(), None).await;
     assert_eq!(listing.error, None);
     assert_eq!(listing.members.len(), 6);
     assert_eq!(fake.calls.lock().unwrap().len(), 2);
@@ -195,7 +221,7 @@ async fn two_factor_off_is_insufficient_evidence_that_names_the_plan_never_a_fai
         (Plan::Enterprise, CoverageReason::MissingPermission),
     ] {
         let fake = FakeSlack::start(two_pages(Some(false), Some(true))).await;
-        let listing = fake.slack.members(&token()).await;
+        let listing = fake.slack.members(&token(), None).await;
         let results = reading(&listing, Some(plan)).results(Parameters::default());
         for result in &results[..2] {
             assert_eq!(result.outcome(), Outcome::InsufficientEvidence);
@@ -218,10 +244,130 @@ async fn two_factor_off_is_insufficient_evidence_that_names_the_plan_never_a_fai
     }
 }
 
+/// Marcus Lee, an admin, has two-factor off in `users.list`; `admin.users.list` (two pages) says
+/// whether he signs in through SSO.
+async fn enterprise_listings(marcus_sso: bool) -> (Listing, AdminListing, FakeSlack) {
+    let mut replies = two_pages(Some(false), Some(true));
+    replies.push((
+        "admin.users.list",
+        200,
+        admin_page(
+            vec![
+                admin_user("U0PRIYA", true, false),
+                admin_user("U0MARCUS", false, marcus_sso),
+            ],
+            "dXNlcjpVMEFNQVJB",
+        ),
+    ));
+    replies.push((
+        "admin.users.list",
+        200,
+        admin_page(vec![admin_user("U0AMARA", true, true)], ""),
+    ));
+    let fake = FakeSlack::start(replies).await;
+    let listing = fake.slack.members(&token(), Some("T0NORTHWIND")).await;
+    let admin = fake.slack.admin_users(&token(), Some("T0NORTHWIND")).await;
+    (listing, admin, fake)
+}
+
+#[tokio::test]
+async fn on_the_enterprise_path_a_member_with_neither_two_factor_nor_sso_fails() {
+    let (listing, admin, fake) = enterprise_listings(false).await;
+    assert_eq!(admin.error, None);
+    assert_eq!(admin.users.len(), 3);
+    assert_eq!(
+        fake.calls
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|method| *method == "admin.users.list")
+            .count(),
+        2
+    );
+    for confirmed in [false, true] {
+        let results =
+            enterprise_reading(&listing, &admin, confirmed).results(Parameters::default());
+        assert_eq!(results[0].outcome(), Outcome::Failed);
+        assert_eq!(results[1].outcome(), Outcome::Failed);
+        assert_eq!(
+            results[0].collection().coverage.state(),
+            CoverageState::Complete
+        );
+    }
+}
+
+#[tokio::test]
+async fn on_the_enterprise_path_sso_counts_only_where_the_operator_confirms_mfa() {
+    let (listing, admin, _fake) = enterprise_listings(true).await;
+    let results = enterprise_reading(&listing, &admin, true).results(Parameters::default());
+    assert_eq!(results[0].outcome(), Outcome::Passed);
+    assert_eq!(results[1].outcome(), Outcome::Passed);
+    let results = enterprise_reading(&listing, &admin, false).results(Parameters::default());
+    assert_eq!(results[0].outcome(), Outcome::InsufficientEvidence);
+    assert_eq!(results[1].outcome(), Outcome::InsufficientEvidence);
+    // A refused admin listing on the Enterprise path never fails a member.
+    let refused = AdminListing {
+        users: Vec::new(),
+        error: Some(SlackError::MissingScope),
+    };
+    let results = enterprise_reading(&listing, &refused, true).results(Parameters::default());
+    assert_eq!(results[0].outcome(), Outcome::InsufficientEvidence);
+    assert!(
+        results[0]
+            .collection()
+            .coverage
+            .reasons()
+            .contains(&CoverageReason::MissingPermission)
+    );
+}
+
+#[test]
+fn only_the_enterprise_install_asks_for_the_admin_scope() {
+    assert_eq!(required_scopes(false), REQUIRED_SCOPES);
+    assert!(!required_scopes(false).contains(&ADMIN_USERS_READ));
+    assert_eq!(required_scopes(true), ENTERPRISE_SCOPES);
+    assert!(required_scopes(true).contains(&ADMIN_USERS_READ));
+    let user_scope = |enterprise| {
+        client::authorize_url(
+            "1111.2222",
+            "https://compliance.northwind.example/api/connectors/slack/callback",
+            "T0NORTHWIND",
+            required_scopes(enterprise),
+            "state",
+        )
+        .query_pairs()
+        .find(|(key, _)| key == "user_scope")
+        .map(|(_, value)| value.into_owned())
+    };
+    assert_eq!(user_scope(false).as_deref(), Some("users:read"));
+    assert_eq!(
+        user_scope(true).as_deref(),
+        Some("users:read,admin.users:read")
+    );
+    let manifest: Value = serde_json::from_str(include_str!(
+        "../../../../../deploy/slack/app-manifest-enterprise.json"
+    ))
+    .unwrap();
+    let user: Vec<&str> = manifest["oauth_config"]["scopes"]["user"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|scope| scope.as_str().unwrap())
+        .collect();
+    assert_eq!(user, ENTERPRISE_SCOPES);
+    assert!(manifest["oauth_config"]["scopes"].get("bot").is_none());
+    assert_eq!(manifest["settings"]["org_deploy_enabled"], true);
+    assert!(
+        ENTERPRISE_SCOPES
+            .iter()
+            .all(|scope| scope.ends_with(":read"))
+    );
+}
+
 #[tokio::test]
 async fn hidden_two_factor_state_is_insufficient_evidence() {
     let fake = FakeSlack::start(two_pages(Some(true), None)).await;
-    let listing = fake.slack.members(&token()).await;
+    let listing = fake.slack.members(&token(), None).await;
     let results = reading(&listing, Some(Plan::NotEnterprise)).results(Parameters::default());
     assert_eq!(results[0].outcome(), Outcome::Passed);
     assert_eq!(results[1].outcome(), Outcome::InsufficientEvidence);
@@ -234,7 +380,7 @@ async fn hidden_two_factor_state_is_insufficient_evidence() {
 #[tokio::test]
 async fn owner_and_admin_count_passes_fails_and_needs_a_limit() {
     let fake = FakeSlack::start(two_pages(Some(true), Some(true))).await;
-    let listing = fake.slack.members(&token()).await;
+    let listing = fake.slack.members(&token(), None).await;
     let count = |limit| {
         reading(&listing, Some(Plan::NotEnterprise)).results(Parameters {
             max_owners_and_admins: limit,
@@ -264,7 +410,7 @@ async fn a_refused_scope_a_rate_limit_or_a_broken_page_is_never_a_pass() {
         json!({"ok": false, "error": "missing_scope", "needed": "users:read"}),
     )])
     .await;
-    let listing = missing_scope.slack.members(&token()).await;
+    let listing = missing_scope.slack.members(&token(), None).await;
     assert_eq!(listing.error, Some(SlackError::MissingScope));
     for result in reading(&listing, Some(Plan::NotEnterprise)).results(Parameters {
         max_owners_and_admins: Some(5),
@@ -280,7 +426,7 @@ async fn a_refused_scope_a_rate_limit_or_a_broken_page_is_never_a_pass() {
         json!({"ok": false, "error": "ratelimited"}),
     );
     let limited = FakeSlack::start(pages).await;
-    let listing = limited.slack.members(&token()).await;
+    let listing = limited.slack.members(&token(), None).await;
     assert_eq!(listing.error, Some(SlackError::RateLimited));
     assert_eq!(listing.members.len(), 3);
     for result in reading(&listing, Some(Plan::NotEnterprise)).results(Parameters {
@@ -300,7 +446,7 @@ async fn a_refused_scope_a_rate_limit_or_a_broken_page_is_never_a_pass() {
         json!({"ok": false, "error": "enterprise_is_restricted"}),
     )])
     .await;
-    let listing = restricted.slack.members(&token()).await;
+    let listing = restricted.slack.members(&token(), None).await;
     assert_eq!(listing.error, Some(SlackError::Plan));
     let result = &reading(&listing, Some(Plan::Enterprise)).results(Parameters::default())[0];
     assert_eq!(result.outcome(), Outcome::InsufficientEvidence);

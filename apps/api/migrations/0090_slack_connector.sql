@@ -7,7 +7,9 @@ ALTER TABLE connector_health_events ADD CONSTRAINT connector_health_events_provi
     CHECK (provider IN ('github', 'google_workspace', 'slack'));
 
 -- The Slack workspace connected to an Open Compliance workspace. The user token is sealed
--- with the server encryption secret and never stored in clear. The schedule never turns itself
+-- with the server encryption secret and never stored in clear. An Enterprise install also holds
+-- admin.users:read; SSO counts for two-factor only where the operator confirmed that the
+-- identity provider enforces multi-factor authentication. The schedule never turns itself
 -- off; a lease keeps two servers from running the same due run.
 CREATE TABLE slack_connections (
     workspace_id text PRIMARY KEY REFERENCES workspaces (id) CHECK (workspace_id <> 'demo'),
@@ -18,6 +20,8 @@ CREATE TABLE slack_connections (
     granted_scopes text[] NOT NULL,
     interval_hours integer NOT NULL CHECK (interval_hours BETWEEN 1 AND 168),
     max_owners_and_admins integer CHECK (max_owners_and_admins >= 0),
+    enterprise_install boolean NOT NULL,
+    sso_enforces_mfa boolean NOT NULL,
     next_due_at timestamptz NOT NULL,
     lease_until timestamptz,
     connected_by_member_id text NOT NULL,
@@ -33,6 +37,8 @@ CREATE TABLE slack_install_states (
     state_digest bytea NOT NULL,
     interval_hours integer NOT NULL CHECK (interval_hours BETWEEN 1 AND 168),
     max_owners_and_admins integer CHECK (max_owners_and_admins >= 0),
+    enterprise_install boolean NOT NULL,
+    sso_enforces_mfa boolean NOT NULL,
     expires_at timestamptz NOT NULL
 );
 
