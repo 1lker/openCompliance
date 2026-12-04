@@ -9,6 +9,7 @@ const operatorAccess = { ...scope, role: "operator" as const };
 const digestA = `sha256:${"a".repeat(64)}`;
 const digestB = `sha256:${"b".repeat(64)}`;
 const docDigest = `sha256:${"c".repeat(64)}`;
+const captureDigest = `sha256:${"d".repeat(64)}`;
 
 const sampleCheck = {
   id: "check-1",
@@ -447,7 +448,7 @@ test("reviewer inspects pinned evidence strictly via engagement routes, handles 
       json: {
         access: reviewerScope,
         evidenceRevisionDigest: digestA,
-        captureDigest: null,
+        captureDigest,
         evidence: sampleCheck,
       },
     });
@@ -544,6 +545,12 @@ test("reviewer inspects pinned evidence strictly via engagement routes, handles 
   await expect(page.getByRole("button", { name: "New engagement" })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Production change approval" })).toBeVisible();
   expect(forbiddenCalls).toBe(0);
+  // The receipt shows its digest the way the report panel does: shortened, with a copy button.
+  await expect(page.getByText("sha256:aaaaaa…aaaa", { exact: true })).toBeVisible();
+  await expect(page.getByText("sha256:dddddd…dddd", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Copy evidence revision digest" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Copy capture digest" })).toBeVisible();
+  for (const digest of [digestA, captureDigest]) await expect(page.getByText(digest, { exact: true })).toHaveCount(0);
 
   // Switch to pinned external report and verify report metadata
   await page.getByRole("button", { name: "Finding finding-1 / Report report-1 finding-1/report-1", exact: true }).click();

@@ -18,7 +18,6 @@ import { CheckResult, CheckTimestamp } from "../WorkspaceOverview";
 import { ReportOutcomeBadge } from "./EngagementBadges";
 import { parsePinnedCheckEvidence } from "./helpers";
 import type { AuditCheckEvidence, AuditReportEvidence, AuditSelection } from "./types";
-import { DigestCell } from "./DigestCell";
 
 export function PinnedEvidencePanel({
   engagementId,
@@ -86,7 +85,7 @@ export function PinnedEvidencePanel({
       return (
         <VStack gap={3} className="engagements-card-surface">
           <Heading level={4}>Pinned check receipt</Heading>
-          <DigestCell value={checkEvidence.evidenceRevisionDigest} label="evidence revision digest" />
+          <Identifier value={checkEvidence.evidenceRevisionDigest} label="evidence revision digest" />
           <pre className="engagements-raw-receipt">
             {JSON.stringify(checkEvidence.evidence, null, 2)}
           </pre>
@@ -113,11 +112,11 @@ export function PinnedEvidencePanel({
               <CheckTimestamp value={parsedCheck.checkedAt} />
             </MetadataListItem>
             <MetadataListItem label="Evidence revision">
-              <DigestCell value={checkEvidence.evidenceRevisionDigest} label="evidence revision digest" />
+              <Identifier value={checkEvidence.evidenceRevisionDigest} label="evidence revision digest" />
             </MetadataListItem>
             {checkEvidence.captureDigest && (
               <MetadataListItem label="Capture digest">
-                <DigestCell value={checkEvidence.captureDigest} label="capture digest" />
+                <Identifier value={checkEvidence.captureDigest} label="capture digest" />
               </MetadataListItem>
             )}
           </MetadataList>
