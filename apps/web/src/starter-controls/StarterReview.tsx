@@ -4,6 +4,7 @@ import { Link } from "@astryxdesign/core/Link";
 import { Skeleton } from "@astryxdesign/core/Skeleton";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
+import type { MouseEvent } from "react";
 import { FrameworkCoverage } from "../framework-packs/FrameworkCoverage";
 import { packHref } from "../framework-packs/pack-display";
 import type { PackSummary } from "../framework-packs/transport";
@@ -14,12 +15,14 @@ import type { PersonRecord } from "../ui/Person";
  * The last step of the starter controls flow: what was added, who owns it, and for each framework
  * how many requirements have a control now and how many still have none.
  */
-export function StarterReview({ created, owner, ownerMemberId, packs, isLoading, hasFailed, onRetry }: {
+export function StarterReview({ created, owner, ownerMemberId, packs, onLeave, isLoading, hasFailed, onRetry }: {
   /** What this flow just created; absent when the flow was reopened on this step. */
   created?: { count: number };
   owner?: PersonRecord | null;
   ownerMemberId: string;
   packs: readonly PackSummary[];
+  /** The click handler of a link that takes the person out of the flow, so the flow closes before the page changes. */
+  onLeave: (event: MouseEvent) => void;
   isLoading: boolean;
   hasFailed: boolean;
   onRetry: () => void;
@@ -48,7 +51,7 @@ export function StarterReview({ created, owner, ownerMemberId, packs, isLoading,
           <VStack key={pack.framework + pack.edition} gap={1}>
             <Text weight="semibold">{pack.name}</Text>
             <FrameworkCoverage pack={pack} />
-            <Link href={packHref(pack)} hasUnderline>See the requirements</Link>
+            <Link href={packHref(pack)} hasUnderline onClick={onLeave}>See the requirements</Link>
           </VStack>
         ))}
       </VStack>

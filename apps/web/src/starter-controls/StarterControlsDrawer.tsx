@@ -28,6 +28,7 @@ import { workspaceHref } from "../routes/paths";
 import { libraryQuery, ownerQuery, starterKeys } from "./queries";
 import { STARTER_STEPS, type StarterStep } from "./starterRoute";
 import { StarterReview } from "./StarterReview";
+import { useLeaveOnceClosed } from "./useLeaveOnceClosed";
 import {
   adopt, applyMappingUpdate, importControlList, libraryPackKey, offeredEntries,
   type ControlListFormat, type ControlListProblem, type MappingUpdate, type OfferedEntry, type StarterLibrary,
@@ -230,6 +231,8 @@ export default function StarterControlsDrawer({ access, search, openOn, onClose,
     close({ viewedControls: true });
     onNavigateSearch("?view=controls");
   }
+
+  const leave = useLeaveOnceClosed({ isOpen, close: () => close(), onNavigateSearch });
 
   function codesFor(entry: OfferedEntry) {
     if (!library) return [];
@@ -483,7 +486,7 @@ export default function StarterControlsDrawer({ access, search, openOn, onClose,
         </VStack>
       )}
       {step === "review" && (
-        <StarterReview created={created} owner={ownerRead.data} ownerMemberId={owner} packs={reviewPacks}
+        <StarterReview created={created} owner={ownerRead.data} ownerMemberId={owner} packs={reviewPacks} onLeave={leave}
           isLoading={coverageRead.isFetching} hasFailed={coverageRead.isError} onRetry={() => void coverageRead.refetch()} />
       )}
     </VStack>

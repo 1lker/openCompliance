@@ -378,6 +378,24 @@ test("each step is a heading that takes focus when the flow moves to it", async 
   await expect(heading).toBeFocused();
 });
 
+test("following the review's link to the requirements closes the flow and leaves the toast", async ({ page }) => {
+  await mockWorkspace(page, ["aicpa-soc2-security"]);
+  await page.goto("/controls");
+  await bodyOpener(page).click();
+  const drawer = drawerOf(page);
+  await drawer.getByRole("button", { name: "Continue" }).click();
+  await drawer.getByRole("button", { name: "Continue" }).click();
+  await drawer.getByRole("button", { name: "Create 3 controls" }).click();
+  await drawer.getByRole("link", { name: "See the requirements" }).first().click();
+  await expect(page).toHaveURL(/\/frameworks\?pack=shipped%2Faicpa-soc2-security%2F2017/);
+  await expect(drawer).toBeHidden();
+  await expect(notifications(page).getByRole("link", { name: "View" })).toBeVisible();
+  await page.goBack();
+  await expect(page).toHaveURL(/\/controls$/);
+  await expect(drawer).toBeHidden();
+  await expect(page.getByRole("button", { name: "Periodic access review" })).toBeVisible();
+});
+
 test("a link that is not a step, or names two, leaves the flow closed", async ({ page }) => {
   await mockWorkspace(page, ["aicpa-soc2-security"]);
   for (const query of ["?starter=bogus", "?starter=frameworks&starter=owner", "?starter=", "?starter=REVIEW"]) {
