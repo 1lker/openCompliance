@@ -562,8 +562,14 @@ fn observations(record: &Record, recorded_at: DateTime<Utc>) -> Vec<Observation>
                 recorded_at: submitted_at,
                 source: source("GitHub REST pull request reviews"),
                 identifiers: Some([
-                    Identifier { label: "GitHub account", value: reviewer_id.to_string() },
-                    Identifier { label: "Review", value: review_id.to_string() },
+                    Identifier {
+                        label: "GitHub account",
+                        value: reviewer_id.to_string(),
+                    },
+                    Identifier {
+                        label: "Review",
+                        value: review_id.to_string(),
+                    },
                 ]),
             });
         }
@@ -746,10 +752,16 @@ mod tests {
         let without = capture_identity(record(None)).unwrap();
         let with = capture_identity(record(Some("octocat"))).unwrap();
         assert_eq!(with, without);
-        assert!(with.1.pointer("/snapshot/reviews/0/reviewerLogin").is_none());
+        assert!(
+            with.1
+                .pointer("/snapshot/reviews/0/reviewerLogin")
+                .is_none()
+        );
         assert_ne!(
             capture_identity(record(Some("octocat"))).unwrap().0,
-            capture_identity(serde_json::json!({"formatVersion": 1, "pullRequest": 8})).unwrap().0
+            capture_identity(serde_json::json!({"formatVersion": 1, "pullRequest": 8}))
+                .unwrap()
+                .0
         );
     }
 

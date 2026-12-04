@@ -203,7 +203,10 @@ async fn scoped_retained_prowler_selections_are_exact_bounded_and_durable() {
     // The handoff export keeps its format: it carries no people by name.
     let mut as_exported = detail["prowlerEvidence"].clone();
     for item in as_exported.as_array_mut().unwrap() {
-        item["evidence"].as_object_mut().unwrap().remove("submittedBy");
+        item["evidence"]
+            .as_object_mut()
+            .unwrap()
+            .remove("submittedBy");
     }
     assert_eq!(before["prowlerEvidence"], as_exported);
 

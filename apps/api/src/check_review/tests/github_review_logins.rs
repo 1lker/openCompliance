@@ -169,7 +169,9 @@ async fn a_capture_made_before_logins_were_stored_keeps_its_bytes_revision_and_d
     let after = capture(&pool, &workspace, 8, Some("octocat")).await;
     assert_ne!(after, before);
     let record = stored(&pool, &workspace, &after).await.join("\n");
-    assert!(record.contains(r#""reviewerLogin": "octocat""#) && record.contains(r#""reviewerId": 2"#));
+    assert!(
+        record.contains(r#""reviewerLogin": "octocat""#) && record.contains(r#""reviewerId": 2"#)
+    );
     let (status, current) = call(&app, &format!("/api/checks/{after}"), &operator, None).await;
     assert_eq!(status, StatusCode::OK, "{current}");
     let details: Vec<&str> = current["check"]["observations"]
@@ -178,7 +180,8 @@ async fn a_capture_made_before_logins_were_stored_keeps_its_bytes_revision_and_d
         .iter()
         .map(|observation| observation["detail"].as_str().unwrap())
         .collect();
-    let sentence = format!("GitHub records a review by octocat as approved. Reviewed commit {HEAD}.");
+    let sentence =
+        format!("GitHub records a review by octocat as approved. Reviewed commit {HEAD}.");
     assert!(details.contains(&sentence.as_str()), "{details:?}");
     assert!(details.iter().all(|detail| !detail.contains("actor #")));
     // The account and the review number are kept for the check's Details, never in the sentence.
