@@ -9,3 +9,17 @@ resolver = "3"
 # keep the default strip.
 [profile.release.build-override]
 strip = "none"
+
+# Dev builds keep file names and line numbers for backtraces and drop the rest of
+# the debug info; dependencies carry none. That shortens code generation and
+# linking and shrinks the target directory. Cargo reads profiles from this
+# manifest only, so the setting lives here for every workspace member.
+[profile.dev]
+debug = "line-tables-only"
+
+# A unit built with debug = false is stripped by default, and on macOS that
+# breaks the proc-macro dylibs the same way as in the release build-override
+# above, so dependencies stay unstripped.
+[profile.dev.package."*"]
+debug = false
+strip = "none"
