@@ -92,9 +92,9 @@ pub(crate) async fn delete_version(
     Path((id, version)): Path<(String, String)>,
     headers: HeaderMap,
 ) -> Result<StatusCode, DeleteFailure> {
+    let (mut tx, member) = documents_operator(&state, &headers, Some(&id)).await?;
     let id = positive_id(&id)?;
     let version = i32::try_from(positive_id(&version)?).map_err(|_| invalid())?;
-    let (mut tx, member) = documents_operator(&state, &headers, Some(id)).await?;
     workspace_document(&mut tx, &member, id, true).await?;
     if !super::version_exists(&mut tx, &member, id, version).await? {
         return Err(not_found().into());

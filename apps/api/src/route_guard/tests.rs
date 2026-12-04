@@ -118,10 +118,8 @@ async fn every_route_states_a_requirement_and_public_routes_say_why() {
     }
 }
 
-/// A sample value for every path parameter; the guard answers before the handler reads them.
-fn concrete(path: &str) -> String {
-    with_parameters(path, "1")
-}
+/// A path parameter no route accepts as an ID.
+const MALFORMED_ID: &str = "x";
 
 async fn sign_in(pool: &PgPool, app: &Router, workspace: &str, role: Role) -> String {
     let member = format!("{role:?}").to_lowercase();
@@ -150,9 +148,19 @@ async fn sign_in(pool: &PgPool, app: &Router, workspace: &str, role: Role) -> St
 }
 
 async fn call(app: &Router, route: &Declared, cookie: Option<&str>) -> (StatusCode, Value) {
+    call_with(app, route, cookie, "1").await
+}
+
+/// Calls the route with every path parameter set to `parameter`.
+async fn call_with(
+    app: &Router,
+    route: &Declared,
+    cookie: Option<&str>,
+    parameter: &str,
+) -> (StatusCode, Value) {
     let mut request = Request::builder()
         .method(route.method.clone())
-        .uri(format!("/api{}", concrete(&route.path)))
+        .uri(format!("/api{}", with_parameters(&route.path, parameter)))
         .header(header::ORIGIN, ORIGIN);
     if let Some(cookie) = cookie {
         request = request.header(header::COOKIE, cookie);
@@ -233,6 +241,15 @@ async fn every_route_answers_every_role_by_its_declared_requirement() {
                     "{} {}: answered {status} {body} to the role {role:?}, which it does not admit",
                     route.method, route.path
                 ));
+            } else if route.path.contains('{') {
+                // The role is refused before any input is read, so a malformed ID changes nothing.
+                let (status, body) = call_with(&app, route, Some(cookie), MALFORMED_ID).await;
+                if !refused_for_role(status, &body) {
+                    failures.push(format!(
+                        "{} {}: answered {status} {body} to the role {role:?} with a malformed ID",
+                        route.method, route.path
+                    ));
+                }
             }
         }
     }
