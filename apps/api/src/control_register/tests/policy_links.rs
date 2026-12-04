@@ -205,10 +205,50 @@ impl Setup {
     }
 
     async fn required(&self) -> Vec<Value> {
+        self.required_page().await["required"]
+            .as_array()
+            .unwrap()
+            .clone()
+    }
+
+    async fn required_page(&self) -> Value {
         let (status, page) = call(&self.app, REQUIRED, Some(&self.operator), None).await;
         assert_eq!(status, StatusCode::OK, "{page}");
         assert!(page["nextAfter"].is_null());
-        page["required"].as_array().unwrap().clone()
+        page
+    }
+
+    async fn adopt_entries(&self, packs: &[(&str, &str)], entries: &[&str], request: &str) {
+        let mut body = self.actor("operator", request);
+        body["libraryVersion"] = json!(shipped().version);
+        body["packs"] = json!(
+            packs
+                .iter()
+                .map(|(framework, edition)| json!({"framework":framework,"edition":edition}))
+                .collect::<Vec<_>>()
+        );
+        body["entryIds"] = json!(entries);
+        body["ownerMemberId"] = json!("operator");
+        let (status, response) = call(
+            &self.app,
+            "/api/starter-controls/adoptions",
+            Some(&self.operator),
+            Some(body),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED, "{response}");
+    }
+
+    async fn exclude(&self, title: &str) {
+        sqlx::query(
+            "UPDATE program_controls SET applicability = 'excluded', applicability_rationale = 'Out of scope'
+             WHERE workspace_id = $1 AND title = $2",
+        )
+        .bind(&self.workspace)
+        .bind(title)
+        .execute(&self.pool)
+        .await
+        .unwrap();
     }
 
     async fn events(&self, kind: &str) -> i64 {
@@ -221,6 +261,27 @@ impl Setup {
         .await
         .unwrap()
     }
+}
+
+/// The starter library entry with this title.
+fn entry_id(title: &str) -> &'static str {
+    shipped()
+        .entries
+        .iter()
+        .find(|entry| entry.title == title)
+        .unwrap_or_else(|| panic!("no starter entry {title}"))
+        .id
+        .as_str()
+}
+
+/// The requirement codes `pack`'s list gives the policy its starter control `entry` carries.
+fn listed_codes((framework, edition): (&str, &str), entry: &str) -> Vec<String> {
+    catalogue::required_policies(framework, edition)
+        .iter()
+        .find(|item| item.starter_control == entry)
+        .unwrap_or_else(|| panic!("{framework} does not list {entry}"))
+        .requirements
+        .clone()
 }
 
 fn row<'a>(rows: &'a [Value], title: &str) -> &'a Value {
@@ -651,6 +712,46 @@ async fn a_required_row_counts_acknowledgements_of_the_revision_in_force() {
         json!({"assigned":2,"acknowledged":1}),
         "{in_force}"
     );
+
+    let mut body = setup.actor("operator", "revise");
+    body["expectedRevision"] = json!(1);
+    body["title"] = json!("Access policy");
+    body["content"] = json!("Access is granted by role and reviewed every quarter.");
+    body["changeClass"] = json!("material");
+    let (status, revised) = call(
+        &setup.app,
+        &format!("{POLICIES}/{policy}/revisions"),
+        Some(&setup.operator),
+        Some(body),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{revised}");
+    setup.approve(&policy, 2, "approve-2").await;
+    sign_in(
+        &setup.pool,
+        &setup.app,
+        &setup.workspace,
+        "nadia",
+        Role::Participant,
+    )
+    .await;
+    let mut body = setup.actor("operator", "assign-nadia");
+    body["recipientMemberId"] = json!("nadia");
+    let (status, assigned) = call(
+        &setup.app,
+        &format!("{POLICIES}/{policy}/revisions/2/acknowledgements"),
+        Some(&setup.operator),
+        Some(body),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{assigned}");
+    let in_force = row(&setup.required().await, "Access control rules")["policies"][0].clone();
+    assert_eq!(in_force["policy"]["inForceRevision"], 2, "{in_force}");
+    assert_eq!(
+        in_force["acknowledgements"],
+        json!({"assigned":1,"acknowledged":0}),
+        "{in_force}"
+    );
 }
 
 #[tokio::test]
@@ -777,15 +878,7 @@ async fn rows_follow_each_packs_policy_list_with_its_need_and_the_controls_appli
         "Backup policy",
         "Information security policy",
     ] {
-        sqlx::query(
-            "UPDATE program_controls SET applicability = 'excluded', applicability_rationale = 'Out of scope'
-             WHERE workspace_id = $1 AND title = $2",
-        )
-        .bind(&setup.workspace)
-        .bind(title)
-        .execute(&setup.pool)
-        .await
-        .unwrap();
+        setup.exclude(title).await;
     }
     let rows = setup.required().await;
     assert!(
@@ -999,4 +1092,136 @@ async fn only_operators_of_the_workspace_read_or_change_policy_links() {
     assert_eq!(status, StatusCode::BAD_REQUEST, "{page}");
     assert_eq!(setup.events("policy_control_linked").await, 1);
     assert_eq!(setup.events("policy_control_unlinked").await, 0);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_listed_policy_without_an_adopted_starter_control_is_shown_as_not_adopted() {
+    let setup = setup().await;
+    setup.set_active(SOC2, true).await;
+    let listed: BTreeSet<&str> = catalogue::required_policies(SOC2.0, SOC2.1)
+        .iter()
+        .map(|item| item.starter_control.as_str())
+        .collect();
+    // The policy entries library version 2 added; a version 1 adopter has none of them.
+    let added = [
+        "risk-management-policy",
+        "backup-policy",
+        "change-management-policy",
+        "logging-and-monitoring-policy",
+        "business-continuity-policy",
+        "supplier-security-policy",
+        "data-protection-policy",
+    ];
+    let first: Vec<&str> = shipped()
+        .entries
+        .iter()
+        .filter(|entry| {
+            !entry.codes(SOC2.0, SOC2.1).is_empty() && !added.contains(&entry.id.as_str())
+        })
+        .map(|entry| entry.id.as_str())
+        .collect();
+    setup.adopt_entries(&[SOC2], &first, "adopt-v1").await;
+
+    let page = setup.required_page().await;
+    let rows = page["required"].as_array().unwrap();
+    let not_adopted = page["notAdopted"].as_array().unwrap();
+    let declined: Vec<&str> = listed
+        .iter()
+        .copied()
+        .filter(|entry| added.contains(entry))
+        .collect();
+    assert_eq!(rows.len(), listed.len() - declined.len());
+    let mut entries: Vec<&str> = not_adopted
+        .iter()
+        .map(|policy| policy["starterEntryId"].as_str().unwrap())
+        .collect();
+    entries.sort();
+    assert_eq!(entries, declined);
+    for policy in not_adopted {
+        let entry = policy["starterEntryId"].as_str().unwrap();
+        assert_eq!(needs(policy), ["aicpa-soc2-security:expected_by_auditors"]);
+        assert_eq!(
+            identifiers(&policy["requirements"], SOC2.0),
+            listed_codes(SOC2, entry)
+        );
+    }
+
+    setup.adopt_entries(&[SOC2], &declined, "adopt-v2").await;
+    let page = setup.required_page().await;
+    assert!(page["notAdopted"].as_array().unwrap().is_empty(), "{page}");
+    assert_eq!(
+        titles(page["required"].as_array().unwrap()),
+        sorted(listed_controls(&[SOC2]))
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_rows_requirement_codes_are_its_needs_codes_from_the_pack_lists() {
+    let setup = setup().await;
+    setup.set_active(ISO, true).await;
+    setup.adopt(&[ISO]).await;
+    let access = entry_id("Access control rules");
+
+    // A framework activated after adoption gives the row its list's codes with its need.
+    setup.set_active(SOC2, true).await;
+    let rows = setup.required().await;
+    let row_of_access = row(&rows, "Access control rules");
+    assert_eq!(
+        needs(row_of_access),
+        [
+            "aicpa-soc2-security:expected_by_auditors",
+            "iso-iec-27001:required_when_applicable"
+        ]
+    );
+    assert_eq!(
+        identifiers(&row_of_access["requirements"], SOC2.0),
+        listed_codes(SOC2, access)
+    );
+    assert_eq!(
+        identifiers(&row_of_access["requirements"], ISO.0),
+        listed_codes(ISO, access)
+    );
+
+    // An excluded control loses the codes of the framework whose need it dropped.
+    setup.exclude("Access control rules").await;
+    let rows = setup.required().await;
+    let row_of_access = row(&rows, "Access control rules");
+    assert_eq!(
+        needs(row_of_access),
+        ["aicpa-soc2-security:expected_by_auditors"]
+    );
+    assert!(identifiers(&row_of_access["requirements"], ISO.0).is_empty());
+    assert_eq!(
+        identifiers(&row_of_access["requirements"], SOC2.0),
+        listed_codes(SOC2, access)
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_shipped_pack_file_imports_and_an_imported_pack_never_lists_policies() {
+    let setup = setup().await;
+    setup.set_active(SOC2, true).await;
+    setup.adopt(&[SOC2]).await;
+    setup.set_active(SOC2, false).await;
+    let mut body = setup.actor("operator", "import");
+    body["format"] = json!("json");
+    body["content"] = json!(include_str!(
+        "../../../framework-packs/aicpa-soc2-security-2017.json"
+    ));
+    let (status, imported) = call(
+        &setup.app,
+        "/api/framework-packs/imports",
+        Some(&setup.operator),
+        Some(body),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{imported}");
+    assert_eq!(imported["pack"]["framework"], SOC2.0);
+    assert_eq!(imported["pack"]["active"], true);
+    let page = setup.required_page().await;
+    assert!(page["required"].as_array().unwrap().is_empty(), "{page}");
+    assert!(page["notAdopted"].as_array().unwrap().is_empty(), "{page}");
 }

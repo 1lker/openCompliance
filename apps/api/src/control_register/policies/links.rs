@@ -219,6 +219,35 @@ pub(crate) struct RequiredPolicyNeed {
     edition: String,
     pack_name: String,
     need: PolicyNeed,
+    /// Requirements the pack lists for the policy.
+    #[serde(skip)]
+    requirements: &'static [String],
+}
+
+/// The requirements each need's pack lists for the policy, in need order, so a row's codes
+/// always match its needs.
+fn listed_requirements(control_id: i64, needs: &[RequiredPolicyNeed]) -> Vec<LinkedRequirement> {
+    needs
+        .iter()
+        .flat_map(|need| {
+            let pack = catalogue::find(&need.framework, &need.edition);
+            need.requirements.iter().filter_map(move |identifier| {
+                let requirement = pack?
+                    .file
+                    .requirements
+                    .iter()
+                    .find(|requirement| &requirement.identifier == identifier)?;
+                Some(LinkedRequirement {
+                    control_id,
+                    framework: need.framework.clone(),
+                    edition: need.edition.clone(),
+                    pack_name: need.pack_name.clone(),
+                    identifier: identifier.clone(),
+                    title: requirement.title.clone(),
+                })
+            })
+        })
+        .collect()
 }
 
 /// A policy an active framework's pack lists, on the adopted starter control that carries it.
@@ -232,11 +261,26 @@ pub(crate) struct RequiredPolicy {
     control_id: String,
     control_title: String,
     control_revision: i32,
-    /// Requirements of active frameworks the control is mapped to.
+    /// Requirements each need's pack lists for the policy, in need order.
     requirements: Vec<LinkedRequirement>,
     status: RequiredPolicyStatus,
     /// Current links; the policy the status comes from is first.
     policies: Vec<RequiredPolicyLink>,
+}
+
+/// A policy an active framework's pack lists whose starter control the workspace has not
+/// adopted, including one it declined when the control was offered.
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct UnadoptedRequiredPolicy {
+    /// The policy's name in the pack list.
+    title: String,
+    /// One entry per active framework that lists the policy, in pack order.
+    needs: Vec<RequiredPolicyNeed>,
+    /// The starter library entry that carries the policy once adopted.
+    starter_entry_id: String,
+    /// Requirements each need's pack lists for the policy, in need order.
+    requirements: Vec<LinkedRequirement>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -244,6 +288,8 @@ pub(crate) struct RequiredPolicy {
 pub(crate) struct RequiredPolicyPage {
     access: Member,
     required: Vec<RequiredPolicy>,
+    /// Listed policies with no adopted starter control, by title; on the first page only.
+    not_adopted: Vec<UnadoptedRequiredPolicy>,
     #[schema(required = true)]
     next_after: Option<String>,
 }
@@ -297,7 +343,7 @@ pub(crate) struct PolicyControlLinkResponse {
     get, path="/api/program/policies/required", operation_id="listRequiredPolicies",
     params(("after"=Option<String>,Query,description="Use nextAfter from the preceding page")),
     responses(
-        (status=200,description="Up to 30 policies the active shipped frameworks list, each on the adopted starter control that carries it, oldest control first, with their linked policies",body=RequiredPolicyPage),
+        (status=200,description="Up to 30 policies the active shipped frameworks list, each on the adopted starter control that carries it, oldest control first, with their linked policies; the first page also lists the policies whose starter control is not adopted",body=RequiredPolicyPage),
         (status=400,description="Invalid cursor",body=ApiError),
         (status=401,description="Sign-in required",body=ApiError),
         (status=404,description="Policies unavailable in this scope",body=ApiError),
@@ -333,10 +379,21 @@ pub(crate) async fn required(
                     edition: edition.clone(),
                     pack_name: pack_name.clone(),
                     need: item.need,
+                    requirements: &item.requirements,
                 });
         }
     }
     let entries: Vec<&str> = listed.keys().copied().collect();
+    // An excluded control keeps its row only while a need holds whatever the applicability.
+    let unconditional: Vec<&str> = listed
+        .iter()
+        .filter(|(_, (_, needs))| {
+            needs
+                .iter()
+                .any(|need| need.need != PolicyNeed::RequiredWhenApplicable)
+        })
+        .map(|(entry, _)| *entry)
+        .collect();
     let mut controls = sqlx::query_as::<_, (i64, i32, String, String, bool)>(&format!(
         "SELECT c.id, c.revision, c.definition->>'title', entry.library_entry_id,
                 COALESCE(c.definition->>'applicability' = 'excluded', false)
@@ -344,6 +401,8 @@ pub(crate) async fn required(
          JOIN control_adoption_entries entry
            ON (entry.workspace_id, entry.control_id) = ($1, c.id)
          WHERE entry.library_entry_id = ANY($4)
+           AND (c.definition->>'applicability' IS DISTINCT FROM 'excluded'
+                OR entry.library_entry_id = ANY($5))
            AND ($2::bigint IS NULL OR c.id > $2)
          ORDER BY c.id LIMIT $3",
         definitions = current_control_definitions(),
@@ -352,17 +411,40 @@ pub(crate) async fn required(
     .bind(after)
     .bind((PAGE_SIZE + 1) as i64)
     .bind(&entries)
+    .bind(&unconditional)
     .fetch_all(&mut *tx)
     .await
     .map_err(access::unavailable)?;
+    let mut not_adopted = Vec::new();
+    if after.is_none() {
+        let adopted: Vec<String> = sqlx::query_scalar(
+            "SELECT library_entry_id FROM control_adoption_entries
+             WHERE workspace_id = $1 AND library_entry_id = ANY($2) AND control_id IS NOT NULL",
+        )
+        .bind(&member.workspace_id)
+        .bind(&entries)
+        .fetch_all(&mut *tx)
+        .await
+        .map_err(access::unavailable)?;
+        not_adopted = listed
+            .iter()
+            .filter(|(entry, _)| !adopted.iter().any(|id| id == *entry))
+            .map(|(entry, (title, needs))| UnadoptedRequiredPolicy {
+                title: (*title).to_owned(),
+                requirements: listed_requirements(0, needs),
+                needs: needs.clone(),
+                starter_entry_id: (*entry).to_owned(),
+            })
+            .collect();
+        not_adopted.sort_by_key(|policy| policy.title.clone());
+    }
     let next_after = if controls.len() > PAGE_SIZE {
         controls.truncate(PAGE_SIZE);
         controls.last().map(|(id, ..)| id.to_string())
     } else {
         None
     };
-    // An excluded control drops the needs that hold only while it is applicable, and its row
-    // when no need is left.
+    // An excluded control drops the needs that hold only while it is applicable.
     let controls: Vec<(i64, i32, String, &'static str, Vec<RequiredPolicyNeed>)> = controls
         .into_iter()
         .filter_map(|(id, revision, title, entry, excluded)| {
@@ -372,11 +454,10 @@ pub(crate) async fn required(
                 .filter(|need| !(excluded && need.need == PolicyNeed::RequiredWhenApplicable))
                 .cloned()
                 .collect();
-            (!needs.is_empty()).then_some((id, revision, title, *policy, needs))
+            Some((id, revision, title, *policy, needs))
         })
         .collect();
     let ids: Vec<i64> = controls.iter().map(|(id, ..)| *id).collect();
-    let mut requirements = requirements_of(&mut tx, &member, &ids).await?;
     let links = sqlx::query_as::<_, LinkRow>(&format!(
         "{LINK_SELECT} AND link.control_id = ANY($2) AND link.unlinked_at IS NULL
          AND policy.retired_at IS NULL ORDER BY link.id"
@@ -425,11 +506,11 @@ pub(crate) async fn required(
             );
             RequiredPolicy {
                 title: policy.to_owned(),
+                requirements: listed_requirements(id, &needs),
                 needs,
                 control_id: id.to_string(),
                 control_title: title,
                 control_revision: revision,
-                requirements: requirements.remove(&id).unwrap_or_default(),
                 status,
                 policies,
             }
@@ -438,6 +519,7 @@ pub(crate) async fn required(
     Ok(Json(RequiredPolicyPage {
         access: member,
         required,
+        not_adopted,
         next_after,
     }))
 }
