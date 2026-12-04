@@ -1533,6 +1533,7 @@ async fn a_rule_lists_the_controls_that_name_it_apart_from_those_that_pin_it_and
     assert_eq!(status, StatusCode::OK);
     assert_eq!(detail["intendedControls"], json!([]));
     assert_eq!(detail["starterControls"], json!([]));
+    assert_eq!(detail["detachedControls"], json!([]));
 
     // The connector state is the one the catalog entry already carries, never a pass.
     let (_, catalog) = get(&app, "/api/test-catalog", &operator).await;
@@ -1568,6 +1569,7 @@ async fn adopted_starter_controls_are_each_rules_intended_controls_apart_from_pi
         let (status, detail) = get(&app, &format!("/api/test-catalog/{rule}"), &operator).await;
         assert_eq!(status, StatusCode::OK, "{detail}");
         assert_eq!(detail["intendedControls"], json!([]));
+        assert_eq!(detail["detachedControls"], json!([]));
         let entry = naming_entry(shipped, version);
         assert_eq!(
             detail["starterControls"],
@@ -1628,6 +1630,12 @@ async fn adopted_starter_controls_are_each_rules_intended_controls_apart_from_pi
         );
         assert_eq!(intended[0]["ruleVersion"], version);
         assert_eq!(detail["controls"], json!([]), "{rule}");
+        assert_eq!(
+            detail["starterControls"],
+            json!([]),
+            "{rule}: an adopted entry is not offered again"
+        );
+        assert_eq!(detail["detachedControls"], json!([]), "{rule}");
         adopted.push(intended[0]["controlId"].as_str().unwrap().to_owned());
     }
 
@@ -1654,4 +1662,117 @@ async fn adopted_starter_controls_are_each_rules_intended_controls_apart_from_pi
         detail["intendedControls"][0]["controlId"],
         adopted[1].as_str()
     );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn an_adopted_entry_is_not_offered_again_when_its_control_stops_naming_the_rule() {
+    let pool = database().await;
+    let workspace = access::random_token().unwrap();
+    let other = access::random_token().unwrap();
+    let app = app(&pool, Some(&workspace));
+    let operator = sign_in(&pool, &app, &workspace, "operator", Role::Operator).await;
+    let other_operator = sign_in(&pool, &app, &other, "operator", Role::Operator).await;
+    let shipped = shipped_library();
+    let entry = naming_entry(shipped, google::RULE.version);
+    let (status, body) = post(
+        &app,
+        &format!("/api/framework-packs/shipped/{}/{}/activation", SOC2.0, SOC2.1),
+        &operator,
+        json!({"workspaceId": workspace, "memberId": "operator", "requestId": "activate-soc2", "active": true}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let adopt = |request: &str| {
+        json!({
+            "workspaceId": workspace, "memberId": "operator", "requestId": request,
+            "libraryVersion": shipped.version,
+            "packs": [{"framework": SOC2.0, "edition": SOC2.1}],
+            "entryIds": [entry.id], "ownerMemberId": "operator"
+        })
+    };
+    let (status, body) = post(
+        &app,
+        "/api/starter-controls/adoptions",
+        &operator,
+        adopt("adopt-1"),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    let google_path = format!("/api/test-catalog/{GOOGLE}");
+    let (_, detail) = get(&app, &google_path, &operator).await;
+    let control = detail["intendedControls"][0]["controlId"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    assert_eq!(detail["starterControls"], json!([]));
+
+    // The operator revises the control so that it no longer names the rule.
+    let (status, body) = post(
+        &app,
+        &format!("/api/controls/{control}/revisions"),
+        &operator,
+        json!({
+            "workspaceId": workspace, "memberId": "operator", "requestId": "drop-rule",
+            "expectedRevision": 1, "title": entry.title, "objective": entry.objective,
+            "scope": entry.scope, "ownerMemberId": "operator", "applicability": "applicable",
+            "nextReviewOn": "2027-03-01", "evidenceCadence": "policy"
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+
+    // The entry is adopted, so it is not offered; the control is named instead, as the
+    // one that adoption gave the workspace.
+    let (status, detail) = get(&app, &google_path, &operator).await;
+    assert_eq!(status, StatusCode::OK, "{detail}");
+    assert_eq!(detail["intendedControls"], json!([]));
+    assert_eq!(detail["starterControls"], json!([]));
+    assert_eq!(
+        detail["detachedControls"],
+        json!([{"controlId": control, "title": entry.title, "controlRevision": 2}])
+    );
+    let (status, body) = post(
+        &app,
+        "/api/starter-controls/adoptions",
+        &operator,
+        adopt("adopt-2"),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{body}");
+
+    // Naming the rule again makes it an intended control, no longer a detached one.
+    let (status, body) = post(
+        &app,
+        &format!("/api/controls/{control}/revisions"),
+        &operator,
+        json!({
+            "workspaceId": workspace, "memberId": "operator", "requestId": "name-rule",
+            "expectedRevision": 2, "title": entry.title, "objective": entry.objective,
+            "scope": entry.scope, "ownerMemberId": "operator", "applicability": "applicable",
+            "nextReviewOn": "2027-03-01", "evidenceCadence": "continuous_automated",
+            "automatedRule": google::RULE.version
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    let (_, detail) = get(&app, &google_path, &operator).await;
+    assert_eq!(detail["intendedControls"][0]["controlId"], control.as_str());
+    assert_eq!(detail["detachedControls"], json!([]));
+    assert_eq!(detail["starterControls"], json!([]));
+
+    // The other rule's entry was never adopted here, and another workspace has adopted
+    // nothing, so each still offers its entries.
+    let (_, github_detail) = get(&app, &format!("/api/test-catalog/{GITHUB}"), &operator).await;
+    let github_entry = naming_entry(shipped, github::RULE.version);
+    assert_eq!(
+        github_detail["starterControls"],
+        json!([{"entryId": github_entry.id, "title": github_entry.title}])
+    );
+    let (_, other_detail) = get(&app, &google_path, &other_operator).await;
+    assert_eq!(
+        other_detail["starterControls"],
+        json!([{"entryId": entry.id, "title": entry.title}])
+    );
+    assert_eq!(other_detail["detachedControls"], json!([]));
 }

@@ -6439,6 +6439,19 @@ export interface components {
             versions: components["schemas"]["TestRuleVersion"][];
         };
         /**
+         * @description A control the workspace adopted from a starter entry that names the rule, whose current
+         *     revision no longer names it.
+         */
+        TestDetachedControl: {
+            controlId: string;
+            /**
+             * Format: int32
+             * @description The control's current revision.
+             */
+            controlRevision: number;
+            title: string;
+        };
+        /**
          * @description A control whose current revision names the rule as the one that checks it, before any
          *     result is pinned to it.
          */
@@ -6472,13 +6485,21 @@ export interface components {
             access?: null | components["schemas"]["Member"];
             /** @description Controls that pin one of the rule's checks as evidence. */
             controls: components["schemas"]["TestPinnedControl"][];
+            /**
+             * @description Controls adopted from a starter entry that names this rule whose current revision no
+             *     longer names it, so adopting the entry again is not possible.
+             */
+            detachedControls: components["schemas"]["TestDetachedControl"][];
             entry: components["schemas"]["TestCatalogEntry"];
             /** @description Controls whose current revision names this rule, whether or not it has run. */
             intendedControls: components["schemas"]["TestIntendedControl"][];
             /** @description Pass as `after` to read older runs. */
             nextAfter?: string | null;
             runs: components["schemas"]["TestRun"][];
-            /** @description Starter library entries that name this rule, which give intended controls once adopted. */
+            /**
+             * @description Starter library entries that name this rule and that the workspace has not adopted,
+             *     which give intended controls once adopted.
+             */
             starterControls: components["schemas"]["TestStarterControl"][];
         };
         /**
@@ -6542,8 +6563,8 @@ export interface components {
             versionKnown: boolean;
         };
         /**
-         * @description A starter library entry that names the rule: adopting it gives the workspace a control
-         *     the rule is meant to evidence.
+         * @description A starter library entry that names the rule and that the workspace has not adopted:
+         *     adopting it gives the workspace a control the rule is meant to evidence.
          */
         TestStarterControl: {
             entryId: string;

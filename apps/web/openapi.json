@@ -31363,6 +31363,28 @@
           }
         }
       },
+      "TestDetachedControl": {
+        "type": "object",
+        "description": "A control the workspace adopted from a starter entry that names the rule, whose current\nrevision no longer names it.",
+        "required": [
+          "controlId",
+          "title",
+          "controlRevision"
+        ],
+        "properties": {
+          "controlId": {
+            "type": "string"
+          },
+          "controlRevision": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The control's current revision."
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
       "TestIntendedControl": {
         "type": "object",
         "description": "A control whose current revision names the rule as the one that checks it, before any\nresult is pinned to it.",
@@ -31449,7 +31471,8 @@
           "runs",
           "controls",
           "intendedControls",
-          "starterControls"
+          "starterControls",
+          "detachedControls"
         ],
         "properties": {
           "access": {
@@ -31468,6 +31491,13 @@
               "$ref": "#/components/schemas/TestPinnedControl"
             },
             "description": "Controls that pin one of the rule's checks as evidence."
+          },
+          "detachedControls": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TestDetachedControl"
+            },
+            "description": "Controls adopted from a starter entry that names this rule whose current revision no\nlonger names it, so adopting the entry again is not possible."
           },
           "entry": {
             "$ref": "#/components/schemas/TestCatalogEntry"
@@ -31497,7 +31527,7 @@
             "items": {
               "$ref": "#/components/schemas/TestStarterControl"
             },
-            "description": "Starter library entries that name this rule, which give intended controls once adopted."
+            "description": "Starter library entries that name this rule and that the workspace has not adopted,\nwhich give intended controls once adopted."
           }
         }
       },
@@ -31668,7 +31698,7 @@
       },
       "TestStarterControl": {
         "type": "object",
-        "description": "A starter library entry that names the rule: adopting it gives the workspace a control\nthe rule is meant to evidence.",
+        "description": "A starter library entry that names the rule and that the workspace has not adopted:\nadopting it gives the workspace a control the rule is meant to evidence.",
         "required": [
           "entryId",
           "title"
