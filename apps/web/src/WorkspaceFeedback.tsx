@@ -31,6 +31,7 @@ const labels: Record<WorkspaceView, string> = {
   "setup-check": "Running the setup check",
   connectors: "Loading connectors",
   notifications: "Loading notifications",
+  "connector-coverage": "Loading connector coverage",
 };
 
 function PendingContent({ label, children }: { label: string; children: ReactNode }) {
@@ -322,6 +323,7 @@ const layout = {
   "setup-check": () => <PendingRows count={6} framed />,
   connectors: () => <PendingRows count={2} framed />,
   notifications: () => <PendingRows count={6} framed />,
+  "connector-coverage": () => <PendingRows count={4} framed />,
 };
 
 export function WorkspacePending({ view }: { view: WorkspaceView }) {

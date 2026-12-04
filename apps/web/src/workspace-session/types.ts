@@ -34,7 +34,8 @@ export type WorkspaceView =
   | "setup-check"
   | "connectors"
   | "notifications"
-  | "tests";
+  | "tests"
+  | "connector-coverage";
 
 export type ProtectedView = Exclude<WorkspaceView, "roadmap" | "github">;
 

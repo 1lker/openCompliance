@@ -202,6 +202,12 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     validateSearch: searchParams("rule"),
     ...screenOptions("tests", () => import("./screens/TestsScreen")),
   });
+  const connectorCoverageRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths["connector-coverage"],
+    validateSearch: searchParams("connector"),
+    ...screenOptions("connector-coverage", () => import("./screens/ConnectorCoverageScreen")),
+  });
   const unknownPathRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: "$",
@@ -235,6 +241,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
       connectorsRoute,
       notificationsRoute,
       testsRoute,
+      connectorCoverageRoute,
       unknownPathRoute,
     ]),
     context: { session: {} },
