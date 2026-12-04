@@ -245,6 +245,20 @@ test("a listed policy whose starter control is not adopted is missing and adds t
   await expect(add).toBeFocused();
 });
 
+test("closing the drawer opened from a row asks before discarding a changed selection", async ({ page }) => {
+  await fixture(page);
+  const add = requiredTable(page).getByRole("row").filter({ hasText: "Risk management policy" }).getByRole("button", { name: "Add control", exact: true });
+  await add.click();
+  const drawer = page.getByRole("dialog", { name: "Add starter controls" });
+  await drawer.getByRole("checkbox", { name: /^Change management policy/ }).check();
+  await drawer.getByRole("button", { name: "Cancel", exact: true }).click();
+  const discard = page.getByRole("alertdialog", { name: "Discard changes?" });
+  await expect(discard).toBeVisible();
+  await discard.getByRole("button", { name: "Discard changes" }).click();
+  await expect(drawer).toHaveCount(0);
+  await expect(add).toBeFocused();
+});
+
 test("linking a policy from a missing row records the link and the row reads in force", async ({ page }) => {
   const { links } = await fixture(page);
   const row = requiredTable(page).getByRole("row").filter({ hasText: "Access control rules" });
