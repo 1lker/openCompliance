@@ -89,6 +89,9 @@ struct ActivityEvent {
     /// New last UTC date of audit team access, for an extension.
     #[serde(skip_serializing_if = "Option::is_none")]
     access_ends_on: Option<NaiveDate>,
+    /// Name of the vendor an audit reviewer's vendor read is about.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    vendor_name: Option<String>,
 }
 
 impl ActivityEvent {
@@ -161,7 +164,13 @@ pub(crate) async fn list(
                 engagement.title AS audit_engagement_title,
                 reviewer.display_name AS reviewer_display_name,
                 change.reason AS access_change_reason,
-                CASE WHEN change.kind = 'extended' THEN change.ends_on END AS access_ends_on
+                CASE WHEN change.kind = 'extended' THEN change.ends_on END AS access_ends_on,
+                CASE WHEN a.kind IN ('audit_vendor_read', 'audit_vendor_revisions_read')
+                     THEN (SELECT revision.name FROM vendor_revisions revision
+                           WHERE (revision.workspace_id, revision.vendor_id)
+                               = (a.workspace_id, a.audit_item_id::bigint)
+                           ORDER BY revision.revision DESC LIMIT 1)
+                END AS vendor_name
          FROM access_events a
          LEFT JOIN audit_engagements engagement
            ON (engagement.workspace_id, engagement.id) = (a.workspace_id, a.audit_engagement_id)

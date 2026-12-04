@@ -3,6 +3,7 @@ import type { components, paths } from "../generated/schema";
 import { personOf } from "../people/personRecord";
 import { sameAccess } from "../workspace-session/selectors";
 import { controlEventLabels } from "./controlEventLabels";
+import { vendorReadEventLabels } from "./vendorEventLabels";
 
 type ActivityPage = paths["/api/workspace/activity"]["get"]["responses"][200]["content"]["application/json"];
 type PersonRef = components["schemas"]["PersonRef"];
@@ -23,6 +24,7 @@ export type ActivityEvent = Omit<components["schemas"]["ActivityEvent"], "member
   reviewerDisplayName: string | null;
   accessChangeReason: string | null;
   accessEndsOn: string | null;
+  vendorName: string | null;
 };
 export const statementExported = "applicability_statement_exported";
 export const auditStatementRead = "audit_applicability_statement_read";
@@ -140,8 +142,8 @@ function optionalText(value: unknown): string | null {
   throw new Error("Invalid activity detail");
 }
 
-/** Names and the recorded reason the server adds to audit engagement events. */
-function decodeAuditDetails({ auditEngagementTitle, reviewerDisplayName, accessChangeReason, accessEndsOn }: Record<string, unknown>) {
+/** Names and the recorded reason the server adds to audit engagement and vendor read events. */
+function decodeAuditDetails({ auditEngagementTitle, reviewerDisplayName, accessChangeReason, accessEndsOn, vendorName }: Record<string, unknown>) {
   const endsOn = optionalText(accessEndsOn);
   if (endsOn !== null && !/^\d{4}-\d{2}-\d{2}$/.test(endsOn)) throw new Error("Invalid activity detail");
   return {
@@ -149,6 +151,7 @@ function decodeAuditDetails({ auditEngagementTitle, reviewerDisplayName, accessC
     reviewerDisplayName: optionalText(reviewerDisplayName),
     accessChangeReason: optionalText(accessChangeReason),
     accessEndsOn: endsOn,
+    vendorName: optionalText(vendorName),
   };
 }
 
@@ -184,6 +187,10 @@ function decodeEvent(value: unknown): ActivityEvent {
       || externalFindingId !== null || auditItemId !== null) throw new Error("Invalid activity statement target");
   } else if (applicabilityStatementId != null) {
     throw new Error("Invalid activity statement target");
+  }
+  if (vendorReadEventLabels.has(kind) && (auditEngagementId === null || !isPositiveId(auditItemId)
+    || checkId !== null || externalFindingId !== null)) {
+    throw new Error("Invalid activity vendor target");
   }
   return {
     id, recordedAt, kind, memberId, checkId, externalFindingId, auditEngagementId, auditItemId, ...control, ...policy, ...document,

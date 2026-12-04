@@ -18,6 +18,8 @@ use crate::{
     my_work,
 };
 
+mod reviewer_reads;
+
 const VENDORS: &str = "/api/vendors";
 const ATTENTION: &str = "/api/workspace/readiness/needs-attention";
 const DATABASE: &str = "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL";
@@ -878,9 +880,9 @@ async fn reviewer_reads_only_selected_vendors_and_other_roles_are_refused() {
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(body["vendor"]["name"], "Payments processor");
     let (status, _) = call(&fx.app, &unselected_path, Some(&reviewer), None).await;
-    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert_eq!(status, StatusCode::NOT_FOUND);
     let (status, _) = call(&fx.app, &selected_path, Some(&other_reviewer), None).await;
-    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert_eq!(status, StatusCode::NOT_FOUND);
     let (status, page) = call(&fx.app, VENDORS, Some(&reviewer), None).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(ids(&page["vendors"]), [selected["id"].as_str().unwrap()]);
@@ -1517,7 +1519,7 @@ async fn a_reviewer_loses_a_vendor_when_the_engagement_that_selected_it_closes_t
         let (status, body) = call(&fx.app, &path(case), Some(&reviewer), None).await;
         assert_eq!(
             (status, body["error"].clone()),
-            (StatusCode::FORBIDDEN, json!("vendor_access_denied")),
+            (StatusCode::NOT_FOUND, json!("not_found")),
             "{case}"
         );
     }

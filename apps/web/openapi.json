@@ -15979,7 +15979,7 @@
         ],
         "responses": {
           "200": {
-            "description": "The vendor with its latest reviews and revisions",
+            "description": "The vendor with its latest reviews and revisions; a reviewer's read is recorded in workspace activity for each open engagement that selects the vendor",
             "content": {
               "application/json": {
                 "schema": {
@@ -16009,7 +16009,7 @@
             }
           },
           "403": {
-            "description": "This role cannot read the vendor, or the vendor is not selected in the reviewer's engagement",
+            "description": "This role cannot read the vendor register",
             "content": {
               "application/json": {
                 "schema": {
@@ -16019,7 +16019,7 @@
             }
           },
           "404": {
-            "description": "Vendor not found in this workspace",
+            "description": "Vendor not found in this workspace, or not selected in an open engagement of the reviewer",
             "content": {
               "application/json": {
                 "schema": {
@@ -16402,7 +16402,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Up to 30 vendor revisions, newest first",
+            "description": "Up to 30 vendor revisions, newest first; a reviewer's read is recorded in workspace activity for each open engagement that selects the vendor",
             "content": {
               "application/json": {
                 "schema": {
@@ -16432,7 +16432,7 @@
             }
           },
           "403": {
-            "description": "This role cannot read the vendor, or the vendor is not selected in the reviewer's engagement",
+            "description": "This role cannot read the vendor register",
             "content": {
               "application/json": {
                 "schema": {
@@ -16442,7 +16442,7 @@
             }
           },
           "404": {
-            "description": "Vendor not found in this workspace",
+            "description": "Vendor not found in this workspace, or not selected in an open engagement of the reviewer",
             "content": {
               "application/json": {
                 "schema": {
@@ -17662,6 +17662,13 @@
                 "$ref": "#/components/schemas/Role"
               }
             ]
+          },
+          "vendorName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Name of the vendor an audit reviewer's vendor read is about."
           }
         }
       },

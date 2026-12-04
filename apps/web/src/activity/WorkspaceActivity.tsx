@@ -23,12 +23,14 @@ import {
 } from "./transport";
 import { useMemberPeople } from "../people/useMemberPeople";
 import { useWorkspaceActivity } from "./useWorkspaceActivity";
+import { vendorReadEventLabels } from "./vendorEventLabels";
 
 const labels = new Map([
   ...controlEventLabels,
   ...checkExceptionEventLabels,
   ...policyEventLabels,
   ...documentEventLabels,
+  ...vendorReadEventLabels,
   ["access_issued", "Access granted"],
   ["access_revoked", "Access revoked"],
   ["member_added", "Member added"],
@@ -96,7 +98,7 @@ function ActivityId({ label, value }: { label: string; value: string }) {
   );
 }
 
-/** Audit team events whose item is the reviewer, and access changes whose item is the recorded change. */
+/** Audit team events whose item is the reviewer, access changes whose item is the recorded change, and vendor reads whose item is the vendor. */
 const reviewerEvents: ReadonlySet<string> = new Set(["audit_reviewer_invited", "audit_reviewer_removed"]);
 const accessChangeEvents: ReadonlySet<string> = new Set(["audit_access_extended", "audit_engagement_reopened"]);
 
@@ -105,7 +107,7 @@ function ActivityText({ label, value }: { label: string; value: string }) {
   return <Text type="supporting">{label}: <bdi>{value}</bdi></Text>;
 }
 
-/** The engagement by its title and the reviewer by name, where the server sent them. */
+/** The engagement by its title, the reviewer by name and the vendor by name, where the server sent them. */
 function namedTargets(event: ActivityEvent) {
   const named: Array<{ label: string; value: string }> = [];
   if (event.auditEngagementId !== null && event.auditEngagementTitle !== null) {
@@ -114,10 +116,13 @@ function namedTargets(event: ActivityEvent) {
   if (reviewerEvents.has(event.kind) && event.reviewerDisplayName !== null) {
     named.push({ label: "Reviewer", value: event.reviewerDisplayName });
   }
+  if (vendorReadEventLabels.has(event.kind) && event.vendorName !== null) {
+    named.push({ label: "Vendor", value: event.vendorName });
+  }
   return named;
 }
 
-/** Targets still shown by ID: those without a name, leaving out the internal ID of a recorded access change. */
+/** Targets still shown by ID: those without a name, leaving out the internal ID of a recorded access change and the ID of a vendor, which is shown by name. */
 function idTargets(event: ActivityEvent) {
   return targets.flatMap(([label, field]): Array<{ field: string; label: string; value: string }> => {
     const value = event[field];
@@ -127,6 +132,7 @@ function idTargets(event: ActivityEvent) {
     if (field === "auditItemId" && reviewerEvents.has(event.kind)) {
       return event.reviewerDisplayName !== null ? [] : [{ field, label: "Reviewer", value: String(value) }];
     }
+    if (field === "auditItemId" && vendorReadEventLabels.has(event.kind)) return [];
     return [{ field, label, value: String(value) }];
   });
 }

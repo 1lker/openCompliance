@@ -161,7 +161,7 @@ test("subprocessor list is its own tab and a reviewer reads only vendors shared 
     lists.push(view);
     return route.fulfill({ json: vendorPage(reviewer, view === "subprocessors" ? [] : [payroll]) });
   });
-  await page.route("**/api/vendors/12", (route) => route.fulfill({ status: 403, json: { error: "vendor_access_denied" } }));
+  await page.route("**/api/vendors/12", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
 
   await page.goto("/?view=vendors");
   await expect(page.getByRole("table", { name: "Vendors" }).getByRole("link", { name: "Ledger Payroll" })).toBeVisible();
@@ -173,7 +173,7 @@ test("subprocessor list is its own tab and a reviewer reads only vendors shared 
   await expectNoViolations(page);
 
   await page.goto("/?view=vendors&vendor=12");
-  await expect(page.getByRole("heading", { name: "This vendor is not shared with you", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Vendor not found", level: 1 })).toBeVisible();
   await expect(page.getByRole("button", { name: "Approve" })).toHaveCount(0);
 });
 
