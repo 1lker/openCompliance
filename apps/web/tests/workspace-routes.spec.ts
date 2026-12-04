@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
+import { viewPaths } from "../src/routes/paths";
 import { person } from "./support/people";
 
 type Risk = components["schemas"]["ProgramRisk"];
@@ -37,6 +38,16 @@ async function mockChecks(page: Page, access: WorkspaceAccess) {
 function pageHeading(page: Page, name: string) {
   return page.getByRole("heading", { name, exact: true, level: 1 });
 }
+
+test("opens every workspace view at its own path", async ({ page }) => {
+  await mockSession(page, () => undefined);
+  for (const [view, path] of Object.entries(viewPaths)) {
+    await page.goto(path);
+    // A view without a route is sent to the home path before the session read that draws this heading returns.
+    await expect(page.getByRole("heading", { level: 1 }).first()).toBeVisible();
+    expect(new URL(page.url()).pathname, `the ${view} view has no route at ${path}`).toBe(path);
+  }
+});
 
 test("redirects a legacy view link to its path with every parameter and no extra history entry", async ({ page }) => {
   await mockSession(page, () => undefined);
