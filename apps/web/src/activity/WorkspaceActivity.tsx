@@ -121,7 +121,7 @@ function namedTargets(event: ActivityEvent) {
   return named;
 }
 
-/** Targets still shown by ID: those without a name, leaving out the internal ID of a recorded access change. */
+/** Targets still shown by ID: those without a name, leaving out the internal ID of a recorded access change and the ID of a vendor, which is shown by name. */
 function idTargets(event: ActivityEvent) {
   return targets.flatMap(([label, field]): Array<{ field: string; label: string; value: string }> => {
     const value = event[field];
@@ -131,9 +131,7 @@ function idTargets(event: ActivityEvent) {
     if (field === "auditItemId" && reviewerEvents.has(event.kind)) {
       return event.reviewerDisplayName !== null ? [] : [{ field, label: "Reviewer", value: String(value) }];
     }
-    if (field === "auditItemId" && vendorReadEventLabels.has(event.kind)) {
-      return event.vendorName !== null ? [] : [{ field, label: "Vendor", value: String(value) }];
-    }
+    if (field === "auditItemId" && vendorReadEventLabels.has(event.kind)) return [];
     return [{ field, label, value: String(value) }];
   });
 }

@@ -295,13 +295,12 @@ test("lists an audit reviewer's vendor reads with the engagement and the vendor 
   await page.route(activityPath, (route) => route.fulfill({ json: { access: operator, events: [
     { ...vendorRead, ...named },
     { ...vendorRead, ...named, id: "9007199254740998", kind: "audit_vendor_revisions_read" },
-    { ...vendorRead, id: "9007199254740997" },
     first,
   ], nextBefore: null } }));
 
   await page.goto("/?view=activity");
   const rows = activityList(page).getByRole("listitem");
-  await expect(rows).toHaveCount(4);
+  await expect(rows).toHaveCount(3);
   for (const [index, label] of [[0, "Vendor viewed"], [1, "Vendor history viewed"]] as const) {
     await expect(rows.nth(index)).toContainText(label);
     await expect(rows.nth(index)).toContainText("Member: assigned-reviewer");
@@ -309,9 +308,6 @@ test("lists an audit reviewer's vendor reads with the engagement and the vendor 
     await expect(rows.nth(index)).toContainText("Vendor: Payments processor");
     await expect(rows.nth(index)).not.toContainText("Audit item");
   }
-  // Without a name from the server, the vendor is shown by its ID.
-  await expect(rows.nth(2)).toContainText("Vendor: 12");
-  await expect(rows.nth(2)).not.toContainText("Audit item");
   await expect(activityList(page).getByRole("link")).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
 });
