@@ -181,7 +181,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
   const slackRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths.slack,
-    validateSearch: searchParams(),
+    validateSearch: searchParams("slackError"),
     ...screenOptions("slack", () => import("./screens/SlackScreen")),
   });
   const setupCheckRoute = createRoute({

@@ -3,6 +3,7 @@ import type { WorkspaceAccess } from "../src/api";
 import type { SlackConnection } from "../src/slack-connection/transport";
 import { routeChecks } from "./support/checkRoutes";
 import { expectNotSetUp } from "./support/notSetUp";
+import { expectOneToastOnly, notifications } from "./support/toast";
 
 const operatorAccess: WorkspaceAccess = { workspaceId: "northwind", memberId: "priya-shah", role: "operator" };
 const reviewerAccess: WorkspaceAccess = { workspaceId: "northwind", memberId: "marcus-lee", role: "reviewer" };
@@ -14,9 +15,14 @@ const notConfigured: SlackConnection = {
   connection: null,
   latestRun: null,
   health: "not_configured",
+  enterpriseInstallOffered: false,
 };
 
+/** The server accepts the workspace's team ID (T…). */
 const notConnected: SlackConnection = { ...notConfigured, configured: true, installMethod: "oauth" };
+
+/** The server accepts the Enterprise organization's ID (E…). */
+const notConnectedOrganization: SlackConnection = { ...notConnected, enterpriseInstallOffered: true };
 
 const connected: SlackConnection = {
   ...notConnected,
@@ -63,16 +69,32 @@ const connected: SlackConnection = {
   },
 };
 
-/** An Enterprise workspace connected through the workspace install, without admin.users:read. */
+/** An Enterprise workspace connected through the workspace install, without admin.users:read, on a server that accepts the organization. */
 const enterpriseWithoutScope: SlackConnection = {
   ...connected,
+  enterpriseInstallOffered: true,
   connection: { ...connected.connection!, plan: "enterprise", enterpriseScopeMissing: true },
+};
+
+/** The same workspace on a server that accepts only the workspace, where an org-level install cannot succeed. */
+const enterpriseWithoutScopeOnWorkspaceServer: SlackConnection = { ...enterpriseWithoutScope, enterpriseInstallOffered: false };
+
+/** The Enterprise organization install, which reads one workspace of the organization. */
+const organizationInstall: SlackConnection = {
+  ...connected,
+  enterpriseInstallOffered: true,
+  connection: {
+    ...connected.connection!,
+    plan: "enterprise",
+    grantedScopes: ["admin.users:read", "users:read"],
+    enterpriseInstall: true,
+  },
 };
 
 /** Slack's approval page, answered locally so no test reaches Slack. */
 const approvalPage = "https://slack.test/oauth/v2/authorize?state=approved";
 
-async function open(page: Page, access: WorkspaceAccess, reply: () => SlackConnection) {
+async function open(page: Page, access: WorkspaceAccess, reply: () => SlackConnection, path = "/slack") {
   let reads = 0;
   await page.route("**/api/session", (route) => route.fulfill({ json: access }));
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: true } }));
@@ -82,7 +104,7 @@ async function open(page: Page, access: WorkspaceAccess, reply: () => SlackConne
     return route.fulfill({ json: reply() });
   });
   await page.route("https://slack.test/**", (route) => route.fulfill({ contentType: "text/html", body: "<title>Slack</title>" }));
-  await page.goto("/slack");
+  await page.goto(path);
   return () => reads;
 }
 
@@ -104,6 +126,8 @@ test.describe("Slack connection", () => {
     const drawer = page.getByRole("dialog", { name: "Connect Slack" });
     await expect(drawer.getByLabel("Run every (hours)")).toHaveValue("24");
     await expect(drawer.getByLabel("Our identity provider enforces MFA")).toHaveCount(0);
+    // The server accepts only the workspace, so an org-level install is not offered.
+    await expect(drawer.getByLabel("Enterprise organization")).toHaveCount(0);
     await drawer.getByLabel("Most owners and admins").fill("3");
     await drawer.getByRole("button", { name: "Continue to Slack" }).click();
     await expect(page).toHaveURL(approvalPage);
@@ -111,7 +135,7 @@ test.describe("Slack connection", () => {
   });
 
   test("connects an Enterprise organization with the operator's MFA confirmation", async ({ page }) => {
-    await open(page, operatorAccess, () => notConnected);
+    await open(page, operatorAccess, () => notConnectedOrganization);
     let sent: unknown;
     await page.route("**/api/connectors/slack/start", (route) => {
       sent = route.request().postDataJSON();
@@ -141,6 +165,34 @@ test.describe("Slack connection", () => {
     expect(sent).toEqual({ intervalHours: 24, maxOwnersAndAdmins: 3, enterpriseInstall: true, ssoEnforcesMfa: false });
   });
 
+  test("tells the operator what the server administrator changes before an Enterprise reconnect", async ({ page }) => {
+    await open(page, operatorAccess, () => enterpriseWithoutScopeOnWorkspaceServer);
+    await expect(page.getByRole("table", { name: "Slack tests" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Reconnect" })).toHaveCount(0);
+    await expect(page.getByText("app-manifest-enterprise.json")).toBeVisible();
+  });
+
+  test("says which workspace an organization install reads", async ({ page }) => {
+    await open(page, operatorAccess, () => organizationInstall);
+    await expect(page.getByText("Tests read", { exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Reconnect" })).toHaveCount(0);
+  });
+
+  test("an install Slack refused comes back to this screen with an error toast", async ({ page }) => {
+    await open(page, operatorAccess, () => notConnected, "/slack?slackError=slack_team_mismatch");
+    await expect(notifications(page).getByRole("button", { name: "Dismiss notification" })).toHaveCount(1);
+    await expect(page).toHaveURL(/\/slack$/);
+    await expect(page.getByRole("button", { name: "Connect Slack" })).toBeVisible();
+  });
+
+  test("a run that fails in place reports one error toast and no page banner", async ({ page }) => {
+    await open(page, operatorAccess, () => connected);
+    await page.route("**/api/connectors/slack/run", (route) => route.fulfill({ status: 502, json: { error: "slack_unavailable" } }));
+    await page.getByRole("button", { name: "Run now" }).click();
+    await expectOneToastOnly(page);
+    await expect(page.getByRole("main").locator("[role=alert]")).toHaveCount(0);
+  });
+
   test("shows the team, the plan and each test with its result, and runs the tests now", async ({ page }) => {
     const reads = await open(page, operatorAccess, () => connected);
     let runs = 0;
@@ -157,6 +209,7 @@ test.describe("Slack connection", () => {
     await expect(table.getByText("Insufficient evidence", { exact: true })).toBeVisible();
     await page.getByRole("button", { name: "Run now" }).click();
     await expect.poll(() => runs).toBe(1);
+    await expectOneToastOnly(page);
     expect(reads()).toBe(1);
   });
 
