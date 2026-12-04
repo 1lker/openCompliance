@@ -2,16 +2,17 @@
 # Sets up the read-only service account the Open Compliance Google Cloud connector reads with.
 #
 #   deploy/gcp/setup-read-only.sh --projects my-project[,other-project] \
-#       --operator you@example.com --workspace my-workspace --interval-hours 24
+#       --operator you@example.com --workspace my-workspace
 #   deploy/gcp/setup-read-only.sh --organization 123456789012 --host-project my-ops-project \
-#       --operator you@example.com --workspace my-workspace --interval-hours 24
+#       --operator you@example.com --workspace my-workspace
 #
 # It enables the APIs the tests read, creates the service account in the host project
 # (the first listed project unless --host-project names another), grants it Security
 # Reviewer on each project or on the organization, lets the operator impersonate it
 # (Service Account Token Creator on that one account), and prints the settings to add.
 # It grants no write role and creates no key. Run it as someone who may change IAM on the
-# projects or the organization; it changes nothing else.
+# projects or the organization; it changes nothing else. With --organization it enables the
+# Storage and Cloud SQL Admin APIs only in the host project.
 set -euo pipefail
 
 NAME="open-compliance-reader"
@@ -27,7 +28,6 @@ organization=""
 host=""
 operator=""
 workspace=""
-interval=""
 
 usage() {
   sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'
@@ -41,7 +41,6 @@ while [ $# -gt 0 ]; do
     --host-project) host="${2:-}"; shift 2 ;;
     --operator) operator="${2:-}"; shift 2 ;;
     --workspace) workspace="${2:-}"; shift 2 ;;
-    --interval-hours) interval="${2:-}"; shift 2 ;;
     --service-account-name) NAME="${2:-}"; shift 2 ;;
     -h|--help) usage ;;
     *) echo "Unknown option: $1" >&2; usage ;;
@@ -54,14 +53,8 @@ fi
 if [ -z "$projects" ] && [ -z "$organization" ]; then
   echo "Name the projects (--projects) or the organization (--organization)." >&2; exit 2
 fi
-if [ -z "$operator" ] || [ -z "$workspace" ] || [ -z "$interval" ]; then
-  echo "--operator, --workspace and --interval-hours are required." >&2; exit 2
-fi
-case "$interval" in
-  ''|*[!0-9]*) echo "--interval-hours must be a whole number from 1 to 168." >&2; exit 2 ;;
-esac
-if [ "$interval" -lt 1 ] || [ "$interval" -gt 168 ]; then
-  echo "--interval-hours must be a whole number from 1 to 168." >&2; exit 2
+if [ -z "$operator" ] || [ -z "$workspace" ]; then
+  echo "--operator and --workspace are required." >&2; exit 2
 fi
 projects="${projects// /}"
 project_words="${projects//,/ }"
@@ -130,7 +123,6 @@ Done. Add these settings to the Open Compliance server and restart it:
 OPEN_COMPLIANCE_GCP_WORKSPACE=$workspace
 $scope_line
 OPEN_COMPLIANCE_GCP_SERVICE_ACCOUNT=$account
-OPEN_COMPLIANCE_GCP_INTERVAL_HOURS=$interval
 
 On the server, sign in once as $operator so Application Default Credentials can impersonate
 the service account:
