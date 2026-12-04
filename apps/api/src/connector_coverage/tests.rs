@@ -100,6 +100,9 @@ fn progress(rules: &[CatalogRule], health: HealthState, ran: &[&str]) -> Vec<Pro
             provider: rule.rule.provider,
             health,
             last_complete_run_at: ran.contains(&rule.rule.id).then(|| at(20)),
+            read_whole_scope: ran.contains(&rule.rule.id),
+            partial_reasons: Vec::new(),
+            partial_run_reason: None,
         })
         .collect()
 }
@@ -118,7 +121,7 @@ fn identifiers(codes: &[String]) -> BTreeSet<&str> {
 }
 
 #[test]
-fn only_a_set_up_connector_that_is_healthy_and_has_run_counts_as_coverage() {
+fn only_a_connected_connector_that_is_not_failing_counts_the_tests_that_have_run() {
     use HealthState::{Configured, Degraded, NotConfigured, Revoked, Verified};
     let library = library::require_valid().unwrap();
     let github_rule = &SHIPPED[..1];
@@ -130,7 +133,8 @@ fn only_a_set_up_connector_that_is_healthy_and_has_run_counts_as_coverage() {
         (Verified, false, ConnectorState::NeverRun, false),
         (Configured, true, ConnectorState::Healthy, true),
         (Verified, true, ConnectorState::Healthy, true),
-        (Degraded, true, ConnectorState::Degraded, false),
+        (Degraded, true, ConnectorState::Degraded, true),
+        (Degraded, false, ConnectorState::Degraded, false),
         (Revoked, true, ConnectorState::Failing, false),
         (Revoked, false, ConnectorState::Failing, false),
     ];
@@ -160,6 +164,43 @@ fn only_a_set_up_connector_that_is_healthy_and_has_run_counts_as_coverage() {
             BTreeSet::from(["CC5.2", "CC8.1"])
         );
     }
+}
+
+#[test]
+fn a_degraded_connector_counts_the_test_that_read_its_whole_scope_and_not_the_one_that_read_part() {
+    let library = library_with_new_rule(&["CC7.2"]);
+    let rules = [SHIPPED[1], catalog_rule(NEW_RULE)];
+    let mut items = progress(&rules, HealthState::Degraded, &[GOOGLE, NEW_RULE.id]);
+    // The second test ran, but its latest result read only part of its scope.
+    items[1].read_whole_scope = false;
+    let result = assembled(&rules, &library, &[pack(SOC2)], &items);
+    let connector = &result.connectors[0];
+    assert_eq!(connector.state, ConnectorState::Degraded);
+    assert!(connector.tests[0].covers && !connector.tests[1].covers);
+    assert_eq!(
+        identifiers(&result.codes[0].covered),
+        BTreeSet::from(["CC6.1"])
+    );
+    assert_eq!(
+        identifiers(&result.codes[0].with_test),
+        BTreeSet::from(["CC6.1", "CC7.2"])
+    );
+}
+
+#[test]
+fn a_healthy_connector_does_not_count_a_test_whose_latest_result_read_only_part_of_its_scope() {
+    let rules = [SHIPPED[1]];
+    let mut items = progress(&rules, HealthState::Verified, &[GOOGLE]);
+    items[0].read_whole_scope = false;
+    let result = assembled(
+        &rules,
+        library::require_valid().unwrap(),
+        &[pack(SOC2)],
+        &items,
+    );
+    assert_eq!(result.connectors[0].state, ConnectorState::Healthy);
+    assert!(!result.connectors[0].tests[0].covers);
+    assert!(result.codes[0].covered.is_empty());
 }
 
 #[test]
@@ -603,10 +644,12 @@ async fn a_connected_connector_that_has_not_run_or_is_failing_covers_nothing() {
     assert_eq!(test_of(&view, "github", GITHUB)["covers"], false);
     assert_eq!(framework(&view, SOC2.0)["covered"], 0);
 
+    // Degraded still asks for attention, and the test whose latest run read its whole scope counts.
     record_health(&pool, &workspace, Provider::Github, HealthState::Degraded).await;
     let (_, view) = get(&app, ENDPOINT, &operator).await;
     assert_eq!(connector(&view, "github")["state"], "degraded");
-    assert_eq!(framework(&view, SOC2.0)["covered"], 0);
+    assert_eq!(test_of(&view, "github", GITHUB)["covers"], true);
+    assert_eq!(framework(&view, SOC2.0)["covered"], 2);
 
     record_health(&pool, &workspace, Provider::Github, HealthState::Verified).await;
     let (_, view) = get(&app, ENDPOINT, &operator).await;

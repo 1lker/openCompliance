@@ -1,18 +1,19 @@
 //! Reads behind the connector coverage view: the active frameworks, how many of their
 //! requirements the coverage reaches, and the workspace's controls for each test.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use sqlx::{FromRow, PgConnection};
 
 use super::{ActivePack, Assembled, Coverage, Framework, Progress, RuleControls, assemble};
 use crate::{
     access::Member,
+    connector_contract::{CoverageReason, CoverageState},
     control_register::starter_controls::library::Library,
     framework_packs::{Origin, REQUIREMENT_IS_SECTION},
     test_catalog::{
         CatalogRule,
-        view::{self, Sources, Viewer},
+        view::{self, ScopeState, Sources, Viewer},
     },
 };
 
@@ -88,8 +89,8 @@ async fn count(
     .await
 }
 
-/// What the test catalog holds for every rule: the connector's health and the newest run that
-/// read its whole scope.
+/// What the test catalog holds for every rule: the connector's health, the newest run that read
+/// its whole scope, and whether the latest result of any scope did.
 async fn progress(
     connection: &mut PgConnection,
     viewer: Viewer<'_>,
@@ -101,15 +102,36 @@ async fn progress(
     Ok(catalog
         .entries
         .iter()
-        .map(|entry| Progress {
-            rule_id: entry.rule_id,
-            provider: entry.provider,
-            health: entry.connector_health,
-            last_complete_run_at: entry
+        .map(|entry| {
+            let read_whole_scope = entry
                 .scopes
                 .iter()
-                .filter_map(|scope| scope.last_complete_run_at)
-                .max(),
+                .any(|scope| scope.coverage == CoverageState::Complete);
+            let partial: Vec<&ScopeState> = if read_whole_scope {
+                Vec::new()
+            } else {
+                entry.scopes.iter().collect()
+            };
+            let partial_reasons: Vec<CoverageReason> = partial
+                .iter()
+                .flat_map(|scope| scope.coverage_reasons.iter().copied())
+                .collect::<BTreeSet<_>>()
+                .into_iter()
+                .collect();
+            let partial_run_reason = partial.iter().find_map(|scope| scope.run_reason.clone());
+            Progress {
+                rule_id: entry.rule_id,
+                provider: entry.provider,
+                health: entry.connector_health,
+                last_complete_run_at: entry
+                    .scopes
+                    .iter()
+                    .filter_map(|scope| scope.last_complete_run_at)
+                    .max(),
+                read_whole_scope,
+                partial_reasons,
+                partial_run_reason,
+            }
         })
         .collect())
 }

@@ -114,12 +114,12 @@ pub(crate) struct ScopeState {
     #[schema(required = true)]
     check_id: Option<String>,
     checked_at: DateTime<Utc>,
-    coverage: CoverageState,
-    coverage_reasons: Vec<CoverageReason>,
+    pub(crate) coverage: CoverageState,
+    pub(crate) coverage_reasons: Vec<CoverageReason>,
     /// Why the latest scheduled run did not read its whole window or found nothing
     /// to check, as the GitHub schedule records it.
     #[schema(required = true)]
-    run_reason: Option<String>,
+    pub(crate) run_reason: Option<String>,
     /// The most recent run that read its full scope, whatever its outcome.
     #[schema(required = true)]
     pub(crate) last_complete_run_at: Option<DateTime<Utc>>,

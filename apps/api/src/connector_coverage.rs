@@ -5,7 +5,7 @@
 //! appears here without a change to this module. Requirement codes come through the starter
 //! control library, the same source the catalog reads. A connector's state comes from the
 //! health the connector inventory records, and a test counts as coverage only when its connector
-//! is set up and healthy and the test has completed a run that read its whole scope.
+//! is set up and not failing and the test's own latest result read its whole scope.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -15,7 +15,7 @@ use utoipa::ToSchema;
 
 use crate::{
     access::Member,
-    connector_contract::{Provider, health::HealthState},
+    connector_contract::{CoverageReason, Provider, health::HealthState},
     control_register::starter_controls::library::Library,
     framework_packs::Origin,
     test_catalog::{
@@ -30,8 +30,9 @@ mod store;
 #[cfg(test)]
 mod tests;
 
-/// Where a connector stands for the workspace. Only a `Healthy` connector has tests that count
-/// as coverage.
+/// Where a connector stands for the workspace. A connector that is not set up, has never run or is
+/// failing has no test that counts as coverage; a degraded one still counts each test whose own
+/// latest result read its whole scope.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 #[schema(as = ConnectorCoverageViewState)]
@@ -59,9 +60,11 @@ impl ConnectorState {
         }
     }
 
-    /// Whether a test of a connector in this state counts once it has completed a run.
+    /// Whether a test of a connector in this state counts once its latest result read its whole
+    /// scope. A degraded connector still asks for attention; it only stops counting what it did
+    /// not read.
     fn counts(self) -> bool {
-        self == Self::Healthy
+        matches!(self, Self::Healthy | Self::Degraded)
     }
 }
 
@@ -88,9 +91,15 @@ pub(crate) struct Test {
     /// The newest run of this test that read its whole scope, in any scope.
     #[schema(required = true)]
     last_complete_run_at: Option<DateTime<Utc>>,
-    /// Whether the test counts as coverage now: its connector is set up and healthy, and the
-    /// test has completed a run.
+    /// Whether the test counts as coverage now: its connector is set up and not failing, and the
+    /// test's latest result read its whole scope.
     covers: bool,
+    /// Why the test's latest result read only part of its scope: the reasons the connector
+    /// recorded. Empty when some scope was read whole, or when no reason was recorded.
+    partial_reasons: Vec<CoverageReason>,
+    /// The GitHub schedule's own reason for a partial run, when it recorded one.
+    #[schema(required = true)]
+    partial_run_reason: Option<String>,
     /// The requirements of the active frameworks the test provides evidence for.
     requirements: Vec<Requirement>,
     /// The workspace's controls whose current revision names the test.
@@ -128,8 +137,8 @@ pub(crate) struct Framework {
     with_test: i64,
     /// Requirements with no intended automated test, so with manual evidence only.
     manual_only: i64,
-    /// Requirements covered by a test whose connector is set up and healthy and that has
-    /// completed a run.
+    /// Requirements covered by a test whose connector is set up and not failing and whose latest
+    /// result read its whole scope.
     covered: i64,
 }
 
@@ -145,12 +154,18 @@ pub(crate) struct Coverage {
 }
 
 /// What the test catalog recorded for one rule in the workspace.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub(crate) struct Progress {
     pub(crate) rule_id: &'static str,
     pub(crate) provider: Provider,
     pub(crate) health: HealthState,
     pub(crate) last_complete_run_at: Option<DateTime<Utc>>,
+    /// Whether the latest result of at least one scope of the rule read its whole scope.
+    pub(crate) read_whole_scope: bool,
+    /// When no scope was read whole: the reasons the scopes' latest results record.
+    pub(crate) partial_reasons: Vec<CoverageReason>,
+    /// When no scope was read whole: the first reason the GitHub schedule recorded.
+    pub(crate) partial_run_reason: Option<String>,
 }
 
 /// An active framework of the workspace and the shipped requirement codes its counts read.
@@ -267,7 +282,9 @@ pub(crate) fn assemble(
         for rule in rules.iter().filter(|rule| rule.rule.provider == *provider) {
             let last_complete_run_at =
                 progress_of(rule.rule.id).and_then(|item| item.last_complete_run_at);
-            let covers = state.counts() && last_complete_run_at.is_some();
+            let read_whole_scope =
+                progress_of(rule.rule.id).is_some_and(|item| item.read_whole_scope);
+            let covers = state.counts() && read_whole_scope;
             let requirements = supported(rule, library, packs);
             for requirement in &requirements {
                 providers_of_code
@@ -287,6 +304,11 @@ pub(crate) fn assemble(
                 checks: rule.versions.first().map_or("", |version| version.checks),
                 last_complete_run_at,
                 covers,
+                partial_reasons: progress_of(rule.rule.id)
+                    .map(|item| item.partial_reasons.clone())
+                    .unwrap_or_default(),
+                partial_run_reason: progress_of(rule.rule.id)
+                    .and_then(|item| item.partial_run_reason.clone()),
                 requirements,
                 intended_controls: intended,
                 starter_controls: starter,
