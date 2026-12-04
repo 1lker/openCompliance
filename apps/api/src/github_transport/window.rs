@@ -7,8 +7,8 @@ use url::Url;
 use crate::github_source::has_required_facts;
 
 use super::{
-    AppCredentials, GitHubTransport, InstallationToken, MAX_PAGES, PAGE_SIZE, Repository,
-    SourceError, WindowCaptures, WindowSource, decode, next_page,
+    AppCredentials, GitHubTransport, InstallationToken, PAGE_SIZE, Repository, SourceError,
+    WindowCaptures, WindowSource, decode, next_page,
 };
 
 const MAX_WINDOW_CAPTURES: usize = 50;
@@ -251,6 +251,14 @@ impl GitHubTransport {
         Ok(metadata.id)
     }
 
+    /// Lists closed pull requests, most recently updated first, until a page ends before
+    /// `from` or GitHub names no next page.
+    ///
+    /// GitHub's listing has no update-time filter and documents no page limit, so every
+    /// page back to `from` is read, however many pull requests were updated after the
+    /// window. The caller's capture timeout and the rate-limit handling bound the run.
+    /// https://docs.github.com/en/rest/pulls/pulls#list-pull-requests
+    /// https://docs.github.com/en/rest/using-the-rest-api/using-pagination-in-the-rest-api
     async fn list_window(
         &self,
         token: &str,
@@ -264,8 +272,10 @@ impl GitHubTransport {
         let mut known_numbers = BTreeSet::new();
         let mut previous_updated = None;
         let mut last_page = None;
+        let mut number = 0;
 
-        for number in 1..=MAX_PAGES {
+        loop {
+            number += 1;
             let page = match self
                 .list_page(token, &endpoint, number, &mut last_page)
                 .await
@@ -302,9 +312,6 @@ impl GitHubTransport {
                 return listing;
             }
         }
-
-        listing.failure = Some(SourceError::PageLimit);
-        listing
     }
 
     async fn list_page(
@@ -362,6 +369,9 @@ mod tests {
     const UNTIL: &str = "2026-01-04T00:00:00Z";
     const WITHIN: &str = "2026-01-03T00:00:00Z";
     const HEAD: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+    const LATER: &str = "2026-01-05T00:00:00Z";
+    /// Full pages of closed pull requests updated after the window, listed before it.
+    const PAGES_UPDATED_LATER: usize = 25;
 
     #[derive(Clone, Copy, PartialEq, Eq)]
     enum Mode {
@@ -375,7 +385,8 @@ mod tests {
         MissingDismissals,
         EmptyRepositoryChanged,
         TooManyCandidates,
-        OlderStartPageLimit,
+        StartBehindLaterPages,
+        UnavailableBehindLaterPages,
         MissingHead,
         InvalidHead,
         MissingAuthor,
@@ -461,17 +472,11 @@ mod tests {
                 .collect::<Vec<_>>();
             return Json(rows).into_response();
         }
-        if fixture.mode == Mode::OlderStartPageLimit {
-            assert!(query.page <= MAX_PAGES);
-            let target = fixture
-                .api
-                .join(&format!("repositories/900/pulls?page={}", query.page + 1))
-                .unwrap();
-            return (
-                [(header::LINK, format!("<{target}>; rel=\"next\""))],
-                Json(vec![pull(query.page as u64, Some(UNTIL), UNTIL)]),
-            )
-                .into_response();
+        if matches!(
+            fixture.mode,
+            Mode::StartBehindLaterPages | Mode::UnavailableBehindLaterPages
+        ) {
+            return later_pages(&fixture, query.page);
         }
         let (rows, next) = match query.page {
             1 => {
@@ -512,6 +517,37 @@ mod tests {
         let target = fixture
             .api
             .join(&format!("repositories/900/pulls?page={next}"))
+            .unwrap();
+        (
+            [(header::LINK, format!("<{target}>; rel=\"next\""))],
+            Json(rows),
+        )
+            .into_response()
+    }
+
+    /// More than twenty full pages updated after the window, then the page holding its start.
+    fn later_pages(fixture: &Fixture, page: usize) -> Response {
+        if page == 1 {
+            fixture.listing_passes.fetch_add(1, Ordering::Relaxed);
+        }
+        let rows = if page <= PAGES_UPDATED_LATER {
+            (0..PAGE_SIZE)
+                .map(|row| pull(((page - 1) * PAGE_SIZE + row + 1_000) as u64, None, LATER))
+                .collect()
+        } else if page == PAGES_UPDATED_LATER + 1 {
+            if fixture.mode == Mode::UnavailableBehindLaterPages {
+                return StatusCode::SERVICE_UNAVAILABLE.into_response();
+            }
+            vec![
+                pull(5, Some(WITHIN), WITHIN),
+                pull(4, Some("2026-01-01T00:00:00Z"), "2026-01-01T00:00:00Z"),
+            ]
+        } else {
+            panic!("collector requested a page past the verified lower bound");
+        };
+        let target = fixture
+            .api
+            .join(&format!("repositories/900/pulls?page={}", page + 1))
             .unwrap();
         (
             [(header::LINK, format!("<{target}>; rel=\"next\""))],
@@ -779,18 +815,37 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn distinguishes_candidate_overflow_from_an_unreachable_window_start() {
+    async fn distinguishes_candidate_overflow_from_a_window_start_behind_many_pages() {
         let (too_many, fixture) = capture(Mode::TooManyCandidates).await;
         assert_eq!(too_many.failure, Some(SourceError::WindowLimit));
         assert!(too_many.captures.is_empty());
         assert_eq!(fixture.detail_reads.load(Ordering::Relaxed), 0);
         assert_eq!(fixture.listing_pages.load(Ordering::Relaxed), 1);
 
-        let (too_old, fixture) = capture(Mode::OlderStartPageLimit).await;
-        assert_eq!(too_old.failure, Some(SourceError::PageLimit));
-        assert!(too_old.captures.is_empty());
+        // More than 2000 pull requests updated after the window are listed before it.
+        let (behind, fixture) = capture(Mode::StartBehindLaterPages).await;
+        assert_eq!(behind.failure, None);
+        assert_eq!(
+            behind
+                .captures
+                .iter()
+                .map(|(number, _)| number.get())
+                .collect::<Vec<_>>(),
+            vec![5]
+        );
+        assert_eq!(fixture.detail_reads.load(Ordering::Relaxed), 1);
+        assert_eq!(fixture.listing_passes.load(Ordering::Relaxed), 2);
+        assert_eq!(
+            fixture.listing_pages.load(Ordering::Relaxed),
+            2 * (PAGES_UPDATED_LATER + 1)
+        );
+
+        // A listing that stops before the window's start leaves it incomplete.
+        let (unreached, fixture) = capture(Mode::UnavailableBehindLaterPages).await;
+        assert_eq!(unreached.failure, Some(SourceError::Unavailable));
+        assert!(unreached.captures.is_empty());
         assert_eq!(fixture.detail_reads.load(Ordering::Relaxed), 0);
-        assert_eq!(fixture.listing_pages.load(Ordering::Relaxed), MAX_PAGES);
+        assert_eq!(fixture.listing_passes.load(Ordering::Relaxed), 1);
     }
 
     #[tokio::test]
