@@ -9821,7 +9821,7 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
             "content": {
               "application/json": {
                 "schema": {
@@ -9831,7 +9831,7 @@
             }
           },
           "403": {
-            "description": "Operator access is required",
+            "description": "Operator access is required; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -9899,7 +9899,7 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
             "content": {
               "application/json": {
                 "schema": {
@@ -9909,7 +9909,7 @@
             }
           },
           "403": {
-            "description": "Operator access is required, or the request origin was refused",
+            "description": "Operator access is required, or the request origin was refused; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -9969,7 +9969,7 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
             "content": {
               "application/json": {
                 "schema": {
@@ -9979,7 +9979,7 @@
             }
           },
           "403": {
-            "description": "Operator access is required, or the request origin was refused",
+            "description": "Operator access is required, or the request origin was refused; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -10059,7 +10059,7 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
             "content": {
               "application/json": {
                 "schema": {
@@ -10069,7 +10069,7 @@
             }
           },
           "403": {
-            "description": "Operator access is required, or the request origin was refused",
+            "description": "Operator access is required, or the request origin was refused; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -10130,7 +10130,7 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
             "content": {
               "application/json": {
                 "schema": {
@@ -10140,7 +10140,7 @@
             }
           },
           "403": {
-            "description": "Operator access is required, or the request origin was refused",
+            "description": "Operator access is required, or the request origin was refused; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {

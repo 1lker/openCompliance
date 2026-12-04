@@ -15742,7 +15742,7 @@ export interface operations {
                     "application/json": components["schemas"]["EmailDomains"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -15751,7 +15751,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Operator access is required */
+            /** @description Operator access is required; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -15811,7 +15811,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -15820,7 +15820,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Operator access is required, or the request origin was refused */
+            /** @description Operator access is required, or the request origin was refused; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -15876,7 +15876,7 @@ export interface operations {
                     "application/json": components["schemas"]["EmailDomains"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -15885,7 +15885,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Operator access is required, or the request origin was refused */
+            /** @description Operator access is required, or the request origin was refused; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -15954,7 +15954,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -15963,7 +15963,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Operator access is required, or the request origin was refused */
+            /** @description Operator access is required, or the request origin was refused; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -16013,7 +16013,7 @@ export interface operations {
                     "application/json": components["schemas"]["EmailDomains"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -16022,7 +16022,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Operator access is required, or the request origin was refused */
+            /** @description Operator access is required, or the request origin was refused; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
