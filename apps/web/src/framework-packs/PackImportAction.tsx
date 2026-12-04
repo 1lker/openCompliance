@@ -5,7 +5,7 @@ import { ApiError, type WorkspaceAccess } from "../api";
 import { useActionToast } from "../ui/feedback";
 import StarterControlsDrawer from "../starter-controls/StarterControlsDrawer";
 import ImportPackDrawer from "./ImportPackDrawer";
-import { packHref } from "./pack-display";
+import { packSearch } from "./pack-display";
 import { parsePackKey } from "./transport";
 import { isScopeFailure } from "./useFrameworkPacks";
 
@@ -32,7 +32,7 @@ function PackImportAction({ access, onNavigateSearch, onAccessChange }: Props) {
         onClick={() => { starterOpener.current?.focus(); toast.clearFailures(); setOpen("starter"); }} />
       <ImportPackDrawer access={access} isOpen={open === "pack"}
         onClose={() => { setOpen(undefined); packOpener.current?.focus(); }}
-        onImported={(pack) => { setOpen(undefined); onNavigateSearch(packHref(pack).slice(1)); }}
+        onImported={(pack) => { setOpen(undefined); onNavigateSearch(packSearch(pack)); }}
         onScopeFailure={onScopeFailure} />
       <StarterControlsDrawer access={access} isOpen={open === "starter"}
         onClose={() => { setOpen(undefined); starterOpener.current?.focus(); }}

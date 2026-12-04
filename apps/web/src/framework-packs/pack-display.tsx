@@ -2,13 +2,18 @@ import { Text } from "@astryxdesign/core/Text";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import { packKey, type PackKey, type PackSummary } from "./transport";
-import { workspaceHref } from "../routes/paths";
+import { hrefForViewSearch } from "../routes/paths";
 
-export function packHref(pack?: PackKey, requirement?: string) {
-  const params = new URLSearchParams();
+/** The Frameworks view search for a pack and requirement, as `onNavigateSearch` takes it. */
+export function packSearch(pack?: PackKey, requirement?: string) {
+  const params = new URLSearchParams({ view: "frameworks" });
   if (pack) params.set("pack", packKey(pack));
   if (requirement) params.set("requirement", requirement);
-  return workspaceHref("frameworks", params);
+  return `?${params}`;
+}
+
+export function packHref(pack?: PackKey, requirement?: string) {
+  return hrefForViewSearch(packSearch(pack, requirement));
 }
 
 export function OriginLabel({ pack }: { pack: Pick<PackSummary, "origin"> }) {

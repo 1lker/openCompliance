@@ -16,7 +16,7 @@ import type { ApiError, WorkspaceAccess } from "../api";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import MapControlDrawer, { type MapStart } from "./MapControlDrawer";
-import { OriginLabel, packHref } from "./pack-display";
+import { OriginLabel, packSearch } from "./pack-display";
 import { readGaps, type GapView as Gaps, type PackKey, type Requirement } from "./transport";
 import { useFrameworkResource, useIsNarrow } from "./useFrameworkPacks";
 import { CoverageText } from "../ui/status/CoverageText";
@@ -127,7 +127,7 @@ export default function GapView({ access, pack, requirement, onNavigateSearch, o
   const lastRequirement = useRef<string | null>(null);
 
   const open = useCallback((id: string | null) => {
-    onNavigateSearch(packHref(pack, id ?? undefined).slice(1));
+    onNavigateSearch(packSearch(pack, id ?? undefined));
   }, [onNavigateSearch, pack]);
 
   const view = gaps.data?.value;
