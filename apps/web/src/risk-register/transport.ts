@@ -1,6 +1,7 @@
 import type { WorkspaceAccess } from "../api";
 import { isValidMemberId } from "../assignment-members/transport";
 import { ControlScopeError, requestControlResponse } from "../controls/transport";
+import { isCheckId } from "../exception-readiness/transport";
 import type { paths } from "../generated/schema";
 import { peopleOf, type OptionalPeople } from "../people/personRecord";
 import { decodeScopeEntrySummary, isProgramRecordId, listProgramRecords, trimProgramText } from "../program-scope/transport";
@@ -9,10 +10,16 @@ type Endpoint = paths["/api/program/risks"];
 type Revisions = paths["/api/program/risks/{id}/revisions"];
 type Create = Endpoint["post"]["requestBody"]["content"]["application/json"];
 type Revise = Revisions["post"]["requestBody"]["content"]["application/json"];
-export type Risk = OptionalPeople<
-  Endpoint["get"]["responses"][200]["content"]["application/json"]["risks"][number],
-  "owner" | "createdBy" | "revisedBy"
->;
+type ListedRisk = Endpoint["get"]["responses"][200]["content"]["application/json"]["risks"][number];
+export const riskExceptionStates = ["pending", "approved", "rejected", "expired"] as const;
+export type RiskExceptionState = (typeof riskExceptionStates)[number];
+/** A check exception that names the risk. */
+export type RiskException = {
+  id: string; checkId: string; checkTitle: string; state: RiskExceptionState; expiresAt: string;
+};
+export type Risk = OptionalPeople<Omit<ListedRisk, "exceptions">, "owner" | "createdBy" | "revisedBy"> & {
+  exceptions: RiskException[];
+};
 export type RiskDefinition = Required<Omit<Create, "workspaceId" | "memberId" | "requestId">>;
 export type RiskScopeSelection = Risk["scopeEntries"][number] & { description?: string };
 type RiskWriteResult = { status: 200 | 201; risk: Risk };
@@ -37,6 +44,10 @@ function riskLevel(value: unknown): value is RiskLevel | null {
 
 function treatmentStrategy(value: unknown): value is TreatmentStrategy {
   return typeof value === "string" && Object.hasOwn(treatmentStrategies, value);
+}
+
+function riskExceptionState(value: unknown): value is RiskExceptionState {
+  return typeof value === "string" && (riskExceptionStates as readonly string[]).includes(value);
 }
 
 function validText(value: unknown, max: number): value is string {
@@ -79,11 +90,26 @@ function decodeTreatment(value: unknown): Risk["treatment"] {
   return { strategy, rationale };
 }
 
+function decodeRiskException(value: unknown): RiskException {
+  const { id, checkId, checkTitle, state, expiresAt } = record(value);
+  if (!isProgramRecordId(id) || !isCheckId(checkId) || typeof checkTitle !== "string" || !checkTitle.trim()
+    || checkTitle.includes("\0") || !riskExceptionState(state)
+    || typeof expiresAt !== "string" || !Number.isFinite(Date.parse(expiresAt))) throw new ControlScopeError();
+  return { id, checkId, checkTitle, state, expiresAt };
+}
+
+/** A payload from before risks listed their exceptions has no field; that reads as none. */
+function decodeRiskExceptions(value: unknown): RiskException[] {
+  if (value === undefined) return [];
+  if (!Array.isArray(value)) throw new ControlScopeError();
+  return value.map(decodeRiskException);
+}
+
 function decodeRisk(value: unknown): Risk {
   const raw = record(value);
   const {
     id, title, riskStatement, ownerMemberId, ownerActive, scopeEntries, likelihood, impact, treatment, createdAt, createdByMemberId,
-    revision, revisedAt, revisedByMemberId,
+    revision, revisedAt, revisedByMemberId, exceptions,
   } = raw;
   const people = peopleOf(raw, { owner: "ownerMemberId", createdBy: "createdByMemberId", revisedBy: "revisedByMemberId" });
   if (!people) throw new ControlScopeError();
@@ -107,7 +133,7 @@ function decodeRisk(value: unknown): Risk {
     ...people,
     id, title, riskStatement, ownerMemberId, ownerActive, scopeEntries: entries,
     likelihood, impact, treatment: decodeTreatment(treatment), createdAt, createdByMemberId,
-    revision, revisedAt, revisedByMemberId,
+    revision, revisedAt, revisedByMemberId, exceptions: decodeRiskExceptions(exceptions),
   };
 }
 

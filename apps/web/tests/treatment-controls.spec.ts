@@ -18,6 +18,7 @@ const risk: Risk = {
   ownerMemberId: operator.memberId, ownerActive: true, scopeEntries: [], likelihood: "medium", impact: "high",
   treatment: { strategy: "mitigate", rationale: "Require explicit approvals." },
   createdAt: timestamp, createdByMemberId: operator.memberId, revision: 2, revisedAt: timestamp, revisedByMemberId: operator.memberId,
+  exceptions: [],
 };
 const current: Control = {
   id: "12", title: "Approve deployments", objective: "Required for customer deployments.",

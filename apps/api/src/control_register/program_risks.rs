@@ -27,7 +27,8 @@ use crate::{
 pub(crate) mod revisions;
 pub(crate) mod treatment_controls;
 
-const FIELDS: &str = concat!("risk.id::text AS id, snapshot.title, snapshot.risk_statement, snapshot.owner_member_id,
+const FIELDS: &str = concat!(
+    "risk.id::text AS id, snapshot.title, snapshot.risk_statement, snapshot.owner_member_id,
     snapshot.likelihood, snapshot.impact, risk.created_at, risk.created_by_member_id,
     snapshot.revision, snapshot.revised_at, snapshot.revised_by_member_id, ",
     person_sql!("risk.workspace_id", "snapshot.owner_member_id"), " AS owner, ",
@@ -39,7 +40,21 @@ const FIELDS: &str = concat!("risk.id::text AS id, snapshot.title, snapshot.risk
     CASE WHEN snapshot.treatment_strategy IS NULL THEN 'null'::jsonb ELSE
         jsonb_build_object('strategy', snapshot.treatment_strategy, 'rationale', snapshot.treatment_rationale)
     END AS treatment,
-    COALESCE(scope.entries,'[]'::jsonb) AS scope_entries");
+    COALESCE(scope.entries,'[]'::jsonb) AS scope_entries",
+    ",
+    COALESCE((
+        SELECT jsonb_agg(jsonb_build_object(
+            'id', p.id::text, 'checkId', p.check_id, 'checkTitle', recorded.title,
+            'state', ",
+    crate::check_review::exceptions::exception_state_sql!(),
+    ", 'expiresAt', p.expires_at) ORDER BY p.id DESC)
+        FROM check_exception_proposals p
+        JOIN checks recorded ON (recorded.workspace_id, recorded.id) = (p.workspace_id, p.check_id)
+        LEFT JOIN check_exception_decisions d
+          ON (d.workspace_id, d.check_id, d.exception_id) = (p.workspace_id, p.check_id, p.id)
+        WHERE (p.workspace_id, p.risk_id) = (risk.workspace_id, risk.id)
+    ), '[]'::jsonb) AS exceptions"
+);
 const SCOPE_JOIN: &str = "LEFT JOIN LATERAL (
     SELECT jsonb_agg(jsonb_build_object('id', entry.id::text, 'kind', entry.kind, 'name', entry.name)
                      ORDER BY entry.id) AS entries
@@ -167,6 +182,19 @@ struct ProgramRisk {
     created_by: PersonRef,
     #[sqlx(json)]
     revised_by: PersonRef,
+    /// Check exceptions that name this risk as the one they accept, newest first.
+    #[sqlx(json)]
+    exceptions: Vec<RiskException>,
+}
+
+#[derive(Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+struct RiskException {
+    id: String,
+    check_id: String,
+    check_title: String,
+    state: crate::check_review::exceptions::ExceptionState,
+    expires_at: DateTime<Utc>,
 }
 
 impl ProgramRisk {

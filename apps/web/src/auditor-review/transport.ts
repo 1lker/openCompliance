@@ -1,4 +1,4 @@
-import type { Check, CheckStatus, Observation, WorkspaceAccess } from "../api";
+import { decodeCheckSource, type Check, type CheckStatus, type Observation, type WorkspaceAccess } from "../api";
 import {
   ReviewApiError,
   type CheckReview,
@@ -114,6 +114,7 @@ function parseEvidenceCheck(value: unknown, expectedCheckId?: string): Check {
     rule: value.rule,
     observations: value.observations.map(parseObservation),
     ...(value.bundleAvailable !== undefined ? { bundleAvailable: value.bundleAvailable } : {}),
+    ...(value.source !== undefined && value.source !== null ? { source: decodeCheckSource(value.source) } : {}),
   };
 }
 

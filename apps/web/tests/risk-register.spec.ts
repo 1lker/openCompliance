@@ -1,10 +1,11 @@
 import { expect, test, type Locator, type Page, type Route } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
-import type { Risk } from "../src/risk-register/transport";
+import type { Risk as DecodedRisk, RiskException } from "../src/risk-register/transport";
 import { scanAccessibility } from "./support/accessibility";
 import { person } from "./support/people";
 
+type Risk = Omit<DecodedRisk, "exceptions"> & { exceptions?: RiskException[] };
 type CreateRisk = components["schemas"]["CreateProgramRisk"];
 type ReviseRisk = components["schemas"]["ReviseProgramRisk"];
 type ScopeEntry = components["schemas"]["ScopeEntry"];
@@ -26,6 +27,13 @@ const publicEntry: ScopeEntry = {
 const internalEntry: ScopeEntry = {
   ...publicEntry, id: "20", description: `Processes internal reimbursements.\n${"a".repeat(320)}`,
 };
+const namingExceptions: RiskException[] = [
+  { id: "7", checkId: "check-42", checkTitle: "Branch protection on main", state: "approved", expiresAt: "2027-01-14T00:00:00Z" },
+  { id: "9", checkId: "check-57", checkTitle: "Restore drill is reviewed", state: "pending", expiresAt: "2027-02-02T00:00:00Z" },
+  { id: "11", checkId: "check-61", checkTitle: "Signed commits are required", state: "rejected", expiresAt: "2027-03-09T00:00:00Z" },
+  { id: "12", checkId: "check-70", checkTitle: "Dependency review gate", state: "expired", expiresAt: "2026-11-20T00:00:00Z" },
+];
+const evidenceLinks = "a[href*='view=evidence']";
 
 async function mockSession(page: Page, getAccess: () => WorkspaceAccess | undefined = () => operator) {
   await page.route("**/api/session", (route) => {
@@ -175,6 +183,36 @@ test("records qualitative risk and treatment with multiple exact scope choices a
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
 });
 
+test("lists the check exceptions that name a risk and links each to its check", async ({ page }) => {
+  await mockSession(page);
+  const named: Risk = { ...original, exceptions: namingExceptions };
+  await page.route(riskPath, (route) => route.fulfill({ json: { access: operator, risks: [named, { ...original, id: "28", title: "Backups are never restored" }], nextBefore: null } }));
+  await page.goto("/?view=risk-register");
+  const list = page.getByRole("list", { name: "Recorded risks" });
+  await expect(list.getByRole("listitem").first()).toBeVisible();
+  const exceptions = list.getByRole("list", { name: "Check exceptions" });
+  await expect(exceptions).toHaveCount(1);
+  await expect(exceptions.getByRole("listitem")).toHaveCount(namingExceptions.length);
+  const links = exceptions.getByRole("link");
+  await expect(links).toHaveCount(namingExceptions.length);
+  for (const [index, exception] of namingExceptions.entries()) {
+    const href = await links.nth(index).getAttribute("href");
+    const target = new URL(href ?? "", "http://localhost");
+    expect(Object.fromEntries(target.searchParams)).toEqual({ view: "evidence", check: exception.checkId });
+    await expect(links.nth(index)).toHaveText(exception.checkTitle);
+  }
+  const dates = exceptions.locator("time");
+  await expect(dates).toHaveCount(namingExceptions.length);
+  for (const [index, exception] of namingExceptions.entries()) {
+    await expect(dates.nth(index)).toHaveAttribute("datetime", exception.expiresAt);
+  }
+  await expect(exceptions).not.toContainText(/\d{4}-\d{2}-\d{2}T/);
+  await expect(list.getByRole("listitem").filter({ hasText: "Backups are never restored" }).locator(evidenceLinks)).toHaveCount(0);
+  const scan = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
+  expect(scan.violations.map(({ id }) => id)).toEqual([]);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
+});
+
 test("requires a returned operator and accepts a risk without assessment, scope entries, or treatment", async ({ page }) => {
   await mockSession(page);
   const writes: CreateRisk[] = [];
@@ -299,6 +337,7 @@ test("prefills existing choices, explicitly reloads a stale risk and pages its p
     ownerMemberId: "owner-outside-first-page", ownerActive: true, likelihood: "high", impact: "medium",
     treatment: { strategy: "mitigate", rationale: "Exercise the backup path." },
     scopeEntries: [{ id: internalEntry.id, name: internalEntry.name, kind: internalEntry.kind }],
+    exceptions: namingExceptions.slice(0, 1),
   };
   const revisionThree: Risk = {
     ...revisionTwo, revision: 3, title: "Restores can miss the audit window", ownerActive: false,
@@ -362,6 +401,7 @@ test("prefills existing choices, explicitly reloads a stale risk and pages its p
   await save.click();
   await expect(page.getByRole("status").filter({ hasText: "Risk reassessment saved." })).toBeVisible();
   await expect(list).toContainText("Revision 4");
+  await expect(list.locator(evidenceLinks)).toHaveCount(1);
   expect(writes.map(({ expectedRevision, ownerMemberId, scopeEntryIds }) => ({ expectedRevision, ownerMemberId, scopeEntryIds }))).toEqual([
     { expectedRevision: 2, ownerMemberId: revisionTwo.ownerMemberId, scopeEntryIds: [internalEntry.id] },
     { expectedRevision: 3, ownerMemberId: owner, scopeEntryIds: [internalEntry.id, publicEntry.id] },

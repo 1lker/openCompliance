@@ -12,8 +12,8 @@ import { VStack } from "@astryxdesign/core/VStack";
 import type { ApiError, WorkspaceAccess } from "../api";
 import type { NeedsAttentionSnapshot } from "../overview-workflow/workflowState";
 import { personInSentence } from "../program-scope/ScopeRecords";
-import { FORMER_OPERATOR_LABEL } from "../ui/Person";
-import { CheckTimestamp } from "../WorkspaceOverview";
+import { DateText } from "../ui/DateText";
+import { FORMER_OPERATOR_LABEL, NO_OWNER_LABEL } from "../ui/Person";
 import {
   attentionGroupKeys,
   attentionRowHref,
@@ -28,6 +28,7 @@ import "./needs-attention.css";
 const groupTitles: Record<AttentionGroupKey, string> = {
   overdueReviews: "Control reviews overdue",
   expiredExceptions: "Expired exceptions on failing checks",
+  overdueRemediations: "Remediation tasks overdue",
   missingOwners: "Missing or inactive owners",
   scopeEvidenceGaps: "Scoped controls without current evidence",
   policyReviews: "Policy drafts awaiting review",
@@ -41,6 +42,7 @@ const groupTitles: Record<AttentionGroupKey, string> = {
 const sinceLabels: Record<AttentionGroupKey, string> = {
   overdueReviews: "Overdue · review due",
   expiredExceptions: "Expired",
+  overdueRemediations: "Overdue · due",
   missingOwners: "",
   scopeEvidenceGaps: "",
   policyReviews: "Drafted",
@@ -62,27 +64,15 @@ const recordKindLabels: Record<AttentionRow["recordKind"], string> = {
 };
 
 const datePattern = /^\d{4}-\d{2}-\d{2}$/;
-const dateFormatter = new Intl.DateTimeFormat("en-GB", {
-  day: "numeric",
-  month: "short",
-  year: "numeric",
-  timeZone: "UTC",
-});
 const pendingRows = 3;
 
 function Since({ value }: { value: string }) {
-  if (datePattern.test(value)) {
-    return (
-      <time dateTime={value} className="check-timestamp">
-        {dateFormatter.format(new Date(`${value}T00:00:00Z`))}
-      </time>
-    );
-  }
-  return <CheckTimestamp value={value} compact />;
+  return <DateText value={value} withTime={!datePattern.test(value)} />;
 }
 
+/** The owner by name; the member ID stands in only for a release that sends no person. */
 function Owner({ row }: { row: AttentionRow }) {
-  if (!row.ownerMemberId) return <>No owner</>;
+  if (!row.ownerMemberId) return <>{NO_OWNER_LABEL}</>;
   return (
     <>
       Owner <bdi>{row.owner ? personInSentence(row.owner, row.ownerActive) : row.ownerMemberId}</bdi>
@@ -186,7 +176,7 @@ export default function NeedsAttention({
         {data && (
           <Text as="p" type="supporting" color="secondary" hasTabularNumbers>
             {attentionTotal(data.groups)} across all program scope entries · As of{" "}
-            <CheckTimestamp value={data.asOf} compact />
+            <DateText value={data.asOf} withTime />
           </Text>
         )}
       </HStack>

@@ -2341,7 +2341,7 @@
             }
           },
           "400": {
-            "description": "Invalid proposal or expiry",
+            "description": "Invalid proposal, an expiry in the past, or an expiry beyond the maximum exception length (expiry_beyond_maximum)",
             "content": {
               "application/json": {
                 "schema": {
@@ -2392,6 +2392,95 @@
           },
           "500": {
             "description": "Exception could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/checks/{id}/exceptions/{exception_id}/covered-runs": {
+      "get": {
+        "tags": [
+          "check_review::exceptions::coverage"
+        ],
+        "operationId": "listExceptionCoveredRuns",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Check the exception was decided on",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "exception_id",
+            "in": "path",
+            "description": "Exception ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "description": "Return runs older than this covered check ID",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Later failed runs the exception covered, newest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CoveredRunPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid exception ID or cursor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Check or exception unavailable in scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Covered runs unavailable",
             "content": {
               "application/json": {
                 "schema": {
@@ -13308,6 +13397,292 @@
         }
       }
     },
+    "/api/remediations": {
+      "get": {
+        "tags": [
+          "remediation_tasks"
+        ],
+        "operationId": "listRemediationTasks",
+        "parameters": [
+          {
+            "name": "before",
+            "in": "query",
+            "description": "Return tasks before this task ID",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "checkId",
+            "in": "query",
+            "description": "Only the tasks of this check's subject: its rule and target for a connector check",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sourceKind",
+            "in": "query",
+            "description": "Only the tasks of this source kind; requires sourceId",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/SourceKind"
+            }
+          },
+          {
+            "name": "sourceId",
+            "in": "query",
+            "description": "Only the tasks of this source's subject",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Remediation tasks of every check source, newest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemediationTaskPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid cursor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Operator role required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Tasks unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "remediation_tasks"
+        ],
+        "operationId": "assignRemediationTask",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AssignRemediationTask"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Task of the source's subject opened, reassigned, returned or replayed for the same request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemediationTask"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or owner, a due date before today (UTC), or a due date other than the default without a reason",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, session or operator role refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Source unavailable in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Source not failing or already fixed, severity or due date fixed, or request reused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "RemediationTask could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/remediations/due-dates": {
+      "get": {
+        "tags": [
+          "remediation_tasks"
+        ],
+        "operationId": "getRemediationDueDates",
+        "parameters": [
+          {
+            "name": "sourceKind",
+            "in": "query",
+            "description": "Source kind of the record a task would be opened from",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/SourceKind"
+            }
+          },
+          {
+            "name": "sourceId",
+            "in": "query",
+            "description": "The failed check, the check with the noted exception, or the finding",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default due date of each severity for a source that can take a task now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DueDateDefaults"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid source",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Operator role required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Source unavailable in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Source not failing or already fixed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Due dates unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/remediations/github": {
       "get": {
         "tags": [
@@ -13567,6 +13942,107 @@
           },
           "500": {
             "description": "Remediation could not be verified",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/remediations/{id}/fix": {
+      "post": {
+        "tags": [
+          "remediation_tasks"
+        ],
+        "operationId": "recordRemediationFix",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Remediation task ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordRemediationFix"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Task closed with the evidence document of the fix",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemediationTask"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, session or operator role refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Task or document version unavailable in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The source closes only by a later complete passing run, or the task closed with other evidence",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Fix could not be recorded",
             "content": {
               "application/json": {
                 "schema": {
@@ -16602,6 +17078,59 @@
         },
         "additionalProperties": false
       },
+      "AssignRemediationTask": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId",
+          "sourceKind",
+          "sourceId",
+          "ownerMemberId",
+          "severity"
+        ],
+        "properties": {
+          "dueOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "Day the fix is due (UTC); the severity's default when absent. Fixed when the task is first\nrecorded."
+          },
+          "dueReason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why the due date differs from the severity's default; required when it does."
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "ownerMemberId": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "severity": {
+            "$ref": "#/components/schemas/Severity",
+            "description": "How urgent the fix is. Fixed when the task is first recorded."
+          },
+          "sourceId": {
+            "type": "string",
+            "description": "The failed check, the check with the noted exception, or the finding."
+          },
+          "sourceKind": {
+            "$ref": "#/components/schemas/SourceKind"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "AssignRequest": {
         "type": "object",
         "required": [
@@ -16877,6 +17406,7 @@
         "required": [
           "overdueReviews",
           "expiredExceptions",
+          "overdueRemediations",
           "missingOwners",
           "scopeEvidenceGaps",
           "policyReviews",
@@ -16893,11 +17423,15 @@
           },
           "expiredExceptions": {
             "$ref": "#/components/schemas/AttentionGroup",
-            "description": "Approved exceptions past expiry whose check has not passed and has no verified retest."
+            "description": "Approved exceptions past expiry whose check still fails and has no verified retest."
           },
           "missingOwners": {
             "$ref": "#/components/schemas/AttentionGroup",
             "description": "Controls and risks whose owner is not a current operator, and open remediations without one."
+          },
+          "overdueRemediations": {
+            "$ref": "#/components/schemas/AttentionGroup",
+            "description": "Open remediation tasks whose due date is before today in UTC."
           },
           "overdueReviews": {
             "$ref": "#/components/schemas/AttentionGroup",
@@ -17020,6 +17554,24 @@
               "null"
             ],
             "description": "UTC date or timestamp that makes the record need attention, when one applies."
+          },
+          "sourceId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The check or finding a remediation task was opened from."
+          },
+          "sourceKind": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SourceKind",
+                "description": "Source kind of a remediation task."
+              }
+            ]
           }
         }
       },
@@ -17907,8 +18459,11 @@
         "type": "object",
         "required": [
           "id",
+          "checkId",
           "ownerMemberId",
+          "owner",
           "proposedByMemberId",
+          "proposedBy",
           "proposedAt",
           "reason",
           "expiresAt",
@@ -17916,6 +18471,10 @@
           "decision"
         ],
         "properties": {
+          "checkId": {
+            "type": "string",
+            "description": "The check the exception was recorded on: this check, or for a connector check another\nrun of the same rule and target."
+          },
           "compensatingControl": {
             "oneOf": [
               {
@@ -17943,6 +18502,9 @@
           "id": {
             "type": "string"
           },
+          "owner": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
           "ownerMemberId": {
             "type": "string"
           },
@@ -17950,11 +18512,35 @@
             "type": "string",
             "format": "date-time"
           },
+          "proposedBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
           "proposedByMemberId": {
             "type": "string"
           },
           "reason": {
             "type": "string"
+          },
+          "renewsExceptionId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Earlier exception this proposal renews; that exception and its decision stay unchanged."
+          },
+          "riskId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Risk this exception accepts, when one was named."
+          },
+          "riskTitle": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Current title of that risk."
           },
           "state": {
             "$ref": "#/components/schemas/ExceptionState"
@@ -18180,6 +18766,13 @@
           "internal",
           "confidential",
           "restricted"
+        ]
+      },
+      "ClosedBy": {
+        "type": "string",
+        "enum": [
+          "run",
+          "evidence"
         ]
       },
       "CollectionCadence": {
@@ -19145,6 +19738,105 @@
           "until": {
             "type": "string",
             "format": "date-time"
+          }
+        }
+      },
+      "CoveredRun": {
+        "type": "object",
+        "description": "One failed run an exception covered.",
+        "required": [
+          "checkId",
+          "checkedAt",
+          "ruleVersion",
+          "evidenceRevisionDigest",
+          "recordedAt"
+        ],
+        "properties": {
+          "checkId": {
+            "type": "string"
+          },
+          "checkedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "evidenceRevisionDigest": {
+            "type": "string",
+            "description": "Evidence revision of the run when it arrived."
+          },
+          "recordedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "ruleVersion": {
+            "type": "string"
+          }
+        }
+      },
+      "CoveredRunPage": {
+        "type": "object",
+        "required": [
+          "exceptionId",
+          "runs"
+        ],
+        "properties": {
+          "exceptionId": {
+            "type": "string"
+          },
+          "nextBefore": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Pass as `before` for the next page; absent on the last page."
+          },
+          "runs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CoveredRun"
+            },
+            "description": "Newest run first."
+          }
+        }
+      },
+      "CoveringException": {
+        "type": "object",
+        "description": "The approved exception that covered a failed run when the run arrived.",
+        "required": [
+          "exceptionId",
+          "checkId",
+          "owner",
+          "reason",
+          "expiresAt",
+          "state",
+          "recordedAt"
+        ],
+        "properties": {
+          "checkId": {
+            "type": "string",
+            "description": "The check the exception was decided on."
+          },
+          "exceptionId": {
+            "type": "string",
+            "description": "Exception ID."
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "owner": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "recordedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When this run arrived and was recorded as covered."
+          },
+          "state": {
+            "$ref": "#/components/schemas/ExceptionState",
+            "description": "The exception's state now; coverage recorded earlier stays recorded."
           }
         }
       },
@@ -20290,6 +20982,34 @@
           "not_configured"
         ]
       },
+      "DueDateDefaults": {
+        "type": "object",
+        "description": "The default due date of each severity for one source, from the day it was discovered.",
+        "required": [
+          "discoveredOn",
+          "today",
+          "defaults"
+        ],
+        "properties": {
+          "defaults": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SeverityDueDate"
+            },
+            "description": "One default per severity, most severe first."
+          },
+          "discoveredOn": {
+            "type": "string",
+            "format": "date",
+            "description": "UTC day the source was discovered: the failing run, the finding's first report, or the\nday the disposition was recorded."
+          },
+          "today": {
+            "type": "string",
+            "format": "date",
+            "description": "Today in UTC by the server clock; a task cannot start with a due date before it."
+          }
+        }
+      },
       "EditVendor": {
         "allOf": [
           {
@@ -20948,12 +21668,16 @@
           "decision",
           "reason",
           "decidedByMemberId",
+          "decidedBy",
           "decidedAt"
         ],
         "properties": {
           "decidedAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "decidedBy": {
+            "$ref": "#/components/schemas/PersonRef"
           },
           "decidedByMemberId": {
             "type": "string"
@@ -21136,7 +21860,9 @@
           "checkId",
           "evidenceRevisionDigest",
           "eligible",
-          "exception"
+          "exception",
+          "earlier",
+          "coveredBy"
         ],
         "properties": {
           "access": {
@@ -21144,6 +21870,24 @@
           },
           "checkId": {
             "type": "string"
+          },
+          "coveredBy": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CoveringException",
+                "description": "The approved exception that covered this failed run when it arrived, if one did."
+              }
+            ]
+          },
+          "earlier": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CheckException"
+            },
+            "description": "Earlier exceptions of the check's subject, newest first: the renewal chain of `exception`,\nor for a check with none of its own, the exceptions of earlier runs it may renew."
           },
           "eligible": {
             "type": "boolean",
@@ -21161,6 +21905,29 @@
                 "$ref": "#/components/schemas/CheckException"
               }
             ]
+          },
+          "latestExpiresAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Latest expiry a proposal made now may have: the maximum exception length from now. Set\non the read, not on write responses, so a replayed write returns the same body."
+          },
+          "maximumMonths": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The maximum exception length in calendar months that `latestExpiresAt` comes from; set\nwith it."
+          },
+          "proposalWaitsFor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The exception, proposed on another run of the check's rule and target, that a proposal or\nrenewal on this check waits for while a reviewer can still decide it. Set on the read, not\non write responses, and only when that exception is listed in `earlier`."
           }
         }
       },
@@ -21385,6 +22152,26 @@
           },
           "workspaceId": {
             "type": "string"
+          }
+        }
+      },
+      "FixDocument": {
+        "type": "object",
+        "required": [
+          "id",
+          "version",
+          "title"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },
@@ -25019,7 +25806,8 @@
           "revisedByMemberId",
           "owner",
           "createdBy",
-          "revisedBy"
+          "revisedBy",
+          "exceptions"
         ],
         "properties": {
           "createdAt": {
@@ -25031,6 +25819,13 @@
           },
           "createdByMemberId": {
             "type": "string"
+          },
+          "exceptions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RiskException"
+            },
+            "description": "Check exceptions that name this risk as the one they accept, newest first."
           },
           "id": {
             "type": "string"
@@ -25206,8 +26001,22 @@
           "reason": {
             "type": "string"
           },
+          "renewsExceptionId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Decided or expired exception of this check that this proposal renews."
+          },
           "requestId": {
             "type": "string"
+          },
+          "riskId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Risk the exception accepts."
           },
           "workspaceId": {
             "type": "string"
@@ -25567,6 +26376,32 @@
         },
         "additionalProperties": false
       },
+      "RecordRemediationFix": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "documentId",
+          "documentVersion"
+        ],
+        "properties": {
+          "documentId": {
+            "type": "string",
+            "description": "Evidence document of the fix."
+          },
+          "documentVersion": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "RecordReport": {
         "allOf": [
           {
@@ -25874,6 +26709,93 @@
         },
         "additionalProperties": false
       },
+      "RemediationHistoryEntry": {
+        "type": "object",
+        "required": [
+          "kind",
+          "recordedAt"
+        ],
+        "properties": {
+          "actor": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RemediationPerson"
+              }
+            ]
+          },
+          "defaultDueOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "dueOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "dueReason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "kind": {
+            "$ref": "#/components/schemas/HistoryKind"
+          },
+          "owner": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RemediationPerson"
+              }
+            ]
+          },
+          "recordedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "severity": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Severity",
+                "description": "On the opening assignment: the severity, its default due date, the chosen due date and\nthe reason for a different date."
+              }
+            ]
+          }
+        }
+      },
+      "RemediationPerson": {
+        "type": "object",
+        "description": "A member by name; `active` is false once they left the workspace.",
+        "required": [
+          "id",
+          "displayName",
+          "active"
+        ],
+        "properties": {
+          "active": {
+            "type": "boolean"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          }
+        }
+      },
       "RemediationResponse": {
         "type": "object",
         "required": [
@@ -25901,6 +26823,207 @@
             "type": "string"
           }
         }
+      },
+      "RemediationTask": {
+        "type": "object",
+        "required": [
+          "id",
+          "sourceKind",
+          "sourceId",
+          "title",
+          "failedAt",
+          "unowned",
+          "overdue",
+          "status",
+          "history"
+        ],
+        "properties": {
+          "checkId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The check to open for this task, when the source is a check."
+          },
+          "closedBy": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ClosedBy"
+              }
+            ]
+          },
+          "defaultDueOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The due date the severity gave by default; absent on GitHub scheduled-check tasks."
+          },
+          "dueOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "Fixed when the task is first recorded; absent on GitHub tasks recorded before due dates."
+          },
+          "dueReason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why the due date differs from the default, when it does."
+          },
+          "failedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "fixDocument": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/FixDocument"
+              }
+            ]
+          },
+          "history": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RemediationHistoryEntry"
+            },
+            "description": "Assignments, owner changes and recorded closures, oldest first."
+          },
+          "id": {
+            "type": "string"
+          },
+          "overdue": {
+            "type": "boolean"
+          },
+          "owner": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RemediationPerson",
+                "description": "Kept when the owner loses the operator role, cleared when the owner leaves the\nworkspace; either way `unowned` says the task needs a new owner."
+              }
+            ]
+          },
+          "proofCheckId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "proofCheckedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "provider": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`github` for GitHub checks; otherwise the connector; absent for findings."
+          },
+          "severity": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Severity",
+                "description": "Chosen when the task was opened; absent on GitHub scheduled-check tasks."
+              }
+            ]
+          },
+          "sourceId": {
+            "type": "string",
+            "description": "The record the task was opened from: a check or a finding."
+          },
+          "sourceKind": {
+            "$ref": "#/components/schemas/SourceKind"
+          },
+          "status": {
+            "$ref": "#/components/schemas/RemediationTaskStatus",
+            "description": "Verified once a later complete passing run of the subject exists (automated sources)\nor an operator recorded the fix with evidence (other sources)."
+          },
+          "targetName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "unowned": {
+            "type": "boolean"
+          },
+          "verifiedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "verifiedBy": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RemediationPerson",
+                "description": "The operator who recorded the closure; absent when a run closed the task."
+              }
+            ]
+          }
+        }
+      },
+      "RemediationTaskPage": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "tasks"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "nextBefore": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tasks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RemediationTask"
+            }
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        }
+      },
+      "RemediationTaskStatus": {
+        "type": "string",
+        "enum": [
+          "open",
+          "verified"
+        ]
       },
       "ReplayAcknowledgement": {
         "type": "object",
@@ -26748,6 +27871,34 @@
             "items": {
               "$ref": "#/components/schemas/Control"
             }
+          }
+        }
+      },
+      "RiskException": {
+        "type": "object",
+        "required": [
+          "id",
+          "checkId",
+          "checkTitle",
+          "state",
+          "expiresAt"
+        ],
+        "properties": {
+          "checkId": {
+            "type": "string"
+          },
+          "checkTitle": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string"
+          },
+          "state": {
+            "$ref": "#/components/schemas/ExceptionState"
           }
         }
       },
@@ -27834,6 +28985,32 @@
           }
         }
       },
+      "Severity": {
+        "type": "string",
+        "description": "How urgent a fix is, on the CVSS qualitative scale. The operator chooses it when opening a\ntask; it sets the default due date and is fixed with the task.",
+        "enum": [
+          "critical",
+          "high",
+          "medium",
+          "low"
+        ]
+      },
+      "SeverityDueDate": {
+        "type": "object",
+        "required": [
+          "severity",
+          "dueOn"
+        ],
+        "properties": {
+          "dueOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "severity": {
+            "$ref": "#/components/schemas/Severity"
+          }
+        }
+      },
       "SignIn": {
         "type": "object",
         "required": [
@@ -27856,6 +29033,16 @@
         "type": "string",
         "enum": [
           "complete"
+        ]
+      },
+      "SourceKind": {
+        "type": "string",
+        "description": "The record a task is opened from. Other modules open tasks for their own findings by adding\na kind here (and to the `remediation_tasks_source` constraint) and calling [`open`].",
+        "enum": [
+          "github_scheduled_check",
+          "connector_check",
+          "review_disposition",
+          "external_finding"
         ]
       },
       "StartLogin": {

@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { Overview, WorkspaceAccess } from "../src/api";
-import type { NeedsAttention } from "../src/needs-attention/transport";
+import type { AttentionRow, NeedsAttention } from "../src/needs-attention/transport";
 import {
   deriveOperatorWorkflowStages,
   type WorkflowDerivationInput,
@@ -30,7 +30,7 @@ const ownerNames: Record<string, string> = {
   "retired-platform-owner-with-a-very-long-member-identifier": "Maximiliana Oyelaran-Featherstonehaugh",
 };
 
-function row(overrides: Partial<NeedsAttention["groups"]["overdueReviews"]["rows"][number]>) {
+function row(overrides: Partial<AttentionRow>) {
   const ownerMemberId = overrides.ownerMemberId === undefined ? "ops-lead" : overrides.ownerMemberId;
   return {
     owner: ownerMemberId === null ? null : person(ownerMemberId, ownerNames[ownerMemberId] ?? "", overrides.ownerActive ?? true),
@@ -55,6 +55,7 @@ function attention(groups: Partial<NeedsAttention["groups"]> = {}): NeedsAttenti
     groups: {
       overdueReviews: emptyGroup,
       expiredExceptions: emptyGroup,
+      overdueRemediations: emptyGroup,
       missingOwners: emptyGroup,
       scopeEvidenceGaps: emptyGroup,
       policyReviews: emptyGroup,
@@ -93,6 +94,17 @@ const populated = attention({
         evidenceRevisionDigest: `sha256:${"a".repeat(64)}`,
         revision: null,
       }),
+    ],
+  },
+  overdueRemediations: {
+    total: 2,
+    partial: false,
+    rows: [
+      row({ recordKind: "remediation", id: "51", label: "Super admin 2-Step Verification", since: "2026-11-28",
+        checkId: "google-directory-2sv-run-2", sourceKind: "connector_check", sourceId: "google-directory-2sv-run-2",
+        revision: null }),
+      row({ recordKind: "remediation", id: "52", label: "Vendor penetration test finding", since: "2026-11-27",
+        checkId: null, sourceKind: "external_finding", sourceId: "77", revision: null }),
     ],
   },
   missingOwners: {
@@ -189,17 +201,20 @@ test("lists each non-empty group with counts and exact record links", async ({ p
   await routeWorkspace(page, async () => ({ status: 200, json: populated }));
   await page.goto("/");
   const attentionSection = section(page);
-  await expect(attentionSection.getByRole("heading", { level: 3 })).toHaveCount(3);
-  await expect(attentionSection.getByRole("link")).toHaveCount(34);
+  await expect(attentionSection.getByRole("heading", { level: 3 })).toHaveCount(4);
+  await expect(attentionSection.getByRole("link")).toHaveCount(35);
 
   const reviewLink = attentionSection.getByRole("link", { name: /Production change approval/ }).first();
   await expect(reviewLink).toHaveAttribute("href", "/?view=controls&control=701&revision=2");
   await expect(attentionSection.locator('time[datetime="2026-12-02"]')).toHaveCount(1);
   const exceptionLink = attentionSection.getByRole("link", { name: /Branch protection/ });
-  await expect(exceptionLink).toHaveAttribute(
-    "href",
-    `/?view=evidence&check=chk-failed-101&revision=sha256%3A${"a".repeat(64)}&exception=41`,
-  );
+  // An expired exception opens its renewal on the check page.
+  await expect(exceptionLink).toHaveAttribute("href", "/?view=evidence&check=chk-failed-101&renew=41");
+  // A remediation task of a check links to the check; a source with no page has no link.
+  await expect(attentionSection.getByRole("link", { name: /Super admin 2-Step Verification/ }))
+    .toHaveAttribute("href", "/?view=evidence&check=google-directory-2sv-run-2");
+  await expect(attentionSection.getByRole("link", { name: /Vendor penetration test finding/ })).toHaveCount(0);
+  await expect(attentionSection.getByRole("listitem").filter({ hasText: "Vendor penetration test finding" })).toHaveCount(1);
   await expect(attentionSection.locator('time[datetime="2026-12-02T08:00:00Z"]')).toHaveCount(1);
 
   const box = await reviewLink.boundingBox();
@@ -230,7 +245,7 @@ test("shows a neutral empty state and recovers from a load failure through retry
   response = { status: 200, json: populated };
   await attentionSection.getByRole("button").click();
   await expect(attentionSection.getByRole("alert")).toHaveCount(0);
-  await expect(attentionSection.getByRole("heading", { level: 3 })).toHaveCount(3);
+  await expect(attentionSection.getByRole("heading", { level: 3 })).toHaveCount(4);
 });
 
 test("reveals nothing to other roles", async ({ page }) => {
