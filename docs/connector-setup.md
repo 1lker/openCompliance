@@ -4,19 +4,31 @@ An Open Compliance installation owns its provider registrations, credentials, an
 
 ## GitHub App setup
 
-Configure [shared OIDC sign-in with MFA](../README.md#shared-sign-in-with-oidc) before connecting a real repository. Create a GitHub App for the installation. Grant read-only pull request permission and install it on the selected repository. Configure the app with the workspace, full repository name, numeric App ID, numeric installation ID, and one server-side private key source.
+Configure [shared OIDC sign-in with MFA](../README.md#shared-sign-in-with-oidc) before connecting a real repository. Create a GitHub App for the installation. Grant read-only pull request and metadata permissions and install it on the repositories in scope. Configure the app with the workspace, numeric App ID, numeric installation ID, and one server-side private key source, then [select the repositories it collects](#select-repositories) in the app.
 
 | Setting | Value |
 | --- | --- |
 | `OPEN_COMPLIANCE_GITHUB_WORKSPACE` | The workspace authorized to collect the repository |
-| `OPEN_COMPLIANCE_GITHUB_REPOSITORY` | The selected repository as `owner/name` |
+| `OPEN_COMPLIANCE_GITHUB_REPOSITORY` | Optional, read only when upgrading a deployment that collected one repository; see [Upgrade from one configured repository](#upgrade-from-one-configured-repository) |
 | `OPEN_COMPLIANCE_GITHUB_APP_ID` | The numeric GitHub App ID |
-| `OPEN_COMPLIANCE_GITHUB_INSTALLATION_ID` | The numeric installation ID for the selected repository |
+| `OPEN_COMPLIANCE_GITHUB_INSTALLATION_ID` | The numeric installation ID of the GitHub App installation |
 | `OPEN_COMPLIANCE_GITHUB_PRIVATE_KEY` or `OPEN_COMPLIANCE_GITHUB_PRIVATE_KEY_FILE` | The server-only private key or a mounted file containing it |
 
 Recreate the application service after changing its connection settings. Sign in as a workspace operator and open the GitHub connection from the evidence workspace. Enter one merged pull request number to collect its review and dismissal records. The installation token is scoped to read-only access for that repository. The app retains normalized evidence and reports incomplete source coverage as Insufficient evidence. [Register a GitHub App](https://docs.github.com/en/apps/creating-github-apps/registering-a-github-app/registering-a-github-app) · [GitHub App installation tokens](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-an-installation-access-token-for-a-github-app)
 
 The check compares the commit reviewed by an independent actor with the final head GitHub reports for the merged pull request. It accounts for later review decisions and dismissals. Approval from an older commit cannot satisfy it. [GitHub pull requests](https://docs.github.com/en/rest/pulls/pulls#get-a-pull-request) · [GitHub review records](https://docs.github.com/en/rest/pulls/reviews#list-reviews-for-a-pull-request)
+
+### Select repositories
+
+Every repository the installation reaches needs a decision: selected and mapped to a Program scope entry, or out of scope with a reason. Each decision records the operator, the time and an Activity entry. A signed-in operator sends a same-origin `POST /api/connectors/github/repositories/verify` with their `workspaceId` and `memberId` to list the installation's repositories, then `POST /api/connectors/github/repositories/decisions` with a list of `{repositoryId, decision, scopeEntryId}` or `{repositoryId, decision: "out_of_scope", reason}` items. Only a repository the last verification listed can be selected, and only with an active scope entry of the same workspace. `GET /api/connectors/github/repositories` reads every repository with its decision, coverage, last window and health, and the roll-up **N of M selected repositories complete**, without contacting GitHub.
+
+A repository is identified by GitHub's immutable numeric ID. A rename or transfer keeps its decision, checkpoint, windows and checks, shows the current `owner/name` and keeps the earlier names in its history. The **Not covered** list names every repository the installation reaches that has no decision, and every selected repository that is no longer accessible, has no scope entry yet, or was renamed, transferred or archived since it was decided. A selected repository the App can no longer reach shows its coverage as incomplete and its health as revoked; its recorded evidence stays.
+
+Each scheduled job collects every selected repository in turn, each from its own checkpoint, with its own window, health and run history. A failure in one repository never stops the others. The installation token of each collection names only that selected repository by ID (`repository_ids`) with read-only Pull requests and Metadata permissions; listing the installation uses a Metadata-only token. The audit handoff carries the roll-up and the per-repository list. [GitHub installation tokens](https://docs.github.com/en/rest/apps/apps#create-an-installation-access-token-for-an-app) · [Installation repositories](https://docs.github.com/en/rest/apps/installations#list-repositories-accessible-to-the-app-installation)
+
+### Upgrade from one configured repository
+
+A deployment that set `OPEN_COMPLIANCE_GITHUB_REPOSITORY` keeps collecting with no manual step. Its first verification, or its next scheduled job when the schedule names that repository, resolves the name to the repository's ID and selects it, recorded as done at upgrade rather than by a member. Its windows, checkpoints and evidence stay attached. After that the variable is no longer read for collection; map the repository to a scope entry and decide the other repositories the installation reaches. A deployment without the variable starts with nothing selected.
 
 ### Verify repository access
 
