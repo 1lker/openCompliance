@@ -1433,8 +1433,8 @@ mod routes {
             Config, Credentials,
             auth::AuthError,
             routes::{
-                Connection, RunStarted, ScheduleRequest, Verification, configure_schedule, read,
-                run_now, verify,
+                Connection, CredentialState, RunStarted, ScheduleRequest, Verification,
+                configure_schedule, read, run_now, verify, verify_reading, verify_with,
             },
             rules::RULES,
             run::{self, Lease, RunError},
@@ -2198,6 +2198,45 @@ mod routes {
             Ok(StatusCode::ACCEPTED)
         );
         assert_eq!(ended(&pool, cut.id).await, (true, Some(false)));
+    }
+
+    #[tokio::test]
+    #[ignore = "requires OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL for disposable PostgreSQL"]
+    async fn verify_reads_nothing_from_azure_while_the_connector_is_disconnected() {
+        let (pool, state) = setup().await;
+        let workspace = access::random_token().unwrap();
+        let operator = session(&pool, &workspace, "priya", Role::Operator).await;
+        let settings = settings_for(&workspace);
+        let reads = std::sync::atomic::AtomicUsize::new(0);
+        let verify_counting = async || {
+            let call = verify_reading(
+                &state,
+                Some(Extension(settings.clone())),
+                &operator,
+                async |config: &Config| {
+                    reads.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                    Ok::<_, ApiFailure>((
+                        CredentialState::Accepted,
+                        verify_with(&compliant(), config).await,
+                    ))
+                },
+            );
+            status(
+                serving(
+                    &state.access,
+                    Method::POST,
+                    "/connectors/azure/verify",
+                    call,
+                )
+                .await,
+            )
+        };
+        set_connected(&pool, &workspace, false).await;
+        assert_eq!(verify_counting().await, Some(StatusCode::CONFLICT));
+        assert_eq!(reads.load(std::sync::atomic::Ordering::SeqCst), 0);
+        set_connected(&pool, &workspace, true).await;
+        assert_eq!(verify_counting().await, None);
+        assert_eq!(reads.load(std::sync::atomic::Ordering::SeqCst), 1);
     }
 
     #[tokio::test]

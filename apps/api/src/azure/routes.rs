@@ -622,8 +622,45 @@ pub(crate) async fn verify(
     config: Option<Extension<Arc<Config>>>,
     headers: HeaderMap,
 ) -> Result<Json<Verification>, ApiFailure> {
-    state.access.require_origin(&headers)?;
-    let member = access::current_member(&state, &headers).await?;
+    verify_reading(&state, config, &headers, read_azure).await
+}
+
+/// What Verify connection read: whether the credential was accepted, and each subscription.
+pub(crate) type Reading = (CredentialState, Vec<SubscriptionCheck>);
+
+/// Verify connection's reads of Azure: a token for the identity, then each configured
+/// subscription and the identity's permissions there.
+async fn read_azure(config: &Config) -> Result<Reading, ApiFailure> {
+    let client = schedule::client()
+        .map_err(|_| api_error(StatusCode::INTERNAL_SERVER_ERROR, "connector_unavailable"))?;
+    Ok(
+        match auth::token(&client, &config.tenant_id, &config.credentials).await {
+            Ok(token) => (
+                CredentialState::Accepted,
+                verify_with(&Arm::new(client, token), config).await,
+            ),
+            Err(error) => (
+                match error {
+                    AuthError::Unreadable => CredentialState::Unreadable,
+                    AuthError::Refused => CredentialState::Refused,
+                    AuthError::Unavailable => CredentialState::Unavailable,
+                },
+                Vec::new(),
+            ),
+        },
+    )
+}
+
+/// Verify connection with the given reads of Azure, which run only while the connector is
+/// connected, and records the health they show.
+pub(crate) async fn verify_reading(
+    state: &AppState,
+    config: Option<Extension<Arc<Config>>>,
+    headers: &HeaderMap,
+    read: impl AsyncFnOnce(&Config) -> Result<Reading, ApiFailure>,
+) -> Result<Json<Verification>, ApiFailure> {
+    state.access.require_origin(headers)?;
+    let member = access::current_member(state, headers).await?;
     let config = configured_for(config, &member.workspace_id).ok_or_else(hidden)?;
     // A disconnected connector is not read. The inventory row's change time fences the
     // health write against a disconnect, or a disconnect and reconnect, during the reads.
@@ -643,23 +680,7 @@ pub(crate) async fn verify(
         .await
         .map_err(access::unavailable)?
     };
-    let client = schedule::client()
-        .map_err(|_| api_error(StatusCode::INTERNAL_SERVER_ERROR, "connector_unavailable"))?;
-    let (credential, subscriptions) =
-        match auth::token(&client, &config.tenant_id, &config.credentials).await {
-            Ok(token) => (
-                CredentialState::Accepted,
-                verify_with(&Arm::new(client, token), &config).await,
-            ),
-            Err(error) => (
-                match error {
-                    AuthError::Unreadable => CredentialState::Unreadable,
-                    AuthError::Refused => CredentialState::Refused,
-                    AuthError::Unavailable => CredentialState::Unavailable,
-                },
-                Vec::new(),
-            ),
-        };
+    let (credential, subscriptions) = read(config.as_ref()).await?;
     let change = match credential {
         CredentialState::Accepted => verified_health(&subscriptions),
         CredentialState::Unavailable => HealthChange {
@@ -673,7 +694,7 @@ pub(crate) async fn verify(
     };
     // The reads ran with no transaction open; the write rechecks the member and the connector.
     let mut tx = state.pool.begin().await.map_err(access::unavailable)?;
-    access::require_same_member(&mut tx, &state, &headers, &member).await?;
+    access::require_same_member(&mut tx, state, headers, &member).await?;
     crate::connector_inventory::require_connected(&mut tx, &member.workspace_id, Provider::Azure)
         .await?;
     if crate::connector_inventory::changed_at(&mut tx, &member.workspace_id, Provider::Azure)
