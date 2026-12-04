@@ -4,6 +4,7 @@ import type { ReviewResponse } from "../src/auditor-review/types";
 import type { CheckDraft, CheckDraftState } from "../src/check-drafts/transport";
 import { scanAccessibility } from "./support/accessibility";
 import { routeChecks } from "./support/checkRoutes";
+import { expectNotSetUp } from "./support/notSetUp";
 
 const operator = { workspaceId: "northwind", memberId: "priya-shah", role: "operator" } satisfies WorkspaceAccess;
 const reviewer = { ...operator, memberId: "daniel-okafor", role: "reviewer" } satisfies WorkspaceAccess;
@@ -144,6 +145,7 @@ test("offers nothing to click when drafting is not set up", async ({ page }) => 
   const followUp = section(page);
   await expect(followUp).toHaveAttribute("aria-busy", "false");
   await expect(followUp.getByRole("button")).toHaveCount(0);
+  await expectNotSetUp(followUp.getByRole("group", { name: "Follow-up drafting" }), { isOperator: true });
   expect(calls).toEqual(["GET"]);
   await expect(page.locator("#check-detail > header").getByText("Insufficient evidence", { exact: true })).toBeVisible();
 });

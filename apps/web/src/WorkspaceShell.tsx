@@ -64,7 +64,7 @@ function WorkspacePageHeader({ title, actions }: { title: string; actions?: Reac
       vAlign="center"
       className="workspace-page-header"
     >
-      <Heading level={1} className="workspace-page-title">
+      <Heading level={1}>
         {title}
       </Heading>
       {actions && (

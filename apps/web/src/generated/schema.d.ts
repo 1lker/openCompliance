@@ -3898,7 +3898,7 @@ export interface components {
         DocumentDetail: {
             access: components["schemas"]["Member"];
             document: components["schemas"]["Document"];
-            limits: components["schemas"]["DocumentLimits"];
+            limits: null | components["schemas"]["DocumentLimits"];
             nextBefore: string | null;
             /** @description Newest first. */
             versions: components["schemas"]["DocumentVersion"][];
@@ -3911,7 +3911,7 @@ export interface components {
         DocumentPage: {
             access: components["schemas"]["Member"];
             documents: components["schemas"]["Document"][];
-            limits: components["schemas"]["DocumentLimits"];
+            limits: null | components["schemas"]["DocumentLimits"];
             nextBefore: string | null;
             /**
              * Format: int64

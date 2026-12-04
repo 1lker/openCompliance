@@ -7,6 +7,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
+import { NotSetUp } from "../ui/NotSetUp";
 import { Person } from "../ui/Person";
 import { formatDateTime } from "../ui/format";
 import { LifecycleText, type Lifecycle } from "../ui/status/LifecycleText";
@@ -175,9 +176,12 @@ export function FollowUpDraft({
       )}
 
       {state && !draft && state.drafting === "not_configured" && (
-        <Text as="p" color="secondary">
-          Drafting is not set up on this server. An administrator can connect a model provider; until then, write follow-up requests yourself.
-        </Text>
+        <NotSetUp
+          capability="Follow-up drafting"
+          consequence="Follow-up requests cannot be drafted for you. Write them yourself until it is set up."
+          access={access}
+          headingLevel={4}
+        />
       )}
 
       {state && !draft && state.drafting === "available" && (

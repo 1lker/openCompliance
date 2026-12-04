@@ -11,7 +11,7 @@ import { pixel, proportional, Table, type TableColumn } from "@astryxdesign/core
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { VStack } from "@astryxdesign/core/VStack";
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import { Identifier } from "../ui/Identifier";
@@ -25,12 +25,13 @@ import {
   type DocumentDetail,
   type EvidenceDocument,
 } from "./transport";
-import { useDocumentUploadRequests } from "./uploadRequests";
+import { useDocumentUploadRequests, useReportDocumentStorage } from "./uploadRequests";
 import { useEvidenceDocuments, type DetailState } from "./useEvidenceDocuments";
 import { MemberPerson } from "../people/useMemberPeople";
 import { personInSentence } from "../program-scope/ScopeRecords";
 import "./evidence-documents.css";
 import { useActionToast } from "../ui/feedback";
+import { NotSetUp } from "../ui/NotSetUp";
 
 function ClassificationText({ value }: { value: Classification }) {
   return (
@@ -110,7 +111,7 @@ function DocumentList({ documents, selectedId, onSelect }: {
   );
 }
 
-function VersionTable({ detail }: { detail: DocumentDetail }) {
+function VersionTable({ detail, isStorageSetUp }: { detail: DocumentDetail; isStorageSetUp: boolean }) {
   return (
     <Table
       aria-label="Versions"
@@ -138,7 +139,7 @@ function VersionTable({ detail }: { detail: DocumentDetail }) {
           key: "download",
           header: "File",
           width: pixel(104),
-          renderCell: (version) => (
+          renderCell: (version) => isStorageSetUp ? (
             <Link
               href={downloadHref(detail.document.id, version.version)}
               download
@@ -147,15 +148,17 @@ function VersionTable({ detail }: { detail: DocumentDetail }) {
             >
               Download
             </Link>
-          ),
+          ) : <Text color="secondary">Not available</Text>,
         },
       ]}
     />
   );
 }
 
-function DocumentDetailPanel({ detail, isLoadingMoreVersions, onBack, onRetry, onLoadMoreVersions, onNewVersion }: {
+function DocumentDetailPanel({ detail, isStorageSetUp, isLoadingMoreVersions, onBack, onRetry, onLoadMoreVersions, onNewVersion }: {
   detail: DetailState;
+  /** False while private storage is not set up: no version can be added or downloaded. */
+  isStorageSetUp: boolean;
   isLoadingMoreVersions: boolean;
   onBack: () => void;
   onRetry: () => void;
@@ -200,9 +203,11 @@ function DocumentDetailPanel({ detail, isLoadingMoreVersions, onBack, onRetry, o
             </Text>
           </HStack>
         </VStack>
-        <Button label="Upload new version" variant="secondary" onClick={() => onNewVersion(document.id, document.title)} />
+        {isStorageSetUp && (
+          <Button label="Upload new version" variant="secondary" onClick={() => onNewVersion(document.id, document.title)} />
+        )}
       </HStack>
-      <VersionTable detail={detail.value} />
+      <VersionTable detail={detail.value} isStorageSetUp={isStorageSetUp} />
       {detail.value.nextBefore !== null && (
         <Button label="Show more" variant="secondary" isLoading={isLoadingMoreVersions} onClick={onLoadMoreVersions} />
       )}
@@ -219,11 +224,20 @@ export default function EvidenceDocuments({ access, search, onNavigateSearch, on
   const vm = useEvidenceDocuments({ access, search, onNavigateSearch, onAccessChange });
   const [target, setTarget] = useState<UploadTarget | null>(null);
   const toast = useActionToast();
-  const openNew = useCallback(() => setTarget({ kind: "new" }), []);
+  const list = vm.list;
+  const storageSetUp = list.kind === "ready" ? list.value.limits !== null : null;
+  useReportDocumentStorage(storageSetUp);
+  // The form may open while the list is still loading. Once the list says storage is not set up, no form
+  // is open and none opens: the page says so instead.
+  const openNew = useCallback(() => {
+    if (storageSetUp !== false) setTarget({ kind: "new" });
+  }, [storageSetUp]);
   useDocumentUploadRequests(openNew);
+  useEffect(() => {
+    if (storageSetUp === false) setTarget(null);
+  }, [storageSetUp]);
 
   const filtered = vm.filters.search.trim() !== "" || vm.filters.classification !== null;
-  const list = vm.list;
   const stale = (list.kind === "ready" && list.stale) || (vm.detail.kind === "ready" && vm.detail.stale);
 
   let body;
@@ -240,7 +254,7 @@ export default function EvidenceDocuments({ access, search, onNavigateSearch, on
       />
     );
   } else if (list.value.total === 0 && !filtered) {
-    body = (
+    body = storageSetUp === false ? null : (
       <EmptyState
         title="No documents yet"
         description="Upload a policy, report or other evidence file. It is stored privately with its SHA-256 hash and every later version."
@@ -290,6 +304,7 @@ export default function EvidenceDocuments({ access, search, onNavigateSearch, on
         </VStack>
         <DocumentDetailPanel
           detail={vm.detail}
+          isStorageSetUp={storageSetUp !== false}
           isLoadingMoreVersions={vm.loadingMoreVersions}
           onBack={() => vm.select(null)}
           onRetry={vm.reloadDetail}
@@ -312,6 +327,14 @@ export default function EvidenceDocuments({ access, search, onNavigateSearch, on
           endContent={<Button label="Retry" onClick={vm.reload} />}
         />
       )}
+      {storageSetUp === false && (
+        <NotSetUp
+          capability="Document storage"
+          consequence="Files cannot be uploaded or downloaded until private storage is set up."
+          access={access}
+          headingLevel={2}
+        />
+      )}
       {body}
       <DocumentUploadDrawer
         access={access}
@@ -323,6 +346,10 @@ export default function EvidenceDocuments({ access, search, onNavigateSearch, on
           toast.done(message);
           vm.reload();
           vm.select(documentId);
+        }}
+        onStorageUnavailable={() => {
+          setTarget(null);
+          vm.reload();
         }}
         onAccessChange={onAccessChange}
       />

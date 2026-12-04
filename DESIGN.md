@@ -233,6 +233,7 @@ Every status in the product is drawn in one of these forms. The word is always p
 
 - **Allowed tones:** neutral, accent (the in-progress dot only), warning, error. `success` and `info` are not used for status. Palette variants (`blue`, `green`, `orange`, `purple`, `teal`, `red`, `yellow` …) are never used anywhere, on `Badge`, `Token` or `Card`.
 - **Error tone** is for failures only: a failed check, a failed run or delivery, a destructive action. Everything else that needs action is warning.
+- **Dark fills.** Neutral draws the dark warning and error fills (`--color-warning-muted`, `--color-error-muted`) as the light tone at a quarter opacity, which reads olive and maroon over the dark surface. `appearance.tsx` sets both, once for every accent, to the hue's own dark stop at the surface's step (15), so a warning banner, a destructive button and the two badges read as the surface carrying the tone. Light mode keeps Neutral's pair.
 - `StatusDot` is a fixed 8 px in Astryx; nothing resizes it. It is never shown without its word, and never as an icon-only cell (sheet tiles 67, 71, 74).
 - Dispositions and lifecycle carry no tone: the product does not colour an auditor's conclusion, and revoked or retired are states, not failures.
 
@@ -357,8 +358,9 @@ States the inventory found in code but the sheet did not capture:
 
 ### 4.1 Frames
 
-- A headed region of a page is a `Section` (default variant) through the `Region` wrapper.
-- **One frame level.** Nothing with a border sits inside something with a border. Inside a `Section` use `Divider`, `List` and `Table`.
+- A headed region of a page is a `Region` (`ui/Region.tsx`): its title, one supporting line beside it (a count, an "as of" time), its own actions at the end of the title row. The Region draws no frame.
+- When a region's content needs a frame, it is exactly one `Panel` (`ui/Panel.tsx`), the only wrapper that draws a border: `padded` for a block, `rows` for rows separated by dividers, `columns` for cells side by side (the dividers follow the number of columns the Panel's own width allows), `flush` when the content draws its own spacing. Astryx `Section` only paints a background, which does not show on the surface canvas, so the border lives in `ui/ui.css`.
+- **One frame level.** Nothing with a border sits inside something with a border. Inside a `Panel` use `Divider`, `List` and `Table`. `tests/visual-hierarchy.spec.ts` fails on any bordered box inside another on the views it covers.
 - A table that fills its region: `Section padding={0}`. A register's main table sits directly on the page with no frame.
 - `Card` is only for discrete, independent items laid out as a set (the connector cards on Connections). Never as a page region, never nested, never inside a `Section`, never with a colour variant.
 - `muted` is not used. Attention is a `Banner`'s job.
@@ -378,6 +380,21 @@ Astryx `Heading` takes its size from `level`. Its `type` prop only offers displa
 | Anything smaller | `Text type="label"`; never a fourth heading size |
 | Title of a peek, drawer or dialog | `DrawerHeader` / `DialogHeader` title |
 | Section title inside a peek or drawer | `Heading level={3}` with `accessibilityLevel={2}` |
+
+**Type scale.** Five steps, each an Astryx text token; no other size appears on a page.
+
+| Step | Token | Neutral | Used for |
+| --- | --- | --- | --- |
+| 1 | `--text-heading-1-size` | 24 px | Page title |
+| 2 | `--text-heading-2-size` | 20 px | Region title |
+| 3 | `--text-heading-3-size` | 17 px | Sub-region title; a count that leads a cell (`Text type="large"`) |
+| 4 | `--text-body-size` | 14 px | Body, labels, links, buttons and machine identifiers (`body`, `label`, `code`) |
+| 5 | `--text-supporting-size` | 12 px | Supporting lines: counts, "as of" times, column headings, navigation group labels |
+
+- No display size, and nothing below 12 px: `--font-size-xs` (10 px) and the `heading-6` size are not used.
+- Module CSS never sets `font-size`, `line-height` or `letter-spacing`; a size comes only from `Text type` and `Heading level`. A machine identifier in a list or summary is monospace text at its step's size (`--font-family-code` on a `Text`), not a `Code` chip; the chip stays for values copied from a receipt.
+- `tests/visual-hierarchy.spec.ts` resolves the five tokens in the page and fails on any visible text of another size on the views it covers.
+- The number of steps and the smallest size are a product owner decision; five steps and 12 px are the proposal in use.
 
 - Never set `type`, `weight`, `size`, letter spacing or line height on a heading.
 - A record page shows no module title above the record title; the breadcrumb names the module. This removes the "Policies / Policies / Access control policy" stack.
@@ -404,7 +421,8 @@ Astryx `Heading` takes its size from `level`. Its `type` prop only offers displa
 - **A row title is a `Link`** whose `href` is the peek URL, so it can be opened in a new tab and copied. A `Button` never navigates.
 - No Back buttons on pages: `Breadcrumbs` in `PageHeader`, above the title, at every width. `Back` exists only between the steps of a stepped drawer or setup page.
 - One primary button per view, in `PageHeader`, a peek footer or a drawer footer. Other header actions are secondary; `Cancel` and in-row actions are ghost.
-- Touch targets: one rule in `ui/ui.css` on `var(--spacing-11)`. The 12 CSS copies and 14 inline styles go.
+- **One secondary-action style.** An action that changes something in place, in a page header or at the end of a region's title row, is `Button variant="secondary"` at the default size. An action that goes somewhere is a `Link`. `ghost` is only for `Cancel`, icon buttons and in-row actions, never for a region action beside a secondary one. A choice between two or three views of one list is a `SegmentedControl`, not a pair of buttons.
+- Touch targets: one rule in `ui/ui.css` on `var(--spacing-11)`, below 40rem and on a coarse pointer, for every button, tab, menu item and link outside running text (a link inside a sentence keeps its line, as WCAG 2.5.8 allows). The 12 CSS copies and 14 inline styles go.
 - No inline `style` objects for size or spacing.
 
 ### 4.5 Feedback
@@ -416,6 +434,7 @@ Astryx `Heading` takes its size from `level`. Its `type` prop only offers displa
 | A form field is wrong | The input's `status`, under that field |
 | A form failed for a reason no field owns | Error `Banner` at the top of the drawer, `collapsible={false}` |
 | A lasting condition of the page | `Banner`: denied (warning, says who can grant access), refresh failed (warning, keeps the last result with its load time and `Retry`), load failed (error with `Retry`). One per page; never stacked |
+| A capability the server is not set up for (document storage, follow-up drafting, Prowler import) | `NotSetUp`, in place of the action it makes impossible. Never a `Banner`, never a warning, never `Retry` |
 | An async result with no visible change | `useAnnounce` |
 
 - `LayerProvider`, the Astryx app-level host that mounts the `ToastViewport`, is mounted once in `App.tsx`.
@@ -427,6 +446,7 @@ Astryx `Heading` takes its size from `level`. Its `type` prop only offers displa
 - Loading a known layout is its `Skeleton`, sized in spacing tokens. `Spinner` only inside a busy button or where the size is unknown.
 - Empty is an `EmptyState` with a title, one sentence naming the next step, and at most one action; `isCompact` inside a region or peek. A denied view is the denied `Banner`, not an "unavailable" empty state.
 - One retry label: `Retry`.
+- A capability the server is not set up for is not a fault and not a warning. `NotSetUp` shows it before the person starts the work: the capability's name with the plain `Not connected` status (connection health, 2.2), one sentence on what cannot be done yet, and who can change that. An operator reads that the administrator of the server that runs Open Compliance sets it up, with an `Open Setup check` link; every other role is told to ask an operator. It never says `deployment`, `model provider`, an environment variable name or an HTTP status. The action it replaces is not drawn (no `Upload document` that opens a form which then fails), the page's own empty state is not drawn beside it (one empty state per empty fact), and what is already stored stays readable.
 
 ### 4.6 Primary action per view
 
@@ -435,7 +455,7 @@ Astryx `Heading` takes its size from `level`. Its `type` prop only offers displa
 | Home, My work / queue, Activity | none | Rows carry their own action |
 | Evidence (checks) | none | `Download evidence` secondary; `Download verification bundle` in the `MoreMenu` |
 | Evidence, an open check | `Assign failed run` when the check failed; otherwise none | Never two primaries |
-| Evidence (documents) | `Upload document` | |
+| Evidence (documents) | `Upload document` | Not drawn while private storage is not set up: `NotSetUp` says so in its place |
 | Controls / a control | `New control` / `Edit control` | |
 | Risks / a risk | `Add risk` / `Reassess risk` | |
 | Program scope / an entry | `Add scope entry` / `Edit` | `Retire` in the menu |
@@ -506,7 +526,8 @@ Existing and kept as they are: `format.ts`, `DateText`, `DateField`, `Identifier
 | `status/LifecycleText` (exists, widened) | `StatusMark` | `kind` (record type), `state` | `PolicyStatus`, `ScopeStatus`, `EngagementStates`, `pack-display`, finding and remediation badges; `ExceptionStateText` and `RemediationStatusText` become thin maps onto it |
 | `status/DueText` (exists) | `StatusMark`, `DateText` | `state`, `date` | "Open · Overdue", raw ISO due dates |
 | `PageHeader` (exists, extended) | `Breadcrumbs`, `Heading`, `Text`, `Button`, `MoreMenu` | `title`, `description`, `breadcrumbs?`, `status?`, `primaryAction?`, `secondaryActions?`, `menuItems?` | `WorkspacePageHeader`, five in-body record headers, in-body toolbars |
-| `Region` | `Section`, `Heading`, `HStack` | `title`, `level?: 2 \| 3`, `count?`, `actions?`, `flush?`, `children` | 37 frame rules, `Card` page regions |
+| `Region` (exists) | `Heading`, `HStack`, `Text` | `title`, `headingId?`, `level?: 2 \| 3`, `meta?`, `description?`, `actions?`, `isFocusTarget?`, `children` | Each module's region header row |
+| `Panel` (exists) | a bordered surface in `ui/ui.css` | `as?`, `layout?: "padded" \| "rows" \| "columns" \| "flush"`, `children` | 37 frame rules, `Card` page regions, `overview-surface`, tinted empty boxes |
 | `overlay/PeekPanel` | `Drawer hasScrim={false}`, `Layout`, `DrawerHeader` | `label`, `isOpen`, `onClose`, `onPrevious?`, `onNext?`, `children` | Five split grids, the inline Controls detail |
 | `record/RecordPeek` | `PeekPanel`, `MetadataList`, `LifecycleText`, `Person`, `DueText` | `title`, `reference`, `kind`, `status`, `facts`, `tabs?: {label, count, href}[]`, `primaryAction?`, `pageHref?`, `menuItems?` | Detail sheets |
 | `overlay/FormDrawer` | `Drawer purpose="form"`, `Layout`, `DrawerHeader`, `FormLayout`, `Banner`, `LayoutFooter`, `Stepper`, `AlertDialog` | `title`, `subtitle?`, `size?: "default" \| "wide"`, `isOpen`, `onClose`, `onSubmit`, `submitLabel`, `isSubmitting`, `isDirty`, `error?`, `disabledReason?`, `steps?` | 28 inline forms, 9 form shells, 3 flex shims |
@@ -524,6 +545,7 @@ Existing and kept as they are: `format.ts`, `DateText`, `DateField`, `Identifier
 | `pickers/RecordPicker` | `FormDrawer size="wide"`, `FilterBar`, `Table` selection, `Token` tray, infinite scroll | `kind`, `limit`, `selected`, `onSubmit`, `submitLabel` | 13 picker variants, per-row Select buttons |
 | `DateTimeField`, `DateRangeField` | `DateTimeInput`, `DateRangeInput` with the shared format | field props | Native date inputs, the `datetime-local` shim |
 | `states/PageSkeleton` | `Skeleton` | `template: "register" \| "record" \| "peek" \| "form"` | Bespoke skeletons, spinner panes |
+| `NotSetUp` | `ConnectorHealthText`, `Heading`, `Text`, `Link` | `capability`, `consequence`, `access`, `headingLevel?: 2 \| 3 \| 4` | The "Not configured" banner, "configure … in your deployment" and "connect a model provider" texts, an upload form that fails after it is filled |
 | `states/PageFailure` (named in UX-FOUNDATION) | `Banner`, `DateText`, `Button` | `kind: "denied" \| "refresh" \| "load"`, `loadedAt?`, `onRetry?`, `grantedBy?` | 28 "unavailable" empty states, mixed banners |
 | `feedback.ts` → `useActionToast` | `useToast` | `done(message, {undo?, href?})`, `failed(message, {retry?})` | Inline success text, success banners |
 | `url.ts` | router | `usePeek()`, `peekHref(kind, id)`, `useListState()` | Per-module URL code, `replaceState` selection |

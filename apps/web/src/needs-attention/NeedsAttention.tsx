@@ -12,6 +12,8 @@ import type { ApiError, WorkspaceAccess } from "../api";
 import type { NeedsAttentionSnapshot } from "../overview-workflow/workflowState";
 import { personInSentence } from "../program-scope/ScopeRecords";
 import { DateText } from "../ui/DateText";
+import { Panel } from "../ui/Panel";
+import { Region } from "../ui/Region";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { FORMER_OPERATOR_LABEL, NO_OWNER_LABEL } from "../ui/Person";
 import {
@@ -141,7 +143,7 @@ function AttentionGroupSection({ groupKey, group }: { groupKey: AttentionGroupKe
 
 function NeedsAttentionPending() {
   return (
-    <VStack gap={0} className="overview-surface">
+    <Panel layout="flush">
       <VisuallyHidden role="status">Loading records that need attention</VisuallyHidden>
       <VStack gap={0} aria-busy="true" aria-hidden="true">
         {Array.from({ length: pendingRows }, (_, index) => (
@@ -154,7 +156,7 @@ function NeedsAttentionPending() {
           </VStack>
         ))}
       </VStack>
-    </VStack>
+    </Panel>
   );
 }
 
@@ -171,18 +173,17 @@ export default function NeedsAttention({
   const groups = data ? attentionGroupKeys.filter((key) => data.groups[key].total > 0) : [];
 
   return (
-    <VStack as="section" aria-labelledby="needs-attention-heading" gap={2} className="overview-workflow-section">
-      <HStack gap={2} justify="between" vAlign="center" wrap="wrap" className="overview-section-header">
-        <Heading level={2} id="needs-attention-heading" tabIndex={-1}>
-          Needs attention
-        </Heading>
-        {data && (
-          <Text as="p" type="supporting" color="secondary" hasTabularNumbers>
-            {attentionTotal(data.groups)} across all program scope entries · As of{" "}
-            <DateText value={data.asOf} withTime />
-          </Text>
-        )}
-      </HStack>
+    <Region
+      title="Needs attention"
+      headingId="needs-attention-heading"
+      isFocusTarget
+      meta={data && (
+        <>
+          {attentionTotal(data.groups)} across all program scope entries · As of <DateText value={data.asOf} withTime />
+        </>
+      )}
+      className="overview-workflow-section"
+    >
 
       {status === "loading" && !data && <NeedsAttentionPending />}
       {status === "unavailable" && (
@@ -198,25 +199,27 @@ export default function NeedsAttention({
       )}
       {data &&
         (groups.length ? (
-          <VStack gap={0} className="overview-surface needs-attention-groups">
+          <Panel layout="flush" className="needs-attention-groups">
             {groups.map((key, index) => (
               <VStack key={key} gap={0}>
                 {index > 0 && <Divider />}
                 <AttentionGroupSection groupKey={key} group={data.groups[key]} />
               </VStack>
             ))}
-          </VStack>
+          </Panel>
         ) : (
-          <VStack gap={0.5} className="overview-quiet-empty">
-            <Text as="p" weight="semibold">
-              Nothing needs attention
-            </Text>
-            <Text as="p" type="supporting" color="secondary">
-              Watching control review dates, expired exceptions, owners, scoped control evidence, policy drafts and
-              reviewer follow-ups across every program scope entry.
-            </Text>
-          </VStack>
+          <Panel>
+            <VStack gap={0.5}>
+              <Text as="p" weight="semibold">
+                Nothing needs attention
+              </Text>
+              <Text as="p" type="supporting" color="secondary">
+                Watching control review dates, expired exceptions, owners, scoped control evidence, policy drafts and
+                reviewer follow-ups across every program scope entry.
+              </Text>
+            </VStack>
+          </Panel>
         ))}
-    </VStack>
+    </Region>
   );
 }
