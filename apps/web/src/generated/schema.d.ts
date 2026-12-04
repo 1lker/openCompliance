@@ -17962,7 +17962,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The vendor with its latest reviews and revisions */
+            /** @description The vendor with its latest reviews and revisions; a reviewer's read is recorded in workspace activity for each open engagement that selects the vendor */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -17989,7 +17989,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description This role cannot read the vendor, or the vendor is not selected in the reviewer's engagement */
+            /** @description This role cannot read the vendor register */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -17998,7 +17998,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Vendor not found in this workspace */
+            /** @description Vendor not found in this workspace, or not selected in an open engagement of the reviewer */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -18303,7 +18303,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Up to 30 vendor revisions, newest first */
+            /** @description Up to 30 vendor revisions, newest first; a reviewer's read is recorded in workspace activity for each open engagement that selects the vendor */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -18330,7 +18330,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description This role cannot read the vendor, or the vendor is not selected in the reviewer's engagement */
+            /** @description This role cannot read the vendor register */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -18339,7 +18339,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Vendor not found in this workspace */
+            /** @description Vendor not found in this workspace, or not selected in an open engagement of the reviewer */
             404: {
                 headers: {
                     [name: string]: unknown;
