@@ -103,20 +103,20 @@ pub(crate) struct LibraryEntry {
     /// Identifier of the shipped automated rule that checks this control.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) automated_rule: Option<String>,
-    /// Identifiers of shipped automated rules that give evidence for this control alongside
-    /// its own evidence type. They do not change how an adopted control is evidenced.
+    /// Shipped connector tests, with their versions, that give evidence for this control
+    /// alongside the evidence its type names.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub(crate) supporting_rules: Vec<String>,
+    pub(crate) connector_tests: Vec<String>,
     pub(crate) mappings: Vec<EntryMapping>,
 }
 
 impl LibraryEntry {
-    /// Every shipped rule the entry names: its automated rule and its supporting rules.
+    /// The automated rule and the connector tests the entry names.
     pub(crate) fn named_rules(&self) -> impl Iterator<Item = &str> {
         self.automated_rule
             .as_deref()
             .into_iter()
-            .chain(self.supporting_rules.iter().map(String::as_str))
+            .chain(self.connector_tests.iter().map(String::as_str))
     }
 
     /// Requirement codes this entry maps to in one pack edition.
@@ -241,11 +241,11 @@ pub(crate) fn validate(mut library: Library, packs: &[ValidPack]) -> Result<Libr
                 Err(_) => problems.push(format!("{id}: invalid text")),
             }
         }
-        let mut supporting = HashSet::new();
-        if entry.supporting_rules.iter().any(|rule| {
-            !supporting.insert(rule.as_str()) || entry.automated_rule.as_deref() == Some(rule)
+        let mut connector_tests = HashSet::new();
+        if entry.connector_tests.iter().any(|rule| {
+            !connector_tests.insert(rule.as_str()) || entry.automated_rule.as_deref() == Some(rule)
         }) {
-            problems.push(format!("{id}: repeated supporting rule"));
+            problems.push(format!("{id}: repeated connector test"));
         }
         match (&entry.automated_rule, entry.evidence_type) {
             (Some(_), EvidenceType::AutomatedRule) => {}
