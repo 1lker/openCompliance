@@ -4,6 +4,7 @@ import { ControlScopeError, requestControlResponse } from "../controls/transport
 import type { components, paths } from "../generated/schema";
 import { decodeScopeEntrySummary, isProgramRecordId, trimProgramText } from "../program-scope/transport";
 import type { PersonRecord } from "../ui/Person";
+import { workspaceHref } from "../routes/paths";
 
 type WithOptionalCheckOutcomes<T> = Omit<T, "currentCheckOutcomes"> & {
   currentCheckOutcomes?: ScopeCheckOutcomes;
@@ -234,7 +235,7 @@ export function checkOutcomesMatchScope(
 
 /** Returns the Controls workspace URL for a scoped control revision. */
 export function scopedControlHref(controlId: string, revision: number): string {
-  return `/?${new URLSearchParams({ view: "controls", control: controlId, revision: String(revision) })}`;
+  return workspaceHref("controls", { control: controlId, revision: String(revision) });
 }
 
 /** Fetches and validates one page of scoped control evidence readiness. */

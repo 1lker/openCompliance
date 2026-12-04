@@ -302,7 +302,7 @@ test("lists every pack requirement across pages with its framework and shows a r
 
   // A requirement of an active pack opens in the Frameworks view; one of an inactive pack says so and has no link.
   const link = list.getByRole("link", { name: /ART-32/ });
-  await expect(link).toHaveAttribute("href", /^\/\?view=frameworks&pack=shipped%2Feu-gdpr%2F2016-679&requirement=ART-32$/);
+  await expect(link).toHaveAttribute("href", /^\/frameworks\?pack=shipped%2Feu-gdpr%2F2016-679&requirement=ART-32$/);
   const inactive = list.getByRole("listitem").filter({ hasText: "A.9.4.2" });
   await expect(inactive).toContainText("Pack not active");
   await expect(inactive.getByRole("link")).toHaveCount(0);

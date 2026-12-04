@@ -175,7 +175,7 @@ test("says document storage is not set up instead of offering an upload that wou
   await expect(page.getByRole("heading", { name: "No documents yet" })).toHaveCount(0);
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await page.getByRole("link", { name: "Open Setup check" }).click();
-  await expect(page).toHaveURL(/[?&]view=setup-check/);
+  await expect(page).toHaveURL(/\/setup-check(?:\?|$)/);
   expect(posts).toEqual([]);
 });
 

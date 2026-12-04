@@ -35,7 +35,7 @@ const namingExceptions: RiskException[] = [
   { id: "11", checkId: "check-61", checkTitle: "Signed commits are required", state: "rejected", expiresAt: "2027-03-09T00:00:00Z" },
   { id: "12", checkId: "check-70", checkTitle: "Dependency review gate", state: "expired", expiresAt: "2026-11-20T00:00:00Z" },
 ];
-const evidenceLinks = "a[href*='view=evidence']";
+const evidenceLinks = "a[href^='/evidence']";
 
 async function mockSession(page: Page, getAccess: () => WorkspaceAccess | undefined = () => operator) {
   await page.route("**/api/session", (route) => {
@@ -121,7 +121,7 @@ test("records qualitative risk and treatment with multiple exact scope choices a
   const compact = page.viewportSize()!.width < 1024;
   if (compact) await page.getByRole("button", { name: "Open navigation" }).press("Enter");
   const nav = compact ? page.getByRole("dialog", { name: "Navigation" }) : page.getByRole("navigation", { name: "Workspace navigation" });
-  await expect(nav.getByRole("link", { name: "Risk register", exact: true })).toHaveAttribute("href", "/?view=risk-register");
+  await expect(nav.getByRole("link", { name: "Risk register", exact: true })).toHaveAttribute("href", "/risk-register");
   if (compact) {
     await page.keyboard.press("Escape");
     await expect(nav).toBeHidden();
@@ -203,7 +203,8 @@ test("lists the check exceptions that name a risk and links each to its check", 
   for (const [index, exception] of namingExceptions.entries()) {
     const href = await links.nth(index).getAttribute("href");
     const target = new URL(href ?? "", "http://localhost");
-    expect(Object.fromEntries(target.searchParams)).toEqual({ view: "evidence", check: exception.checkId });
+    expect(target.pathname).toBe("/evidence");
+    expect(Object.fromEntries(target.searchParams)).toEqual({ check: exception.checkId });
     await expect(links.nth(index)).toHaveText(exception.checkTitle);
   }
   // A rejected exception never took effect, so its row carries no date.

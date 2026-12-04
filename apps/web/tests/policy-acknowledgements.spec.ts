@@ -42,7 +42,7 @@ const acknowledged = { ...assignment, acknowledgedAt: "2026-12-03T02:10:11.12345
 const listPath = /\/api\/policy-acknowledgements(?:\?|$)/;
 const detailPath = "**/api/policy-acknowledgements/37";
 const ackPath = `${detailPath}/acknowledge`;
-const assignedView = "/?view=assigned-policies";
+const assignedView = "/assigned-policies";
 
 function deferred() {
   let release!: () => void;

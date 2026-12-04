@@ -1,6 +1,8 @@
+import { useRouter } from "@tanstack/react-router";
 import { useCallback, useEffect, useRef, useState, type MouseEvent } from "react";
 import type { CheckSummary } from "../api";
 import { openCheckSearch } from "../evidence/route";
+import { hrefForViewSearch, viewSearchForLocation } from "../routes/paths";
 import {
   isCheckView,
   isProtectedView,
@@ -14,7 +16,8 @@ export function useWorkspaceNavigation(
   onCrossBoundaryProtectedNav: () => void,
   onUnauthenticatedViewChange: () => void,
 ) {
-  const [search, setSearch] = useState(() => window.location.search);
+  const router = useRouter();
+  const [search, setSearch] = useState(() => locationViewSearch(router.history.location));
   const [navRevision, setNavRevision] = useState(0);
   const [restoreSelectionFocus, setRestoreSelectionFocus] = useState(false);
 
@@ -62,32 +65,30 @@ export function useWorkspaceNavigation(
     bumpNavRevision();
   }, [bumpNavRevision]);
 
+  const visit = useCallback((href: string, replace: boolean) => {
+    void router.navigate({ href, replace });
+    router.history.flush();
+    commitSearch(locationViewSearch(router.history.location));
+  }, [commitSearch, router]);
+
   const onNavigateSearch = useCallback((nextSearch: string, options?: { replace?: boolean }) => {
     const normalized = nextSearch === "" || nextSearch.startsWith("?") ? nextSearch : `?${nextSearch}`;
-    const targetUrl = normalized ? `/${normalized}` : "/";
-    if (normalized === searchRef.current) return;
-    if (options?.replace) {
-      window.history.replaceState(null, "", targetUrl);
-    } else {
-      window.history.pushState(null, "", targetUrl);
-    }
-    commitSearch(normalized);
-  }, [commitSearch]);
+    if (canonicalViewSearch(normalized) === searchRef.current) return;
+    visit(hrefForViewSearch(normalized), options?.replace === true);
+  }, [visit]);
 
-  useEffect(() => {
-    const onHistory = () => commitSearch(window.location.search);
-    window.addEventListener("popstate", onHistory);
-    return () => window.removeEventListener("popstate", onHistory);
-  }, [commitSearch]);
+  useEffect(
+    () => router.history.subscribe(() => commitSearch(locationViewSearch(router.history.location))),
+    [commitSearch, router],
+  );
 
   const navigate = useCallback((event: MouseEvent) => {
     const target = resolveInternalNavigationTarget(event, window.location.origin);
     if (!target) return;
     event.preventDefault();
-    if (target.search === window.location.search) return;
-    window.history.pushState(null, "", target.pathname + target.search);
-    commitSearch(target.search);
-  }, [commitSearch]);
+    if (canonicalViewSearch(target.search) === searchRef.current) return;
+    visit(target.href, false);
+  }, [visit]);
 
   const selectCheck = useCallback((selectedCheck: Pick<CheckSummary, "id">) => {
     const nextSearch = openCheckSearch(searchRef.current, selectedCheck);
@@ -98,10 +99,9 @@ export function useWorkspaceNavigation(
       }
       return;
     }
-    window.history.replaceState(null, "", `/${nextSearch}`);
     setRestoreSelectionFocus(true);
-    commitSearch(nextSearch);
-  }, [bumpNavRevision, commitSearch]);
+    visit(hrefForViewSearch(nextSearch), true);
+  }, [bumpNavRevision, visit]);
 
   return {
     search,
@@ -118,4 +118,13 @@ export function useWorkspaceNavigation(
     onNavigateSearch,
     selectCheck,
   };
+}
+
+function locationViewSearch(location: { pathname: string; search: string }) {
+  return viewSearchForLocation(location.pathname, location.search);
+}
+
+function canonicalViewSearch(search: string) {
+  const destination = new URL(hrefForViewSearch(search), window.location.origin);
+  return viewSearchForLocation(destination.pathname, destination.search);
 }
