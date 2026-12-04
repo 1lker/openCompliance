@@ -197,6 +197,18 @@ pub(crate) const SHIPPED: &[CatalogRule] = &[
             insufficient_when: "A project could not be read: the API is not enabled, the service account lacks a permission, Google limited requests, a listing could not be read to its last page or Google marked the instance listing incomplete, for example because a region could not be reached. The result names what was not read and does not pass.",
         }],
     },
+    crate::email_domain::CATALOG[0],
+    crate::email_domain::CATALOG[1],
+    crate::email_domain::CATALOG[2],
+    crate::email_domain::CATALOG[3],
+    crate::email_domain::CATALOG[4],
+    crate::email_domain::CATALOG[5],
+    crate::email_domain::CATALOG[6],
+    crate::email_domain::CATALOG[7],
+    crate::email_domain::CATALOG[8],
+    crate::email_domain::CATALOG[9],
+    crate::email_domain::CATALOG[10],
+    crate::email_domain::CATALOG[11],
 ];
 
 /// A defect in catalog data, or a disagreement between the catalog and the starter control

@@ -32,6 +32,7 @@ export type WorkspaceView =
   | "frameworks"
   | "google-workspace"
   | "google-cloud"
+  | "email-domains"
   | "setup-check"
   | "connectors"
   | "notifications"
