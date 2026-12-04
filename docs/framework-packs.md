@@ -68,7 +68,7 @@ An operator imports a pack file or a CSV from the Frameworks view. A CSV has the
   | GDPR | Data protection | `required_when_proportionate`: Art. 24(2) |
 
 - The Required policies list has one row for each listed policy of an active shipped pack. A policy two packs list (for example information security, in SOC 2 and ISO/IEC 27001) is one row with each pack's need. A row shows, for each pack that still has a need on it, the requirements that pack's list gives the policy.
-- A listed policy whose starter control the workspace has not adopted, or declined when it was offered, is missing; its action opens the starter controls with that entry selected. Once adopted, it is linked like any other row.
+- A listed policy whose starter control the workspace has not adopted, or declined when it was offered, is missing; its action opens the starter controls on that entry alone, and adding it records nothing about any other starter control: the request names the entry shown (`shownEntryIds`), and only shown entries that were not selected are recorded as not adopted. A request without that list decides every entry offered for the packs, as the full flow does. Once adopted, it is linked like any other row.
 - A control excluded from the Statement of Applicability drops its `required_when_applicable` needs; the row goes when no need is left. Other needs stay.
 - The ISO/IEC 27001 access control and backup rows rest on a reading of the control text only: the standard's paid text has not been checked for them.
 - A row counts as in force only through a policy linked to its control whose revision is in force. A link to a retired policy or an ended link does not count; deactivating a pack hides its rows and keeps the links.
