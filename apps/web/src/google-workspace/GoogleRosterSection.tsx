@@ -48,7 +48,7 @@ function Differences({
             {
               key: "userId",
               header: "Google user",
-              width: proportional(1, { minWidth: 160 }),
+              width: proportional(1, { minWidth: 140 }),
               renderCell: (difference) => (
                 <VStack gap={0.5}>
                   <Identifier value={difference.userId} label="Google user ID" />
@@ -63,28 +63,23 @@ function Differences({
             {
               key: "kind",
               header: "Difference",
-              width: proportional(1, { minWidth: 180 }),
+              width: proportional(1, { minWidth: 140 }),
               renderCell: (difference) => (
-                <VStack gap={0.5}>
-                  <Text as="span">{DIFFERENCE_LABELS[difference.kind]}</Text>
-                  <Text as="span" type="supporting" color="secondary">
-                    {DIFFERENCE_DESCRIPTIONS[difference.kind]}
-                  </Text>
+                <VStack gap={1} hAlign="start">
+                  <VStack gap={0.5}>
+                    <Text as="span">{DIFFERENCE_LABELS[difference.kind]}</Text>
+                    <Text as="span" type="supporting" color="secondary">
+                      {DIFFERENCE_DESCRIPTIONS[difference.kind]}
+                    </Text>
+                  </VStack>
+                  <Button
+                    label="Review"
+                    size="sm"
+                    variant="secondary"
+                    isDisabled={busy}
+                    onClick={() => onReview(difference)}
+                  />
                 </VStack>
-              ),
-            },
-            {
-              key: "action",
-              header: "Decision",
-              width: proportional(0.5, { minWidth: 110 }),
-              renderCell: (difference) => (
-                <Button
-                  label="Review"
-                  size="sm"
-                  variant="secondary"
-                  isDisabled={busy}
-                  onClick={() => onReview(difference)}
-                />
               ),
             },
           ]}
@@ -123,7 +118,7 @@ function Entries({ entries, seededAt }: { entries: readonly GoogleRosterEntry[];
             {
               key: "userId",
               header: "Google user",
-              width: proportional(1, { minWidth: 160 }),
+              width: proportional(1, { minWidth: 140 }),
               renderCell: (entry) => (
                 <VStack gap={0.5}>
                   <Identifier value={entry.userId} label="Google user ID" />
@@ -135,22 +130,20 @@ function Entries({ entries, seededAt }: { entries: readonly GoogleRosterEntry[];
             },
             {
               key: "decidedBy",
-              header: "Decided",
-              width: proportional(1, { minWidth: 160 }),
-              renderCell: (entry) =>
-                entry.decidedBy ? (
-                  <Person person={entry.decidedBy} secondary={<DateText value={entry.decidedAt} withTime />} />
-                ) : (
-                  <Text as="span" type="supporting" color="secondary">
-                    Seeded at upgrade · <DateText value={entry.decidedAt} withTime />
-                  </Text>
-                ),
-            },
-            {
-              key: "reason",
-              header: "Reason",
-              width: proportional(1, { minWidth: 160 }),
-              renderCell: (entry) => <Text as="span">{entry.reason ?? "Not recorded"}</Text>,
+              header: "Decision",
+              width: proportional(1, { minWidth: 140 }),
+              renderCell: (entry) => (
+                <VStack gap={1}>
+                  {entry.decidedBy ? (
+                    <Person person={entry.decidedBy} secondary={<DateText value={entry.decidedAt} withTime />} />
+                  ) : (
+                    <Text as="span" type="supporting" color="secondary">
+                      Seeded at upgrade · <DateText value={entry.decidedAt} withTime />
+                    </Text>
+                  )}
+                  <Text as="span">{entry.reason ?? "No reason recorded"}</Text>
+                </VStack>
+              ),
             },
           ]}
         />
