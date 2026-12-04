@@ -189,7 +189,6 @@ pub(crate) async fn save_schedule(
 }
 
 const TAKE: &str = "lease_expires_at = statement_timestamp() + ($1::bigint * interval '1 second')";
-const FREE: &str = "(lease_expires_at IS NULL OR lease_expires_at <= statement_timestamp())";
 
 /// Takes the schedule of the workspace that is due and has a domain, if no run holds it.
 pub(crate) async fn claim_due(
@@ -222,7 +221,8 @@ pub(crate) async fn claim_now(
          SELECT $2::text, statement_timestamp() + ($1::bigint * interval '1 second')
          WHERE EXISTS (SELECT 1 FROM email_domains WHERE workspace_id = $2)
          ON CONFLICT (workspace_id) DO UPDATE SET {TAKE}
-         WHERE {FREE}"
+         WHERE email_domain_schedules.lease_expires_at IS NULL
+            OR email_domain_schedules.lease_expires_at <= statement_timestamp()"
     ))
     .bind(LEASE_SECONDS)
     .bind(workspace)
