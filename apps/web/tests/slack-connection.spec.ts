@@ -165,11 +165,12 @@ test.describe("Slack connection", () => {
     expect(sent).toEqual({ intervalHours: 24, maxOwnersAndAdmins: 3, enterpriseInstall: true, ssoEnforcesMfa: false });
   });
 
-  test("tells the operator what the server administrator changes before an Enterprise reconnect", async ({ page }) => {
+  test("shows the Enterprise install as not set up, never as a banner, where the server accepts only the workspace", async ({ page }) => {
     await open(page, operatorAccess, () => enterpriseWithoutScopeOnWorkspaceServer);
     await expect(page.getByRole("table", { name: "Slack tests" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Reconnect" })).toHaveCount(0);
-    await expect(page.getByText("app-manifest-enterprise.json")).toBeVisible();
+    await expectNotSetUp(page.getByRole("group", { name: "Slack Enterprise install" }), { isOperator: true });
+    await expect(page.getByRole("main").locator("[role=alert]")).toHaveCount(0);
   });
 
   test("says which workspace an organization install reads", async ({ page }) => {

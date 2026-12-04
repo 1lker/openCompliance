@@ -249,8 +249,10 @@ export default function SlackConnection({ access, onHeaderAction, installError, 
           endContent={<Button label="Reconnect" variant="secondary" isDisabled={busy !== ""}
             onClick={() => setDrawer("reconnect")} />} />
       ) : (
-        <Banner status="warning" title="The Enterprise install needs a server change first"
-          description="This workspace belongs to an Enterprise organization, but this server accepts only the workspace. The administrator of the server that runs Open Compliance first creates the Slack app from app-manifest-enterprise.json and sets OPEN_COMPLIANCE_SLACK_TEAM_ID to the organization ID (E…). Then reconnect here so the two-factor tests can fail on real facts." />
+        <Panel>
+          <NotSetUp capability="Slack Enterprise install" access={access} headingLevel={2}
+            consequence="Two-factor and SSO state cannot be read yet, so the two-factor tests cannot fail on real facts." />
+        </Panel>
       ))}
       <Region title="Connection" actions={connected ? (
         <MoreMenu label="Slack connection actions" size="lg" alignment="end" items={[
