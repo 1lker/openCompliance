@@ -212,6 +212,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/audit-engagements/{id}/exports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listAuditHandoffExports"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/audit-engagements/{id}/feedback": {
         parameters: {
             query?: never;
@@ -1454,6 +1470,38 @@ export interface paths {
         get: operations["listFrameworkPackRequirements"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/handoff-signing-keys": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listHandoffSigningKeys"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/handoff-signing-keys/rotate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["rotateHandoffSigningKey"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4530,8 +4578,10 @@ export interface components {
         GoverningDateKind: "pull_request_merged" | "checked" | "assessed" | "evidence_dated" | "observed";
         Handoff: {
             applicabilityStatement?: null | components["schemas"]["ApplicabilityStatementExport"];
+            /** @description The audit team as the exporter sees it: current reviewers, and for operators removed ones too. */
+            auditTeam: components["schemas"]["EngagementReviewer"][];
             checks: components["schemas"]["SelectedCheck"][];
-            /** @description Selected document versions. Verify each offline: SHA-256 of the decoded content equals its digest. */
+            /** @description Selected document versions. Each one's exact bytes are a file of the package, listed in its manifest. */
             documentVersions?: components["schemas"]["HandoffDocumentVersion"][];
             engagement: components["schemas"]["AuditEngagement"];
             feedback: components["schemas"]["AuditFeedbackEvent"][];
@@ -4545,8 +4595,29 @@ export interface components {
             statementReceiptLinks?: components["schemas"]["StatementReceiptLink"][];
         };
         HandoffDocumentVersion: components["schemas"]["SelectedDocumentVersion"] & {
-            /** @description The exact bytes, base64-encoded. Absent once access to the version was withdrawn. */
-            contentBase64?: string | null;
+            /** @description Path of the exact bytes inside the package. Absent once access to the version was withdrawn. */
+            file?: string | null;
+        };
+        HandoffExport: {
+            /** @description Where the engagement stood when the package was exported: completed, revoked or open. */
+            engagementState: string;
+            /** Format: date-time */
+            exportedAt: string;
+            exportedBy: components["schemas"]["PersonRef"];
+            id: string;
+            /** @description Fingerprint of the key that signed the package. */
+            keyFingerprint: string;
+            /** @description SHA-256 of the package's signed manifest, prefixed with sha256:. verify-handoff prints the same value. */
+            packageDigest: string;
+        };
+        HandoffExports: {
+            access: components["schemas"]["Member"];
+            exports: components["schemas"]["HandoffExport"][];
+            nextAfter: string | null;
+            /** @description Whether this server can sign packages. Without it, export answers 409 handoff_signing_not_configured. */
+            signingConfigured: boolean;
+            /** @description Fingerprint of the key that signs the next package; none before the workspace's first key exists. */
+            signingFingerprint: string | null;
         };
         /** @enum {string} */
         Health: "ok";
@@ -6278,6 +6349,32 @@ export interface components {
         };
         /** @enum {string} */
         SignInMethod: "accessCode" | "oidc";
+        /** @description A signing key as operators see it: never the private part. */
+        SigningKey: {
+            /**
+             * Format: date-time
+             * @description When the key started signing.
+             */
+            activatedAt: string;
+            /** @description Who created the key. */
+            createdBy: components["schemas"]["PersonRef"];
+            /** @description SHA-256 of the raw public key, in groups for reading aloud. */
+            fingerprint: string;
+            /** @description The raw Ed25519 public key, base64-encoded. */
+            publicKey: string;
+            /**
+             * Format: date-time
+             * @description When the key stopped signing; packages it signed still verify with its public key.
+             */
+            retiredAt: string | null;
+        };
+        SigningKeys: {
+            access: components["schemas"]["Member"];
+            /** @description Whether this server has the secret that protects signing keys. Without it no package can be exported. */
+            configured: boolean;
+            /** @description The active key first, then retired keys, newest first. */
+            keys: components["schemas"]["SigningKey"][];
+        };
         /** @enum {string} */
         SourceCoverage: "complete";
         /**
@@ -7881,13 +7978,13 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Download containing the exact selected evidence, reports and complete engagement feedback */
+            /** @description Signed handoff package: a ZIP archive holding manifest.json, its detached Ed25519 signature manifest.sig, handoff.json (the engagement, its audit team, the exact selected evidence, reports and complete feedback; schema Handoff) and the bytes of each selected document version. Verify it offline with verify-handoff. */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Handoff"];
+                    "application/zip": number[];
                 };
             };
             /** @description Invalid actor binding */
@@ -7926,7 +8023,16 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Handoff exceeds 12 MiB of uncompressed PostgreSQL receipt text, 8 MiB of serialized JSON besides the selected document contents, or 1,000 feedback events */
+            /** @description Signing is not set up on this server (handoff_signing_not_configured), or the signing key cannot be opened with the configured secret (handoff_signing_key_unreadable) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Handoff exceeds 12 MiB of uncompressed PostgreSQL receipt text, 8 MiB of serialized JSON besides the selected document contents, 1,000 feedback events, or the 4 GiB a ZIP archive holds */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -7936,6 +8042,68 @@ export interface operations {
                 };
             };
             /** @description Handoff or selected evidence unavailable */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listAuditHandoffExports: {
+        parameters: {
+            query?: {
+                /** @description nextAfter of the previous page */
+                after?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Audit engagement ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Packages exported for the engagement, newest first, and the fingerprint of the key that signs the next one */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HandoffExports"];
+                };
+            };
+            /** @description Invalid cursor */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Engagement unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Export history unavailable */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -14713,6 +14881,140 @@ export interface operations {
                 };
             };
             /** @description Requirements could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listHandoffSigningKeys: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The workspace's handoff signing keys with their fingerprints and active dates; never a private key */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SigningKeys"];
+                };
+            };
+            /** @description Sign-in required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Operator access is required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unavailable in public demo mode */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Keys unavailable */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    rotateHandoffSigningKey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OperatorRequest"];
+            };
+        };
+        responses: {
+            /** @description A new key signs from now on; the previous key is retired and still listed, so packages it signed still verify. Activity records the rotation. Repeating a request ID returns the keys without rotating again. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SigningKeys"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Operator access, the request origin or the session binding was refused */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Signing is not set up on this server */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The key could not be rotated */
             500: {
                 headers: {
                     [name: string]: unknown;
