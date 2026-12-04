@@ -108,7 +108,7 @@ pub(crate) async fn list(
     headers: HeaderMap,
     query: Result<Query<DirectoryQuery>, QueryRejection>,
 ) -> Result<Json<MemberDirectory>, ApiFailure> {
-    let (mut tx, actor) = access::member_manager(&state, &headers, false).await?;
+    let (mut tx, actor) = access::guard_locking_workspace(&state, &headers).await?;
     let Query(query) = query.map_err(|_| access::invalid())?;
     if query.after.as_deref().is_some_and(|id| !valid_id(id)) {
         return Err(access::invalid());
@@ -160,7 +160,7 @@ pub(crate) async fn add(
     headers: HeaderMap,
     payload: Result<Json<AddMember>, JsonRejection>,
 ) -> Result<Json<MemberChange>, ApiFailure> {
-    let (mut tx, actor) = access::member_manager(&state, &headers, true).await?;
+    let (mut tx, actor) = access::guard_locking_workspace(&state, &headers).await?;
     let ValidAdd {
         member: input,
         oidc_subject: subject,
@@ -217,7 +217,7 @@ pub(crate) async fn reissue_code(
     headers: HeaderMap,
     payload: Result<Json<OperatorRequest>, JsonRejection>,
 ) -> Result<Json<MemberChange>, ApiFailure> {
-    let (mut tx, actor) = access::member_manager(&state, &headers, true).await?;
+    let (mut tx, actor) = access::guard_locking_workspace(&state, &headers).await?;
     let request_id = body(payload)?.check(&actor)?;
     let member = changeable(&state.access, &actor, target(&member_id)?)?;
     if state.access.oidc.is_some() {
@@ -261,7 +261,7 @@ pub(crate) async fn change_role(
     headers: HeaderMap,
     payload: Result<Json<ChangeRole>, JsonRejection>,
 ) -> Result<Json<MemberChange>, ApiFailure> {
-    let (mut tx, actor) = access::member_manager(&state, &headers, true).await?;
+    let (mut tx, actor) = access::guard_locking_workspace(&state, &headers).await?;
     let ChangeRole {
         workspace_id,
         member_id: actor_id,
@@ -306,7 +306,7 @@ pub(crate) async fn deactivate(
     headers: HeaderMap,
     payload: Result<Json<OperatorRequest>, JsonRejection>,
 ) -> Result<Json<MemberChange>, ApiFailure> {
-    let (mut tx, actor) = access::member_manager(&state, &headers, true).await?;
+    let (mut tx, actor) = access::guard_locking_workspace(&state, &headers).await?;
     let request_id = body(payload)?.check(&actor)?;
     let member = changeable(&state.access, &actor, target(&member_id)?)?;
     let request = Request::Deactivate { member_id: member };

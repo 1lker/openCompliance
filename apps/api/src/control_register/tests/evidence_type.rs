@@ -283,14 +283,17 @@ async fn adopted_starter_controls_get_their_evidence_type_and_the_register_filte
         );
     }
 
-    // Another workspace and a reviewer read none of it.
-    let hidden = (StatusCode::NOT_FOUND, json!({"error":"not_found"}));
+    // Another workspace reads none of it, and a reviewer is refused.
     assert_eq!(register(&app, &foreign, None).await.0, Vec::<Value>::new());
     assert_eq!(
         register(&app, &foreign, Some(AUTOMATED)).await.0,
         Vec::<Value>::new()
     );
-    assert_eq!(call(&app, CONTROLS, Some(&reviewer), None).await, hidden);
+    let wrong_role = (StatusCode::FORBIDDEN, json!({"error":"role_not_allowed"}));
+    assert_eq!(
+        call(&app, CONTROLS, Some(&reviewer), None).await,
+        wrong_role
+    );
     assert_eq!(
         call(
             &app,
@@ -299,7 +302,7 @@ async fn adopted_starter_controls_get_their_evidence_type_and_the_register_filte
             None
         )
         .await,
-        hidden
+        wrong_role
     );
 }
 
@@ -484,8 +487,9 @@ async fn every_revision_keeps_its_own_evidence_type_schedule_and_test() {
     let (_, recorded) = call(&app, &revisions, Some(&operator), None).await;
     assert_eq!(recorded["revisions"][2]["automatedRule"], GITHUB_RULE);
 
-    // Only operators of this workspace change the type; everyone else sees nothing.
+    // Only operators of this workspace change the type; every other role is refused.
     let hidden = (StatusCode::NOT_FOUND, json!({"error":"not_found"}));
+    let wrong_role = (StatusCode::FORBIDDEN, json!({"error":"role_not_allowed"}));
     for (cookie, member) in [
         (&reviewer, "reviewer"),
         (&tester, "tester"),
@@ -495,12 +499,12 @@ async fn every_revision_keeps_its_own_evidence_type_schedule_and_test() {
         body["memberId"] = json!(member);
         assert_eq!(
             call(&app, &revisions, Some(cookie), Some(body)).await,
-            hidden,
+            wrong_role,
             "{member}"
         );
         assert_eq!(
             call(&app, &revisions, Some(cookie), None).await,
-            hidden,
+            wrong_role,
             "{member}"
         );
     }

@@ -265,11 +265,17 @@ async fn google_checks_are_reviewable_evidence_that_health_and_manual_evidence_n
         detail["check"]["source"]["coverageReasons"],
         json!(["missing_permission"])
     );
-    // Reviewers without a grant, testers and other workspaces cannot read it.
+    // Reviewers without a grant, testers and other workspaces cannot read it; participants are
+    // refused by role.
     let hidden = (StatusCode::NOT_FOUND, json!({"error":"not_found"}));
-    for cookie in [&auditor, &tester, &participant, &foreign] {
+    for (cookie, refused) in [
+        (&auditor, StatusCode::NOT_FOUND),
+        (&tester, StatusCode::NOT_FOUND),
+        (&participant, StatusCode::FORBIDDEN),
+        (&foreign, StatusCode::NOT_FOUND),
+    ] {
         let (code, _) = call(&app, &partial_path, cookie, None).await;
-        assert_eq!(code, StatusCode::NOT_FOUND);
+        assert_eq!(code, refused);
     }
     let failing_review = format!("/api/checks/{}/review", failing.check_id);
     assert_eq!(call(&app, &failing_review, &foreign, None).await, hidden);
@@ -480,17 +486,14 @@ async fn google_checks_are_reviewable_evidence_that_health_and_manual_evidence_n
             .0,
         StatusCode::OK
     );
-    for (cookie, ws) in [
-        (&auditor, &workspace),
-        (&tester, &workspace),
-        (&participant, &workspace),
-        (&foreign, &foreign_workspace),
-        (&foreign, &workspace),
+    for (cookie, ws, refused) in [
+        (&auditor, &workspace, StatusCode::NOT_FOUND),
+        (&tester, &workspace, StatusCode::NOT_FOUND),
+        (&participant, &workspace, StatusCode::FORBIDDEN),
+        (&foreign, &foreign_workspace, StatusCode::NOT_FOUND),
+        (&foreign, &workspace, StatusCode::NOT_FOUND),
     ] {
-        assert_eq!(
-            export(&app, &failing.check_id, cookie, ws).await.0,
-            StatusCode::NOT_FOUND
-        );
+        assert_eq!(export(&app, &failing.check_id, cookie, ws).await.0, refused);
     }
 }
 
