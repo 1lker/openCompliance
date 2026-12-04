@@ -150,7 +150,11 @@ export default function WorkspaceOverview({ overview }: { overview: Overview }) 
                 >
                   {check.title}
                 </Link>
-                <Text type={check.provider === "google_workspace" ? "supporting" : "code"} color="secondary">
+                <Text
+                  type="supporting"
+                  color="secondary"
+                  className={check.provider === "google_workspace" ? undefined : "overview-identifier"}
+                >
                   <bdi>{check.repository}</bdi>
                 </Text>
               </div>

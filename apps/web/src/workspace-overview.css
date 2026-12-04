@@ -98,6 +98,11 @@
   align-self: flex-start;
 }
 
+/* A repository name is a machine identifier: monospace at the supporting size, with no chip behind it. */
+.overview-identifier {
+  font-family: var(--font-family-code);
+}
+
 .overview-ledger-time {
   min-inline-size: 0;
 }

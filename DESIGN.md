@@ -392,7 +392,7 @@ Astryx `Heading` takes its size from `level`. Its `type` prop only offers displa
 | 5 | `--text-supporting-size` | 12 px | Supporting lines: counts, "as of" times, column headings, navigation group labels |
 
 - No display size, and nothing below 12 px: `--font-size-xs` (10 px) and the `heading-6` size are not used.
-- Module CSS never sets `font-size`, `line-height` or `letter-spacing`; a size comes only from `Text type` and `Heading level`. A machine identifier is `Text type="code"`, not a `Code` chip, unless it is copied from a receipt.
+- Module CSS never sets `font-size`, `line-height` or `letter-spacing`; a size comes only from `Text type` and `Heading level`. A machine identifier in a list or summary is monospace text at its step's size (`--font-family-code` on a `Text`), not a `Code` chip; the chip stays for values copied from a receipt.
 - `tests/visual-hierarchy.spec.ts` resolves the five tokens in the page and fails on any visible text of another size on the views it covers.
 - The number of steps and the smallest size are a product owner decision; five steps and 12 px are the proposal in use.
 

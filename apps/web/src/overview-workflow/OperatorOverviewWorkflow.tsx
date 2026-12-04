@@ -126,7 +126,7 @@ export default function OperatorOverviewWorkflow({
                     <Text type="body">{stage.statusLabel}</Text>
                   </HStack>
                   {stage.scopeCode && (
-                    <Text type="code" color="secondary"><bdi>{stage.scopeCode}</bdi></Text>
+                    <Text type="supporting" color="secondary" className="overview-identifier"><bdi>{stage.scopeCode}</bdi></Text>
                   )}
                 </HStack>
                 <Text as="p" type="supporting" color="secondary">
