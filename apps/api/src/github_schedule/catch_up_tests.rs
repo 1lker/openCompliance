@@ -571,7 +571,8 @@ async fn a_sixty_second_rate_limit_resumes_after_the_wait_without_duplicate_capt
     let due = start + TimeDelta::hours(24);
     let test = harness(merges(start, 180, TimeDelta::minutes(7))).await;
     test.place(start, due).await;
-    test.source.rate_limit_pull.store(30, Ordering::Relaxed);
+    // The first part holds pull requests 1 to 50; the second part is rate limited.
+    test.source.rate_limit_pull.store(60, Ordering::Relaxed);
     let settings = settings();
 
     assert!(run_once(&test.state, &settings).await.unwrap());
