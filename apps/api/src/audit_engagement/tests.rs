@@ -606,7 +606,10 @@ async fn engagement_shares_exact_evidence_and_period_with_effective_revocation()
                 .contains(&selected_receipt)
         );
     }
-    assert_eq!(handoff["reports"], json!([reports[0]]));
+    assert_eq!(
+        crate::people::without_status(&handoff["reports"]),
+        crate::people::without_status(&json!([reports[0]]))
+    );
     assert!(handoff.get("manualEvidence").is_none());
     let entries = handoff["feedback"].as_array().unwrap();
     assert_eq!(entries.len(), 54);

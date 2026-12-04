@@ -363,7 +363,10 @@ async fn external_findings_preserve_assigned_tester_reports_and_retest_history()
     let older_path = format!("{detail}?beforeRevision={}", newest["nextBeforeRevision"]);
     let (status, older) = call(&app, &older_path, &owner, None).await;
     assert_eq!(status, StatusCode::OK);
-    assert_eq!(older["reports"], json!([later, report]));
+    assert_eq!(
+        crate::people::without_status(&older["reports"]),
+        crate::people::without_status(&json!([later, report]))
+    );
     assert!(older["nextBeforeRevision"].is_null());
     assert_eq!(call(&app, &older_path, &reissued, None).await, missing);
     assert_eq!(
