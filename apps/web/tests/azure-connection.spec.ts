@@ -129,6 +129,19 @@ async function expectAccessible(page: Page) {
   expect(results.violations.map(({ id }) => id)).toEqual([]);
 }
 
+/** The sidebar from 1024 px; below that, the navigation drawer, opened. */
+async function openNavigation(page: Page): Promise<Locator> {
+  if ((page.viewportSize()?.width ?? 1440) >= 1024) {
+    const sidebar = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
+    await expect(sidebar).toBeVisible();
+    return sidebar;
+  }
+  await page.getByRole("button", { name: "Open navigation", exact: true }).click();
+  const drawer = page.getByRole("dialog", { name: "Navigation", exact: true });
+  await expect(drawer).toBeVisible();
+  return drawer;
+}
+
 async function openConnection(page: Page, connection: Connection) {
   await mockSession(page, operator);
   let reads = 0;
@@ -202,7 +215,7 @@ test("has no primary action and runs again from the results region", async ({ pa
     expect(await fillOf(page.getByRole("button", { name }))).toBe(await fillOf(verify));
   }
   await run.click();
-  await expect(page.getByText("Run started.")).toBeVisible();
+  await expect(page.getByLabel("Notifications").getByText("Run started.")).toBeVisible();
   expect(started).toBe(1);
   await expect(page.getByRole("region", { name: "Connection" })).toContainText("Running since");
   await expect(page.getByRole("button", { name: "Run again" })).toBeDisabled();
@@ -280,7 +293,8 @@ test("a disconnected connector cannot enable a schedule", async ({ page }) => {
 
 test("is in the navigation for an operator and not for a reviewer", async ({ page }) => {
   await openConnection(page, configured);
-  await expect(page.getByRole("link", { name: "Azure connection", exact: true }).first()).toHaveAttribute("href", "/azure");
+  const operatorNavigation = await openNavigation(page);
+  await expect(operatorNavigation.getByRole("link", { name: "Azure connection", exact: true })).toHaveAttribute("href", "/azure");
   await page.unrouteAll({ behavior: "ignoreErrors" });
   await mockSession(page, reviewer);
   let reads = 0;
@@ -290,6 +304,7 @@ test("is in the navigation for an operator and not for a reviewer", async ({ pag
   });
   await page.route("**/api/checks**", (route) => route.fulfill({ json: { access: reviewer, checks: [], nextCursor: null } }));
   await page.goto("/azure");
-  await expect(page.getByRole("link", { name: "Azure connection", exact: true })).toHaveCount(0);
+  const reviewerNavigation = await openNavigation(page);
+  await expect(reviewerNavigation.getByRole("link", { name: "Azure connection", exact: true })).toHaveCount(0);
   expect(reads).toBe(0);
 });
