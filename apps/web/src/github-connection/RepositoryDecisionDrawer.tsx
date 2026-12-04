@@ -1,10 +1,3 @@
-import { AlertDialog } from "@astryxdesign/core/AlertDialog";
-import { Banner } from "@astryxdesign/core/Banner";
-import { Button } from "@astryxdesign/core/Button";
-import { Drawer, DrawerHeader } from "@astryxdesign/core/Drawer";
-import { FormLayout } from "@astryxdesign/core/FormLayout";
-import { HStack } from "@astryxdesign/core/HStack";
-import { Layout, LayoutContent, LayoutFooter } from "@astryxdesign/core/Layout";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { Selector } from "@astryxdesign/core/Selector";
 import { Text } from "@astryxdesign/core/Text";
@@ -14,6 +7,7 @@ import type { WorkspaceAccess } from "../api";
 import { ScopePageActions } from "../program-scope/ScopeRecords";
 import { listScopeEntries, scopeKinds, trimProgramText } from "../program-scope/transport";
 import { useScopeRecords } from "../program-scope/useScopeRecords";
+import { FormDrawer } from "../ui/overlay/FormDrawer";
 import {
   REASON_MAX_CHARS,
   type DecisionFailure,
@@ -25,7 +19,6 @@ import {
 import type { Decided } from "./useRepositories";
 
 const TITLE = "Decide repository";
-const FORM_ID = "repository-decision-form";
 
 const guidance: Record<NotCovered["change"], string | null> = {
   undecided: null,
@@ -65,7 +58,6 @@ export default function RepositoryDecisionDrawer({ repository, change, access, o
   const [submitted, setSubmitted] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<DecisionFailure>();
-  const [confirmingDiscard, setConfirmingDiscard] = useState(false);
 
   const read = useCallback(
     (before: string | null, signal: AbortSignal) => listScopeEntries(access, before, signal),
@@ -88,12 +80,6 @@ export default function RepositoryDecisionDrawer({ repository, change, access, o
   const bannerFailure = failure && !failure.field ? failure.message : undefined;
   const guide = change ? guidance[change.change] : null;
 
-  function requestClose() {
-    if (busy) return;
-    if (dirty) setConfirmingDiscard(true);
-    else onClose();
-  }
-
   async function submit() {
     setSubmitted(true);
     if (busy || missing || decision === "") return;
@@ -110,81 +96,49 @@ export default function RepositoryDecisionDrawer({ repository, change, access, o
   }
 
   return (
-    <>
-      <Drawer isOpen onOpenChange={(open) => { if (!open) requestClose(); }} label={TITLE} purpose="form"
-        experimental={{ isFullWidthOnMobile: true }}>
-        <Layout
-          header={(
-            <DrawerHeader
-              title={TITLE}
-              subtitle={`Saves your decision for ${repository.fullName}. It is recorded in Activity.`}
-              onOpenChange={(open) => { if (!open) requestClose(); }}
-            />
+    <FormDrawer title={TITLE} size="wide" onClose={onClose} onSubmit={() => void submit()}
+      subtitle={`Saves your decision for ${repository.fullName}. It is recorded in Activity.`}
+      submitLabel={submitLabels[decision || "none"]} isSubmitting={busy} isDirty={dirty}
+      disabledReason={missing || undefined} error={bannerFailure}>
+      {guide && <Text as="p" color="secondary">{guide}</Text>}
+      <RadioList label="Decision" value={decision} isDisabled={busy}
+        onChange={(value) => { setDecision(value as RepositoryDecision); setFailure(undefined); }}>
+        <RadioListItem value="selected" label="Select this repository" isDisabled={!repository.accessible}
+          description={repository.accessible
+            ? "Collect it as part of a Program scope entry."
+            : "GitHub no longer lists it, so it cannot be selected."} />
+        <RadioListItem value="out_of_scope" label="Mark out of scope"
+          description="Do not collect it, and record why." />
+      </RadioList>
+      {decision === "selected" && (
+        <>
+          {items.length > 0 && (
+            <Selector label="Program scope entry" value={chosen?.id} isRequired isDisabled={busy} width="100%"
+              description="Entries that are in scope today."
+              options={items.map((entry) => ({
+                value: entry.id, label: entry.name, description: scopeKinds[entry.kind],
+              }))}
+              onChange={(value) => { setEntryId(value); setFailure(undefined); }}
+              status={scopeEntryFailure
+                ? { type: "error", message: scopeEntryFailure }
+                : submitted && !chosen ? { type: "error", message: "Choose a scope entry." } : undefined} />
           )}
-          content={(
-            <LayoutContent>
-              <form id={FORM_ID} noValidate onSubmit={(event) => { event.preventDefault(); void submit(); }}>
-                <FormLayout defaultOptionality="required">
-                  {bannerFailure && <Banner status="error" role="alert" collapsible={false} title={bannerFailure} />}
-                  {guide && <Text as="p" color="secondary">{guide}</Text>}
-                  <RadioList label="Decision" value={decision} isDisabled={busy}
-                    onChange={(value) => { setDecision(value as RepositoryDecision); setFailure(undefined); }}>
-                    <RadioListItem value="selected" label="Select this repository" isDisabled={!repository.accessible}
-                      description={repository.accessible
-                        ? "Collect it as part of a Program scope entry."
-                        : "GitHub no longer lists it, so it cannot be selected."} />
-                    <RadioListItem value="out_of_scope" label="Mark out of scope"
-                      description="Do not collect it, and record why." />
-                  </RadioList>
-                  {decision === "selected" && (
-                    <>
-                      {items.length > 0 && (
-                        <Selector label="Program scope entry" value={chosen?.id} isRequired isDisabled={busy} width="100%"
-                          description="Entries that are in scope today."
-                          options={items.map((entry) => ({
-                            value: entry.id, label: entry.name, description: scopeKinds[entry.kind],
-                          }))}
-                          onChange={(value) => { setEntryId(value); setFailure(undefined); }}
-                          status={scopeEntryFailure
-                            ? { type: "error", message: scopeEntryFailure }
-                            : submitted && !chosen ? { type: "error", message: "Choose a scope entry." } : undefined} />
-                      )}
-                      {entries.status === "ready" && items.length === 0 && (
-                        <Text as="p" color="secondary">No scope entries yet. Add an entry in Program scope first.</Text>
-                      )}
-                      {entries.status === "unavailable" && (
-                        <Text as="p" color="secondary">Program scope entries could not be read.</Text>
-                      )}
-                      <ScopePageActions label="scope entries" status={entries.status}
-                        hasOlder={(entries.page?.nextBefore ?? null) !== null} disabled={busy}
-                        load={() => void entries.load(entries.page?.nextBefore ?? null)} />
-                    </>
-                  )}
-                  {decision === "out_of_scope" && (
-                    <TextArea label="Reason" value={reason} onChange={setReason} isRequired isDisabled={busy}
-                      description={`Up to ${REASON_MAX_CHARS.toLocaleString("en-US")} characters.`}
-                      status={submitted && missing ? { type: "error", message: missing } : undefined} />
-                  )}
-                </FormLayout>
-              </form>
-            </LayoutContent>
+          {entries.status === "ready" && items.length === 0 && (
+            <Text as="p" color="secondary">No scope entries yet. Add an entry in Program scope first.</Text>
           )}
-          footer={(
-            <LayoutFooter hasDivider>
-              <HStack gap={2} justify="end" vAlign="center" wrap="wrap">
-                {missing && <Text type="supporting" color="secondary">{missing}</Text>}
-                <Button label="Cancel" variant="ghost" isDisabled={busy} onClick={requestClose} />
-                <Button label={submitLabels[decision || "none"]} variant="primary" onClick={() => void submit()}
-                  isLoading={busy} isDisabled={missing !== "" || busy} />
-              </HStack>
-            </LayoutFooter>
+          {entries.status === "unavailable" && (
+            <Text as="p" color="secondary">Program scope entries could not be read.</Text>
           )}
-        />
-      </Drawer>
-      <AlertDialog isOpen={confirmingDiscard} onOpenChange={setConfirmingDiscard}
-        title="Discard changes?" description={`What you entered in ${TITLE} will be lost.`}
-        actionLabel="Discard changes" cancelLabel="Keep editing"
-        onAction={() => { setConfirmingDiscard(false); onClose(); }} />
-    </>
+          <ScopePageActions label="scope entries" status={entries.status}
+            hasOlder={(entries.page?.nextBefore ?? null) !== null} disabled={busy}
+            load={() => void entries.load(entries.page?.nextBefore ?? null)} />
+        </>
+      )}
+      {decision === "out_of_scope" && (
+        <TextArea label="Reason" value={reason} onChange={setReason} isRequired isDisabled={busy}
+          description={`Up to ${REASON_MAX_CHARS.toLocaleString("en-US")} characters.`}
+          status={submitted && missing ? { type: "error", message: missing } : undefined} />
+      )}
+    </FormDrawer>
   );
 }

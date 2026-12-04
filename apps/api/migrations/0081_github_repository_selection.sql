@@ -66,6 +66,7 @@ ALTER TABLE access_events ADD CHECK (kind IN (
     'applicability_statement_exported', 'audit_applicability_statement_read',
     'check_exception_proposed', 'check_exception_approved', 'check_exception_rejected', 'check_exception_retest_linked', 'audit_github_window_sample_pinned',
     'control_evidence_requested', 'control_evidence_submitted', 'control_evidence_submission_reviewed',
+    'control_evidence_request_reassigned',
     'policy_revision_recorded', 'policy_revision_reviewed', 'policy_revision_published',
     'policy_acknowledgement_assigned', 'policy_acknowledged',
     'member_added', 'member_role_changed', 'example_role_switched',
