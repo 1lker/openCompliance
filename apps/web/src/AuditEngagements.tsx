@@ -5,7 +5,7 @@ import { VStack } from "@astryxdesign/core/VStack";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { CheckTimestamp } from "./WorkspaceOverview";
 import { CreateEngagementDrawer } from "./audit-engagements/CreateEngagementForm";
-import { EngagementsSkeleton } from "./audit-engagements/EngagementBadges";
+import { EngagementsSkeleton } from "./audit-engagements/EngagementsSkeleton";
 import { EngagementDetailSheet } from "./audit-engagements/EngagementDetailSheet";
 import { EngagementList } from "./audit-engagements/EngagementList";
 import { ReviewerStartList } from "./audit-engagements/ReviewerStartList";

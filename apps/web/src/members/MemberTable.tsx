@@ -6,6 +6,7 @@ import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { pixel, proportional, Table, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
+import { LifecycleText } from "../ui/status/LifecycleText";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import { memberRoles, type MemberRow, type SignInMethod } from "./transport";
 
@@ -49,10 +50,10 @@ function MemberIdentity({ member, isSelf, showId, isNarrow }: {
           <Text type="supporting"><Code size="inherit" style={{ overflowWrap: "anywhere" }}><bdi>{member.memberId}</bdi></Code></Text>
         )}
         {isNarrow && (
-          <Text type="supporting">
-            <MemberStatus member={member} isInline />
-            {member.role && <> · <LastSignIn member={member} /></>}
-          </Text>
+          <HStack as="span" gap={1} vAlign="center" wrap="wrap">
+            <MemberStatus member={member} />
+            {member.role && <Text type="supporting">· <LastSignIn member={member} /></Text>}
+          </HStack>
         )}
         {member.exampleRoster && (
           <HStack as="span" gap={1} vAlign="center" data-example-roster={member.memberId}>
@@ -65,29 +66,14 @@ function MemberIdentity({ member, isSelf, showId, isNarrow }: {
   );
 }
 
-function MemberStatus({ member, isInline = false }: { member: MemberRow; isInline?: boolean }) {
-  const label = member.role ? (
-    <HStack as="span" gap={1} vAlign="center" style={{ display: "inline-flex" }}>
-      <Icon icon="check" size="xsm" color="inherit" />Active
-    </HStack>
-  ) : (
-    <HStack as="span" gap={1} vAlign="center" style={{ display: "inline-flex" }}>
-      <Icon icon="stop" size="xsm" color="inherit" />Ended
-    </HStack>
-  );
-  if (isInline) {
-    return (
-      <>
-        {label}
-        {member.deactivatedAt && <> <CheckTimestamp value={member.deactivatedAt} compact /></>}
-      </>
-    );
-  }
+/** Active is on; an ended membership is a plain word with the day it ended. */
+function MemberStatus({ member }: { member: MemberRow }) {
   return (
-    <VStack gap={0.5}>
-      <Text>{label}</Text>
-      {member.deactivatedAt && <Text type="supporting"><CheckTimestamp value={member.deactivatedAt} compact /></Text>}
-    </VStack>
+    <LifecycleText
+      kind="member"
+      state={member.role ? "active" : "ended"}
+      detail={member.deactivatedAt ? <CheckTimestamp value={member.deactivatedAt} compact /> : undefined}
+    />
   );
 }
 

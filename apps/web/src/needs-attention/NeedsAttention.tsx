@@ -1,4 +1,3 @@
-import { Badge } from "@astryxdesign/core/Badge";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Divider } from "@astryxdesign/core/Divider";
@@ -115,12 +114,9 @@ function AttentionGroupSection({ groupKey, group }: { groupKey: AttentionGroupKe
         <Heading level={3} id={headingId}>
           {groupTitles[groupKey]}
         </Heading>
-        <HStack gap={2} vAlign="center">
-          <Text as="span" type="supporting" color="secondary">
-            Oldest first
-          </Text>
-          <Badge variant="neutral" label={<span className="needs-attention-count">{group.total}</span>} />
-        </HStack>
+        <Text as="span" type="supporting" color="secondary" hasTabularNumbers>
+          {group.total} · Oldest first
+        </Text>
       </HStack>
       <List aria-labelledby={headingId} hasDividers>
         {group.rows.map((row) => (

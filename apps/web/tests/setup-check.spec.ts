@@ -90,27 +90,13 @@ test("shows an operator which sign-in, connector and endpoint checks work and wh
   await expect(signIn.getByRole("listitem").filter({ hasText: "Identity provider" })).toContainText("Working");
   const connectors = page.getByRole("list", { name: "Connectors items" });
   const github = connectors.getByRole("listitem").filter({ hasText: "GitHub App" }).first();
-  await expect(github.getByRole("img", { name: "Needs attention" })).toBeVisible();
+  // A connector probe that failed is a failing connection: the attention form in the error tone.
+  await expect(github.locator('[data-status-form="failure"]')).toBeVisible();
   await expect(github).not.toContainText("Failed");
   await expect(github).toContainText(scopeHint);
-  const notConnected = connectors.getByRole("listitem").filter({ hasText: "Google OAuth client" }).getByRole("img", { name: "Not connected" });
-  const connected = connectors.getByRole("listitem").filter({ hasText: "GitHub connector workspace" }).getByRole("img", { name: "Connected" });
-  await expect(notConnected).toBeVisible();
-  await expect(connected).toBeVisible();
-  const attentionDot = github.getByRole("img", { name: "Needs attention" });
-  // Each connector state is told apart by its icon or tone, and the icon fits inside the dot that carries it.
-  const glyph = (dot: typeof connected) => dot.locator("svg").evaluate((svg) => svg.innerHTML);
-  expect(await glyph(connected)).not.toBe(await glyph(notConnected));
-  expect(await glyph(attentionDot)).not.toBe(await glyph(connected));
-  const fill = (dot: typeof connected) => dot.evaluate((element) => getComputedStyle(element).backgroundColor);
-  expect(await fill(attentionDot)).not.toBe(await fill(connected));
-  for (const dot of [connected, notConnected, attentionDot]) {
-    const dotBox = await dot.boundingBox();
-    const glyphBox = await dot.locator("svg").boundingBox();
-    expect(glyphBox!.width).toBeGreaterThan(0);
-    expect(glyphBox!.width).toBeLessThanOrEqual(dotBox!.width);
-    expect(glyphBox!.height).toBeLessThanOrEqual(dotBox!.height);
-  }
+  // Each connector state takes its own form: on when connected, attention when broken, a plain word when not set up.
+  await expect(connectors.getByRole("listitem").filter({ hasText: "Google OAuth client" }).locator('[data-status-form="plain"]')).toBeVisible();
+  await expect(connectors.getByRole("listitem").filter({ hasText: "GitHub connector workspace" }).locator('[data-status-form="on"]')).toBeVisible();
   const endpoint = page.getByRole("list", { name: "Endpoint and storage items" });
   const certificate = endpoint.getByRole("listitem").filter({ hasText: "HTTPS certificate" });
   await expect(certificate).toContainText("Needs attention");

@@ -1,4 +1,3 @@
-import { Badge } from "@astryxdesign/core/Badge";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Divider } from "@astryxdesign/core/Divider";
@@ -11,6 +10,7 @@ import { ProgressBar } from "@astryxdesign/core/ProgressBar";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useEffect, useMemo, useState } from "react";
+import { LifecycleText } from "./ui/status/LifecycleText";
 import { WorkspacePending } from "./WorkspaceFeedback";
 
 const refreshInterval = 45_000;
@@ -301,7 +301,7 @@ function RoadmapPlan({ milestones, repository }: Catalog) {
                       })}
                     </VStack>
                   }
-                  endContent={<Badge label={statusLabels[item.status]} />}
+                  endContent={<LifecycleText kind="roadmap" state={item.status} />}
                 />
               ))}
             </List>

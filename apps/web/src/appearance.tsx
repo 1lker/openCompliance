@@ -79,6 +79,22 @@ const progressBarComponents = {
   },
 } as const;
 
+/** The two status badges are tinted with the theme's muted pairs, so neither glares in dark mode. */
+const badgeComponents = {
+  badge: {
+    "variant:warning": {
+      backgroundColor: "var(--color-warning-muted)",
+      color: "var(--color-on-warning-muted)",
+    },
+    "variant:error": {
+      backgroundColor: "var(--color-error-muted)",
+      color: "var(--color-on-error-muted)",
+    },
+  },
+} as const;
+
+const appComponents = { ...progressBarComponents, ...badgeComponents };
+
 function accentColors(value: Accent): [string, string] {
   if (value === "monochrome") {
     return [neutralPalettes.neutral.light["10"], neutralPalettes.neutral.dark["95"]];
@@ -93,7 +109,7 @@ const monochromeTheme = defineTheme({
   tokens: {
     "--color-border-emphasized": emphasizedBorder,
   },
-  components: progressBarComponents,
+  components: appComponents,
 });
 
 function accentTheme(value: Exclude<Accent, "monochrome">) {
@@ -110,7 +126,7 @@ function accentTheme(value: Exclude<Accent, "monochrome">) {
       "--color-icon-accent": accent,
       "--color-border-emphasized": emphasizedBorder,
     },
-    components: progressBarComponents,
+    components: appComponents,
   });
 }
 

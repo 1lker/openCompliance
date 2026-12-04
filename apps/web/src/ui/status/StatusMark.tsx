@@ -1,0 +1,110 @@
+import { Badge } from "@astryxdesign/core/Badge";
+import { HStack } from "@astryxdesign/core/HStack";
+import { Icon, type IconName } from "@astryxdesign/core/Icon";
+import { StatusDot } from "@astryxdesign/core/StatusDot";
+import { Text } from "@astryxdesign/core/Text";
+import type { ReactNode } from "react";
+import type { OcIconName } from "../icons";
+import "../icons";
+import "../ui.css";
+
+/**
+ * The seven forms a status can take. The form follows what the reader must notice:
+ * - `on`: a switch-like fact that is true (check mark, muted word);
+ * - `plain`: off, not yet, ended, or a category value (muted word, no mark);
+ * - `done`: a finished outcome that asks nothing (neutral dot);
+ * - `progress`: work under way or waiting on someone (accent dot);
+ * - `attention`: someone must act (warning icon);
+ * - `failure`: something failed and someone must act (error icon);
+ * - `badge`: a check result worth stopping for, Failed or Insufficient evidence.
+ */
+export type StatusForm = "on" | "plain" | "done" | "progress" | "attention" | "failure" | "badge";
+
+export type BadgeTone = "error" | "warning";
+
+type MarkIcon = IconName | OcIconName;
+
+type StatusMarkProps =
+  | {
+    form: "plain";
+    label: ReactNode;
+    detail?: ReactNode;
+    /** A plain time state keeps its clock; every other plain state has no mark. */
+    icon?: MarkIcon;
+  }
+  | { form: Exclude<StatusForm, "plain" | "badge">; label: ReactNode; detail?: ReactNode }
+  | { form: "badge"; tone: BadgeTone; label: string; detail?: ReactNode };
+
+/** A value the client does not know (a newer server, a damaged record) reads as plain "Not available". */
+export const UNKNOWN_STATUS = { label: "Not available", form: "plain" } as const;
+
+/**
+ * Looks a state up in a family's map. A value outside the map returns `fallback` instead of
+ * throwing while the screen renders.
+ */
+export function formOf<T, F = typeof UNKNOWN_STATUS>(
+  forms: Readonly<Record<string, T>>,
+  value: string,
+  fallback: F = UNKNOWN_STATUS as F,
+): T | F {
+  return Object.hasOwn(forms, value) ? forms[value] as T : fallback;
+}
+
+const BADGE_ICONS: Record<BadgeTone, MarkIcon> = { error: "close", warning: "warning" };
+const DOT_LABELS = { done: "Done", progress: "In progress" } as const;
+
+function Detail({ children }: { children?: ReactNode }) {
+  if (children === undefined || children === null || children === false) return null;
+  return <Text type="body" color="secondary">· {children}</Text>;
+}
+
+function Mark(props: StatusMarkProps) {
+  switch (props.form) {
+    case "on":
+      return <Icon icon="check" size="sm" color="secondary" />;
+    case "plain":
+      return props.icon ? <Icon icon={props.icon} size="sm" color="secondary" /> : null;
+    case "done":
+    case "progress":
+      return (
+        <StatusDot
+          variant={props.form === "done" ? "neutral" : "accent"}
+          label={DOT_LABELS[props.form]}
+          aria-hidden
+        />
+      );
+    case "attention":
+      return <Icon icon="warning" size="sm" color="warning" />;
+    case "failure":
+      return <Icon icon="error" size="sm" color="error" />;
+    case "badge":
+      return null;
+  }
+}
+
+/**
+ * Draws one status in one of the seven forms. The word is always there; the mark
+ * never stands alone. Only the families in this folder use it.
+ */
+export function StatusMark(props: StatusMarkProps) {
+  if (props.form === "badge") {
+    return (
+      <HStack as="span" gap={1.5} vAlign="center" wrap="wrap" className="oc-status-text" data-status-form="badge">
+        <Badge variant={props.tone} icon={<Icon icon={BADGE_ICONS[props.tone]} size="sm" />} label={props.label} />
+        <Detail>{props.detail}</Detail>
+      </HStack>
+    );
+  }
+  const muted = props.form === "on" || props.form === "plain";
+  return (
+    <HStack as="span" gap={1.5} vAlign="center" className="oc-status-text" data-status-form={props.form}>
+      <Mark {...props} />
+      <Text type="body" color={muted ? "secondary" : "primary"}>
+        {props.label}
+        {props.detail !== undefined && props.detail !== null && props.detail !== false && (
+          <Text type="body" color="secondary"> · {props.detail}</Text>
+        )}
+      </Text>
+    </HStack>
+  );
+}

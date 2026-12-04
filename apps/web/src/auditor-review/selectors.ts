@@ -1,36 +1,15 @@
-import type { BadgeVariant } from "@astryxdesign/core/Badge";
-import type { IconName } from "@astryxdesign/core/Icon";
 import type { SelectorOptionData } from "@astryxdesign/core/Selector";
 import type { Observation, WorkspaceAccess } from "../api";
 import { createReviewRequestId } from "./transport";
 import {
   ReviewApiError,
   type ActionFeedback,
-  type FollowUpStatus,
   type FollowUpTargetDisplay,
   type RecordedDisposition,
   type RequestTracker,
-  type ReviewDisposition,
   type ReviewedEvidenceReceipt,
   type ReviewFollowUp,
 } from "./types";
-
-export const dispositionSpecs: Record<ReviewDisposition, { label: string; icon: IconName }> = {
-  pending_review: { label: "Pending review", icon: "clock" },
-  accepted: { label: "Accepted", icon: "checkDouble" },
-  follow_up_requested: { label: "Follow-up requested", icon: "info" },
-  exception_noted: { label: "Exception noted", icon: "warning" },
-};
-
-export const followUpSpecs: Record<
-  FollowUpStatus,
-  { label: string; icon: IconName; variant: BadgeVariant }
-> = {
-  open: { label: "Open", icon: "clock", variant: "orange" },
-  responded: { label: "Responded", icon: "info", variant: "blue" },
-  resolved: { label: "Resolved", icon: "check", variant: "neutral" },
-  superseded: { label: "Superseded", icon: "stop", variant: "neutral" },
-};
 
 export const dispositionChoices: ReadonlyArray<{
   value: RecordedDisposition;

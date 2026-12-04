@@ -10,7 +10,8 @@ import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { type CSSProperties, useLayoutEffect, useRef } from "react";
 import type { WorkspaceAccess } from "../api";
-import { CheckResult, CheckTimestamp } from "../WorkspaceOverview";
+import { CheckTimestamp } from "../WorkspaceOverview";
+import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import PinnedEvidenceReceiptReader from "./PinnedEvidenceReceiptReader";
 import type { Control } from "./transport";
 import { useControlEvidence } from "./useControlEvidence";
@@ -129,7 +130,7 @@ export default function ControlEvidence({
                           {check.repository} · <CheckTimestamp value={check.checkedAt} />
                         </Text>
                       )}
-                      endContent={<CheckResult status={check.status} />}
+                      endContent={<CheckResultBadge result={check.status} />}
                     />
                   ))}
                 </List>
@@ -160,7 +161,7 @@ export default function ControlEvidence({
                 <MetadataListItem label="Repository">
                   <Code style={wrapAnywhere}><bdi>{vm.preview.repository}</bdi></Code>
                 </MetadataListItem>
-                <MetadataListItem label="Check result"><CheckResult status={vm.preview.status} /></MetadataListItem>
+                <MetadataListItem label="Check result"><CheckResultBadge result={vm.preview.status} /></MetadataListItem>
                 <MetadataListItem label="Checked"><CheckTimestamp value={vm.preview.checkedAt} /></MetadataListItem>
                 <MetadataListItem label="Evidence digest">
                   <Code style={wrapAnywhere}><bdi>{vm.preview.digest}</bdi></Code>
@@ -272,7 +273,7 @@ export default function ControlEvidence({
                     />
                   </VStack>
                 )}
-                endContent={<CheckResult status={link.result} />}
+                endContent={<CheckResultBadge result={link.result} />}
               />
             );
           })}

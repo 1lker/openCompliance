@@ -118,9 +118,10 @@ capture_digests() {
     docker exec -i --user postgres "$database_container" sh -ec '
         set -o pipefail
         pg_restore --format=custom --data-only --table=github_change_captures \
-            --table=evidence_document_versions --file=- | awk -F "\t" "$1"
+            --table=evidence_document_versions --table=external_finding_report_files \
+            --file=- | awk -F "\t" "$1"
     ' sh '
-        /^COPY public\.(github_change_captures|evidence_document_versions) \(/ {
+        /^COPY public\.(github_change_captures|evidence_document_versions|external_finding_report_files) \(/ {
             wanted = ($0 ~ /^COPY public\.github_change_captures /) ? "artifact_digest" : "content_digest"
             column_list = $0
             sub(/^.*\(/, "", column_list)

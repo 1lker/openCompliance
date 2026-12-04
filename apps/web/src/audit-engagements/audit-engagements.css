@@ -148,36 +148,6 @@
   max-inline-size: 40rem;
 }
 
-.engagements-badge {
-  block-size: auto;
-  border: 1px solid transparent;
-  font-weight: var(--font-weight-medium);
-}
-
-.engagements-badge-neutral {
-  background-color: var(--color-background-gray);
-  color: var(--color-text-gray);
-  border-color: var(--color-border);
-}
-
-.engagements-badge-warning {
-  background-color: var(--color-background-yellow);
-  color: var(--color-text-yellow);
-  border-color: light-dark(
-    color-mix(in srgb, var(--color-border-yellow) 80%, transparent),
-    color-mix(in srgb, var(--color-border-yellow) 45%, transparent)
-  );
-}
-
-.engagements-badge-error {
-  background-color: var(--color-background-red);
-  color: var(--color-text-red);
-  border-color: light-dark(
-    color-mix(in srgb, var(--color-border-red) 75%, transparent),
-    color-mix(in srgb, var(--color-border-red) 40%, transparent)
-  );
-}
-
 .engagements-back-button {
   align-self: start;
   min-block-size: var(--spacing-11);

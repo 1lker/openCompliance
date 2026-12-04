@@ -12,15 +12,10 @@ import { TextInput } from "@astryxdesign/core/TextInput";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useMemo, useState, type ReactNode } from "react";
 import type { ApiError, CheckSummary } from "../api";
-import { CheckResult } from "../WorkspaceOverview";
+import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { DigestCell } from "./DigestCell";
-import {
-  ProwlerCoverageBadge,
-  ProwlerFreshnessBadge,
-  ProwlerVerdictBadge,
-  REPORT_OUTCOMES,
-  ReportOutcomeBadge,
-} from "./EngagementBadges";
+import { LifecycleText, lifecycleEntry } from "../ui/status/LifecycleText";
+import { ImportFreshnessText, ScannerCoverageText, ScannerVerdictText } from "../ui/status/ScannerReportText";
 import { PeriodAnswerText, PeriodCheckFailure, RefusedMarker } from "./EngagementStates";
 import {
   formatSelectionLabel,
@@ -263,7 +258,7 @@ export function CreateEngagementSelectionPicker({
                       <Code color="secondary" className="engagements-code">
                         <bdi>{check.repository}</bdi>
                       </Code>
-                      <CheckResult status={check.status} />
+                      <CheckResultBadge result={check.status} />
                       {preview.periodValid && <PeriodAnswerText answer={answer} failed={preview.failed} />}
                     </HStack>
                     {resolvedDigest && <DigestCell value={resolvedDigest} label={`digest of ${check.title}`} />}
@@ -341,7 +336,7 @@ export function CreateEngagementSelectionPicker({
                           <HStack key={report.id} gap={2} justify="between" vAlign="start" wrap="wrap">
                             <CheckboxInput
                               label={`Revision ${report.revisionNumber} · ${report.assessedOn}`}
-                              description={`${report.documentReference} · ${REPORT_OUTCOMES[report.outcome].label}`}
+                              description={`${report.file?.fileName ?? report.documentReference} · ${lifecycleEntry("finding", report.outcome).label}`}
                               value={checked}
                               isDisabled={submitting || (!checked && atLimit)}
                               onChange={(nextChecked) => {
@@ -350,7 +345,7 @@ export function CreateEngagementSelectionPicker({
                               }}
                             />
                             <HStack gap={1.5} wrap="wrap" vAlign="center">
-                              <ReportOutcomeBadge outcome={report.outcome} />
+                              <LifecycleText kind="finding" state={report.outcome} />
                               {preview.periodValid && (
                                 <PeriodAnswerText
                                   answer={answerFor({ kind: "report", findingId: finding.id, reportId: report.id })}
@@ -507,9 +502,9 @@ export function CreateEngagementSelectionPicker({
                         Prowler result · Control {item.selection.controlId} · Revision {item.selection.controlRevision} · Result {item.selection.prowlerEvidenceId}
                       </Text>
                       <HStack gap={1.5} wrap="wrap" vAlign="center">
-                        <ProwlerVerdictBadge verdict={item.evidence.reportedVerdict} />
-                        <ProwlerCoverageBadge coverage={item.evidence.reportedCoverage} />
-                        <ProwlerFreshnessBadge freshness={item.evidence.freshnessAtImport} />
+                        <ScannerVerdictText verdict={item.evidence.reportedVerdict} />
+                        <ScannerCoverageText coverage={item.evidence.reportedCoverage} />
+                        <ImportFreshnessText freshness={item.evidence.freshnessAtImport} />
                       </HStack>
                     </VStack>
                   )}

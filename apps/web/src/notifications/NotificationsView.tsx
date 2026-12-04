@@ -3,21 +3,21 @@ import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Heading } from "@astryxdesign/core/Heading";
 import { HStack } from "@astryxdesign/core/HStack";
-import { Icon, type IconName } from "@astryxdesign/core/Icon";
 import { List, ListItem } from "@astryxdesign/core/List";
 import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
-import { StatusDot, type StatusDotVariant } from "@astryxdesign/core/StatusDot";
 import { Selector } from "@astryxdesign/core/Selector";
 import { pixel, proportional, Table, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { useToast } from "@astryxdesign/core/Toast";
 import { VStack } from "@astryxdesign/core/VStack";
-import { useEffect, type ComponentProps } from "react";
+import { useEffect } from "react";
 import { useIsNarrow } from "../my-work/useIsNarrow";
 import { DateText } from "../ui/DateText";
 import "../ui/icons";
-import type { OcIconName } from "../ui/icons";
+import type { ConnectorHealth } from "../api";
 import { Person } from "../ui/Person";
+import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
+import { LifecycleText, type LifecycleState } from "../ui/status/LifecycleText";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import {
   deliveryStatuses, type ChannelHealth, type ChannelHealthState, type Delivery, type DeliveryChannel, type DeliveryEvent,
@@ -62,26 +62,18 @@ const emptyFilterTitles: Record<DeliveryStatus, string> = {
 
 const ALL_STATUSES = "all";
 
-type StatusForm = { label: string; icon: OcIconName | IconName; color: ComponentProps<typeof Icon>["color"] };
-
-// Delivery states are icon and text with no pill; only a failed delivery needs attention.
-function statusForm(delivery: Delivery): StatusForm {
+// A delivery is work: sent is done, queued or retrying is in progress, held back is plain, and a failed delivery is a failure.
+function deliveryState(delivery: Delivery): LifecycleState<"delivery"> {
   const status = delivery.status as DeliveryStatus;
-  if (status === "sent") return { label: "Sent", icon: "oc:sent", color: "secondary" };
-  if (status === "failed") return { label: "Failed", icon: "oc:needsAttention", color: "warning" };
-  if (status === "suppressed") return { label: "Not sent", icon: "oc:notSent", color: "secondary" };
-  return { label: delivery.attempts > 0 ? "Retrying" : "Queued", icon: "oc:queued", color: "secondary" };
+  if (status === "sent" || status === "failed" || status === "suppressed") return status;
+  return delivery.attempts > 0 ? "retrying" : "queued";
 }
 
 function DeliveryStatusText({ delivery }: { delivery: Delivery }) {
-  const form = statusForm(delivery);
   const failure = delivery.failure ? failureLabels[delivery.failure as DeliveryFailure] : null;
   return (
     <VStack gap={0.5}>
-      <HStack gap={1.5} vAlign="center" className="oc-status-text">
-        <Icon icon={form.icon} size="sm" color={form.color} />
-        <Text type="body">{form.label}</Text>
-      </HStack>
+      <LifecycleText kind="delivery" state={deliveryState(delivery)} />
       {failure && (
         <Text type="supporting">
           {[failure, delivery.attempts > 0 ? `${delivery.attempts} ${delivery.attempts === 1 ? "attempt" : "attempts"}` : null]
@@ -105,33 +97,23 @@ function Recipient({ delivery }: { delivery: Delivery }) {
   );
 }
 
-type HealthForm = { label: string; icon: OcIconName; variant: StatusDotVariant };
-
 // The server judges each channel from the newest message attempted on it in the whole log.
-const healthForms: Record<ChannelHealthState, HealthForm> = {
-  not_set_up: { label: "Not connected", icon: "oc:notConnected", variant: "neutral" },
-  needs_attention: { label: "Needs attention", icon: "oc:needsAttention", variant: "warning" },
-  connected: { label: "Connected", icon: "oc:connected", variant: "neutral" },
+const channelHealth: Record<ChannelHealthState, ConnectorHealth> = {
+  not_set_up: "not_configured",
+  needs_attention: "degraded",
+  connected: "verified",
 };
 
 function ChannelRow({ channel, channels }: { channel: DeliveryChannel; channels: readonly ChannelHealth[] }) {
   const state = channels.find((entry) => entry.channel === channel);
-  const health = healthForms[(state?.health ?? "not_set_up") as ChannelHealthState];
+  const health = channelHealth[(state?.health ?? "not_set_up") as ChannelHealthState];
   const failure = state?.lastFailure ? failureLabels[state.lastFailure as DeliveryFailure] : null;
   return (
     <ListItem
       label={<Text weight="semibold">{channelLabels[channel]}</Text>}
       description={(
         <VStack gap={0.5} className="notifications-detail">
-          <HStack gap={1.5} vAlign="center">
-            <StatusDot
-              className="notifications-health-dot"
-              variant={health.variant}
-              label={health.label}
-              icon={<Icon icon={health.icon} size="xsm" />}
-            />
-            <Text weight="medium" aria-hidden="true">{health.label}</Text>
-          </HStack>
+          <ConnectorHealthText state={health} />
           <Text type="supporting">
             {!state || state.health === "not_set_up" ? "Set up on the server that runs Open Compliance."
               : !state.lastAttemptAt ? "No messages yet."

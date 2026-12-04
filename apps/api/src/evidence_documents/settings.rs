@@ -108,6 +108,20 @@ mod tests {
     use super::*;
 
     #[test]
+    fn the_https_ingress_accepts_the_largest_configurable_document() {
+        let template = std::fs::read_to_string(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../deploy/nginx/open-compliance.conf.template"
+        ))
+        .unwrap();
+        let limits: Vec<&str> = template
+            .lines()
+            .filter_map(|line| line.trim().strip_prefix("client_max_body_size "))
+            .collect();
+        assert_eq!(limits, [format!("{MAX_OBJECT_BYTES};")]);
+    }
+
+    #[test]
     fn allow_list_matches_the_media_type_without_parameters() {
         let limits = DocumentLimits::default();
         let mut headers = HeaderMap::new();

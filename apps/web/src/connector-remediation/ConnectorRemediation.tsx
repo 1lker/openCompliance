@@ -3,7 +3,6 @@ import { Button } from "@astryxdesign/core/Button";
 import { Divider } from "@astryxdesign/core/Divider";
 import { Heading } from "@astryxdesign/core/Heading";
 import { HStack } from "@astryxdesign/core/HStack";
-import { Icon } from "@astryxdesign/core/Icon";
 import { Link } from "@astryxdesign/core/Link";
 import { List, ListItem } from "@astryxdesign/core/List";
 import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
@@ -16,11 +15,11 @@ import { evidenceHref } from "../overview-workflow/workflowState";
 import { DateText } from "../ui/DateText";
 import { Person } from "../ui/Person";
 import { DueText } from "../ui/status/DueText";
+import { LifecycleText } from "../ui/status/LifecycleText";
 import { RemediationStatusText } from "../ui/status/RemediationStatusText";
 import AssignTaskDrawer, { SEVERITY_LABEL } from "./AssignTaskDrawer";
 import type { RemediationHistoryEntry, RemediationTask } from "./transport";
 import { useConnectorRemediation } from "./useConnectorRemediation";
-import "../ui/icons";
 
 /** How the task closed: the later complete passing run (linked), or the evidence document of a manual source. */
 function Closure({ task }: { task: RemediationTask }) {
@@ -133,12 +132,7 @@ export default function ConnectorRemediation({ check, access, onAccessChange }: 
           <MetadataListItem label="Owner">
             <VStack gap={1}>
               <Person person={task.owner} />
-              {task.unowned && task.owner && open && (
-                <HStack gap={1.5} vAlign="center" className="oc-status-text">
-                  <Icon icon="oc:noOwner" size="sm" color="warning" />
-                  <Text type="body">Needs a new owner</Text>
-                </HStack>
-              )}
+              {task.unowned && task.owner && open && <LifecycleText kind="remediation" state="needs_owner" />}
             </VStack>
           </MetadataListItem>
           {task.severity && (

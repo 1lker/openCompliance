@@ -536,14 +536,14 @@ test("reuses stable requestId across retries, rotates on target/success, separat
   await switchAppearance(page, "Dark");
   const comparison = remediation.getByRole("group", { name: "Failure and verification comparison" });
   const failedBadge = comparison.locator('[data-variant="error"]');
-  const verifiedBadge = remediation.locator(".remediation-badge").first();
+  const verifiedMark = remediation.locator('[data-status-form="done"]', { hasText: "Verified" }).first().locator('[role="img"]');
   const darkFailedBg = await failedBadge.evaluate((el) => getComputedStyle(el).backgroundColor);
-  const darkVerifiedBg = await verifiedBadge.evaluate((el) => getComputedStyle(el).backgroundColor);
+  const darkVerifiedBg = await verifiedMark.evaluate((el) => getComputedStyle(el).backgroundColor);
   await expectAccessible(page);
 
   await switchAppearance(page, "Teal");
   await expect(failedBadge).toHaveCSS("background-color", darkFailedBg);
-  await expect(verifiedBadge).toHaveCSS("background-color", darkVerifiedBg);
+  await expect(verifiedMark).toHaveCSS("background-color", darkVerifiedBg);
   await expectAccessible(page);
 });
 
@@ -662,7 +662,8 @@ test("renders truncated history notice, retains history after owner removal, and
 
   await page.goto(`/?view=evidence&check=${failedCheckId}`);
   const remediation = page.getByRole("region", { name: "Remediation", exact: true });
-  await expect(remediation.getByText("Owner removed", { exact: true }).first()).toBeVisible();
+  await expect(remediation.locator(".oc-identifier", { hasText: "former-operator" })).toBeVisible();
+  await expect(remediation.getByText("No owner", { exact: true })).toHaveCount(0);
   await expect(remediation.getByText("Retained remediation history")).toBeVisible();
   await expect(remediation.getByText("Latest 30 entries shown", { exact: true })).toBeVisible();
   await expect(remediation.getByText("Showing the latest 30 remediation history entries")).toBeVisible();
@@ -690,7 +691,8 @@ test("renders truncated history notice, retains history after owner removal, and
   await expect(section).toBeVisible();
   await expect(section.getByText("Latest 30 history entries", { exact: true })).toBeVisible();
   await expect(section.getByText("30+ retained", { exact: true })).toBeVisible();
-  await expect(section.getByText("Owner removed", { exact: true })).toBeVisible();
+  await expect(section.locator(".oc-identifier", { hasText: "former-operator" })).toBeVisible();
+  await expect(section.getByText("No owner", { exact: true })).toHaveCount(0);
   await expectNoHorizontalOverflow(page);
   await expectAccessible(page);
 
