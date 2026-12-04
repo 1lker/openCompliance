@@ -4016,11 +4016,21 @@ export interface components {
             end: string;
             /**
              * Format: int64
-             * @description Evidence records (manual records and linked check results) of any control revision that
-             *     cover the period and were valid on its last day, or today while it is under way.
+             * @description Evidence records (manual records and linked check results) on the period's revision or a
+             *     later one that cover the period and were valid on its last day, or today while it is
+             *     under way.
              */
             evidenceCount: number;
+            /** @description Records on revisions other than the period's that cover it, oldest revision first. */
+            otherRevisionEvidence: components["schemas"]["OtherRevisionEvidence"][];
             request: null | components["schemas"]["PeriodRequest"];
+            /**
+             * Format: int32
+             * @description The control revision the period is judged by: the one in force on its last day. The
+             *     period under way follows the current revision; a period that ended before a revision was
+             *     recorded keeps the revision in force then.
+             */
+            revision: number;
             /** Format: date */
             start: string;
             state: components["schemas"]["EvidencePeriodState"];
@@ -4041,9 +4051,14 @@ export interface components {
              *     interval that was in force when it began.
              */
             periods: components["schemas"]["EvidencePeriod"][];
+            /**
+             * Format: int32
+             * @description The control's current revision.
+             */
+            revision: number;
         };
         /** @enum {string} */
-        EvidencePeriodState: "covered" | "gap" | "open";
+        EvidencePeriodState: "covered" | "gap" | "open" | "not_required";
         EvidenceRequest: {
             /** @description The assignee by display name. */
             assignee: components["schemas"]["PersonRef"];
@@ -4940,6 +4955,22 @@ export interface components {
         };
         /** @enum {string} */
         Origin: "shipped" | "custom";
+        /**
+         * @description Evidence records that cover a period but were recorded on another control revision than the
+         *     one the period is judged by. Records on a later revision count for the period; records on an
+         *     earlier revision never do.
+         */
+        OtherRevisionEvidence: {
+            /** @description Whether these records count for the period: they are on a later revision. */
+            counted: boolean;
+            /** Format: int64 */
+            evidenceCount: number;
+            /**
+             * Format: int32
+             * @description The control revision the records were recorded on.
+             */
+            revision: number;
+        };
         /** @enum {string} */
         Outcome: "passed" | "failed" | "insufficient_evidence";
         OverdueCursor: {
@@ -5090,6 +5121,8 @@ export interface components {
         };
         PeriodRequest: {
             assignee: components["schemas"]["PersonRef"];
+            /** @description Whether the assignee may still be asked for evidence, as an operator of the workspace. */
+            assigneeActive: boolean;
             /** Format: date */
             dueOn: string;
             id: string;
@@ -11914,7 +11947,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Revision changed, no periodic schedule, the period overlaps a requested period, or the request ID conflicts */
+            /** @description Revision changed, no periodic schedule, the period required no evidence under the revision it is judged by, the period overlaps a requested period, or the request ID conflicts */
             409: {
                 headers: {
                     [name: string]: unknown;

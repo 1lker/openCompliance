@@ -22,6 +22,7 @@ use url::Url;
 
 use super::*;
 use crate::evidence_store::EvidenceStore;
+use crate::github_transport::fake_listing;
 
 const ORIGIN: &str = "http://127.0.0.1:3000";
 
@@ -203,20 +204,19 @@ async fn operator_captures_scoped_evidence_and_advances_only_complete_contiguous
             }),
         )
         .route(
-            "/repos/example/app/pulls",
-            get(move || async move {
+            "/graphql",
+            post(move || async move {
                 fixture_lists.fetch_add(1, Ordering::Relaxed);
                 if revoke_worker.swap(false, Ordering::Relaxed) {
                     crate::oidc_store::activate_policy(&policy_database, None, true).await.unwrap();
                 }
-                Json(json!([{
-                    "id": 746,
-                    "number": 10,
-                    "state": "closed",
-                    "base": {"repo": {"id": 987, "full_name": "example/app"}},
-                    "updated_at": "2026-01-01T00:04:00Z",
-                    "merged_at": "2026-01-01T00:03:00Z"
-                }]))
+                Json(fake_listing::page(1, vec![fake_listing::pull(
+                    746,
+                    10,
+                    (987, "example/app"),
+                    "2026-01-01T00:04:00Z",
+                    Some("2026-01-01T00:03:00Z"),
+                )], false))
             }),
         )
         .route(

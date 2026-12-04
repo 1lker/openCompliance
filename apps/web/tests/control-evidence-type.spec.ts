@@ -252,7 +252,7 @@ async function mockRevisions(page: Page, submissions: components["schemas"]["Rev
   await page.route("**/api/workspace/members?*", (route) => route.fulfill({ json: { access: operator, memberIds: [operator.memberId], nextAfter: null } }));
   await page.route(controlsPath, (route) => route.fulfill({ json: { access: operator, controls: [handWritten], nextBefore: null } }));
   await page.route("**/api/controls/1/evidence-periods*", (route) => route.fulfill({
-    json: { access: operator, asOf: "2026-12-03T09:15:00Z", evidenceCadence: "periodic_manual", evidenceInterval: "quarterly", periods: [], nextBefore: null },
+    json: { access: operator, asOf: "2026-12-03T09:15:00Z", revision: 1, evidenceCadence: "periodic_manual", evidenceInterval: "quarterly", periods: [], nextBefore: null },
   }));
   let current: Control = handWritten;
   await page.route("**/api/controls/1/revisions*", (route) => {

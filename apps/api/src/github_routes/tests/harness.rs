@@ -2,6 +2,7 @@
 //! a signed-in operator, a bundled GitHub source and a pool with its own clock.
 
 use super::*;
+use crate::github_transport::fake_listing;
 
 pub(super) const MAIN_DATABASE: &str = "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL";
 const FIXTURE_REPOSITORY_ID: u64 = 987;
@@ -118,16 +119,19 @@ pub(super) async fn github_source() -> (Url, tokio::task::JoinHandle<()>) {
             }),
         )
         .route(
-            "/repos/example/app/pulls",
-            get(|| async {
-                Json(json!([{
-                    "id": 746,
-                    "number": FIXTURE_PULL_REQUEST,
-                    "state": "closed",
-                    "base": {"repo": {"id": FIXTURE_REPOSITORY_ID, "full_name": "example/app"}},
-                    "updated_at": "2026-01-01T00:04:00Z",
-                    "merged_at": "2026-01-01T00:03:00Z"
-                }]))
+            "/graphql",
+            post(|| async {
+                Json(fake_listing::page(
+                    1,
+                    vec![fake_listing::pull(
+                        746,
+                        FIXTURE_PULL_REQUEST.into(),
+                        (FIXTURE_REPOSITORY_ID, "example/app"),
+                        "2026-01-01T00:04:00Z",
+                        Some("2026-01-01T00:03:00Z"),
+                    )],
+                    false,
+                ))
             }),
         )
         .route(

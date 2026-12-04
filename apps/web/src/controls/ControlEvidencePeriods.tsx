@@ -4,7 +4,7 @@ import { Heading } from "@astryxdesign/core/Heading";
 import { HStack } from "@astryxdesign/core/HStack";
 import { Icon } from "@astryxdesign/core/Icon";
 import { Skeleton } from "@astryxdesign/core/Skeleton";
-import { pixel, proportional, Table, type TableColumn } from "@astryxdesign/core/Table";
+import { proportional, Table, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { VStack } from "@astryxdesign/core/VStack";
@@ -12,7 +12,7 @@ import type { WorkspaceAccess } from "../api";
 import { DateText } from "../ui/DateText";
 import { useNarrowViewport } from "../policies/useNarrowViewport";
 import type { OcIconName } from "../ui/icons";
-import { Person } from "../ui/Person";
+import { Person, personName } from "../ui/Person";
 import { DueText } from "../ui/status/DueText";
 import type { EvidencePeriod } from "./evidencePeriodsTransport";
 import { evidenceTypeLabel } from "./evidenceType";
@@ -26,18 +26,51 @@ const COVERAGE: Record<EvidencePeriod["state"], { label: string; icon: OcIconNam
   covered: { label: "Covered", icon: "oc:periodCovered", tone: "secondary" },
   gap: { label: "Not covered", icon: "oc:periodNotCovered", tone: "warning" },
   open: { label: "Not covered yet", icon: "oc:periodOpen", tone: "secondary" },
+  not_required: { label: "Not required", icon: "oc:notApplicable", tone: "secondary" },
 };
 
-function Coverage({ period }: { period: EvidencePeriod }) {
+/** A record count kept on one line when the text wraps. */
+function records(count: number) {
+  return `${count}\u00a0${count === 1 ? "record" : "records"}`;
+}
+
+/**
+ * Records on another revision than the period's: a later revision counts and is named with how
+ * many of the counted records it holds, an earlier one never counts.
+ */
+function otherRevisionNote(other: EvidencePeriod["otherRevisionEvidence"][number], counted: number) {
+  if (!other.counted) return `${records(other.evidenceCount)} on revision ${other.revision}, not counted: an earlier revision`;
+  if (other.evidenceCount === counted) return `Recorded on revision ${other.revision}, after this period ended`;
+  return `${other.evidenceCount} of ${records(counted)} on revision ${other.revision}, recorded after this period ended`;
+}
+
+/**
+ * Whether evidence covers the period, or that the revision it is judged by required none, then
+ * that revision when it required none or is not the current one, and the records on other
+ * revisions: a later revision counts, an earlier one never.
+ */
+function Coverage({ period, revision }: { period: EvidencePeriod; revision: number }) {
   const form = COVERAGE[period.state];
   return (
-    <HStack gap={1.5} vAlign="center" className="oc-status-text">
-      <Icon icon={form.icon} size="sm" color={form.tone} />
-      <Text type="body">
-        {form.label}
-        {period.evidenceCount > 0 && ` · ${period.evidenceCount} ${period.evidenceCount === 1 ? "record" : "records"}`}
-      </Text>
-    </HStack>
+    <VStack gap={0.5}>
+      <HStack gap={1.5} vAlign="center" className="oc-status-text">
+        <Icon icon={form.icon} size="sm" color={form.tone} />
+        <Text type="body">
+          {form.label}
+          {period.evidenceCount > 0 && ` · ${records(period.evidenceCount)}`}
+        </Text>
+      </HStack>
+      {period.state === "not_required"
+        ? <Text type="supporting" color="secondary">Under revision {period.revision}</Text>
+        : period.revision !== revision && (
+          <Text type="supporting" color="secondary">Judged under revision {period.revision}</Text>
+        )}
+      {period.otherRevisionEvidence.map((other) => (
+        <Text key={other.revision} type="supporting" color="secondary">
+          {otherRevisionNote(other, period.evidenceCount)}
+        </Text>
+      ))}
+    </VStack>
   );
 }
 
@@ -46,8 +79,8 @@ function PeriodRequest({ period }: { period: EvidencePeriod }) {
   if (!request) return <Text type="body" color="secondary">Not requested</Text>;
   return (
     <VStack gap={0.5}>
-      <Person person={request.assignee} secondary={request.reassignedFrom
-        ? `Asked instead of ${request.reassignedFrom.displayName || "an inactive assignee"}` : undefined} />
+      <Person person={request.assignee} operator={request.assigneeActive} secondary={request.reassignedFrom
+        ? `Asked instead of ${personName(request.reassignedFrom)}` : undefined} />
       {request.submitted
         ? <Text type="supporting" color="secondary">Submitted</Text>
         : <DueText date={request.dueOn} state={request.overdue ? "overdue" : "none"} prefix="Due" />}
@@ -59,11 +92,11 @@ function PeriodDates({ period }: { period: EvidencePeriod }) {
   return <Text type="body"><DateText value={period.start} /> – <DateText value={period.end} /></Text>;
 }
 
-type PeriodRow = EvidencePeriod & { id: string };
+type PeriodRow = EvidencePeriod & { id: string; currentRevision: number };
 
 const WIDE_COLUMNS: TableColumn<PeriodRow>[] = [
   { key: "period", header: "Period", width: proportional(1, { minWidth: 150 }), renderCell: (period) => <PeriodDates period={period} /> },
-  { key: "coverage", header: "Evidence", width: pixel(190), renderCell: (period) => <Coverage period={period} /> },
+  { key: "coverage", header: "Evidence", width: proportional(1), renderCell: (period) => <Coverage period={period} revision={period.currentRevision} /> },
   { key: "request", header: "Requested from", width: proportional(1, { minWidth: 180 }), renderCell: (period) => <PeriodRequest period={period} /> },
 ];
 
@@ -74,7 +107,7 @@ const STACKED_COLUMNS: TableColumn<PeriodRow>[] = [
     renderCell: (period) => (
       <VStack gap={1}>
         <PeriodDates period={period} />
-        <Coverage period={period} />
+        <Coverage period={period} revision={period.currentRevision} />
         <PeriodRequest period={period} />
       </VStack>
     ),
@@ -115,7 +148,7 @@ export default function ControlEvidencePeriods({
       {state.kind === "ready" && state.periods.length > 0 && (
         <Table
           aria-labelledby="control-evidence-periods-heading"
-          data={state.periods.map((period) => ({ ...period, id: period.start }))}
+          data={state.periods.map((period) => ({ ...period, id: period.start, currentRevision: state.revision }))}
           idKey="id"
           density="compact"
           emptyState={false}
