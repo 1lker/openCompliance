@@ -34,10 +34,15 @@ pub(crate) async fn run_once(pool: &PgPool, day: Option<NaiveDate>) -> Result<u6
 
 /// SQL: the applicable controls with a periodic schedule, of workspace `$2` and control `$3`
 /// when given, whose schedule period containing `$1` (today when null) has neither a request
-/// nor evidence that counts for it.
+/// nor evidence on the control's current revision that counts for it.
 fn due_controls() -> String {
     let day = format!("COALESCE($1::date,{TODAY_UTC})");
-    let evidence = period_evidence("c.workspace_id", "c.id", "current.period");
+    let evidence = period_evidence(
+        "c.workspace_id",
+        "c.id",
+        Some("COALESCE(latest.revision,1)"),
+        "current.period",
+    );
     format!(
         "SELECT c.workspace_id,c.id
          FROM program_controls c

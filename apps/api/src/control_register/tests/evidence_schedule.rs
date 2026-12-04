@@ -144,6 +144,23 @@ impl Fixture {
         .unwrap();
     }
 
+    /// Records manual evidence dated today through the route, on the control's `revision`.
+    async fn record_today(&self, control: i64, revision: i32, request_id: &str) {
+        let (status, body) = call(
+            &self.app,
+            &format!("{CONTROLS}/{control}/manual-evidence"),
+            Some(&self.operator),
+            Some(json!({
+                "workspaceId":self.workspace,"memberId":"operator","requestId":request_id,
+                "expectedRevision":revision,"title":"Access review",
+                "documentReference":format!("access-review-{request_id}"),
+                "documentDigest":format!("sha256:{}","e".repeat(64)),"evidenceOn":self.today
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED, "{body}");
+    }
+
     /// First and last day of the period of `interval` containing `day`.
     async fn period(&self, interval: &str, day: NaiveDate) -> (NaiveDate, NaiveDate) {
         sqlx::query_as(
@@ -1490,4 +1507,46 @@ async fn an_existing_record_answers_a_period_request_only_when_dated_inside_its_
     .await;
     assert_eq!(status, StatusCode::CREATED, "{body}");
     assert_eq!(open_requests().await, 0);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_revised_control_is_asked_for_a_period_only_its_earlier_revision_covers() {
+    let fixture = fixture().await;
+    // Two controls that had a one-time design and are revised to Recurring evidence, monthly.
+    // This month's record sits on the first revision of one and on the second of the other.
+    let earlier = fixture
+        .control("record-on-revision-1", "one_time_design", None, None, None)
+        .await;
+    let current = fixture
+        .control("record-on-revision-2", "one_time_design", None, None, None)
+        .await;
+    fixture.record_today(earlier, 1, "earlier").await;
+    for control in [earlier, current] {
+        fixture
+            .revise_on(control, 2, Some("monthly"), fixture.today)
+            .await;
+        fixture.link(control, 2).await;
+    }
+    fixture.record_today(current, 2, "current").await;
+
+    // Readiness counts the current revision only.
+    assert_eq!(
+        fixture.row(earlier).await["freshness"]["state"],
+        "never_provided"
+    );
+    assert_eq!(fixture.row(current).await["freshness"]["state"], "current");
+
+    // The job asks for what readiness says is missing, and for nothing else.
+    let created = job::run_for(&fixture.pool, None, Some(&fixture.workspace))
+        .await
+        .unwrap();
+    assert_eq!(created, 1);
+    assert_eq!(fixture.request_rows(earlier).await, 1);
+    assert_eq!(fixture.request_rows(current).await, 0);
+    let periods = fixture.periods(earlier, "").await;
+    assert!(
+        periods["periods"][0]["request"].is_object(),
+        "the month shows its request: {periods}"
+    );
 }

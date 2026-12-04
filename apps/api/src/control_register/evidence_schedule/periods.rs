@@ -189,7 +189,7 @@ pub(crate) async fn list(
     let overdue = date_overdue("request.due_on");
     // Valid on the period's last day, or today while the period is under way: for the current
     // period this is the rule freshness applies.
-    let evidence = period_evidence("$1", "$2", "periods.range");
+    let evidence = period_evidence("$1", "$2", None, "periods.range");
     let snapshot = sqlx::query_as::<_, PeriodSnapshot>(&format!(
         "WITH control AS MATERIALIZED ({current}),
          periods AS (

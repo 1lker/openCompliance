@@ -287,15 +287,16 @@ fn dated_evidence(workspace: &str, control: &str, revision: Option<&str>, day: &
     )
 }
 
-/// SQL: the evidence records of any revision that count for the schedule period `range` (a
-/// daterange expression): valid on the period's last day, or today while it is under way, and
-/// covering part of it. The period list counts them, and the request job asks for no period
-/// that has one.
-fn period_evidence(workspace: &str, control: &str, range: &str) -> String {
+/// SQL: the evidence records that count for the schedule period `range` (a daterange
+/// expression): valid on the period's last day, or today while it is under way, and covering
+/// part of it. `revision` limits them to one control revision, as readiness counts them; `None`
+/// reads every revision, as the period list does. The request job asks for no period that has
+/// one.
+fn period_evidence(workspace: &str, control: &str, revision: Option<&str>, range: &str) -> String {
     let dated = dated_evidence(
         workspace,
         control,
-        None,
+        revision,
         &format!("LEAST(upper({range})-1,{TODAY_UTC})"),
     );
     format!("SELECT 1 FROM ({dated}) dated WHERE dated.valid AND dated.covers && {range}")
