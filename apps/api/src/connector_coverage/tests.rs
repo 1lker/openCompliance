@@ -42,6 +42,9 @@ const NEW_RULE: RuleIdentity = RuleIdentity {
     statement: "Accounts that have not signed in are reviewed.",
 };
 const ENDPOINT: &str = "/api/connector-coverage";
+/// The shipped GitHub and Google Workspace rules, the first two of the catalog.
+const GITHUB_AND_GOOGLE_WORKSPACE_RULES: &[CatalogRule] = SHIPPED.split_at(2).0;
+const GOOGLE_WORKSPACE_RULES: &[CatalogRule] = SHIPPED.split_at(2).0.split_at(1).1;
 
 fn at(day: u32) -> DateTime<Utc> {
     Utc.with_ymd_and_hms(2026, 11, day, 9, 0, 0).unwrap()
@@ -84,6 +87,7 @@ fn library_with_new_rule(codes: &[&str]) -> Library {
         evidence_type: EvidenceType::AutomatedRule,
         review_interval: ReviewInterval::Quarterly,
         automated_rule: Some(NEW_RULE.version.to_owned()),
+        connector_tests: Vec::new(),
         mappings: vec![EntryMapping {
             framework: SOC2.0.to_owned(),
             edition: SOC2.1.to_owned(),
@@ -115,6 +119,16 @@ fn assembled(
     progress: &[Progress],
 ) -> Assembled {
     assemble(rules, library, packs, progress, BTreeMap::new())
+}
+
+/// What the shipped catalog gives the SOC 2 framework, read without a database.
+fn shipped_soc2() -> Assembled {
+    assembled(
+        SHIPPED,
+        library::require_valid().unwrap(),
+        &[pack(SOC2)],
+        &progress(SHIPPED, HealthState::NotConfigured, &[]),
+    )
 }
 
 fn identifiers(codes: &[String]) -> BTreeSet<&str> {
@@ -230,10 +244,10 @@ fn a_connected_test_that_has_not_run_does_not_cover_beside_one_that_has() {
 #[test]
 fn a_rule_added_to_the_catalog_appears_under_its_connector_with_its_codes_and_counts() {
     let before = assembled(
-        &SHIPPED[1..],
+        GOOGLE_WORKSPACE_RULES,
         library::require_valid().unwrap(),
         &[pack(SOC2)],
-        &progress(&SHIPPED[1..], HealthState::NotConfigured, &[]),
+        &progress(GOOGLE_WORKSPACE_RULES, HealthState::NotConfigured, &[]),
     );
     assert_eq!(before.connectors.len(), 1);
     assert_eq!(before.connectors[0].tests.len(), 1);
@@ -271,24 +285,29 @@ fn a_rule_added_to_the_catalog_appears_under_its_connector_with_its_codes_and_co
 #[test]
 fn a_catalog_lists_exactly_the_connectors_of_its_rules_in_catalog_order() {
     let library = library::require_valid().unwrap();
-    let both = assembled(
+    let shipped = assembled(
         SHIPPED,
         library,
         &[pack(SOC2)],
         &progress(SHIPPED, HealthState::NotConfigured, &[]),
     );
     assert_eq!(
-        both.connectors
+        shipped
+            .connectors
             .iter()
             .map(|connector| connector.provider)
             .collect::<Vec<_>>(),
-        [Provider::Github, Provider::GoogleWorkspace]
+        [
+            Provider::Github,
+            Provider::GoogleWorkspace,
+            Provider::GoogleCloud
+        ]
     );
     let google_only = assembled(
-        &SHIPPED[1..],
+        GOOGLE_WORKSPACE_RULES,
         library,
         &[pack(SOC2)],
-        &progress(&SHIPPED[1..], HealthState::NotConfigured, &[]),
+        &progress(GOOGLE_WORKSPACE_RULES, HealthState::NotConfigured, &[]),
     );
     assert_eq!(
         google_only
@@ -313,6 +332,7 @@ fn a_connector_the_release_does_not_ship_is_not_listed_or_counted() {
         evidence_type: EvidenceType::AutomatedRule,
         review_interval: ReviewInterval::Quarterly,
         automated_rule: Some("planned-cloud.logging@1".to_owned()),
+        connector_tests: Vec::new(),
         mappings: vec![EntryMapping {
             framework: SOC2.0.to_owned(),
             edition: SOC2.1.to_owned(),
@@ -325,7 +345,13 @@ fn a_connector_the_release_does_not_ship_is_not_listed_or_counted() {
         &[pack(SOC2)],
         &progress(SHIPPED, HealthState::Verified, &[GITHUB, GOOGLE]),
     );
-    assert_eq!(result.connectors.len(), 2);
+    let mut providers: Vec<Provider> = Vec::new();
+    for rule in SHIPPED {
+        if !providers.contains(&rule.rule.provider) {
+            providers.push(rule.rule.provider);
+        }
+    }
+    assert_eq!(result.connectors.len(), providers.len());
     assert!(!identifiers(&result.codes[0].with_test).contains("CC7.2"));
     assert!(!identifiers(&result.codes[0].covered).contains("CC7.2"));
 }
@@ -334,10 +360,14 @@ fn a_connector_the_release_does_not_ship_is_not_listed_or_counted() {
 fn a_requirement_only_one_connector_tests_stays_manual_without_it() {
     let library = library::require_valid().unwrap();
     let result = assembled(
-        SHIPPED,
+        GITHUB_AND_GOOGLE_WORKSPACE_RULES,
         library,
         &[pack(SOC2)],
-        &progress(SHIPPED, HealthState::NotConfigured, &[]),
+        &progress(
+            GITHUB_AND_GOOGLE_WORKSPACE_RULES,
+            HealthState::NotConfigured,
+            &[],
+        ),
     );
     let manual = |index: usize| -> BTreeSet<&str> {
         result.connectors[index]
@@ -351,7 +381,7 @@ fn a_requirement_only_one_connector_tests_stays_manual_without_it() {
 
     // A second connector that also tests CC8.1 takes it off the first one's manual list.
     let library = library_with_new_rule(&["CC8.1"]);
-    let mut rules = SHIPPED.to_vec();
+    let mut rules = GITHUB_AND_GOOGLE_WORKSPACE_RULES.to_vec();
     rules.push(catalog_rule(NEW_RULE));
     let result = assembled(
         &rules,
@@ -577,7 +607,7 @@ async fn with_nothing_connected_every_connector_is_not_set_up_and_nothing_is_cov
         .iter()
         .map(|connector| connector["provider"].as_str().unwrap())
         .collect();
-    assert_eq!(providers, ["github", "google_workspace"]);
+    assert_eq!(providers, ["github", "google_workspace", "google_cloud"]);
     for provider in providers {
         assert_eq!(connector(&view, provider)["state"], "not_set_up");
         assert_eq!(connector(&view, provider)["lastCompleteRunAt"], Value::Null);
@@ -603,7 +633,7 @@ async fn with_nothing_connected_every_connector_is_not_set_up_and_nothing_is_cov
     );
 
     let soc2 = framework(&view, SOC2.0);
-    assert_eq!(soc2["withTest"], 3);
+    assert_eq!(soc2["withTest"], shipped_soc2().codes[0].with_test.len());
     assert_eq!(soc2["covered"], 0);
     assert_eq!(
         soc2["manualOnly"].as_i64().unwrap() + soc2["withTest"].as_i64().unwrap(),
@@ -614,7 +644,7 @@ async fn with_nothing_connected_every_connector_is_not_set_up_and_nothing_is_cov
             .as_array()
             .unwrap()
             .len(),
-        2
+        shipped_soc2().connectors[0].manual_without.len()
     );
 }
 
@@ -633,7 +663,10 @@ async fn a_completed_github_run_covers_its_requirements_and_google_stays_not_set
     assert_eq!(connector(&view, "github")["state"], "never_run");
     assert_eq!(test_of(&view, "github", GITHUB)["covers"], false);
     assert_eq!(framework(&view, SOC2.0)["covered"], 0);
-    assert_eq!(framework(&view, SOC2.0)["withTest"], 3);
+    assert_eq!(
+        framework(&view, SOC2.0)["withTest"],
+        shipped_soc2().codes[0].with_test.len()
+    );
 
     complete_github_run(&pool, &workspace).await;
     let (status, view) = get(&app, ENDPOINT, &operator).await;
@@ -642,7 +675,10 @@ async fn a_completed_github_run_covers_its_requirements_and_google_stays_not_set
     assert!(connector(&view, "github")["lastCompleteRunAt"].is_string());
     assert_eq!(test_of(&view, "github", GITHUB)["covers"], true);
     assert_eq!(framework(&view, SOC2.0)["covered"], 2);
-    assert_eq!(framework(&view, SOC2.0)["withTest"], 3);
+    assert_eq!(
+        framework(&view, SOC2.0)["withTest"],
+        shipped_soc2().codes[0].with_test.len()
+    );
     assert_eq!(connector(&view, "google_workspace")["state"], "not_set_up");
     assert_eq!(test_of(&view, "google_workspace", GOOGLE)["covers"], false);
 }
