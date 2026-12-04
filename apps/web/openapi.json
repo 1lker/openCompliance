@@ -19074,6 +19074,13 @@
               "null"
             ]
           },
+          "checkTitle": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Title of the check the event is about."
+          },
           "controlId": {
             "type": [
               "string",
@@ -19087,11 +19094,25 @@
             ],
             "format": "int32"
           },
+          "controlTitle": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Title of the control the event is about, in the revision the event names."
+          },
           "documentId": {
             "type": [
               "string",
               "null"
             ]
+          },
+          "documentTitle": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Title of the evidence document the event is about."
           },
           "documentVersion": {
             "type": [
@@ -19105,6 +19126,13 @@
               "string",
               "null"
             ]
+          },
+          "externalFindingTitle": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Title of the external finding the event is about."
           },
           "githubRepositoryName": {
             "type": [
@@ -19139,6 +19167,13 @@
               "null"
             ],
             "format": "int32"
+          },
+          "policyTitle": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Title of the policy the event is about, in the revision the event names."
           },
           "previousMember": {
             "oneOf": [
@@ -19195,6 +19230,13 @@
                 "$ref": "#/components/schemas/Role"
               }
             ]
+          },
+          "statementTitle": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Title of the applicability statement the event is about."
           },
           "vendorName": {
             "type": [
@@ -20438,7 +20480,7 @@
           "selections": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/AuditSelection"
+              "$ref": "#/components/schemas/PinnedSelection"
             }
           },
           "vendorIds": {
@@ -28881,6 +28923,70 @@
         "enum": [
           "failed"
         ]
+      },
+      "PinnedSelection": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "checkId",
+              "evidenceRevisionDigest",
+              "title",
+              "kind"
+            ],
+            "properties": {
+              "checkId": {
+                "type": "string"
+              },
+              "evidenceRevisionDigest": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "check"
+                ]
+              },
+              "title": {
+                "type": "string",
+                "description": "The check's title in the pinned revision."
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "findingId",
+              "reportId",
+              "title",
+              "revisionNumber",
+              "kind"
+            ],
+            "properties": {
+              "findingId": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "report"
+                ]
+              },
+              "reportId": {
+                "type": "string"
+              },
+              "revisionNumber": {
+                "type": "integer",
+                "format": "int32"
+              },
+              "title": {
+                "type": "string",
+                "description": "The title of the finding the report belongs to."
+              }
+            }
+          }
+        ],
+        "description": "A selected check revision or external report with the title people know it by."
       },
       "PolicyAcknowledgementAssignment": {
         "type": "object",
