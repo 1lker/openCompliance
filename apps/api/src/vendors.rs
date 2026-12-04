@@ -23,11 +23,11 @@ use crate::{
     access::{self, Member, Role},
     api_error,
     audit_engagement::team_open,
+    config::DueSoonWindow,
     control_register::{
         ControlQuery, PAGE_SIZE, TEXT_MAX, TITLE_MAX, TODAY_UTC, invalid, not_found, positive_id,
         text,
     },
-    my_work::DueSoonWindow,
     people::{self, NamesPeople, PersonRef, person_json},
     valid_id,
 };

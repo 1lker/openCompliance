@@ -20,8 +20,8 @@ use crate::{
     ApiError, ApiFailure, AppState,
     access::{self, Member},
     api_error,
+    config::DueSoonWindow,
     control_register::{PAGE_SIZE, TEXT_MAX, TITLE_MAX, invalid, not_found, positive_id, text},
-    my_work::DueSoonWindow,
     people::{NamesPeople, PersonRef, person_json},
     remediation_tasks::store::{FindingRemediation, finding_remediation_json},
 };

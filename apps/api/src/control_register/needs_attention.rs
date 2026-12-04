@@ -12,7 +12,7 @@ use super::{
 use crate::{
     ApiError, ApiFailure, AppState,
     access::{self, Member},
-    my_work::DueSoonWindow,
+    config::DueSoonWindow,
     people::{PersonRef, person_json},
     vendors,
 };

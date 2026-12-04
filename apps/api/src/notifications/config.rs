@@ -3,7 +3,7 @@ use std::{io, sync::Arc, time::Duration};
 use url::Url;
 
 use crate::{
-    config::{Lookup, invalid, secret_file, setting},
+    config::{DueSoonWindow, Lookup, invalid, secret_file, setting},
     my_work,
 };
 
@@ -167,7 +167,7 @@ fn webhook(lookup: Lookup<'_>) -> io::Result<Option<Webhook>> {
 /// Reads the notification settings. `None` when neither SMTP nor a webhook is configured; an
 /// invalid value stops the server at startup and fails `check-deployment`.
 pub(crate) fn configure(public_origin: &str) -> io::Result<Option<Arc<Config>>> {
-    let due_soon_days = my_work::configure()?.map(my_work::DueSoonWindow::days);
+    let due_soon_days = my_work::configure()?.map(DueSoonWindow::days);
     configure_with(&setting, public_origin, due_soon_days)
 }
 

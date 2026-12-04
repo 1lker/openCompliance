@@ -1,4 +1,5 @@
-//! Reading the server's settings: environment values and the secret files they name.
+//! Reading the server's settings: environment values, the secret files they name, and the
+//! due-soon window the work views share.
 
 use std::{env, fs, io};
 
@@ -22,4 +23,20 @@ pub(crate) fn secret_file(lookup: Lookup<'_>, key: &str) -> io::Result<String> {
     (!value.is_empty())
         .then_some(value)
         .ok_or_else(|| invalid(key))
+}
+
+/// Days ahead of today that count as due soon. When the deployment does not set it, dated work
+/// that is not overdue is upcoming.
+#[derive(Clone, Copy)]
+pub(crate) struct DueSoonWindow(pub(crate) u16);
+
+impl DueSoonWindow {
+    pub(crate) const fn days(self) -> u16 {
+        self.0
+    }
+
+    #[cfg(test)]
+    pub(crate) fn of(days: u16) -> Self {
+        Self(days)
+    }
 }
