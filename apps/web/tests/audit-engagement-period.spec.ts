@@ -94,7 +94,7 @@ test("the list shows the server's governing date and keeps digests on one line",
   await expect(page.getByText("Merged 2 Nov 2025 · outside period")).toBeVisible();
   await expect(page.locator('time[datetime="2025-11-02"]').first()).toHaveText("2 Nov 2025");
   await expect(page.getByText("2025-11-02")).toHaveCount(0);
-  await expect(page.getByText("Unavailable", { exact: true })).toBeVisible();
+  await expect(page.getByText("Not available", { exact: true })).toBeVisible();
   expect(requests.length).toBeGreaterThan(0);
 
   await page.getByRole("button", { name: "Select Production change approval" }).click();
@@ -204,14 +204,16 @@ test("an engagement shows the server's period state next to its access state", a
 
   const list = page.getByRole("region", { name: /engagements/i }).or(page.locator("body"));
   const row = (title: string) => list.getByRole("row").filter({ hasText: title });
+  // An ended period is a governing date that carries the period's end; a running one adds no mark.
+  const endedOn = '[data-status-form="plain"] time[datetime="2026-04-01"]';
   await expect(row("Quarterly review").getByText("Active", { exact: true })).toBeVisible();
-  await expect(row("Quarterly review").getByText("Period ended", { exact: true })).toBeVisible();
+  await expect(row("Quarterly review").locator(endedOn)).toBeVisible();
   await expect(row("Planned review").getByText("Period not started", { exact: true })).toBeVisible();
   await expect(row("Withdrawn review").getByText("Revoked", { exact: true })).toBeVisible();
-  await expect(row("Withdrawn review").getByText("Period in progress", { exact: true })).toBeVisible();
+  await expect(row("Withdrawn review").locator("[data-status-form]")).toHaveCount(1);
 
   await page.getByRole("button", { name: /Quarterly review/ }).click();
   const detail = page.getByLabel("Quarterly review", { exact: true });
   await expect(detail.getByText("Active", { exact: true })).toBeVisible();
-  await expect(detail.getByText("Period ended", { exact: true })).toBeVisible();
+  await expect(detail.locator(endedOn)).toBeVisible();
 });

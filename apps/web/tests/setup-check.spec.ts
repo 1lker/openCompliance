@@ -90,7 +90,8 @@ test("shows an operator which sign-in, connector and endpoint checks work and wh
   await expect(signIn.getByRole("listitem").filter({ hasText: "Identity provider" })).toContainText("Working");
   const connectors = page.getByRole("list", { name: "Connectors items" });
   const github = connectors.getByRole("listitem").filter({ hasText: "GitHub App" }).first();
-  await expect(github.locator('[data-status-form="attention"]')).toBeVisible();
+  // A connector probe that failed is a failing connection: the attention form in the error tone.
+  await expect(github.locator('[data-status-form="failure"]')).toBeVisible();
   await expect(github).not.toContainText("Failed");
   await expect(github).toContainText(scopeHint);
   // Each connector state takes its own form: on when connected, attention when broken, a plain word when not set up.

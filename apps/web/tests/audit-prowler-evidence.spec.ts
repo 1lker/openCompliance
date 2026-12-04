@@ -633,7 +633,7 @@ test("handles source changes, aborted race responses, candidate removals, and ba
   // 409 selection_unavailable
   await submit.click();
   await expect(form.getByRole("alert").filter({ hasText: "1 selected record cannot be included." })).toBeVisible();
-  await expect(form.locator("[data-refused-row]").getByText("Unavailable", { exact: true })).toBeVisible();
+  await expect(form.locator("[data-refused-row]").getByText("Not available", { exact: true })).toBeVisible();
   // 409 request_id_reused rotates requestId on retry
   await submit.click();
   await expect(form.getByRole("alert").filter({ hasText: "request ID was already used" })).toBeVisible();

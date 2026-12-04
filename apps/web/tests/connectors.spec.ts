@@ -95,6 +95,18 @@ test("lists every enabled connector with its selection, health and last complete
   await expectAccessible(page);
 });
 
+test("tells a failing connection from a degraded one by the tone of its mark", async ({ page }) => {
+  await openInventory(page, [{ ...github, health: "failing" }, google]);
+  const table = page.getByRole("table", { name: "Connectors" });
+  const mark = (provider: string) =>
+    table.getByRole("row").filter({ hasText: provider }).locator("[data-status-form]").first();
+  await expect(mark("GitHub")).toHaveAttribute("data-status-form", "failure");
+  await expect(mark("Google Workspace")).toHaveAttribute("data-status-form", "attention");
+  const iconColor = (provider: string) => mark(provider).locator("svg").first().evaluate((icon) => getComputedStyle(icon).color);
+  expect(await iconColor("GitHub")).not.toBe(await iconColor("Google Workspace"));
+  await expectAccessible(page);
+});
+
 test("counts the Google Workspace selection instead of printing Directory IDs, and shortens only the secret directory", async ({ page }) => {
   await openInventory(page, [github, google]);
   const row = page.getByRole("row").filter({ hasText: "Google Workspace" });
