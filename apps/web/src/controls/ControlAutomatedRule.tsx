@@ -6,6 +6,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useCallback } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
+import { coverageHref } from "../connector-coverage/display";
 import { useFrameworkResource } from "../framework-packs/useFrameworkPacks";
 import { PROVIDER_LABELS, PROVIDER_SETUP, testHref, versionLabel } from "../test-catalog/display";
 import { readCatalog, type TestCatalogEntry } from "../test-catalog/transport";
@@ -54,9 +55,12 @@ export default function ControlAutomatedRule({ access, rule, onAccessError }: {
           )}
         </MetadataListItem>
         <MetadataListItem label="Source">
-          <Text as="span" color={entry ? undefined : "secondary"}>
-            {loading ? "Loading" : entry ? PROVIDER_LABELS[entry.provider] : NOT_AVAILABLE}
-          </Text>
+          <VStack gap={1}>
+            <Text as="span" color={entry ? undefined : "secondary"}>
+              {loading ? "Loading" : entry ? PROVIDER_LABELS[entry.provider] : NOT_AVAILABLE}
+            </Text>
+            {entry && <Link href={coverageHref(entry.provider)} hasUnderline>What {PROVIDER_LABELS[entry.provider]} would test</Link>}
+          </VStack>
         </MetadataListItem>
         <MetadataListItem label="Connection">
           {loading ? <Text as="span" color="secondary">Loading</Text>

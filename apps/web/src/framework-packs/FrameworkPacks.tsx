@@ -10,6 +10,7 @@ import { TextInput } from "@astryxdesign/core/TextInput";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useCallback, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
+import { workspaceHref } from "../routes/paths";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import GapView from "./GapView";
@@ -139,6 +140,7 @@ function PackCatalogue({ access, onNavigateSearch, onAccessChange }: Omit<Props,
   return (
     <VStack gap={4} className="framework-packs">
       <Text type="supporting">Activate a framework to see which requirements have no control.</Text>
+      <Link href={workspaceHref("connector-coverage")} hasUnderline>What each connector would test</Link>
       {packs.status === "error" && (
         <Banner status="error" role="alert" title="Could not refresh frameworks."
           description={<>Showing results loaded <CheckTimestamp value={packs.data.loadedAt.toISOString()} />.</>}

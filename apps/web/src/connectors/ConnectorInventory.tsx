@@ -5,6 +5,7 @@ import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Code } from "@astryxdesign/core/Code";
 import { HStack } from "@astryxdesign/core/HStack";
 import { Icon } from "@astryxdesign/core/Icon";
+import { Link } from "@astryxdesign/core/Link";
 import { useMediaQuery } from "@astryxdesign/core/hooks";
 import { Heading } from "@astryxdesign/core/Heading";
 import { Text } from "@astryxdesign/core/Text";
@@ -142,6 +143,7 @@ export default function ConnectorInventory({ access, validateRequest, onAccessCh
       {error && <Banner status="error" role="alert" title={error} />}
       <Text type="supporting">{vm.connectors.length === 1 ? "1 connector" : `${vm.connectors.length} connectors`}</Text>
       <ConnectorTable connectors={vm.connectors} isNarrow={isNarrow} onAction={act} />
+      <Link href={views["connector-coverage"].href} hasUnderline>What each connector would test</Link>
       {result && <ValidationResult result={result} />}
       {task && (task.kind === "scope" || task.kind === "rotate") && (
         <ConnectorDrawer task={task.kind} connector={task.connector} busy={vm.busy} error={task.error}

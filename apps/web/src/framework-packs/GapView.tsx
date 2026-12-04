@@ -15,6 +15,7 @@ import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import { WorkspacePending } from "../WorkspaceFeedback";
+import RequirementConnectors from "../connector-coverage/RequirementConnectors";
 import MapControlDrawer, { type MapStart } from "./MapControlDrawer";
 import { OriginLabel, packSearch } from "./pack-display";
 import { readGaps, type GapView as Gaps, type PackKey, type Requirement } from "./transport";
@@ -229,6 +230,10 @@ export default function GapView({ access, pack, requirement, onNavigateSearch, o
               ? <Text type="supporting">A section groups requirements. Map controls to the requirements inside it.</Text>
               : <MappedControls requirement={selected} narrow={narrow}
                 onMap={() => startMapping({ requirement: selected.identifier, controlId: null })} />}
+            {selected.state !== "section" && pack.origin === "shipped" && (
+              <RequirementConnectors access={access} framework={pack.framework} edition={pack.edition}
+                identifier={selected.identifier} onAccessChange={onAccessChange} />
+            )}
           </VStack>
         )}
       </HStack>
