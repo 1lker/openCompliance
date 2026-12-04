@@ -250,7 +250,11 @@ test.describe("statuses", () => {
   });
 
   test("a value the client does not know draws a plain mark instead of breaking the screen", async ({ page }) => {
-    await openGallery(page);
+    // Where the gallery page is served, a family that throws on the value must fail this test, not skip it.
+    const html = await (await page.request.get(GALLERY_PATH)).text();
+    test.skip(!html.includes("/src/ui/gallery/"), "The UI gallery is served by the Vite dev server only.");
+    await page.goto(GALLERY_PATH);
+    await expect(page.locator("main.gallery")).toBeVisible({ timeout: GALLERY_READY_MS });
     const unknown = ["result", "health", "coverage", "disposition", "lifecycle", "time"].map((family) => `unknown-${family}`);
     for (const id of unknown) {
       const mark = page.getByTestId(id).locator("[data-status-form]");
