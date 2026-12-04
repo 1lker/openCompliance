@@ -72,7 +72,7 @@ test("a connector that is not set up lists what it would test and says nothing i
   const panel = page.getByRole("dialog", { name: "Google Workspace" });
   await expect(panel.getByText("Not connected, so nothing it would test is covered yet.")).toBeVisible();
   await expect(panel.getByText("Counts as coverage.")).toHaveCount(0);
-  await expect(panel.getByText("ART-32", { exact: true })).toBeVisible();
+  await expect(panel.getByText("ART-32", { exact: true }).first()).toBeVisible();
   await expect(panel.getByText(/Adopt Two-step verification for administrators on/)).toBeVisible();
   await expect(panel.getByRole("link", { name: "Frameworks" })).toHaveAttribute("href", "/frameworks");
   await expect(panel.getByRole("link", { name: "Open Google Workspace" })).toHaveAttribute("href", "/google-workspace");
