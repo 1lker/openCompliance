@@ -169,17 +169,16 @@ async fn vendor_finding_tasks_refuse_other_roles_and_workspaces() {
     let outsider = sign_in(&fx.pool, &fx.app, &fx.workspace, "outsider", Role::Reviewer).await;
     let tester = sign_in(&fx.pool, &fx.app, &fx.workspace, "tester", Role::Tester).await;
     let participant = sign_in(&fx.pool, &fx.app, &fx.workspace, "staff", Role::Participant).await;
-    let (status, engagement) = call(
-        &fx.app,
-        "/api/audit-engagements",
-        Some(&fx.operator),
-        Some(json!({
-            "workspaceId":fx.workspace,"memberId":"priya","requestId":"audit","title":"Audit",
-            "reviewerMemberId":"auditor","periodFrom":"2026-01-01","periodUntil":"2027-01-01",
-            "selections":[],"vendorIds":[vendor["id"]]
-        })),
-    )
-    .await;
+    let (status, engagement) = fx
+        .engagement(
+            json!({
+                "workspaceId":fx.workspace,"memberId":"priya","requestId":"audit","title":"Audit",
+                "reviewerMemberId":"auditor","periodFrom":"2026-01-01","periodUntil":"2027-01-01",
+                "selections":[],"vendorIds":[vendor["id"]]
+            }),
+            true,
+        )
+        .await;
     assert_eq!(status, StatusCode::CREATED, "{engagement}");
     // The reviewer of the vendor's engagement sees the link; a reviewer without the vendor does not.
     let path = format!("{VENDORS}/{}", vendor["id"].as_str().unwrap());
