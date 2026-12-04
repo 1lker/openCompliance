@@ -23582,7 +23582,8 @@
                 "type": "null"
               },
               {
-                "$ref": "#/components/schemas/RemediationPerson"
+                "$ref": "#/components/schemas/PersonRef",
+                "description": "The owner by display name; `active` (still a member of the workspace) is sent to\noperators only."
               }
             ]
           },

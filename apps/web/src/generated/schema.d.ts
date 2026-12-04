@@ -4303,7 +4303,7 @@ export interface components {
             dueOn: string | null;
             id: string;
             overdue: boolean;
-            owner: null | components["schemas"]["RemediationPerson"];
+            owner: null | components["schemas"]["PersonRef"];
             severity: null | components["schemas"]["Severity"];
             status: components["schemas"]["RemediationTaskStatus"];
             /** @description True when the owner is no longer a current operator, so the item needs a new owner. */
