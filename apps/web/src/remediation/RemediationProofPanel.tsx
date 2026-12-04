@@ -134,7 +134,7 @@ export function RemediationProofPanel({
                   </HStack>
                 </MetadataListItem>
               )}
-              <MetadataListItem label="Observed (UTC)">
+              <MetadataListItem label="Observed">
                 <TabularTimestamp value={observedAt} />
               </MetadataListItem>
               {(failureRunId || failureRun) && (
@@ -150,7 +150,7 @@ export function RemediationProofPanel({
                 </MetadataListItem>
               )}
               {failureRun && (
-                <MetadataListItem label="Coverage window (UTC)">
+                <MetadataListItem label="Coverage window">
                   <Text type="supporting" hasTabularNumbers className="remediation-time">
                     <CheckTimestamp value={failureRun.windowFrom} /> to{" "}
                     <CheckTimestamp value={failureRun.windowUntil} />
@@ -175,7 +175,7 @@ export function RemediationProofPanel({
                 <MetadataListItem label="Passing scheduled run">
                   <Code className="remediation-code-wrap">{attachedProof.runId}</Code>
                 </MetadataListItem>
-                <MetadataListItem label="Observed (UTC)">
+                <MetadataListItem label="Observed">
                   <TabularTimestamp value={attachedProof.observedAt} />
                 </MetadataListItem>
                 <MetadataListItem label="Verified by">
@@ -206,7 +206,7 @@ export function RemediationProofPanel({
                     </Code>
                   </HStack>
                 </MetadataListItem>
-                <MetadataListItem label="Observed (UTC)">
+                <MetadataListItem label="Observed">
                   <TabularTimestamp value={selectedCandidate.observedAt} />
                 </MetadataListItem>
                 <MetadataListItem label="Chronology check">
