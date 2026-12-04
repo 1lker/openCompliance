@@ -1,0 +1,147 @@
+{
+  "src/GitHubConnection.tsx": {
+    "no-restricted-syntax": {
+      "count": 1
+    }
+  },
+  "src/activity/WorkspaceActivity.tsx": {
+    "no-restricted-syntax": {
+      "count": 2
+    }
+  },
+  "src/appearance.tsx": {
+    "no-restricted-syntax": {
+      "count": 1
+    }
+  },
+  "src/applicability-statements/ApplicabilityStatements.tsx": {
+    "no-restricted-syntax": {
+      "count": 1
+    }
+  },
+  "src/applicability-statements/StatementControlCatalog.tsx": {
+    "no-restricted-syntax": {
+      "count": 3
+    }
+  },
+  "src/applicability-statements/StatementControlList.tsx": {
+    "no-restricted-syntax": {
+      "count": 3
+    }
+  },
+  "src/controls/ControlEvidence.tsx": {
+    "no-restricted-syntax": {
+      "count": 15
+    }
+  },
+  "src/controls/ControlEvidenceRequests.tsx": {
+    "no-restricted-syntax": {
+      "count": 2
+    }
+  },
+  "src/controls/ControlFields.tsx": {
+    "no-restricted-syntax": {
+      "count": 3
+    }
+  },
+  "src/controls/ControlFrameworkReferences.tsx": {
+    "no-restricted-syntax": {
+      "count": 2
+    }
+  },
+  "src/controls/ControlManualEvidence.tsx": {
+    "no-restricted-syntax": {
+      "count": 1
+    }
+  },
+  "src/controls/ControlRegister.tsx": {
+    "no-restricted-syntax": {
+      "count": 1
+    }
+  },
+  "src/controls/EvidenceRequestFacts.tsx": {
+    "no-restricted-syntax": {
+      "count": 1
+    }
+  },
+  "src/controls/ExactControlPicker.tsx": {
+    "no-restricted-syntax": {
+      "count": 2
+    }
+  },
+  "src/controls/FocusedControl.tsx": {
+    "no-restricted-syntax": {
+      "count": 1
+    }
+  },
+  "src/controls/FocusedEvidenceRequest.tsx": {
+    "no-restricted-syntax": {
+      "count": 1
+    }
+  },
+  "src/controls/ManualEvidenceDetails.tsx": {
+    "no-restricted-syntax": {
+      "count": 1
+    }
+  },
+  "src/controls/PinnedEvidenceReceiptReader.tsx": {
+    "no-restricted-syntax": {
+      "count": 18
+    }
+  },
+  "src/evidence/FocusedCheckException.tsx": {
+    "no-restricted-syntax": {
+      "count": 1
+    }
+  },
+  "src/members/MemberTable.tsx": {
+    "no-restricted-syntax": {
+      "count": 6
+    }
+  },
+  "src/members/MembersView.tsx": {
+    "no-restricted-syntax": {
+      "count": 1
+    }
+  },
+  "src/members/OneTimeCodeDialog.tsx": {
+    "no-restricted-syntax": {
+      "count": 1
+    }
+  },
+  "src/policies/PolicyRevisionView.tsx": {
+    "no-restricted-syntax": {
+      "count": 2
+    }
+  },
+  "src/policy-acknowledgements/AssignedPolicies.tsx": {
+    "no-restricted-syntax": {
+      "count": 3
+    }
+  },
+  "src/policy-acknowledgements/ParticipantShell.tsx": {
+    "no-restricted-syntax": {
+      "count": 1
+    }
+  },
+  "src/program-scope/ScopeAssignmentForm.tsx": {
+    "no-restricted-syntax": {
+      "count": 1
+    }
+  },
+  "src/risk-register/RiskRegister.tsx": {
+    "no-restricted-syntax": {
+      "count": 1
+    }
+  },
+  "src/risk-register/RiskScopePicker.tsx": {
+    "no-restricted-syntax": {
+      "count": 2
+    }
+  },
+  "src/risk-register/RiskSnapshot.tsx": {
+    "no-restricted-syntax": {
+      "count": 2
+    }
+  }
+}
