@@ -672,6 +672,63 @@ async fn a_connected_connector_that_has_not_run_or_is_failing_covers_nothing() {
 
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_degraded_connector_counts_its_test_once_the_latest_run_read_the_whole_scope() {
+    let pool = database().await;
+    let workspace = access::random_token().unwrap();
+    let app = app(&pool, Some(&workspace));
+    let operator = sign_in(&pool, &app, &workspace, "operator", Role::Operator).await;
+    activate(&app, &operator, &workspace, SOC2, true).await;
+    adopt_starter_set(&app, &operator, &workspace, &[SOC2]).await;
+
+    // A run that stopped at the page limit read only part of its window.
+    schedule_github(&pool, &workspace).await;
+    scheduled_run(
+        &pool,
+        &workspace,
+        1,
+        "2026-11-20T09:05:00Z",
+        "insufficient_evidence",
+        Some("source_page_limit"),
+        &[],
+    )
+    .await;
+    record_health(&pool, &workspace, Provider::Github, HealthState::Degraded).await;
+    let (_, view) = get(&app, ENDPOINT, &operator).await;
+    let test = test_of(&view, "github", GITHUB);
+    assert_eq!(connector(&view, "github")["state"], "degraded");
+    assert_eq!(test["covers"], false);
+    assert_eq!(test["partialRunReason"], "source_page_limit");
+    assert_eq!(framework(&view, SOC2.0)["covered"], 0);
+
+    // The next run read the whole window: the connector still asks for attention and its test counts.
+    let check = record_github(
+        &pool,
+        &workspace,
+        42,
+        "2026-11-21T09:00:00Z",
+        github_approval::Outcome::Passed,
+    )
+    .await;
+    scheduled_run(
+        &pool,
+        &workspace,
+        2,
+        "2026-11-21T09:05:00Z",
+        "passed",
+        None,
+        &[&check],
+    )
+    .await;
+    let (_, view) = get(&app, ENDPOINT, &operator).await;
+    let test = test_of(&view, "github", GITHUB);
+    assert_eq!(connector(&view, "github")["state"], "degraded");
+    assert_eq!(test["covers"], true);
+    assert_eq!(test["partialRunReason"], Value::Null);
+    assert_eq!(framework(&view, SOC2.0)["covered"], 2);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn deactivating_a_framework_removes_its_requirements_and_keeps_its_mappings() {
     let pool = database().await;
     let workspace = access::random_token().unwrap();
