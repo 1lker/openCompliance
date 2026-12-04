@@ -1,7 +1,7 @@
 use std::{num::NonZeroU64, path::Path, process::Command, sync::Arc};
 
 use axum::{
-    Router,
+    Extension, Router,
     body::{Body, to_bytes},
     http::{Request, StatusCode, header},
 };
@@ -28,6 +28,7 @@ use crate::{
     github_approval,
     github_routes::Connection,
     github_transport::{AppCredentials, GitHubTransport},
+    google_routes,
 };
 
 const ORIGIN: &str = "http://127.0.0.1:3000";
@@ -549,6 +550,105 @@ async fn a_disconnected_source_reads_disabled_until_it_is_reconnected() {
     assert_eq!(action("github", "reconnect").await, StatusCode::OK);
     let (_, catalog) = get(&app, "/api/test-catalog", &operator).await;
     assert_eq!(entry(&catalog, GITHUB)["state"], "never_run");
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_disconnected_source_never_reads_as_connected_for_the_control_it_checks() {
+    let pool = database().await;
+    let workspace = access::random_token().unwrap();
+    let app = app(&pool, Some(&workspace)).layer(Extension(google_routes::Config::fixture(
+        workspace.clone(),
+        "/run/secrets/google_client_secret",
+    )));
+    let operator = sign_in(&pool, &app, &workspace, "operator", Role::Operator).await;
+    let google_rule = format!("{GOOGLE}@1");
+    let control = create_control(
+        &app,
+        &operator,
+        &workspace,
+        "Two-step verification for administrators",
+        Some(&google_rule),
+    )
+    .await;
+    configure_google(&pool, &workspace).await;
+    // The control's Automated test section and the test record both read the rule's entry.
+    let control = json!(control);
+    let connection = |app: Router, operator: String| {
+        let control = control.clone();
+        async move {
+            let (_, catalog) = get(&app, "/api/test-catalog", &operator).await;
+            let listed = entry(&catalog, GOOGLE).clone();
+            let (_, detail) = get(&app, &format!("/api/test-catalog/{GOOGLE}"), &operator).await;
+            assert_eq!(
+                detail["entry"]["connectorHealth"],
+                listed["connectorHealth"]
+            );
+            assert_eq!(detail["entry"]["state"], listed["state"]);
+            assert_eq!(detail["intendedControls"][0]["controlId"], control);
+            (listed["connectorHealth"].clone(), listed["state"].clone())
+        }
+    };
+    assert_eq!(
+        connection(app.clone(), operator.clone()).await,
+        (json!("verified"), json!("never_run"))
+    );
+
+    let action = |provider: &'static str, action: &'static str| {
+        let app = app.clone();
+        let operator = operator.clone();
+        async move {
+            app.oneshot(
+                Request::post(format!("/api/connectors/inventory/{provider}/{action}"))
+                    .header(header::ORIGIN, ORIGIN)
+                    .header(header::COOKIE, operator)
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap()
+            .status()
+        }
+    };
+    assert_eq!(
+        action("google_workspace", "disconnect").await,
+        StatusCode::OK
+    );
+    assert_eq!(
+        connection(app.clone(), operator.clone()).await,
+        (json!("not_configured"), json!("disabled"))
+    );
+    assert_eq!(
+        action("google_workspace", "reconnect").await,
+        StatusCode::OK
+    );
+    assert_eq!(
+        connection(app.clone(), operator.clone()).await,
+        (json!("verified"), json!("never_run"))
+    );
+
+    // GitHub reads its recorded health while it collects, and not connected once disconnected.
+    let (_, catalog) = get(&app, "/api/test-catalog", &operator).await;
+    assert_eq!(entry(&catalog, GITHUB)["connectorHealth"], "configured");
+    let mut tx = pool.begin().await.unwrap();
+    health::record(
+        &mut tx,
+        &workspace,
+        Provider::Github,
+        HealthChange {
+            state: HealthState::Revoked,
+            reason: None,
+        },
+    )
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+    let (_, catalog) = get(&app, "/api/test-catalog", &operator).await;
+    assert_eq!(entry(&catalog, GITHUB)["connectorHealth"], "revoked");
+    assert_eq!(action("github", "disconnect").await, StatusCode::OK);
+    let (_, catalog) = get(&app, "/api/test-catalog", &operator).await;
+    assert_eq!(entry(&catalog, GITHUB)["connectorHealth"], "not_configured");
+    assert_eq!(entry(&catalog, GITHUB)["state"], "disabled");
 }
 
 #[tokio::test]
