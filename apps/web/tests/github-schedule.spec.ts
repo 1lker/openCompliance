@@ -219,6 +219,38 @@ test("requires saving a stale schedule against the current installation before d
   await expect(panel.getByRole("button", { name: "Backfill a shorter window" })).toBeVisible();
 });
 
+test("shows how many selected repositories are complete from the schedule summary", async ({ page }) => {
+  let repositories: { complete: number; selected: number; notCovered: number } | null | undefined = {
+    complete: 2, selected: 3, notCovered: 1,
+  };
+  await page.route("**/api/remediations/github*", (route) => route.fulfill({ status: 404 }));
+  await page.route("**/api/overview", (route) => route.fulfill({
+    json: emptyOverview({ ...scope, role: "operator" }),
+  }));
+  await routeChecks(page, (route) => route.fulfill({
+    json: { checks: [], access: { ...scope, role: "operator" } },
+  }));
+  await page.route("**/api/session", (route) => route.fulfill({ json: { ...scope, role: "operator" } }));
+  await page.route(path, (route) => route.fulfill({ json: {
+    ...scope, configured: true, requiresScopeRefresh: false, schedule: null, runs: [], nextBefore: null,
+    ...(repositories === undefined ? {} : { repositories }),
+  } }));
+
+  await page.goto("/");
+  const panel = page.getByRole("region", { name: "GitHub schedule" });
+  await expect(panel.getByText("2 of 3 selected repositories complete")).toBeVisible();
+
+  repositories = undefined;
+  await page.reload();
+  await expect(panel.getByRole("button", { name: "Enable schedule" })).toBeVisible();
+  await expect(panel.getByText(/selected repositories complete/)).toHaveCount(0);
+
+  repositories = null;
+  await page.reload();
+  await expect(panel.getByRole("button", { name: "Enable schedule" })).toBeVisible();
+  await expect(panel.getByText(/selected repositories complete/)).toHaveCount(0);
+});
+
 test("backfills an over-limit run only after confirmation and preserves the exact cutoff and checkpoint", async ({ page }) => {
   const backfillRunId = "9000";
   const from = "2026-11-24T01:13:14.123456Z";
@@ -238,7 +270,8 @@ test("backfills an over-limit run only after confirmation and preserves the exac
   await page.route(path, (route) => route.fulfill({ json: {
     ...scope, configured: true, requiresScopeRefresh: false, schedule: null,
     runs: [{ ...run, id: backfillRunId, windowFrom: from, windowUntil: until, result: "insufficient_evidence",
-      complete: false, reason: "source_window_limit", checkIds: [] }],
+      complete: false, reason: "source_window_limit", checkIds: [],
+      sourceScope: { installationId: "1", repositoryId: "102" } }],
     nextBefore: null,
   } }));
   await page.route("**/api/connectors/github/window", async (route) => {
@@ -275,8 +308,8 @@ test("backfills an over-limit run only after confirmation and preserves the exac
   await collect.click();
   await expect(form.getByText("Collection complete", { exact: true })).toBeVisible();
   expect(captures).toEqual([
-    { ...scope, backfillRunId, from, until: cutoff },
-    { ...scope, backfillRunId, from: checkpoint, until: cutoff },
+    { ...scope, backfillRunId, repositoryId: "102", from, until: cutoff },
+    { ...scope, backfillRunId, repositoryId: "102", from: checkpoint, until: cutoff },
   ]);
 
   const width = await page.evaluate(() => ({

@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 import { scanAccessibility } from "./support/accessibility";
 import { connector, disconnected, routeInventory } from "./support/connectorInventory";
 import { routeChecks } from "./support/checkRoutes";
+import { reportOf, routeRepositories } from "./support/githubRepositories";
 import { dismissToasts, expectOneToastOnly } from "./support/toast";
 
 const connectionPath = "**/api/connectors/github";
@@ -31,6 +32,11 @@ const reachable = {
   memberId: "operator",
   reachability: "reachable",
 };
+
+// These specs cover the connection, capture and verification; the repositories have their own spec.
+test.beforeEach(async ({ page }) => {
+  await routeRepositories(page, () => reportOf([]));
+});
 
 test("records one scoped pull request and opens its exact evidence", async ({ page }) => {
   await page.route(connectionPath, (route) => route.fulfill({

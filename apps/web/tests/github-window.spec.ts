@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { reportOf, routeRepositories } from "./support/githubRepositories";
 
 const connectionPath = "**/api/connectors/github";
 const windowPath = `${connectionPath}/window`;
@@ -13,6 +14,11 @@ const untilDay = "2026-11-25";
 const from = `${fromDay}T00:00:00Z`;
 const until = `${untilDay}T00:00:00Z`;
 const today = new Date("2026-12-02T12:00:00Z");
+
+// These specs cover the window form; the repositories have their own spec.
+test.beforeEach(async ({ page }) => {
+  await routeRepositories(page, () => reportOf([]));
+});
 
 test("collects a scoped UTC window and distinguishes source coverage from check outcomes", async ({ page }) => {
   await page.clock.setFixedTime(today);

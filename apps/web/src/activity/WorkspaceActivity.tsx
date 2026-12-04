@@ -62,6 +62,8 @@ const labels = new Map([
   ["github_evidence_captured", "GitHub evidence captured"],
   ["github_remediation_assigned", "GitHub remediation assigned"],
   ["github_remediation_verified", "GitHub remediation verified"],
+  ["github_repository_out_of_scope", "GitHub repository marked out of scope"],
+  ["github_repository_selected", "GitHub repository selected"],
   ["github_schedule_configured", "GitHub schedule updated"],
   ["github_window_collected", "GitHub collection window recorded"],
   ["oidc_identity_linked", "Identity linked"],
