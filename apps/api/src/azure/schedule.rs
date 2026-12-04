@@ -237,7 +237,9 @@ pub(crate) async fn execute_logged(
         Err(RunError::Closed) => {
             tracing::warn!("Azure run was closed as incomplete while it was reading");
         }
-        Err(RunError::Database(_)) => tracing::error!("Azure run could not be recorded"),
+        Err(RunError::Database(error)) => {
+            tracing::error!(%error, "Azure run could not be recorded");
+        }
     }
 }
 
