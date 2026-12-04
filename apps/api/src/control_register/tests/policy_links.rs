@@ -74,7 +74,10 @@ impl Setup {
     }
 
     async fn set_active(&self, (framework, edition): (&str, &str), active: bool) {
-        let mut body = self.actor("operator", &format!("{framework}-{active}"));
+        // Each change is a new request; reusing an ID would replay the earlier change.
+        static REQUESTS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+        let request = REQUESTS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let mut body = self.actor("operator", &format!("{framework}-{active}-{request}"));
         body["active"] = json!(active);
         let (status, response) = call(
             &self.app,
