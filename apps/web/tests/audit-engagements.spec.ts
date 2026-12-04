@@ -309,6 +309,7 @@ test("operator creates engagement with period checks, stable requestId retry, im
   await page.getByRole("button", { name: "Load reports for External API penetration test" }).click();
   await expect(page.getByText("pentest-jan-2026.pdf · Finding confirmed")).toBeVisible();
   await page.getByRole("checkbox", { name: /Revision 1 · 14 Jan 2026/ }).check();
+  await expect(page.getByLabel("Selected evidence items").getByText("External report · External API penetration test, revision 1", { exact: true })).toBeVisible();
 
   // Manual exact-selection input also adds & deduplicates
   await page.getByRole("radio", { name: "Manual input" }).click();
@@ -585,6 +586,11 @@ test("reviewer inspects pinned evidence strictly via engagement routes, handles 
   await expect(page.getByRole("button", { name: "Create engagement", exact: true })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Production change approval" })).toBeVisible();
   expect(forbiddenCalls).toBe(0);
+  // The pinned evidence is listed by the title of each record: no check ID, finding ID, report ID or digest names an item.
+  const selectedEvidence = page.getByRole("region", { name: "Selected evidence (2)", exact: true });
+  await expect(selectedEvidence.getByRole("button", { name: "Production change approval", exact: true })).toBeVisible();
+  await expect(selectedEvidence.getByRole("button", { name: "External report · External API penetration test, revision 1", exact: true })).toBeVisible();
+  await expect(selectedEvidence.getByRole("button", { name: /check-1|finding-1|report-1|sha256:/ })).toHaveCount(0);
   // The receipt shows its digest the way the report panel does: shortened, with a copy button.
   await expect(page.getByText("sha256:aaaaaa…aaaa", { exact: true })).toBeVisible();
   await expect(page.getByText("sha256:dddddd…dddd", { exact: true })).toBeVisible();
@@ -616,6 +622,12 @@ test("reviewer inspects pinned evidence strictly via engagement routes, handles 
   // Feedback pagination
   await page.getByRole("button", { name: "Load older feedback" }).click();
   await expect(page.getByText("Initial observation note.")).toBeVisible();
+  // The ledger names each item by the same title.
+  const ledger = page.getByRole("region", { name: "Feedback ledger", exact: true });
+  await expect(ledger).toContainText("Item: External report · External API penetration test, revision 1");
+  await expect(ledger).toContainText("Item: Production change approval");
+  await expect(ledger).not.toContainText("check-1");
+  await expect(ledger).not.toContainText("sha256:");
 
   // Thread pagination & 409 follow_up_resolved immediate control retirement
   await page.getByRole("button", { name: "Open thread 10" }).click();
