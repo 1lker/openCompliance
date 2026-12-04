@@ -221,7 +221,7 @@ async fn a_connector_task_counts_from_the_first_failure_since_the_last_complete_
     f.google_run("C03northwind", now - Duration::days(15), &[true], None)
         .await;
     let found = now - Duration::days(10);
-    let first = f.google_run("C03northwind", found, &[false], None).await;
+    f.google_run("C03northwind", found, &[false], None).await;
     f.google_run("C03northwind", now - Duration::days(5), &[false], None)
         .await;
     let latest = f
@@ -258,10 +258,54 @@ async fn a_connector_task_counts_from_the_first_failure_since_the_last_complete_
     assert_eq!(status, StatusCode::OK, "{task}");
     assert_eq!(task["defaultDueOn"], expected.as_str());
     assert_eq!(task["dueOn"], expected.as_str());
-    assert_eq!(task["checkId"], first.as_str());
+    assert_eq!(task["checkId"], latest.as_str());
     let failed_at: DateTime<Utc> = task["failedAt"].as_str().unwrap().parse().unwrap();
     assert!((failed_at - found).num_seconds().abs() < 1, "{failed_at}");
     assert_eq!(task["history"][0]["defaultDueOn"], expected.as_str());
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_pass_recorded_late_before_the_run_a_task_was_opened_from_leaves_it_open() {
+    let f = fixture().await;
+    let w = f.workspace.clone();
+    let operator = f.login(&w, "operator", Role::Operator, None).await;
+    let now = Utc::now();
+    let found = now - Duration::days(10);
+    f.google_run("C03northwind", found, &[false], None).await;
+    f.google_run("C03northwind", now - Duration::days(5), &[false], None)
+        .await;
+    let opened_from = f
+        .google_run("C03northwind", now - Duration::days(1), &[false], None)
+        .await;
+    let opening =
+        |request: &str| default_opening(&w, request, "connector_check", &opened_from, "low");
+    let (status, task) = f
+        .call("/api/remediations", &operator, Some(opening("open")))
+        .await;
+    assert_eq!(status, StatusCode::OK, "{task}");
+    // A complete pass observed between the first failure and the opening run arrives late.
+    f.google_run("C03northwind", now - Duration::days(7), &[true], None)
+        .await;
+    let (status, list) = f.call("/api/remediations", &operator, None).await;
+    assert_eq!(status, StatusCode::OK, "{list}");
+    let read = &list["tasks"][0];
+    assert_eq!(read["id"], task["id"]);
+    assert_eq!(read["status"], "open");
+    assert_eq!(read["checkId"], opened_from.as_str());
+    let failed_at: DateTime<Utc> = read["failedAt"].as_str().unwrap().parse().unwrap();
+    assert!((failed_at - found).num_seconds().abs() < 1, "{failed_at}");
+    let (status, again) = f
+        .call("/api/remediations", &operator, Some(opening("again")))
+        .await;
+    assert_eq!((status, &again["id"]), (StatusCode::OK, &task["id"]));
+    // A complete pass after the opening run closes it.
+    let proof = f
+        .google_run("C03northwind", now - Duration::hours(1), &[true], None)
+        .await;
+    let (_, list) = f.call("/api/remediations", &operator, None).await;
+    assert_eq!(list["tasks"][0]["status"], "verified");
+    assert_eq!(list["tasks"][0]["proofCheckId"], proof.as_str());
 }
 
 #[tokio::test]

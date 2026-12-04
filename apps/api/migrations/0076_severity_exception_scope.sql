@@ -15,6 +15,15 @@ ALTER TABLE remediation_tasks
          AND (due_on = default_due_on OR due_reason IS NOT NULL))
     );
 
+-- A connector task is opened from one failing run (failure_check_id), which its closure follows.
+-- Its default due date counts from the first failing run of its rule and target since the last
+-- complete pass, which may be earlier; that run is kept for the task's first failed run.
+ALTER TABLE remediation_tasks
+    ADD COLUMN first_failure_check_id text,
+    ADD FOREIGN KEY (workspace_id, first_failure_check_id) REFERENCES checks (workspace_id, id),
+    ADD CONSTRAINT remediation_tasks_first_failure
+        CHECK ((first_failure_check_id IS NOT NULL) = (source_kind = 'connector_check'));
+
 -- The opening assignment keeps what the operator saw and chose.
 ALTER TABLE remediation_task_history
     ADD COLUMN severity text CHECK (severity IN ('critical', 'high', 'medium', 'low')),

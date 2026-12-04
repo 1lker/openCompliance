@@ -254,7 +254,8 @@ fn task_select() -> String {
                 COALESCE(subject.title, finding.title, task.source_id) AS title,
                 subject.repository AS target_name,
                 COALESCE(record.provider, CASE WHEN subject.id IS NOT NULL THEN 'github' END) AS provider,
-                COALESCE(subject.checked_at, finding.created_at, task.opened_at) AS failed_at,
+                COALESCE(first_failure.checked_at, subject.checked_at, finding.created_at, task.opened_at)
+                    AS failed_at,
                 {owner} AS owner, NOT {OPERATOR_MEMBER} AS unowned, task.severity, task.default_due_on,
                 task.due_on, task.due_reason,
                 COALESCE(closure.proof_id IS NULL AND task.verified_at IS NULL AND {overdue}, false) AS overdue,
@@ -285,6 +286,8 @@ fn task_select() -> String {
          LEFT JOIN checks subject
            ON (subject.workspace_id, subject.id) = (task.workspace_id, COALESCE(task.failure_check_id,
                CASE WHEN task.source_kind = 'review_disposition' THEN task.source_id END))
+         LEFT JOIN checks first_failure
+           ON (first_failure.workspace_id, first_failure.id) = (task.workspace_id, task.first_failure_check_id)
          LEFT JOIN connector_check_records record
            ON (record.workspace_id, record.check_id) = (subject.workspace_id, subject.id)
          LEFT JOIN external_findings finding
@@ -342,7 +345,9 @@ pub(crate) async fn list(
 struct Source {
     subject: String,
     discovered_on: NaiveDate,
-    /// For a connector check, the failing run the problem was found on.
+    /// For a connector check, the first failing run of its rule and target since the last
+    /// complete pass: where the problem was found, which may be before the run the task is
+    /// opened from.
     first_failure: Option<String>,
 }
 
@@ -578,25 +583,28 @@ pub(crate) async fn open(
             if due_on != default_due_on && input.due_reason.is_none() {
                 return Err(Error::DueReasonRequired);
             }
-            // A connector task names the run its failure was found on.
-            let failure = found.first_failure.as_deref();
+            // A connector task closes at the first complete pass after the run it was opened from,
+            // and names the first failure its default due date counts from.
+            let opened_from =
+                (input.source_kind == SourceKind::ConnectorCheck).then_some(&input.source_id);
             let id = sqlx::query_scalar::<_, i64>(&format!(
                 "INSERT INTO remediation_tasks
                      (workspace_id, source_kind, source_id, failure_check_id, owner_member_id, opened_by,
-                      assigned_by, severity, default_due_on, due_on, due_reason)
-                 SELECT $1, $2, $3, $4, $5, $6, $6, $7, $8, $9, $10 WHERE NOT {} RETURNING id",
+                      assigned_by, severity, default_due_on, due_on, due_reason, first_failure_check_id)
+                 SELECT $1, $2, $3, $4, $5, $6, $6, $7, $8, $9, $10, $11 WHERE NOT {} RETURNING id",
                 date_overdue("$9::date")
             ))
             .bind(workspace)
             .bind(input.source_kind)
             .bind(&found.subject)
-            .bind(failure)
+            .bind(opened_from)
             .bind(&input.owner_member_id)
             .bind(actor)
             .bind(input.severity)
             .bind(default_due_on)
             .bind(due_on)
             .bind(input.due_reason.as_deref())
+            .bind(found.first_failure.as_deref())
             .fetch_optional(&mut **tx)
             .await?
             .ok_or(Error::InvalidDueDate)?;
