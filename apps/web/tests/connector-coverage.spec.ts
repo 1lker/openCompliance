@@ -131,6 +131,27 @@ test("a link that names no connector, or two, opens no panel", async ({ page }) 
   }
 });
 
+for (const mode of ["light", "dark"] as const) {
+  test(`the list and each connector's panel fit the viewport without sideways scroll in ${mode} mode`, async ({ page }) => {
+    await mockSession(page);
+    await mockConnectorCoverage(page);
+    await page.addInitScript((appearance) => {
+      window.localStorage.setItem("open-compliance.appearance", JSON.stringify({ mode: appearance, accent: "monochrome" }));
+    }, mode);
+    const fits = () => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
+
+    await page.goto("/connector-coverage");
+    await expect(heading(page)).toBeVisible();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", mode);
+    expect(await fits()).toBe(true);
+    for (const [provider, name] of [["github", "GitHub"], ["google_workspace", "Google Workspace"]]) {
+      await page.goto(`/connector-coverage?connector=${provider}`);
+      await expect(page.getByRole("dialog", { name })).toBeVisible();
+      expect(await fits()).toBe(true);
+    }
+  });
+}
+
 test("a failed read keeps the page with a retry, and the retry reads again", async ({ page }) => {
   await mockSession(page);
   let reads = 0;
