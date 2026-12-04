@@ -1,0 +1,1279 @@
+use std::path::Path;
+
+use axum::{
+    Router,
+    body::{Body, to_bytes},
+    http::{Request, StatusCode, header},
+};
+use chrono::{DateTime, Duration, Utc};
+use open_compliance_api::google_workspace::{AccountObservation, Scope, SourceError};
+use serde_json::{Value, json};
+use sqlx::PgPool;
+use tower::ServiceExt;
+
+use crate::{
+    AppState,
+    access::{self, AccessPolicy, Role},
+    connector_contract::{google, store as contract},
+    members,
+};
+
+const ORIGIN: &str = "http://127.0.0.1:3000";
+const ATTENTION: &str = "/api/workspace/readiness/needs-attention";
+const DATABASE: &str = "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL";
+
+struct Fixture {
+    pool: PgPool,
+    app: Router,
+    workspace: String,
+}
+
+async fn fixture() -> Fixture {
+    let pool = PgPool::connect(&std::env::var(DATABASE).unwrap())
+        .await
+        .unwrap();
+    sqlx::migrate!().run(&pool).await.unwrap();
+    let app = crate::app(
+        AppState {
+            pool: pool.clone(),
+            evidence_store: None,
+            access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+            oidc: None,
+            github: None,
+        },
+        Path::new("unused"),
+    );
+    Fixture {
+        pool,
+        app,
+        workspace: access::random_token().unwrap(),
+    }
+}
+
+impl Fixture {
+    async fn login(
+        &self,
+        workspace: &str,
+        member: &str,
+        role: Role,
+        check: Option<&str>,
+    ) -> String {
+        let code = access::issue_code(&self.pool, workspace, member, role, check)
+            .await
+            .unwrap();
+        let response = self
+            .app
+            .clone()
+            .oneshot(
+                Request::post("/api/session")
+                    .header(header::ORIGIN, ORIGIN)
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .body(Body::from(json!({"code":code}).to_string()))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::NO_CONTENT);
+        response.headers()[header::SET_COOKIE]
+            .to_str()
+            .unwrap()
+            .split(';')
+            .next()
+            .unwrap()
+            .to_owned()
+    }
+
+    async fn call(&self, path: &str, cookie: &str, body: Option<Value>) -> (StatusCode, Value) {
+        let request = match body {
+            Some(body) => Request::post(path)
+                .header(header::ORIGIN, ORIGIN)
+                .header(header::CONTENT_TYPE, "application/json")
+                .header(header::COOKIE, cookie)
+                .body(Body::from(body.to_string())),
+            None => Request::get(path)
+                .header(header::COOKIE, cookie)
+                .body(Body::empty()),
+        }
+        .unwrap();
+        let response = self.app.clone().oneshot(request).await.unwrap();
+        let status = response.status();
+        let bytes = to_bytes(response.into_body(), 256 * 1024).await.unwrap();
+        (
+            status,
+            serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+        )
+    }
+
+    /// Records one Google Workspace run for a tenant and returns its check ID.
+    async fn google_run(
+        &self,
+        tenant: &str,
+        finished: DateTime<Utc>,
+        enforced: &[bool],
+        error: Option<SourceError>,
+    ) -> String {
+        let result = google_result(tenant, finished, enforced, error);
+        let mut tx = self.pool.begin().await.unwrap();
+        let id = contract::record(&mut tx, &self.workspace, &result)
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+        id
+    }
+
+    async fn digest(&self, check: &str, cookie: &str) -> String {
+        let (status, review) = self
+            .call(&format!("/api/checks/{check}/review"), cookie, None)
+            .await;
+        assert_eq!(status, StatusCode::OK, "{review}");
+        review["evidenceRevisionDigest"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    }
+}
+
+/// One Google Workspace run for a tenant: each account enforces 2-Step Verification or not.
+fn google_result(
+    tenant: &str,
+    finished: DateTime<Utc>,
+    enforced: &[bool],
+    error: Option<SourceError>,
+) -> crate::connector_contract::CheckResult {
+    let accounts: Vec<String> = (1..=enforced.len()).map(|n| format!("{n}")).collect();
+    let scope = Scope::new(tenant.into(), accounts.clone()).unwrap();
+    let observations: Vec<AccountObservation> = accounts
+        .iter()
+        .zip(enforced)
+        .filter(|(_, enforced)| error.is_none() || **enforced)
+        .map(|(id, enforced)| AccountObservation {
+            user_id: id.clone(),
+            customer_id: tenant.into(),
+            super_admin: true,
+            suspended: false,
+            archived: false,
+            enrolled: true,
+            enforced: *enforced,
+        })
+        .collect();
+    google::result(&scope, finished, finished, &observations, error)
+}
+
+fn assignment(workspace: &str, request: &str, check: &str, owner: &str, due: &str) -> Value {
+    opening(workspace, request, "connector_check", check, owner, due)
+}
+
+fn opening(
+    workspace: &str,
+    request: &str,
+    kind: &str,
+    source: &str,
+    owner: &str,
+    due: &str,
+) -> Value {
+    json!({"workspaceId":workspace,"memberId":"operator","requestId":request,
+           "sourceKind":kind,"sourceId":source,"ownerMemberId":owner,"severity":"high","dueOn":due,
+           "dueReason":"Agreed with the owner."})
+}
+
+fn fix(workspace: &str, document: &str, version: i32) -> Value {
+    json!({"workspaceId":workspace,"memberId":"operator","documentId":document,"documentVersion":version})
+}
+
+fn due_in(days: i64) -> String {
+    (Utc::now() + Duration::days(days)).date_naive().to_string()
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn google_failure_gets_a_task_and_an_exception_through_the_check_routes() {
+    let f = fixture().await;
+    let w = f.workspace.clone();
+    let operator = f.login(&w, "operator", Role::Operator, None).await;
+    f.login(&w, "owner", Role::Operator, None).await;
+    let failed = f
+        .google_run(
+            "C03northwind",
+            Utc::now() - Duration::hours(2),
+            &[true, false],
+            None,
+        )
+        .await;
+    let reviewer = f.login(&w, "reviewer", Role::Reviewer, Some(&failed)).await;
+    let digest = f.digest(&failed, &operator).await;
+    let route = format!("/api/checks/{failed}/exceptions");
+    let (status, read) = f
+        .call(
+            &format!("{route}?evidenceRevisionDigest={digest}"),
+            &operator,
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{read}");
+    assert_eq!(read["eligible"], true);
+    let expires = (Utc::now() + Duration::days(30)).to_rfc3339();
+    let (status, proposed) = f
+        .call(&route, &operator, Some(json!({"workspaceId":w,"memberId":"operator","requestId":"propose",
+            "evidenceRevisionDigest":digest,"ownerMemberId":"owner","reason":"Hardware keys ship next month.",
+            "expiresAt":expires})))
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{proposed}");
+    let exception = proposed["exception"]["id"].as_str().unwrap().to_owned();
+    // A decision on an evidence revision that changed after the proposal is refused.
+    sqlx::query(
+        "UPDATE checks SET description = description || ' (edited)' WHERE workspace_id=$1 AND id=$2",
+    )
+    .bind(&w)
+    .bind(&failed)
+    .execute(&f.pool)
+    .await
+    .unwrap();
+    let (status, stale) = f
+        .call(
+            &format!("{route}/{exception}/decision"),
+            &reviewer,
+            Some(json!({"workspaceId":w,
+            "memberId":"reviewer","requestId":"decide-stale","evidenceRevisionDigest":digest,
+            "decision":"approved","reason":"Compensating review is in place."})),
+        )
+        .await;
+    assert_eq!(
+        (status, stale["error"].as_str()),
+        (StatusCode::CONFLICT, Some("revision_changed"))
+    );
+    sqlx::query(
+        "UPDATE checks SET description = left(description, -9) WHERE workspace_id=$1 AND id=$2",
+    )
+    .bind(&w)
+    .bind(&failed)
+    .execute(&f.pool)
+    .await
+    .unwrap();
+    let (status, decided) = f
+        .call(
+            &format!("{route}/{exception}/decision"),
+            &reviewer,
+            Some(json!({"workspaceId":w,
+            "memberId":"reviewer","requestId":"decide","evidenceRevisionDigest":digest,
+            "decision":"approved","reason":"Compensating review is in place."})),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{decided}");
+    assert_eq!(decided["exception"]["state"], "approved");
+
+    let due = due_in(14);
+    let (status, task) = f
+        .call(
+            "/api/remediations",
+            &operator,
+            Some(assignment(&w, "assign", &failed, "owner", &due)),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{task}");
+    assert_eq!(task["provider"], "google_workspace");
+    assert_eq!(task["checkId"], failed.as_str());
+    assert_eq!(task["owner"]["id"], "owner");
+    assert_eq!(task["dueOn"], due.as_str());
+    assert_eq!(task["status"], "open");
+    assert_eq!(task["unowned"], false);
+    // The same request replays; a different due date for the same task is refused.
+    assert_eq!(
+        f.call(
+            "/api/remediations",
+            &operator,
+            Some(assignment(&w, "assign", &failed, "owner", &due))
+        )
+        .await,
+        (StatusCode::OK, task.clone())
+    );
+    let (status, _) = f
+        .call(
+            "/api/remediations",
+            &operator,
+            Some(assignment(&w, "later", &failed, "owner", &due_in(30))),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    let (_, page) = f.call("/api/remediations", &operator, None).await;
+    assert_eq!(page["tasks"][0]["id"], task["id"]);
+
+    // A passing check is not a failure to remediate.
+    let passed = f
+        .google_run(
+            "C03northwind",
+            Utc::now() - Duration::hours(1),
+            &[true, true],
+            None,
+        )
+        .await;
+    let (status, body) = f
+        .call(
+            "/api/remediations",
+            &operator,
+            Some(assignment(&w, "passed", &passed, "owner", &due)),
+        )
+        .await;
+    assert_eq!(
+        (status, body["error"].as_str()),
+        (StatusCode::CONFLICT, Some("remediation_not_eligible"))
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn exception_without_expiry_is_refused() {
+    let f = fixture().await;
+    let w = f.workspace.clone();
+    let operator = f.login(&w, "operator", Role::Operator, None).await;
+    f.login(&w, "owner", Role::Operator, None).await;
+    let failed = f
+        .google_run(
+            "C03northwind",
+            Utc::now() - Duration::hours(1),
+            &[false],
+            None,
+        )
+        .await;
+    let digest = f.digest(&failed, &operator).await;
+    let route = format!("/api/checks/{failed}/exceptions");
+    let base = json!({"workspaceId":w,"memberId":"operator","requestId":"no-expiry",
+        "evidenceRevisionDigest":digest,"ownerMemberId":"owner","reason":"Pending vendor fix."});
+    let (status, _) = f.call(&route, &operator, Some(base.clone())).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let mut past = base.clone();
+    past["requestId"] = json!("past-expiry");
+    past["expiresAt"] = json!((Utc::now() - Duration::days(1)).to_rfc3339());
+    let (status, _) = f.call(&route, &operator, Some(past)).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let count: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM check_exception_proposals WHERE workspace_id = $1",
+    )
+    .bind(&w)
+    .fetch_one(&f.pool)
+    .await
+    .unwrap();
+    assert_eq!(count, 0);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn expired_exception_on_a_failing_check_returns_to_attention_until_renewed() {
+    let f = fixture().await;
+    let w = f.workspace.clone();
+    let operator = f.login(&w, "operator", Role::Operator, None).await;
+    f.login(&w, "owner", Role::Operator, None).await;
+    let failed = f
+        .google_run(
+            "C03northwind",
+            Utc::now() - Duration::hours(1),
+            &[false],
+            None,
+        )
+        .await;
+    let reviewer = f.login(&w, "reviewer", Role::Reviewer, Some(&failed)).await;
+    let digest = f.digest(&failed, &operator).await;
+    let route = format!("/api/checks/{failed}/exceptions");
+    let expires = (Utc::now() + Duration::days(30)).to_rfc3339();
+    let (_, proposed) = f
+        .call(&route, &operator, Some(json!({"workspaceId":w,"memberId":"operator","requestId":"first",
+            "evidenceRevisionDigest":digest,"ownerMemberId":"owner","reason":"Vendor fix scheduled.",
+            "expiresAt":expires})))
+        .await;
+    let first = proposed["exception"]["id"].as_str().unwrap().to_owned();
+    let decide = |request: &str| {
+        json!({"workspaceId":w,"memberId":"reviewer","requestId":request,
+               "evidenceRevisionDigest":digest,"decision":"approved","reason":"Accepted for the period."})
+    };
+    let (status, _) = f
+        .call(
+            &format!("{route}/{first}/decision"),
+            &reviewer,
+            Some(decide("first")),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let (_, attention) = f.call(ATTENTION, &operator, None).await;
+    assert_eq!(attention["groups"]["expiredExceptions"]["total"], 0);
+
+    // Move the approved 30-day exception past its expiry by the database clock.
+    sqlx::query(
+        "UPDATE check_exception_proposals
+         SET proposed_at = statement_timestamp() - interval '31 days', expires_at = statement_timestamp() - interval '1 day'
+         WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(&w)
+    .bind(first.parse::<i64>().unwrap())
+    .execute(&f.pool)
+    .await
+    .unwrap();
+    let (_, attention) = f.call(ATTENTION, &operator, None).await;
+    let expired = &attention["groups"]["expiredExceptions"];
+    assert_eq!(expired["total"], 1, "{attention}");
+    assert_eq!(expired["rows"][0]["recordKind"], "exception");
+    assert_eq!(expired["rows"][0]["id"], first.as_str());
+    assert_eq!(expired["rows"][0]["ownerMemberId"], "owner");
+    let (_, read) = f
+        .call(
+            &format!("{route}?evidenceRevisionDigest={digest}"),
+            &operator,
+            None,
+        )
+        .await;
+    assert_eq!(read["exception"]["state"], "expired");
+
+    // A renewal is a new proposal; the expired exception keeps its decision.
+    let renewal = json!({"workspaceId":w,"memberId":"operator","requestId":"renew",
+        "evidenceRevisionDigest":digest,"ownerMemberId":"owner","reason":"Vendor fix slipped.",
+        "expiresAt":expires,"renewsExceptionId":first});
+    let (status, renewed) = f.call(&route, &operator, Some(renewal)).await;
+    assert_eq!(status, StatusCode::CREATED, "{renewed}");
+    let second = renewed["exception"]["id"].as_str().unwrap().to_owned();
+    assert_eq!(renewed["exception"]["renewsExceptionId"], first.as_str());
+    assert_eq!(renewed["exception"]["state"], "pending");
+    let kept: String = sqlx::query_scalar(
+        "SELECT decision::text FROM check_exception_decisions WHERE workspace_id = $1 AND exception_id = $2",
+    )
+    .bind(&w)
+    .bind(first.parse::<i64>().unwrap())
+    .fetch_one(&f.pool)
+    .await
+    .unwrap();
+    assert_eq!(kept, "approved");
+    // Pending is not excepted; the item stays in attention until the renewal is approved.
+    let (_, attention) = f.call(ATTENTION, &operator, None).await;
+    assert_eq!(attention["groups"]["expiredExceptions"]["total"], 1);
+    let (status, _) = f
+        .call(
+            &format!("{route}/{second}/decision"),
+            &reviewer,
+            Some(decide("second")),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let (_, attention) = f.call(ATTENTION, &operator, None).await;
+    assert_eq!(attention["groups"]["expiredExceptions"]["total"], 0);
+    // The renewed exception cannot be renewed twice.
+    let again = json!({"workspaceId":w,"memberId":"operator","requestId":"renew-again",
+        "evidenceRevisionDigest":digest,"ownerMemberId":"owner","reason":"Again.",
+        "expiresAt":expires,"renewsExceptionId":first});
+    let (status, _) = f.call(&route, &operator, Some(again)).await;
+    assert_eq!(status, StatusCode::CONFLICT);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn only_a_later_complete_passing_run_of_the_subject_closes_a_task() {
+    let f = fixture().await;
+    let w = f.workspace.clone();
+    let operator = f.login(&w, "operator", Role::Operator, None).await;
+    let now = Utc::now();
+    let failed = f
+        .google_run(
+            "C03northwind",
+            now - Duration::hours(6),
+            &[true, false],
+            None,
+        )
+        .await;
+    let (status, task) = f
+        .call(
+            "/api/remediations",
+            &operator,
+            Some(assignment(&w, "assign", &failed, "operator", &due_in(7))),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{task}");
+    let id = task["id"].as_str().unwrap().to_owned();
+    let state = || async {
+        let (_, page) = f.call("/api/remediations", &operator, None).await;
+        let task = page["tasks"][0].clone();
+        assert_eq!(task["id"], id.as_str());
+        (task["status"].clone(), task["proofCheckId"].clone())
+    };
+    let open = (json!("open"), Value::Null);
+    // A later run that stopped early: every returned account passes, coverage is partial.
+    f.google_run(
+        "C03northwind",
+        now - Duration::hours(5),
+        &[true, true],
+        Some(SourceError::RateLimited),
+    )
+    .await;
+    assert_eq!(state().await, open);
+    // A complete passing run of another tenant is not the same subject.
+    f.google_run("C04contoso", now - Duration::hours(5), &[true, true], None)
+        .await;
+    assert_eq!(state().await, open);
+    // A later complete run of the same tenant that still fails proves nothing.
+    f.google_run(
+        "C03northwind",
+        now - Duration::hours(4),
+        &[true, false],
+        None,
+    )
+    .await;
+    assert_eq!(state().await, open);
+    // A partial run is never proof, even when its check reads passed.
+    let partial = f
+        .google_run(
+            "C03northwind",
+            now - Duration::hours(3),
+            &[true],
+            Some(SourceError::RateLimited),
+        )
+        .await;
+    sqlx::query("UPDATE checks SET status = 'passed' WHERE workspace_id = $1 AND id = $2")
+        .bind(&w)
+        .bind(&partial)
+        .execute(&f.pool)
+        .await
+        .unwrap();
+    assert_eq!(state().await, open);
+    // The due day passes; the open task is overdue.
+    sqlx::query("UPDATE remediation_tasks SET due_on = due_on - 30 WHERE workspace_id = $1")
+        .bind(&w)
+        .execute(&f.pool)
+        .await
+        .unwrap();
+    let (_, attention) = f.call(ATTENTION, &operator, None).await;
+    assert_eq!(attention["groups"]["overdueRemediations"]["total"], 1);
+    // A later complete passing run of the same tenant closes it with both runs linked, and the
+    // task reads fixed everywhere: not overdue, not in attention, not in the owner's work.
+    let passed = f
+        .google_run(
+            "C03northwind",
+            now - Duration::hours(1),
+            &[true, true],
+            None,
+        )
+        .await;
+    assert_eq!(state().await, (json!("verified"), json!(passed)));
+    let (_, page) = f.call("/api/remediations", &operator, None).await;
+    let closed = &page["tasks"][0];
+    assert_eq!(closed["closedBy"], "run");
+    assert_eq!(closed["checkId"], failed.as_str());
+    assert_eq!(closed["overdue"], false);
+    assert_eq!(closed["verifiedBy"], Value::Null);
+    assert_eq!(closed["verifiedAt"], closed["proofCheckedAt"]);
+    let (_, attention) = f.call(ATTENTION, &operator, None).await;
+    assert_eq!(attention["groups"]["overdueRemediations"]["total"], 0);
+    let (_, work) = f.call("/api/my-work", &operator, None).await;
+    assert!(
+        !work.to_string().contains(&format!("\"id\":\"{id}\"")),
+        "{work}"
+    );
+    // An automated source never closes by a recorded fix.
+    let (status, body) = f
+        .call(
+            &format!("/api/remediations/{id}/fix"),
+            &operator,
+            Some(fix(&w, "1", 1)),
+        )
+        .await;
+    assert_eq!(
+        (status, body["error"].as_str()),
+        (StatusCode::CONFLICT, Some("remediation_not_eligible"))
+    );
+    // A passing run from before the failure is never proof either.
+    f.google_run("C05fabrikam", now - Duration::hours(5), &[true], None)
+        .await;
+    let later_failure = f
+        .google_run("C05fabrikam", now - Duration::hours(4), &[false], None)
+        .await;
+    let (_, task) = f
+        .call(
+            "/api/remediations",
+            &operator,
+            Some(assignment(
+                &w,
+                "assign-2",
+                &later_failure,
+                "operator",
+                &due_in(7),
+            )),
+        )
+        .await;
+    assert_eq!(task["status"], "open", "{task}");
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_later_failing_run_of_the_same_rule_and_target_belongs_to_the_open_task() {
+    let f = fixture().await;
+    let w = f.workspace.clone();
+    let operator = f.login(&w, "operator", Role::Operator, None).await;
+    f.login(&w, "owner", Role::Operator, None).await;
+    f.login(&w, "second", Role::Operator, None).await;
+    let now = Utc::now();
+    let monday = f
+        .google_run("C03northwind", now - Duration::hours(5), &[false], None)
+        .await;
+    let due = due_in(7);
+    let (status, task) = f
+        .call(
+            "/api/remediations",
+            &operator,
+            Some(assignment(&w, "assign", &monday, "owner", &due)),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{task}");
+    let tuesday = f
+        .google_run("C03northwind", now - Duration::hours(4), &[false], None)
+        .await;
+    let (_, on_tuesday) = f
+        .call(
+            &format!("/api/remediations?checkId={tuesday}"),
+            &operator,
+            None,
+        )
+        .await;
+    assert_eq!(
+        on_tuesday["tasks"].as_array().unwrap().len(),
+        1,
+        "{on_tuesday}"
+    );
+    assert_eq!(on_tuesday["tasks"][0]["id"], task["id"]);
+    let (_, by_source) = f
+        .call(
+            &format!("/api/remediations?sourceKind=connector_check&sourceId={tuesday}"),
+            &operator,
+            None,
+        )
+        .await;
+    assert_eq!(by_source["tasks"][0]["id"], task["id"]);
+    // Assigning on the later run returns the same task; its owner and due date stay.
+    let (status, same) = f
+        .call(
+            "/api/remediations",
+            &operator,
+            Some(assignment(&w, "again", &tuesday, "owner", &due)),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{same}");
+    assert_eq!(
+        (&same["id"], &same["owner"]["id"]),
+        (&task["id"], &json!("owner"))
+    );
+    let (status, body) = f
+        .call(
+            "/api/remediations",
+            &operator,
+            Some(assignment(&w, "sooner", &tuesday, "owner", &due_in(3))),
+        )
+        .await;
+    assert_eq!(
+        (status, body["error"].as_str()),
+        (StatusCode::CONFLICT, Some("due_date_fixed"))
+    );
+    // A new owner is a reassignment of the same task, read back in its history.
+    let (status, moved) = f
+        .call(
+            "/api/remediations",
+            &operator,
+            Some(assignment(&w, "move", &tuesday, "second", &due)),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{moved}");
+    assert_eq!(moved["id"], task["id"]);
+    let history = moved["history"].as_array().unwrap();
+    assert_eq!(history.len(), 2, "{moved}");
+    assert_eq!(
+        history
+            .iter()
+            .map(|entry| (
+                entry["kind"].clone(),
+                entry["actor"]["id"].clone(),
+                entry["owner"]["id"].clone()
+            ))
+            .collect::<Vec<_>>(),
+        vec![
+            (json!("assigned"), json!("operator"), json!("owner")),
+            (json!("assigned"), json!("operator"), json!("second")),
+        ]
+    );
+    let (_, all) = f.call("/api/remediations", &operator, None).await;
+    assert_eq!(all["tasks"].as_array().unwrap().len(), 1);
+    // Once a later complete run passes, the next failure is a new problem with its own task,
+    // and the fixed runs take no task.
+    f.google_run("C03northwind", now - Duration::hours(3), &[true], None)
+        .await;
+    let wednesday = f
+        .google_run("C03northwind", now - Duration::hours(2), &[false], None)
+        .await;
+    let (status, body) = f
+        .call(
+            "/api/remediations",
+            &operator,
+            Some(assignment(&w, "old", &tuesday, "owner", &due)),
+        )
+        .await;
+    assert_eq!(
+        (status, body["error"].as_str()),
+        (StatusCode::CONFLICT, Some("remediation_not_eligible"))
+    );
+    let (status, next) = f
+        .call(
+            "/api/remediations",
+            &operator,
+            Some(assignment(&w, "next", &wednesday, "owner", &due)),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{next}");
+    assert_ne!(next["id"], task["id"]);
+    assert_eq!(next["status"], "open");
+    let (_, on_wednesday) = f
+        .call(
+            &format!("/api/remediations?checkId={wednesday}"),
+            &operator,
+            None,
+        )
+        .await;
+    let statuses: Vec<_> = on_wednesday["tasks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|task| task["status"].clone())
+        .collect();
+    assert_eq!(statuses, vec![json!("open"), json!("verified")]);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn expired_exception_leaves_attention_only_after_a_later_complete_pass() {
+    let f = fixture().await;
+    let w = f.workspace.clone();
+    let operator = f.login(&w, "operator", Role::Operator, None).await;
+    f.login(&w, "owner", Role::Operator, None).await;
+    let now = Utc::now();
+    let failed = f
+        .google_run("C03northwind", now - Duration::hours(4), &[false], None)
+        .await;
+    let reviewer = f.login(&w, "reviewer", Role::Reviewer, Some(&failed)).await;
+    let digest = f.digest(&failed, &operator).await;
+    let route = format!("/api/checks/{failed}/exceptions");
+    let (_, proposed) = f
+        .call(&route, &operator, Some(json!({"workspaceId":w,"memberId":"operator","requestId":"first",
+            "evidenceRevisionDigest":digest,"ownerMemberId":"owner","reason":"Vendor fix scheduled.",
+            "expiresAt":(Utc::now() + Duration::days(30)).to_rfc3339()})))
+        .await;
+    let first = proposed["exception"]["id"].as_str().unwrap().to_owned();
+    let (status, _) = f
+        .call(&format!("{route}/{first}/decision"), &reviewer, Some(json!({"workspaceId":w,
+            "memberId":"reviewer","requestId":"d","evidenceRevisionDigest":digest,"decision":"approved",
+            "reason":"Accepted."})))
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    sqlx::query(
+        "UPDATE check_exception_proposals SET proposed_at = statement_timestamp() - interval '31 days',
+             expires_at = statement_timestamp() - interval '1 day' WHERE workspace_id = $1",
+    )
+    .bind(&w)
+    .execute(&f.pool)
+    .await
+    .unwrap();
+    let expired = || async {
+        let (_, attention) = f.call(ATTENTION, &operator, None).await;
+        attention["groups"]["expiredExceptions"]["total"]
+            .as_i64()
+            .unwrap()
+    };
+    assert_eq!(expired().await, 1);
+    f.google_run("C03northwind", now - Duration::hours(3), &[false], None)
+        .await;
+    assert_eq!(expired().await, 1, "a later complete failing run");
+    f.google_run(
+        "C03northwind",
+        now - Duration::hours(2),
+        &[true, true],
+        Some(SourceError::RateLimited),
+    )
+    .await;
+    assert_eq!(expired().await, 1, "a later partial run");
+    f.google_run("C03northwind", now - Duration::hours(1), &[true], None)
+        .await;
+    assert_eq!(expired().await, 0, "a later complete passing run");
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn findings_and_noted_exceptions_close_only_with_fix_evidence() {
+    let f = fixture().await;
+    let w = f.workspace.clone();
+    let operator = f.login(&w, "operator", Role::Operator, None).await;
+    f.login(&w, "tester", Role::Tester, None).await;
+    let finding: String = sqlx::query_scalar(
+        "INSERT INTO external_findings (workspace_id, created_by_member_id, request_id, title, scope,
+                                        tester_member_id, remediation_owner_member_id)
+         VALUES ($1, 'operator', 'f1', 'Public storage bucket', 'Production', 'tester', 'operator')
+         RETURNING id",
+    )
+    .bind(&w)
+    .fetch_one(&f.pool)
+    .await
+    .unwrap();
+    let due = due_in(7);
+    let (status, task) = f
+        .call(
+            "/api/remediations",
+            &operator,
+            Some(opening(
+                &w,
+                "finding",
+                "external_finding",
+                &finding,
+                "operator",
+                &due,
+            )),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{task}");
+    assert_eq!(task["sourceKind"], "external_finding");
+    assert_eq!(task["sourceId"], finding.as_str());
+    assert_eq!(task["title"], "Public storage bucket");
+    assert_eq!(task["checkId"], Value::Null);
+    assert_eq!(task["status"], "open");
+    let (_, again) = f
+        .call(
+            "/api/remediations",
+            &operator,
+            Some(opening(
+                &w,
+                "finding-2",
+                "external_finding",
+                &finding,
+                "operator",
+                &due,
+            )),
+        )
+        .await;
+    assert_eq!(again["id"], task["id"]);
+    let id = task["id"].as_str().unwrap().to_owned();
+    let route = format!("/api/remediations/{id}/fix");
+    // The owner's word is not enough: the fix needs a document version of this workspace.
+    let (status, _) = f
+        .call(&route, &operator, Some(fix(&w, "999999999", 1)))
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let document: i64 = sqlx::query_scalar(
+        "WITH document AS (
+             INSERT INTO evidence_documents (workspace_id, title, classification, owner_member_id,
+                                             created_by_member_id, request_id)
+             VALUES ($1, 'Bucket policy change', 'internal', 'operator', 'operator', 'doc')
+             RETURNING id)
+         INSERT INTO evidence_document_versions (workspace_id, document_id, version, content_digest, size_bytes,
+                                                 content_type, file_name, uploaded_by_member_id, request_id)
+         SELECT $1, id, 1, repeat('a', 64), 10, 'text/plain', 'policy.txt', 'operator', 'v1' FROM document
+         RETURNING document_id",
+    )
+    .bind(&w)
+    .fetch_one(&f.pool)
+    .await
+    .unwrap();
+    let (status, closed) = f
+        .call(&route, &operator, Some(fix(&w, &document.to_string(), 1)))
+        .await;
+    assert_eq!(status, StatusCode::OK, "{closed}");
+    assert_eq!(closed["status"], "verified");
+    assert_eq!(closed["closedBy"], "evidence");
+    assert_eq!(closed["fixDocument"]["title"], "Bucket policy change");
+    assert_eq!(closed["verifiedBy"]["id"], "operator");
+    assert_eq!(closed["history"][1]["kind"], "verified");
+    assert_eq!(
+        f.call(&route, &operator, Some(fix(&w, &document.to_string(), 1)))
+            .await,
+        (StatusCode::OK, closed.clone())
+    );
+    let (status, _) = f
+        .call(&route, &operator, Some(fix(&w, &document.to_string(), 2)))
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+
+    // An auditor's "exception noted" disposition gets a task; an accepted check does not.
+    let noted = f
+        .google_run(
+            "C03northwind",
+            Utc::now() - Duration::hours(2),
+            &[false],
+            None,
+        )
+        .await;
+    let accepted = f
+        .google_run(
+            "C04contoso",
+            Utc::now() - Duration::hours(2),
+            &[false],
+            None,
+        )
+        .await;
+    for (check, disposition) in [(&noted, "exception_noted"), (&accepted, "accepted")] {
+        sqlx::query(
+            "WITH receipt AS (
+                 INSERT INTO review_evidence_receipts (workspace_id, check_id, evidence_revision_digest, evidence)
+                 VALUES ($1, $2, 'sha256:' || repeat('b', 64), '{}'::jsonb) RETURNING evidence_revision_digest)
+             INSERT INTO review_dispositions (workspace_id, check_id, revision_number, disposition, rationale,
+                                              reviewer_member_id, evidence_revision_digest)
+             SELECT $1, $2, 1, $3::review_recorded_disposition, 'Recorded.', 'reviewer', evidence_revision_digest
+             FROM receipt",
+        )
+        .bind(&w)
+        .bind(check)
+        .bind(disposition)
+        .execute(&f.pool)
+        .await
+        .unwrap();
+    }
+    let (status, task) = f
+        .call(
+            "/api/remediations",
+            &operator,
+            Some(opening(
+                &w,
+                "noted",
+                "review_disposition",
+                &noted,
+                "operator",
+                &due,
+            )),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{task}");
+    assert_eq!(task["checkId"], noted.as_str());
+    let (status, body) = f
+        .call(
+            "/api/remediations",
+            &operator,
+            Some(opening(
+                &w,
+                "accepted",
+                "review_disposition",
+                &accepted,
+                "operator",
+                &due,
+            )),
+        )
+        .await;
+    assert_eq!(
+        (status, body["error"].as_str()),
+        (StatusCode::CONFLICT, Some("remediation_not_eligible"))
+    );
+    let (_, on_check) = f
+        .call(
+            &format!("/api/remediations?checkId={noted}"),
+            &operator,
+            None,
+        )
+        .await;
+    assert_eq!(on_check["tasks"][0]["id"], task["id"]);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn exception_names_a_risk_of_its_own_workspace_and_the_risk_lists_it() {
+    let f = fixture().await;
+    let w = f.workspace.clone();
+    let operator = f.login(&w, "operator", Role::Operator, None).await;
+    f.login(&w, "owner", Role::Operator, None).await;
+    let foreign = access::random_token().unwrap();
+    f.login(&foreign, "operator", Role::Operator, None).await;
+    let risk = |workspace: String| {
+        let pool = f.pool.clone();
+        async move {
+            sqlx::query_scalar::<_, i64>(
+                "INSERT INTO program_risks (workspace_id, title, risk_statement, owner_member_id,
+                                            created_by_member_id, request_id)
+                 VALUES ($1, 'Admin 2-Step gap', 'Admins without 2-Step Verification', 'operator', 'operator',
+                         md5(random()::text)) RETURNING id",
+            )
+            .bind(workspace)
+            .fetch_one(&pool)
+            .await
+            .unwrap()
+        }
+    };
+    let foreign_risk = risk(foreign.clone()).await;
+    let own_risk = risk(w.clone()).await;
+    let failed = f
+        .google_run(
+            "C03northwind",
+            Utc::now() - Duration::hours(1),
+            &[false],
+            None,
+        )
+        .await;
+    let digest = f.digest(&failed, &operator).await;
+    let route = format!("/api/checks/{failed}/exceptions");
+    let body = |request: &str, risk: i64| {
+        json!({"workspaceId":w,"memberId":"operator","requestId":request,"evidenceRevisionDigest":digest,
+               "ownerMemberId":"owner","reason":"Accepted risk.",
+               "expiresAt":(Utc::now() + Duration::days(30)).to_rfc3339(),"riskId":risk.to_string()})
+    };
+    let (status, _) = f
+        .call(&route, &operator, Some(body("foreign", foreign_risk)))
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let (status, created) = f.call(&route, &operator, Some(body("own", own_risk))).await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    assert_eq!(created["exception"]["riskId"], own_risk.to_string());
+    assert_eq!(created["exception"]["riskTitle"], "Admin 2-Step gap");
+    let own_id = own_risk.to_string();
+    let (status, risks) = f.call("/api/program/risks", &operator, None).await;
+    assert_eq!(status, StatusCode::OK, "{risks}");
+    let listed = risks["risks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|risk| risk["id"].as_str() == Some(own_id.as_str()))
+        .unwrap();
+    assert_eq!(listed["exceptions"][0]["id"], created["exception"]["id"]);
+    assert_eq!(listed["exceptions"][0]["checkId"], failed.as_str());
+    assert_eq!(listed["exceptions"][0]["state"], "pending");
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn removed_owner_flags_the_task_as_unowned() {
+    let f = fixture().await;
+    let w = f.workspace.clone();
+    let operator = f.login(&w, "operator", Role::Operator, None).await;
+    f.login(&w, "owner", Role::Operator, None).await;
+    let failed = f
+        .google_run(
+            "C03northwind",
+            Utc::now() - Duration::hours(1),
+            &[false],
+            None,
+        )
+        .await;
+    let (status, _) = f
+        .call(
+            "/api/remediations",
+            &operator,
+            Some(assignment(&w, "past", &failed, "owner", &due_in(-1))),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let (status, _) = f
+        .call(
+            "/api/remediations",
+            &operator,
+            Some(assignment(&w, "assign", &failed, "owner", &due_in(0))),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    // The due day passes by the database clock.
+    sqlx::query("UPDATE remediation_tasks SET due_on = due_on - 1 WHERE workspace_id = $1")
+        .bind(&w)
+        .execute(&f.pool)
+        .await
+        .unwrap();
+    let mut tx = f.pool.begin().await.unwrap();
+    members::store::deactivate(&mut tx, &w, "owner", "operator")
+        .await
+        .ok()
+        .unwrap();
+    tx.commit().await.unwrap();
+    let (_, page) = f.call("/api/remediations", &operator, None).await;
+    let task = &page["tasks"][0];
+    assert_eq!(task["owner"], Value::Null);
+    assert_eq!(task["unowned"], true);
+    assert_eq!(task["overdue"], true);
+    let (_, attention) = f.call(ATTENTION, &operator, None).await;
+    let task_id = task["id"].as_str().unwrap();
+    let unowned = &attention["groups"]["missingOwners"]["rows"];
+    assert!(
+        unowned
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|row| row["recordKind"] == "remediation"
+                && row["id"] == task_id
+                && row["ownerMemberId"] == Value::Null
+                && row["ownerActive"] == false)
+    );
+    let overdue = &attention["groups"]["overdueRemediations"];
+    assert_eq!(overdue["total"], 1, "{attention}");
+    assert_eq!(overdue["rows"][0]["id"], task_id);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn remediation_routes_refuse_other_roles_and_workspaces() {
+    let f = fixture().await;
+    let w = f.workspace.clone();
+    let foreign_workspace = access::random_token().unwrap();
+    let operator = f.login(&w, "operator", Role::Operator, None).await;
+    let failed = f
+        .google_run(
+            "C03northwind",
+            Utc::now() - Duration::hours(1),
+            &[false],
+            None,
+        )
+        .await;
+    let reviewer = f.login(&w, "reviewer", Role::Reviewer, Some(&failed)).await;
+    let participant = f.login(&w, "participant", Role::Participant, None).await;
+    let tester = f.login(&w, "tester", Role::Tester, None).await;
+    let foreign = f
+        .login(&foreign_workspace, "operator", Role::Operator, None)
+        .await;
+    let due = due_in(7);
+    let (_, task) = f
+        .call(
+            "/api/remediations",
+            &operator,
+            Some(assignment(&w, "assign", &failed, "operator", &due)),
+        )
+        .await;
+    let id = task["id"].as_str().unwrap().to_owned();
+    // An engagement reviewer and a tester are refused; evidence routes do not exist for a participant.
+    for (cookie, member, refused) in [
+        (&reviewer, "reviewer", StatusCode::FORBIDDEN),
+        (&tester, "tester", StatusCode::FORBIDDEN),
+        (&participant, "participant", StatusCode::NOT_FOUND),
+    ] {
+        let mut body = assignment(&w, "other", &failed, "operator", &due);
+        body["memberId"] = json!(member);
+        assert_eq!(
+            f.call("/api/remediations", cookie, Some(body)).await.0,
+            refused,
+            "{member}"
+        );
+        let mut body = fix(&w, "1", 1);
+        body["memberId"] = json!(member);
+        assert_eq!(
+            f.call(&format!("/api/remediations/{id}/fix"), cookie, Some(body))
+                .await
+                .0,
+            refused,
+            "{member}"
+        );
+        assert_eq!(
+            f.call("/api/remediations", cookie, None).await.0,
+            refused,
+            "{member}"
+        );
+    }
+    let (_, open) = f.call("/api/remediations", &operator, None).await;
+    assert_eq!(open["tasks"][0]["status"], "open");
+    // A participant can neither propose nor decide an exception.
+    let digest = f.digest(&failed, &operator).await;
+    let (status, _) = f
+        .call(&format!("/api/checks/{failed}/exceptions"), &participant, Some(json!({"workspaceId":w,
+            "memberId":"participant","requestId":"p","evidenceRevisionDigest":digest,"ownerMemberId":"operator",
+            "reason":"No.","expiresAt":(Utc::now() + Duration::days(1)).to_rfc3339()})))
+        .await;
+    assert!(
+        matches!(status, StatusCode::FORBIDDEN | StatusCode::NOT_FOUND),
+        "{status}"
+    );
+    let (status, _) = f
+        .call(&format!("/api/checks/{failed}/exceptions/1/decision"), &participant, Some(json!({"workspaceId":w,
+            "memberId":"participant","requestId":"d","evidenceRevisionDigest":digest,"decision":"approved","reason":"No."})))
+        .await;
+    assert!(
+        matches!(status, StatusCode::FORBIDDEN | StatusCode::NOT_FOUND),
+        "{status}"
+    );
+    // Another workspace sees nothing and cannot write to this one.
+    let (_, page) = f.call("/api/remediations", &foreign, None).await;
+    assert_eq!(page["tasks"], json!([]));
+    let mut body = assignment(&w, "foreign", &failed, "operator", &due);
+    body["workspaceId"] = json!(foreign_workspace);
+    let (status, _) = f.call("/api/remediations", &foreign, Some(body)).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let body = fix(&foreign_workspace, "1", 1);
+    let (status, _) = f
+        .call(&format!("/api/remediations/{id}/fix"), &foreign, Some(body))
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let (status, _) = f
+        .call(
+            "/api/remediations",
+            &operator,
+            Some(assignment(
+                &foreign_workspace,
+                "x",
+                &failed,
+                "operator",
+                &due,
+            )),
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn earlier_github_tasks_and_exceptions_keep_their_records_in_the_shared_model() {
+    let f = fixture().await;
+    let w = f.workspace.clone();
+    let operator = f.login(&w, "operator", Role::Operator, None).await;
+    f.login(&w, "owner", Role::Operator, None).await;
+    // Rows as the GitHub scheduled-check writers record them, through the earlier table names.
+    let task: i64 = sqlx::query_scalar(
+        "WITH schedule AS (
+             INSERT INTO github_check_schedules (workspace_id, installation_id, repository_id, start_at,
+                                                 interval_hours, enabled, next_due_at)
+             VALUES ($1, 7, 61, statement_timestamp() - interval '2 days', 24, true, statement_timestamp())
+             RETURNING workspace_id),
+         c AS (
+             INSERT INTO checks (workspace_id, id, title, description, repository, checked_at, status, rule)
+             SELECT $1, 'github-approval-' || md5($1) || md5($1 || 'x'), 'Change approval', 'Fixture',
+                    'northwind/api', statement_timestamp() - interval '1 day', 'failed', 'rule'
+             FROM schedule RETURNING id),
+         run AS (
+             INSERT INTO github_scheduled_check_runs (workspace_id, id, installation_id, repository_id, due_at,
+                                                      window_from, rule_version, outcome, complete)
+             SELECT $1, 1, 7, 61, statement_timestamp() - interval '1 day',
+                    statement_timestamp() - interval '2 days', 'v1', 'failed', true
+             FROM schedule RETURNING id),
+         link AS (
+             INSERT INTO github_scheduled_check_run_checks (workspace_id, run_id, check_id)
+             SELECT $1, run.id, c.id FROM run, c RETURNING run_id, check_id)
+         INSERT INTO github_remediations (workspace_id, failure_run_id, failure_check_id, owner_member_id,
+                                          opened_by, assigned_by)
+         SELECT $1, run_id, check_id, 'owner', 'operator', 'operator' FROM link RETURNING id",
+    )
+    .bind(&w)
+    .fetch_one(&f.pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO github_remediation_history (workspace_id, task_id, kind, actor_member_id, owner_member_id)
+         VALUES ($1, $2, 'assigned', 'operator', 'owner')",
+    )
+    .bind(&w)
+    .bind(task)
+    .execute(&f.pool)
+    .await
+    .unwrap();
+    let (status, legacy) = f.call("/api/remediations/github", &operator, None).await;
+    assert_eq!(status, StatusCode::OK, "{legacy}");
+    assert_eq!(legacy["tasks"][0]["id"], task.to_string());
+    assert_eq!(legacy["tasks"][0]["history"][0]["kind"], "assigned");
+    let (_, page) = f.call("/api/remediations", &operator, None).await;
+    let shared = &page["tasks"][0];
+    assert_eq!(shared["id"], task.to_string());
+    assert_eq!(shared["provider"], "github");
+    assert_eq!(shared["sourceKind"], "github_scheduled_check");
+    assert_eq!(shared["owner"]["id"], "owner");
+    assert_eq!(shared["dueOn"], Value::Null);
+    assert_eq!(shared["severity"], Value::Null);
+    assert_eq!(shared["defaultDueOn"], Value::Null);
+    assert_eq!(shared["overdue"], false);
+    assert_eq!(shared["history"][0]["owner"]["id"], "owner");
+    // GitHub scheduled-check tasks keep their own proof: a later scheduled run, not a recorded fix.
+    let (status, _) = f
+        .call(
+            &format!("/api/remediations/{task}/fix"),
+            &operator,
+            Some(fix(&w, "1", 1)),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+}
+
+mod exception_coverage;
+mod exception_coverage_races;
+mod exception_length;
+mod severity;

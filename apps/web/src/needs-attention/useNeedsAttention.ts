@@ -70,6 +70,8 @@ export function useNeedsAttention({
         phase: "ready",
         total: attentionTotal(data.groups),
         scopeEvidenceGaps: data.groups.scopeEvidenceGaps.total,
+        expiredExceptions: data.groups.expiredExceptions.total,
+        overdueRemediations: data.groups.overdueRemediations.total,
         firstScopeGapHref: firstGap && attentionRowHref(firstGap),
       });
     } else {

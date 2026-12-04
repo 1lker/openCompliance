@@ -1,6 +1,5 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { Code } from "@astryxdesign/core/Code";
 import { HStack } from "@astryxdesign/core/HStack";
 import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
@@ -9,6 +8,7 @@ import { TextArea } from "@astryxdesign/core/TextArea";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { WorkspaceAccess } from "../api";
+import { Identifier } from "../ui/Identifier";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import { dispositionChoices, nextAttempt } from "./selectors";
 import { createReviewRequestId } from "./transport";
@@ -86,9 +86,7 @@ export function DispositionSection({
           description={
             <>
               The prior disposition applies to revision{" "}
-              <Code size="inherit" className="auditor-digest">
-                {review.currentDisposition.evidenceRevisionDigest}
-              </Code>
+              <Identifier value={review.currentDisposition.evidenceRevisionDigest} label="revision fingerprint" />
               . Review the current evidence before recording a disposition for this revision.
             </>
           }
@@ -116,11 +114,11 @@ export function DispositionSection({
 
       <div className="auditor-review-metadata">
         <MetadataList label={{ position: "top" }} orientation="horizontal">
-          <MetadataListItem label="Check ID">
-            <Code size="inherit" className="auditor-digest">{review.checkId}</Code>
+          <MetadataListItem label="Check">
+            <Identifier value={review.checkId} label="check" />
           </MetadataListItem>
-          <MetadataListItem label="Evidence revision">
-            <Code size="inherit" className="auditor-digest">{review.evidenceRevisionDigest}</Code>
+          <MetadataListItem label="Revision fingerprint">
+            <Identifier value={review.evidenceRevisionDigest} label="revision fingerprint" />
           </MetadataListItem>
           {review.currentDisposition && (
             <MetadataListItem label="Disposition recorded">
@@ -129,9 +127,7 @@ export function DispositionSection({
           )}
           {review.currentDisposition && (
             <MetadataListItem label="Reviewer">
-              <Code size="inherit" className="auditor-member-id">
-                {review.currentDisposition.reviewerMemberId}
-              </Code>
+              <Identifier value={review.currentDisposition.reviewerMemberId} label="reviewer member ID" />
             </MetadataListItem>
           )}
         </MetadataList>

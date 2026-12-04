@@ -3,12 +3,22 @@ import { isValidMemberId } from "../assignment-members/transport";
 import { isRevisionNumber } from "../controls/controlChoices";
 import { isProgramRecordId, trimProgramText } from "../program-scope/transport";
 import type { VerifiedProof } from "../remediation/types";
+import type { PersonRecord } from "../ui/Person";
 import { sameAccess } from "../workspace-session/selectors";
 
 export type Decision = "approved" | "rejected";
-type ExceptionState = "pending" | "approved" | "rejected" | "expired";
+export type ExceptionState = "pending" | "approved" | "rejected" | "expired";
 type CompensatingControl = { controlId: string; controlRevision: number; controlTitle: string };
-type Proposal = { ownerMemberId: string; reason: string; expiresAt: string; compensatingControl?: CompensatingControl };
+type Proposal = {
+  ownerMemberId: string;
+  reason: string;
+  expiresAt: string;
+  compensatingControl?: CompensatingControl;
+  /** The risk the exception accepts, chosen from the risk register. */
+  riskId?: string | null;
+  /** The newest earlier exception this proposal renews. */
+  renewsExceptionId?: string | null;
+};
 type RecordedDecision = { decision: Decision; reason: string; decidedByMemberId: string; decidedAt: string };
 export type VerifiedRetest = {
   remediationId: string;
@@ -24,13 +34,49 @@ export type VerifiedRetest = {
 export type RetestCandidate = { id: string; proof: VerifiedProof };
 export type CheckException = Proposal & {
   id: string;
+  /** The check the exception was recorded on: this run, or another run of the same rule and target. */
+  checkId?: string | null;
   proposedByMemberId: string;
   proposedAt: string;
   state: ExceptionState;
   decision: RecordedDecision | null;
   verifiedRetest?: VerifiedRetest;
+  riskTitle?: string | null;
 };
-export type ExceptionResponse = { eligible: boolean; exception: CheckException | null; serverClockOffset: number };
+/** The approved exception that covered a later failed run of its rule and target when the run arrived. */
+export type CoveringException = {
+  exceptionId: string;
+  /** The check the exception was decided on. */
+  checkId: string;
+  owner: PersonRecord;
+  reason: string;
+  expiresAt: string;
+  state: ExceptionState;
+  recordedAt: string;
+};
+/** One later failed run an exception covered. */
+export type CoveredRun = {
+  checkId: string;
+  checkedAt: string;
+  ruleVersion: string;
+  evidenceRevisionDigest: string;
+  recordedAt: string;
+};
+export type CoveredRunPage = { runs: CoveredRun[]; nextBefore: string | null };
+export type ExceptionResponse = {
+  eligible: boolean;
+  exception: CheckException | null;
+  /** Earlier exceptions of the check's rule and target, newest first: the renewal chain. */
+  earlier: CheckException[];
+  /** Latest expiry a proposal made now may have, from the server's read; write responses omit it. */
+  latestExpiresAt: string | null;
+  /** The maximum exception length in months that `latestExpiresAt` comes from, sent with it. */
+  maximumMonths: number | null;
+  coveredBy: CoveringException | null;
+  /** The exception in `earlier`, proposed on another run, that a proposal here waits for while it can still be decided. */
+  proposalWaitsFor: string | null;
+  serverClockOffset: number;
+};
 export type ExceptionScope = { access: WorkspaceAccess; checkId: string; digest: string; expectedExceptionId?: string };
 export type ExceptionDraft =
   | { kind: "proposal"; proposal: Proposal }
@@ -114,10 +160,16 @@ function decodeVerifiedRetest(value: unknown): VerifiedRetest | undefined {
 
 function decodeException(value: unknown): CheckException | null {
   if (value === null) return null;
-  const { id, ownerMemberId, proposedByMemberId, proposedAt, reason, expiresAt, state, decision, compensatingControl, verifiedRetest } = record(value);
-  if (!exceptionId(id) || !isValidMemberId(ownerMemberId) || !isValidMemberId(proposedByMemberId)
+  const {
+    id, checkId, ownerMemberId, proposedByMemberId, proposedAt, reason, expiresAt, state, decision, compensatingControl,
+    verifiedRetest, riskId, riskTitle, renewsExceptionId,
+  } = record(value);
+  if (!exceptionId(id) || (checkId != null && (typeof checkId !== "string" || !checkId))
+    || !isValidMemberId(ownerMemberId) || !isValidMemberId(proposedByMemberId)
     || !timestamp(proposedAt) || !timestamp(expiresAt) || !reasonText(reason)
-    || (state !== "pending" && state !== "approved" && state !== "rejected" && state !== "expired")) {
+    || (state !== "pending" && state !== "approved" && state !== "rejected" && state !== "expired")
+    || (riskId != null && !isProgramRecordId(riskId)) || (riskTitle != null && typeof riskTitle !== "string")
+    || (renewsExceptionId != null && !exceptionId(renewsExceptionId))) {
     throw new ExceptionScopeError();
   }
   const recorded = decodeDecision(decision);
@@ -126,10 +178,55 @@ function decodeException(value: unknown): CheckException | null {
     throw new ExceptionScopeError();
   }
   return {
-    id, ownerMemberId, proposedByMemberId, proposedAt, reason, expiresAt, state, decision: recorded,
+    id, checkId: (checkId as string | null | undefined) ?? null,
+    ownerMemberId, proposedByMemberId, proposedAt, reason, expiresAt, state, decision: recorded,
     compensatingControl: decodeCompensatingControl(compensatingControl),
     verifiedRetest: decodeVerifiedRetest(verifiedRetest),
+    riskId: (riskId as string | null | undefined) ?? null,
+    riskTitle: (riskTitle as string | null | undefined) ?? null,
+    renewsExceptionId: (renewsExceptionId as string | null | undefined) ?? null,
   };
+}
+
+function decodeCoveringException(value: unknown): CoveringException | null {
+  if (value == null) return null;
+  const { exceptionId: id, checkId, owner, reason, expiresAt, state, recordedAt } = record(value);
+  const person = owner == null ? null : record(owner);
+  if (!exceptionId(id) || typeof checkId !== "string" || !checkId || !person || !isValidMemberId(person.id)
+    || typeof person.displayName !== "string" || typeof person.active !== "boolean" || !reasonText(reason)
+    || !timestamp(expiresAt) || !timestamp(recordedAt)
+    || (state !== "pending" && state !== "approved" && state !== "rejected" && state !== "expired")) {
+    throw new ExceptionScopeError();
+  }
+  return {
+    exceptionId: id, checkId, reason, expiresAt, state, recordedAt,
+    owner: { id: person.id, displayName: person.displayName, active: person.active },
+  };
+}
+
+function decodeCoveredRun(value: unknown): CoveredRun {
+  const { checkId, checkedAt, ruleVersion, evidenceRevisionDigest, recordedAt } = record(value);
+  if (typeof checkId !== "string" || !checkId || !timestamp(checkedAt) || typeof ruleVersion !== "string"
+    || typeof evidenceRevisionDigest !== "string" || !digestPattern.test(evidenceRevisionDigest) || !timestamp(recordedAt)) {
+    throw new ExceptionScopeError();
+  }
+  return { checkId, checkedAt, ruleVersion, evidenceRevisionDigest, recordedAt };
+}
+
+/** Later failed runs the exception covered, newest first, one page after `before`. */
+export async function loadCoveredRuns(
+  checkId: string, exception: string, before: string | null, signal: AbortSignal,
+): Promise<CoveredRunPage> {
+  if (!checkId || !exceptionId(exception)) throw new ExceptionScopeError();
+  const query = before ? `?${new URLSearchParams({ before })}` : "";
+  const response = await fetch(
+    `/api/checks/${encodeURIComponent(checkId)}/exceptions/${encodeURIComponent(exception)}/covered-runs${query}`,
+    { cache: "no-store", mode: "same-origin", credentials: "same-origin", redirect: "error", signal },
+  );
+  if (!response.ok) throw new ExceptionApiError(response.status);
+  const { runs, nextBefore } = record(await response.json());
+  if (!Array.isArray(runs) || (nextBefore != null && typeof nextBefore !== "string")) throw new ExceptionScopeError();
+  return { runs: runs.map(decodeCoveredRun), nextBefore: (nextBefore as string | null | undefined) ?? null };
 }
 
 function endpoint({ access, checkId, digest, expectedExceptionId }: ExceptionScope) {
@@ -157,7 +254,10 @@ async function request(scope: ExceptionScope, path: string, signal: AbortSignal,
     const error = value && typeof value === "object" && "error" in value ? value.error : undefined;
     throw new ExceptionApiError(response.status, typeof error === "string" ? error : undefined);
   }
-  const { access, checkId, evidenceRevisionDigest, eligible, exception } = record(value);
+  const {
+    access, checkId, evidenceRevisionDigest, eligible, exception, earlier = [], latestExpiresAt, maximumMonths, coveredBy,
+    proposalWaitsFor,
+  } = record(value);
   let actual: WorkspaceAccess;
   try {
     actual = decodeWorkspaceAccess(access);
@@ -174,7 +274,15 @@ async function request(scope: ExceptionScope, path: string, signal: AbortSignal,
   const decoded = decodeException(exception);
   if (decoded?.verifiedRetest?.proofCheckId === scope.checkId) throw new ExceptionScopeError();
   if (scope.expectedExceptionId !== undefined && decoded?.id !== scope.expectedExceptionId) throw new ExceptionScopeError();
-  return { eligible, exception: decoded, serverClockOffset };
+  if (!Array.isArray(earlier)) throw new ExceptionScopeError();
+  const chain = earlier.map(decodeException).filter((item): item is CheckException => item !== null);
+  return {
+    eligible, exception: decoded, earlier: chain, serverClockOffset,
+    latestExpiresAt: timestamp(latestExpiresAt) ? latestExpiresAt : null,
+    maximumMonths: Number.isSafeInteger(maximumMonths) && (maximumMonths as number) > 0 ? maximumMonths as number : null,
+    coveredBy: decodeCoveringException(coveredBy),
+    proposalWaitsFor: typeof proposalWaitsFor === "string" ? proposalWaitsFor : null,
+  };
 }
 
 export function loadCheckException(scope: ExceptionScope, signal: AbortSignal) {
@@ -219,6 +327,8 @@ export async function saveCheckException(scope: ExceptionScope, draft: Exception
     ? await request(scope, path, signal, {
       ...binding, ownerMemberId: draft.proposal.ownerMemberId, reason: draft.proposal.reason, expiresAt: draft.proposal.expiresAt,
       ...(expectedControl && { compensatingControl: { controlId: expectedControl.controlId, controlRevision: expectedControl.controlRevision } }),
+      ...(draft.proposal.riskId && { riskId: draft.proposal.riskId }),
+      ...(draft.proposal.renewsExceptionId && { renewsExceptionId: draft.proposal.renewsExceptionId }),
     })
     : await request(scope, `${path}/${encodeURIComponent(draft.exceptionId)}/decision`, signal,
       { ...binding, decision: draft.decision, reason: draft.reason });

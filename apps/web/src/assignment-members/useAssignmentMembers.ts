@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import {
-  isValidMemberId,
   listAssignmentMembers,
+  type AssignmentMember,
   type AssignmentRole,
 } from "./transport";
 
@@ -50,6 +50,7 @@ export function useAssignmentMembers({
   const [error, setError] = useState("");
   const [loadMoreError, setLoadMoreError] = useState("");
   const [returnedIds, setReturnedIds] = useState<ReadonlySet<string>>(() => new Set());
+  const [names, setNames] = useState<ReadonlyMap<string, string>>(() => new Map());
 
   const scopeKey = JSON.stringify([access.workspaceId, access.memberId, access.role, role]);
   const prevScopeKeyRef = useRef(scopeKey);
@@ -89,6 +90,7 @@ export function useAssignmentMembers({
     const empty = new Set<string>();
     returnedIdsRef.current = empty;
     setReturnedIds(empty);
+    setNames(new Map());
     onReturnedIdsChangeRef.current?.(empty);
     memberIdsRef.current = [];
     setMemberIds([]);
@@ -109,6 +111,15 @@ export function useAssignmentMembers({
     clearCachedScope(true);
     onAuthFailureRef.current(failure);
   }, [clearCachedScope]);
+
+  const recordNames = useCallback((members: AssignmentMember[]) => {
+    if (members.length === 0) return;
+    setNames((current) => {
+      const next = new Map(current);
+      for (const member of members) next.set(member.memberId, member.displayName);
+      return next;
+    });
+  }, []);
 
   const recordReturnedIds = useCallback((ids: string[]) => {
     if (ids.length === 0) return;
@@ -137,11 +148,6 @@ export function useAssignmentMembers({
     memberIdsRef.current = [];
     setMemberIds([]);
 
-    if (literalPrefix !== "" && !isValidMemberId(literalPrefix)) {
-      setLoading(false);
-      return;
-    }
-
     const controller = new AbortController();
     controllerRef.current = controller;
     const seq = requestSeqRef.current;
@@ -153,7 +159,7 @@ export function useAssignmentMembers({
         workspaceId: access.workspaceId,
         memberId: access.memberId,
         role,
-        ...(literalPrefix !== "" ? { prefix: literalPrefix } : {}),
+        ...(literalPrefix.trim() !== "" ? { prefix: literalPrefix.trim() } : {}),
       },
       AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)]),
     ).then(
@@ -165,6 +171,7 @@ export function useAssignmentMembers({
           handleAuthOrScopeFailure(undefined);
           return;
         }
+        recordNames(page.members ?? []);
         recordReturnedIds(page.memberIds);
         memberIdsRef.current = page.memberIds;
         setMemberIds(page.memberIds);
@@ -184,7 +191,7 @@ export function useAssignmentMembers({
         setError("Could not load workspace members. Try again.");
       },
     );
-  }, [abortInFlight, access, handleAuthOrScopeFailure, recordReturnedIds, role]);
+  }, [abortInFlight, access, handleAuthOrScopeFailure, recordNames, recordReturnedIds, role]);
 
   useEffect(() => {
     if (prevScopeKeyRef.current !== scopeKey) {
@@ -241,7 +248,6 @@ export function useAssignmentMembers({
     const cursor = nextAfterRef.current;
     const currentPrefix = prefixRef.current;
     if (!isOpenRef.current || loadingMore || cursor === null) return null;
-    if (currentPrefix !== "" && !isValidMemberId(currentPrefix)) return null;
 
     abortInFlight();
     const controller = new AbortController();
@@ -257,7 +263,7 @@ export function useAssignmentMembers({
           workspaceId: access.workspaceId,
           memberId: access.memberId,
           role,
-          ...(currentPrefix !== "" ? { prefix: currentPrefix } : {}),
+          ...(currentPrefix.trim() !== "" ? { prefix: currentPrefix.trim() } : {}),
           after: cursor,
         },
         AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)]),
@@ -269,6 +275,7 @@ export function useAssignmentMembers({
         handleAuthOrScopeFailure(undefined);
         return null;
       }
+      recordNames(page.members ?? []);
       recordReturnedIds(page.memberIds);
       const seen = new Set(memberIdsRef.current);
       const appended = page.memberIds.filter((id) => !seen.has(id));
@@ -291,7 +298,7 @@ export function useAssignmentMembers({
       setLoadMoreError("Could not load more members. Try again.");
       return null;
     }
-  }, [abortInFlight, access, handleAuthOrScopeFailure, loadingMore, recordReturnedIds, role]);
+  }, [abortInFlight, access, handleAuthOrScopeFailure, loadingMore, recordNames, recordReturnedIds, role]);
 
   const isReturnedMember = useCallback(
     (memberId: string): boolean => returnedIdsRef.current.has(memberId),
@@ -306,14 +313,12 @@ export function useAssignmentMembers({
     return true;
   }, []);
 
-  const isInvalidPrefix = prefix !== "" && !isValidMemberId(prefix);
-
   return {
     isOpen,
     handleOpenChange,
     prefix,
     setPrefix,
-    isInvalidPrefix,
+    names,
     memberIds,
     nextAfter,
     loading,

@@ -164,7 +164,12 @@ async fn compensating_control_preserves_exact_revision_and_locks_control_before_
     control["title"] = json!("Later release verification");
     let (status, later) = call(&app, &revisions, &operator, Some(control)).await;
     assert_eq!(status, StatusCode::CREATED, "{later}");
-    let (_, retained) = call(&app, &before, &reviewer, None).await;
+    let (_, mut retained) = call(&app, &before, &reviewer, None).await;
+    // A read also carries the latest expiry a new proposal may have and the maximum length it
+    // comes from; a write does not.
+    let read_only = retained.as_object_mut().unwrap();
+    assert!(read_only.remove("latestExpiresAt").is_some());
+    assert!(read_only.remove("maximumMonths").is_some());
     assert_eq!(retained, approved);
     assert_eq!(super::digest(&app, &operator, &check).await, digest);
 

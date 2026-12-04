@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 
 import type { Check, WorkspaceAccess } from "../src/api";
 import type { ReviewedEvidenceReceipt, ReviewResponse } from "../src/auditor-review/types";
+import { truncateMiddle } from "../src/ui/truncate";
 import { scanAccessibility } from "./support/accessibility";
 import { routeChecks, unrouteChecks } from "./support/checkRoutes";
 
@@ -226,7 +227,11 @@ test("binds CheckDetail to same-response review evidence and records/revises dis
   const reviewRegion = page.getByRole("region", { name: "Independent review", exact: true });
   await expect(reviewRegion).toBeVisible();
   await expect(reviewRegion.getByText("Pending review", { exact: true })).toBeVisible();
-  await expect(reviewRegion.getByText(digestV1, { exact: true })).toBeVisible();
+  const metadata = reviewRegion.locator(".auditor-review-metadata");
+  await expect(metadata.getByText(truncateMiddle(digestV1), { exact: true })).toBeVisible();
+  await expect(metadata.getByRole("button", { name: "Copy revision fingerprint", exact: true })).toBeVisible();
+  await expect(metadata.getByRole("button", { name: "Copy check", exact: true })).toBeVisible();
+  await expect(metadata.getByText(digestV1, { exact: true })).toHaveCount(0);
 
   // Same-response evidence binding: CheckDetail displays review.evidence, never stale /api/check-summaries evidence.
   const article = page.getByRole("article", { name: evidenceV1.title, exact: true });
@@ -692,7 +697,7 @@ test("refreshes live review context when a committed retry returns replay_acknow
 
   // CheckDetail and Independent review now show digestV2 + evidenceV2 before the reviewer makes another decision!
   await expect(page.getByText(evidenceV2.observations[0]!.detail, { exact: true })).toBeVisible();
-  await expect(reviewRegion.locator(".auditor-review-metadata").getByText(digestV2, { exact: true })).toBeVisible();
+  await expect(reviewRegion.locator(".auditor-review-metadata").getByText(truncateMiddle(digestV2), { exact: true })).toBeVisible();
   await expect(reviewRegion.locator(".auditor-review-card-header").getByText("Pending review", { exact: true })).toBeVisible();
 
   // Subsequent distinct decision uses a rotated fresh requestId and binds to digestV2.
@@ -754,7 +759,7 @@ test("handles 404, 500 retry, 409 conflicts, corrupted snapshot error, card vali
   await expect(reviewRegion.getByText("Could not load independent review", { exact: true })).toBeVisible();
   unavailable = false;
   await reviewRegion.getByRole("button", { name: "Retry", exact: true }).click();
-  await expect(reviewRegion.getByText(digestV1, { exact: true })).toBeVisible();
+  await expect(reviewRegion.locator(".auditor-review-metadata").getByText(truncateMiddle(digestV1), { exact: true })).toBeVisible();
 
   await page.route(dispositionPath, (route) => route.fulfill({
     status: 409,
@@ -766,7 +771,7 @@ test("handles 404, 500 retry, 409 conflicts, corrupted snapshot error, card vali
   await expect(reviewRegion.getByRole("alert")).toContainText(digestV2);
   revised = true;
   await reviewRegion.getByRole("button", { name: "Reload latest revision", exact: true }).click();
-  await expect(reviewRegion.locator(".auditor-review-metadata").getByText(digestV2, { exact: true })).toBeVisible();
+  await expect(reviewRegion.locator(".auditor-review-metadata").getByText(truncateMiddle(digestV2), { exact: true })).toBeVisible();
   await expect(page.getByText(evidenceV2.observations[0]!.detail, { exact: true })).toBeVisible();
 
   // 409 conflict without optional currentRevisionDigest (e.g. idempotency_conflict) surfaces Reload review cleanly.
