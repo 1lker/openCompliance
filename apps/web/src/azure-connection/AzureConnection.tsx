@@ -66,7 +66,15 @@ function intervalText(hours: number) {
 function LatestRun({ connection }: { connection: Connection }) {
   const run = connection.lastRun;
   if (!run) return <Text>No run yet</Text>;
-  if (!run.finishedAt) return <Text>Running since <DateText value={run.startedAt} withTime /></Text>;
+  if (run.running) return <Text>Running since <DateText value={run.startedAt} withTime /></Text>;
+  if (!run.finishedAt) {
+    return (
+      <VStack gap={0.5}>
+        <Text>Started <DateText value={run.startedAt} withTime /></Text>
+        <CoverageText coverage="not_assessed" detail="The run stopped before it finished. Run it again." />
+      </VStack>
+    );
+  }
   return (
     <VStack gap={0.5}>
       <Text><DateText value={run.finishedAt} withTime /></Text>
@@ -276,7 +284,7 @@ export default function AzureConnection({ access, onAccessChange }: {
   const { connection } = viewState;
   if (!connection.configured) return <NotConfigured connection={connection} access={access} />;
 
-  const running = connection.lastRun !== null && connection.lastRun.finishedAt === null;
+  const running = connection.lastRun?.running ?? false;
   const scheduleOn = connection.schedule?.enabled ?? false;
   const intervalHours = connection.schedule?.intervalHours ?? DEFAULT_INTERVAL_HOURS;
 

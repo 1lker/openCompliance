@@ -53,6 +53,7 @@ const configured: Connection = {
     complete: false,
     subscriptions: 2,
     requested: false,
+    running: false,
   },
   nextRunAt: "2026-12-05T06:00:00Z",
   results: [
@@ -199,7 +200,7 @@ test("has no primary action and runs again from the results region", async ({ pa
   await page.route("**/api/connectors/azure/runs", (route) => {
     started += 1;
     expect(route.request().method()).toBe("POST");
-    serve({ ...configured, lastRun: { ...configured.lastRun!, finishedAt: null, complete: null, subscriptions: null, requested: true } });
+    serve({ ...configured, lastRun: { ...configured.lastRun!, finishedAt: null, complete: null, subscriptions: null, requested: true, running: true } });
     return route.fulfill({ status: 202, json: { access: operator, runId: "7" } });
   });
   // Both actions are secondary: the same fill, and no other labelled button on the screen.
@@ -245,6 +246,30 @@ test("a disconnected connector says the schedule stopped and cannot run", async 
   await expect(page.getByRole("link", { name: "Open Connections" })).toHaveAttribute("href", "/connectors");
   await expect(page.getByRole("button", { name: "Run again" })).toBeDisabled();
   await expect(page.getByRole("region", { name: "Schedule" })).toContainText("Stopped");
+  await expectAccessible(page);
+});
+
+test("a run cut off by a restart no longer reads as running, and Run again starts a new one", async ({ page }) => {
+  const cutOff: Connection = {
+    ...configured,
+    schedule: { enabled: false, intervalHours: 24 },
+    nextRunAt: null,
+    lastRun: { ...configured.lastRun!, finishedAt: null, complete: null, subscriptions: null, running: false },
+  };
+  await openConnection(page, cutOff);
+  let started = 0;
+  await page.route("**/api/connectors/azure/runs", (route) => {
+    started += 1;
+    return route.fulfill({ status: 202, json: { access: operator, runId: "8" } });
+  });
+  const connection = page.getByRole("region", { name: "Connection" });
+  await expect(connection).not.toContainText("Running since");
+  await expect(connection.locator("time").first()).toHaveAttribute("datetime", configured.lastRun!.startedAt);
+  const run = page.getByRole("button", { name: "Run again" });
+  await expect(run).toBeEnabled();
+  await run.click();
+  await expect(page.getByLabel("Notifications").getByText("Run started.")).toBeVisible();
+  expect(started).toBe(1);
   await expectAccessible(page);
 });
 
