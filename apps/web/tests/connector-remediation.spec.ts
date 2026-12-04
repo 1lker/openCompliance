@@ -224,10 +224,13 @@ test("a task whose owner left has no owner and an overdue task says so", async (
 });
 
 test("a task whose owner is no longer an operator needs a new owner", async ({ page }) => {
-  await workspace(page, operator, () => ({ ...task, owner: { ...owner, active: false }, unowned: true }));
+  // The owner is still a member of the workspace, so only the operator role is gone.
+  await workspace(page, operator, () => ({ ...task, owner: { ...owner, active: true }, unowned: true }));
   await page.goto(route);
   const remediation = section(page);
   await expect(remediation.getByText(owner.displayName, { exact: true }).first()).toBeVisible();
+  await expect(remediation.getByText("No longer an operator", { exact: true })).toBeVisible();
+  await expect(remediation.getByText("Left the workspace", { exact: true })).toHaveCount(0);
   await expectAccessibleAndContained(page);
 });
 
