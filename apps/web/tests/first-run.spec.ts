@@ -467,7 +467,7 @@ test("a controls choice with the owner changed also asks before discarding", asy
   await expect(page.getByRole("alertdialog", { name: "Discard changes?" })).toBeVisible();
 });
 
-test("an activation made in the flow stays when the flow is cancelled, with no toast", async ({ page }) => {
+test("an activation made in the flow stays when the flow is cancelled, with no question and no toast", async ({ page }) => {
   const state = await mockWorkspace(page);
   await page.goto("/controls?starter=frameworks");
   const drawer = drawerOf(page);
@@ -476,8 +476,8 @@ test("an activation made in the flow stays when the flow is cancelled, with no t
   await page.getByRole("alertdialog", { name: "Activate ISO/IEC 27001?" }).getByRole("button", { name: "Activate framework" }).click();
   await expect(drawer.getByText(/selected$/)).toBeVisible();
   await drawer.getByRole("button", { name: "Cancel" }).click();
-  await page.getByRole("alertdialog", { name: "Discard changes?" }).getByRole("button", { name: "Discard changes" }).click();
   await expect(drawer).toBeHidden();
+  await expect(page.getByRole("alertdialog", { name: "Discard changes?" })).toHaveCount(0);
   expect(state.writes.map((write) => write.path)).toEqual(["activation:iso-iec-27001"]);
   await expect(notifications(page).getByRole("button", { name: "Dismiss notification" })).toHaveCount(0);
   await page.goto("/frameworks");

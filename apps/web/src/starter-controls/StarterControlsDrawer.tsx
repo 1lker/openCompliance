@@ -263,6 +263,7 @@ export default function StarterControlsDrawer({ access, search, openOn, onClose,
     activate.mutate(toActivate.map((pack) => ({ origin: "shipped" as const, framework: pack.framework, edition: pack.edition })), {
       onSuccess: () => {
         setConfirming(undefined);
+        setInitialPacks(packs);
         setEntryIds(undefined);
         changed();
         goTo("controls");
