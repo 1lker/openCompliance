@@ -22,7 +22,7 @@ const noValidate: Record<string, unknown> = { noValidate: true };
  * the one primary.
  */
 export function FormDrawer({
-  title, subtitle, size = "default", isOpen = true, onClose, onSubmit, submitLabel, isSubmitting,
+  title, subtitle, size = "default", isOpen = true, onClose, onSubmit, submitLabel, cancelLabel = "Cancel", isSubmitting,
   isDirty = false, error, disabledReason, isSubmitDisabled = false, secondaryActions, controlSize, onFormChange, formRef, children,
 }: {
   title: string;
@@ -33,6 +33,8 @@ export function FormDrawer({
   /** Absent when the drawer only shows a record and offers no single save. */
   onSubmit?: () => void;
   submitLabel?: string;
+  /** The ghost button that closes the drawer: `Close` where nothing is left to cancel. */
+  cancelLabel?: string;
   isSubmitting: boolean;
   /** True once the input differs from what the drawer opened with: closing then asks to discard it. */
   isDirty?: boolean;
@@ -86,7 +88,7 @@ export function FormDrawer({
                 <VStack gap={2}>
                   {disabledReason && <Text type="supporting" role="status">{disabledReason}</Text>}
                   <HStack gap={2} justify="end" vAlign="center" wrap="wrap">
-                    <Button label="Cancel" variant="ghost" isDisabled={isSubmitting} onClick={requestClose} />
+                    <Button label={cancelLabel} variant="ghost" isDisabled={isSubmitting} onClick={requestClose} />
                     {secondaryActions}
                     {onSubmit && submitLabel && (
                       <Button type="submit" label={submitLabel} variant="primary" isLoading={isSubmitting} isDisabled={blocked} />

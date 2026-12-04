@@ -8,6 +8,7 @@ mod check_review_store;
 mod checks;
 mod collection_catch_up;
 mod connector_contract;
+mod connector_coverage;
 mod connector_inventory;
 mod control_register;
 mod deployment_check;
@@ -300,6 +301,7 @@ pub(crate) struct AppState {
         email_domain::routes::run_now,
         test_catalog::routes::list,
         test_catalog::routes::read,
+        connector_coverage::routes::read,
         vendors::list,
         vendors::create,
         vendors::detail,
@@ -1719,6 +1721,10 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         .route(
             "/test-catalog/{ruleId}",
             route_guard::get(OPERATOR_OR_REVIEWER, test_catalog::routes::read),
+        )
+        .route(
+            "/connector-coverage",
+            route_guard::get(OPERATOR, connector_coverage::routes::read),
         )
         .route(
             "/framework-packs",

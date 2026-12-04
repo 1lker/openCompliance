@@ -26,6 +26,7 @@ export function useWorkspaceRoute(): WorkspaceRouteSession {
 export type ShellActions = {
   memberAddRequest: number;
   controlCreateRequest: number;
+  starterRequest: number;
   engagementCreateRequest: number;
   connectorValidateRequest: number;
   setupCheck: ReturnType<typeof useSetupCheck>;
