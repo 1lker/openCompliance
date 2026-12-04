@@ -987,7 +987,8 @@ async fn an_expired_lease_is_claimed_again_and_a_late_release_keeps_the_new_one(
         .unwrap();
     // The server stops inside the run. Later the next due time passes, and the lease still
     // blocks the schedule.
-    let due_again = "UPDATE slack_connections SET next_due_at = statement_timestamp() - interval '1 second'
+    let due_again =
+        "UPDATE slack_connections SET next_due_at = statement_timestamp() - interval '1 second'
                      WHERE workspace_id = $1";
     sqlx::query(due_again)
         .bind(&workspace)
