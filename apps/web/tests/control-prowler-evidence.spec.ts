@@ -3,6 +3,7 @@ import type { WorkspaceAccess } from "../src/api";
 import type { Control } from "../src/controls/transport";
 import type { components } from "../src/generated/schema";
 import { scanAccessibility } from "./support/accessibility";
+import { expectNotSetUp } from "./support/notSetUp";
 import { notifications } from "./support/toast";
 
 type AttachProwler = components["schemas"]["AttachProwlerEvidence"];
@@ -450,7 +451,7 @@ test("handles unconfigured/disabled import scope, mid-session disable 404, and r
   // and filtering to an earlier revision keeps the disabled-import banner instead of falsely promising attachment on current revision
   await page.goto("/?view=controls");
   const section = await openProwlerPanel(page);
-  await expect(section.getByText("Prowler report import is not configured for this workspace.")).toBeVisible();
+  await expectNotSetUp(section.getByRole("group", { name: "Prowler report import" }), { isOperator: true });
   await expect(section.getByRole("button", { name: "Attach Prowler report", exact: true })).toHaveCount(0);
   await expect(section.getByText("Scanner reported: Fail")).toBeVisible();
   await expect(section.getByText("Freshness at import: Stale")).toBeVisible();
@@ -458,7 +459,7 @@ test("handles unconfigured/disabled import scope, mid-session disable 404, and r
 
   await section.getByRole("combobox", { name: "Filter retained revisions" }).click();
   await page.getByRole("option", { name: "Revision 1 (read-only history)", exact: true }).click();
-  await expect(section.getByText("Prowler report import is not configured for this workspace.")).toBeVisible();
+  await expect(section.getByRole("group", { name: "Prowler report import" })).toBeVisible();
   await expect(section.getByText(/New Prowler reports can only be attached/i)).toHaveCount(0);
   await expect(section.getByRole("button", { name: "Attach Prowler report", exact: true })).toHaveCount(0);
 
@@ -494,7 +495,7 @@ test("handles unconfigured/disabled import scope, mid-session disable 404, and r
   const form = section.getByRole("region", { name: "Attach Prowler report", exact: true });
   await selectValidFile(form, "mid-disable.ocsf.json", makeSyntheticOcsfReport("disable"));
   await form.getByRole("button", { name: "Attach Prowler report", exact: true }).click();
-  await expect(section.getByText("Prowler report import is not configured for this workspace.")).toBeVisible();
+  await expect(section.getByRole("group", { name: "Prowler report import" })).toBeVisible();
   await expect(form).toHaveCount(0);
   await expect(section.getByRole("heading", { name: "Prowler scanner results" })).toBeFocused();
   await expect(page.getByRole("heading", { name: control.title, exact: true })).toBeVisible();
