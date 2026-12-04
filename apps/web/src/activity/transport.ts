@@ -26,6 +26,10 @@ export type ActivityEvent = Omit<components["schemas"]["ActivityEvent"], "member
   accessChangeReason: string | null;
   accessEndsOn: string | null;
   vendorName: string | null;
+  googleAdministrator: string | null;
+  googleRosterDecision: GoogleRosterDecisionRecord | null;
+  /** The reason the operator gave for a Google Workspace roster decision. */
+  googleRosterReason: string | null;
   /** The titles of the records the event is about, where the server found them. */
   checkTitle: string | null;
   externalFindingTitle: string | null;
@@ -36,6 +40,9 @@ export type ActivityEvent = Omit<components["schemas"]["ActivityEvent"], "member
   /** The current `owner/name` of the GitHub repository a repository decision is about. */
   githubRepositoryName: string | null;
 };
+/** What an operator decided about a Google Workspace administrator. */
+export type GoogleRosterDecisionRecord = "added" | "removed" | "excluded" | "returned";
+const googleRosterDecisions: ReadonlySet<string> = new Set(["added", "removed", "excluded", "returned"]);
 export const statementExported = "applicability_statement_exported";
 export const auditStatementRead = "audit_applicability_statement_read";
 export const checkExceptionEventLabels = new Map([
@@ -229,7 +236,19 @@ function decodeEvent(value: unknown): ActivityEvent {
     previousMember: decodePerson(value.previousMember, previousMemberId),
     reportFileId,
     ...decodeAuditDetails(value),
+    ...decodeGoogleRosterDecision(value),
     ...decodeRecordTitles(value),
+  };
+}
+
+/** The administrator, the decision and its reason the server adds to a Google Workspace roster decision. */
+function decodeGoogleRosterDecision({ googleAdministrator, googleRosterDecision, googleRosterReason }: Record<string, unknown>) {
+  const decision = optionalText(googleRosterDecision);
+  if (decision !== null && !googleRosterDecisions.has(decision)) throw new Error("Invalid activity detail");
+  return {
+    googleAdministrator: optionalText(googleAdministrator),
+    googleRosterDecision: decision as GoogleRosterDecisionRecord | null,
+    googleRosterReason: optionalText(googleRosterReason),
   };
 }
 
