@@ -26,7 +26,7 @@ use super::{
 use crate::{
     ApiError, ApiFailure, AppState,
     access::{self, Member},
-    api_error, github_routes,
+    api_error,
     github_schedule_store::INTERVAL_HOURS,
 };
 
@@ -127,8 +127,8 @@ fn not_found() -> ApiFailure {
     api_error(StatusCode::NOT_FOUND, "not_found")
 }
 
-/// The resolver the server layers onto every request. It is taken only after the caller is
-/// authorised, so a caller without access is refused as on every other route.
+/// The resolver the server layers onto every request. A handler takes it after the guard has
+/// admitted the caller.
 fn installed(
     resolver: Option<Extension<Arc<dyn DnsResolver>>>,
 ) -> Result<Arc<dyn DnsResolver>, ApiFailure> {
@@ -218,20 +218,6 @@ async fn read(
     })
 }
 
-/// Opens a transaction for a change after the origin, role and sign-in policy checks.
-async fn writer(
-    state: &AppState,
-    headers: &HeaderMap,
-) -> Result<(Transaction<'static, Postgres>, Member), ApiFailure> {
-    state.access.require_private_mode()?;
-    state.access.require_origin(headers)?;
-    let member = github_routes::operator(state, headers).await?;
-    let mut tx = state.pool.begin().await.map_err(access::unavailable)?;
-    github_routes::require_same_operator_for_write(&mut tx, &state.access, headers, &member)
-        .await?;
-    Ok((tx, member))
-}
-
 async fn record_event(
     tx: &mut Transaction<'_, Postgres>,
     member: &Member,
@@ -259,10 +245,8 @@ pub(crate) async fn list(
     resolver: Option<Extension<Arc<dyn DnsResolver>>>,
     headers: HeaderMap,
 ) -> Result<Json<EmailDomains>, ApiFailure> {
-    let member = github_routes::operator(&state, &headers).await?;
+    let (mut tx, member) = access::guard(&state, &headers).await?;
     let resolver = installed(resolver)?;
-    let mut tx = state.pool.begin().await.map_err(access::unavailable)?;
-    github_routes::require_same_operator(&mut tx, &state.access, &headers, &member).await?;
     let view = read(&mut tx, member, resolver.as_ref()).await?;
     tx.commit().await.map_err(access::unavailable)?;
     Ok(Json(view))
@@ -289,12 +273,10 @@ pub(crate) async fn add_domain(
     headers: HeaderMap,
     payload: Result<Json<AddEmailDomain>, JsonRejection>,
 ) -> Result<Json<EmailDomains>, ApiFailure> {
-    state.access.require_private_mode()?;
-    state.access.require_origin(&headers)?;
     let Json(payload) = payload.map_err(|_| invalid())?;
     let domain =
         validated(payload).ok_or_else(|| api_error(StatusCode::BAD_REQUEST, "invalid_domain"))?;
-    let (mut tx, member) = writer(&state, &headers).await?;
+    let (mut tx, member) = access::guard(&state, &headers).await?;
     let resolver = installed(resolver)?;
     if !store::add(&mut tx, &member.workspace_id, &member.member_id, &domain)
         .await
@@ -360,7 +342,7 @@ pub(crate) async fn remove_domain(
     headers: HeaderMap,
     path: Result<Path<String>, PathRejection>,
 ) -> Result<Json<EmailDomains>, ApiFailure> {
-    let (mut tx, member) = writer(&state, &headers).await?;
+    let (mut tx, member) = access::guard(&state, &headers).await?;
     let resolver = installed(resolver)?;
     let Path(name) = path.map_err(|_| not_found())?;
     if !store::remove(&mut tx, &member.workspace_id, &name)
@@ -395,8 +377,6 @@ pub(crate) async fn set_schedule(
     headers: HeaderMap,
     payload: Result<Json<SetEmailDomainSchedule>, JsonRejection>,
 ) -> Result<Json<EmailDomains>, ApiFailure> {
-    state.access.require_private_mode()?;
-    state.access.require_origin(&headers)?;
     let Json(payload) = payload.map_err(|_| invalid())?;
     if !INTERVAL_HOURS.contains(&payload.interval_hours) {
         return Err(api_error(
@@ -404,7 +384,7 @@ pub(crate) async fn set_schedule(
             "invalid_schedule_interval",
         ));
     }
-    let (mut tx, member) = writer(&state, &headers).await?;
+    let (mut tx, member) = access::guard(&state, &headers).await?;
     let resolver = installed(resolver)?;
     store::save_schedule(&mut tx, &member.workspace_id, payload.interval_hours)
         .await
@@ -433,7 +413,7 @@ pub(crate) async fn run_now(
     resolver: Option<Extension<Arc<dyn DnsResolver>>>,
     headers: HeaderMap,
 ) -> Result<(StatusCode, Json<EmailDomains>), ApiFailure> {
-    let (mut tx, member) = writer(&state, &headers).await?;
+    let (mut tx, member) = access::guard(&state, &headers).await?;
     let resolver = installed(resolver)?;
     let listed = store::domains(&mut tx, &member.workspace_id)
         .await

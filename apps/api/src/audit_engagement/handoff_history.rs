@@ -13,7 +13,7 @@ use serde::Serialize;
 use sqlx::FromRow;
 use utoipa::ToSchema;
 
-use super::{AccessMode, PAGE_SIZE, actor, engagement_in_scope};
+use super::{PAGE_SIZE, engagement_in_scope};
 use crate::{
     ApiError, ApiFailure, AppState,
     access::{self, Member},
@@ -80,7 +80,7 @@ pub(crate) async fn list(
     cursor: Result<Query<AfterQuery>, QueryRejection>,
     headers: HeaderMap,
 ) -> Result<Json<HandoffExports>, ApiFailure> {
-    let (mut tx, member) = actor(&state, &headers, AccessMode::Read).await?;
+    let (mut tx, member) = access::guard(&state, &headers).await?;
     let after = after_cursor(cursor)?
         .map(|after| after.parse::<i64>().map_err(|_| access::invalid()))
         .transpose()?;

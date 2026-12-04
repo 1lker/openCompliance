@@ -27,7 +27,7 @@ use crate::{
     api_error,
     control_register::{
         ControlActivity, ControlDefinition, LATEST_CONTROL_REVISION, ORIGINAL_DEFINITION, invalid,
-        not_found, operator, positive_id, record_activity,
+        not_found, positive_id, record_activity,
         revisions::{insert_revision, require_control},
     },
     framework_packs::{Origin, WriteBinding},
@@ -431,7 +431,7 @@ pub(crate) async fn read(
     headers: HeaderMap,
     path: Result<Path<String>, PathRejection>,
 ) -> Result<Json<LibraryUpdate>, ApiFailure> {
-    let (mut tx, member) = operator(&state, &headers, false).await?;
+    let (mut tx, member) = crate::access::guard(&state, &headers).await?;
     let Path(id) = path.map_err(|_| not_found())?;
     let id = positive_id(&id)?;
     let update = difference(&mut tx, member, id, library::shipped()?).await?;
@@ -650,7 +650,7 @@ pub(crate) async fn apply_update(
     path: Result<Path<String>, PathRejection>,
     payload: Result<Json<ApplyLibraryUpdate>, JsonRejection>,
 ) -> Result<(StatusCode, Json<AppliedLibraryUpdate>), ApiFailure> {
-    let (mut tx, member) = operator(&state, &headers, true).await?;
+    let (mut tx, member) = crate::access::guard(&state, &headers).await?;
     let Path(id) = path.map_err(|_| not_found())?;
     let id = positive_id(&id)?;
     let Json(input) = payload.map_err(|_| invalid())?;

@@ -1078,19 +1078,17 @@ async fn only_operators_reach_the_routes_and_each_workspace_sees_only_its_domain
         (Method::POST, "/api/email-domains/run", None),
         (Method::DELETE, "/api/email-domains/example.com", None),
     ];
-    // Participants are not told these surfaces exist: they get the same 404 as everywhere else.
-    for (member, role, refused) in [
-        ("reviewer", Role::Reviewer, StatusCode::FORBIDDEN),
-        ("tester", Role::Tester, StatusCode::FORBIDDEN),
-        ("participant", Role::Participant, StatusCode::NOT_FOUND),
+    // The route guard refuses every role but the operator with its one answer for a wrong role.
+    for (member, role) in [
+        ("reviewer", Role::Reviewer),
+        ("tester", Role::Tester),
+        ("participant", Role::Participant),
     ] {
         let cookie = session(&test.pool, &test.router, &test.workspace, member, role).await;
         for (method, path, body) in routes.clone() {
-            assert_eq!(
-                call(&test.router, &cookie, method, path, body).await.0,
-                refused,
-                "{member} {path}"
-            );
+            let (status, answer) = call(&test.router, &cookie, method, path, body).await;
+            assert_eq!(status, StatusCode::FORBIDDEN, "{member} {path}");
+            assert_eq!(answer["error"], "role_not_allowed", "{member} {path}");
         }
     }
     let anonymous = call(&test.router, "", Method::GET, "/api/email-domains", None).await;

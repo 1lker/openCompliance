@@ -49,7 +49,17 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -117,7 +127,7 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
             "content": {
               "application/json": {
                 "schema": {
@@ -127,7 +137,7 @@
             }
           },
           "403": {
-            "description": "Origin or actor binding refused",
+            "description": "Origin or actor binding refused; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -218,7 +228,17 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -289,7 +309,17 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -369,7 +399,7 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
             "content": {
               "application/json": {
                 "schema": {
@@ -379,7 +409,7 @@
             }
           },
           "403": {
-            "description": "Origin refused",
+            "description": "Origin refused; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -440,7 +470,17 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -531,7 +571,7 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
             "content": {
               "application/json": {
                 "schema": {
@@ -541,7 +581,7 @@
             }
           },
           "403": {
-            "description": "Origin or actor binding refused",
+            "description": "Origin or actor binding refused; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -631,7 +671,17 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -720,7 +770,17 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -791,7 +851,7 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
             "content": {
               "application/json": {
                 "schema": {
@@ -801,7 +861,7 @@
             }
           },
           "403": {
-            "description": "Origin or actor binding refused, or the reviewer is not the lead",
+            "description": "Origin or actor binding refused, or the reviewer is not the lead; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -880,7 +940,17 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -964,7 +1034,7 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
             "content": {
               "application/json": {
                 "schema": {
@@ -974,7 +1044,7 @@
             }
           },
           "403": {
-            "description": "Access to this version was withdrawn, or it is another version of a selected document; the attempt is recorded",
+            "description": "Access to this version was withdrawn, or it is another version of a selected document; the attempt is recorded; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -1083,7 +1153,7 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
             "content": {
               "application/json": {
                 "schema": {
@@ -1093,7 +1163,7 @@
             }
           },
           "403": {
-            "description": "Origin or actor binding refused",
+            "description": "Origin or actor binding refused; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -1179,7 +1249,7 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
             "content": {
               "application/json": {
                 "schema": {
@@ -1189,7 +1259,7 @@
             }
           },
           "403": {
-            "description": "Origin or actor binding refused",
+            "description": "Origin or actor binding refused; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -1289,7 +1359,17 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -1369,7 +1449,17 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -1448,7 +1538,7 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
             "content": {
               "application/json": {
                 "schema": {
@@ -1458,7 +1548,7 @@
             }
           },
           "403": {
-            "description": "Origin or actor binding refused",
+            "description": "Origin or actor binding refused; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -1547,7 +1637,17 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -1616,7 +1716,17 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -1690,7 +1800,17 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -1791,7 +1911,7 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
             "content": {
               "application/json": {
                 "schema": {
@@ -1801,7 +1921,7 @@
             }
           },
           "403": {
-            "description": "Origin or actor binding refused",
+            "description": "Origin or actor binding refused; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -1892,7 +2012,7 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
             "content": {
               "application/json": {
                 "schema": {
@@ -1902,7 +2022,7 @@
             }
           },
           "403": {
-            "description": "Origin or actor binding refused",
+            "description": "Origin or actor binding refused; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -1983,7 +2103,7 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
             "content": {
               "application/json": {
                 "schema": {
@@ -1993,7 +2113,7 @@
             }
           },
           "403": {
-            "description": "Origin or actor binding refused",
+            "description": "Origin or actor binding refused; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -2074,7 +2194,7 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
             "content": {
               "application/json": {
                 "schema": {
@@ -2084,7 +2204,7 @@
             }
           },
           "403": {
-            "description": "Origin or actor binding refused",
+            "description": "Origin or actor binding refused; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -2184,7 +2304,7 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
             "content": {
               "application/json": {
                 "schema": {
@@ -2194,7 +2314,7 @@
             }
           },
           "403": {
-            "description": "Origin or actor binding refused",
+            "description": "Origin or actor binding refused; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -2275,7 +2395,7 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
             "content": {
               "application/json": {
                 "schema": {
@@ -2285,7 +2405,7 @@
             }
           },
           "403": {
-            "description": "Origin or actor binding refused",
+            "description": "Origin or actor binding refused; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -2394,7 +2514,17 @@
             }
           },
           "401": {
-            "description": "A session is required",
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -2443,7 +2573,17 @@
             }
           },
           "401": {
-            "description": "A session is required",
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -2527,7 +2667,7 @@
             }
           },
           "401": {
-            "description": "A session is required",
+            "description": "A session is required; or a current session is required",
             "content": {
               "application/json": {
                 "schema": {
@@ -2537,7 +2677,7 @@
             }
           },
           "403": {
-            "description": "Request origin is not allowed",
+            "description": "Request origin is not allowed; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -2626,7 +2766,7 @@
             }
           },
           "401": {
-            "description": "A session is required",
+            "description": "A session is required; or a current session is required",
             "content": {
               "application/json": {
                 "schema": {
@@ -2636,7 +2776,7 @@
             }
           },
           "403": {
-            "description": "Request origin is not allowed",
+            "description": "Request origin is not allowed; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -2697,7 +2837,7 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
             "content": {
               "application/json": {
                 "schema": {
@@ -2707,7 +2847,7 @@
             }
           },
           "403": {
-            "description": "Operator role required",
+            "description": "Operator role required; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -2796,7 +2936,7 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
             "content": {
               "application/json": {
                 "schema": {
@@ -2806,7 +2946,7 @@
             }
           },
           "403": {
-            "description": "Operator role or session binding required",
+            "description": "Operator role or session binding required; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -2936,7 +3076,7 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
             "content": {
               "application/json": {
                 "schema": {
@@ -2946,7 +3086,7 @@
             }
           },
           "403": {
-            "description": "Operator role or session binding required",
+            "description": "Operator role or session binding required; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -3036,11 +3176,21 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ReviewErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
@@ -3125,7 +3275,7 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
             "content": {
               "application/json": {
                 "schema": {
@@ -3135,7 +3285,7 @@
             }
           },
           "403": {
-            "description": "Origin, actor or operator role refused",
+            "description": "Origin, actor or operator role refused; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -3225,11 +3375,21 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ReviewErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
@@ -3314,11 +3474,21 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ReviewErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
@@ -3404,7 +3574,7 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
             "content": {
               "application/json": {
                 "schema": {
@@ -3414,7 +3584,7 @@
             }
           },
           "403": {
-            "description": "Origin, actor or independent reviewer role refused",
+            "description": "Origin, actor or independent reviewer role refused; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -3524,7 +3694,7 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
             "content": {
               "application/json": {
                 "schema": {
@@ -3534,7 +3704,7 @@
             }
           },
           "403": {
-            "description": "Origin, actor or operator role refused",
+            "description": "Origin, actor or operator role refused; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -3623,7 +3793,7 @@
             }
           },
           "401": {
-            "description": "A session is required",
+            "description": "A session is required; or a current session is required",
             "content": {
               "application/json": {
                 "schema": {
@@ -3633,7 +3803,7 @@
             }
           },
           "403": {
-            "description": "Request origin is not allowed",
+            "description": "Request origin is not allowed; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -3694,7 +3864,17 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -3775,7 +3955,7 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
             "content": {
               "application/json": {
                 "schema": {
@@ -3785,7 +3965,7 @@
             }
           },
           "403": {
-            "description": "Reviewer or session binding required",
+            "description": "Reviewer or session binding required; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -3886,7 +4066,7 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
             "content": {
               "application/json": {
                 "schema": {
@@ -3896,7 +4076,7 @@
             }
           },
           "403": {
-            "description": "Reviewer or session binding required",
+            "description": "Reviewer or session binding required; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -3996,7 +4176,7 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
             "content": {
               "application/json": {
                 "schema": {
@@ -4006,7 +4186,7 @@
             }
           },
           "403": {
-            "description": "Reviewer or session binding required",
+            "description": "Reviewer or session binding required; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -4106,7 +4286,7 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
             "content": {
               "application/json": {
                 "schema": {
@@ -4116,7 +4296,7 @@
             }
           },
           "403": {
-            "description": "Operator or session binding required",
+            "description": "Operator or session binding required; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -4206,7 +4386,17 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -4295,7 +4485,17 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -4345,7 +4545,7 @@
             }
           },
           "401": {
-            "description": "A session is required",
+            "description": "A session is required; or a current session is required",
             "content": {
               "application/json": {
                 "schema": {
@@ -4355,7 +4555,7 @@
             }
           },
           "403": {
-            "description": "Operator access is required",
+            "description": "Operator access is required; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -4415,7 +4615,7 @@
             }
           },
           "401": {
-            "description": "A session is required",
+            "description": "A session is required; or a current session is required",
             "content": {
               "application/json": {
                 "schema": {
@@ -4425,7 +4625,7 @@
             }
           },
           "403": {
-            "description": "Scope, role, or request origin was refused",
+            "description": "Scope, role, or request origin was refused; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -4495,7 +4695,7 @@
             }
           },
           "401": {
-            "description": "A session is required",
+            "description": "A session is required; or a current session is required",
             "content": {
               "application/json": {
                 "schema": {
@@ -4505,7 +4705,7 @@
             }
           },
           "403": {
-            "description": "Operator access is required",
+            "description": "Operator access is required; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -4555,7 +4755,7 @@
             }
           },
           "401": {
-            "description": "A session is required",
+            "description": "A session is required; or a current session is required",
             "content": {
               "application/json": {
                 "schema": {
@@ -4565,7 +4765,7 @@
             }
           },
           "403": {
-            "description": "Operator access is required",
+            "description": "Operator access is required; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -4645,7 +4845,7 @@
             }
           },
           "403": {
-            "description": "Scope, role, actor binding, or request origin was refused",
+            "description": "Scope, role, actor binding, or request origin was refused; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -4735,7 +4935,7 @@
             }
           },
           "403": {
-            "description": "Scope, role, actor binding, or request origin was refused",
+            "description": "Scope, role, actor binding, or request origin was refused; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -4826,7 +5026,7 @@
             }
           },
           "401": {
-            "description": "A session is required",
+            "description": "A session is required; or a current session is required",
             "content": {
               "application/json": {
                 "schema": {
@@ -4836,7 +5036,7 @@
             }
           },
           "403": {
-            "description": "Operator access is required",
+            "description": "Operator access is required; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -4904,7 +5104,7 @@
             }
           },
           "401": {
-            "description": "A session is required",
+            "description": "A session is required; or a current session is required",
             "content": {
               "application/json": {
                 "schema": {
@@ -4914,7 +5114,7 @@
             }
           },
           "403": {
-            "description": "Scope, role, or request origin was refused",
+            "description": "Scope, role, or request origin was refused; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -5024,7 +5224,7 @@
             }
           },
           "403": {
-            "description": "Scope, role, actor binding, or request origin was refused",
+            "description": "Scope, role, actor binding, or request origin was refused; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -5114,7 +5314,7 @@
             }
           },
           "401": {
-            "description": "A session is required",
+            "description": "A session is required; or a current session is required",
             "content": {
               "application/json": {
                 "schema": {
@@ -5124,7 +5324,7 @@
             }
           },
           "403": {
-            "description": "Scope, role, or request origin was refused",
+            "description": "Scope, role, or request origin was refused; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -5248,10 +5448,10 @@
             "description": "Expired or invalid consent"
           },
           "401": {
-            "description": "Sign-in required"
+            "description": "Sign-in required; or a current session is required"
           },
           "403": {
-            "description": "Origin refused"
+            "description": "Origin refused; or the route does not admit the member's role"
           },
           "404": {
             "description": "Connector unavailable"
@@ -5283,7 +5483,7 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
             "content": {
               "application/json": {
                 "schema": {
@@ -5293,7 +5493,7 @@
             }
           },
           "403": {
-            "description": "Origin refused",
+            "description": "Origin refused; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -5343,7 +5543,17 @@
             }
           },
           "401": {
-            "description": "Sign-in required"
+            "description": "Sign-in required; or a current session is required"
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           },
           "404": {
             "description": "Operator access required"
@@ -5400,7 +5610,7 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
             "content": {
               "application/json": {
                 "schema": {
@@ -5410,7 +5620,7 @@
             }
           },
           "403": {
-            "description": "Origin refused",
+            "description": "Origin refused; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -5482,10 +5692,10 @@
             "description": "Invalid run ID"
           },
           "401": {
-            "description": "Sign-in required"
+            "description": "Sign-in required; or a current session is required"
           },
           "403": {
-            "description": "Origin refused"
+            "description": "Origin refused; or the route does not admit the member's role"
           },
           "404": {
             "description": "Run outside operator scope"
@@ -5534,7 +5744,7 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
             "content": {
               "application/json": {
                 "schema": {
@@ -5544,7 +5754,7 @@
             }
           },
           "403": {
-            "description": "Origin refused",
+            "description": "Origin refused; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -5594,10 +5804,10 @@
             }
           },
           "401": {
-            "description": "Sign-in required"
+            "description": "Sign-in required; or a current session is required"
           },
           "403": {
-            "description": "Origin refused"
+            "description": "Origin refused; or the route does not admit the member's role"
           },
           "404": {
             "description": "Connector unavailable in this workspace"
@@ -5626,7 +5836,17 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -5666,7 +5886,7 @@
             }
           },
           "401": {
-            "description": "A session is required",
+            "description": "A session is required; or a current session is required",
             "content": {
               "application/json": {
                 "schema": {
@@ -5676,7 +5896,7 @@
             }
           },
           "403": {
-            "description": "Operator access is required",
+            "description": "Operator access is required; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -5737,7 +5957,7 @@
             }
           },
           "403": {
-            "description": "Operator access or request origin was refused",
+            "description": "Operator access or request origin was refused; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -5798,7 +6018,7 @@
             }
           },
           "403": {
-            "description": "Operator access or request origin was refused",
+            "description": "Operator access or request origin was refused; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -5879,7 +6099,7 @@
             }
           },
           "403": {
-            "description": "Operator access or request origin was refused",
+            "description": "Operator access or request origin was refused; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -5970,7 +6190,7 @@
             }
           },
           "403": {
-            "description": "Operator access or request origin was refused",
+            "description": "Operator access or request origin was refused; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -6051,7 +6271,7 @@
             }
           },
           "403": {
-            "description": "Operator access or request origin was refused",
+            "description": "Operator access or request origin was refused; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -6151,7 +6371,17 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -6229,7 +6459,7 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
             "content": {
               "application/json": {
                 "schema": {
@@ -6239,7 +6469,7 @@
             }
           },
           "403": {
-            "description": "Origin or session binding refused",
+            "description": "Origin or session binding refused; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -6329,7 +6559,17 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -6418,7 +6658,7 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
             "content": {
               "application/json": {
                 "schema": {
@@ -6428,7 +6668,7 @@
             }
           },
           "403": {
-            "description": "Origin or session binding refused",
+            "description": "Origin or session binding refused; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -6518,7 +6758,17 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -6607,7 +6857,7 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
             "content": {
               "application/json": {
                 "schema": {
@@ -6617,7 +6867,7 @@
             }
           },
           "403": {
-            "description": "Origin or session binding refused",
+            "description": "Origin or session binding refused; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -6725,7 +6975,17 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -6814,7 +7074,7 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
             "content": {
               "application/json": {
                 "schema": {
@@ -6824,7 +7084,7 @@
             }
           },
           "403": {
-            "description": "Origin or session binding refused",
+            "description": "Origin or session binding refused; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -6914,7 +7174,17 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -7003,7 +7273,7 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
             "content": {
               "application/json": {
                 "schema": {
@@ -7013,7 +7283,7 @@
             }
           },
           "403": {
-            "description": "Origin or actor binding refused",
+            "description": "Origin or actor binding refused; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -7113,7 +7383,17 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -7282,7 +7562,7 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
             "content": {
               "application/json": {
                 "schema": {
@@ -7292,7 +7572,7 @@
             }
           },
           "403": {
-            "description": "Origin, session binding or assignee refused",
+            "description": "Origin, session binding or assignee refused; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -7432,7 +7712,7 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
             "content": {
               "application/json": {
                 "schema": {
@@ -7442,7 +7722,7 @@
             }
           },
           "403": {
-            "description": "Origin or actor binding refused",
+            "description": "Origin or actor binding refused; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -7562,7 +7842,7 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
             "content": {
               "application/json": {
                 "schema": {
@@ -7572,7 +7852,7 @@
             }
           },
           "403": {
-            "description": "Origin or actor binding refused, or the submitter reviews their own submission while another member could review it (evidence_review_not_independent)",
+            "description": "Origin or actor binding refused, or the submitter reviews their own submission while another member could review it (evidence_review_not_independent); or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -7682,7 +7962,7 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
             "content": {
               "application/json": {
                 "schema": {
@@ -7692,7 +7972,7 @@
             }
           },
           "403": {
-            "description": "Origin, session or assignee refused",
+            "description": "Origin, session or assignee refused; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -7792,7 +8072,17 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -7881,7 +8171,7 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
             "content": {
               "application/json": {
                 "schema": {
@@ -7891,7 +8181,7 @@
             }
           },
           "403": {
-            "description": "Origin or session binding refused",
+            "description": "Origin or session binding refused; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -7981,7 +8271,17 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -8070,7 +8370,7 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
             "content": {
               "application/json": {
                 "schema": {
@@ -8080,7 +8380,7 @@
             }
           },
           "403": {
-            "description": "Origin or session binding refused",
+            "description": "Origin or session binding refused; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -8170,7 +8470,17 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -8259,7 +8569,7 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
             "content": {
               "application/json": {
                 "schema": {
@@ -8269,7 +8579,7 @@
             }
           },
           "403": {
-            "description": "Origin or session binding refused",
+            "description": "Origin or session binding refused; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -8359,7 +8669,17 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -8448,7 +8768,7 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
             "content": {
               "application/json": {
                 "schema": {
@@ -8458,7 +8778,7 @@
             }
           },
           "403": {
-            "description": "Origin or session binding refused",
+            "description": "Origin or session binding refused; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -8548,7 +8868,17 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -8637,7 +8967,7 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
             "content": {
               "application/json": {
                 "schema": {
@@ -8647,7 +8977,7 @@
             }
           },
           "403": {
-            "description": "Origin or session binding refused",
+            "description": "Origin or session binding refused; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -8746,7 +9076,7 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
             "content": {
               "application/json": {
                 "schema": {
@@ -8756,7 +9086,7 @@
             }
           },
           "403": {
-            "description": "This role cannot open private documents; the attempt is recorded",
+            "description": "This role cannot open private documents; the attempt is recorded; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -8914,7 +9244,7 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
             "content": {
               "application/json": {
                 "schema": {
@@ -8924,7 +9254,7 @@
             }
           },
           "403": {
-            "description": "Origin, session binding or role refused; a role refusal is recorded",
+            "description": "Origin, session binding or role refused; a role refusal is recorded; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -9044,7 +9374,7 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
             "content": {
               "application/json": {
                 "schema": {
@@ -9054,7 +9384,7 @@
             }
           },
           "403": {
-            "description": "This role cannot open the document; the attempt is recorded",
+            "description": "This role cannot open the document; the attempt is recorded; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -9196,7 +9526,7 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
             "content": {
               "application/json": {
                 "schema": {
@@ -9206,7 +9536,7 @@
             }
           },
           "403": {
-            "description": "Origin, session binding or role refused; a role refusal is recorded",
+            "description": "Origin, session binding or role refused; a role refusal is recorded; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -9316,7 +9646,7 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
             "content": {
               "application/json": {
                 "schema": {
@@ -9326,7 +9656,7 @@
             }
           },
           "403": {
-            "description": "Origin or role refused; a role refusal is recorded",
+            "description": "Origin or role refused; a role refusal is recorded; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -9421,7 +9751,7 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
             "content": {
               "application/json": {
                 "schema": {
@@ -9431,7 +9761,7 @@
             }
           },
           "403": {
-            "description": "This role cannot download the document; the attempt is recorded",
+            "description": "This role cannot download the document; the attempt is recorded; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -9974,7 +10304,17 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -10042,7 +10382,7 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
             "content": {
               "application/json": {
                 "schema": {
@@ -10052,7 +10392,7 @@
             }
           },
           "403": {
-            "description": "Request origin or session binding refused",
+            "description": "Request origin or session binding refused; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -10133,7 +10473,17 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -10256,7 +10606,7 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
             "content": {
               "application/json": {
                 "schema": {
@@ -10266,7 +10616,7 @@
             }
           },
           "403": {
-            "description": "Request origin or session binding refused",
+            "description": "Request origin or session binding refused; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -10397,7 +10747,7 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
             "content": {
               "application/json": {
                 "schema": {
@@ -10407,7 +10757,7 @@
             }
           },
           "403": {
-            "description": "Request origin or session binding refused",
+            "description": "Request origin or session binding refused; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -10482,7 +10832,17 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -10563,7 +10923,17 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -10643,7 +11013,17 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -10723,7 +11103,7 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
             "content": {
               "application/json": {
                 "schema": {
@@ -10733,7 +11113,7 @@
             }
           },
           "403": {
-            "description": "Origin or session binding refused",
+            "description": "Origin or session binding refused; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -10823,7 +11203,7 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
             "content": {
               "application/json": {
                 "schema": {
@@ -10833,7 +11213,7 @@
             }
           },
           "403": {
-            "description": "Origin or session binding refused",
+            "description": "Origin or session binding refused; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -10932,7 +11312,7 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
             "content": {
               "application/json": {
                 "schema": {
@@ -10942,7 +11322,7 @@
             }
           },
           "403": {
-            "description": "Origin or session binding refused",
+            "description": "Origin or session binding refused; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -11061,7 +11441,7 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
             "content": {
               "application/json": {
                 "schema": {
@@ -11071,7 +11451,7 @@
             }
           },
           "403": {
-            "description": "Origin or session binding refused",
+            "description": "Origin or session binding refused; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -11188,7 +11568,17 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -11269,7 +11659,7 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
             "content": {
               "application/json": {
                 "schema": {
@@ -11279,7 +11669,7 @@
             }
           },
           "403": {
-            "description": "Operator access is required",
+            "description": "Operator access is required; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -11349,7 +11739,7 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
             "content": {
               "application/json": {
                 "schema": {
@@ -11359,7 +11749,7 @@
             }
           },
           "403": {
-            "description": "Operator access, the request origin or the session binding was refused",
+            "description": "Operator access, the request origin or the session binding was refused; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -11468,7 +11858,7 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
             "content": {
               "application/json": {
                 "schema": {
@@ -11478,7 +11868,7 @@
             }
           },
           "403": {
-            "description": "Only operators manage members",
+            "description": "Only operators manage members; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -11546,7 +11936,7 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
             "content": {
               "application/json": {
                 "schema": {
@@ -11556,7 +11946,7 @@
             }
           },
           "403": {
-            "description": "Only operators manage members, or the request origin or session binding is wrong",
+            "description": "Only operators manage members, or the request origin or session binding is wrong; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -11647,7 +12037,7 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
             "content": {
               "application/json": {
                 "schema": {
@@ -11657,7 +12047,7 @@
             }
           },
           "403": {
-            "description": "Only operators manage members, or the request origin or session binding is wrong",
+            "description": "Only operators manage members, or the request origin or session binding is wrong; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -11748,7 +12138,7 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
             "content": {
               "application/json": {
                 "schema": {
@@ -11758,7 +12148,7 @@
             }
           },
           "403": {
-            "description": "Only operators manage members, or the request origin or session binding is wrong",
+            "description": "Only operators manage members, or the request origin or session binding is wrong; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -11849,7 +12239,7 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
             "content": {
               "application/json": {
                 "schema": {
@@ -11859,7 +12249,7 @@
             }
           },
           "403": {
-            "description": "Only operators manage members, or the request origin or session binding is wrong",
+            "description": "Only operators manage members, or the request origin or session binding is wrong; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -11929,7 +12319,17 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -12009,7 +12409,17 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -12089,7 +12499,7 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
             "content": {
               "application/json": {
                 "schema": {
@@ -12099,7 +12509,7 @@
             }
           },
           "403": {
-            "description": "Operator access is required",
+            "description": "Operator access is required; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -12149,7 +12559,7 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
             "content": {
               "application/json": {
                 "schema": {
@@ -12159,7 +12569,7 @@
             }
           },
           "403": {
-            "description": "Operator access or request origin was refused",
+            "description": "Operator access or request origin was refused; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -12303,7 +12713,17 @@
             }
           },
           "401": {
-            "description": "A session is required",
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -12364,7 +12784,17 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -12435,7 +12865,17 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -12526,7 +12966,7 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
             "content": {
               "application/json": {
                 "schema": {
@@ -12536,7 +12976,7 @@
             }
           },
           "403": {
-            "description": "Origin or actor binding refused",
+            "description": "Origin or actor binding refused; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -12617,7 +13057,17 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -12695,7 +13145,7 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
             "content": {
               "application/json": {
                 "schema": {
@@ -12705,7 +13155,7 @@
             }
           },
           "403": {
-            "description": "Origin or session binding refused",
+            "description": "Origin or session binding refused; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -12805,7 +13255,17 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -12894,7 +13354,7 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
             "content": {
               "application/json": {
                 "schema": {
@@ -12904,7 +13364,7 @@
             }
           },
           "403": {
-            "description": "Origin or actor binding refused",
+            "description": "Origin or actor binding refused; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -12985,7 +13445,17 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -13063,7 +13533,7 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
             "content": {
               "application/json": {
                 "schema": {
@@ -13073,7 +13543,7 @@
             }
           },
           "403": {
-            "description": "Origin or actor binding refused",
+            "description": "Origin or actor binding refused; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -13154,7 +13624,17 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -13225,7 +13705,17 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -13314,7 +13804,17 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -13395,7 +13895,7 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
             "content": {
               "application/json": {
                 "schema": {
@@ -13405,7 +13905,7 @@
             }
           },
           "403": {
-            "description": "Origin or actor binding refused",
+            "description": "Origin or actor binding refused; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -13506,7 +14006,7 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
             "content": {
               "application/json": {
                 "schema": {
@@ -13516,7 +14016,7 @@
             }
           },
           "403": {
-            "description": "Origin or actor binding refused",
+            "description": "Origin or actor binding refused; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -13617,7 +14117,7 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
             "content": {
               "application/json": {
                 "schema": {
@@ -13627,7 +14127,7 @@
             }
           },
           "403": {
-            "description": "Origin or actor binding refused",
+            "description": "Origin or actor binding refused; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -13717,7 +14217,17 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -13806,7 +14316,7 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
             "content": {
               "application/json": {
                 "schema": {
@@ -13816,7 +14326,7 @@
             }
           },
           "403": {
-            "description": "Origin or actor binding refused",
+            "description": "Origin or actor binding refused; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -13915,7 +14425,17 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -14013,7 +14533,7 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
             "content": {
               "application/json": {
                 "schema": {
@@ -14023,7 +14543,7 @@
             }
           },
           "403": {
-            "description": "Origin or actor binding refused",
+            "description": "Origin or actor binding refused; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -14113,7 +14633,17 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -14223,7 +14753,7 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
             "content": {
               "application/json": {
                 "schema": {
@@ -14233,7 +14763,7 @@
             }
           },
           "403": {
-            "description": "Origin or actor binding refused",
+            "description": "Origin or actor binding refused; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -14343,7 +14873,7 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
             "content": {
               "application/json": {
                 "schema": {
@@ -14353,7 +14883,7 @@
             }
           },
           "403": {
-            "description": "Origin or actor binding refused",
+            "description": "Origin or actor binding refused; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -14463,7 +14993,7 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
             "content": {
               "application/json": {
                 "schema": {
@@ -14473,7 +15003,7 @@
             }
           },
           "403": {
-            "description": "Origin or actor binding refused",
+            "description": "Origin or actor binding refused; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -14554,7 +15084,17 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -14632,7 +15172,7 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
             "content": {
               "application/json": {
                 "schema": {
@@ -14642,7 +15182,7 @@
             }
           },
           "403": {
-            "description": "Origin or session binding refused",
+            "description": "Origin or session binding refused; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -14732,7 +15272,17 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -14821,7 +15371,7 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
             "content": {
               "application/json": {
                 "schema": {
@@ -14831,7 +15381,7 @@
             }
           },
           "403": {
-            "description": "Origin or session binding refused",
+            "description": "Origin or session binding refused; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -14921,7 +15471,17 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -15010,7 +15570,7 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
             "content": {
               "application/json": {
                 "schema": {
@@ -15020,7 +15580,7 @@
             }
           },
           "403": {
-            "description": "Origin or session binding refused",
+            "description": "Origin or session binding refused; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -15101,7 +15661,17 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -15185,7 +15755,17 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -15263,7 +15843,7 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
             "content": {
               "application/json": {
                 "schema": {
@@ -15273,7 +15853,7 @@
             }
           },
           "403": {
-            "description": "Origin or session binding refused",
+            "description": "Origin or session binding refused; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -15354,7 +15934,17 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -15445,7 +16035,17 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -15516,7 +16116,17 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -15607,7 +16217,7 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
             "content": {
               "application/json": {
                 "schema": {
@@ -15617,7 +16227,7 @@
             }
           },
           "403": {
-            "description": "Origin or session binding refused",
+            "description": "Origin or session binding refused; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -15718,7 +16328,7 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
             "content": {
               "application/json": {
                 "schema": {
@@ -15728,7 +16338,7 @@
             }
           },
           "403": {
-            "description": "Origin or session binding refused",
+            "description": "Origin or session binding refused; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -15818,7 +16428,17 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -15907,7 +16527,7 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
             "content": {
               "application/json": {
                 "schema": {
@@ -15917,7 +16537,7 @@
             }
           },
           "403": {
-            "description": "Origin or session binding refused",
+            "description": "Origin or session binding refused; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -16025,7 +16645,7 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
             "content": {
               "application/json": {
                 "schema": {
@@ -16035,7 +16655,7 @@
             }
           },
           "403": {
-            "description": "Operator role required",
+            "description": "Operator role required; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -16093,7 +16713,7 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
             "content": {
               "application/json": {
                 "schema": {
@@ -16103,7 +16723,7 @@
             }
           },
           "403": {
-            "description": "Origin, session or operator role refused",
+            "description": "Origin, session or operator role refused; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -16193,7 +16813,7 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
             "content": {
               "application/json": {
                 "schema": {
@@ -16203,7 +16823,7 @@
             }
           },
           "403": {
-            "description": "Operator role required",
+            "description": "Operator role required; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -16284,7 +16904,7 @@
             }
           },
           "401": {
-            "description": "A session is required",
+            "description": "A session is required; or a current session is required",
             "content": {
               "application/json": {
                 "schema": {
@@ -16294,7 +16914,7 @@
             }
           },
           "403": {
-            "description": "Operator access is required",
+            "description": "Operator access is required; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -16362,7 +16982,7 @@
             }
           },
           "401": {
-            "description": "A session is required",
+            "description": "A session is required; or a current session is required",
             "content": {
               "application/json": {
                 "schema": {
@@ -16372,7 +16992,7 @@
             }
           },
           "403": {
-            "description": "Scope, role, member, or origin was refused",
+            "description": "Scope, role, member, or origin was refused; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -16463,7 +17083,7 @@
             }
           },
           "401": {
-            "description": "A session is required",
+            "description": "A session is required; or a current session is required",
             "content": {
               "application/json": {
                 "schema": {
@@ -16473,7 +17093,7 @@
             }
           },
           "403": {
-            "description": "Scope, role, member, or origin was refused",
+            "description": "Scope, role, member, or origin was refused; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -16564,7 +17184,7 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
             "content": {
               "application/json": {
                 "schema": {
@@ -16574,7 +17194,7 @@
             }
           },
           "403": {
-            "description": "Origin, session or operator role refused",
+            "description": "Origin, session or operator role refused; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -16665,7 +17285,7 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
             "content": {
               "application/json": {
                 "schema": {
@@ -16675,7 +17295,7 @@
             }
           },
           "403": {
-            "description": "Origin, session or operator role refused",
+            "description": "Origin, session or operator role refused; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -16897,7 +17517,17 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -16977,7 +17607,7 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
             "content": {
               "application/json": {
                 "schema": {
@@ -16987,7 +17617,7 @@
             }
           },
           "403": {
-            "description": "Origin or session binding refused",
+            "description": "Origin or session binding refused; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -17068,7 +17698,17 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -17157,7 +17797,7 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
             "content": {
               "application/json": {
                 "schema": {
@@ -17167,7 +17807,7 @@
             }
           },
           "403": {
-            "description": "Origin or session binding refused",
+            "description": "Origin or session binding refused; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -17257,7 +17897,7 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
             "content": {
               "application/json": {
                 "schema": {
@@ -17267,7 +17907,7 @@
             }
           },
           "403": {
-            "description": "Origin or session binding refused",
+            "description": "Origin or session binding refused; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -17347,7 +17987,7 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
             "content": {
               "application/json": {
                 "schema": {
@@ -17357,7 +17997,7 @@
             }
           },
           "403": {
-            "description": "Operator or reviewer access is required",
+            "description": "Operator or reviewer access is required; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -17437,7 +18077,7 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
             "content": {
               "application/json": {
                 "schema": {
@@ -17447,7 +18087,7 @@
             }
           },
           "403": {
-            "description": "Operator or reviewer access is required",
+            "description": "Operator or reviewer access is required; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -17536,7 +18176,7 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
             "content": {
               "application/json": {
                 "schema": {
@@ -17546,7 +18186,7 @@
             }
           },
           "403": {
-            "description": "This role cannot read the vendor register",
+            "description": "This role cannot read the vendor register; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -17624,7 +18264,7 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
             "content": {
               "application/json": {
                 "schema": {
@@ -17634,7 +18274,7 @@
             }
           },
           "403": {
-            "description": "Origin, session binding or role refused",
+            "description": "Origin, session binding or role refused; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -17715,7 +18355,7 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
             "content": {
               "application/json": {
                 "schema": {
@@ -17725,7 +18365,7 @@
             }
           },
           "403": {
-            "description": "This role cannot read the vendor register",
+            "description": "This role cannot read the vendor register; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -17816,7 +18456,7 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
             "content": {
               "application/json": {
                 "schema": {
@@ -17826,7 +18466,7 @@
             }
           },
           "403": {
-            "description": "Origin, session binding or role refused",
+            "description": "Origin, session binding or role refused; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -17927,7 +18567,7 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
             "content": {
               "application/json": {
                 "schema": {
@@ -17937,7 +18577,7 @@
             }
           },
           "403": {
-            "description": "Origin, session binding or role refused",
+            "description": "Origin, session binding or role refused; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -18038,7 +18678,7 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
             "content": {
               "application/json": {
                 "schema": {
@@ -18048,7 +18688,7 @@
             }
           },
           "403": {
-            "description": "Origin, session binding or role refused",
+            "description": "Origin, session binding or role refused; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -18138,7 +18778,7 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
             "content": {
               "application/json": {
                 "schema": {
@@ -18148,7 +18788,7 @@
             }
           },
           "403": {
-            "description": "This role cannot read the vendor register",
+            "description": "This role cannot read the vendor register; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -18237,7 +18877,7 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
             "content": {
               "application/json": {
                 "schema": {
@@ -18247,7 +18887,7 @@
             }
           },
           "403": {
-            "description": "Origin, session binding or role refused",
+            "description": "Origin, session binding or role refused; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -18348,7 +18988,7 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
             "content": {
               "application/json": {
                 "schema": {
@@ -18358,7 +18998,7 @@
             }
           },
           "403": {
-            "description": "Origin, session binding or role refused",
+            "description": "Origin, session binding or role refused; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -18459,7 +19099,7 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
             "content": {
               "application/json": {
                 "schema": {
@@ -18469,7 +19109,7 @@
             }
           },
           "403": {
-            "description": "Origin, session binding or role refused",
+            "description": "Origin, session binding or role refused; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -18550,7 +19190,17 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -18657,7 +19307,7 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
             "content": {
               "application/json": {
                 "schema": {
@@ -18667,7 +19317,7 @@
             }
           },
           "403": {
-            "description": "Operator session binding changed",
+            "description": "Operator session binding changed; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -18747,7 +19397,17 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -18845,7 +19505,17 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -18943,7 +19613,17 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -18993,7 +19673,17 @@
             }
           },
           "401": {
-            "description": "Sign-in required",
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -19043,7 +19733,17 @@
             }
           },
           "401": {
-            "description": "A session is required",
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {

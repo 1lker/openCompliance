@@ -12,8 +12,7 @@ use sqlx::{FromRow, PgConnection};
 use utoipa::ToSchema;
 
 use super::{
-    ControlActivity, ControlQuery, PAGE_SIZE, invalid, not_found, operator, positive_id,
-    record_activity,
+    ControlActivity, ControlQuery, PAGE_SIZE, invalid, not_found, positive_id, record_activity,
     revisions::{current_revision, require_control},
 };
 use crate::{
@@ -117,7 +116,7 @@ pub(crate) async fn list(
     headers: HeaderMap,
     query: Result<Query<ControlQuery>, QueryRejection>,
 ) -> Result<Json<DocumentPinPage>, ApiFailure> {
-    let (mut tx, member) = operator(&state, &headers, false).await?;
+    let (mut tx, member) = crate::access::guard(&state, &headers).await?;
     let id = positive_id(&id)?;
     let Query(query) = query.map_err(|_| invalid())?;
     let before = query.before.as_deref().map(positive_id).transpose()?;
@@ -168,7 +167,7 @@ pub(crate) async fn pin(
     headers: HeaderMap,
     payload: Result<Json<PinDocumentVersion>, JsonRejection>,
 ) -> Result<(StatusCode, Json<DocumentPinResponse>), ApiFailure> {
-    let (mut tx, member) = operator(&state, &headers, true).await?;
+    let (mut tx, member) = crate::access::guard(&state, &headers).await?;
     let id = positive_id(&id)?;
     let Json(input) = payload.map_err(|_| invalid())?;
     if input.workspace_id != member.workspace_id {

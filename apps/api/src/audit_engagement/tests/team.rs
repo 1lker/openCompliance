@@ -667,7 +667,7 @@ async fn audit_team_boundaries_hold_across_engagements_workspaces_and_roles() {
         (&auditor, "auditor"),
     ] {
         let (status, _) = team.post(cookie, &invite(&b), member, person.clone()).await;
-        assert_eq!(status, StatusCode::NOT_FOUND, "{member} invited");
+        assert_eq!(status, StatusCode::FORBIDDEN, "{member} invited");
         let (status, _) = team
             .post(
                 cookie,
@@ -676,7 +676,7 @@ async fn audit_team_boundaries_hold_across_engagements_workspaces_and_roles() {
                 json!({}),
             )
             .await;
-        assert_eq!(status, StatusCode::NOT_FOUND, "{member} released");
+        assert_eq!(status, StatusCode::FORBIDDEN, "{member} released");
     }
     let mut foreign_body = person.clone();
     foreign_body["workspaceId"] = json!(foreign.workspace);

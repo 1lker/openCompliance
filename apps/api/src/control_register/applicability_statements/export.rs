@@ -12,7 +12,7 @@ use crate::{
     ApiError, ApiFailure, AppState,
     access::{self, Member},
     api_error,
-    control_register::{invalid, not_found, operator, positive_id},
+    control_register::{invalid, not_found, positive_id},
 };
 
 const MAX_DOWNLOAD_BYTES: usize = 8 * 1024 * 1024;
@@ -54,7 +54,7 @@ pub(crate) async fn download(
     headers: HeaderMap,
     payload: Result<Json<ExportStatementRequest>, JsonRejection>,
 ) -> Result<([(header::HeaderName, HeaderValue); 2], Vec<u8>), ApiFailure> {
-    let (mut tx, member) = operator(&state, &headers, true).await?;
+    let (mut tx, member) = crate::access::guard(&state, &headers).await?;
     let id = positive_id(&id)?;
     let Json(binding) = payload.map_err(|_| invalid())?;
     if binding.workspace_id != member.workspace_id {

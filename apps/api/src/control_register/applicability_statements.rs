@@ -11,9 +11,7 @@ use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, PgConnection, types::Json as DbJson};
 use utoipa::ToSchema;
 
-use super::{
-    Applicability, ControlQuery, PAGE_SIZE, invalid, not_found, operator, positive_id, text,
-};
+use super::{Applicability, ControlQuery, PAGE_SIZE, invalid, not_found, positive_id, text};
 use crate::{
     ApiError, ApiFailure, AppState,
     access::{self, Member},
@@ -203,7 +201,7 @@ pub(crate) async fn list(
     headers: HeaderMap,
     query: Result<Query<ControlQuery>, QueryRejection>,
 ) -> Result<Json<StatementPage>, ApiFailure> {
-    let (mut tx, member) = operator(&state, &headers, false).await?;
+    let (mut tx, member) = crate::access::guard(&state, &headers).await?;
     let Query(query) = query.map_err(|_| invalid())?;
     let before = query.before.as_deref().map(positive_id).transpose()?;
     let mut statements = sqlx::query_as::<_, StatementHeader>(&format!(
@@ -251,7 +249,7 @@ pub(crate) async fn detail(
     headers: HeaderMap,
     query: Result<Query<ControlQuery>, QueryRejection>,
 ) -> Result<Json<StatementDetail>, ApiFailure> {
-    let (mut tx, member) = operator(&state, &headers, false).await?;
+    let (mut tx, member) = crate::access::guard(&state, &headers).await?;
     let id = positive_id(&id)?;
     let Query(query) = query.map_err(|_| invalid())?;
     let before = query.before.as_deref().map(positive_id).transpose()?;
@@ -303,7 +301,7 @@ pub(crate) async fn create(
     headers: HeaderMap,
     payload: Result<Json<CreateApplicabilityStatement>, JsonRejection>,
 ) -> Result<(StatusCode, Json<StatementResponse>), ApiFailure> {
-    let (mut tx, member) = operator(&state, &headers, true).await?;
+    let (mut tx, member) = crate::access::guard(&state, &headers).await?;
     let Json(input) = payload.map_err(|_| invalid())?;
     if input.workspace_id != member.workspace_id {
         return Err(not_found());
