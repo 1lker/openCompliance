@@ -1,0 +1,48 @@
+import type { Page } from "@playwright/test";
+
+type Access = { workspaceId: string; memberId: string; role: string };
+
+/** The collection continuity of every engagement: the checks given, by default none. */
+export async function routeContinuity(page: Page, access: Access, checks: unknown[] = []) {
+  await page.route("**/api/audit-engagements/*/continuity", (route) => route.fulfill({
+    json: { access, from: "2026-01-01T00:00:00Z", until: "2026-07-01T00:00:00Z", checks },
+  }));
+}
+
+export const socPack = {
+  origin: "custom", framework: "soc2", edition: "2017", name: "SOC 2 Trust Services Criteria",
+  sourceNote: "Northwind import", licenceNote: "Internal use", requirementCount: 33, active: true,
+  activation: null, recorded: { recordedByMemberId: "ilker-yoru", recordedAt: "2026-11-24T09:30:00Z" },
+};
+
+export const changePolicy = {
+  id: "7", title: "Change management", currentRevision: 2, currentState: "in_force", latestPublishedRevision: 2,
+  lastPublishedAt: "2026-02-20T09:00:00Z", createdAt: "2025-12-01T09:00:00Z", createdByMemberId: "ilker-yoru",
+  ownerMemberId: "ilker-yoru", reviewIntervalMonths: null, inForceRevision: 2, effectiveFrom: "2026-03-01",
+  nextReviewOn: null, reviewDue: false, retiredAt: null,
+};
+
+/** The framework packs, program scope and policies an operator can name on a new engagement. */
+export async function routeAssuranceChoices(page: Page, access: Access) {
+  await page.route(/\/api\/framework-packs(?:\?|$)/, (route) => route.fulfill({
+    json: { access, packs: [socPack], nextBefore: null },
+  }));
+  await page.route("**/api/program/scope*", (route) => route.fulfill({
+    json: {
+      access, nextBefore: null,
+      entries: [
+        { id: "12", kind: "system", name: "Payments API", description: "Customer payments", createdAt: "2025-11-01T09:00:00Z", createdByMemberId: "ilker-yoru" },
+        { id: "11", kind: "system", name: "Ledger", description: "General ledger", createdAt: "2025-11-01T09:00:00Z", createdByMemberId: "ilker-yoru" },
+      ],
+    },
+  }));
+  await page.route("**/api/program/policies", (route) => route.fulfill({
+    json: { access, policies: [changePolicy], nextBefore: null },
+  }));
+}
+
+/** Chooses the audit type on the open create form; a period type keeps the period fields. */
+export async function chooseAuditType(page: Page, label = "SOC 2 Type 2") {
+  await page.getByRole("combobox", { name: /^Audit type/ }).click();
+  await page.getByRole("option", { name: new RegExp(`^${label}`) }).click();
+}

@@ -30,6 +30,9 @@ import { HandoffExportPanel } from "../handoff-package/HandoffExportPanel";
 import { PinnedEvidencePanel } from "./PinnedEvidencePanel";
 import PinnedDocumentVersions from "./PinnedDocumentVersions";
 import PinnedManualEvidence from "./PinnedManualEvidence";
+import PinnedPolicies from "./PinnedPolicies";
+import EngagementContinuity from "./EngagementContinuity";
+import { assuranceLabel, isPointInTime, lifecycleLabel } from "./assurance";
 import PinnedProwlerEvidence from "./PinnedProwlerEvidence";
 import PinnedStatement from "./PinnedStatement";
 import { ReviewerFeedbackForms } from "./ReviewerFeedbackForms";
@@ -310,20 +313,54 @@ export function EngagementDetailSheet({
 
       <div className="evidence-metadata-panel">
         <MetadataList label={{ position: "top" }} orientation="horizontal">
-          <MetadataListItem label="Period (UTC)">
-            <Text hasTabularNumbers>
-              <DateText value={engagement.periodFrom} /> (inclusive) to{" "}
-              <DateText value={engagement.periodUntil} /> (exclusive)
-            </Text>
+          <MetadataListItem label="Audit type">
+            <Text>{assuranceLabel(engagement.assuranceType)}</Text>
           </MetadataListItem>
+          {engagement.asOfOn ? (
+            <MetadataListItem label="As of (UTC)">
+              <DateText value={engagement.asOfOn} />
+            </MetadataListItem>
+          ) : (
+            <MetadataListItem label="Period (UTC)">
+              <Text hasTabularNumbers>
+                <DateText value={engagement.periodFrom} /> (inclusive) to{" "}
+                <DateText value={engagement.periodUntil} /> (exclusive)
+              </Text>
+            </MetadataListItem>
+          )}
+          {engagement.lifecycle && (
+            <MetadataListItem label="Stage">
+              <Text>{lifecycleLabel(engagement.lifecycle)}</Text>
+            </MetadataListItem>
+          )}
+          {engagement.frameworkPack && (
+            <MetadataListItem label="Framework">
+              <Text>{engagement.frameworkPack.name}, edition {engagement.frameworkPack.edition}</Text>
+            </MetadataListItem>
+          )}
+          {engagement.scopeEntries && (
+            <MetadataListItem label="Program scope">
+              <Text>{engagement.scopeEntries.map((entry) => entry.name).join(", ")}</Text>
+            </MetadataListItem>
+          )}
+          {engagement.auditorFirm && (
+            <MetadataListItem label="Auditor firm">
+              <Text>{engagement.auditorFirm}</Text>
+            </MetadataListItem>
+          )}
           {engagement.releasedAt && (
             <MetadataListItem label="Released">
               <DateText value={engagement.releasedAt} withTime />
             </MetadataListItem>
           )}
           {engagement.completedAt && (
-            <MetadataListItem label="Completed">
+            <MetadataListItem label="Closed">
               <DateText value={engagement.completedAt} withTime />
+            </MetadataListItem>
+          )}
+          {engagement.completedBy && (
+            <MetadataListItem label="Closed by">
+              <Person person={engagement.completedBy} />
             </MetadataListItem>
           )}
           <MetadataListItem label="Created by">
@@ -440,6 +477,20 @@ export function EngagementDetailSheet({
           />
         )}
       </VStack>}
+
+      {detail.policies && detail.policies.length > 0 && (
+        <PinnedPolicies items={detail.policies} pointInTime={isPointInTime(engagement.assuranceType)} />
+      )}
+
+      {canReadPinned && (
+        <EngagementContinuity
+          key={`continuity:${engagement.id}`}
+          access={access}
+          engagementId={engagement.id}
+          loadedAt={detailLoadedAt}
+          onAuthFailure={onAuthFailure}
+        />
+      )}
 
       {pinnedStatement && (
         <PinnedStatement

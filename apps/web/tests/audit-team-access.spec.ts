@@ -4,6 +4,7 @@ import {
   mockOperatorWorld, mockReviewerWorld, northwindWorld, operator, priya, reviewerEngagements,
 } from "./support/auditTeamMocks";
 import { routeChecks } from "./support/checkRoutes";
+import { chooseAuditType } from "./support/engagementAssurance";
 
 /** The fill of a button, which tells a primary action from a destructive one without reading its label. */
 const fillOf = (button: Locator) => button.evaluate((element) => getComputedStyle(element).backgroundColor);
@@ -30,6 +31,7 @@ test("operator creates an engagement in a drawer with an access window and a lea
   await expectAccessible(page);
 
   await drawer.getByLabel("Engagement title").fill("FY2027 SOC 2 Type I");
+  await chooseAuditType(page);
   await drawer.getByLabel("Audit period start").fill("2026-11-01");
   await drawer.getByLabel("Audit period end").fill("2026-12-01");
   await drawer.getByLabel("Access starts").fill("2027-01-04");

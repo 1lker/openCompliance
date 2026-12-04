@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { mockPeriodPreview } from "./periodPreviewMock";
 import { releasedTeam } from "./support/auditTeam";
 import { routeChecks } from "./support/checkRoutes";
+import { chooseAuditType } from "./support/engagementAssurance";
 
 const operatorAccess = { workspaceId: "alpha", memberId: "operator", role: "operator" } as const;
 const digestA = `sha256:${"a".repeat(64)}`;
@@ -82,6 +83,7 @@ async function openForm(page: Page) {
   await page.goto("/?view=engagements");
   await page.getByRole("button", { name: "Create engagement", exact: true }).click();
   await page.getByLabel("Engagement title").fill("January sample");
+  await chooseAuditType(page);
   await page.getByLabel("Audit period start").fill("2026-01-10");
   await page.getByLabel("Audit period end").fill("2026-01-20");
   await page.getByLabel("Access starts").fill("2026-12-01");

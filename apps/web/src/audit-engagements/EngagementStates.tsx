@@ -45,6 +45,7 @@ const GOVERNING_DATE_LABELS: Record<GoverningDateKind, string> = {
   assessed: "Assessed",
   evidence_dated: "Evidence dated",
   observed: "Observed",
+  in_force: "In force from",
 };
 
 /**

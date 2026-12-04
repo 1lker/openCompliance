@@ -31,6 +31,10 @@ import {
   selectionRecord,
 } from "./helpers";
 import { createAuditEngagement } from "./transport";
+import { AsOfDateContext, dayAfter, isPointInTime, MAX_FIRM_CHARS } from "./assurance";
+import { EngagementAssuranceFields, type AssuranceInput } from "./EngagementAssuranceFields";
+import { parsePackKey } from "../framework-packs/transport";
+import { useAssuranceChoices } from "./useAssuranceChoices";
 import {
   EngagementApiError,
   type AuditEngagement,
@@ -44,6 +48,7 @@ import { useReviewerDirectory } from "./useReviewerDirectory";
 import { useStableRequestId } from "./useStableRequestId";
 
 type EngagementPins = {
+  policyIds: string[];
   selections: AuditSelection[];
   manualEvidence: SelectedManualEvidence[];
   prowlerEvidence: PinnedProwlerCandidate[];
@@ -58,6 +63,7 @@ function effectiveSelections(selections: AuditSelection[], samples: WindowSample
 
 function countSelections(pins: EngagementPins) {
   return effectiveSelections(pins.selections, pins.windowSample?.samples).length
+    + pins.policyIds.length
     + pins.manualEvidence.length
     + pins.prowlerEvidence.length
     + pins.documents.length
@@ -69,6 +75,13 @@ function refusalSummary(count: number) {
   return count === 1
     ? "1 selected record cannot be included."
     : `${count} selected records cannot be included.`;
+}
+
+/** The operating period being entered, kept while a point-in-time type is chosen. */
+function usePeriodDates() {
+  const [from, setFrom] = useState("");
+  const [until, setUntil] = useState("");
+  return [{ from, until }, setFrom, setUntil] as const;
 }
 
 function asDate(value: string) {
@@ -100,17 +113,25 @@ function CreateEngagementForm({
   const [title, setTitle] = useState("");
   const [leadMemberId, setLeadMemberId] = useState<string>();
   const reviewerDirectory = useReviewerDirectory(access, true);
-  const [periodFrom, setPeriodFrom] = useState("");
-  const [periodUntil, setPeriodUntil] = useState("");
+  const [assurance, setAssurance] = useState<Omit<AssuranceInput, "policyIds">>({ firm: "", scopeIds: [] });
+  const choices = useAssuranceChoices(access, onAuthFailure);
+  const [asOfOn, setAsOfOn] = useState("");
+  const [periodDates, setPeriodFrom, setPeriodUntil] = usePeriodDates();
   const [accessStartsOn, setAccessStartsOn] = useState("");
   const [accessEndsOn, setAccessEndsOn] = useState("");
   const [pinned, setPinned] = useState<EngagementPins>({
+    policyIds: [],
     selections: [],
     manualEvidence: [],
     prowlerEvidence: [],
     documents: [],
   });
   const { selections, manualEvidence, prowlerEvidence, documents, statement, windowSample } = pinned;
+  const pointInTime = isPointInTime(assurance.type);
+  // Evidence of a point-in-time engagement is judged up to and including its as-of date; its
+  // stored period is that one day.
+  const periodFrom = pointInTime ? asOfOn : periodDates.from;
+  const periodUntil = pointInTime ? (isValidIsoDate(asOfOn) ? dayAfter(asOfOn) : "") : periodDates.until;
 
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState("");
@@ -204,6 +225,9 @@ function CreateEngagementForm({
   const normalizedTitle = title.trim();
   const normalizedReviewer = leadMemberId ?? "";
   const periodValid = isValidIsoDate(periodFrom) && isValidIsoDate(periodUntil) && periodFrom < periodUntil;
+  const firm = assurance.firm.trim();
+  const assuranceValid = assurance.type !== undefined && firm.length <= MAX_FIRM_CHARS;
+  const pack = parsePackKey(assurance.pack ?? null);
   const accessValid = isValidIsoDate(accessStartsOn) && isValidIsoDate(accessEndsOn) && accessStartsOn <= accessEndsOn;
   const reviewerOptions = reviewerDirectory.status === "ready"
     ? reviewerDirectory.reviewers.filter((member) => member.deactivatedAt === null && member.memberId !== access.memberId)
@@ -223,8 +247,9 @@ function CreateEngagementForm({
       ...manualEvidence.map(manualRecord),
       ...prowlerEvidence.map(prowlerRecord),
       ...documents.map(documentRecord),
+      ...pinned.policyIds.map((policyId) => ({ kind: "policy" as const, policyId })),
     ].map(periodKey)),
-    [canonicalSelections, documents, manualEvidence, prowlerEvidence],
+    [canonicalSelections, documents, manualEvidence, pinned.policyIds, prowlerEvidence],
   );
   const refused = useMemo(
     () => refusal?.period === `${periodFrom}/${periodUntil}`
@@ -240,6 +265,7 @@ function CreateEngagementForm({
     && (windowSample.window.populationCount === 0 || windowSample.samples.length > 0));
   const canonicalWindow = useMemo(() => windowSample ? canonicalWindowSample(windowSample) : undefined, [windowSample]);
   const canSubmit = titleValid
+    && assuranceValid
     && periodValid
     && accessValid
     && selectionCount >= 1
@@ -247,7 +273,8 @@ function CreateEngagementForm({
     && windowValid;
   const missing = [
     !titleValid && "a title",
-    !periodValid && "a valid UTC period",
+    !assuranceValid && "the audit type",
+    !periodValid && (pointInTime ? "the as-of date" : "a valid UTC period"),
     !accessValid && "the audit team's access dates",
     selectionCount < 1 && "at least one evidence selection",
     !windowValid && "a collection window that fits the period with its sample",
@@ -260,8 +287,14 @@ function CreateEngagementForm({
         memberId: access.memberId,
         title: normalizedTitle,
         reviewerMemberId: normalizedReviewer,
-        periodFrom,
-        periodUntil,
+        assuranceType: assurance.type,
+        asOfOn: pointInTime ? asOfOn : undefined,
+        periodFrom: pointInTime ? undefined : periodFrom,
+        periodUntil: pointInTime ? undefined : periodUntil,
+        auditorFirm: firm,
+        frameworkPack: pack,
+        scopeEntryIds: [...assurance.scopeIds].sort(),
+        policyIds: [...pinned.policyIds].sort(),
         accessStartsOn,
         accessEndsOn,
         selections: canonicalSelections,
@@ -271,7 +304,7 @@ function CreateEngagementForm({
         githubWindowSample: canonicalWindow,
         documentVersionSelections: canonicalDocumentSelections,
       }),
-    [access.memberId, access.workspaceId, canonicalDocumentSelections, canonicalManualSelections, canonicalProwlerSelections, canonicalSelections, canonicalWindow, normalizedReviewer, normalizedTitle, periodFrom, periodUntil, accessStartsOn, accessEndsOn, statement?.id],
+    [access.memberId, access.workspaceId, assurance, asOfOn, canonicalDocumentSelections, canonicalManualSelections, canonicalProwlerSelections, canonicalSelections, canonicalWindow, firm, normalizedReviewer, normalizedTitle, pack, periodFrom, periodUntil, pinned.policyIds, pointInTime, accessStartsOn, accessEndsOn, statement?.id],
   );
   const { getRequestId, rotateRequestId } = useStableRequestId(normalizedKey);
 
@@ -291,8 +324,12 @@ function CreateEngagementForm({
           requestId,
           title: normalizedTitle,
           ...(normalizedReviewer ? { reviewerMemberId: normalizedReviewer } : {}),
-          periodFrom,
-          periodUntil,
+          ...(pointInTime ? { asOfOn } : { periodFrom, periodUntil }),
+          ...(assurance.type ? { assuranceType: assurance.type } : {}),
+          ...(firm ? { auditorFirm: firm } : {}),
+          ...(pack ? { frameworkPack: pack } : {}),
+          ...(assurance.scopeIds.length ? { scopeEntryIds: [...assurance.scopeIds].sort() } : {}),
+          ...(pinned.policyIds.length ? { policyIds: [...pinned.policyIds].sort() } : {}),
           accessStartsOn,
           accessEndsOn,
           selections: canonicalSelections,
@@ -339,7 +376,7 @@ function CreateEngagementForm({
         } else if (error.code === "access_window_too_long") {
           setSubmitError("This access window is longer than this deployment allows. Choose an earlier last day.");
         } else if (error.status === 404) {
-          setSubmitError("The reviewer or a selected evidence record is unavailable in this workspace.");
+          setSubmitError("The reviewer, framework pack, a scope entry or a selected record is unavailable in this workspace.");
         } else if (error.status === 400) {
           setSubmitError("Check the title, the lead reviewer, the dates and the selected items.");
         } else {
@@ -392,29 +429,52 @@ function CreateEngagementForm({
         }
       />
 
-      <div className="engagements-period-grid">
+      <EngagementAssuranceFields
+        value={{ ...assurance, policyIds: pinned.policyIds }}
+        onChange={({ policyIds, ...next }) => {
+          setAssurance(next);
+          setPinned((previous) => ({ ...previous, policyIds }));
+        }}
+        choices={choices}
+        disabled={submitting}
+        atLimit={selectionCount >= 50}
+        refusedPolicyIds={refused.flatMap(({ record }) => record.kind === "policy" ? [record.policyId] : [])}
+      />
+
+      {pointInTime ? (
         <DateField
-          label="Audit period start"
-          description="UTC, first included day."
-          value={asDate(periodFrom)}
-          onChange={(next) => setPeriodFrom(next ?? "")}
+          label="As of"
+          description="UTC. Evidence dated up to and including this day is taken."
+          value={asDate(asOfOn)}
+          onChange={(next) => setAsOfOn(next ?? "")}
           isRequired
           isDisabled={submitting}
         />
-        <DateField
-          label="Audit period end"
-          description="UTC, first excluded day."
-          value={asDate(periodUntil)}
-          onChange={(next) => setPeriodUntil(next ?? "")}
-          isRequired
-          isDisabled={submitting}
-          status={
-            isValidIsoDate(periodFrom) && isValidIsoDate(periodUntil) && periodFrom >= periodUntil
-              ? { type: "error", message: "Period end must be after period start." }
-              : undefined
-          }
-        />
-      </div>
+      ) : (
+        <div className="engagements-period-grid">
+          <DateField
+            label="Audit period start"
+            description="UTC, first included day."
+            value={asDate(periodDates.from)}
+            onChange={(next) => setPeriodFrom(next ?? "")}
+            isRequired
+            isDisabled={submitting}
+          />
+          <DateField
+            label="Audit period end"
+            description="UTC, first excluded day."
+            value={asDate(periodDates.until)}
+            onChange={(next) => setPeriodUntil(next ?? "")}
+            isRequired
+            isDisabled={submitting}
+            status={
+              isValidIsoDate(periodDates.from) && isValidIsoDate(periodDates.until) && periodDates.from >= periodDates.until
+                ? { type: "error", message: "Period end must be after period start." }
+                : undefined
+            }
+          />
+        </div>
+      )}
 
       <div className="engagements-period-grid">
         <DateField
@@ -456,6 +516,7 @@ function CreateEngagementForm({
 
       <Divider />
 
+      <AsOfDateContext.Provider value={pointInTime && isValidIsoDate(asOfOn) ? asOfOn : undefined}>
       <CreateEngagementSelectionPicker
         periodFrom={periodFrom}
         periodUntil={periodUntil}
@@ -534,6 +595,7 @@ function CreateEngagementForm({
         periodFrom={periodFrom} periodUntil={periodUntil} onAuthFailure={guardAccess}
         canPin={(samples) =>
           effectiveSelections(selections, samples).length
+          + pinned.policyIds.length
           + manualEvidence.length
           + prowlerEvidence.length
           + documents.length
@@ -545,6 +607,7 @@ function CreateEngagementForm({
         })}
         onRemove={() => setPinned((previous) => ({ ...previous, windowSample: undefined }))}
       />
+      </AsOfDateContext.Provider>
     </FormDrawer>
   );
 }

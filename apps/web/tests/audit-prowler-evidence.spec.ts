@@ -7,6 +7,7 @@ import { scanAccessibility } from "./support/accessibility";
 import { releasedTeam } from "./support/auditTeam";
 import { routeChecks } from "./support/checkRoutes";
 import { person } from "./support/people";
+import { chooseAuditType } from "./support/engagementAssurance";
 
 type AuditEngagement = components["schemas"]["AuditEngagement"];
 type CreateAuditEngagement = components["schemas"]["CreateAuditEngagement"];
@@ -226,6 +227,7 @@ async function openFilledCreateForm(page: Page): Promise<Locator> {
   await page.getByRole("button", { name: "Create engagement", exact: true }).click();
   const form = page.getByRole("dialog", { name: "Create audit engagement" });
   await form.getByLabel("Engagement title").fill(engagement.title);
+  await chooseAuditType(page);
   await form.getByLabel("Audit period start").fill(engagement.periodFrom);
   await form.getByLabel("Audit period end").fill(engagement.periodUntil);
   await form.getByLabel("Access starts").fill("2026-12-01");
