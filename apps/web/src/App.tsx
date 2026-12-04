@@ -38,6 +38,7 @@ import AssignedPolicies from "./policy-acknowledgements/AssignedPolicies";
 import ParticipantShell from "./policy-acknowledgements/ParticipantShell";
 import ProgramScope from "./program-scope/ProgramScope";
 import RiskRegister from "./risk-register/RiskRegister";
+import VendorRegister from "./vendors/VendorRegister";
 import SetupCheck, { SetupCheckAction } from "./setup-check/SetupCheck";
 import { useSetupCheck } from "./setup-check/useSetupCheck";
 import NotificationsView, { NOTIFICATIONS_DESCRIPTION, NotificationsAction } from "./notifications/NotificationsView";
@@ -157,6 +158,7 @@ function WorkspaceApp({
 
   const documentsAvailable = access?.role === "operator" && access.workspaceId !== "demo";
   let content: ReactNode;
+  let vendorHeader = false;
   if (view === "roadmap") {
     content = <Roadmap />;
   } else if (needsTesterHomeRedirect) {
@@ -316,6 +318,14 @@ function WorkspaceApp({
     ) : (
       <RiskRegister key={sessionKey} access={access} onAccessChange={onAccessChange} />
     );
+  } else if (view === "vendors" && (access?.role === "operator" || access?.role === "reviewer") && access.workspaceId !== "demo") {
+    vendorHeader = !verifyingNavigation;
+    content = verifyingNavigation ? (
+      <WorkspacePending view="vendors" />
+    ) : (
+      <VendorRegister key={sessionKey} access={access} search={search} onNavigateSearch={onNavigateSearch}
+        onAccessChange={onAccessChange} />
+    );
   } else if (view === "applicability-statements" && access?.role === "operator") {
     content = verifyingNavigation ? (
       <WorkspacePending view="applicability-statements" />
@@ -426,6 +436,7 @@ function WorkspaceApp({
         onNavigate={navigate}
         description={view === "my-work" && !roleRestricted ? MY_WORK_DESCRIPTION
           : view === "notifications" && !roleRestricted ? NOTIFICATIONS_DESCRIPTION : undefined}
+        hasOwnHeader={vendorHeader}
         actions={access?.role === "operator" && view === "google-workspace" && !roleRestricted && !verifyingNavigation ? (
           googleHeaderAction
         ) : view === "my-work" && (access?.role === "operator" || access?.role === "reviewer") && !roleRestricted ? (

@@ -24,6 +24,7 @@ const BOUNDED_BY_DEFINITION: Record<string, string> = {
   "/api/audit-engagements/{id}": "an engagement pins at most 50 selections",
   "/api/connectors/inventory": "one entry per enabled connector, from the fixed set the release supports",
   "/api/example/roster": "the bundled example workspace has a fixed roster",
+  "/api/vendors/{id}": "a vendor returns its 30 newest reviews and the first page of its revisions; older ones page through /revisions",
   "/api/overview": "recent checks are the latest five",
   "/api/program/scope/{id}": "an entry returns its 30 newest in-scope periods",
   "/api/program/scope/{id}/open-work": "the server caps the open evidence requests it returns",
