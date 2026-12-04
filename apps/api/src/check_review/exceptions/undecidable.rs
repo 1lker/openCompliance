@@ -2,15 +2,16 @@
 //! of the run it was proposed on (`require_current`). When that run's evidence moves, for example
 //! when a connector health event changes the revision of past runs, `decide` refuses it for good
 //! and a new proposal is the way forward. Nothing is stored: every list that shows or counts
-//! pending exceptions asks `undecidable_ids`, which applies the same rule `decide` does, and
-//! reads the exceptions it names as `undecidable`.
-
-use std::collections::HashMap;
+//! pending exceptions asks `undecidable_ids`, which applies the same rule `decide` does
+//! (`refused`), and reads the exceptions it names as `undecidable`.
 
 use sqlx::{Postgres, Transaction};
 
-use super::{CheckException, EXCEPTION_STATE, ExceptionState, require_current};
-use crate::{AppState, check_review::ReviewFailure};
+use super::{CheckException, EXCEPTION_STATE, ExceptionState, refusal, refused};
+use crate::{
+    AppState,
+    check_review::{ReviewFailure, workspace_evidence_revisions},
+};
 
 /// An exception in a list that reads as `undecidable` once it is pending and cannot be decided.
 pub(crate) trait Listed {
@@ -49,8 +50,11 @@ pub(crate) fn settled_state_sql(ids: &str) -> String {
     )
 }
 
-/// The exceptions of the workspace that nobody decided and `decide` would refuse because the
-/// run's evidence has moved. With `among`, only those of that list are examined.
+/// The exceptions of the workspace that nobody decided and `decide` would refuse for good: the
+/// run's evidence has moved, the check can no longer carry an exception, or the check is gone.
+/// With `among`, only those of that list are examined. The evidence of every check involved is
+/// read once, together. A check whose evidence cannot be read now is no verdict: its proposals stay
+/// pending, and the failure is logged once.
 pub(crate) async fn undecidable_ids(
     state: &AppState,
     tx: &mut Transaction<'_, Postgres>,
@@ -71,28 +75,31 @@ pub(crate) async fn undecidable_ids(
     .fetch_all(&mut **tx)
     .await
     .map_err(super::database_error)?;
-    // Proposals pinned to the same revision of a run are refused or accepted together.
-    let mut moved_by_revision: HashMap<(String, String), bool> = HashMap::new();
-    let mut moved = Vec::new();
-    for (id, check_id, digest) in pending {
-        let key = (check_id, digest);
-        let is_moved = match moved_by_revision.get(&key) {
-            Some(known) => *known,
-            None => {
-                let refused = match require_current(state, tx, workspace, &key.0, &key.1).await {
-                    Ok(_) => false,
-                    Err(failure) if failure.is_server_error() => return Err(failure),
-                    Err(_) => true,
-                };
-                moved_by_revision.insert(key, refused);
-                refused
-            }
-        };
-        if is_moved {
-            moved.push(id);
-        }
+    if pending.is_empty() {
+        return Ok(Vec::new());
     }
-    Ok(moved)
+    let mut checks: Vec<&str> = pending.iter().map(|(_, check, _)| check.as_str()).collect();
+    checks.sort_unstable();
+    checks.dedup();
+    let revisions = workspace_evidence_revisions(state, tx, workspace, &checks).await?;
+    for (check, _) in revisions
+        .iter()
+        .filter(|(_, revision)| revision.as_ref().is_err_and(|failure| !refused(failure)))
+    {
+        tracing::error!(
+            check = %check,
+            "Evidence of a check with a pending exception could not be read"
+        );
+    }
+    Ok(pending
+        .iter()
+        .filter(|(_, check, digest)| match revisions.get(check) {
+            None => true,
+            Some(Ok(revision)) => refusal(state, workspace, revision, digest).is_some(),
+            Some(Err(failure)) => refused(failure),
+        })
+        .map(|(id, _, _)| *id)
+        .collect())
 }
 
 /// Reads the pending exceptions among `items` that can no longer be decided as `undecidable`.

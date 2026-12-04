@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use axum::{
     Json,
     extract::{Path, State, rejection::JsonRejection},
@@ -94,11 +96,6 @@ impl From<ReviewFailure> for ApiFailure {
 impl ReviewFailure {
     pub(crate) fn is_not_found(&self) -> bool {
         self.0 == StatusCode::NOT_FOUND
-    }
-
-    /// A failure of the service, not a refusal of the request.
-    pub(crate) fn is_server_error(&self) -> bool {
-        self.0.is_server_error()
     }
 }
 
@@ -637,6 +634,39 @@ pub(crate) async fn workspace_evidence_revision(
     revision_of(state, tx, workspace, id, check).await
 }
 
+/// The current evidence revisions of several checks of a workspace, as `workspace_evidence_revision`
+/// reads each, by check ID: one read of the checks and one of their captures. A check that does not
+/// exist has no entry, and a check whose evidence cannot be read has its own failure.
+pub(crate) async fn workspace_evidence_revisions(
+    state: &AppState,
+    tx: &mut Transaction<'_, Postgres>,
+    workspace: &str,
+    ids: &[&str],
+) -> Result<HashMap<String, Result<EvidenceRevision, ReviewFailure>>, ReviewFailure> {
+    let checks = checks::read_many_for_operators(tx, workspace, ids)
+        .await
+        .map_err(database_error)?;
+    let located: Vec<(&str, &str)> = checks
+        .iter()
+        .map(|check| (check.id(), check.repository()))
+        .collect();
+    let captures =
+        github_store::review_captures(tx, state.evidence_store.as_ref(), workspace, &located)
+            .await
+            .map_err(|_| unavailable())?;
+    Ok(checks
+        .into_iter()
+        .zip(captures)
+        .map(|(check, capture)| {
+            let id = check.id().to_owned();
+            let revision = capture
+                .map_err(|_| unavailable())
+                .and_then(|capture| revision_from(workspace, check, capture));
+            (id, revision)
+        })
+        .collect())
+}
+
 async fn revision_of(
     state: &AppState,
     tx: &mut Transaction<'_, Postgres>,
@@ -653,6 +683,14 @@ async fn revision_of(
     )
     .await
     .map_err(|_| unavailable())?;
+    revision_from(workspace, check, capture)
+}
+
+fn revision_from(
+    workspace: &str,
+    check: checks::Check,
+    capture: Option<ReviewCapture>,
+) -> Result<EvidenceRevision, ReviewFailure> {
     let mut evidence = serde_json::to_value(check).map_err(|_| unavailable())?;
     evidence.sort_all_objects();
     let digest = store::revision_digest(

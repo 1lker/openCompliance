@@ -312,17 +312,18 @@ pub(crate) async fn read(
         return Err(invalid("invalid_request"));
     }
     let exception = by_revision(&mut tx, &member, &id, &digest).await?;
-    let current = if exception.is_some() {
+    let (current, past_deciding) = if exception.is_some() {
         reviews::receipt(&mut tx, &member, &id, &digest)
             .await
             .map_err(store_error)?;
-        current_eligible(&state, &mut tx, &member.workspace_id, &id, &digest).await
+        let verdict = require_current(&state, &mut tx, &member.workspace_id, &id, &digest).await;
+        (verdict.is_ok(), verdict.as_ref().is_err_and(refused))
     } else {
         let revision = evidence_revision(&state, &mut tx, &member, &id).await?;
         if revision.digest != digest {
             return Err(not_found());
         }
-        eligible(&state, &member.workspace_id, &revision)
+        (eligible(&state, &member.workspace_id, &revision), false)
     };
     let newest = exception
         .as_ref()
@@ -350,7 +351,7 @@ pub(crate) async fn read(
     if let Some(pending) = out
         .exception
         .as_mut()
-        .filter(|pending| matches!(pending.state, ExceptionState::Pending) && !current)
+        .filter(|pending| matches!(pending.state, ExceptionState::Pending) && past_deciding)
     {
         pending.state = ExceptionState::Undecidable;
     }
@@ -847,7 +848,7 @@ async fn current_eligible(
 
 /// Refuses an action on `digest` unless it is the check's current evidence revision and the check
 /// can carry an exception. A decision needs this, and so does a proposal. A proposal nobody
-/// decided that fails it can no longer be decided (`undecidable`).
+/// decided that it `refused` can no longer be decided (`undecidable`).
 async fn require_current(
     state: &AppState,
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
@@ -856,13 +857,38 @@ async fn require_current(
     digest: &str,
 ) -> Result<EvidenceRevision, ReviewFailure> {
     let revision = workspace_evidence_revision(state, tx, workspace, id).await?;
+    match refusal(state, workspace, &revision, digest) {
+        Some(refused) => Err(refused),
+        None => Ok(revision),
+    }
+}
+
+/// Why `require_current` refuses `digest` when `revision` is the check's current evidence revision.
+fn refusal(
+    state: &AppState,
+    workspace: &str,
+    revision: &EvidenceRevision,
+    digest: &str,
+) -> Option<ReviewFailure> {
     if revision.digest != digest {
-        return Err(conflict("revision_changed"));
+        return Some(conflict("revision_changed"));
     }
-    if !eligible(state, workspace, &revision) {
-        return Err(conflict("exception_not_eligible"));
+    if !eligible(state, workspace, revision) {
+        return Some(conflict("exception_not_eligible"));
     }
-    Ok(revision)
+    None
+}
+
+/// Whether a failure of `require_current` refuses a decision for good: the run's evidence has
+/// moved, the check can no longer carry an exception, or the check is gone. A failure to read the
+/// evidence is not a verdict; the proposal can be decided once the evidence is readable again.
+pub(crate) fn refused(failure: &ReviewFailure) -> bool {
+    failure.is_not_found()
+        || (failure.0 == StatusCode::CONFLICT
+            && matches!(
+                failure.1.error,
+                "revision_changed" | "exception_not_eligible"
+            ))
 }
 
 async fn lock_control_revision(

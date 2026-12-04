@@ -20,7 +20,7 @@ use crate::{
     control_register::{PAGE_SIZE, TODAY_UTC, date_overdue, invalid},
     oidc_routes::setting,
 };
-use sources::SOURCES;
+use sources::{SOURCES, exception_decisions};
 
 mod sources;
 
@@ -491,8 +491,8 @@ pub(crate) async fn due_work(
     Ok(DueWork::from_groups(snapshot.groups.0))
 }
 
-/// The exception proposals the queue of the member's role would list that a reviewer can no
-/// longer decide. Only a role that is asked to decide exceptions looks.
+/// The exception proposals the member's queue would list that a reviewer can no longer decide.
+/// Only a role that is asked to decide exceptions looks, and only at its own proposals to decide.
 async fn undecidable_exceptions(
     state: &AppState,
     tx: &mut Transaction<'_, Postgres>,
@@ -504,7 +504,13 @@ async fn undecidable_exceptions(
     if !decides {
         return Ok(Vec::new());
     }
-    Ok(undecidable_ids(state, tx, &member.workspace_id, None).await?)
+    let candidates = exception_decisions::candidate_ids(tx, member)
+        .await
+        .map_err(access::unavailable)?;
+    if candidates.is_empty() {
+        return Ok(Vec::new());
+    }
+    Ok(undecidable_ids(state, tx, &member.workspace_id, Some(&candidates)).await?)
 }
 
 #[utoipa::path(
