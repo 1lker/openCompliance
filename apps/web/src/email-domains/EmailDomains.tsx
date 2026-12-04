@@ -8,6 +8,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useEffect, useState, type ReactNode } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
+import ScheduleDrawer, { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { Panel } from "../ui/Panel";
@@ -16,7 +17,6 @@ import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import AddDomainDrawer from "./AddDomainDrawer";
 import ResultDrawer from "./ResultDrawer";
-import ScheduleDrawer from "./ScheduleDrawer";
 import type { EmailDomain, EmailDomainResult } from "./transport";
 import { dnssecText, hoursText } from "./text";
 import { isFailure, useEmailDomains } from "./useEmailDomains";
@@ -72,8 +72,9 @@ export default function EmailDomains({ access, onAccessChange, onHeaderAction }:
   const [opened, setOpened] = useState<{ domain: string; result: EmailDomainResult }>();
 
   const state = vm.state;
+  const schedule = state?.schedule ?? null;
   const hasDomains = (state?.domains.length ?? 0) > 0;
-  const running = state?.schedule?.running === true;
+  const running = state?.running === true;
 
   function openDrawer(kind: "add" | "schedule") {
     setDrawerError("");
@@ -118,7 +119,7 @@ export default function EmailDomains({ access, onAccessChange, onHeaderAction }:
       return;
     }
     setDrawer(undefined);
-    toast.done("Schedule saved.");
+    toast.done(schedule ? "Schedule saved." : "Schedule enabled.");
   }
 
   async function remove(name: string) {
@@ -142,16 +143,15 @@ export default function EmailDomains({ access, onAccessChange, onHeaderAction }:
       endContent={<Button label="Try again" variant="secondary" onClick={() => void vm.reload()} />} />;
   }
 
-  const schedule = state.schedule;
   const lastRun = state.lastRun;
   const drawers = (
     <>
       <AddDomainDrawer isOpen={drawer === "add"} busy={vm.busy} error={drawerError}
         onSave={(domain) => void add(domain)} onClose={() => setDrawer(undefined)} />
-      {schedule && (
-        <ScheduleDrawer isOpen={drawer === "schedule"} intervalHours={schedule.intervalHours} busy={vm.busy}
-          error={drawerError} onSave={(hours) => void saveInterval(hours)} onClose={() => setDrawer(undefined)} />
-      )}
+      <ScheduleDrawer isOpen={drawer === "schedule"} enabled={schedule !== null}
+        intervalHours={schedule?.intervalHours ?? DEFAULT_INTERVAL_HOURS} busy={vm.busy} error={drawerError}
+        subtitle="Every listed domain is read again after this many hours."
+        onSave={(hours) => void saveInterval(hours)} onClose={() => setDrawer(undefined)} />
     </>
   );
 
@@ -179,11 +179,12 @@ export default function EmailDomains({ access, onAccessChange, onHeaderAction }:
           description="A result that rests on a failed lookup reads as insufficient evidence, never as a pass. Run again to retry." />
       )}
       <Region title="Schedule"
-        actions={schedule && <Button label="Edit schedule" variant="secondary" onClick={() => openDrawer("schedule")} />}
+        actions={<Button label={schedule ? "Edit schedule" : "Enable schedule"} variant="secondary"
+          onClick={() => openDrawer("schedule")} />}
         description={`Records are read through ${state.resolver}, with the DNSSEC status of each domain where it can be determined.`}>
         <Panel>
           <VStack gap={1}>
-            <Text>{schedule ? `Every ${hoursText(schedule.intervalHours)}.` : "No schedule."}</Text>
+            <Text>{schedule ? `Every ${hoursText(schedule.intervalHours)}.` : "No schedule. Domains are read when you choose Run now."}</Text>
             <Text type="supporting" color="secondary">
               Last run: {lastRun ? <DateText value={lastRun.finishedAt} withTime /> : "none yet"}
               {schedule && !running && <> · Next run: <DateText value={schedule.nextRunAt} withTime /></>}

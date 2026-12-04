@@ -42,8 +42,9 @@ function decode(payload: Record<string, unknown>): EmailDomains {
   const lastRun = payload.lastRun;
   if (!isRecord(payload.access) || typeof payload.resolver !== "string"
     || !Array.isArray(payload.domains) || !payload.domains.every(isDomain)
+    || typeof payload.running !== "boolean"
     || !(schedule === null || (isRecord(schedule) && typeof schedule.intervalHours === "number"
-      && isTime(schedule.nextRunAt) && typeof schedule.running === "boolean"))
+      && isTime(schedule.nextRunAt)))
     || !(lastRun === null || (isRecord(lastRun) && isTime(lastRun.finishedAt) && typeof lastRun.complete === "boolean"))) {
     throw new Error("Invalid email domains");
   }

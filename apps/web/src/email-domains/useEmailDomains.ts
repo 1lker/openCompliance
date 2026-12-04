@@ -1,17 +1,16 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
-import { ControlApiError, ControlScopeError } from "../controls/transport";
-import { bounded } from "../program-scope/useScopeRecords";
+import { ControlApiError } from "../controls/transport";
+import { emailDomainKeys, emailDomainsQuery, isAccessFailure } from "./queries";
 import {
-  addEmailDomain, loadEmailDomains, removeEmailDomain, runEmailDomains, setEmailDomainSchedule,
+  addEmailDomain, removeEmailDomain, runEmailDomains, setEmailDomainSchedule,
   type EmailDomains,
 } from "./transport";
 
 export type EmailDomainsStatus = "loading" | "ready" | "error" | "unavailable";
 export type Failure = { failed: true; message: string };
-
-/** How often a run in progress is looked at until it ends. */
-const RUN_POLL_MS = 3_000;
+export type NewDomain = { name: string; sendsMail: boolean; selectors: string[] };
 
 const refusals: Record<string, string> = {
   invalid_domain: "Enter a domain such as example.com, and selectors as plain names such as google. A parked domain has no selectors.",
@@ -28,73 +27,56 @@ export function isFailure<T>(result: T | Failure): result is Failure {
 }
 
 export function useEmailDomains(access: WorkspaceAccess, onAccessChange: (error?: ApiError) => void) {
-  const [state, setState] = useState<EmailDomains>();
-  const [status, setStatus] = useState<EmailDomainsStatus>("loading");
-  const [busy, setBusy] = useState(false);
-  const lifetime = useRef<AbortController | null>(null);
+  const queryClient = useQueryClient();
+  const key = emailDomainKeys.list(access);
+  const keyRef = useRef(key);
+  keyRef.current = key;
+  const [unavailable, setUnavailable] = useState(false);
+  const query = useQuery({ ...emailDomainsQuery(access), enabled: !unavailable });
 
   const rejectScope = useCallback((failure: unknown) => {
-    if (!(failure instanceof ControlScopeError)
-      && !(failure instanceof ApiError && [401, 403].includes(failure.status))) return false;
-    lifetime.current?.abort();
-    setState(undefined);
-    setStatus("unavailable");
+    if (!isAccessFailure(failure)) return false;
+    setUnavailable(true);
+    void queryClient.cancelQueries({ queryKey: keyRef.current, exact: true });
+    queryClient.removeQueries({ queryKey: keyRef.current, exact: true });
     if (failure instanceof ApiError) onAccessChange(failure);
     return true;
-  }, [onAccessChange]);
+  }, [onAccessChange, queryClient]);
 
-  const load = useCallback(async () => {
-    const signal = lifetime.current?.signal;
-    if (!signal || signal.aborted) return;
+  const readFailure = query.error;
+  useLayoutEffect(() => {
+    if (readFailure) rejectScope(readFailure);
+  }, [readFailure, rejectScope]);
+
+  const remember = { onSuccess: (next: EmailDomains) => queryClient.setQueryData(key, next) };
+  const add = useMutation({ mutationFn: (domain: NewDomain) => addEmailDomain(access, domain), ...remember });
+  const remove = useMutation({ mutationFn: (name: string) => removeEmailDomain(access, name), ...remember });
+  const saveSchedule = useMutation({ mutationFn: (hours: number) => setEmailDomainSchedule(access, hours), ...remember });
+  const run = useMutation({ mutationFn: () => runEmailDomains(access), ...remember });
+  const busy = add.isPending || remove.isPending || saveSchedule.isPending || run.isPending;
+
+  async function act(write: () => Promise<EmailDomains>): Promise<EmailDomains | Failure> {
     try {
-      const next = await loadEmailDomains(access, bounded(signal));
-      if (signal.aborted) return;
-      setState(next);
-      setStatus("ready");
-    } catch (failure) {
-      if (signal.aborted || rejectScope(failure)) return;
-      setStatus("error");
-    }
-  }, [access, rejectScope]);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    lifetime.current = controller;
-    void load();
-    return () => controller.abort();
-  }, [load]);
-
-  const running = state?.schedule?.running === true;
-  useEffect(() => {
-    if (!running) return undefined;
-    const timer = window.setInterval(() => void load(), RUN_POLL_MS);
-    return () => window.clearInterval(timer);
-  }, [running, load]);
-
-  async function act(action: () => Promise<EmailDomains>): Promise<EmailDomains | Failure> {
-    setBusy(true);
-    try {
-      const next = await action();
-      setState(next);
-      setStatus("ready");
-      return next;
+      return await write();
     } catch (failure) {
       if (rejectScope(failure)) return { failed: true, message: "" };
       const code = failure instanceof ControlApiError ? failure.code : undefined;
       return { failed: true, message: (code && refusals[code]) || GENERIC };
-    } finally {
-      setBusy(false);
     }
   }
+
+  const state = unavailable ? undefined : query.data;
+  const status: EmailDomainsStatus = unavailable ? "unavailable"
+    : query.isError ? "error" : state ? "ready" : "loading";
 
   return {
     state,
     status,
     busy,
-    reload: () => { setStatus("loading"); return load(); },
-    add: (domain: { name: string; sendsMail: boolean; selectors: string[] }) => act(() => addEmailDomain(access, domain)),
-    remove: (name: string) => act(() => removeEmailDomain(access, name)),
-    setInterval: (hours: number) => act(() => setEmailDomainSchedule(access, hours)),
-    run: () => act(() => runEmailDomains(access)),
+    reload: () => query.refetch(),
+    add: (domain: NewDomain) => act(() => add.mutateAsync(domain)),
+    remove: (name: string) => act(() => remove.mutateAsync(name)),
+    setInterval: (hours: number) => act(() => saveSchedule.mutateAsync(hours)),
+    run: () => act(() => run.mutateAsync()),
   };
 }

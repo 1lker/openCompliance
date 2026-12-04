@@ -33,10 +33,10 @@ const domain: Domain = {
   ],
 };
 
-const empty: State = { access: operator, resolver: "the system resolver", domains: [], schedule: null, lastRun: null };
+const empty: State = { access: operator, resolver: "the system resolver", domains: [], schedule: null, running: false, lastRun: null };
 const listed: State = {
   ...empty, domains: [domain],
-  schedule: { intervalHours: 24, nextRunAt: "2026-12-05T10:00:00Z", running: false },
+  schedule: { intervalHours: 24, nextRunAt: "2026-12-05T10:00:00Z" },
   lastRun: { finishedAt: checkedAt, complete: false },
 };
 
@@ -53,17 +53,19 @@ async function serve(page: Page, initial: State, writes: Array<{ method: string;
     const url = new URL(request.url()).pathname;
     writes.push({ method: request.method(), path: url, body: request.postDataJSON() });
     if (request.method() === "POST" && url.endsWith("/run")) {
-      state = { ...state, schedule: state.schedule && { ...state.schedule, running: true } };
+      state = { ...state, running: true };
       return route.fulfill({ status: 202, json: state });
     }
     if (request.method() === "POST") {
       const body = request.postDataJSON() as { name: string; sendsMail: boolean; selectors: string[] };
       state = {
         ...empty, domains: [{ ...domain, name: body.name, sendsMail: body.sendsMail, selectors: body.selectors, dnssec: null, lastCheckedAt: null, results: [] }],
-        schedule: { intervalHours: 24, nextRunAt: checkedAt, running: false },
       };
     } else if (request.method() === "PUT") {
-      state = { ...state, schedule: state.schedule && { ...state.schedule, intervalHours: (request.postDataJSON() as { intervalHours: number }).intervalHours } };
+      state = {
+        ...state,
+        schedule: { intervalHours: (request.postDataJSON() as { intervalHours: number }).intervalHours, nextRunAt: "2026-12-05T10:00:00Z" },
+      };
     } else {
       state = empty;
     }
@@ -74,7 +76,7 @@ async function serve(page: Page, initial: State, writes: Array<{ method: string;
 async function open(page: Page, initial: State, writes?: Array<{ method: string; path: string; body: unknown }>) {
   await mockSession(page);
   await serve(page, initial, writes);
-  await page.goto("/?view=email-domains");
+  await page.goto("/email-domains");
   await expect(page.getByRole("heading", { name: "Email domains", level: 1 })).toBeVisible();
 }
 
@@ -149,6 +151,20 @@ test("runs now, edits the schedule and removes a domain", async ({ page }) => {
   expect(writes.map(({ method, path: url }) => `${method} ${url}`)).toEqual([
     "POST /api/email-domains/run", "PUT /api/email-domains/schedule", "DELETE /api/email-domains/northwind.example",
   ]);
+});
+
+test("starts no schedule until the operator enables it, and offers 24 hours", async ({ page }) => {
+  const writes: Array<{ method: string; path: string; body: unknown }> = [];
+  await open(page, { ...listed, schedule: null, lastRun: null }, writes);
+  await expect(page.getByText("No schedule. Domains are read when you choose Run now.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Edit schedule" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Enable schedule" }).click();
+  const drawer = page.getByRole("dialog", { name: "Enable schedule" });
+  await expect(drawer.getByLabel("Interval (hours)")).toHaveValue("24");
+  expect(writes).toEqual([]);
+  await drawer.getByRole("button", { name: "Enable schedule" }).click();
+  await expect(page.getByText("Every 24 hours.")).toBeVisible();
+  expect(writes).toEqual([{ method: "PUT", path: "/api/email-domains/schedule", body: { intervalHours: 24 } }]);
 });
 
 test("reads in the dark appearance", async ({ page }) => {

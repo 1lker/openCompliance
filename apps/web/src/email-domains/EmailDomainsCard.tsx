@@ -1,15 +1,15 @@
 import { Button } from "@astryxdesign/core/Button";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
-import { useEffect, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import type { WorkspaceAccess } from "../api";
-import { bounded } from "../program-scope/useScopeRecords";
 import { DateText } from "../ui/DateText";
 import { Panel } from "../ui/Panel";
 import { Region } from "../ui/Region";
 import { ConnectorHealthText, type ConnectionHealthState } from "../ui/status/ConnectorHealthText";
 import { views } from "../workspace-nav";
-import { loadEmailDomains, type EmailDomains } from "./transport";
+import { emailDomainsQuery } from "./queries";
+import type { EmailDomains } from "./transport";
 
 function healthOf(state: EmailDomains): ConnectionHealthState {
   if (state.domains.length === 0) return "not_configured";
@@ -28,16 +28,7 @@ function countText(state: EmailDomains): string {
 
 /** The email domains connection on Connectors: its health, what the last run found, and the way to its screen. */
 export default function EmailDomainsCard({ access }: { access: WorkspaceAccess }) {
-  const [state, setState] = useState<EmailDomains>();
-
-  useEffect(() => {
-    const controller = new AbortController();
-    loadEmailDomains(access, bounded(controller.signal)).then(
-      (loaded) => { if (!controller.signal.aborted) setState(loaded); },
-      () => undefined,
-    );
-    return () => controller.abort();
-  }, [access]);
+  const { data: state } = useQuery(emailDomainsQuery(access));
 
   if (!state) return null;
   return (
