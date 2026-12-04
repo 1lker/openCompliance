@@ -108,6 +108,7 @@ pub(crate) async fn upload(
     .await?;
     let title = text(&input.title, TITLE_LIMIT)?;
     let role = member.role;
+    let key = upload_key(evidence_request_id, &input.request_id);
     let (status, Json(mut upload)) = evidence_documents::create_document(
         &state,
         tx,
@@ -116,7 +117,8 @@ pub(crate) async fn upload(
             title: &title,
             classification: input.classification,
             owner_member_id: &owner,
-            request_id: &input.request_id,
+            request_id: &key,
+            evidence_request: Some((control_id, evidence_request_id)),
         },
         received,
         OwnerCheck::FromRecord,
@@ -159,24 +161,37 @@ pub(super) fn document_reference(document: i64, version: i32) -> String {
     format!("document-{document}-version-{version}")
 }
 
-/// The stored digest of a document version the member may submit: any version of the workspace
-/// for an operator, only a version they uploaded themselves for any other role. Every other
-/// version reads as not found.
+/// The idempotency key of an upload for an evidence request: the client's request ID within that
+/// evidence request, so the same client key never answers for another request.
+fn upload_key(evidence_request_id: i64, request_id: &str) -> String {
+    format!("evidence-request-{evidence_request_id}-{request_id}")
+}
+
+/// The stored digest of a document version the member may submit for the request
+/// (`control`, `request`): any version of the workspace for an operator; for any other role only
+/// a version they uploaded themselves for this request. Every other version reads as not found.
 pub(super) async fn submittable_version(
     connection: &mut PgConnection,
     member: &Member,
+    (control, request): (i64, i64),
     document: i64,
     version: i32,
 ) -> Result<String, ApiFailure> {
     sqlx::query_scalar::<_, String>(
-        "SELECT content_digest FROM evidence_document_versions
-         WHERE (workspace_id,document_id,version)=($1,$2,$3) AND ($4 OR uploaded_by_member_id=$5)",
+        "SELECT stored.content_digest FROM evidence_document_versions stored
+         WHERE (stored.workspace_id,stored.document_id,stored.version)=($1,$2,$3)
+           AND ($4 OR (stored.uploaded_by_member_id=$5 AND EXISTS (
+               SELECT 1 FROM control_evidence_request_documents belongs
+               WHERE (belongs.workspace_id,belongs.document_id,belongs.control_id,belongs.evidence_request_id)
+                   =(stored.workspace_id,stored.document_id,$6,$7))))",
     )
     .bind(&member.workspace_id)
     .bind(document)
     .bind(version)
     .bind(member.role == Role::Operator)
     .bind(&member.member_id)
+    .bind(control)
+    .bind(request)
     .fetch_optional(connection)
     .await
     .map_err(access::unavailable)?

@@ -17,8 +17,8 @@ use super::{
     evidence_schedule::periods::{PersonRef, person},
     invalid,
     manual_evidence::{
-        EvidenceDates, ManualEvidence, NewManualEvidence, evidence_fields, evidence_json,
-        insert_metadata, require_dated_by_upload, validate_metadata,
+        EvidenceDates, ManualEvidence, StoredEvidenceFile, evidence_fields,
+        require_dated_by_upload, stored_file_json, validate_metadata,
     },
     not_found, operator, positive_id, record_activity,
     revisions::{current_revision, require_control},
@@ -66,22 +66,25 @@ pub(crate) const PINNED_REQUEST_JOINS: &str = "JOIN program_controls control ON 
     LEFT JOIN program_control_revisions revision
       ON (revision.workspace_id,revision.control_id,revision.revision)=(request.workspace_id,request.control_id,request.later_control_revision)";
 
-/// SQL: one submission (`submission`) with its custody record (`evidence`) as JSON.
-fn submission_json(submission: &str, evidence: &str) -> String {
+/// SQL: one submission (`submission`) with the evidence it proposes as JSON.
+fn submission_json(submission: &str) -> String {
     format!(
         "jsonb_build_object('attempt',{submission}.attempt,'submittedAt',{submission}.submitted_at,
             'submittedByMemberId',{submission}.submitted_by_member_id,
-            'submittedBy',{submitted_by},'evidence',{evidence_json},
-            'document',CASE WHEN {submission}.document_id IS NULL THEN 'null'::jsonb ELSE (
-                SELECT jsonb_build_object('documentId',stored.document_id::text,'version',stored.version,
-                    'digest','sha256:'||stored.content_digest,'fileName',stored.file_name,
-                    'contentType',stored.content_type,'sizeBytes',stored.size_bytes)
-                FROM evidence_document_versions stored
-                WHERE (stored.workspace_id,stored.document_id,stored.version)
-                    =({submission}.workspace_id,{submission}.document_id,{submission}.document_version)
-            ) END)",
+            'submittedBy',{submitted_by},
+            'manualEvidenceId',{submission}.manual_evidence_id::text,
+            'evidence',jsonb_build_object('controlRevision',{submission}.control_revision,
+                'title',{submission}.title,'documentReference',{submission}.document_reference,
+                'documentDigest',{submission}.document_digest,'evidenceOn',{submission}.evidence_on,
+                'coversFrom',{submission}.covers_from,'coversTo',{submission}.covers_to,
+                'validUntil',{submission}.valid_until,'recordedAt',COALESCE((
+                    SELECT chosen.recorded_at FROM control_manual_evidence chosen
+                    WHERE (chosen.workspace_id,chosen.control_id,chosen.id)
+                        =({submission}.workspace_id,{submission}.control_id,{submission}.manual_evidence_id)
+                 ),{submission}.submitted_at)),
+            'document',CASE WHEN {submission}.document_id IS NULL THEN 'null'::jsonb ELSE {stored} END)",
         submitted_by = person(&format!("{submission}.submitted_by_member_id")),
-        evidence_json = evidence_json(evidence),
+        stored = stored_file_json(submission),
     )
 }
 
@@ -118,9 +121,6 @@ fn request_select() -> String {
     COALESCE((SELECT jsonb_agg(jsonb_build_object('submission',{earlier_submission},'review',{earlier_review})
                                ORDER BY earlier.attempt)
      FROM control_evidence_request_submissions earlier
-     JOIN control_manual_evidence earlier_evidence
-       ON (earlier_evidence.workspace_id,earlier_evidence.control_id,earlier_evidence.id)
-         =(earlier.workspace_id,earlier.control_id,earlier.manual_evidence_id)
      JOIN control_evidence_request_reviews earlier_review
        ON (earlier_review.workspace_id,earlier_review.control_id,earlier_review.evidence_request_id,earlier_review.attempt)
          =(earlier.workspace_id,earlier.control_id,earlier.evidence_request_id,earlier.attempt)
@@ -140,8 +140,6 @@ fn request_select() -> String {
         WHERE (latest.workspace_id,latest.control_id,latest.evidence_request_id)=(request.workspace_id,request.control_id,request.id)
         ORDER BY latest.attempt DESC LIMIT 1
     ) submission ON TRUE
-    LEFT JOIN control_manual_evidence evidence
-      ON (evidence.workspace_id,evidence.control_id,evidence.id)=(submission.workspace_id,submission.control_id,submission.manual_evidence_id)
     LEFT JOIN control_evidence_request_reviews review
       ON (review.workspace_id,review.control_id,review.evidence_request_id,review.attempt)
         =(submission.workspace_id,submission.control_id,submission.evidence_request_id,submission.attempt)
@@ -152,9 +150,9 @@ fn request_select() -> String {
         overdue = date_overdue("request.due_on"),
         assignee = person("request.assignee_member_id"),
         requested_by = person("request.requested_by_member_id"),
-        submission = submission_json("submission", "evidence"),
+        submission = submission_json("submission"),
         review = review_json("review", "submission"),
-        earlier_submission = submission_json("earlier", "earlier_evidence"),
+        earlier_submission = submission_json("earlier"),
         earlier_review = review_json("earlier_review", "earlier"),
         moved_from = person("moved.from_member_id"),
         moved_to = person("moved.to_member_id"),
@@ -280,17 +278,22 @@ enum EvidenceRequestStatus {
     Returned,
 }
 
-/// The stored document version a submission carries.
+/// What a submission proposes as evidence. It becomes control evidence only when a reviewer
+/// accepts it.
 #[derive(Deserialize, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-struct SubmittedDocument {
-    document_id: String,
-    version: i32,
-    /// SHA-256 the server computed over the stored bytes, prefixed with sha256:.
-    digest: String,
-    file_name: String,
-    content_type: String,
-    size_bytes: i64,
+struct SubmittedEvidence {
+    control_revision: i32,
+    title: String,
+    document_reference: String,
+    document_digest: String,
+    /// Day the evidence is about; it governs every period check.
+    evidence_on: NaiveDate,
+    #[serde(flatten)]
+    dates: EvidenceDates,
+    /// When the server received the evidence: the submission's upload time, or for an existing
+    /// record the time it was recorded.
+    recorded_at: DateTime<Utc>,
 }
 
 #[derive(Deserialize, Serialize, ToSchema)]
@@ -303,9 +306,14 @@ struct EvidenceRequestSubmission {
     submitted_by_member_id: String,
     /// The submitter by display name.
     submitted_by: PersonRef,
-    evidence: ManualEvidence,
+    /// The control evidence this submission is: recorded when a reviewer accepted it, or the
+    /// existing record an operator chose. Null while it waits for review, and for a returned or
+    /// rejected submission.
     #[schema(required = true)]
-    document: Option<SubmittedDocument>,
+    manual_evidence_id: Option<String>,
+    evidence: SubmittedEvidence,
+    #[schema(required = true)]
+    document: Option<StoredEvidenceFile>,
 }
 
 /// An earlier submission of the request and the review that returned it.
@@ -760,7 +768,7 @@ pub(crate) async fn submit(
         },
         _ => return Err(invalid()),
     };
-    let (evidence, document) = match input.submission {
+    let proposed = match input.submission {
         SubmissionInput::Existing { manual_evidence_id } => {
             if member.role != Role::Operator {
                 return Err(not_found());
@@ -779,7 +787,21 @@ pub(crate) async fn submit(
             .map_err(access::unavailable)?
             .ok_or_else(not_found)?;
             requested.validate(evidence.evidence_on)?;
-            (evidence, None)
+            let already = |submission: &EvidenceRequestSubmission| {
+                submission.manual_evidence_id.as_deref() == Some(evidence.id.as_str())
+            };
+            if request.submission.as_ref().is_some_and(already)
+                || request
+                    .history
+                    .iter()
+                    .any(|earlier| already(&earlier.submission))
+            {
+                return Err(api_error(
+                    StatusCode::CONFLICT,
+                    "evidence_submission_unchanged",
+                ));
+            }
+            Proposal::existing(evidence)?
         }
         SubmissionInput::Record {
             title,
@@ -790,21 +812,15 @@ pub(crate) async fn submit(
         } => {
             dates.validate(evidence_on)?;
             require_dated_by_upload(&mut tx, evidence_on, declared.covers_to).await?;
-            let evidence = record_custody(
-                &mut tx,
-                &member,
-                control_id,
-                Custody {
-                    control_revision: revision,
-                    title: &title,
-                    document_reference: &document_reference,
-                    document_digest: &document_digest,
-                    evidence_on,
-                    dates,
-                },
-            )
-            .await?;
-            (evidence, None)
+            Proposal {
+                manual_evidence_id: None,
+                title,
+                document_reference,
+                document_digest,
+                evidence_on,
+                dates,
+                document: None,
+            }
         }
         SubmissionInput::Document {
             title,
@@ -816,62 +832,55 @@ pub(crate) async fn submit(
             dates.validate(evidence_on)?;
             require_dated_by_upload(&mut tx, evidence_on, declared.covers_to).await?;
             let document_id = positive_id(&document_id)?;
-            let content_digest =
-                files::submittable_version(&mut tx, &member, document_id, version).await?;
-            let evidence = record_custody(
+            let content_digest = files::submittable_version(
                 &mut tx,
                 &member,
-                control_id,
-                Custody {
-                    control_revision: revision,
-                    title: &title,
-                    document_reference: &files::document_reference(document_id, version),
-                    document_digest: &format!("sha256:{content_digest}"),
-                    evidence_on,
-                    dates,
-                },
+                (control_id, request_id),
+                document_id,
+                version,
             )
             .await?;
-            (evidence, Some((document_id, version, content_digest)))
+            Proposal {
+                manual_evidence_id: None,
+                title,
+                document_reference: files::document_reference(document_id, version),
+                document_digest: format!("sha256:{content_digest}"),
+                evidence_on,
+                dates,
+                document: Some((document_id, version, content_digest)),
+            }
         }
     };
     let attempt = request
         .submission
         .as_ref()
         .map_or(1, |latest| latest.attempt + 1);
-    let evidence_id = positive_id(&evidence.id)?;
-    if request
-        .history
-        .iter()
-        .any(|earlier| earlier.submission.evidence.id == evidence.id)
-        || request
-            .submission
-            .as_ref()
-            .is_some_and(|latest| latest.evidence.id == evidence.id)
-    {
-        return Err(api_error(
-            StatusCode::CONFLICT,
-            "evidence_submission_unchanged",
-        ));
-    }
     sqlx::query(
         "INSERT INTO control_evidence_request_submissions (workspace_id,control_id,evidence_request_id,
               control_revision,manual_evidence_id,submitted_by_member_id,request_id,request_digest,attempt,
-              document_id,document_version,content_digest)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)",
+              document_id,document_version,content_digest,title,document_reference,document_digest,
+              evidence_on,covers_from,covers_to,valid_until)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19)",
     )
     .bind(&member.workspace_id)
     .bind(control_id)
     .bind(request_id)
     .bind(revision)
-    .bind(evidence_id)
+    .bind(proposed.manual_evidence_id)
     .bind(&member.member_id)
     .bind(input.request_id)
     .bind(digest.as_slice())
     .bind(attempt)
-    .bind(document.as_ref().map(|(id, _, _)| *id))
-    .bind(document.as_ref().map(|(_, version, _)| *version))
-    .bind(document.as_ref().map(|(_, _, digest)| digest.as_str()))
+    .bind(proposed.document.as_ref().map(|(id, _, _)| *id))
+    .bind(proposed.document.as_ref().map(|(_, version, _)| *version))
+    .bind(proposed.document.as_ref().map(|(_, _, digest)| digest.as_str()))
+    .bind(&proposed.title)
+    .bind(&proposed.document_reference)
+    .bind(&proposed.document_digest)
+    .bind(proposed.evidence_on)
+    .bind(proposed.dates.covers_from)
+    .bind(proposed.dates.covers_to)
+    .bind(proposed.dates.valid_until)
     .execute(&mut *tx)
     .await
     .map_err(access::unavailable)?;
@@ -891,39 +900,30 @@ pub(crate) async fn submit(
     ))
 }
 
-struct Custody<'a> {
-    control_revision: i32,
-    title: &'a str,
-    document_reference: &'a str,
-    document_digest: &'a str,
+/// What a submission proposes as evidence, kept on the request until a reviewer accepts it.
+struct Proposal {
+    /// The existing control evidence an operator chose; none for new evidence.
+    manual_evidence_id: Option<i64>,
+    title: String,
+    document_reference: String,
+    document_digest: String,
     evidence_on: NaiveDate,
     dates: EvidenceDates,
+    document: Option<(i64, i32, String)>,
 }
 
-/// Records the custody metadata of a new submission under a fresh request ID of its own.
-async fn record_custody(
-    connection: &mut PgConnection,
-    member: &Member,
-    control_id: i64,
-    custody: Custody<'_>,
-) -> Result<ManualEvidence, ApiFailure> {
-    let evidence_nonce = access::random_token()
-        .map_err(|_| api_error(StatusCode::INTERNAL_SERVER_ERROR, "access_unavailable"))?;
-    insert_metadata(
-        connection,
-        member,
-        control_id,
-        NewManualEvidence {
-            control_revision: custody.control_revision,
-            title: custody.title,
-            document_reference: custody.document_reference,
-            document_digest: custody.document_digest,
-            evidence_on: custody.evidence_on,
-            dates: custody.dates,
-            request_id: &evidence_nonce,
-        },
-    )
-    .await
+impl Proposal {
+    fn existing(evidence: ManualEvidence) -> Result<Self, ApiFailure> {
+        Ok(Self {
+            manual_evidence_id: Some(positive_id(&evidence.id)?),
+            title: evidence.title,
+            document_reference: evidence.document_reference,
+            document_digest: evidence.document_digest,
+            evidence_on: evidence.evidence_on,
+            dates: evidence.dates,
+            document: None,
+        })
+    }
 }
 
 fn bind_actor(

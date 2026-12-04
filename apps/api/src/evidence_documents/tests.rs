@@ -874,6 +874,7 @@ fn a_document_replay_must_match_title_classification_owner_version_and_file() {
             classification: input.classification,
             owner_member_id: &input.owner_member_id,
             request_id: &input.request_id,
+            evidence_request: None,
         };
         same_document_upload(upload, &fields, &replayed(file))
     };

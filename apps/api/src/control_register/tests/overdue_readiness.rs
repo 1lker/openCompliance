@@ -80,9 +80,6 @@ async fn overdue_readiness_counts_open_pinned_work_and_pages_across_control_ties
     )
     .await;
     assert_eq!(status, StatusCode::CREATED, "{submitted}");
-    let evidence_id = submitted["request"]["submission"]["evidence"]["id"]
-        .as_str()
-        .unwrap();
     definition["requestId"] = json!("changed-control");
     definition["expectedRevision"] = json!(1);
     definition["title"] = json!("Later readiness scope");
@@ -94,7 +91,7 @@ async fn overdue_readiness_counts_open_pinned_work_and_pages_across_control_ties
     )
     .await;
     assert_eq!(status, StatusCode::CREATED, "{revised}");
-    let review = json!({"workspaceId":workspace,"memberId":"peer","requestId":"follow-up-review","manualEvidenceId":evidence_id,
+    let review = json!({"workspaceId":workspace,"memberId":"peer","requestId":"follow-up-review","attempt":1,
         "review":{"kind":"follow_up_requested","reason":"Provide supplementary evidence.",
             "followUp":{"assigneeMemberId":"operator","prompt":"Follow up on the original control revision.","dueOn":today}}});
     let (status, reviewed) = call(

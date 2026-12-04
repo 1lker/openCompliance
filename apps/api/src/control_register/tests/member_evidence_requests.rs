@@ -1,10 +1,13 @@
 use std::{fs, os::unix::fs::PermissionsExt};
 
-use chrono::NaiveDate;
+use chrono::{DateTime, NaiveDate, Utc};
 use sha2::{Digest as _, Sha256};
 
 use super::*;
-use crate::evidence_store::EvidenceStore;
+use crate::{
+    control_register::manual_evidence::{dated_by_upload, latest_date_in_effect},
+    evidence_store::EvidenceStore,
+};
 
 const ENGAGEMENTS: &str = "/api/audit-engagements";
 
@@ -55,6 +58,82 @@ impl Fixture {
             .unwrap()
     }
 
+    /// The latest calendar date that has begun anywhere, on the database clock.
+    async fn latest_date(&self) -> NaiveDate {
+        let now: DateTime<Utc> = sqlx::query_scalar("SELECT statement_timestamp()")
+            .fetch_one(&self.pool)
+            .await
+            .unwrap();
+        latest_date_in_effect(now)
+    }
+
+    /// The control's manual evidence as an operator lists it.
+    async fn control_evidence(&self, operator: &str, control: &str) -> Vec<Value> {
+        let (status, listed) = call(
+            &self.app,
+            &format!("{CONTROLS}/{control}/manual-evidence"),
+            Some(operator),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{listed}");
+        listed["evidence"].as_array().unwrap().clone()
+    }
+
+    /// A scope entry the control is linked to, for readiness reads.
+    async fn scope(&self, operator: &str, member: &str, control: &str) -> String {
+        let (status, scope) = call(
+            &self.app,
+            "/api/program/scope",
+            Some(operator),
+            Some(
+                json!({"workspaceId":self.workspace,"memberId":member,"requestId":"scope",
+                "kind":"system","name":"Production","description":"Production systems"}),
+            ),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED, "{scope}");
+        let scope = scope["entry"]["id"].as_str().unwrap().to_owned();
+        sqlx::query(
+            "INSERT INTO control_scope_links
+                (workspace_id,control_id,control_revision,scope_entry_id,linked_by_member_id)
+             VALUES ($1,$2::bigint,1,$3::bigint,$4)",
+        )
+        .bind(&self.workspace)
+        .bind(control)
+        .bind(&scope)
+        .bind(member)
+        .execute(&self.pool)
+        .await
+        .unwrap();
+        scope
+    }
+
+    /// Whether scoped readiness counts current manual evidence on the control.
+    async fn has_current_manual_evidence(
+        &self,
+        operator: &str,
+        scope: &str,
+        control: &str,
+    ) -> bool {
+        let (status, page) = call(
+            &self.app,
+            &format!("/api/workspace/readiness/control-evidence?scopeEntryId={scope}"),
+            Some(operator),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{page}");
+        let row = page["controls"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|row| row["id"] == control)
+            .cloned()
+            .unwrap();
+        row["hasCurrentManualEvidence"].as_bool().unwrap()
+    }
+
     async fn control(&self, operator: &str, member: &str) -> String {
         let (status, control) = call(
             &self.app,
@@ -81,9 +160,9 @@ impl Fixture {
         json!({"workspaceId":self.workspace,"memberId":member,"requestId":request_id,"submission":submission})
     }
 
-    fn review(&self, member: &str, request_id: &str, evidence: &Value, review: Value) -> Value {
+    fn review(&self, member: &str, request_id: &str, submitted: &Value, review: Value) -> Value {
         json!({"workspaceId":self.workspace,"memberId":member,"requestId":request_id,
-            "manualEvidenceId":evidence["request"]["submission"]["evidence"]["id"],"review":review})
+            "attempt":submitted["request"]["submission"]["attempt"],"review":review})
     }
 
     async fn upload(&self, path: &str, cookie: &str, bytes: &[u8]) -> (StatusCode, Value) {
@@ -287,9 +366,18 @@ async fn a_participant_answers_their_own_request_with_a_file_and_a_second_operat
     assert_eq!(status, StatusCode::OK, "{retried}");
     assert_eq!(retried["request"]["submission"], *receipt);
     assert_eq!(fixture.submissions(&request).await, 1);
+    // Until a reviewer accepts it, the submission is not the control's evidence.
+    assert!(receipt["manualEvidenceId"].is_null());
+    assert!(
+        fixture
+            .control_evidence(&operator, &control)
+            .await
+            .is_empty()
+    );
 
-    // Evidence about a day, or a declared period, that has not ended by the upload is refused.
-    let tomorrow = fixture.today().await.succ_opt().unwrap().to_string();
+    // Evidence about a day, or a declared period, that has not begun anywhere by the upload is
+    // refused.
+    let tomorrow = fixture.latest_date().await.succ_opt().unwrap().to_string();
     let after_upload = (
         StatusCode::UNPROCESSABLE_ENTITY,
         json!({"error":"evidence_date_after_upload"}),
@@ -319,6 +407,19 @@ async fn a_participant_answers_their_own_request_with_a_file_and_a_second_operat
         after_upload
     );
     assert_eq!(fixture.submissions(&other).await, 0);
+    // The latest date that has begun anywhere is a member's own today, wherever they are.
+    let (status, latest) = call(
+        &fixture.app,
+        &other_submit,
+        Some(&office),
+        Some(fixture.submit(
+            "office",
+            "latest",
+            record("Visitor log", &fixture.latest_date().await.to_string()),
+        )),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{latest}");
 
     // A return sends the request back with the reason and keeps the first submission.
     let review = format!("{detail}/review");
@@ -357,6 +458,12 @@ async fn a_participant_answers_their_own_request_with_a_file_and_a_second_operat
     assert_eq!(history[0]["review"]["reviewedByMemberId"], "second");
     assert_eq!(resubmitted["request"]["submission"]["attempt"], 2);
     assert_eq!(fixture.submissions(&request).await, 2);
+    assert!(
+        fixture
+            .control_evidence(&operator, &control)
+            .await
+            .is_empty()
+    );
 
     // A second operator accepts; the control shows both dates and the independent reviewer.
     let (status, accepted) = call(
@@ -455,6 +562,23 @@ async fn a_submitter_reviews_their_own_submission_only_when_no_other_operator_co
     .await;
     assert_eq!(status, StatusCode::CREATED, "{reviewed}");
     assert_eq!(reviewed["request"]["review"]["independent"], true);
+    // Accepting with a follow-up request is an acceptance too, by an independent reviewer here.
+    let follow_up = |member: &str| {
+        json!({"kind":"follow_up_requested","reason":"Accepted; confirm the next batch.",
+            "followUp":{"assigneeMemberId":member,"prompt":"Confirm the next batch.","dueOn":"2030-02-02"}})
+    };
+    let followed = accepted_with_follow_up(
+        &fixture,
+        &owner,
+        "owner",
+        &other,
+        "other",
+        &control,
+        follow_up("owner"),
+    )
+    .await;
+    assert_eq!(followed["acceptance"]["independent"], true);
+    assert_eq!(followed["acceptance"]["reviewedBy"]["id"], "other");
 
     // In a workspace with one operator, the submitter accepts and the record says no
     // independent reviewer, in the control view and in the audit handoff.
@@ -497,6 +621,18 @@ async fn a_submitter_reviews_their_own_submission_only_when_no_other_operator_co
     .await;
     let record = &evidence["evidence"][0];
     assert_eq!(record["acceptance"]["independent"], false);
+    let followed = accepted_with_follow_up(
+        &solo,
+        &operator,
+        "solo",
+        &operator,
+        "solo",
+        &control,
+        follow_up("solo"),
+    )
+    .await;
+    assert_eq!(followed["acceptance"]["independent"], false);
+    assert_eq!(followed["acceptance"]["reviewedBy"]["id"], "solo");
     let (status, engagement) = call(
         &solo.app,
         ENGAGEMENTS,
@@ -657,4 +793,364 @@ async fn a_request_whose_assignee_left_is_flagged_and_reassigned_with_a_reason()
     assert_eq!(recorded, 1);
     let (_, work) = call(&fixture.app, "/api/my-work", Some(&successor), None).await;
     assert_eq!(open_work(&work), vec![request]);
+}
+
+/// Asks `submitter` for evidence, has them submit, and has `reviewer` accept it with a follow-up
+/// request. Returns the control evidence the acceptance recorded.
+async fn accepted_with_follow_up(
+    fixture: &Fixture,
+    submitter_session: &str,
+    submitter: &str,
+    reviewer_session: &str,
+    reviewer: &str,
+    control: &str,
+    review: Value,
+) -> Value {
+    let requests = format!("{CONTROLS}/{control}/evidence-requests");
+    let (status, asked) = call(
+        &fixture.app,
+        &requests,
+        Some(reviewer_session),
+        Some(fixture.ask(reviewer, "follow-up-parent", submitter)),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{asked}");
+    let detail = format!("{requests}/{}", asked["request"]["id"].as_str().unwrap());
+    let (status, submitted) = call(
+        &fixture.app,
+        &format!("{detail}/submit"),
+        Some(submitter_session),
+        Some(fixture.submit(
+            submitter,
+            "follow-up-parent",
+            record("Backup restore batch", "2026-03-12"),
+        )),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{submitted}");
+    let (status, reviewed) = call(
+        &fixture.app,
+        &format!("{detail}/review"),
+        Some(reviewer_session),
+        Some(fixture.review(reviewer, "follow-up", &submitted, review)),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{reviewed}");
+    assert_eq!(
+        reviewed["request"]["review"]["decision"],
+        "follow_up_requested"
+    );
+    let evidence = reviewed["request"]["review"]["manualEvidenceId"].clone();
+    assert_eq!(
+        reviewed["request"]["submission"]["manualEvidenceId"],
+        evidence
+    );
+    fixture
+        .control_evidence(reviewer_session, control)
+        .await
+        .into_iter()
+        .find(|row| row["id"] == evidence)
+        .unwrap()
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn only_an_accepted_submission_becomes_control_evidence_with_its_file() {
+    let fixture = Fixture::new().await;
+    let operator = fixture.member("operator", Role::Operator).await;
+    let second = fixture.member("second", Role::Operator).await;
+    let engineer = fixture.member("engineer", Role::Participant).await;
+    let auditor = fixture.member("auditor", Role::Reviewer).await;
+    let control = fixture.control(&operator, "operator").await;
+    let scope = fixture.scope(&operator, "operator", &control).await;
+    let requests = format!("{CONTROLS}/{control}/evidence-requests");
+    let mut details = Vec::new();
+    for key in ["rejected", "accepted"] {
+        let (status, asked) = call(
+            &fixture.app,
+            &requests,
+            Some(&operator),
+            Some(fixture.ask("operator", key, "engineer")),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED, "{asked}");
+        details.push(format!(
+            "{requests}/{}",
+            asked["request"]["id"].as_str().unwrap()
+        ));
+    }
+    let bytes = b"%PDF-1.7 synthetic March firewall review";
+    let sha256 = format!("sha256:{:x}", Sha256::digest(bytes));
+    let mut submitted = Vec::new();
+    for (detail, key) in details.iter().zip(["rejected", "accepted"]) {
+        let (status, uploaded) = fixture
+            .upload(
+                &format!(
+                    "{detail}/documents?workspaceId={}&memberId=engineer&requestId={key}\
+                     &title=Firewall%20review&classification=internal&fileName=firewall.pdf&sha256={sha256}",
+                    fixture.workspace
+                ),
+                &engineer,
+                bytes,
+            )
+            .await;
+        assert_eq!(status, StatusCode::CREATED, "{uploaded}");
+        let (status, body) = call(
+            &fixture.app,
+            &format!("{detail}/submit"),
+            Some(&engineer),
+            Some(fixture.submit(
+                "engineer",
+                key,
+                json!({"kind":"document","title":"Firewall review",
+                "documentId":uploaded["document"]["id"],"version":uploaded["version"]["version"],
+                "evidenceOn":"2026-03-15"}),
+            )),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED, "{body}");
+        assert_eq!(
+            body["request"]["submission"]["document"]["fileName"],
+            "firewall.pdf"
+        );
+        submitted.push(body);
+    }
+
+    // Waiting for review, neither submission is evidence anywhere.
+    let (reader, session, target, entry) = (&fixture, &operator, &control, &scope);
+    let unaccepted = move |label: &'static str| async move {
+        assert!(
+            reader.control_evidence(session, target).await.is_empty(),
+            "{label}"
+        );
+        assert!(
+            !reader
+                .has_current_manual_evidence(session, entry, target)
+                .await,
+            "{label}"
+        );
+    };
+    unaccepted("pending").await;
+    let (status, rejected) = call(
+        &fixture.app,
+        &format!("{}/review", details[0]),
+        Some(&second),
+        Some(fixture.review(
+            "second",
+            "reject",
+            &submitted[0],
+            json!({"kind":"rejected","reason":"Wrong firewall."}),
+        )),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{rejected}");
+    assert!(rejected["request"]["review"]["manualEvidenceId"].is_null());
+    assert!(rejected["request"]["submission"]["manualEvidenceId"].is_null());
+    unaccepted("rejected").await;
+
+    // Accepted, the submission is the control's evidence with its file, both dates and the reviewer.
+    let (status, accepted) = call(
+        &fixture.app,
+        &format!("{}/review", details[1]),
+        Some(&second),
+        Some(fixture.review(
+            "second",
+            "accept",
+            &submitted[1],
+            json!({"kind":"accepted","reason":"Complete review."}),
+        )),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{accepted}");
+    let evidence = fixture.control_evidence(&operator, &control).await;
+    assert_eq!(evidence.len(), 1);
+    let current = &evidence[0];
+    assert_eq!(
+        current["id"],
+        accepted["request"]["review"]["manualEvidenceId"]
+    );
+    assert_eq!(current["evidenceOn"], "2026-03-15");
+    assert_eq!(
+        current["recordedAt"],
+        submitted[1]["request"]["submission"]["submittedAt"]
+    );
+    assert_eq!(current["submittedByMemberId"], "engineer");
+    assert_eq!(current["acceptance"]["reviewedBy"]["id"], "second");
+    assert_eq!(
+        current["document"],
+        submitted[1]["request"]["submission"]["document"]
+    );
+    assert!(
+        fixture
+            .has_current_manual_evidence(&operator, &scope, &control)
+            .await
+    );
+    let download = format!(
+        "/api/documents/{}/versions/{}/download",
+        current["document"]["documentId"].as_str().unwrap(),
+        current["document"]["version"]
+    );
+    for (session, expected) in [
+        (&operator, StatusCode::OK),
+        (&engineer, StatusCode::FORBIDDEN),
+    ] {
+        let response = fixture
+            .app
+            .clone()
+            .oneshot(
+                Request::get(&download)
+                    .header(header::COOKIE, session)
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), expected);
+    }
+
+    // Only the accepted record can be selected for the March engagement and handed off.
+    let (status, engagement) = call(
+        &fixture.app,
+        ENGAGEMENTS,
+        Some(&operator),
+        Some(json!({"workspaceId":fixture.workspace,"memberId":"operator","requestId":"march",
+            "title":"March firewall","periodFrom":"2026-03-01","periodUntil":"2026-04-01",
+            "accessStartsOn":"2026-01-01","accessEndsOn":"2999-12-31","reviewerMemberId":"auditor",
+            "selections":[],"manualEvidenceSelections":[{"controlId":control,"manualEvidenceId":current["id"]}]})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{engagement}");
+    let base = format!("{ENGAGEMENTS}/{}", engagement["id"].as_str().unwrap());
+    let (status, released) = call(
+        &fixture.app,
+        &format!("{base}/release"),
+        Some(&operator),
+        Some(json!({"workspaceId":fixture.workspace,"memberId":"operator"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{released}");
+    let (status, handoff) = call(
+        &fixture.app,
+        &format!("{base}/export"),
+        Some(&auditor),
+        Some(json!({"workspaceId":fixture.workspace,"memberId":"auditor"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{handoff}");
+    let handed = handoff["manualEvidence"].as_array().unwrap();
+    assert_eq!(handed.len(), 1);
+    assert_eq!(handed[0]["evidence"]["id"], current["id"]);
+    assert_eq!(
+        handed[0]["evidence"]["document"]["fileName"],
+        "firewall.pdf"
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_participant_uploads_only_for_an_open_request_of_their_own_and_submits_only_its_files() {
+    let fixture = Fixture::new().await;
+    let operator = fixture.member("operator", Role::Operator).await;
+    let engineer = fixture.member("engineer", Role::Participant).await;
+    let _ = fixture.member("office", Role::Participant).await;
+    let control = fixture.control(&operator, "operator").await;
+    let requests = format!("{CONTROLS}/{control}/evidence-requests");
+    let mut ids = Vec::new();
+    for (key, assignee) in [
+        ("first", "engineer"),
+        ("second", "engineer"),
+        ("office", "office"),
+    ] {
+        let (status, asked) = call(
+            &fixture.app,
+            &requests,
+            Some(&operator),
+            Some(fixture.ask("operator", key, assignee)),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED, "{asked}");
+        ids.push(asked["request"]["id"].as_str().unwrap().to_owned());
+    }
+    let bytes = b"%PDF-1.7 synthetic visitor log";
+    let sha256 = format!("sha256:{:x}", Sha256::digest(bytes));
+    let query = format!(
+        "workspaceId={}&memberId=engineer&requestId=file&title=Visitor%20log\
+         &classification=internal&fileName=visitors.pdf&sha256={sha256}",
+        fixture.workspace
+    );
+
+    // Outside a request of their own, a participant creates no document.
+    let (status, _) = fixture
+        .upload(
+            &format!("/api/documents?{query}&ownerMemberId=operator"),
+            &engineer,
+            bytes,
+        )
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert_eq!(
+        fixture
+            .upload(
+                &format!("{requests}/{}/documents?{query}", ids[2]),
+                &engineer,
+                bytes
+            )
+            .await,
+        (StatusCode::NOT_FOUND, json!({"error":"not_found"}))
+    );
+
+    // The same client key on two requests stores one document for each request.
+    let mut uploaded = Vec::new();
+    for id in &ids[..2] {
+        let (status, body) = fixture
+            .upload(
+                &format!("{requests}/{id}/documents?{query}"),
+                &engineer,
+                bytes,
+            )
+            .await;
+        assert_eq!(status, StatusCode::CREATED, "{body}");
+        uploaded.push(body["document"]["id"].clone());
+    }
+    assert_ne!(uploaded[0], uploaded[1]);
+
+    // A file uploaded for one request is not submitted for another.
+    let document = |id: &Value| json!({"kind":"document","title":"Visitor log","documentId":id,"version":1,"evidenceOn":"2026-03-15"});
+    assert_eq!(
+        call(
+            &fixture.app,
+            &format!("{requests}/{}/submit", ids[1]),
+            Some(&engineer),
+            Some(fixture.submit("engineer", "crossed", document(&uploaded[0])))
+        )
+        .await,
+        (StatusCode::NOT_FOUND, json!({"error":"not_found"}))
+    );
+    let (status, own) = call(
+        &fixture.app,
+        &format!("{requests}/{}/submit", ids[1]),
+        Some(&engineer),
+        Some(fixture.submit("engineer", "own", document(&uploaded[1]))),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{own}");
+}
+
+#[test]
+fn evidence_dated_on_a_members_own_today_is_never_after_the_upload() {
+    let day = |text: &str| NaiveDate::parse_from_str(text, "%Y-%m-%d").unwrap();
+    // 01:00 on 15 March at UTC+03 is 22:00 on 14 March in UTC.
+    let uploaded_at = DateTime::parse_from_rfc3339("2026-03-14T22:00:00Z")
+        .unwrap()
+        .with_timezone(&Utc);
+    assert!(dated_by_upload(uploaded_at, day("2026-03-15"), None).is_ok());
+    assert!(dated_by_upload(uploaded_at, day("2026-03-01"), Some(day("2026-03-15"))).is_ok());
+    // 16 March has not begun anywhere yet: UTC+14 is still on 15 March.
+    for (evidence_on, declared_end) in [
+        (day("2026-03-16"), None),
+        (day("2026-03-15"), Some(day("2026-03-16"))),
+    ] {
+        let refused = dated_by_upload(uploaded_at, evidence_on, declared_end).unwrap_err();
+        assert_eq!(refused.0, StatusCode::UNPROCESSABLE_ENTITY);
+    }
 }

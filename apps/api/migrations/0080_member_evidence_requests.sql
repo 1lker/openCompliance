@@ -3,6 +3,36 @@
 -- submission and every earlier one stays in the request's history. A submission may carry a
 -- stored document version instead of a custodian reference. A request can be reassigned with a
 -- reason, and the reassignment is kept.
+--
+-- A submission is not control evidence until a reviewer accepts it: it keeps what it proposes on
+-- the request, and acceptance records the control evidence. An earlier submission that recorded
+-- its control evidence when it was made, and that nobody accepted yet, gives that record back to
+-- the request. Such a record was written in the same transaction as its submission, by the same
+-- member, so both rows share their inserting transaction. A record that existed before, that an
+-- engagement selected, or that another submission also names stays control evidence.
+CREATE TEMPORARY TABLE pending_submission_evidence AS
+SELECT submission.workspace_id, submission.control_id, submission.evidence_request_id,
+       submission.manual_evidence_id
+FROM control_evidence_request_submissions submission
+JOIN control_manual_evidence evidence
+  ON (evidence.workspace_id, evidence.control_id, evidence.id)
+   = (submission.workspace_id, submission.control_id, submission.manual_evidence_id)
+WHERE evidence.xmin = submission.xmin
+  AND evidence.submitted_by_member_id = submission.submitted_by_member_id
+  AND evidence.recorded_at <= submission.submitted_at
+  AND NOT EXISTS (
+      SELECT 1 FROM control_evidence_request_reviews review
+      WHERE (review.workspace_id, review.control_id, review.evidence_request_id)
+          = (submission.workspace_id, submission.control_id, submission.evidence_request_id))
+  AND NOT EXISTS (
+      SELECT 1 FROM audit_engagement_manual_evidence selected
+      WHERE (selected.workspace_id, selected.control_id, selected.manual_evidence_id)
+          = (evidence.workspace_id, evidence.control_id, evidence.id))
+  AND NOT EXISTS (
+      SELECT 1 FROM control_evidence_request_submissions other
+      WHERE (other.workspace_id, other.control_id, other.manual_evidence_id)
+          = (evidence.workspace_id, evidence.control_id, evidence.id)
+        AND other.evidence_request_id <> submission.evidence_request_id);
 
 ALTER TYPE control_evidence_request_status ADD VALUE 'returned';
 ALTER TYPE control_evidence_request_review_kind ADD VALUE 'returned';
@@ -28,6 +58,14 @@ ALTER TABLE control_evidence_request_submissions
     ADD COLUMN document_version integer,
     ADD COLUMN content_digest text,
     ADD CHECK (num_nonnulls(document_id, document_version, content_digest) IN (0, 3)),
+    ADD COLUMN title text CHECK (length(title) BETWEEN 1 AND 160),
+    ADD COLUMN document_reference text CHECK (document_reference ~ '^[A-Za-z0-9._-]{1,160}$'),
+    ADD COLUMN document_digest text CHECK (document_digest ~ '^sha256:[0-9a-f]{64}$'),
+    ADD COLUMN evidence_on date CHECK (evidence_on BETWEEN DATE '0001-01-01' AND DATE '9999-12-31'),
+    ADD COLUMN covers_from date CHECK (covers_from BETWEEN DATE '0001-01-01' AND DATE '9999-12-31'),
+    ADD COLUMN covers_to date CHECK (covers_to BETWEEN DATE '0001-01-01' AND DATE '9999-12-31'),
+    ADD COLUMN valid_until date CHECK (valid_until BETWEEN DATE '0001-01-01' AND DATE '9999-12-31'),
+    ALTER COLUMN manual_evidence_id DROP NOT NULL,
     DROP CONSTRAINT control_evidence_request_submissions_pkey,
     ADD PRIMARY KEY (workspace_id, control_id, evidence_request_id, attempt),
     ADD FOREIGN KEY (workspace_id, control_id, evidence_request_id, control_revision)
@@ -35,16 +73,64 @@ ALTER TABLE control_evidence_request_submissions
     ADD FOREIGN KEY (workspace_id, document_id, document_version, content_digest)
         REFERENCES evidence_document_versions (workspace_id, document_id, version, content_digest);
 
+UPDATE control_evidence_request_submissions submission
+SET title = evidence.title, document_reference = evidence.document_reference,
+    document_digest = evidence.document_digest, evidence_on = evidence.evidence_on,
+    covers_from = evidence.covers_from, covers_to = evidence.covers_to, valid_until = evidence.valid_until
+FROM control_manual_evidence evidence
+WHERE (evidence.workspace_id, evidence.control_id, evidence.id)
+    = (submission.workspace_id, submission.control_id, submission.manual_evidence_id);
+
+UPDATE control_evidence_request_submissions submission SET manual_evidence_id = NULL
+FROM pending_submission_evidence pending
+WHERE (pending.workspace_id, pending.control_id, pending.evidence_request_id)
+    = (submission.workspace_id, submission.control_id, submission.evidence_request_id);
+
+DELETE FROM control_manual_evidence evidence
+USING pending_submission_evidence pending
+WHERE (pending.workspace_id, pending.control_id, pending.manual_evidence_id)
+    = (evidence.workspace_id, evidence.control_id, evidence.id);
+
+DROP TABLE pending_submission_evidence;
+
+-- What the submission proposes as evidence; the control evidence it became, if any, is named by
+-- manual_evidence_id.
+ALTER TABLE control_evidence_request_submissions
+    ALTER COLUMN title SET NOT NULL,
+    ALTER COLUMN document_reference SET NOT NULL,
+    ALTER COLUMN document_digest SET NOT NULL,
+    ALTER COLUMN evidence_on SET NOT NULL,
+    ADD CHECK ((covers_from IS NULL) = (covers_to IS NULL)
+               AND covers_from <= evidence_on AND evidence_on <= covers_to),
+    ADD CHECK (valid_until >= evidence_on);
+
 CREATE INDEX control_evidence_request_submissions_document
     ON control_evidence_request_submissions (workspace_id, document_id, document_version)
     WHERE document_id IS NOT NULL;
 
+-- Only an acceptance names control evidence: the record the accepted submission became.
 ALTER TABLE control_evidence_request_reviews
     ADD COLUMN attempt integer NOT NULL DEFAULT 1,
+    ALTER COLUMN manual_evidence_id DROP NOT NULL,
+    ADD CONSTRAINT control_evidence_request_reviews_acceptance_check
+        CHECK ((decision IN ('accepted', 'follow_up_requested')) = (manual_evidence_id IS NOT NULL)),
     DROP CONSTRAINT control_evidence_request_reviews_pkey,
     ADD PRIMARY KEY (workspace_id, control_id, evidence_request_id, attempt),
     ADD FOREIGN KEY (workspace_id, control_id, evidence_request_id, attempt)
         REFERENCES control_evidence_request_submissions (workspace_id, control_id, evidence_request_id, attempt);
+
+-- A file an assignee uploaded for a request belongs to that request: only it may be submitted
+-- by an assignee who is not an operator.
+CREATE TABLE control_evidence_request_documents (
+    workspace_id text NOT NULL,
+    control_id bigint NOT NULL,
+    evidence_request_id bigint NOT NULL,
+    document_id bigint NOT NULL,
+    PRIMARY KEY (workspace_id, document_id),
+    FOREIGN KEY (workspace_id, control_id, evidence_request_id)
+        REFERENCES control_evidence_requests (workspace_id, control_id, id),
+    FOREIGN KEY (workspace_id, document_id) REFERENCES evidence_documents (workspace_id, id)
+);
 
 CREATE TABLE control_evidence_request_reassignments (
     workspace_id text NOT NULL,

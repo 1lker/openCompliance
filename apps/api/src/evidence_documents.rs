@@ -380,6 +380,7 @@ pub(crate) async fn upload(
             classification: input.classification,
             owner_member_id: &input.owner_member_id,
             request_id: &input.request_id,
+            evidence_request: None,
         },
         received,
         OwnerCheck::ActiveOperator,
@@ -393,6 +394,8 @@ pub(crate) struct NewDocumentFields<'a> {
     pub(crate) classification: Classification,
     pub(crate) owner_member_id: &'a str,
     pub(crate) request_id: &'a str,
+    /// The control and evidence request the document was uploaded for, which it then belongs to.
+    pub(crate) evidence_request: Option<(i64, i64)>,
 }
 
 /// Whether the owner a new document names must be an active operator now.
@@ -449,6 +452,20 @@ pub(crate) async fn create_document(
         let same = same_document_upload(&upload, &fields, &received);
         return finish(tx, member, upload, same, StatusCode::OK).await;
     };
+    if let Some((control_id, evidence_request_id)) = fields.evidence_request {
+        sqlx::query(
+            "INSERT INTO control_evidence_request_documents
+                (workspace_id, control_id, evidence_request_id, document_id)
+             VALUES ($1,$2,$3,$4)",
+        )
+        .bind(&member.workspace_id)
+        .bind(control_id)
+        .bind(evidence_request_id)
+        .bind(id)
+        .execute(&mut *tx)
+        .await
+        .map_err(access::unavailable)?;
+    }
     store_and_finish(state, tx, member, id, 1, fields.request_id, received).await
 }
 

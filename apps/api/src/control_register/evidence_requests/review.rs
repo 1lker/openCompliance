@@ -37,6 +37,7 @@ struct FollowUpRequest {
 enum ReviewInput {
     /// The submission becomes the control's evidence.
     Accepted { reason: String },
+    /// The submission becomes the control's evidence, and a follow-up request asks for more.
     FollowUpRequested {
         reason: String,
         #[serde(rename = "followUp")]
@@ -74,7 +75,8 @@ pub(crate) struct ReviewEvidenceRequest {
     workspace_id: String,
     member_id: String,
     request_id: String,
-    manual_evidence_id: String,
+    /// The submission reviewed: its attempt number on the request.
+    attempt: i32,
     review: ReviewInput,
 }
 
@@ -96,7 +98,9 @@ enum ReviewDecision {
 pub(super) struct EvidenceRequestReview {
     decision: ReviewDecision,
     reason: String,
-    manual_evidence_id: String,
+    /// The control evidence an acceptance recorded or confirmed; null for a return or rejection.
+    #[schema(required = true)]
+    manual_evidence_id: Option<String>,
     reviewed_at: DateTime<Utc>,
     reviewed_by_member_id: String,
     /// The reviewer by display name.
@@ -152,10 +156,12 @@ pub(crate) async fn record(
         &input.member_id,
         &input.request_id,
     )?;
-    let evidence_id = positive_id(&input.manual_evidence_id)?;
+    if input.attempt < 1 {
+        return Err(invalid());
+    }
     input.review.normalize()?;
     let serialized =
-        serde_json::to_vec(&(request_id, evidence_id, &input.review)).map_err(|_| invalid())?;
+        serde_json::to_vec(&(request_id, input.attempt, &input.review)).map_err(|_| invalid())?;
     let digest = Sha256::digest(serialized);
     require_control(&mut tx, &member, control_id, false).await?;
     let (recorded, eligible) = match replay(
@@ -202,7 +208,7 @@ pub(crate) async fn record(
     let submission = request
         .submission
         .ok_or_else(|| api_error(StatusCode::CONFLICT, "evidence_request_not_submitted"))?;
-    if submission.evidence.id != input.manual_evidence_id {
+    if submission.attempt != input.attempt {
         return Err(api_error(
             StatusCode::CONFLICT,
             "evidence_submission_changed",
@@ -248,6 +254,15 @@ pub(crate) async fn record(
             (ReviewDecision::FollowUpRequested, reason, Some(child))
         }
     };
+    let evidence_id = match decision {
+        ReviewDecision::Accepted | ReviewDecision::FollowUpRequested => {
+            Some(match &submission.manual_evidence_id {
+                Some(existing) => positive_id(existing)?,
+                None => accept(&mut tx, &member, control_id, request_id, attempt).await?,
+            })
+        }
+        ReviewDecision::Returned | ReviewDecision::Rejected => None,
+    };
     sqlx::query(
         "INSERT INTO control_evidence_request_reviews (workspace_id,control_id,evidence_request_id,control_revision,
              manual_evidence_id,decision,reason,reviewed_by_member_id,follow_up_request_id,request_id,request_digest,attempt)
@@ -270,6 +285,58 @@ pub(crate) async fn record(
         StatusCode::CREATED,
         Json(EvidenceRequestResponse::seen_by(member, request)),
     ))
+}
+
+/// Records the accepted submission (`request_id`, `attempt`) as control evidence: what it
+/// proposed, its upload time and its submitter. Returns the new record.
+async fn accept(
+    connection: &mut PgConnection,
+    member: &Member,
+    control_id: i64,
+    request_id: i64,
+    attempt: i32,
+) -> Result<i64, ApiFailure> {
+    let nonce = access::random_token()
+        .map_err(|_| api_error(StatusCode::INTERNAL_SERVER_ERROR, "access_unavailable"))?;
+    let (evidence_id, revision) = sqlx::query_as::<_, (i64, i32)>(
+        "INSERT INTO control_manual_evidence (workspace_id,control_id,control_revision,title,
+             document_reference,document_digest,evidence_on,covers_from,covers_to,valid_until,
+             recorded_at,submitted_by_member_id,request_id)
+         SELECT workspace_id,control_id,control_revision,title,document_reference,document_digest,
+             evidence_on,covers_from,covers_to,valid_until,submitted_at,submitted_by_member_id,$5
+         FROM control_evidence_request_submissions
+         WHERE (workspace_id,control_id,evidence_request_id,attempt)=($1,$2,$3,$4)
+         RETURNING id,control_revision",
+    )
+    .bind(&member.workspace_id)
+    .bind(control_id)
+    .bind(request_id)
+    .bind(attempt)
+    .bind(nonce)
+    .fetch_one(&mut *connection)
+    .await
+    .map_err(access::unavailable)?;
+    sqlx::query(
+        "UPDATE control_evidence_request_submissions SET manual_evidence_id=$5
+         WHERE (workspace_id,control_id,evidence_request_id,attempt)=($1,$2,$3,$4)",
+    )
+    .bind(&member.workspace_id)
+    .bind(control_id)
+    .bind(request_id)
+    .bind(attempt)
+    .bind(evidence_id)
+    .execute(&mut *connection)
+    .await
+    .map_err(access::unavailable)?;
+    record_activity(
+        connection,
+        member,
+        control_id,
+        revision,
+        ControlActivity::ManualEvidenceRecorded,
+    )
+    .await?;
+    Ok(evidence_id)
 }
 
 /// Whether an active member other than the reviewer could review a submission. When none

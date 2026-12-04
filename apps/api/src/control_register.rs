@@ -57,6 +57,10 @@ pub(crate) const LATEST_CONTROL_REVISION: &str = "LEFT JOIN LATERAL (
 /// SQL: today's calendar day in UTC on the database clock.
 pub(crate) const TODAY_UTC: &str = "(statement_timestamp() AT TIME ZONE 'UTC')::date";
 
+/// Seconds east of UTC of the largest offset in use, UTC+14. The calendar date there is the
+/// latest one that has begun anywhere; a later date has not started for anyone yet.
+pub(crate) const LATEST_UTC_OFFSET_SECONDS: i32 = 14 * 60 * 60;
+
 /// SQL predicate: a due or review date that is before today in UTC. Every overdue list
 /// uses this one definition so the same record is overdue everywhere.
 pub(crate) fn date_overdue(date: &str) -> String {

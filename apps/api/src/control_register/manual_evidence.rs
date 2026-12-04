@@ -6,14 +6,14 @@ use axum::{
     },
     http::{HeaderMap, StatusCode},
 };
-use chrono::{DateTime, Datelike, NaiveDate, Utc};
+use chrono::{DateTime, Datelike, FixedOffset, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, PgConnection};
 use utoipa::ToSchema;
 
 use super::{
-    ControlActivity, ControlQuery, PAGE_SIZE, TODAY_UTC, invalid, not_found, operator, positive_id,
-    record_activity,
+    ControlActivity, ControlQuery, LATEST_UTC_OFFSET_SECONDS, PAGE_SIZE, invalid, not_found,
+    operator, positive_id, record_activity,
     revisions::{current_revision, require_control},
     text,
 };
@@ -32,27 +32,44 @@ pub(crate) fn evidence_fields(evidence: &str) -> String {
         "{evidence}.id::text AS id, {evidence}.control_revision, {evidence}.title, {evidence}.document_reference,
          {evidence}.document_digest, {evidence}.evidence_on, {evidence}.covers_from, {evidence}.covers_to,
          {evidence}.valid_until, {evidence}.recorded_at, {evidence}.submitted_by_member_id,
-         {} AS acceptance",
-        acceptance_json(evidence)
+         {} AS acceptance, {} AS document",
+        acceptance_json(evidence),
+        evidence_file_json(evidence)
     )
 }
 
-/// SQL: the [`ManualEvidence`] from the `control_manual_evidence` row named `evidence` as JSON.
-pub(crate) fn evidence_json(evidence: &str) -> String {
+/// SQL: the stored document version that the row named `holder` (with `workspace_id`,
+/// `document_id` and `document_version` columns) carries, as JSON.
+pub(crate) fn stored_file_json(holder: &str) -> String {
     format!(
-        "jsonb_build_object('id',{evidence}.id::text,'controlRevision',{evidence}.control_revision,
-          'title',{evidence}.title,'documentReference',{evidence}.document_reference,
-          'documentDigest',{evidence}.document_digest,'evidenceOn',{evidence}.evidence_on,
-          'recordedAt',{evidence}.recorded_at,'submittedByMemberId',{evidence}.submitted_by_member_id,
-          'coversFrom',{evidence}.covers_from,'coversTo',{evidence}.covers_to,'validUntil',{evidence}.valid_until,
-          'acceptance',{})",
-        acceptance_json(evidence)
+        "(SELECT jsonb_build_object('documentId',stored.document_id::text,'version',stored.version,
+                'digest','sha256:'||stored.content_digest,'fileName',stored.file_name,
+                'contentType',stored.content_type,'sizeBytes',stored.size_bytes)
+          FROM evidence_document_versions stored
+          WHERE (stored.workspace_id,stored.document_id,stored.version)
+              =({holder}.workspace_id,{holder}.document_id,{holder}.document_version))"
+    )
+}
+
+/// SQL: the stored file the `control_manual_evidence` row named `evidence` is, as JSON: the
+/// document version of the evidence request submission it was accepted from, or JSON null for
+/// a custodian reference.
+fn evidence_file_json(evidence: &str) -> String {
+    format!(
+        "COALESCE((
+            SELECT {} FROM control_evidence_request_submissions holder
+            WHERE (holder.workspace_id,holder.control_id,holder.manual_evidence_id)
+                =({evidence}.workspace_id,{evidence}.control_id,{evidence}.id)
+              AND holder.document_id IS NOT NULL
+            ORDER BY holder.evidence_request_id, holder.attempt LIMIT 1
+         ),'null'::jsonb)",
+        stored_file_json("holder")
     )
 }
 
 /// SQL: the latest review that accepted the `control_manual_evidence` row named `evidence` through
-/// an evidence request, as JSON, or JSON null. The reviewer carries no membership status, so
-/// every role may read it.
+/// an evidence request, as JSON, or JSON null. Accepting with a follow-up request accepts too. The
+/// reviewer carries no membership status, so every role may read it.
 fn acceptance_json(evidence: &str) -> String {
     format!(
         "COALESCE((
@@ -69,11 +86,14 @@ fn acceptance_json(evidence: &str) -> String {
                 =(accepted.workspace_id,accepted.control_id,accepted.evidence_request_id,accepted.attempt)
             WHERE (accepted.workspace_id,accepted.control_id,accepted.manual_evidence_id)
                 =({evidence}.workspace_id,{evidence}.control_id,{evidence}.id)
-              AND accepted.decision='accepted'
+              AND accepted.decision IN ({ACCEPTING_DECISIONS})
             ORDER BY accepted.reviewed_at DESC LIMIT 1
          ),'null'::jsonb)"
     )
 }
+
+/// SQL list of the review decisions that accept a submission as control evidence.
+pub(crate) const ACCEPTING_DECISIONS: &str = "'accepted','follow_up_requested'";
 
 #[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -184,13 +204,13 @@ pub(super) fn validate_metadata(
 pub(crate) struct ManualEvidence {
     pub(super) id: String,
     pub(crate) control_revision: i32,
-    title: String,
-    document_reference: String,
+    pub(super) title: String,
+    pub(super) document_reference: String,
     pub(crate) document_digest: String,
     pub(crate) evidence_on: NaiveDate,
     #[serde(flatten)]
     #[sqlx(flatten)]
-    dates: EvidenceDates,
+    pub(super) dates: EvidenceDates,
     /// When the server recorded the evidence: its upload time. The evidence date says what
     /// day the evidence is about and governs every period check.
     recorded_at: DateTime<Utc>,
@@ -201,6 +221,25 @@ pub(crate) struct ManualEvidence {
     #[serde(default)]
     #[schema(required = true)]
     acceptance: Option<EvidenceAcceptance>,
+    /// The stored file the evidence is, when an accepted submission carried one; null for a
+    /// custodian reference to a document kept elsewhere.
+    #[sqlx(json)]
+    #[serde(default)]
+    #[schema(required = true)]
+    document: Option<StoredEvidenceFile>,
+}
+
+/// A stored document version that evidence carries.
+#[derive(Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct StoredEvidenceFile {
+    pub(crate) document_id: String,
+    pub(crate) version: i32,
+    /// SHA-256 the server computed over the stored bytes, prefixed with sha256:.
+    pub(crate) digest: String,
+    pub(crate) file_name: String,
+    pub(crate) content_type: String,
+    pub(crate) size_bytes: i64,
 }
 
 #[derive(Clone, Deserialize, Serialize, ToSchema)]
@@ -223,21 +262,39 @@ pub(crate) fn evidence_date_after_upload() -> ApiFailure {
     )
 }
 
-/// Refuses an evidence date, or the end of a period the submitter declared, later than the
-/// upload day on the database clock in UTC.
+/// The latest calendar date that has begun anywhere at `now`: the date at UTC+14. A member east
+/// of UTC can always give their own today.
+pub(crate) fn latest_date_in_effect(now: DateTime<Utc>) -> NaiveDate {
+    let latest = FixedOffset::east_opt(LATEST_UTC_OFFSET_SECONDS)
+        .expect("The largest offset in use is a valid UTC offset");
+    now.with_timezone(&latest).date_naive()
+}
+
+/// Refuses an evidence date, or the end of a period the submitter declared, that has not begun
+/// anywhere at `uploaded_at`.
+pub(crate) fn dated_by_upload(
+    uploaded_at: DateTime<Utc>,
+    evidence_on: NaiveDate,
+    declared_end: Option<NaiveDate>,
+) -> Result<(), ApiFailure> {
+    let latest = latest_date_in_effect(uploaded_at);
+    if evidence_on > latest || declared_end.is_some_and(|end| end > latest) {
+        return Err(evidence_date_after_upload());
+    }
+    Ok(())
+}
+
+/// [`dated_by_upload`] at the upload time on the database clock.
 pub(crate) async fn require_dated_by_upload(
     connection: &mut PgConnection,
     evidence_on: NaiveDate,
     declared_end: Option<NaiveDate>,
 ) -> Result<(), ApiFailure> {
-    let upload_day = sqlx::query_scalar::<_, NaiveDate>(&format!("SELECT {TODAY_UTC}"))
+    let uploaded_at = sqlx::query_scalar::<_, DateTime<Utc>>("SELECT statement_timestamp()")
         .fetch_one(connection)
         .await
         .map_err(access::unavailable)?;
-    if evidence_on > upload_day || declared_end.is_some_and(|end| end > upload_day) {
-        return Err(evidence_date_after_upload());
-    }
-    Ok(())
+    dated_by_upload(uploaded_at, evidence_on, declared_end)
 }
 
 impl ManualEvidence {
