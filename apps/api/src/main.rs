@@ -28,6 +28,7 @@ mod github_transport;
 mod github_window_store;
 mod google_cloud;
 mod google_routes;
+mod google_schedule;
 mod handoff_package;
 mod members;
 mod my_work;
@@ -183,6 +184,10 @@ pub(crate) struct AppState {
         google_routes::complete,
         google_routes::latest,
         google_routes::export,
+        google_routes::screen::status,
+        google_routes::screen::configure_schedule,
+        google_routes::screen::decide,
+        google_routes::screen::disconnect,
         connector_contract::routes::export,
         oidc_routes::options,
         oidc_routes::start,
@@ -596,6 +601,14 @@ async fn main() -> Result<(), Box<dyn Error>> {
     let evidence_schedule =
         tokio::spawn(control_register::evidence_schedule::job::run(state.clone()));
     let google = google_routes::Config::load(&state.access, state.oidc.is_some())?;
+    if let Some(config) = google.as_deref()
+        && let Some(user_ids) = config.legacy_user_ids()
+    {
+        google_routes::roster::seed_legacy(&state.pool, config.workspace(), user_ids).await?;
+    }
+    let google_scheduler = google
+        .clone()
+        .map(|config| tokio::spawn(google_schedule::run(state.clone(), config)));
     let google_cloud = google_cloud::Config::load(&state.access, state.oidc.is_some())?;
     let google_cloud_schedule = google_cloud
         .clone()
@@ -648,6 +661,10 @@ async fn main() -> Result<(), Box<dyn Error>> {
     }
     evidence_schedule.abort();
     let _ = evidence_schedule.await;
+    if let Some(scheduler) = google_scheduler {
+        scheduler.abort();
+        let _ = scheduler.await;
+    }
     if let Some(schedule) = google_cloud_schedule {
         schedule.abort();
         let _ = schedule.await;
@@ -878,6 +895,22 @@ fn app(state: AppState, web_dist: &Path) -> Router {
         .route(
             "/connectors/google-workspace/latest",
             get(google_routes::latest),
+        )
+        .route(
+            "/connectors/google-workspace/status",
+            get(google_routes::screen::status),
+        )
+        .route(
+            "/connectors/google-workspace/schedule",
+            put(google_routes::screen::configure_schedule),
+        )
+        .route(
+            "/connectors/google-workspace/roster/{user_id}",
+            post(google_routes::screen::decide),
+        )
+        .route(
+            "/connectors/google-workspace/disconnect",
+            post(google_routes::screen::disconnect),
         )
         .route("/connectors/github", get(github_routes::status))
         .route("/connectors/google-cloud", get(google_cloud::routes::read))

@@ -28,6 +28,7 @@ const REASON_LABELS: Record<CoverageReason, string> = {
   rate_limit: "The provider limited requests",
   source_unavailable: "The source was unavailable",
   out_of_licence: "Outside the provider licence",
+  unconfirmed_roster: "A roster difference is not yet decided",
 };
 
 export function testHref(ruleId?: string) {

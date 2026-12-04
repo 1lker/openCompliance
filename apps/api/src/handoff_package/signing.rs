@@ -8,8 +8,8 @@ use std::{fmt, io, sync::Arc};
 
 use chrono::{DateTime, Utc};
 use ring::{
-    aead::{Aad, LessSafeKey, NONCE_LEN, Nonce},
-    rand::{SecureRandom, SystemRandom},
+    aead::LessSafeKey,
+    rand::SystemRandom,
     signature::{Ed25519KeyPair, KeyPair},
 };
 use serde::Serialize;
@@ -54,40 +54,14 @@ impl SigningSecret {
     }
 
     fn seal(&self, aad: &[u8], plain: &[u8]) -> Result<Vec<u8>, SigningError> {
-        let mut nonce = [0; NONCE_LEN];
-        SystemRandom::new()
-            .fill(&mut nonce)
-            .map_err(|_| SigningError::Unavailable)?;
-        let mut sealed = plain.to_vec();
-        self.0
-            .seal_in_place_append_tag(
-                Nonce::assume_unique_for_key(nonce),
-                Aad::from(aad),
-                &mut sealed,
-            )
-            .map_err(|_| SigningError::Unavailable)?;
-        let mut out = nonce.to_vec();
-        out.append(&mut sealed);
-        Ok(out)
+        server_secret::seal(&self.0, aad, plain).map_err(|_| SigningError::Unavailable)
     }
 
     fn open(&self, aad: &[u8], sealed: &[u8]) -> Result<Ed25519KeyPair, SigningError> {
-        if sealed.len() < NONCE_LEN {
-            return Err(SigningError::Unreadable);
-        }
-        let (nonce, ciphertext) = sealed.split_at(NONCE_LEN);
-        let nonce =
-            Nonce::try_assume_unique_for_key(nonce).map_err(|_| SigningError::Unreadable)?;
-        let mut buffer = ciphertext.to_vec();
-        let pair = self
-            .0
-            .open_in_place(nonce, Aad::from(aad), &mut buffer)
-            .map_err(|_| SigningError::Unreadable)
-            .and_then(|plain| {
-                Ed25519KeyPair::from_pkcs8(plain).map_err(|_| SigningError::Unreadable)
-            });
-        buffer.fill(0);
-        pair
+        server_secret::open(&self.0, aad, sealed, |plain| {
+            Ed25519KeyPair::from_pkcs8(plain).ok()
+        })
+        .ok_or(SigningError::Unreadable)
     }
 }
 
