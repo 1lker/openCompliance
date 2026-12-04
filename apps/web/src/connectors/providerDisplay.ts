@@ -6,8 +6,11 @@ type ProviderDisplay = {
   label: string;
   /** What the provider's selected resources are. */
   resources: string;
-  /** Where an operator connects it. */
-  setup: { href: string; label: string };
+  /**
+   * Where an operator connects it: its screen in the app, and its section of the setup guide as GitHub
+   * anchors the heading (null while the guide has no section for it, so the link opens the guide's top).
+   */
+  setup: { href: string; label: string; guideAnchor: string | null };
 };
 
 /**
@@ -18,11 +21,11 @@ export const providerDisplay: Record<ConnectorProvider, ProviderDisplay> = {
   github: {
     label: "GitHub",
     resources: "Repositories",
-    setup: { href: workspaceHref("github"), label: "Open GitHub connection" },
+    setup: { href: workspaceHref("github"), label: "Open GitHub connection", guideAnchor: "github-app-setup" },
   },
   google_workspace: {
     label: "Google Workspace",
     resources: "Customer and users",
-    setup: { href: workspaceHref("google-workspace"), label: "Open Google Workspace" },
+    setup: { href: workspaceHref("google-workspace"), label: "Open Google Workspace", guideAnchor: "google-workspace-setup" },
   },
 };

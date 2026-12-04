@@ -12,7 +12,7 @@ import { InfoDrawer } from "../ui/overlay/InfoDrawer";
 import { Region } from "../ui/Region";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { workspaceHref } from "../routes/paths";
-import { CONNECTOR_SETUP_GUIDE_URL, CONNECTOR_STATES, notCountedReason, RequirementCodes } from "./display";
+import { CONNECTOR_STATES, notCountedReason, RequirementCodes, setupGuideHref } from "./display";
 import type { CoverageConnector, CoverageTest } from "./transport";
 
 function Controls({ test }: { test: CoverageTest }) {
@@ -37,7 +37,7 @@ function Controls({ test }: { test: CoverageTest }) {
 }
 
 function TestCoverage({ connector, test }: { connector: CoverageConnector; test: CoverageTest }) {
-  const reason = notCountedReason(connector, test.covers);
+  const reason = notCountedReason(connector, test);
   if (reason) return <Text type="supporting" color="secondary">{reason}</Text>;
   return (
     <Text type="supporting" color="secondary">
@@ -93,7 +93,7 @@ export default function ConnectorPeek({ connector, hasFrameworks, onClose }: {
           </MetadataListItem>
         </MetadataList>
         <HStack gap={4} wrap="wrap">
-          <Link href={CONNECTOR_SETUP_GUIDE_URL} isExternalLink hasUnderline>Setup guide</Link>
+          <Link href={setupGuideHref(connector.provider)} isExternalLink hasUnderline>Setup guide</Link>
           <Link href={workspaceHref("setup-check")} hasUnderline>Open Setup check</Link>
         </HStack>
         <Divider />

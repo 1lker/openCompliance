@@ -1,13 +1,20 @@
 import { Code } from "@astryxdesign/core/Code";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
-import { requirementsByFramework } from "../test-catalog/display";
+import { providerDisplay } from "../connectors/providerDisplay";
+import { partialReadReason, requirementsByFramework } from "../test-catalog/display";
 import type { ConnectionHealthState } from "../ui/status/ConnectorHealthText";
 import { workspaceHref } from "../routes/paths";
-import type { CoverageConnector, CoverageConnectorState, CoverageRequirement } from "./transport";
+import type { CoverageConnector, CoverageConnectorState, CoverageRequirement, CoverageTest } from "./transport";
 
 /** The connector setup guide in the repository: the steps to connect each connector, step by step. */
 export const CONNECTOR_SETUP_GUIDE_URL = "https://github.com/1lker/openCompliance/blob/main/docs/connector-setup.md";
+
+/** The guide opened on the connector's own section, or at its top while the guide has none for it. */
+export function setupGuideHref(provider: CoverageConnector["provider"]) {
+  const anchor = providerDisplay[provider].setup.guideAnchor;
+  return anchor ? `${CONNECTOR_SETUP_GUIDE_URL}#${anchor}` : CONNECTOR_SETUP_GUIDE_URL;
+}
 
 type ConnectorState = {
   /** The connection fact, drawn by the connection health family. */
@@ -19,16 +26,13 @@ type ConnectorState = {
 };
 
 export const CONNECTOR_STATES: Record<CoverageConnectorState, ConnectorState> = {
-  not_set_up: { health: "not_configured", notCounted: "Not connected, so nothing it would test is covered yet." },
+  not_set_up: { health: "not_configured", notCounted: "Not connected, so none of its tests has run yet." },
   never_run: {
     health: "configured", detail: "No complete run yet",
     notCounted: "Connected, and none of its tests has completed a run yet.",
   },
   healthy: { health: "verified" },
-  degraded: {
-    health: "degraded", detail: "Rate limited or partly read",
-    notCounted: "Needs attention, so its earlier runs are not counted.",
-  },
+  degraded: { health: "degraded", detail: "Rate limited or partly read" },
   failing: {
     health: "failing", detail: "Access refused or unreachable",
     notCounted: "Needs attention, so its earlier runs are not counted.",
@@ -45,10 +49,19 @@ export function countOf(count: number, total: number) {
   return `${count} of ${total}`;
 }
 
-/** Why a test does not count as coverage now, or undefined when it does. */
-export function notCountedReason(connector: CoverageConnector, covers: boolean) {
-  if (covers) return undefined;
-  return CONNECTOR_STATES[connector.state].notCounted ?? "This test has not completed a run yet.";
+/**
+ * Why a test does not count as coverage now, or undefined when it does. A connector that needs
+ * attention still counts each test whose latest run read its whole scope.
+ */
+export function notCountedReason(connector: CoverageConnector, test: CoverageTest) {
+  if (test.covers) return undefined;
+  const state = CONNECTOR_STATES[connector.state].notCounted;
+  if (state) return state;
+  const reason = partialReadReason(test.partialRunReason, test.partialReasons);
+  if (reason || test.lastCompleteRunAt) {
+    return `Its latest run did not read its whole scope${reason ? `: ${reason}` : "."}`;
+  }
+  return "This test has not completed a run yet.";
 }
 
 /** Requirement codes grouped under the framework that defines them, the codes in monospace. */

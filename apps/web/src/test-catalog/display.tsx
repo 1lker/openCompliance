@@ -36,11 +36,17 @@ export function reasonText(reasons: CoverageReason[]) {
   return reasons.map((reason) => REASON_LABELS[reason]).join(", ");
 }
 
+/** Why a run read only part of its scope, in the GitHub schedule's words when it recorded a reason. */
+export function partialReadReason(runReason: string | null, coverageReasons: CoverageReason[]) {
+  const scheduled = runReason ? RUN_REASONS.get(runReason) : undefined;
+  if (scheduled) return scheduled;
+  return coverageReasons.length > 0 ? reasonText(coverageReasons) : undefined;
+}
+
 /** Why a scope's latest run could not decide, in the same words as the GitHub schedule. */
 function scopeReason(scope: TestScopeState) {
-  const scheduled = scope.runReason ? RUN_REASONS.get(scope.runReason) : undefined;
-  if (scheduled) return scheduled;
-  if (scope.coverageReasons.length > 0) return reasonText(scope.coverageReasons);
+  const reason = partialReadReason(scope.runReason, scope.coverageReasons);
+  if (reason) return reason;
   return scope.coverage === "complete" ? undefined : "Coverage incomplete";
 }
 

@@ -40,7 +40,7 @@ export default function FrameworkCounts({ frameworks, isNarrow }: { frameworks: 
           {frameworkName(framework)}
           <Text type="supporting">With an automated test: <Count framework={framework} count={framework.withTest} isSupporting /></Text>
           <Text type="supporting">Manual evidence only: <Count framework={framework} count={framework.manualOnly} isSupporting /></Text>
-          <Text type="supporting">Covered by a test that has run: <Count framework={framework} count={framework.covered} isSupporting /></Text>
+          <Text type="supporting">With a test that has run: <Count framework={framework} count={framework.covered} isSupporting /></Text>
         </VStack>
       ),
     }]
@@ -48,12 +48,18 @@ export default function FrameworkCounts({ frameworks, isNarrow }: { frameworks: 
       { key: "framework", header: "Framework", renderCell: frameworkName },
       { key: "withTest", header: "With an automated test", renderCell: (framework) => <Count framework={framework} count={framework.withTest} /> },
       { key: "manualOnly", header: "Manual evidence only", renderCell: (framework) => <Count framework={framework} count={framework.manualOnly} /> },
-      { key: "covered", header: "Covered by a test that has run", renderCell: (framework) => <Count framework={framework} count={framework.covered} /> },
+      { key: "covered", header: "With a test that has run", renderCell: (framework) => <Count framework={framework} count={framework.covered} /> },
     ];
   return (
     <Region title="Frameworks" headingId={FRAMEWORKS_HEADING_ID}
       meta={frameworks.length > 0 ? `${frameworks.length} active` : undefined}
-      description="A requirement is covered when a connected connector's test for it has completed a run.">
+      description={(
+        <>
+          A requirement counts here when a connected connector's test for it has completed a run. It can count here and
+          still have no control; the <Link href={workspaceHref("frameworks")} hasUnderline>Frameworks</Link> list shows
+          which requirements have one.
+        </>
+      )}>
       {frameworks.length === 0 ? (
         <EmptyState title="No framework is active" isCompact headingLevel={3}
           description="Activate a framework to see which of its requirements the connectors can test."

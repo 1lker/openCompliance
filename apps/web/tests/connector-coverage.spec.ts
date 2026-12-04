@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import { scanAccessibility } from "./support/accessibility";
-import { coverage, githubNotCounted, mockConnectorCoverage, nothingConnected, operator } from "./support/connectorCoverage";
+import { coverage, githubDegraded, githubNotCounted, mockConnectorCoverage, nothingConnected, operator } from "./support/connectorCoverage";
 
 const reviewer = { workspaceId: "northwind", memberId: "daniel-okafor", role: "reviewer" } satisfies WorkspaceAccess;
 const tester = { workspaceId: "northwind", memberId: "mara-lindqvist", role: "tester" } satisfies WorkspaceAccess;
@@ -28,6 +28,8 @@ test("an operator sees the counts of each active framework and each connector's 
     await expect(frameworks).toContainText(count);
   }
   await expect(frameworks.getByRole("link", { name: "GDPR" })).toHaveAttribute("href", "/frameworks?pack=shipped%2Feu-gdpr%2F2016-679");
+  await expect(frameworks.getByRole("link", { name: "Frameworks", exact: true })).toHaveAttribute("href", "/frameworks");
+  await expect(frameworks).not.toContainText(/covered/i);
 
   await expect(connectorRow(page, "GitHub")).toContainText("Connected");
   await expect(connectorRow(page, "GitHub")).toContainText("1 test");
@@ -54,7 +56,8 @@ test("a connector opens its tests, controls and requirements in a side panel the
   const manual = panel.getByRole("region", { name: "Stays manual without this connector" });
   await expect(manual.getByText("CC5.2", { exact: true })).toBeVisible();
   await expect(panel.getByRole("link", { name: "Open Setup check" })).toHaveAttribute("href", "/setup-check");
-  await expect(panel.getByRole("link", { name: "Setup guide" })).toHaveAttribute("href", /docs\/connector-setup\.md$/);
+  await expect(panel.getByRole("link", { name: "Setup guide" }))
+    .toHaveAttribute("href", "https://github.com/1lker/openCompliance/blob/main/docs/connector-setup.md#github-app-setup");
   await expect(panel.getByRole("link", { name: "Open GitHub connection" })).toHaveAttribute("href", "/github");
   expect((await scanPage(page)).violations).toEqual([]);
 
@@ -65,17 +68,19 @@ test("a connector opens its tests, controls and requirements in a side panel the
   await expect(page).toHaveURL(/\/connector-coverage$/);
 });
 
-test("a connector that is not set up lists what it would test and says nothing is covered yet", async ({ page }) => {
+test("a connector that is not set up lists what it would test and says none of its tests has run yet", async ({ page }) => {
   await mockSession(page);
   await mockConnectorCoverage(page, nothingConnected());
   await page.goto("/connector-coverage?connector=google_workspace");
   const panel = page.getByRole("dialog", { name: "Google Workspace" });
-  await expect(panel.getByText("Not connected, so nothing it would test is covered yet.")).toBeVisible();
+  await expect(panel.getByText("Not connected, so none of its tests has run yet.")).toBeVisible();
   await expect(panel.getByText("Counts as coverage.")).toHaveCount(0);
   await expect(panel.getByText("ART-32", { exact: true }).first()).toBeVisible();
   await expect(panel.getByText(/Adopt Two-step verification for administrators on/)).toBeVisible();
   await expect(panel.getByRole("link", { name: "Frameworks" })).toHaveAttribute("href", "/frameworks");
   await expect(panel.getByRole("link", { name: "Open Google Workspace" })).toHaveAttribute("href", "/google-workspace");
+  await expect(panel.getByRole("link", { name: "Setup guide" }))
+    .toHaveAttribute("href", "https://github.com/1lker/openCompliance/blob/main/docs/connector-setup.md#google-workspace-setup");
   const frameworks = page.getByRole("region", { name: "Frameworks" });
   await expect(frameworks).toContainText("0 of 33");
   await expect(frameworks).not.toContainText("2 of 33");
@@ -83,7 +88,6 @@ test("a connector that is not set up lists what it would test and says nothing i
 
 for (const [state, reason] of [
   ["never_run", "Connected, and none of its tests has completed a run yet."],
-  ["degraded", "Needs attention, so its earlier runs are not counted."],
   ["failing", "Needs attention, so its earlier runs are not counted."],
 ] as const) {
   test(`a ${state.replace("_", " ")} connector's tests are not counted as coverage`, async ({ page }) => {
@@ -95,6 +99,21 @@ for (const [state, reason] of [
     await expect(panel.getByText("Counts as coverage.")).toHaveCount(0);
   });
 }
+
+test("a degraded connector still counts a test whose latest run read its whole scope, and not one that was rate limited", async ({ page }) => {
+  await mockSession(page);
+  await mockConnectorCoverage(page, githubDegraded());
+  await page.goto("/connector-coverage");
+  await expect(connectorRow(page, "GitHub")).toContainText("Needs attention");
+  await page.goto("/connector-coverage?connector=github");
+  const panel = page.getByRole("dialog", { name: "GitHub" });
+  const test = (title: string) => panel.getByRole("listitem").filter({ has: page.getByRole("link", { name: title, exact: true }) });
+  await expect(test("Change approval").getByText("Counts as coverage.")).toBeVisible();
+  await expect(test("Branch protection").getByText("Its latest run did not read its whole scope: GitHub rate limited collection."))
+    .toBeVisible();
+  await expect(test("Branch protection").getByText("Counts as coverage.")).toHaveCount(0);
+  expect((await scanPage(page)).violations).toEqual([]);
+});
 
 test("before any framework is active the view says so and links to Frameworks, and the connectors stay listed", async ({ page }) => {
   await mockSession(page);

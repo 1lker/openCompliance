@@ -31,7 +31,8 @@ export const twoStepRequirements = [
 const changeApproval: Test = {
   ruleId: "github.change-approval", title: "Change approval",
   checks: "Every merged pull request was approved by someone other than its author, on its final changes, before it was merged.",
-  lastCompleteRunAt: "2026-12-03T09:05:00Z", covers: true, requirements: changeApprovalRequirements,
+  lastCompleteRunAt: "2026-12-03T09:05:00Z", covers: true, partialReasons: [], partialRunReason: null,
+  requirements: changeApprovalRequirements,
   intendedControls: [{ controlId: "15", title: "Independent approval of production changes", controlRevision: 1, ruleVersion: "github.change-approval@1" }],
   starterControls: [],
 };
@@ -39,7 +40,8 @@ const changeApproval: Test = {
 const twoStep: Test = {
   ruleId: "google-workspace.selected-super-admin-2sv", title: "Administrator 2-Step Verification",
   checks: "Every active account in the confirmed administrator roster is enrolled in 2-Step Verification and has it enforced.",
-  lastCompleteRunAt: null, covers: false, requirements: twoStepRequirements,
+  lastCompleteRunAt: null, covers: false, partialReasons: [], partialRunReason: null,
+  requirements: twoStepRequirements,
   intendedControls: [],
   starterControls: [{ entryId: "admin-two-step-verification", title: "Two-step verification for administrators" }],
 };
@@ -77,12 +79,33 @@ export function nothingConnected(): View {
 }
 
 /** GitHub in a state that does not count as coverage, whatever its tests have run. */
-export function githubNotCounted(state: Exclude<Connector["state"], "healthy">): View {
+export function githubNotCounted(state: Exclude<Connector["state"], "healthy" | "degraded">): View {
   const view = coverage();
   return {
     ...view,
     connectors: view.connectors.map((connector) => connector.provider === "github"
       ? { ...connector, state, tests: connector.tests.map((test) => ({ ...test, covers: false })) }
+      : connector),
+  };
+}
+
+/**
+ * GitHub needs attention. Change approval's latest run read its whole scope and still counts; a
+ * second test's latest run was rate limited, so it does not.
+ */
+export function githubDegraded(): View {
+  const view = coverage();
+  const rateLimited: Test = {
+    ruleId: "github.branch-protection", title: "Branch protection",
+    checks: "Every protected branch requires a review before merging.",
+    lastCompleteRunAt: null, covers: false, partialReasons: [], partialRunReason: "source_rate_limited",
+    requirements: [requirement(soc2, "CC6.8", "Preventing unauthorised software")],
+    intendedControls: [], starterControls: [],
+  };
+  return {
+    ...view,
+    connectors: view.connectors.map((connector) => connector.provider === "github"
+      ? { ...connector, state: "degraded", tests: [...connector.tests, rateLimited] }
       : connector),
   };
 }
