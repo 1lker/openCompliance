@@ -188,6 +188,39 @@ test("operators reissue a sign-in code that is shown once", async ({ page }) => 
   await expect(page.getByRole("button", { name: "Actions for Tess Tester" })).toBeFocused();
 });
 
+test("a member with no display name reads Name not set, with the ID as plain text, in the table, the menu and both dialogs", async ({ page }) => {
+  await mockSession(page);
+  const writes: Array<{ path: string; body: unknown }> = [];
+  const nameless: Row = { ...tester, memberId: "svc-9f3a2c71", displayName: null, role: "reviewer" };
+  const other: Row = { ...tester, memberId: "svc-4b8e1d05", displayName: null, role: "participant" };
+  await mockDirectory(page, [owner, nameless, other], writes);
+  await page.goto("/?view=members");
+  const table = page.getByRole("table", { name: "Workspace members" });
+  const row = table.getByRole("row").filter({ hasText: nameless.memberId });
+  await expect(row.getByText("Name not set", { exact: true })).toBeVisible();
+  // Two members with no name are told apart by their IDs, plain text and not a chip with a copy control.
+  await expect(table.getByText(other.memberId, { exact: true })).toBeVisible();
+  await expect(row.getByText(nameless.memberId, { exact: true })).toBeVisible();
+  await expect(table.getByRole("button", { name: /^Copy/ })).toHaveCount(0);
+  await expect(table.locator("code")).toHaveCount(0);
+
+  await openMenu(page, `Name not set (${nameless.memberId})`);
+  await page.getByRole("menuitem", { name: "Change role" }).click();
+  const roleDialog = page.getByRole("dialog", { name: "Change role for Name not set" });
+  await expect(roleDialog).toContainText(nameless.memberId);
+  await expect(roleDialog).toContainText("This member is signed out and signs in again");
+  await expect(roleDialog.locator("code")).toHaveCount(0);
+  await roleDialog.getByRole("button", { name: "Cancel" }).click();
+
+  await openMenu(page, `Name not set (${nameless.memberId})`);
+  await page.getByRole("menuitem", { name: "Issue new sign-in code" }).click();
+  const codeDialog = page.getByRole("alertdialog", { name: "Sign-in code for Name not set" });
+  await expect(codeDialog).toContainText(nameless.memberId);
+  await expect(codeDialog).toContainText("Share it with this member through a private channel");
+  const scan = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]));
+  expect(scan.violations).toEqual([]);
+});
+
 test("deactivation confirms with focus on Cancel and stays open after a failure", async ({ page }) => {
   await mockSession(page);
   const writes: Array<{ path: string; body: unknown }> = [];

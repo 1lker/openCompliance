@@ -12,6 +12,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { Fragment, useCallback, useEffect, useRef, useState, type RefCallback, type RefObject } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
+import { memberInSentence } from "../people/personRecord";
 import { SIGNED_IN_PERSON_LABEL, useMemberPeople } from "../people/useMemberPeople";
 import { Person, type PersonRecord } from "../ui/Person";
 import { DateText } from "../ui/DateText";
@@ -20,7 +21,7 @@ import OneTimeCodeDialog from "../members/OneTimeCodeDialog";
 import type { OneTimeCode } from "../members/transport";
 import { EngagementCommandDialogs, type EngagementDialog } from "./EngagementCommandDialogs";
 import { EngagementLifecycleState, EngagementPeriodState } from "./EngagementStates";
-import { EngagementTeamSection, reviewerName } from "./EngagementTeamSection";
+import { EngagementTeamSection } from "./EngagementTeamSection";
 import InviteReviewerDrawer from "./InviteReviewerDrawer";
 import { useEngagementTeam } from "./useEngagementTeam";
 import { EngagementFeedbackSection } from "./EngagementFeedbackSection";
@@ -408,7 +409,7 @@ export function EngagementDetailSheet({
           busy={team.busy}
           onRemove={async (reviewer) => {
             const done = await team.remove(reviewer.memberId);
-            if (done) toast.done(`${reviewerName(reviewer)} no longer has access to this engagement.`);
+            if (done) toast.done(`${memberInSentence(reviewer)} no longer has access to this engagement.`);
             return done;
           }}
         />

@@ -1,33 +1,30 @@
 import { Avatar } from "@astryxdesign/core/Avatar";
-import { Code } from "@astryxdesign/core/Code";
 import { HStack } from "@astryxdesign/core/HStack";
 import { Icon } from "@astryxdesign/core/Icon";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { pixel, proportional, Table, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
+import { hasDisplayName, memberLabel } from "../people/personRecord";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import { memberRoles, type MemberRow, type SignInMethod } from "./transport";
 
 export type MemberAction = "role" | "code" | "deactivate";
 
-export function memberName(member: MemberRow) {
-  return member.displayName ?? member.memberId;
-}
-
 /** Accessible name of a row's action menu; the member ID is added only where people share a name. */
 export function memberActionsLabel(member: MemberRow, sharedNames: ReadonlySet<string>) {
-  const name = memberName(member);
+  const name = memberLabel(member);
   return sharedNames.has(name) ? `Actions for ${name} (${member.memberId})` : `Actions for ${name}`;
 }
 
+/** The names that need the member ID beside them: those two members share, and "Name not set". */
 export function sharedMemberNames(members: readonly MemberRow[]) {
   const seen = new Set<string>();
   const shared = new Set<string>();
   for (const member of members) {
-    const name = memberName(member);
-    if (seen.has(name)) shared.add(name);
+    const name = memberLabel(member);
+    if (seen.has(name) || !hasDisplayName(member)) shared.add(name);
     seen.add(name);
   }
   return shared;
@@ -36,19 +33,17 @@ export function sharedMemberNames(members: readonly MemberRow[]) {
 function MemberIdentity({ member, isSelf, showId, isNarrow }: {
   member: MemberRow; isSelf: boolean; showId: boolean; isNarrow: boolean;
 }) {
-  const name = memberName(member);
+  const name = memberLabel(member);
   return (
     <HStack gap={2} vAlign="start">
-      <Avatar name={name} size="sm" tooltip={false} />
+      <Avatar name={member.displayName?.trim() || undefined} size="sm" tooltip={false} />
       <VStack gap={0.5} style={{ minWidth: 0 }}>
         <Text weight="semibold" style={{ overflowWrap: "anywhere" }}>
           <bdi>{name}</bdi>{isSelf && " · You"}
           {isNarrow && <Text weight="normal"> · {member.role ? memberRoles[member.role] : "No role"}</Text>}
         </Text>
         {member.contactEmail && <Text type="supporting" style={{ overflowWrap: "anywhere" }}>{member.contactEmail}</Text>}
-        {showId && member.displayName !== null && (
-          <Text type="supporting"><Code size="inherit" style={{ overflowWrap: "anywhere" }}><bdi>{member.memberId}</bdi></Code></Text>
-        )}
+        {showId && <Text type="supporting" style={{ overflowWrap: "anywhere" }}><bdi>{member.memberId}</bdi></Text>}
         {isNarrow && (
           <HStack as="span" gap={1} vAlign="center" wrap="wrap">
             <MemberStatus member={member} />
@@ -113,7 +108,7 @@ export default function MemberTable({ members, method, selfId, isNarrow, onActio
     width: proportional(2, { minWidth: isNarrow ? 0 : 180 }),
     renderCell: (member) => (
       <MemberIdentity member={member} isSelf={member.memberId === selfId}
-        showId={sharedNames.has(memberName(member))} isNarrow={isNarrow} />
+        showId={sharedNames.has(memberLabel(member))} isNarrow={isNarrow} />
     ),
   };
   const actions: TableColumn<MemberRow> = {

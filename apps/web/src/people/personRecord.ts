@@ -1,4 +1,4 @@
-import type { PersonRecord } from "../ui/Person";
+import { personName, type PersonRecord } from "../ui/Person";
 
 /** Whether `value` is the person object a response sends for member `memberId`. */
 export function isPersonOf(value: unknown, memberId: string | null): value is PersonRecord {
@@ -36,4 +36,27 @@ export function peopleOf<K extends string>(
     if (person) people[key] = person;
   }
   return people;
+}
+
+/** A member a list returns by ID with a display name that may be missing or empty. */
+export type NamedMember = { memberId: string; displayName?: string | null };
+
+/** Whether the member has a display name; without one their ID is what tells them apart. */
+export function hasDisplayName(member: NamedMember): boolean {
+  return Boolean(member.displayName?.trim());
+}
+
+/** The name a member is shown by: the display name, or "Name not set". Never the ID. */
+export function memberLabel(member: NamedMember): string {
+  return personName({ id: member.memberId, displayName: member.displayName ?? "" });
+}
+
+/** A member inside a sentence: by name, with the ID after "Name not set" so two nameless members can be told apart. */
+export function memberInSentence(member: NamedMember): string {
+  return hasDisplayName(member) ? memberLabel(member) : `${memberLabel(member)} (${member.memberId})`;
+}
+
+/** Secondary text of a member option in a picker: the ID of a member with no display name, then `note`. */
+export function memberOptionDescription(member: NamedMember, note?: string | null): string | undefined {
+  return [hasDisplayName(member) ? null : member.memberId, note].filter(Boolean).join(" · ") || undefined;
 }
