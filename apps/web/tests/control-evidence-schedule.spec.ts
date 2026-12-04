@@ -91,8 +91,8 @@ const everyControlEvidenced: ControlEvidenceReadiness = {
   controls: readiness.controls.slice(0, 3),
 };
 
-const openRequest = { id: "904", submitted: false, overdue: true, assignee: priya, reassignedFrom: null, dueOn: "2026-10-15" };
-const submittedRequest = { id: "903", submitted: true, overdue: false, assignee: priya, reassignedFrom: null, dueOn: "2026-07-15" };
+const openRequest = { id: "904", submitted: false, overdue: true, assignee: priya, assigneeActive: true, reassignedFrom: null, dueOn: "2026-10-15" };
+const submittedRequest = { id: "903", submitted: true, overdue: false, assignee: priya, assigneeActive: true, reassignedFrom: null, dueOn: "2026-07-15" };
 
 const periods: EvidencePeriodPage = {
   access: actor,

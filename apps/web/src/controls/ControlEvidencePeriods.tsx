@@ -12,7 +12,7 @@ import type { WorkspaceAccess } from "../api";
 import { DateText } from "../ui/DateText";
 import { useNarrowViewport } from "../policies/useNarrowViewport";
 import type { OcIconName } from "../ui/icons";
-import { Person } from "../ui/Person";
+import { Person, personName } from "../ui/Person";
 import { DueText } from "../ui/status/DueText";
 import type { EvidencePeriod } from "./evidencePeriodsTransport";
 import { evidenceTypeLabel } from "./evidenceType";
@@ -66,8 +66,8 @@ function PeriodRequest({ period }: { period: EvidencePeriod }) {
   if (!request) return <Text type="body" color="secondary">Not requested</Text>;
   return (
     <VStack gap={0.5}>
-      <Person person={request.assignee} secondary={request.reassignedFrom
-        ? `Asked instead of ${request.reassignedFrom.displayName || "an inactive assignee"}` : undefined} />
+      <Person person={request.assignee} operator={request.assigneeActive} secondary={request.reassignedFrom
+        ? `Asked instead of ${personName(request.reassignedFrom)}` : undefined} />
       {request.submitted
         ? <Text type="supporting" color="secondary">Submitted</Text>
         : <DueText date={request.dueOn} state={request.overdue ? "overdue" : "none"} prefix="Due" />}
