@@ -227,7 +227,8 @@ pub(crate) struct CreateAuditEngagement {
     /// Document versions pinned to controls, frozen with their digest and included in the shared 50-item limit.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     document_version_selections: Vec<document_versions::DocumentVersionSelection>,
-    /// Omitted for an unspecified type, which keeps a period like engagements recorded before types.
+    /// Omitted for an unspecified type, which keeps a period like engagements recorded before
+    /// types. Kept for clients written before types existed.
     #[serde(default, skip_serializing_if = "AssuranceType::is_unspecified")]
     assurance_type: AssuranceType,
     /// The as-of date of a point-in-time type, which takes no period.

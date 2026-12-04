@@ -287,11 +287,13 @@ pub(crate) struct SetAssurance {
     /// A point-in-time type for an engagement with an as-of date, a period type for one with a period.
     assurance_type: AssuranceType,
     /// A framework pack recorded in this workspace: imported, or a shipped one activated once.
+    /// The request replaces every attribute: an omitted pack is cleared.
     #[serde(default)]
     framework_pack: Option<FrameworkPackKey>,
     /// Program scope entries of this workspace. Replaces the current list.
     #[serde(default)]
     scope_entry_ids: Vec<String>,
+    /// An omitted firm is cleared.
     #[serde(default)]
     auditor_firm: Option<String>,
 }
