@@ -5,11 +5,11 @@ use sqlx::{PgConnection, Row, postgres::PgRow};
 
 use super::{resolver::Dnssec, rules::Domain};
 use crate::connector_contract::CoverageReason;
+use crate::connector_contract::schedule::LEASE_SECONDS;
 use crate::connector_contract::{
     Provider,
     health::{self, HealthChange, HealthState},
 };
-use crate::github_schedule_store::LEASE_SECONDS;
 
 pub(crate) struct StoredDomain {
     pub(crate) domain: Domain,

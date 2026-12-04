@@ -11,8 +11,8 @@ use super::{
 };
 use crate::{
     AppState,
+    connector_contract::schedule::POLL_INTERVAL,
     control_register::{LATEST_CONTROL_REVISION, ORIGINAL_DEFINITION, TODAY_UTC},
-    github_schedule::POLL_INTERVAL,
 };
 
 pub(crate) async fn run(state: AppState) {

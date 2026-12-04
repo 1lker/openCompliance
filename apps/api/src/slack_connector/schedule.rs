@@ -15,9 +15,11 @@ use super::{
 };
 use crate::{
     AppState, access,
-    connector_contract::{Provider, health, store as checks},
-    github_schedule::POLL_INTERVAL,
-    github_schedule_store::LEASE_SECONDS,
+    connector_contract::{
+        Provider, health,
+        schedule::{LEASE_SECONDS, POLL_INTERVAL},
+        store as checks,
+    },
 };
 
 /// Why a run recorded nothing.

@@ -11,7 +11,7 @@ use super::{
 };
 
 /// How often the schedules are looked at: the GitHub schedule's poll.
-const POLL_INTERVAL: Duration = crate::github_schedule::POLL_INTERVAL;
+const POLL_INTERVAL: Duration = crate::connector_contract::schedule::POLL_INTERVAL;
 
 pub(crate) async fn run(pool: PgPool, resolver: Arc<dyn DnsResolver>) {
     let mut tick = tokio::time::interval(POLL_INTERVAL);

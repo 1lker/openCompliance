@@ -10,8 +10,10 @@ use super::{
     transport::{self, Failure},
 };
 use crate::{
-    access::Member, control_register::PAGE_SIZE, github_schedule::POLL_INTERVAL,
-    github_schedule_store::LEASE_SECONDS, my_work,
+    access::Member,
+    connector_contract::schedule::{LEASE_SECONDS, POLL_INTERVAL},
+    control_register::PAGE_SIZE,
+    my_work,
 };
 
 /// Prepares digests and alerts and delivers what is due, every poll interval.

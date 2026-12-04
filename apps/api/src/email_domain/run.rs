@@ -15,11 +15,11 @@ use super::{
     store::{self, Claim, Trigger},
     walk::Reads,
 };
+use crate::connector_contract::schedule::LEASE_SECONDS;
 use crate::connector_contract::{
     CheckResult, Collection, CollectionRun, CoverageState, Target,
     store::{StoreError, record},
 };
-use crate::github_schedule_store::LEASE_SECONDS;
 
 /// When a run that is about to take the lease must stop reading: its budget is the lease, as
 /// for scheduled GitHub collection. Taken before the claim, so it never ends after the lease.

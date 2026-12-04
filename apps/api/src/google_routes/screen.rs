@@ -27,8 +27,8 @@ use crate::{
     connector_contract::{
         Provider,
         health::{self, HealthState},
+        schedule::INTERVAL_HOURS,
     },
-    github_schedule_store::INTERVAL_HOURS,
 };
 
 pub(crate) const DISCONNECTED: &str = "google_workspace_disconnected";

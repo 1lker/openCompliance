@@ -27,7 +27,7 @@ use crate::{
     ApiError, ApiFailure, AppState,
     access::{self, Member},
     api_error,
-    github_schedule_store::INTERVAL_HOURS,
+    connector_contract::schedule::INTERVAL_HOURS,
 };
 
 const DOMAIN_ADDED: &str = "email_domain_added";

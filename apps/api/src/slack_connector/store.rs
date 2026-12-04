@@ -7,8 +7,7 @@ use utoipa::ToSchema;
 
 use super::client::Identity;
 use crate::{
-    connector_contract::Outcome,
-    github_schedule_store::LEASE_SECONDS,
+    connector_contract::{Outcome, schedule::LEASE_SECONDS},
     people::{PersonRef, person_sql},
 };
 
