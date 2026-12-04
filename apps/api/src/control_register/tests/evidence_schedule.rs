@@ -723,8 +723,10 @@ async fn a_deactivated_assignee_hands_the_next_request_to_the_owner_with_a_flag(
     assert_eq!(now["assignee"]["id"], "owner", "{periods}");
     assert_eq!(now["reassignedFrom"]["id"], "deputy");
     assert_eq!(now["reassignedFrom"]["active"], false);
+    assert_eq!(now["assigneeActive"], true);
     let before = &periods["periods"][1]["request"];
     assert_eq!(before["assignee"]["id"], "deputy");
+    assert_eq!(before["assigneeActive"], false);
     assert_eq!(before["reassignedFrom"], Value::Null);
 }
 

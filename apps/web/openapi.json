@@ -26509,12 +26509,17 @@
           "submitted",
           "overdue",
           "assignee",
+          "assigneeActive",
           "reassignedFrom",
           "dueOn"
         ],
         "properties": {
           "assignee": {
             "$ref": "#/components/schemas/PersonRef"
+          },
+          "assigneeActive": {
+            "type": "boolean",
+            "description": "Whether the assignee may still be asked for evidence, as an operator of the workspace."
           },
           "dueOn": {
             "type": "string",

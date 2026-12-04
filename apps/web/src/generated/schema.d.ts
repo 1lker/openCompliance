@@ -5117,6 +5117,8 @@ export interface components {
         };
         PeriodRequest: {
             assignee: components["schemas"]["PersonRef"];
+            /** @description Whether the assignee may still be asked for evidence, as an operator of the workspace. */
+            assigneeActive: boolean;
             /** Format: date */
             dueOn: string;
             id: string;

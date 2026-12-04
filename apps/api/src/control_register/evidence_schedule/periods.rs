@@ -34,6 +34,15 @@ pub(crate) fn person(member: &str) -> String {
     crate::people::person_json("$1", member)
 }
 
+/// SQL predicate: member `member` of the workspace (`$1`) may still be asked for evidence, as an
+/// operator.
+fn active_operator(member: &str) -> String {
+    format!(
+        "EXISTS (SELECT 1 FROM workspace_members member
+                 WHERE (member.workspace_id,member.member_id)=($1,{member}) AND member.role='operator')"
+    )
+}
+
 /// SQL: the current definition of control `$2` in workspace `$1` with its revision and the
 /// member who recorded it.
 fn current_definition() -> String {
@@ -79,6 +88,8 @@ struct PeriodRequest {
     /// Not submitted and past its due date, by the same rule as every other overdue list.
     overdue: bool,
     assignee: PersonRef,
+    /// Whether the assignee may still be asked for evidence, as an operator of the workspace.
+    assignee_active: bool,
     /// The named assignee who was no longer an active operator when the request was made.
     #[schema(required = true)]
     reassigned_from: Option<PersonRef>,
@@ -190,6 +201,7 @@ pub(crate) async fn list(
     require_control(&mut tx, &member, id, false).await?;
     let current = current_definition();
     let assignee = person("request.assignee_member_id");
+    let assignee_active = active_operator("request.assignee_member_id");
     let reassigned = person("period.reassigned_from_member_id");
     let overdue = date_overdue("request.due_on");
     let judged = period_revision("$1", "$2", "periods.range");
@@ -218,7 +230,8 @@ pub(crate) async fn list(
                         'id',request.id::text,
                         'submitted',NOT {REQUEST_UNSUBMITTED},
                         'overdue',{REQUEST_UNSUBMITTED} AND {overdue},
-                        'assignee',{assignee},'reassignedFrom',{reassigned},'dueOn',request.due_on)
+                        'assignee',{assignee},'assigneeActive',{assignee_active},
+                        'reassignedFrom',{reassigned},'dueOn',request.due_on)
                     FROM control_evidence_request_periods period
                     JOIN control_evidence_requests request
                       ON (request.workspace_id,request.control_id,request.id)=(period.workspace_id,period.control_id,period.evidence_request_id)
@@ -522,10 +535,9 @@ pub(super) async fn request_period(
                 schedule.revised_by_member_id
          FROM schedule
          CROSS JOIN LATERAL (
-            SELECT EXISTS (SELECT 1 FROM workspace_members member
-                           WHERE (member.workspace_id,member.member_id)=($1,schedule.named)
-                             AND member.role='operator') AS named_active
-         ) assignee"
+            SELECT {named_active} AS named_active
+         ) assignee",
+        named_active = active_operator("schedule.named"),
     ))
     .bind(input.workspace)
     .bind(input.control)
