@@ -21,6 +21,7 @@ const changeApproval = {
 
 const soc2 = { framework: "aicpa-soc2-security", frameworkName: "SOC 2 Security (Common Criteria)", edition: "2017" };
 const iso27001 = { framework: "iso-iec-27001", frameworkName: "ISO/IEC 27001", edition: "2022" };
+const gdpr = { framework: "eu-gdpr", frameworkName: "GDPR", edition: "2016-679" };
 
 const github: Entry = {
   ruleId: "github.change-approval", title: "Change approval", provider: "github", version: changeApproval.version,
@@ -28,6 +29,7 @@ const github: Entry = {
   resourceScope: "Merged pull requests in the repository the GitHub connection is set up for.",
   cadence: { kind: "scheduled", intervalHours: 24 },
   requirements: [
+    { ...soc2, identifier: "CC5.2", title: "General technology controls" },
     { ...soc2, identifier: "CC8.1", title: "Authorising and testing changes" },
     { ...iso27001, identifier: "A.8.32", title: "Change management" },
   ],
@@ -50,8 +52,9 @@ const google: Entry = {
   cadence: { kind: "on_request" },
   requirements: [
     { ...soc2, identifier: "CC6.1", title: "Logical access protection" },
-    { ...iso27001, identifier: "A.8.2", title: "Privileged access" },
+    { ...iso27001, identifier: "A.5.17", title: "Authentication secrets" },
     { ...iso27001, identifier: "A.8.5", title: "Secure authentication" },
+    { ...gdpr, identifier: "ART-32", title: "Security of processing" },
   ],
   howToFix: "Turn on 2-Step Verification for each listed account and enforce it in the Google Admin console. When evidence is insufficient, reconnect Google Workspace with read access to users and run the check again.",
   versions: [{
@@ -108,6 +111,10 @@ function detail(access: WorkspaceAccess, entry: Entry = github): Detail {
         { controlId: "15", title: "Independent approval of production changes", controlRevision: 1, ruleVersion: changeApproval.version },
       ]
       : [],
+    starterControls: access.role !== "operator" ? []
+      : entry.provider === "github"
+        ? [{ entryId: "change-approval", title: "Independent approval of production changes" }]
+        : [{ entryId: "admin-two-step-verification", title: "Two-step verification for administrators" }],
   };
 }
 
@@ -155,6 +162,24 @@ test("operator reads both tests, opens a run's receipt and follows the link to t
   expect((await scanPage(page)).violations).toEqual([]);
   await page.getByRole("link", { name: "Tests", exact: true }).first().click();
   await expect(page).toHaveURL(/\?view=tests$/);
+});
+
+test("a test no control names yet points the operator to the starter control meant for it", async ({ page }) => {
+  await mockCatalog(page, operator);
+  await page.goto("/?view=tests");
+  const googleRow = page.getByRole("row").filter({ has: page.getByRole("link", { name: "Super admin 2-Step Verification" }) });
+  await expect(googleRow.getByText("ART-32", { exact: true })).toBeVisible();
+
+  await page.goto("/?view=tests&rule=google-workspace.selected-super-admin-2sv");
+  await page.getByRole("button", { name: "Mappings", exact: true }).click();
+  const intended = page.getByRole("region", { name: "Controls that name this test" });
+  await expect(intended.getByText(/Two-step verification for administrators/)).toBeVisible();
+  await expect(intended.getByRole("link", { name: "Open Frameworks" })).toHaveAttribute("href", "/?view=frameworks");
+  const pinned = page.getByRole("region", { name: "Controls that pin this test" });
+  await expect(pinned.getByText(/Two-step verification for administrators/)).toHaveCount(0);
+  const requirements = page.getByRole("region", { name: "Requirements it can support" });
+  await expect(requirements.getByText("ART-32", { exact: true })).toBeVisible();
+  expect((await scanPage(page)).violations).toEqual([]);
 });
 
 test("a disabled or never-run test never reads as passed", async ({ page }) => {

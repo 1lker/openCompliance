@@ -20,8 +20,9 @@ import { Identifier } from "../ui/Identifier";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { CheckTimestamp } from "../WorkspaceOverview";
+import { views } from "../workspace-nav";
 import { cadenceText, EntryState, lastCompleteRun, PROVIDER_LABELS, PROVIDER_SETUP, reasonText, testHref, versionLabel } from "./display";
-import { readRule, type TestCatalogEntry, type TestRuleDetail, type TestRuleVersion, type TestRun } from "./transport";
+import { readRule, type TestCatalogEntry, type TestRuleDetail, type TestRuleVersion, type TestRun, type TestStarterControl } from "./transport";
 
 type Section = "runs" | "details" | "mappings" | "versions";
 
@@ -124,8 +125,26 @@ function Runs({ entry, runs, narrow, operator, more, loadingMore, onMore }: {
   );
 }
 
+const listFormat = new Intl.ListFormat("en", { type: "conjunction" });
+
+/** One empty state for a test no control names: the starter controls that would name it, or how to name it by hand. */
+function NoIntendedControls({ starter }: { starter: TestStarterControl[] }) {
+  if (starter.length === 0) {
+    return (
+      <EmptyState title="No control names this test" isCompact
+        description={`Set a control's evidence type to ${evidenceTypeLabel("continuous_automated")} and choose this test.`} />
+    );
+  }
+  const titles = listFormat.format(starter.map((control) => control.title));
+  return (
+    <EmptyState title="No control names this test" isCompact
+      description={`Adopt the starter ${starter.length === 1 ? "control" : "controls"} ${titles} on Frameworks to name this test.`}
+      actions={<Link href={views.frameworks.href} hasUnderline>Open Frameworks</Link>} />
+  );
+}
+
 function Mappings({ detail, reviewer }: { detail: TestRuleDetail; reviewer: boolean }) {
-  const { entry, controls, intendedControls } = detail;
+  const { entry, controls, intendedControls, starterControls } = detail;
   return (
     <VStack gap={5}>
       {!reviewer && (
@@ -134,8 +153,7 @@ function Mappings({ detail, reviewer }: { detail: TestRuleDetail; reviewer: bool
           <Table
             data={intendedControls}
             idKey="controlId"
-            emptyState={<EmptyState title="No control names this test" isCompact
-              description={`Set a control's evidence type to ${evidenceTypeLabel("continuous_automated")} and choose this test.`} />}
+            emptyState={<NoIntendedControls starter={starterControls} />}
             columns={[
               {
                 key: "title", header: "Control",
