@@ -1,6 +1,9 @@
 use std::time::Duration;
 
-use super::harness::{github_connection, github_source, router, scratch_pool, signed_in_operator};
+use super::harness::{
+    backend, github_connection, github_source, router, scratch_pool, signed_in_operator,
+    waiting_for,
+};
 use super::*;
 
 const POLICY_DATABASE: &str = "OPEN_COMPLIANCE_WRITER_POLICY_TEST_DATABASE_URL";
@@ -137,44 +140,6 @@ async fn finish_mode_change(mut change: sqlx::Transaction<'static, sqlx::Postgre
         .await
         .unwrap();
     change.commit().await.unwrap();
-}
-
-async fn backend(transaction: &mut sqlx::Transaction<'static, sqlx::Postgres>) -> i32 {
-    sqlx::query_scalar("SELECT pg_backend_pid()")
-        .fetch_one(&mut **transaction)
-        .await
-        .unwrap()
-}
-
-/// The backend that waits for a lock `holder` holds, while `task` runs; `None` if `task` ends or
-/// none waits within the test's patience.
-async fn waiting_for<T>(
-    pool: &sqlx::PgPool,
-    holder: i32,
-    task: &tokio::task::JoinHandle<T>,
-) -> Option<i32> {
-    tokio::time::timeout(Duration::from_secs(5), async {
-        loop {
-            if task.is_finished() {
-                return None;
-            }
-            let waiting: Option<i32> = sqlx::query_scalar(
-                "SELECT pid FROM pg_stat_activity
-                 WHERE wait_event_type = 'Lock' AND $1 = ANY(pg_blocking_pids(pid)) LIMIT 1",
-            )
-            .bind(holder)
-            .fetch_optional(pool)
-            .await
-            .unwrap();
-            if waiting.is_some() {
-                return waiting;
-            }
-            tokio::time::sleep(Duration::from_millis(20)).await;
-        }
-    })
-    .await
-    .ok()
-    .flatten()
 }
 
 async fn blocked_by(pool: &sqlx::PgPool, holder: i32) -> bool {
