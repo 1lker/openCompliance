@@ -3,8 +3,6 @@
 //! evidence. The rules for freshness and periods live here so readiness, the period list and the
 //! recurring-request job share one definition.
 
-use std::borrow::Cow;
-
 use axum::http::StatusCode;
 use serde::{Deserialize, Serialize};
 use sqlx::PgConnection;
@@ -63,7 +61,7 @@ pub(crate) enum CadenceFilter {
     Is(EvidenceCadence),
 }
 
-/// In the contract: an evidence type, or `not_set`.
+/// In the contract, inline where the filter is a parameter: an evidence type, or `not_set`.
 impl PartialSchema for CadenceFilter {
     fn schema() -> RefOr<Schema> {
         OneOfBuilder::new()
@@ -74,19 +72,6 @@ impl PartialSchema for CadenceFilter {
                     .enum_values(Some([NOT_SET])),
             )
             .into()
-    }
-}
-
-impl ToSchema for CadenceFilter {
-    fn name() -> Cow<'static, str> {
-        Cow::Borrowed("ControlEvidenceTypeFilter")
-    }
-
-    fn schemas(schemas: &mut Vec<(String, RefOr<Schema>)>) {
-        schemas.push((
-            EvidenceCadence::name().into_owned(),
-            EvidenceCadence::schema(),
-        ));
     }
 }
 

@@ -249,7 +249,7 @@ pub(crate) struct ControlPage {
     get, path = "/api/controls", operation_id = "listControls",
     params(
         ("before" = Option<String>, Query, description = "Use nextBefore from the preceding page"),
-        ("evidenceCadence" = Option<evidence_schedule::CadenceFilter>, Query, description = "Only controls whose current definition has this evidence type; not_set for controls without one")
+        ("evidenceCadence" = inline(Option<evidence_schedule::CadenceFilter>), Query, description = "Only controls whose current definition has this evidence type; not_set for controls without one")
     ),
     responses(
         (status = 200, description = "Current definitions for up to 30 controls in the active operator workspace, newest first", body = ControlPage),
