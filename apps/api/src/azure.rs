@@ -36,7 +36,9 @@ pub(crate) const DEFAULT_DEFENDER_PLANS: &[&str] = &[
     "Dns",
     "Api",
 ];
-/// `acceptedMinimalSeverities`: the Alert notification severities that satisfy the test.
+/// `acceptedMinimalSeverities`: the Alert notification severities that satisfy the test. A
+/// contact's minimal severity is a threshold: it is sent every alert at or above it, so it
+/// passes when it is at or below the most severe accepted value.
 pub(crate) const DEFAULT_ALERT_SEVERITIES: &[&str] = &["High"];
 /// `requiredNotifiedRoles`: the roles that must receive alert notifications.
 pub(crate) const DEFAULT_NOTIFIED_ROLES: &[&str] = &["Owner"];
@@ -142,7 +144,7 @@ pub(crate) fn valid_guid(value: &str) -> bool {
 pub(crate) const DESTINATION_KINDS: &[&str] = &["workspace", "storage", "event_hub"];
 /// Minimum TLS versions a storage account can require, oldest first.
 pub(crate) const TLS_VERSIONS: &[&str] = &["TLS1_0", "TLS1_1", "TLS1_2", "TLS1_3"];
-/// Alert severities a security contact can be notified from.
+/// Alert severities a security contact can be notified from, most severe first.
 pub(crate) const ALERT_SEVERITIES: &[&str] = &["High", "Medium", "Low"];
 
 impl Config {

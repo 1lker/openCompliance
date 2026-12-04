@@ -340,7 +340,7 @@ Thresholds come from the audited research or from the provider document linked i
 | Setting | Test | Default |
 | --- | --- | --- |
 | `OPEN_COMPLIANCE_AZURE_DEFENDER_PLANS` | Defender for Cloud plans on | The plans behind the Defender recommendations that a plan should be enabled: `VirtualMachines,SqlServers,SqlServerVirtualMachines,OpenSourceRelationalDatabases,StorageAccounts,AppServices,KeyVaults,Arm,Containers,Dns,Api` |
-| `OPEN_COMPLIANCE_AZURE_ALERT_SEVERITIES` | Defender alert notifications | `High` (any of `High`, `Medium`, `Low`) |
+| `OPEN_COMPLIANCE_AZURE_ALERT_SEVERITIES` | Defender alert notifications | `High` (any of `High`, `Medium`, `Low`). A contact's minimal severity is a threshold: the contact is sent every alert at or above it, so it passes when it is at or below the most severe accepted value. With `High`, a minimal severity of `Low`, `Medium` or `High` passes; with `Medium`, `Low` and `Medium` pass |
 | `OPEN_COMPLIANCE_AZURE_ALERT_ROLES` | Defender alert notifications | `Owner` |
 | `OPEN_COMPLIANCE_AZURE_MIN_TLS_VERSION` | Storage minimum TLS version | `TLS1_2` |
 | `OPEN_COMPLIANCE_AZURE_INTERNET_SOURCES` | No RDP or SSH from the Internet | `*,Internet,0.0.0.0/0`, compared without case. `*` matches every source and `Internet` is the service tag for the public internet ([security rules reference](https://learn.microsoft.com/en-us/rest/api/virtualnetwork/security-rules/get), [service tags](https://learn.microsoft.com/en-us/azure/virtual-network/service-tags-overview)); `0.0.0.0/0` is every IPv4 address |

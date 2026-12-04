@@ -329,7 +329,7 @@ async fn a_deprecated_plan_is_checked_through_its_replacements() {
 }
 
 #[tokio::test]
-async fn a_disabled_contact_fails_both_contact_tests_and_a_low_severity_fails_notifications() {
+async fn a_disabled_contact_fails_both_contact_tests() {
     let mut recorded = compliant();
     let mut disabled = contact();
     disabled["properties"]["isEnabled"] = json!(false);
@@ -338,24 +338,9 @@ async fn a_disabled_contact_fails_both_contact_tests_and_a_low_severity_fails_no
     assert_eq!(outcome(&found, rules::SECURITY_CONTACT), Outcome::Failed);
     assert_eq!(outcome(&found, rules::ALERT_NOTIFICATIONS), Outcome::Failed);
 
-    let mut low = contact();
-    low["properties"]["notificationsSources"][0]["minimalSeverity"] = json!("Low");
-    recorded.list(CONTACTS, collect::SECURITY_CONTACTS_API, json!([low]));
+    recorded.list(CONTACTS, collect::SECURITY_CONTACTS_API, json!([contact()]));
     let found = results(&recorded, parameters()).await;
     assert_eq!(outcome(&found, rules::SECURITY_CONTACT), Outcome::Passed);
-    assert_eq!(outcome(&found, rules::ALERT_NOTIFICATIONS), Outcome::Failed);
-    // The accepted severities are a parameter.
-    let accepting = Parameters {
-        alert_severities: vec!["High".into(), "Medium".into(), "Low".into()],
-        ..parameters()
-    };
-    assert_eq!(
-        outcome(
-            &results(&recorded, accepting).await,
-            rules::ALERT_NOTIFICATIONS
-        ),
-        Outcome::Passed
-    );
     // A contact's email address is never recorded.
     let detail: Vec<&str> = of(&found, rules::SECURITY_CONTACT)
         .observations()
@@ -366,6 +351,55 @@ async fn a_disabled_contact_fails_both_contact_tests_and_a_low_severity_fails_no
         detail
             .iter()
             .all(|text| !text.contains("northwind.example"))
+    );
+}
+
+/// A contact's minimal severity is a threshold: the contact is sent every alert at or above
+/// it, so it passes when it is at or below the most severe accepted severity.
+#[tokio::test]
+async fn a_contact_passes_alert_notifications_at_or_below_the_most_severe_accepted_severity() {
+    let mut recorded = compliant();
+    let cases: [(&[&str], &str, Outcome); 11] = [
+        (super::DEFAULT_ALERT_SEVERITIES, "High", Outcome::Passed),
+        (super::DEFAULT_ALERT_SEVERITIES, "Medium", Outcome::Passed),
+        (super::DEFAULT_ALERT_SEVERITIES, "Low", Outcome::Passed),
+        (&["Medium"], "High", Outcome::Failed),
+        (&["Medium"], "Medium", Outcome::Passed),
+        (&["Medium"], "Low", Outcome::Passed),
+        (&["Low"], "High", Outcome::Failed),
+        (&["Low"], "Medium", Outcome::Failed),
+        (&["Low"], "Low", Outcome::Passed),
+        // The most severe accepted value decides, whatever else is listed.
+        (&["Low", "Medium"], "High", Outcome::Failed),
+        (&["Low", "Medium"], "Medium", Outcome::Passed),
+    ];
+    for (accepted, minimal, expected) in cases {
+        let mut set = contact();
+        set["properties"]["notificationsSources"][0]["minimalSeverity"] = json!(minimal);
+        recorded.list(CONTACTS, collect::SECURITY_CONTACTS_API, json!([set]));
+        let accepting = Parameters {
+            alert_severities: accepted.iter().map(|value| (*value).to_owned()).collect(),
+            ..parameters()
+        };
+        assert_eq!(
+            outcome(
+                &results(&recorded, accepting).await,
+                rules::ALERT_NOTIFICATIONS
+            ),
+            expected,
+            "accepted {accepted:?}, contact minimal severity {minimal}"
+        );
+    }
+    // A contact without an Alert source is sent no alerts.
+    let mut unset = contact();
+    unset["properties"]["notificationsSources"] = json!([]);
+    recorded.list(CONTACTS, collect::SECURITY_CONTACTS_API, json!([unset]));
+    assert_eq!(
+        outcome(
+            &results(&recorded, parameters()).await,
+            rules::ALERT_NOTIFICATIONS
+        ),
+        Outcome::Failed
     );
 }
 

@@ -6,7 +6,7 @@ use chrono::{DateTime, Utc};
 use serde_json::Value;
 
 use super::{
-    Parameters, TLS_VERSIONS,
+    ALERT_SEVERITIES, Parameters, TLS_VERSIONS,
     collect::{Snapshot, resource_name},
     source::{Listing, SourceError},
 };
@@ -207,8 +207,8 @@ pub(crate) const CATALOG: [CatalogRule; 11] = [
         how_to_fix: "In Defender for Cloud, Email notifications, notify about alerts at the accepted severity and turn on notifications for the required roles. When evidence is insufficient, assign the connector's identity Reader on the subscription with deploy/azure/setup-read-only.sh, then choose Verify connection and Run now.",
         versions: &[version(
             ALERT_NOTIFICATIONS,
-            "Reads the Alert notification source and the role notifications of each security contact. The accepted minimal severities (by default High) and the roles that must be notified (by default Owner) are operator parameters.",
-            "An enabled contact has an email address or role notifications on, an Alert source whose minimal severity is accepted, and role notifications on for every required role.",
+            "Reads the Alert notification source and the role notifications of each security contact. A contact's minimal severity is a threshold: it is sent every alert at or above it. The accepted severities (by default High) and the roles that must be notified (by default Owner) are operator parameters.",
+            "An enabled contact has an email address or role notifications on, an Alert source whose minimal severity is at or below the most severe accepted severity, so it is sent those alerts, and role notifications on for every required role. With the default High, a minimal severity of Low, Medium or High passes.",
             "No contact meets all of those conditions.",
             UNREAD,
         )],
@@ -492,10 +492,24 @@ fn security_contact(snapshot: &Snapshot) -> Evaluation {
     eval
 }
 
+/// Where an alert severity stands in `ALERT_SEVERITIES`: 0 is the most severe.
+fn severity_rank(severity: &str) -> Option<usize> {
+    ALERT_SEVERITIES
+        .iter()
+        .position(|known| known.eq_ignore_ascii_case(severity))
+}
+
 fn alert_notifications(snapshot: &Snapshot, parameters: &Parameters) -> Evaluation {
     let mut eval = Evaluation::new();
     let listing = &snapshot.security_contacts;
     eval.gap(listing, "security contacts");
+    // A contact is sent every alert at or above its minimal severity, so it is sent the
+    // accepted alerts when its minimal severity is at or below the most severe accepted one.
+    let most_severe_accepted = parameters
+        .alert_severities
+        .iter()
+        .filter_map(|severity| severity_rank(severity))
+        .min();
     let mut met = false;
     for contact in &listing.items {
         let props = properties(contact);
@@ -513,12 +527,10 @@ fn alert_notifications(snapshot: &Snapshot, parameters: &Parameters) -> Evaluati
             .flatten()
             .find(|source| source["sourceType"].as_str() == Some("Alert"))
             .and_then(|source| source["minimalSeverity"].as_str());
-        let severity_accepted = severity.is_some_and(|severity| {
-            parameters
-                .alert_severities
-                .iter()
-                .any(|accepted| accepted.eq_ignore_ascii_case(severity))
-        });
+        let severity_accepted = severity
+            .and_then(severity_rank)
+            .zip(most_severe_accepted)
+            .is_some_and(|(minimal, accepted)| minimal >= accepted);
         let roles_covered = parameters
             .notified_roles
             .iter()
