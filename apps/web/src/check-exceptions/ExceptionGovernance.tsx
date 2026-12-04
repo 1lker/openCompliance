@@ -6,9 +6,11 @@ import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList"
 import { Spinner } from "@astryxdesign/core/Spinner";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
+import { Link } from "@astryxdesign/core/Link";
 import { List, ListItem } from "@astryxdesign/core/List";
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
+import { evidenceHref } from "../overview-workflow/workflowState";
 import { DateText } from "../ui/DateText";
 import { Identifier } from "../ui/Identifier";
 import { DueText } from "../ui/status/DueText";
@@ -76,6 +78,25 @@ function RenewalChain({ earlier }: { earlier: CheckException[] }) {
             )} />
         ))}
       </List>
+    </VStack>
+  );
+}
+
+/** The subject's newest exception, proposed on another run and waiting for a decision. */
+function PendingElsewhere({ pending }: { pending: CheckException }) {
+  const headingId = useId();
+  return (
+    <VStack as="section" aria-labelledby={headingId} gap={2}>
+      <Heading level={5} id={headingId}>Exception waiting for a decision</Heading>
+      <Text as="p">
+        An exception for this rule and target, proposed on another run, is waiting for a reviewer&apos;s decision.
+        You can propose or renew one after it is decided.
+      </Text>
+      <HStack gap={3} wrap="wrap" vAlign="center">
+        <ExceptionStateText state={pending.state} proposedAt={pending.proposedAt} expiresAt={pending.expiresAt} />
+        <DueText date={pending.expiresAt} state="none" prefix="Expires" />
+      </HStack>
+      {pending.checkId && <Link href={evidenceHref(pending.checkId)} hasUnderline>Open the exception</Link>}
     </VStack>
   );
 }
@@ -183,13 +204,17 @@ export default function ExceptionGovernance({
       {proposal && <ExceptionRecord proposal={proposal} />}
       {proposal?.verifiedRetest && <RetestSummary retest={proposal.verifiedRetest} />}
       {vm.data?.coveredBy && !proposal && <CoveredBy covering={vm.data.coveredBy} />}
-      {vm.status === "ready" && !proposal && !vm.data?.coveredBy && (
+      {vm.pendingElsewhere && <PendingElsewhere pending={vm.pendingElsewhere} />}
+      {vm.status === "ready" && !proposal && !vm.data?.coveredBy && !vm.pendingElsewhere && (
         <Text as="p" type="supporting" color="secondary">{historical || vm.data?.eligible
           ? "No exception proposal recorded."
           : "Exception proposals are unavailable for this evidence revision."}</Text>
       )}
       {proposal?.decision?.decision === "approved" && <CoveredRuns checkId={checkId} exceptionId={proposal.id} />}
-      {vm.data && <RenewalChain earlier={vm.data.earlier} />}
+      {vm.data && (
+        <RenewalChain earlier={vm.data.earlier.filter((item) =>
+          item.id !== vm.data?.coveredBy?.exceptionId && item.id !== vm.pendingElsewhere?.id)} />
+      )}
       {canEdit && !showingForm && (
         <HStack gap={2} wrap="wrap">
           {actions.map((action, index) => (
@@ -206,7 +231,7 @@ export default function ExceptionGovernance({
       )}
       {showingForm && mode !== "retest" && (
         <ExceptionForm access={access} proposal={proposal} renewsExceptionId={mode === "proposal" ? vm.renewsExceptionId : undefined}
-          latestExpiresAt={vm.data?.latestExpiresAt}
+          latestExpiresAt={vm.data?.latestExpiresAt} maximumMonths={vm.data?.maximumMonths}
           busy={vm.saving} error={vm.error}
           onOwnerAccessError={vm.ownerAccessError} save={(draft) => void vm.save(draft)} cancel={vm.closeForm} />
       )}

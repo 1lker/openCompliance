@@ -15,8 +15,15 @@ import CompensatingControlPicker from "./CompensatingControlPicker";
 import RiskPicker, { type RiskChoice } from "./RiskPicker";
 import { normalizeReason, parseUtcExpiry, type CheckException, type Decision, type ExceptionDraft } from "./transport";
 
+/** What to choose when an expiry is past the server's limit of `months`. */
+export function beyondMaximumText(months: number | null) {
+  return months
+    ? `Choose an expiry within ${months} ${months === 1 ? "month" : "months"}. Renew with a new decision after that.`
+    : "Choose an earlier expiry. Renew with a new decision after that.";
+}
+
 export default function ExceptionForm({
-  access, proposal, renewsExceptionId, latestExpiresAt, busy, error, onOwnerAccessError, save, cancel,
+  access, proposal, renewsExceptionId, latestExpiresAt, maximumMonths, busy, error, onOwnerAccessError, save, cancel,
 }: {
   access: WorkspaceAccess;
   proposal?: CheckException | null;
@@ -24,6 +31,8 @@ export default function ExceptionForm({
   renewsExceptionId?: string;
   /** Latest expiry the server accepts for a proposal made now. */
   latestExpiresAt?: string | null;
+  /** The maximum exception length in months that `latestExpiresAt` comes from. */
+  maximumMonths?: number | null;
   busy: boolean;
   error: string;
   onOwnerAccessError: (failure?: ApiError) => void;
@@ -60,7 +69,7 @@ export default function ExceptionForm({
     const expiresAt = parseUtcExpiry(expiry);
     if (!expiresAt) { setValidation("Enter a valid UTC date and time."); return; }
     if (latest && expiry.slice(0, 16) > latest) {
-      setValidation("Choose an expiry within 12 months. Renew with a new decision after that.");
+      setValidation(beyondMaximumText(maximumMonths ?? null));
       return;
     }
     setValidation("");
@@ -94,7 +103,8 @@ export default function ExceptionForm({
           {!deciding && (
             <Field label="Expires at (UTC)" inputID={expiryId} width="100%" isRequired isDisabled={busy}
               description={latestExpiresAt
-                ? `At most 12 months, until ${formatDateTime(latestExpiresAt)}. Renew with a new decision after that.`
+                ? `${maximumMonths ? `At most ${maximumMonths} ${maximumMonths === 1 ? "month" : "months"}, until` : "Until"} ${
+                  formatDateTime(latestExpiresAt)}. Renew with a new decision after that.`
                 : undefined}>
               <input id={expiryId} type="datetime-local" value={expiry} onChange={(event) => setExpiry(event.target.value)}
                 max={latest} required disabled={busy} className="exception-expiry-input" />

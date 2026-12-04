@@ -34,6 +34,8 @@ export type VerifiedRetest = {
 export type RetestCandidate = { id: string; proof: VerifiedProof };
 export type CheckException = Proposal & {
   id: string;
+  /** The check the exception was recorded on: this run, or another run of the same rule and target. */
+  checkId?: string | null;
   proposedByMemberId: string;
   proposedAt: string;
   state: ExceptionState;
@@ -68,6 +70,8 @@ export type ExceptionResponse = {
   earlier: CheckException[];
   /** Latest expiry a proposal made now may have, from the server's read; write responses omit it. */
   latestExpiresAt: string | null;
+  /** The maximum exception length in months that `latestExpiresAt` comes from, sent with it. */
+  maximumMonths: number | null;
   coveredBy: CoveringException | null;
   serverClockOffset: number;
 };
@@ -155,10 +159,11 @@ function decodeVerifiedRetest(value: unknown): VerifiedRetest | undefined {
 function decodeException(value: unknown): CheckException | null {
   if (value === null) return null;
   const {
-    id, ownerMemberId, proposedByMemberId, proposedAt, reason, expiresAt, state, decision, compensatingControl, verifiedRetest,
-    riskId, riskTitle, renewsExceptionId,
+    id, checkId, ownerMemberId, proposedByMemberId, proposedAt, reason, expiresAt, state, decision, compensatingControl,
+    verifiedRetest, riskId, riskTitle, renewsExceptionId,
   } = record(value);
-  if (!exceptionId(id) || !isValidMemberId(ownerMemberId) || !isValidMemberId(proposedByMemberId)
+  if (!exceptionId(id) || (checkId != null && (typeof checkId !== "string" || !checkId))
+    || !isValidMemberId(ownerMemberId) || !isValidMemberId(proposedByMemberId)
     || !timestamp(proposedAt) || !timestamp(expiresAt) || !reasonText(reason)
     || (state !== "pending" && state !== "approved" && state !== "rejected" && state !== "expired")
     || (riskId != null && !isProgramRecordId(riskId)) || (riskTitle != null && typeof riskTitle !== "string")
@@ -171,7 +176,8 @@ function decodeException(value: unknown): CheckException | null {
     throw new ExceptionScopeError();
   }
   return {
-    id, ownerMemberId, proposedByMemberId, proposedAt, reason, expiresAt, state, decision: recorded,
+    id, checkId: (checkId as string | null | undefined) ?? null,
+    ownerMemberId, proposedByMemberId, proposedAt, reason, expiresAt, state, decision: recorded,
     compensatingControl: decodeCompensatingControl(compensatingControl),
     verifiedRetest: decodeVerifiedRetest(verifiedRetest),
     riskId: (riskId as string | null | undefined) ?? null,
@@ -247,7 +253,7 @@ async function request(scope: ExceptionScope, path: string, signal: AbortSignal,
     throw new ExceptionApiError(response.status, typeof error === "string" ? error : undefined);
   }
   const {
-    access, checkId, evidenceRevisionDigest, eligible, exception, earlier = [], latestExpiresAt, coveredBy,
+    access, checkId, evidenceRevisionDigest, eligible, exception, earlier = [], latestExpiresAt, maximumMonths, coveredBy,
   } = record(value);
   let actual: WorkspaceAccess;
   try {
@@ -270,6 +276,7 @@ async function request(scope: ExceptionScope, path: string, signal: AbortSignal,
   return {
     eligible, exception: decoded, earlier: chain, serverClockOffset,
     latestExpiresAt: timestamp(latestExpiresAt) ? latestExpiresAt : null,
+    maximumMonths: Number.isSafeInteger(maximumMonths) && (maximumMonths as number) > 0 ? maximumMonths as number : null,
     coveredBy: decodeCoveringException(coveredBy),
   };
 }

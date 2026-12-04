@@ -19,7 +19,7 @@ const later = run("1a2b3c4d", "2026-12-02T09:00:00Z");
 const digest = `sha256:${"c".repeat(64)}`;
 const owner = { id: "operator-owner", displayName: "Priya Shah", active: true };
 const exception: CheckException = {
-  id: "12", ownerMemberId: owner.id, proposedByMemberId: operator.memberId, proposedAt: "2026-11-20T10:00:00Z",
+  id: "12", checkId: excepted.id, ownerMemberId: owner.id, proposedByMemberId: operator.memberId, proposedAt: "2026-11-20T10:00:00Z",
   reason: "Hardware keys for the last two admins ship next month.", expiresAt: "2027-01-15T00:00:00Z",
   state: "approved", riskId: null, riskTitle: null, renewsExceptionId: null,
   decision: { decision: "approved", reason: "Compensating review is in place.", decidedByMemberId: "external-auditor",
@@ -38,8 +38,12 @@ const coveredRuns: CoveredRun[] = [
 const olderRun: CoveredRun = { checkId: run("55bb2233", "x").id, checkedAt: "2026-11-24T09:00:00Z", ruleVersion: "2026-10",
   evidenceRevisionDigest: `sha256:${"f".repeat(64)}`, recordedAt: "2026-11-24T09:00:00Z" };
 const latestExpiresAt = "2027-12-04T09:30:00.123456Z";
+const maximumMonths = 12;
 
-type Envelope = { exception: CheckException | null; earlier?: CheckException[]; coveredBy?: CoveringException | null };
+type Envelope = {
+  exception: CheckException | null; earlier?: CheckException[]; coveredBy?: CoveringException | null;
+  latestExpiresAt?: string; maximumMonths?: number;
+};
 
 async function workspace(page: Page, check: Check, envelope: Envelope) {
   await page.route("**/api/session", (request) => request.fulfill({ json: operator }));
@@ -55,7 +59,7 @@ async function workspace(page: Page, check: Check, envelope: Envelope) {
     if (request.request().method() !== "GET") return request.fallback();
     return request.fulfill({ json: {
       access: operator, checkId: check.id, evidenceRevisionDigest: digest, eligible: true, earlier: [], coveredBy: null,
-      latestExpiresAt, ...envelope,
+      latestExpiresAt, maximumMonths, ...envelope,
     } });
   });
   await page.route(/\/api\/remediations(?:\?|$)/, (request) => request.fulfill({ json: {
@@ -98,11 +102,50 @@ test("a later failed run covered by an exception names it, its owner, expiry and
   await expect(covered.getByRole("link", { name: "Open the exception" }))
     .toHaveAttribute("href", `/?view=evidence&check=${excepted.id}`);
   await expect(governance(page).getByText("No exception proposal recorded.")).toHaveCount(0);
-  // The run may renew the exception of the earlier run.
-  await expect(governance(page).getByRole("button", { name: "Renew exception", exact: true })).toBeVisible();
+  // The covering exception is listed once, and nothing is proposed while it is in force.
+  await expect(governance(page).getByRole("region", { name: "Earlier exceptions" })).toHaveCount(0);
+  await expect(governance(page).getByRole("button", { name: /Renew exception|Propose exception/ })).toHaveCount(0);
   await accessible(page);
   await contained(page);
 });
+
+test("a covered run offers to renew the exception once it has expired", async ({ page }) => {
+  const expired = { ...exception, state: "expired" as const, expiresAt: "2026-12-01T00:00:00Z" };
+  await workspace(page, later, {
+    exception: null, earlier: [expired], coveredBy: { ...covering, state: "expired", expiresAt: expired.expiresAt },
+  });
+  await page.goto(`/?view=evidence&check=${later.id}`);
+  const covered = governance(page).getByRole("region", { name: "Covered by an exception", exact: true });
+  await expect(covered.getByText("That exception is no longer in force.", { exact: false })).toBeVisible();
+  await expect(governance(page).getByRole("region", { name: "Earlier exceptions" })).toHaveCount(0);
+  await expect(governance(page).getByRole("button", { name: "Renew exception", exact: true })).toBeVisible();
+  await expect(governance(page).getByRole("button", { name: "Propose exception", exact: true })).toHaveCount(0);
+  await accessible(page);
+  await contained(page);
+});
+
+test("a run whose rule and target has an exception waiting for a decision shows it instead of a new proposal",
+  async ({ page }) => {
+    const pending: CheckException = { ...exception, state: "pending", decision: null };
+    const rejected: CheckException = {
+      ...exception, id: "9", proposedAt: "2026-11-10T10:00:00Z", expiresAt: "2026-12-10T00:00:00Z", state: "rejected",
+      decision: { ...exception.decision!, decision: "rejected", decidedAt: "2026-11-11T10:00:00Z" },
+    };
+    await workspace(page, later, { exception: null, earlier: [pending, rejected] });
+    await page.goto(`/?view=evidence&check=${later.id}`);
+    const waiting = governance(page).getByRole("region", { name: "Exception waiting for a decision", exact: true });
+    await expect(waiting.locator(`time[datetime='${pending.proposedAt}']`)).toBeVisible();
+    await expect(waiting.getByRole("link", { name: "Open the exception" }))
+      .toHaveAttribute("href", `/?view=evidence&check=${excepted.id}`);
+    await expect(governance(page).getByRole("button", { name: /Renew exception|Propose exception/ })).toHaveCount(0);
+    await expect(governance(page).getByText("No exception proposal recorded.")).toHaveCount(0);
+    // The pending exception is listed once; the earlier, rejected one stays in the chain.
+    const chain = governance(page).getByRole("region", { name: "Earlier exceptions" });
+    await expect(chain.getByRole("listitem")).toHaveCount(1);
+    await expect(chain.getByText("Rejected", { exact: true })).toBeVisible();
+    await accessible(page);
+    await contained(page);
+  });
 
 test("an approved exception lists the later runs it covered, newest first, with older pages", async ({ page }) => {
   await workspace(page, excepted, { exception });
@@ -132,7 +175,10 @@ test("an approved exception lists the later runs it covered, newest first, with 
 test("the expiry picker stops at the server's limit and a renewal from a later run names the earlier exception",
   async ({ page }) => {
     const expired = { ...exception, state: "expired" as const, expiresAt: "2026-11-30T00:00:00Z" };
-    await workspace(page, later, { exception: null, earlier: [expired] });
+    // The limit and its wording come from the server's read.
+    await workspace(page, later, {
+      exception: null, earlier: [expired], latestExpiresAt: "2027-09-04T09:30:00.123456Z", maximumMonths: 9,
+    });
     const writes: Record<string, unknown>[] = [];
     await page.route(new RegExp(`/api/checks/${later.id}/exceptions$`), (request) => {
       if (request.request().method() !== "POST") return request.fallback();
@@ -143,19 +189,20 @@ test("the expiry picker stops at the server's limit and a renewal from a later r
     await governance(page).getByRole("button", { name: "Renew exception", exact: true }).click();
     const form = governance(page).getByRole("region", { name: "Renew exception", exact: true });
     const expiry = form.getByLabel("Expires at (UTC)");
-    await expect(expiry).toHaveAttribute("max", "2027-12-04T09:30");
+    await expect(expiry).toHaveAttribute("max", "2027-09-04T09:30");
+    await expect(form.getByText("At most 9 months, until 4 Sep 2027, 09:30 UTC.", { exact: false })).toBeVisible();
     await form.getByRole("combobox", { name: /^Exception owner/ }).click();
     await page.getByRole("option", { name: owner.displayName, exact: true }).click();
     await form.getByRole("textbox", { name: /^Proposal rationale/ }).fill("The rule changed; the gap is the same.");
-    await expiry.fill("2027-12-05T09:00");
+    await expiry.fill("2027-09-05T09:00");
     await form.getByRole("button", { name: "Submit renewal proposal", exact: true }).click();
-    await expect(form.getByRole("alert")).toBeVisible();
+    await expect(form.getByRole("alert")).toHaveText("Choose an expiry within 9 months. Renew with a new decision after that.");
     expect(writes).toEqual([]);
-    await expiry.fill("2027-12-04T09:00");
+    await expiry.fill("2027-09-04T09:00");
     await form.getByRole("button", { name: "Submit renewal proposal", exact: true }).click();
     await expect.poll(() => writes.length).toBe(1);
-    expect(writes[0]).toMatchObject({ renewsExceptionId: exception.id, expiresAt: "2027-12-04T09:00:00.000Z" });
-    await expect(form.getByRole("alert")).toBeVisible();
+    expect(writes[0]).toMatchObject({ renewsExceptionId: exception.id, expiresAt: "2027-09-04T09:00:00.000Z" });
+    await expect(form.getByRole("alert")).toHaveText("Choose an expiry within 9 months. Renew with a new decision after that.");
     await accessible(page);
     await contained(page);
   });
