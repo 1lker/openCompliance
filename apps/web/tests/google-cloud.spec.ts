@@ -150,7 +150,7 @@ test.describe("Google Cloud connection", () => {
     await page.route(/\/api\/connectors\/google-cloud\/verify$/, (route) =>
       route.fulfill({ json: { ...verification, credential: "refused", health: "revoked", projects: [], projectsComplete: false } }));
     await page.getByRole("button", { name: "Verify connection" }).click();
-    await expect(page.getByRole("main").getByRole("status")).toBeVisible();
+    await expect(page.getByRole("main").getByRole("status").filter({ hasText: "Setup check" })).toBeVisible();
     await expect(page.getByRole("list", { name: "Projects with missing access" })).toHaveCount(0);
     await expect(notifications(page).getByRole("button", { name: "Dismiss notification" })).toHaveCount(0);
   });
