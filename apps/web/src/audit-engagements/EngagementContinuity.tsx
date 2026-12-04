@@ -7,7 +7,8 @@ import { Spinner } from "@astryxdesign/core/Spinner";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import type { ApiError, WorkspaceAccess } from "../api";
-import { PROVIDER_LABELS, PROVIDER_SETUP, reasonText } from "../test-catalog/display";
+import { providerDisplay } from "../connectors/providerDisplay";
+import { reasonText } from "../test-catalog/display";
 import { DateText } from "../ui/DateText";
 import { CoverageText, type Coverage } from "../ui/status/CoverageText";
 import type { CheckContinuity, ContinuityInterval, EngagementContinuity as Continuity } from "./continuityTransport";
@@ -67,7 +68,7 @@ function NoRepository({ continuity, periodState, canConnect }: {
         description="Once GitHub is connected and repositories are selected, their collection is listed here."
         headingLevel={4}
         actions={canConnect
-          ? <Button label={PROVIDER_SETUP.github.label} variant="secondary" href={PROVIDER_SETUP.github.href} />
+          ? <Button label={providerDisplay.github.setup.label} variant="secondary" href={providerDisplay.github.setup.href} />
           : undefined}
       />
     );
@@ -103,7 +104,7 @@ export default function EngagementContinuity({ access, engagementId, periodState
       </Text>
       {unchecked.length > 0 && (
         <Text as="p" color="secondary">
-          Not checked here: {unchecked.map((provider) => PROVIDER_LABELS[provider]).join(", ")}.
+          Not checked here: {unchecked.map((provider) => providerDisplay[provider].label).join(", ")}.
         </Text>
       )}
       {load.status === "loading" && <Spinner label="Loading collection continuity" />}

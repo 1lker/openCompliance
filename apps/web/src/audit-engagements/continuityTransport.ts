@@ -1,4 +1,5 @@
-import { providerLabels, type ConnectorProvider } from "../connectors/transport";
+import { providerDisplay } from "../connectors/providerDisplay";
+import type { ConnectorProvider } from "../connectors/transport";
 import type { components } from "../generated/schema";
 import { isMember, isRecord, isTimestamp } from "./helpers";
 import { fetchJson } from "./transport";
@@ -18,7 +19,7 @@ function isInterval(value: unknown): value is ContinuityInterval {
 }
 
 function isProvider(value: unknown): value is ConnectorProvider {
-  return typeof value === "string" && Object.hasOwn(providerLabels, value);
+  return typeof value === "string" && Object.hasOwn(providerDisplay, value);
 }
 
 function isCheck(value: unknown): value is CheckContinuity {
