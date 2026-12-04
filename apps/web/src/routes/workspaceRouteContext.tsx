@@ -31,6 +31,7 @@ export type ShellActions = {
   setupCheck: ReturnType<typeof useSetupCheck>;
   notifications: NotificationsController;
   onGoogleHeaderAction: (action: ReactNode) => void;
+  onGoogleCloudHeaderAction: (action: ReactNode) => void;
 };
 
 export const ShellActionsContext = createContext<ShellActions | null>(null);

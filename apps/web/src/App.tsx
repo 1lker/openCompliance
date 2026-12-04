@@ -85,6 +85,7 @@ function WorkspaceApp({
   const [connectorValidateRequest, setConnectorValidateRequest] = useState(0);
   const roleSwitch = (layout: "rail" | "collapsed" | "topbar") => access && <ExampleRoleMenu access={access} layout={layout} />;
   const [googleHeaderAction, setGoogleHeaderAction] = useState<ReactNode>(null);
+  const [googleCloudHeaderAction, setGoogleCloudHeaderAction] = useState<ReactNode>(null);
 
   const setupCheck = useSetupCheck(
     view === "setup-check" && access?.role === "operator" ? access : undefined,
@@ -104,6 +105,7 @@ function WorkspaceApp({
     setupCheck,
     notifications,
     onGoogleHeaderAction: setGoogleHeaderAction,
+    onGoogleCloudHeaderAction: setGoogleCloudHeaderAction,
   };
 
   if ((!sessionResolved || (protectedView && state.kind === "loading")) && !access) {
@@ -216,6 +218,8 @@ function WorkspaceApp({
         hasOwnHeader={vendorHeader}
         actions={access?.role === "operator" && view === "google-workspace" && !roleRestricted && !verifyingNavigation ? (
           googleHeaderAction
+        ) : access?.role === "operator" && view === "google-cloud" && !roleRestricted && !verifyingNavigation ? (
+          googleCloudHeaderAction
         ) : view === "my-work" && (access?.role === "operator" || access?.role === "reviewer") && !roleRestricted ? (
           <Button label="Program overview" href={views.overview.href} variant="secondary" />
         ) : access?.role === "operator" && view === "controls" && parseControlsRoute(search).kind === "catalogue"

@@ -5376,6 +5376,226 @@
         }
       }
     },
+    "/api/connectors/google-cloud": {
+      "get": {
+        "tags": [
+          "google_cloud::routes"
+        ],
+        "operationId": "getGoogleCloudConnection",
+        "responses": {
+          "200": {
+            "description": "The Google Cloud connection and the latest result of each test per project",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GoogleCloudConnection"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/connectors/google-cloud/runs": {
+      "post": {
+        "tags": [
+          "google_cloud::routes"
+        ],
+        "operationId": "runGoogleCloudTests",
+        "responses": {
+          "202": {
+            "description": "The run started; its results appear on the connection as each project is read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GoogleCloudRunStarted"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Cross-origin request refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The connector is not configured for this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A run is already in progress",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/connectors/google-cloud/schedule": {
+      "put": {
+        "tags": [
+          "google_cloud::routes"
+        ],
+        "operationId": "configureGoogleCloudSchedule",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GoogleCloudScheduleRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The schedule was saved; the connection with it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GoogleCloudConnection"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid interval",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Cross-origin request refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The connector is not configured for this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/connectors/google-cloud/verify": {
+      "post": {
+        "tags": [
+          "google_cloud::routes"
+        ],
+        "operationId": "verifyGoogleCloudConnection",
+        "responses": {
+          "200": {
+            "description": "Whether the service account can be used and which permissions each project lacks",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GoogleCloudVerification"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Cross-origin request refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The connector is not configured for this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/connectors/google-workspace/callback": {
       "get": {
         "tags": [
@@ -22497,7 +22717,8 @@
         "type": "string",
         "enum": [
           "github",
-          "google_workspace"
+          "google_workspace",
+          "google_cloud"
         ]
       },
       "ConnectorResourceCheck": {
@@ -26899,6 +27120,371 @@
         },
         "additionalProperties": false
       },
+      "GoogleCloudConnection": {
+        "type": "object",
+        "description": "The connection as the operator sees it. When the connector is not configured for this\nworkspace only `configured: false` and the tests are returned.",
+        "required": [
+          "access",
+          "configured",
+          "tests",
+          "scopeKind",
+          "scope",
+          "serviceAccount",
+          "credentialSource",
+          "schedule",
+          "health",
+          "lastRun",
+          "projects"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "configured": {
+            "type": "boolean"
+          },
+          "credentialSource": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/GoogleCloudCredentialSource"
+              }
+            ]
+          },
+          "health": {
+            "$ref": "#/components/schemas/ConnectorHealth"
+          },
+          "lastRun": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/GoogleCloudRun"
+              }
+            ]
+          },
+          "projects": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GoogleCloudProject"
+            },
+            "description": "In projects scope only the configured projects; in organization scope the projects the\nlatest complete walk listed, so a project that was deleted or moved out of the\norganization stops showing its last result. Until a walk completes, every project a run\nhas recorded."
+          },
+          "schedule": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/GoogleCloudSchedule",
+                "description": "The schedule an operator saved; empty until one is saved."
+              }
+            ]
+          },
+          "scope": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The configured project IDs, or the organization ID."
+          },
+          "scopeKind": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/GoogleCloudScopeKind"
+              }
+            ]
+          },
+          "serviceAccount": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tests": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GoogleCloudTest"
+            }
+          }
+        }
+      },
+      "GoogleCloudCredentialSource": {
+        "type": "string",
+        "enum": [
+          "application_default",
+          "key_file"
+        ]
+      },
+      "GoogleCloudCredentialState": {
+        "type": "string",
+        "enum": [
+          "accepted",
+          "unreadable",
+          "refused",
+          "unavailable"
+        ]
+      },
+      "GoogleCloudProject": {
+        "type": "object",
+        "required": [
+          "projectId",
+          "projectName",
+          "tests"
+        ],
+        "properties": {
+          "projectId": {
+            "type": "string"
+          },
+          "projectName": {
+            "type": "string"
+          },
+          "tests": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GoogleCloudTestResult"
+            }
+          }
+        }
+      },
+      "GoogleCloudProjectAccess": {
+        "type": "object",
+        "required": [
+          "projectId",
+          "projectName",
+          "reachable",
+          "missingPermissions"
+        ],
+        "properties": {
+          "missingPermissions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Permissions the shipped tests need that the service account lacks here."
+          },
+          "projectId": {
+            "type": "string"
+          },
+          "projectName": {
+            "type": "string"
+          },
+          "reachable": {
+            "type": "boolean",
+            "description": "False when Google refused or could not answer the permission check."
+          }
+        }
+      },
+      "GoogleCloudRun": {
+        "type": "object",
+        "required": [
+          "startedAt",
+          "finishedAt",
+          "complete",
+          "projects",
+          "requested"
+        ],
+        "properties": {
+          "complete": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether every project and every test read its full scope. Empty while running."
+          },
+          "finishedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "projects": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "requested": {
+            "type": "boolean",
+            "description": "True when an operator chose Run now."
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "GoogleCloudRunStarted": {
+        "type": "object",
+        "required": [
+          "access",
+          "runId"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "runId": {
+            "type": "string"
+          }
+        }
+      },
+      "GoogleCloudSchedule": {
+        "type": "object",
+        "description": "The schedule an operator saved for the workspace.",
+        "required": [
+          "enabled",
+          "intervalHours",
+          "nextRunAt"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "intervalHours": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "nextRunAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Null while the schedule is off."
+          }
+        }
+      },
+      "GoogleCloudScheduleRequest": {
+        "type": "object",
+        "required": [
+          "intervalHours",
+          "enabled"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "intervalHours": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false
+      },
+      "GoogleCloudScopeKind": {
+        "type": "string",
+        "enum": [
+          "projects",
+          "organization"
+        ]
+      },
+      "GoogleCloudTest": {
+        "type": "object",
+        "required": [
+          "ruleId",
+          "title"
+        ],
+        "properties": {
+          "ruleId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "GoogleCloudTestResult": {
+        "type": "object",
+        "required": [
+          "ruleId",
+          "title",
+          "result",
+          "coverage",
+          "coverageReasons",
+          "checkedAt",
+          "checkId"
+        ],
+        "properties": {
+          "checkId": {
+            "type": "string"
+          },
+          "checkedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "coverage": {
+            "$ref": "#/components/schemas/ConnectorCoverage"
+          },
+          "coverageReasons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConnectorCoverageReason"
+            }
+          },
+          "result": {
+            "$ref": "#/components/schemas/CheckStatus"
+          },
+          "ruleId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "GoogleCloudVerification": {
+        "type": "object",
+        "required": [
+          "access",
+          "checkedAt",
+          "credential",
+          "health",
+          "requiredPermissions",
+          "projects",
+          "projectsComplete"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "checkedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "credential": {
+            "$ref": "#/components/schemas/GoogleCloudCredentialState"
+          },
+          "health": {
+            "$ref": "#/components/schemas/ConnectorHealth"
+          },
+          "projects": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GoogleCloudProjectAccess"
+            }
+          },
+          "projectsComplete": {
+            "type": "boolean",
+            "description": "False when the organization walk could not list every project."
+          },
+          "requiredPermissions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Every permission the shipped tests read with."
+          }
+        }
+      },
       "GoogleConsentCallback": {
         "type": "object",
         "required": [
@@ -28301,6 +28887,13 @@
               "null"
             ],
             "description": "Identifier of the shipped automated rule that checks this control."
+          },
+          "connectorTests": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Shipped connector tests, with their versions, that give evidence for this control\nalongside the evidence its type names."
           },
           "evidenceType": {
             "$ref": "#/components/schemas/EvidenceType"
@@ -30828,6 +31421,7 @@
           "github_workspace",
           "google_client",
           "google_workspace",
+          "google_cloud",
           "prowler_workspace",
           "tls_certificate",
           "evidence_directory",
