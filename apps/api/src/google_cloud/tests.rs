@@ -971,245 +971,257 @@ mod routes {
             ))
         };
 
-        for refused in [&reviewer, &tester] {
-            let status =
-                |result: Result<_, (StatusCode, _)>| result.err().map(|(status, _)| status);
-            assert_eq!(
-                status(
-                    read(State(state.clone()), with(), refused.clone())
+        // The handlers are called directly, as the routes the guard admits an operator to.
+        crate::route_guard::serving(
+            &state.access,
+            axum::http::Method::PUT,
+            "/connectors/google-cloud/schedule",
+            async {
+                // A role the routes do not admit gets the guard's refusal.
+                for refused in [&reviewer, &tester] {
+                    let status =
+                        |result: Result<_, (StatusCode, _)>| result.err().map(|(status, _)| status);
+                    assert_eq!(
+                        status(
+                            read(State(state.clone()), with(), refused.clone())
+                                .await
+                                .map(|_| ())
+                        ),
+                        Some(crate::route_guard::WRONG_ROLE)
+                    );
+                    assert_eq!(
+                        status(
+                            verify(State(state.clone()), with(), refused.clone())
+                                .await
+                                .map(|_| ())
+                        ),
+                        Some(crate::route_guard::WRONG_ROLE)
+                    );
+                    assert_eq!(
+                        status(
+                            run_now(State(state.clone()), with(), refused.clone())
+                                .await
+                                .map(|_| ())
+                        ),
+                        Some(crate::route_guard::WRONG_ROLE)
+                    );
+                    assert_eq!(
+                        status(
+                            configure_schedule(
+                                State(state.clone()),
+                                with(),
+                                refused.clone(),
+                                schedule_body(24)
+                            )
+                            .await
+                            .map(|_| ())
+                        ),
+                        Some(crate::route_guard::WRONG_ROLE)
+                    );
+                }
+                // Another workspace's operator sees no connection and cannot act on it.
+                let seen = read(State(state.clone()), with(), foreign.clone())
+                    .await
+                    .ok()
+                    .unwrap()
+                    .0;
+                let seen = serde_json::to_value(&seen).unwrap();
+                assert_eq!(seen["configured"], false);
+                assert!(
+                    verify(State(state.clone()), with(), foreign.clone())
                         .await
-                        .map(|_| ())
-                ),
-                Some(StatusCode::NOT_FOUND)
-            );
-            assert_eq!(
-                status(
-                    verify(State(state.clone()), with(), refused.clone())
+                        .is_err_and(|(status, _)| status == StatusCode::NOT_FOUND)
+                );
+                assert!(
+                    run_now(State(state.clone()), with(), foreign.clone())
                         .await
-                        .map(|_| ())
-                ),
-                Some(StatusCode::NOT_FOUND)
-            );
-            assert_eq!(
-                status(
-                    run_now(State(state.clone()), with(), refused.clone())
-                        .await
-                        .map(|_| ())
-                ),
-                Some(StatusCode::NOT_FOUND)
-            );
-            assert_eq!(
-                status(
+                        .is_err_and(|(status, _)| status == StatusCode::NOT_FOUND)
+                );
+                assert!(
                     configure_schedule(
                         State(state.clone()),
                         with(),
-                        refused.clone(),
+                        foreign.clone(),
                         schedule_body(24)
                     )
                     .await
-                    .map(|_| ())
-                ),
-                Some(StatusCode::NOT_FOUND)
-            );
-        }
-        // Another workspace's operator sees no connection and cannot act on it.
-        let seen = read(State(state.clone()), with(), foreign.clone())
-            .await
-            .ok()
-            .unwrap()
-            .0;
-        let seen = serde_json::to_value(&seen).unwrap();
-        assert_eq!(seen["configured"], false);
-        assert!(
-            verify(State(state.clone()), with(), foreign.clone())
-                .await
-                .is_err_and(|(status, _)| status == StatusCode::NOT_FOUND)
-        );
-        assert!(
-            run_now(State(state.clone()), with(), foreign.clone())
-                .await
-                .is_err_and(|(status, _)| status == StatusCode::NOT_FOUND)
-        );
-        assert!(
-            configure_schedule(
-                State(state.clone()),
-                with(),
-                foreign.clone(),
-                schedule_body(24)
-            )
-            .await
-            .is_err_and(|(status, _)| status == StatusCode::NOT_FOUND)
-        );
-        // Writes need the application origin.
-        assert!(
-            configure_schedule(
-                State(state.clone()),
-                with(),
-                without_origin(&operator),
-                schedule_body(24)
-            )
-            .await
-            .is_err_and(|(status, _)| status == StatusCode::FORBIDDEN)
-        );
-        assert!(
-            verify(State(state.clone()), with(), without_origin(&operator))
-                .await
-                .is_err_and(|(status, _)| status == StatusCode::FORBIDDEN)
-        );
-        assert!(
-            run_now(State(state.clone()), with(), without_origin(&operator))
-                .await
-                .is_err_and(|(status, _)| status == StatusCode::FORBIDDEN)
-        );
-        // Not configured for this deployment.
-        let unconfigured = serde_json::to_value(
-            read(State(state.clone()), None, operator.clone())
-                .await
-                .ok()
-                .unwrap()
-                .0,
-        )
-        .unwrap();
-        assert_eq!(unconfigured["configured"], false);
+                    .is_err_and(|(status, _)| status == StatusCode::NOT_FOUND)
+                );
+                // Writes need the application origin.
+                assert!(
+                    configure_schedule(
+                        State(state.clone()),
+                        with(),
+                        without_origin(&operator),
+                        schedule_body(24)
+                    )
+                    .await
+                    .is_err_and(|(status, _)| status == StatusCode::FORBIDDEN)
+                );
+                assert!(
+                    verify(State(state.clone()), with(), without_origin(&operator))
+                        .await
+                        .is_err_and(|(status, _)| status == StatusCode::FORBIDDEN)
+                );
+                assert!(
+                    run_now(State(state.clone()), with(), without_origin(&operator))
+                        .await
+                        .is_err_and(|(status, _)| status == StatusCode::FORBIDDEN)
+                );
+                // Not configured for this deployment.
+                let unconfigured = serde_json::to_value(
+                    read(State(state.clone()), None, operator.clone())
+                        .await
+                        .ok()
+                        .unwrap()
+                        .0,
+                )
+                .unwrap();
+                assert_eq!(unconfigured["configured"], false);
 
-        // Nothing runs on a schedule until the operator saves one, inside the bounds.
-        assert_eq!(schedule::claim_due(&pool, &config).await.unwrap(), None);
-        for out_of_bounds in [0, 169] {
-            assert!(
-                configure_schedule(
+                // Nothing runs on a schedule until the operator saves one, inside the bounds.
+                assert_eq!(schedule::claim_due(&pool, &config).await.unwrap(), None);
+                for out_of_bounds in [0, 169] {
+                    assert!(
+                        configure_schedule(
+                            State(state.clone()),
+                            with(),
+                            operator.clone(),
+                            schedule_body(out_of_bounds)
+                        )
+                        .await
+                        .is_err_and(|(status, _)| status == StatusCode::BAD_REQUEST)
+                    );
+                }
+                let saved = configure_schedule(
                     State(state.clone()),
                     with(),
                     operator.clone(),
-                    schedule_body(out_of_bounds)
+                    schedule_body(24),
                 )
                 .await
-                .is_err_and(|(status, _)| status == StatusCode::BAD_REQUEST)
-            );
-        }
-        let saved = configure_schedule(
-            State(state.clone()),
-            with(),
-            operator.clone(),
-            schedule_body(24),
-        )
-        .await
-        .ok()
-        .unwrap()
-        .0;
-        let saved = serde_json::to_value(&saved).unwrap();
-        assert_eq!(saved["schedule"]["intervalHours"], 24);
-        assert_eq!(saved["schedule"]["enabled"], true);
-        // The first scheduled run is one interval after the save.
-        assert_eq!(schedule::claim_due(&pool, &config).await.unwrap(), None);
-        sqlx::query("UPDATE google_cloud_schedules SET next_due_at = statement_timestamp() WHERE workspace_id = $1")
-            .bind(&workspace)
-            .execute(&pool)
-            .await
-            .unwrap();
-
-        // A scheduled run records one check per test for the project.
-        let id = schedule::claim_due(&pool, &config).await.unwrap().unwrap();
-        assert_eq!(schedule::claim_due(&pool, &config).await.unwrap(), None);
-        let summary = run::collect_and_record(&pool, &config, &compliant())
-            .await
-            .unwrap();
-        assert!(summary.complete());
-        run::finish(&pool, &config, id, &summary).await.unwrap();
-        let view = serde_json::to_value(
-            read(State(state.clone()), with(), operator.clone())
-                .await
                 .ok()
                 .unwrap()
-                .0,
-        )
-        .unwrap();
-        assert_eq!(view["configured"], true);
-        assert_eq!(view["health"], "verified");
-        assert_eq!(view["lastRun"]["complete"], true);
-        assert_eq!(view["projects"][0]["projectId"], PROJECT);
-        let tests = view["projects"][0]["tests"].as_array().unwrap();
-        assert_eq!(tests.len(), crate::google_cloud::rules::RULES.len());
-        assert!(tests.iter().all(|test| test["result"] == "passed"));
+                .0;
+                let saved = serde_json::to_value(&saved).unwrap();
+                assert_eq!(saved["schedule"]["intervalHours"], 24);
+                assert_eq!(saved["schedule"]["enabled"], true);
+                // The first scheduled run is one interval after the save.
+                assert_eq!(schedule::claim_due(&pool, &config).await.unwrap(), None);
+                sqlx::query("UPDATE google_cloud_schedules SET next_due_at = statement_timestamp() WHERE workspace_id = $1")
+                    .bind(&workspace)
+                    .execute(&pool)
+                    .await
+                    .unwrap();
 
-        // A credential that cannot be read leaves every test unproven and revokes health.
-        let id = schedule::claim_requested(&pool, &config, "priya")
-            .await
-            .unwrap()
-            .unwrap();
-        let client = schedule::client().unwrap();
-        let summary = run::execute(&pool, &config, &client, id).await.unwrap();
-        assert!(summary.refused);
-        let view = serde_json::to_value(
-            read(State(state.clone()), with(), operator.clone())
-                .await
-                .ok()
-                .unwrap()
-                .0,
-        )
-        .unwrap();
-        assert_eq!(view["health"], "revoked");
-        assert_eq!(view["lastRun"]["requested"], true);
-        let tests = view["projects"][0]["tests"].as_array().unwrap();
-        assert!(
-            tests
-                .iter()
-                .all(|test| test["result"] == "insufficient_evidence")
-        );
-        assert!(
-            tests
-                .iter()
-                .all(|test| test["coverageReasons"] == serde_json::json!(["missing_permission"]))
-        );
+                // A scheduled run records one check per test for the project.
+                let id = schedule::claim_due(&pool, &config).await.unwrap().unwrap();
+                assert_eq!(schedule::claim_due(&pool, &config).await.unwrap(), None);
+                let summary = run::collect_and_record(&pool, &config, &compliant())
+                    .await
+                    .unwrap();
+                assert!(summary.complete());
+                run::finish(&pool, &config, id, &summary).await.unwrap();
+                let view = serde_json::to_value(
+                    read(State(state.clone()), with(), operator.clone())
+                        .await
+                        .ok()
+                        .unwrap()
+                        .0,
+                )
+                .unwrap();
+                assert_eq!(view["configured"], true);
+                assert_eq!(view["health"], "verified");
+                assert_eq!(view["lastRun"]["complete"], true);
+                assert_eq!(view["projects"][0]["projectId"], PROJECT);
+                let tests = view["projects"][0]["tests"].as_array().unwrap();
+                assert_eq!(tests.len(), crate::google_cloud::rules::RULES.len());
+                assert!(tests.iter().all(|test| test["result"] == "passed"));
 
-        // A project dropped from the configured list no longer shows.
-        let wider = Config {
-            workspace: workspace.clone(),
-            scope: Scope::Projects(vec![PROJECT.into(), "northwind-retired-9".into()]),
-            credentials: Credentials::KeyFile("/nonexistent/open-compliance-gcp.json".into()),
-            parameters: Parameters::default(),
-        };
-        run::collect_and_record(&pool, &wider, &compliant())
-            .await
-            .unwrap();
-        let view = serde_json::to_value(
-            read(State(state.clone()), with(), operator.clone())
-                .await
-                .ok()
-                .unwrap()
-                .0,
-        )
-        .unwrap();
-        let shown: Vec<&str> = view["projects"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|project| project["projectId"].as_str().unwrap())
-            .collect();
-        assert_eq!(shown, vec![PROJECT]);
+                // A credential that cannot be read leaves every test unproven and revokes health.
+                let mut tx = pool.begin().await.unwrap();
+                let id = schedule::claim_requested(&mut tx, &config, "priya")
+                    .await
+                    .unwrap()
+                    .unwrap();
+                tx.commit().await.unwrap();
+                let client = schedule::client().unwrap();
+                let summary = run::execute(&pool, &config, &client, id).await.unwrap();
+                assert!(summary.refused);
+                let view = serde_json::to_value(
+                    read(State(state.clone()), with(), operator.clone())
+                        .await
+                        .ok()
+                        .unwrap()
+                        .0,
+                )
+                .unwrap();
+                assert_eq!(view["health"], "revoked");
+                assert_eq!(view["lastRun"]["requested"], true);
+                let tests = view["projects"][0]["tests"].as_array().unwrap();
+                assert!(
+                    tests
+                        .iter()
+                        .all(|test| test["result"] == "insufficient_evidence")
+                );
+                assert!(
+                    tests
+                        .iter()
+                        .all(|test| test["coverageReasons"] == serde_json::json!(["missing_permission"]))
+                );
 
-        // Run now refuses while a run is in progress; a run a restart cut off stops counting
-        // as in progress once the schedule starts again.
-        sqlx::query("INSERT INTO google_cloud_runs (workspace_id, started_at) VALUES ($1, statement_timestamp() - interval '23 hours')")
-            .bind(&workspace)
-            .execute(&pool)
-            .await
-            .unwrap();
-        assert!(
-            run_now(State(state.clone()), with(), operator.clone())
-                .await
-                .is_err_and(|(status, _)| status == StatusCode::CONFLICT)
-        );
-        assert_eq!(
-            schedule::close_interrupted(&pool, &config).await.unwrap(),
-            1
-        );
-        assert_eq!(
-            run_now(State(state.clone()), with(), operator.clone())
-                .await
-                .ok()
-                .map(|(status, _)| status),
-            Some(StatusCode::ACCEPTED)
-        );
+                // A project dropped from the configured list no longer shows.
+                let wider = Config {
+                    workspace: workspace.clone(),
+                    scope: Scope::Projects(vec![PROJECT.into(), "northwind-retired-9".into()]),
+                    credentials: Credentials::KeyFile("/nonexistent/open-compliance-gcp.json".into()),
+                    parameters: Parameters::default(),
+                };
+                run::collect_and_record(&pool, &wider, &compliant())
+                    .await
+                    .unwrap();
+                let view = serde_json::to_value(
+                    read(State(state.clone()), with(), operator.clone())
+                        .await
+                        .ok()
+                        .unwrap()
+                        .0,
+                )
+                .unwrap();
+                let shown: Vec<&str> = view["projects"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|project| project["projectId"].as_str().unwrap())
+                    .collect();
+                assert_eq!(shown, vec![PROJECT]);
+
+                // Run now refuses while a run is in progress; a run a restart cut off stops counting
+                // as in progress once the schedule starts again.
+                sqlx::query("INSERT INTO google_cloud_runs (workspace_id, started_at) VALUES ($1, statement_timestamp() - interval '23 hours')")
+                    .bind(&workspace)
+                    .execute(&pool)
+                    .await
+                    .unwrap();
+                assert!(
+                    run_now(State(state.clone()), with(), operator.clone())
+                        .await
+                        .is_err_and(|(status, _)| status == StatusCode::CONFLICT)
+                );
+                assert_eq!(
+                    schedule::close_interrupted(&pool, &config).await.unwrap(),
+                    1
+                );
+                assert_eq!(
+                    run_now(State(state.clone()), with(), operator.clone())
+                        .await
+                        .ok()
+                        .map(|(status, _)| status),
+                    Some(StatusCode::ACCEPTED)
+                );
+            },
+        )
+        .await;
     }
 
     #[tokio::test]
@@ -1286,10 +1298,12 @@ mod routes {
             .unwrap();
         assert!(results().await.iter().all(|result| result == "passed"));
         // No token can be minted: every recorded project is unproven.
-        let id = schedule::claim_requested(&pool, &config, "priya")
+        let mut tx = pool.begin().await.unwrap();
+        let id = schedule::claim_requested(&mut tx, &config, "priya")
             .await
             .unwrap()
             .unwrap();
+        tx.commit().await.unwrap();
         let client = schedule::client().unwrap();
         let summary = run::execute(&pool, &config, &client, id).await.unwrap();
         assert!(summary.refused);

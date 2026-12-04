@@ -67,15 +67,15 @@ pub(crate) async fn claim_due(pool: &PgPool, config: &Config) -> Result<Option<i
     Ok(id)
 }
 
-/// Starts a run an operator asked for, unless a run is still in progress.
+/// Starts a run an operator asked for, unless a run is still in progress, in the caller's
+/// transaction; the run starts when it commits.
 pub(crate) async fn claim_requested(
-    pool: &PgPool,
+    connection: &mut PgConnection,
     config: &Config,
     member: &str,
 ) -> Result<Option<i64>, sqlx::Error> {
-    let mut tx = pool.begin().await?;
-    lock(&mut tx, &config.workspace).await?;
-    let id = sqlx::query_scalar(
+    lock(connection, &config.workspace).await?;
+    sqlx::query_scalar(
         "INSERT INTO google_cloud_runs (workspace_id, requested_by_member_id)
          SELECT $1, $2 WHERE NOT EXISTS (
              SELECT 1 FROM google_cloud_runs WHERE workspace_id = $1 AND finished_at IS NULL)
@@ -83,10 +83,8 @@ pub(crate) async fn claim_requested(
     )
     .bind(&config.workspace)
     .bind(member)
-    .fetch_optional(&mut *tx)
-    .await?;
-    tx.commit().await?;
-    Ok(id)
+    .fetch_optional(connection)
+    .await
 }
 
 /// Closes the workspace's runs that a restart cut off as incomplete, so they no longer
