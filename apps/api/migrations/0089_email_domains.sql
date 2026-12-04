@@ -3,11 +3,11 @@
 
 ALTER TABLE connector_check_records DROP CONSTRAINT connector_check_records_provider_check;
 ALTER TABLE connector_check_records ADD CONSTRAINT connector_check_records_provider_check
-    CHECK (provider IN ('github', 'google_workspace', 'email_domain'));
+    CHECK (provider IN ('github', 'google_workspace', 'google_cloud', 'email_domain'));
 
 ALTER TABLE connector_health_events DROP CONSTRAINT connector_health_events_provider_check;
 ALTER TABLE connector_health_events ADD CONSTRAINT connector_health_events_provider_check
-    CHECK (provider IN ('github', 'google_workspace', 'email_domain'));
+    CHECK (provider IN ('github', 'google_workspace', 'google_cloud', 'email_domain'));
 
 -- Adding, removing and rescheduling a domain are Activity events. The list is every kind on main, plus these.
 ALTER TABLE access_events DROP CONSTRAINT access_events_kind_check;
@@ -41,6 +41,7 @@ ALTER TABLE access_events ADD CHECK (kind IN (
     'github_repository_selected', 'github_repository_out_of_scope',
     'google_workspace_consented', 'google_workspace_collected', 'google_workspace_disconnected',
     'google_schedule_configured', 'google_roster_changed',
+    'google_cloud_schedule_configured',
     'email_domain_added', 'email_domain_removed', 'email_domain_schedule_changed'
 ));
 
