@@ -492,6 +492,10 @@ mod tests {
         TooManyCandidates,
         MergedStateContradicted,
         NextPageWithoutCursor,
+        PartialError,
+        PartialErrorOnConfirmation,
+        PartialErrorOnLaterPage,
+        NullNode,
         RateLimitedListing,
         StartBehindLaterPages,
         UnavailableBehindLaterPages,
@@ -627,6 +631,9 @@ mod tests {
                 if fixture.mode == Mode::MergedStateContradicted {
                     rows[1]["state"] = "MERGED".into();
                 }
+                if fixture.mode == Mode::NullNode {
+                    rows.push(Value::Null);
+                }
                 rows
             }
             2 if fixture.mode == Mode::EmptyContinuation => {
@@ -642,6 +649,18 @@ mod tests {
         let mut body = fake_listing::page(page, rows, true);
         if fixture.mode == Mode::NextPageWithoutCursor {
             body["data"]["repository"]["pullRequests"]["pageInfo"]["endCursor"] = Value::Null;
+        }
+        // GraphQL can report an error next to the data it did manage to read.
+        let error_next_to_data = match fixture.mode {
+            Mode::PartialError => page == 1,
+            Mode::PartialErrorOnConfirmation => {
+                page == 1 && fixture.listing_passes.load(Ordering::Relaxed) > 1
+            }
+            Mode::PartialErrorOnLaterPage => page == 2,
+            _ => false,
+        };
+        if error_next_to_data {
+            body["errors"] = json!([{"type": "SERVICE_UNAVAILABLE", "message": "Partial outage"}]);
         }
         Json(body).into_response()
     }
@@ -897,6 +916,10 @@ mod tests {
             (Mode::MergeChanged, 0, 1),
             (Mode::MergedStateContradicted, 0, 1),
             (Mode::NextPageWithoutCursor, 0, 1),
+            (Mode::PartialError, 0, 1),
+            (Mode::PartialErrorOnConfirmation, 2, 2),
+            (Mode::PartialErrorOnLaterPage, 2, 1),
+            (Mode::NullNode, 0, 1),
         ] {
             let (window, fixture) = capture(mode).await;
             assert_eq!(window.failure, Some(SourceError::InvalidResponse));
