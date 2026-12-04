@@ -13,6 +13,7 @@ import { MAX_INTERVAL_HOURS, isInterval } from "../github-schedule/ScheduleDrawe
 import { DateText } from "../ui/DateText";
 import { NotSetUp } from "../ui/NotSetUp";
 import { Panel } from "../ui/Panel";
+import { Person } from "../ui/Person";
 import { Region } from "../ui/Region";
 import { CheckResultBadge, type CheckResult } from "../ui/status/CheckResultBadge";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
@@ -204,9 +205,7 @@ export default function SlackConnection({ access, onHeaderAction }: {
               <MetadataListItem label="Schedule">
                 <Text>Every {connected.intervalHours} hours, next <DateText value={connected.nextRunAt} /></Text>
               </MetadataListItem>
-              <MetadataListItem label="Connected by">
-                {connected.connectedBy.displayName || connected.connectedBy.id}
-              </MetadataListItem>
+              <MetadataListItem label="Connected by"><Person person={connected.connectedBy} /></MetadataListItem>
             </MetadataList>
           ) : (
             <VStack gap={2}>
