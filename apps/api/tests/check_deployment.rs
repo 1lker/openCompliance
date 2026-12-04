@@ -30,7 +30,8 @@ fn deployment_diagnostics_report_only_static_states_without_provider_discovery()
             1,
             json!({
                 "access":"valid","authentication":"preview","github":"disabled","googleWorkspace":"disabled",
-                "prowler":"disabled","dueSoonWindow":"disabled","notifications":"disabled","evidenceStore":"disabled","database":"unavailable"
+                "slack":"disabled","prowler":"disabled","dueSoonWindow":"disabled","notifications":"disabled",
+                "evidenceStore":"disabled","database":"unavailable"
             })
         )
     );
@@ -52,7 +53,7 @@ fn deployment_diagnostics_report_only_static_states_without_provider_discovery()
         invalid,
         json!({
             "access":"invalid","authentication":"not_checked","github":"not_checked","googleWorkspace":"not_checked",
-            "prowler":"disabled","dueSoonWindow":"disabled","notifications":"disabled","evidenceStore":"invalid","database":"unavailable"
+            "slack":"not_checked","prowler":"disabled","dueSoonWindow":"disabled","notifications":"disabled","evidenceStore":"invalid","database":"unavailable"
         })
     );
     assert_eq!(
@@ -101,7 +102,7 @@ fn deployment_diagnostics_report_only_static_states_without_provider_discovery()
         check(None, &oidc).1,
         json!({
             "access":"valid","authentication":"oidc_configured","github":"disabled","googleWorkspace":"disabled",
-            "prowler":"disabled","dueSoonWindow":"disabled","notifications":"disabled","evidenceStore":"configured","database":"unavailable"
+            "slack":"disabled","prowler":"disabled","dueSoonWindow":"disabled","notifications":"disabled","evidenceStore":"configured","database":"unavailable"
         })
     );
     assert_eq!(
@@ -479,8 +480,8 @@ async fn deployment_diagnostics_check_the_actual_migration_ledger_without_change
     read("incompatible", 1);
 }
 
-const OFFLINE_PREVIEW: &str = r#"{"access":"valid","authentication":"preview","github":"disabled","prowler":"disabled","dueSoonWindow":"disabled","notifications":"disabled","googleWorkspace":"disabled","evidenceStore":"disabled","database":"unavailable"}"#;
-const OFFLINE_INVALID_ACCESS: &str = r#"{"access":"invalid","authentication":"not_checked","github":"not_checked","prowler":"disabled","dueSoonWindow":"disabled","notifications":"disabled","googleWorkspace":"not_checked","evidenceStore":"disabled","database":"unavailable"}"#;
+const OFFLINE_PREVIEW: &str = r#"{"access":"valid","authentication":"preview","github":"disabled","prowler":"disabled","dueSoonWindow":"disabled","notifications":"disabled","googleWorkspace":"disabled","slack":"disabled","evidenceStore":"disabled","database":"unavailable"}"#;
+const OFFLINE_INVALID_ACCESS: &str = r#"{"access":"invalid","authentication":"not_checked","github":"not_checked","prowler":"disabled","dueSoonWindow":"disabled","notifications":"disabled","googleWorkspace":"not_checked","slack":"not_checked","evidenceStore":"disabled","database":"unavailable"}"#;
 const LIVE_SECRET: &str = "sentinel-client-secret-that-must-never-be-printed";
 
 fn run(args: &[&str], database: Option<&str>, settings: &[(&str, &str)]) -> (i32, String, String) {
