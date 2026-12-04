@@ -11,6 +11,7 @@ import { VStack } from "@astryxdesign/core/VStack";
 import { type CSSProperties, useLayoutEffect, useRef } from "react";
 import type { WorkspaceAccess } from "../api";
 import { CheckTimestamp } from "../WorkspaceOverview";
+import { Identifier } from "../ui/Identifier";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import PinnedEvidenceReceiptReader from "./PinnedEvidenceReceiptReader";
 import type { Control } from "./transport";
@@ -162,8 +163,8 @@ export default function ControlEvidence({
                 </MetadataListItem>
                 <MetadataListItem label="Check result"><CheckResultBadge result={vm.preview.status} /></MetadataListItem>
                 <MetadataListItem label="Checked"><CheckTimestamp value={vm.preview.checkedAt} /></MetadataListItem>
-                <MetadataListItem label="Evidence digest">
-                  <Code style={wrapAnywhere}><bdi>{vm.preview.digest}</bdi></Code>
+                <MetadataListItem label="Revision fingerprint">
+                  <Identifier value={vm.preview.digest} label="revision fingerprint" />
                 </MetadataListItem>
                 <MetadataListItem label="Control revision">{control.revision}</MetadataListItem>
               </MetadataList>
@@ -258,7 +259,6 @@ export default function ControlEvidence({
                         </Text>
                       )}
                       <Text type="supporting">Checked <CheckTimestamp value={link.checkedAt} /></Text>
-                      <Code style={wrapAnywhere}><bdi>{link.evidenceRevisionDigest}</bdi></Code>
                     </VStack>
                     <Button
                       ref={setTriggerRef(link.id)}

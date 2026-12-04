@@ -58,7 +58,6 @@ export type ActionFeedback =
   | {
       kind: "conflict";
       message: string;
-      currentRevisionDigest?: string;
       refreshEvidence?: boolean;
     }
   | { kind: "error"; message: string }
@@ -78,7 +77,6 @@ export class ReviewApiError extends ApiError {
   constructor(
     status: number,
     readonly code?: string,
-    readonly currentRevisionDigest?: string,
   ) {
     super(status);
     this.name = "ReviewApiError";

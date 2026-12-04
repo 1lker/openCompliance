@@ -210,7 +210,7 @@ export function useAuditorReview({
     controller: AbortController,
     submittedDigest: string,
     sameDigestMessage: string,
-    newerDigestPrefix: string,
+    recordedEarlierMessage: string,
   ): Promise<WriteOutcome> => {
     try {
       const live = await loadCheckReview(checkId, signal);
@@ -226,7 +226,7 @@ export function useAuditorReview({
       if (live.evidenceRevisionDigest !== submittedDigest) {
         setFeedback({
           kind: "info",
-          message: `${newerDigestPrefix} ${submittedDigest}. Loaded the newer current evidence revision (${live.evidenceRevisionDigest}) before another action.`,
+          message: `${recordedEarlierMessage} The newer current evidence revision is loaded before another action.`,
         });
       } else {
         toast.done(sameDigestMessage);
@@ -296,7 +296,7 @@ export function useAuditorReview({
           controller,
           submittedDigest,
           successMessage,
-          "Prior submission was already recorded on revision",
+          "Your earlier submission was already recorded on a previous revision of this evidence.",
         );
       }
 
@@ -319,7 +319,7 @@ export function useAuditorReview({
           controller,
           submittedDigest,
           successMessage,
-          "Submission recorded on revision",
+          "Your submission was recorded on the revision you reviewed.",
         );
       }
 

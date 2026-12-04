@@ -11,10 +11,11 @@ import { Identifier } from "../ui/Identifier";
 import { Person, type PersonRecord } from "../ui/Person";
 import { DispositionText } from "../ui/status/DispositionText";
 import { FeedbackKindText } from "./FeedbackKindText";
-import { formatSelectionLabel, roleLabel } from "./helpers";
+import { formatSelectionLabel, roleLabel, type SelectionTitles } from "./helpers";
 import type { AuditFeedbackEvent, FeedbackSelection } from "./types";
 
 export function EngagementFeedbackSection({
+  titles,
   entries,
   nextBefore,
   loading,
@@ -25,6 +26,7 @@ export function EngagementFeedbackSection({
   onInspectSelection,
   onOpenFollowUp,
 }: {
+  titles: SelectionTitles;
   entries: AuditFeedbackEvent[];
   nextBefore: string | null;
   loading: boolean;
@@ -69,11 +71,11 @@ export function EngagementFeedbackSection({
                   <VStack as="span" gap={1.5}>
                     {entry.message && <Text className="engagements-pre">{entry.message}</Text>}
                     <Text type="supporting" color="secondary">
-                      Item: {formatSelectionLabel(entry.selection)} · <CheckTimestamp value={entry.recordedAt} />
+                      Item: {formatSelectionLabel(entry.selection, titles)} · <CheckTimestamp value={entry.recordedAt} />
                     </Text>
                     <HStack as="span" gap={2} wrap="wrap">
                       <Button
-                        label={`Inspect ${formatSelectionLabel(entry.selection)}`}
+                        label={`Inspect ${formatSelectionLabel(entry.selection, titles)}`}
                         variant="ghost"
                         size="sm"
                         onClick={() => onInspectSelection(entry.selection)}

@@ -230,7 +230,7 @@ test("a reviewer downloads the selected report's file through the engagement", a
     json: {
       access: reviewer,
       engagement,
-      selections: [{ kind: "report", findingId: finding.id, reportId: recorded.id }],
+      selections: [{ kind: "report", findingId: finding.id, reportId: recorded.id, title: finding.title, revisionNumber: recorded.revisionNumber }],
     },
   }));
   await page.route(`**/api/audit-engagements/${engagement.id}/findings/${finding.id}/reports/${recorded.id}`, (route) => route.fulfill({

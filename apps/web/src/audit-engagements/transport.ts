@@ -8,7 +8,7 @@ import { decodeSavedWindowSample } from "./githubWindowTransport";
 import {
   isAuditEngagement,
   isAuditFeedbackEvent,
-  isAuditSelection,
+  isPinnedSelection,
   isEngagementReviewer,
   isExternalFinding,
   isExternalReport,
@@ -167,7 +167,7 @@ export async function getAuditEngagement(
     || payload.engagement.id !== id
     || payload.engagement.workspaceId !== payload.access.workspaceId
     || !Array.isArray(payload.selections)
-    || !payload.selections.every(isAuditSelection)
+    || !payload.selections.every(isPinnedSelection)
     || (payload.manualEvidenceSelections !== undefined
       && (!Array.isArray(payload.manualEvidenceSelections)
         || payload.selections.length + payload.manualEvidenceSelections.length > 50
