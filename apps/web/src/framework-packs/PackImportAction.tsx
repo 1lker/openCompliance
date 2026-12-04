@@ -3,7 +3,6 @@ import { HStack } from "@astryxdesign/core/HStack";
 import { useCallback, useRef, useState, type ReactNode } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { useActionToast } from "../ui/feedback";
-import StarterControlsDrawer from "../starter-controls/StarterControlsDrawer";
 import ImportPackDrawer from "./ImportPackDrawer";
 import { packSearch } from "./pack-display";
 import { parsePackKey } from "./transport";
@@ -13,10 +12,12 @@ type Props = {
   access: WorkspaceAccess;
   onNavigateSearch: (nextSearch: string, options?: { replace?: boolean }) => void;
   onAccessChange: (error?: ApiError) => void;
+  /** Asks the screen to open the starter controls flow. */
+  onAddStarter: () => void;
 };
 
-function PackImportAction({ access, onNavigateSearch, onAccessChange }: Props) {
-  const [open, setOpen] = useState<"pack" | "starter">();
+function PackImportAction({ access, onNavigateSearch, onAccessChange, onAddStarter }: Props) {
+  const [packOpen, setPackOpen] = useState(false);
   const packOpener = useRef<HTMLButtonElement>(null);
   const starterOpener = useRef<HTMLButtonElement>(null);
   const toast = useActionToast();
@@ -27,16 +28,13 @@ function PackImportAction({ access, onNavigateSearch, onAccessChange }: Props) {
   }, [onAccessChange]);
   return (
     <HStack gap={2} wrap="wrap">
-      <Button ref={packOpener} variant="secondary" label="Import custom pack" onClick={() => { toast.clearFailures(); setOpen("pack"); }} />
+      <Button ref={packOpener} variant="secondary" label="Import custom pack" onClick={() => { toast.clearFailures(); setPackOpen(true); }} />
       <Button ref={starterOpener} variant="primary" label="Add starter controls"
-        onClick={() => { starterOpener.current?.focus(); toast.clearFailures(); setOpen("starter"); }} />
-      <ImportPackDrawer access={access} isOpen={open === "pack"}
-        onClose={() => { setOpen(undefined); packOpener.current?.focus(); }}
-        onImported={(pack) => { setOpen(undefined); onNavigateSearch(packSearch(pack)); }}
+        onClick={() => { starterOpener.current?.focus(); toast.clearFailures(); onAddStarter(); }} />
+      <ImportPackDrawer access={access} isOpen={packOpen}
+        onClose={() => { setPackOpen(false); packOpener.current?.focus(); }}
+        onImported={(pack) => { setPackOpen(false); onNavigateSearch(packSearch(pack)); }}
         onScopeFailure={onScopeFailure} />
-      <StarterControlsDrawer access={access} isOpen={open === "starter"}
-        onClose={() => { setOpen(undefined); starterOpener.current?.focus(); }}
-        onScopeFailure={onScopeFailure} onAccessChange={onAccessChange} />
     </HStack>
   );
 }

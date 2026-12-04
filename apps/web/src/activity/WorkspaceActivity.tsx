@@ -71,6 +71,7 @@ const labels = new Map([
   ["github_repository_selected", "GitHub repository selected"],
   ["github_schedule_configured", "GitHub schedule updated"],
   ["github_window_collected", "GitHub collection window recorded"],
+  ["google_cloud_schedule_configured", "Google Cloud schedule updated"],
   ["google_roster_changed", "Google Workspace roster decision recorded"],
   ["google_schedule_configured", "Google Workspace schedule updated"],
   ["google_workspace_collected", "Google Workspace collection recorded"],

@@ -97,7 +97,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
   const controlsRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths.controls,
-    validateSearch: searchParams("control", "request", "revision", "evidence"),
+    validateSearch: searchParams("control", "request", "revision", "evidence", "starter"),
     ...screenOptions("controls", () => import("./screens/ControlsScreen")),
   });
   const programScopeRoute = createRoute({
@@ -169,7 +169,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
   const frameworksRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths.frameworks,
-    validateSearch: searchParams("pack", "requirement"),
+    validateSearch: searchParams("pack", "requirement", "starter"),
     ...screenOptions("frameworks", () => import("./screens/FrameworksScreen")),
   });
   const googleWorkspaceRoute = createRoute({
@@ -177,6 +177,12 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     path: viewPaths["google-workspace"],
     validateSearch: searchParams(),
     ...screenOptions("google-workspace", () => import("./screens/GoogleWorkspaceScreen")),
+  });
+  const googleCloudRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths["google-cloud"],
+    validateSearch: searchParams(),
+    ...screenOptions("google-cloud", () => import("./screens/GoogleCloudScreen")),
   });
   const setupCheckRoute = createRoute({
     getParentRoute: () => rootRoute,
@@ -231,6 +237,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
       vendorsRoute,
       frameworksRoute,
       googleWorkspaceRoute,
+      googleCloudRoute,
       setupCheckRoute,
       connectorsRoute,
       notificationsRoute,

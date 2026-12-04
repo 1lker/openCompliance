@@ -42,7 +42,8 @@ export function newRequestId() {
 function isPack(value: unknown): value is PackSummary {
   return isRecord(value) && (value.origin === "shipped" || value.origin === "custom")
     && typeof value.framework === "string" && typeof value.edition === "string" && typeof value.name === "string"
-    && typeof value.requirementCount === "number" && typeof value.active === "boolean";
+    && typeof value.requirementCount === "number" && typeof value.mappedRequirementCount === "number"
+    && typeof value.active === "boolean";
 }
 
 export async function listPacks(access: WorkspaceAccess, signal: AbortSignal): Promise<PackSummary[]> {
@@ -101,3 +102,21 @@ export async function importPack(access: WorkspaceAccess, source: ImportSource, 
 }
 
 export type { ImportSource };
+
+/**
+ * Activates each pack in turn. A pack keeps its request ID across retries, so a retry after a lost answer replays
+ * the write instead of recording a second one. Stops at the first failure; the packs before it stay active.
+ */
+export async function activatePacks(
+  access: WorkspaceAccess, packs: readonly PackKey[], requestIds: Map<string, string>, signal: AbortSignal,
+): Promise<PackSummary[]> {
+  const activated: PackSummary[] = [];
+  for (const pack of packs) {
+    const key = packKey(pack);
+    const requestId = requestIds.get(key) ?? newRequestId();
+    requestIds.set(key, requestId);
+    activated.push(await setActivation(access, pack, true, requestId, signal));
+    requestIds.delete(key);
+  }
+  return activated;
+}
