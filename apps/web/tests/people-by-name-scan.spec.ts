@@ -161,6 +161,8 @@ test.describe("a workspace outside the example", () => {
       route.fulfill({ json: { access: operator, controls: [control], nextBefore: null } }));
     await page.route(`**/api/controls/${control.id}/evidence-periods*`, (route) =>
       route.fulfill({ json: { access: operator, revision: control.revision, periods: [], nextBefore: null } }));
+    await page.route(`**/api/controls/${control.id}/policies*`, (route) =>
+      route.fulfill({ json: { access: operator, links: [], nextBefore: null } }));
     await page.route("**/api/workspace/members*", (route) => route.fulfill({ json: {
       access: operator, memberIds: [priya.id, lena.id], nextAfter: null,
       members: [priya, lena].map(({ id, displayName }) => ({ memberId: id, displayName, role: "operator" })),
