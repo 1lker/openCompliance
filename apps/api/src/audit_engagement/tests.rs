@@ -335,6 +335,17 @@ async fn engagement_shares_exact_evidence_and_period_with_effective_revocation()
     assert_eq!(status, StatusCode::OK);
     assert_eq!(visible["access"]["memberId"], "auditor");
     assert_eq!(visible["selections"].as_array().unwrap().len(), 3);
+    let pinned = visible["selections"].as_array().unwrap();
+    let title_of =
+        |key: &str, id: &str| pinned.iter().find(|item| item[key] == id).unwrap()["title"].clone();
+    // The title is the one the pinned revision carried, not the check's current title.
+    assert_eq!(title_of("checkId", "manual"), "Pinned evidence");
+    assert_eq!(
+        title_of("reportId", reports[0]["id"].as_str().unwrap()),
+        "Synthetic external assessment"
+    );
+    let report = pinned.iter().find(|item| item["kind"] == "report").unwrap();
+    assert_eq!(report["revisionNumber"], 1);
     assert_eq!(
         call(&app, &legacy_revision(&manual), &legacy, None).await,
         hidden

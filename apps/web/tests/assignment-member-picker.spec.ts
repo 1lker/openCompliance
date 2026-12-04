@@ -455,7 +455,7 @@ test("enforces returned-member-only submission, requestId idempotency, immediate
         revokedAt: null,
         revokedByMemberId: null,
       },
-      selections: [{ kind: "check", checkId: "check-1", evidenceRevisionDigest: digestA }],
+      selections: [{ kind: "check", checkId: "check-1", evidenceRevisionDigest: digestA, title: sampleCheck.title }],
     },
   }));
 

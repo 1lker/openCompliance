@@ -12,7 +12,6 @@ import GitHubWindowPicker from "./GitHubWindowPicker";
 import { attachWindowSample, type SampleCheck, type WindowSample } from "./githubWindowTransport";
 import { isAuthError, selectionMatches } from "./helpers";
 import type { AuditEngagementDetail } from "./types";
-import { DigestCell } from "./DigestCell";
 import { useActionToast } from "../ui/feedback";
 
 export default function EngagementGitHubWindow({
@@ -34,7 +33,7 @@ export default function EngagementGitHubWindow({
   const request = useRef<AbortController | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const pinned = detail.githubWindowSample ?? saved;
-  const existingChecks = selections.filter((selection): selection is SampleCheck => selection.kind === "check");
+  const existingChecks = selections.filter((selection): selection is SampleCheck & { title: string } => selection.kind === "check");
   const existingCount = selections.length + (detail.manualEvidenceSelections?.length ?? 0)
     + (detail.prowlerEvidence?.length ?? 0) + Number(Boolean(detail.applicabilityStatement));
   const canAttach = access.role === "operator" && !engagement.revokedAt && engagement.state !== "completed" && existingCount < 50;
@@ -96,12 +95,9 @@ export default function EngagementGitHubWindow({
           {pinned.samples.map((sample) => {
             const selection = existingChecks.find((candidate) => selectionMatches({ kind: "check", ...sample }, candidate));
             return selection && (
-              <Button key={selection.checkId} label={`Inspect sample ${selection.checkId} ${selection.evidenceRevisionDigest}`}
+              <Button key={selection.checkId} label={`Inspect sample ${selection.title}`}
                 variant="secondary" className="engagements-selection-button" onClick={() => onSelectSample(selection)}>
-                <VStack gap={0.5}>
-                  <Text type="label" weight="semibold">Inspect sample {selection.checkId}</Text>{" "}
-                  <DigestCell value={selection.evidenceRevisionDigest} isInline />
-                </VStack>
+                <Text type="label" weight="semibold">Inspect sample {selection.title}</Text>
               </Button>
             );
           })}

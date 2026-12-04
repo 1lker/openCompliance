@@ -29,6 +29,8 @@ import {
   prowlerRecordKey,
   selectionMatches,
   selectionRecord,
+  selectionKey,
+  type SelectionTitles,
 } from "./helpers";
 import { createAuditEngagement } from "./transport";
 import { AsOfDateContext, dayAfter, isPointInTime, MAX_FIRM_CHARS } from "./assurance";
@@ -145,7 +147,9 @@ function CreateEngagementForm({
     onAuthFailure(failure);
   }, [onAuthFailure]);
 
-  const addSelection = useCallback((selection: AuditSelection) => {
+  const [selectionLabels, setSelectionLabels] = useState<SelectionTitles>(new Map());
+  const addSelection = useCallback((selection: AuditSelection, label?: string) => {
+    if (label) setSelectionLabels((prev) => new Map(prev).set(selectionKey(selection), label));
     setPinned((prev) => {
       const next = { ...prev, selections: [...prev.selections, selection] };
       if (prev.selections.some((entry) => selectionMatches(entry, selection)) || countSelections(next) > 50) return prev;
@@ -522,6 +526,7 @@ function CreateEngagementForm({
         periodUntil={periodUntil}
         selections={canonicalSelections}
         canonicalSelections={canonicalSelections}
+        selectionLabels={selectionLabels}
         manualEvidence={manualEvidence}
         prowlerEvidence={prowlerEvidence}
         statementSelected={Boolean(statement)}

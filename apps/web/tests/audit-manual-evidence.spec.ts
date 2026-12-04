@@ -6,6 +6,7 @@ import { releasedTeam } from "./support/auditTeam";
 import { routeChecks } from "./support/checkRoutes";
 import { person } from "./support/people";
 import { chooseAuditType } from "./support/engagementAssurance";
+import { truncateMiddle } from "../src/ui/truncate";
 
 const operator = { workspaceId: "alpha", memberId: "operator", role: "operator" } as const;
 const reviewer = { workspaceId: "alpha", memberId: "auditor", role: "reviewer" } as const;
@@ -165,7 +166,7 @@ test("assigned reviewer opens a manual feedback thread and inspects its exact cu
   await ledger.getByRole("button", { name: "Inspect Manual evidence 23 for control 12, revision 1" }).click();
   await expect(pinned.getByRole("heading")).toBeFocused();
   await expect(pinned.getByText(evidence.documentReference, { exact: true })).toBeVisible();
-  await expect(pinned.getByText(evidence.documentDigest, { exact: true })).toBeVisible();
+  await expect(pinned.getByText(truncateMiddle(evidence.documentDigest), { exact: true })).toBeVisible();
   await expect(pinned.getByRole("link")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Record disposition" })).toHaveCount(0);
   expect(feedbackRequests).toBeGreaterThan(0);

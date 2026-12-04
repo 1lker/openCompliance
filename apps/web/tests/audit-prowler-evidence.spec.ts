@@ -8,6 +8,7 @@ import { releasedTeam } from "./support/auditTeam";
 import { routeChecks } from "./support/checkRoutes";
 import { person } from "./support/people";
 import { chooseAuditType } from "./support/engagementAssurance";
+import { truncateMiddle } from "../src/ui/truncate";
 
 type AuditEngagement = components["schemas"]["AuditEngagement"];
 type CreateAuditEngagement = components["schemas"]["CreateAuditEngagement"];
@@ -341,7 +342,7 @@ test("operator selects retained Prowler evidence by exact control revision, enfo
   await choices.getByRole("button", { name: "Review Prowler result 401" }).click();
   const confirm = choices.getByRole("region", { name: "Confirm Prowler scanner result", exact: true });
   await expect(confirm.getByRole("heading", { name: "Confirm Prowler scanner result" })).toBeFocused();
-  await expect(confirm.getByText(digestA, { exact: true })).toBeVisible();
+  await expect(confirm.getByText(truncateMiddle(digestA), { exact: true })).toBeVisible();
   await expect(confirm.getByText("Scanner reported: Pass", { exact: true })).toBeVisible();
   await expect(confirm.getByText("Coverage: Partial", { exact: true })).toBeVisible();
   await expect(confirm.getByText("Freshness at import: Recent", { exact: true })).toBeVisible();
@@ -711,8 +712,8 @@ test("assigned reviewer inspects frozen Prowler projections with zero operator c
   await expect(pinned.getByText("Scanner reported: Fail", { exact: true })).toBeVisible();
   await expect(pinned.getByText("Coverage: Complete", { exact: true })).toBeVisible();
   await expect(pinned.getByText("Freshness at import: Stale", { exact: true })).toBeVisible();
-  await expect(pinned.getByText(digestA, { exact: true })).toBeVisible();
-  await expect(pinned.getByText(digestB, { exact: true })).toBeVisible();
+  await expect(pinned.getByText(truncateMiddle(digestA), { exact: true })).toBeVisible();
+  await expect(pinned.getByText(truncateMiddle(digestB), { exact: true })).toBeVisible();
   await expect(pinned.getByText(prowlerInPeriodCurrentRev.resourceId, { exact: true })).toBeVisible();
   await expect(pinned.getByText(prowlerInclusiveStartOldRev.resourceId, { exact: true })).toBeVisible();
   await expect(pinned.getByText(/separate from control readiness and reviewer disposition/i)).toBeVisible();
@@ -745,7 +746,7 @@ test("preserves older pre-PR-112 engagements without Prowler items cleanly and b
       json: {
         access: reviewer,
         engagement,
-        selections: [{ kind: "check", checkId: legacyCheck.id, evidenceRevisionDigest: digestA }],
+        selections: [{ kind: "check", checkId: legacyCheck.id, evidenceRevisionDigest: digestA, title: legacyCheck.title }],
       },
     }),
   );

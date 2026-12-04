@@ -105,7 +105,7 @@ export async function mockOperatorWorld(page: Page, world: TeamWorld) {
     return route.fulfill({
       json: {
         access: operator, engagement, reviewers: world.reviewers[id] ?? [],
-        selections: [{ kind: "check", checkId: "check-1", evidenceRevisionDigest: digest }],
+        selections: [{ kind: "check", checkId: "check-1", evidenceRevisionDigest: digest, title: check.title }],
       },
     });
   });
@@ -222,7 +222,7 @@ export async function mockReviewerWorld(page: Page, engagements: Array<Record<st
       json: {
         access: priya, engagement,
         reviewers: [reviewerRecord(priya.memberId, "Priya Shah", { lead: true }), reviewerRecord(mina.memberId, "Mina Kaya")],
-        selections: [{ kind: "check", checkId: "check-1", evidenceRevisionDigest: digest }],
+        selections: [{ kind: "check", checkId: "check-1", evidenceRevisionDigest: digest, title: check.title }],
       },
     });
   });

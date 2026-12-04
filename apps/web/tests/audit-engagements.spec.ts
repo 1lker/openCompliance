@@ -14,6 +14,12 @@ const digestB = `sha256:${"b".repeat(64)}`;
 const docDigest = `sha256:${"c".repeat(64)}`;
 const captureDigest = `sha256:${"d".repeat(64)}`;
 
+/** The engagement detail names each pinned record by title; the create request sends only the exact pin. */
+const pinnedCheck = { kind: "check", checkId: "check-1", evidenceRevisionDigest: digestA, title: "Production change approval" } as const;
+const pinnedReport = {
+  kind: "report", findingId: "finding-1", reportId: "report-1", title: "External API penetration test", revisionNumber: 1,
+} as const;
+
 const sampleCheck = {
   id: "check-1",
   title: "Production change approval",
@@ -222,11 +228,8 @@ test("operator creates engagement with period checks, stable requestId retry, im
         access: operatorAccess,
         engagement: found,
         selections: id === "eng-new"
-          ? [
-              { kind: "check", checkId: "check-1", evidenceRevisionDigest: digestA },
-              { kind: "report", findingId: "finding-1", reportId: "report-1" },
-            ]
-          : [{ kind: "check", checkId: "check-1", evidenceRevisionDigest: digestA }],
+          ? [pinnedCheck, pinnedReport]
+          : [pinnedCheck],
       },
     });
   });
@@ -300,13 +303,15 @@ test("operator creates engagement with period checks, stable requestId retry, im
   await expect(page.getByText("Checked 12 Jan 2026 · in period")).toBeVisible();
   await expect(page.getByText("Checked 25 Jan 2026 · outside period")).toBeVisible();
   await page.getByRole("button", { name: "Select Production change approval" }).click();
-  await expect(page.getByLabel("Selected evidence items").getByText(digestA)).toBeVisible();
+  await expect(page.getByLabel("Selected evidence items").getByText("Production change approval", { exact: true })).toBeVisible();
+  await expect(page.getByText(digestA)).toHaveCount(0);
 
   // External reports picker indicates assessedOn coverage
   await page.getByRole("radio", { name: "External reports" }).click();
   await page.getByRole("button", { name: "Load reports for External API penetration test" }).click();
   await expect(page.getByText("pentest-jan-2026.pdf · Finding confirmed")).toBeVisible();
   await page.getByRole("checkbox", { name: /Revision 1 · 14 Jan 2026/ }).check();
+  await expect(page.getByLabel("Selected evidence items").getByText("External report · External API penetration test, revision 1", { exact: true })).toBeVisible();
 
   // Manual exact-selection input also adds & deduplicates
   await page.getByRole("radio", { name: "Manual input" }).click();
@@ -476,10 +481,7 @@ test("reviewer inspects pinned evidence strictly via engagement routes, handles 
           revokedAt: null,
           revokedByMemberId: null,
         },
-        selections: [
-          { kind: "check", checkId: "check-1", evidenceRevisionDigest: digestA },
-          { kind: "report", findingId: "finding-1", reportId: "report-1" },
-        ],
+        selections: [pinnedCheck, pinnedReport],
       },
     });
   });
@@ -586,6 +588,11 @@ test("reviewer inspects pinned evidence strictly via engagement routes, handles 
   await expect(page.getByRole("button", { name: "Create engagement", exact: true })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Production change approval" })).toBeVisible();
   expect(forbiddenCalls).toBe(0);
+  // The pinned evidence is listed by the title of each record: no check ID, finding ID, report ID or digest names an item.
+  const selectedEvidence = page.getByRole("region", { name: "Selected evidence (2)", exact: true });
+  await expect(selectedEvidence.getByRole("button", { name: "Production change approval", exact: true })).toBeVisible();
+  await expect(selectedEvidence.getByRole("button", { name: "External report · External API penetration test, revision 1", exact: true })).toBeVisible();
+  await expect(selectedEvidence.getByRole("button", { name: /check-1|finding-1|report-1|sha256:/ })).toHaveCount(0);
   // The receipt shows its digest the way the report panel does: shortened, with a copy button.
   await expect(page.getByText("sha256:aaaaaa…aaaa", { exact: true })).toBeVisible();
   await expect(page.getByText("sha256:dddddd…dddd", { exact: true })).toBeVisible();
@@ -594,7 +601,7 @@ test("reviewer inspects pinned evidence strictly via engagement routes, handles 
   for (const digest of [digestA, captureDigest]) await expect(page.getByText(digest, { exact: true })).toHaveCount(0);
 
   // Switch to pinned external report and verify report metadata
-  await page.getByRole("button", { name: "Finding finding-1 / Report report-1 finding-1/report-1", exact: true }).click();
+  await page.getByRole("button", { name: "External report · External API penetration test, revision 1", exact: true }).click();
   await expect(page.getByRole("heading", { name: /External report · Revision 1/ })).toBeVisible();
   await expect(page.getByRole("button", { name: "Copy document digest" })).toBeVisible();
   await expect(page).toHaveURL((url) => url.searchParams.get("item") === "report");
@@ -617,6 +624,12 @@ test("reviewer inspects pinned evidence strictly via engagement routes, handles 
   // Feedback pagination
   await page.getByRole("button", { name: "Load older feedback" }).click();
   await expect(page.getByText("Initial observation note.")).toBeVisible();
+  // The ledger names each item by the same title.
+  const ledger = page.getByRole("region", { name: "Feedback ledger", exact: true });
+  await expect(ledger).toContainText("Item: External report · External API penetration test, revision 1");
+  await expect(ledger).toContainText("Item: Production change approval");
+  await expect(ledger).not.toContainText("check-1");
+  await expect(ledger).not.toContainText("sha256:");
 
   // Thread pagination & 409 follow_up_resolved immediate control retirement
   await page.getByRole("button", { name: "Open thread 10" }).click();
@@ -794,7 +807,7 @@ test("displays pinned evidence 404 error without infinite refetch loop when enga
       json: {
         access: reviewerScope,
         engagement,
-        selections: [{ kind: "check", checkId: "check-1", evidenceRevisionDigest: digestA }],
+        selections: [pinnedCheck],
       },
     });
   });
