@@ -396,6 +396,67 @@ test("following the review's link to the requirements closes the flow and leaves
   await expect(page.getByRole("button", { name: "Periodic access review" })).toBeVisible();
 });
 
+test("closing with choices made asks before discarding them", async ({ page }) => {
+  const state = await mockWorkspace(page, ["aicpa-soc2-security"]);
+  await page.goto("/controls?starter=frameworks");
+  const drawer = drawerOf(page);
+  await expect(drawer.getByRole("checkbox", { name: "SOC 2 Security (Common Criteria)" })).toBeChecked();
+  const discard = page.getByRole("alertdialog", { name: "Discard changes?" });
+
+  // Nothing chosen yet: the flow closes at once.
+  await drawer.getByRole("button", { name: "Cancel" }).click();
+  await expect(drawer).toBeHidden();
+  await expect(discard).toHaveCount(0);
+
+  await bodyOpener(page).click();
+  await drawer.getByRole("checkbox", { name: "ISO/IEC 27001" }).check();
+  await drawer.getByRole("button", { name: "Cancel" }).click();
+  await discard.getByRole("button", { name: "Keep editing" }).click();
+  await expect(discard).toBeHidden();
+  await expect(drawer.getByRole("checkbox", { name: "ISO/IEC 27001" })).toBeChecked();
+
+  await page.keyboard.press("Escape");
+  await expect(discard).toBeVisible();
+  await discard.getByRole("button", { name: "Discard changes" }).click();
+  await expect(drawer).toBeHidden();
+  await expect(bodyOpener(page)).toBeFocused();
+  expect(state.writes).toEqual([]);
+
+  await bodyOpener(page).click();
+  await expect(drawer.getByRole("checkbox", { name: "ISO/IEC 27001" })).not.toBeChecked();
+  await drawer.getByRole("button", { name: "Continue" }).click();
+  await drawer.getByRole("checkbox", { name: "Periodic access review" }).uncheck();
+  await drawer.getByRole("button", { name: "Cancel" }).click();
+  await expect(discard).toBeVisible();
+});
+
+test("a controls choice with the owner changed also asks before discarding", async ({ page }) => {
+  await mockWorkspace(page, ["aicpa-soc2-security"]);
+  await page.goto("/controls?starter=owner");
+  const drawer = drawerOf(page);
+  await drawer.getByRole("combobox", { name: /^Owner/ }).click();
+  await page.getByRole("option", { name: /Daniel Okafor/ }).click();
+  await drawer.getByRole("button", { name: "Cancel" }).click();
+  await expect(page.getByRole("alertdialog", { name: "Discard changes?" })).toBeVisible();
+});
+
+test("an activation made in the flow stays when the flow is cancelled, with no toast", async ({ page }) => {
+  const state = await mockWorkspace(page);
+  await page.goto("/controls?starter=frameworks");
+  const drawer = drawerOf(page);
+  await drawer.getByRole("checkbox", { name: "ISO/IEC 27001" }).check();
+  await drawer.getByRole("button", { name: "Continue" }).click();
+  await page.getByRole("alertdialog", { name: "Activate ISO/IEC 27001?" }).getByRole("button", { name: "Activate framework" }).click();
+  await expect(drawer.getByText(/selected$/)).toBeVisible();
+  await drawer.getByRole("button", { name: "Cancel" }).click();
+  await page.getByRole("alertdialog", { name: "Discard changes?" }).getByRole("button", { name: "Discard changes" }).click();
+  await expect(drawer).toBeHidden();
+  expect(state.writes.map((write) => write.path)).toEqual(["activation:iso-iec-27001"]);
+  await expect(notifications(page).getByRole("button", { name: "Dismiss notification" })).toHaveCount(0);
+  await page.goto("/frameworks");
+  await expect(page.getByText(/^1 of 3 frameworks active\./)).toBeVisible();
+});
+
 test("a link that is not a step, or names two, leaves the flow closed", async ({ page }) => {
   await mockWorkspace(page, ["aicpa-soc2-security"]);
   for (const query of ["?starter=bogus", "?starter=frameworks&starter=owner", "?starter=", "?starter=REVIEW"]) {

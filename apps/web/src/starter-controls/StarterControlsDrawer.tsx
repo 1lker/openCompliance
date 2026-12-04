@@ -124,6 +124,8 @@ export default function StarterControlsDrawer({ access, search, openOn, onClose,
   const updateRequestIds = useRef(new Map<string, string>());
   const activationRequestIds = useRef(new Map<string, string>());
   const seeded = useRef(false);
+  /** The frameworks chosen when the flow opened, to tell whether anything was chosen since. */
+  const [initialPacks, setInitialPacks] = useState<string[]>([]);
   const stepHeading = useRef<HTMLHeadingElement>(null);
   /** The step whose heading has had focus, so only a move to another step takes it. */
   const announcedStep = useRef<StarterStep>(openOn ?? FIRST_STEP);
@@ -166,6 +168,7 @@ export default function StarterControlsDrawer({ access, search, openOn, onClose,
     const start = opened?.origin === "shipped" ? libraryPackKey(opened) : undefined;
     const chosen = library.packs.filter((pack) => pack.active || libraryPackKey(pack) === start).map(libraryPackKey);
     setPacks(chosen);
+    setInitialPacks(chosen);
     setUpdateIds(library.mappingUpdates.map((update) => update.controlId));
   }, [isOpen, library, search]);
 
@@ -530,6 +533,11 @@ export default function StarterControlsDrawer({ access, search, openOn, onClose,
       : step === "controls" ? (selectedIds.length === 0 ? "Select at least one control." : "")
         : step === "owner" ? (!owner ? "Choose an owner." : "") : "";
   const ready = mode === "import" || library !== undefined;
+  const choseOtherFrameworks = packs.length !== initialPacks.length || packs.some((key) => !initialPacks.includes(key));
+  /** Anything chosen since the flow opened; closing then asks before discarding it. The review has nothing left to discard. */
+  const isDirty = created === undefined && (mode === "import"
+    ? file !== null || owner !== access.memberId
+    : choseOtherFrameworks || entryIds !== undefined || owner !== access.memberId);
   const reviewing = mode === "starter" && !reviewingMappings && step === "review";
 
   const action = mode === "import" ? { label: "Import controls", run: () => runImport.mutate() }
@@ -545,7 +553,7 @@ export default function StarterControlsDrawer({ access, search, openOn, onClose,
       <FormDrawer isOpen={isOpen} title="Add starter controls" size="wide"
         subtitle="Choose frameworks, then the controls and their owner. Every control can be edited afterwards."
         cancelLabel={reviewing ? "Close" : "Cancel"}
-        onClose={() => close()} onSubmit={action.run} submitLabel={action.label} isSubmitting={busy}
+        isDirty={isDirty} onClose={() => close()} onSubmit={action.run} submitLabel={action.label} isSubmitting={busy}
         isSubmitDisabled={missing !== "" || !ready || (stepping && offered.length === 0)}
         disabledReason={ready && missing ? missing : undefined} error={error || undefined}
         secondaryActions={mode === "starter" && (reviewingMappings || backTo) ? (
