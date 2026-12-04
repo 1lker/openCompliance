@@ -1,0 +1,255 @@
+import { expect, test, type Locator, type Page } from "@playwright/test";
+import type { WorkspaceAccess } from "../src/api";
+import type { Control } from "../src/controls/transport";
+import type { components } from "../src/generated/schema";
+import { scanAccessibility } from "./support/accessibility";
+import { person } from "./support/people";
+import { notifications } from "./support/toast";
+
+type Pack = components["schemas"]["PackSummary"];
+type Library = components["schemas"]["StarterLibrary"];
+type Entry = components["schemas"]["OfferedEntry"];
+
+const operator = { workspaceId: "northwind", memberId: "priya-shah", role: "operator" } satisfies WorkspaceAccess;
+const recordedAt = "2026-12-03T10:00:00Z";
+const inactive: Pack = {
+  origin: "shipped", framework: "aicpa-soc2-security", edition: "2017", name: "SOC 2 Security (Common Criteria)",
+  sourceNote: "Identifiers only.", licenceNote: "Titles are paraphrased.", requirementCount: 33, mappedRequirementCount: 0,
+  active: false, activation: null, recorded: null,
+};
+const iso: Pack = { ...inactive, framework: "iso-iec-27001", edition: "2022", name: "ISO/IEC 27001", requirementCount: 100 };
+const gdpr: Pack = { ...inactive, framework: "eu-gdpr", edition: "2016-679", name: "GDPR", requirementCount: 43 };
+
+function entry(id: string, title: string, objective: string, soc2: string[], isoCodes: string[]): Entry {
+  return {
+    id, title, objective, scope: "Every system in program scope.", evidenceType: "record", reviewInterval: "yearly",
+    mappings: [
+      { framework: inactive.framework, edition: inactive.edition, requirements: soc2 },
+      ...(isoCodes.length ? [{ framework: iso.framework, edition: iso.edition, requirements: isoCodes }] : []),
+    ],
+    status: "available", controlId: null, evidence: { evidenceCadence: "event_driven" },
+  };
+}
+
+const entries = [
+  entry("access-review", "Periodic access review", "System owners review who has access on a schedule.", ["CC6.2", "CC6.3"], ["A.5.18"]),
+  entry("backups", "Backups and restore tests", "Production data is backed up and restores are tested.", ["CC7.5"], ["A.8.13"]),
+  entry("physical-access", "Physical access to sites", "Sites have defined perimeters and entry is logged.", ["CC6.4"], []),
+];
+
+/** The workspace as the API reports it: which frameworks are active and which controls exist. */
+type State = { active: Set<string>; controls: Control[]; writes: { path: string; body: Record<string, unknown> }[] };
+
+function packWithState(pack: Pack, state: State): Pack {
+  const isActive = state.active.has(pack.framework);
+  const mapped = isActive && pack.framework === inactive.framework ? state.controls.length * 8 : 0;
+  return {
+    ...pack, active: isActive, mappedRequirementCount: mapped,
+    activation: isActive ? { active: true, recordedByMemberId: operator.memberId, recordedAt } : null,
+  };
+}
+
+function library(state: State): Library {
+  return {
+    access: operator, version: 1, name: "Open Compliance starter controls", note: "Written by the Open Compliance project.",
+    packs: [inactive, iso, gdpr].map((pack) => ({ framework: pack.framework, edition: pack.edition, name: pack.name, active: state.active.has(pack.framework) })),
+    entries: entries.map((item) => state.controls.some((control) => control.title === item.title)
+      ? { ...item, status: "adopted", controlId: "1" } : item),
+    mappingUpdates: [],
+  };
+}
+
+function control(id: number, title: string, ownerMemberId: string): Control {
+  return {
+    id: String(id), title, objective: "Recorded from the starter set.", scope: "Every system in program scope.", ownerMemberId,
+    ownerActive: true, owner: person(ownerMemberId, ownerMemberId === "priya-shah" ? "Priya Shah" : "Daniel Okafor"),
+    applicability: "applicable", applicabilityRationale: null, nextReviewOn: "2027-12-03", createdByMemberId: operator.memberId,
+    createdAt: recordedAt, revision: 1, revisedByMemberId: operator.memberId, revisedAt: recordedAt,
+  };
+}
+
+async function mockWorkspace(page: Page, initiallyActive: string[] = []) {
+  const state: State = { active: new Set(initiallyActive), controls: [], writes: [] };
+  await page.route("**/api/session", (route) => route.fulfill({ json: operator }));
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+  await page.route(/\/api\/framework-packs(?:\?|$)/, (route) => route.fulfill({
+    json: { access: operator, packs: [inactive, iso, gdpr].map((pack) => packWithState(pack, state)), nextBefore: null },
+  }));
+  await page.route(/\/api\/framework-packs\/shipped\/[^/]+\/[^/]+\/activation$/, (route) => {
+    const framework = decodeURIComponent(route.request().url().split("/").at(-3)!);
+    const body = route.request().postDataJSON() as Record<string, unknown>;
+    state.writes.push({ path: `activation:${framework}`, body });
+    state.active.add(framework);
+    const pack = [inactive, iso, gdpr].find((candidate) => candidate.framework === framework)!;
+    return route.fulfill({ json: { access: operator, pack: packWithState(pack, state) } });
+  });
+  await page.route(/\/api\/framework-packs\/shipped\/[^/]+\/[^/]+\/requirements$/, (route) => {
+    const pack = packWithState(inactive, state);
+    return route.fulfill({ json: {
+      access: operator, pack, counts: { noControl: 33 - pack.mappedRequirementCount, mapped: pack.mappedRequirementCount },
+      requirements: [{ identifier: "CC6.1", title: "Logical access", parent: null, description: null, state: "no_control", controls: [], notAdopted: [] }],
+      unmappedCitations: [],
+    } });
+  });
+  await page.route("**/api/starter-controls", (route) => route.fulfill({ json: library(state) }));
+  await page.route("**/api/starter-controls/adoptions", (route) => {
+    const body = route.request().postDataJSON() as { entryIds: string[]; ownerMemberId: string };
+    state.writes.push({ path: "adoption", body });
+    const created = body.entryIds.map((id, index) => {
+      const item = entries.find((candidate) => candidate.id === id)!;
+      state.controls.push(control(10 + index, item.title, body.ownerMemberId));
+      return { entryId: id, controlId: String(10 + index), title: item.title };
+    });
+    return route.fulfill({ status: 201, json: { access: operator, adoption: {
+      id: "3", libraryVersion: 1, ownerMemberId: body.ownerMemberId, recordedByMemberId: operator.memberId, recordedAt, created, notAdopted: [],
+    } } });
+  });
+  await page.route(/\/api\/controls(?:\?|$)/, (route) => route.fulfill({
+    json: { access: operator, controls: [...state.controls].reverse(), nextBefore: null },
+  }));
+  await page.route("**/api/workspace/members?*", (route) => route.fulfill({
+    json: {
+      access: operator, memberIds: ["priya-shah", "daniel-okafor"], nextAfter: null,
+      members: [{ memberId: "priya-shah", displayName: "Priya Shah" }, { memberId: "daniel-okafor", displayName: "Daniel Okafor" }],
+    },
+  }));
+  return state;
+}
+
+const drawerOf = (page: Page) => page.getByRole("dialog", { name: "Add starter controls" });
+
+/** Counts every click the person makes, so the length of the path is asserted, not assumed. */
+function clicker() {
+  const counter = { clicks: 0 };
+  return { counter, click: async (target: Locator) => { counter.clicks += 1; await target.click(); } };
+}
+
+test("an empty Controls page leads to owned starter controls without visiting Frameworks", async ({ page }) => {
+  const state = await mockWorkspace(page);
+  const { counter, click } = clicker();
+  await page.goto("/controls");
+  await expect(page.getByRole("heading", { name: "No controls yet" })).toBeVisible();
+  await expect(page.getByText("Activate a framework first")).toHaveCount(0);
+
+  await click(page.getByRole("main").getByRole("button", { name: "Add starter controls" }));
+  const drawer = drawerOf(page);
+  await expect(drawer).toBeVisible();
+  await expect(page).toHaveURL(/\/controls\?starter=frameworks$/);
+  const frameworks = drawer.getByRole("group", { name: "Frameworks" });
+  await expect(frameworks.getByRole("checkbox")).toHaveCount(3);
+  await expect(drawer.getByText("Choose at least one framework.")).toBeVisible();
+  await expect(drawer.getByRole("button", { name: "Continue" })).toBeDisabled();
+  expect(await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]))).toMatchObject({ violations: [] });
+
+  await click(frameworks.getByRole("checkbox", { name: "SOC 2 Security (Common Criteria)" }));
+  await click(drawer.getByRole("button", { name: "Continue" }));
+  const confirm = page.getByRole("alertdialog", { name: "Activate SOC 2 Security (Common Criteria)?" });
+  await expect(confirm).toContainText("It creates no controls and changes none.");
+  expect(state.writes).toEqual([]);
+  await click(confirm.getByRole("button", { name: "Activate framework" }));
+
+  await expect(drawer.getByText("3 of 3 selected")).toBeVisible();
+  expect(state.writes.map((write) => write.path)).toEqual(["activation:aicpa-soc2-security"]);
+  await click(drawer.getByRole("button", { name: "Continue" }));
+  await expect(drawer.getByRole("combobox", { name: /^Owner/ })).toContainText("Priya Shah");
+  await click(drawer.getByRole("button", { name: "Create 3 controls" }));
+
+  await expect(drawer.getByText("3 controls created")).toBeVisible();
+  await expect(drawer.getByText("Priya Shah")).toBeVisible();
+  await expect(drawer.getByText("24 of 33 have a control")).toBeVisible();
+  await expect(drawer.getByText(/^9 of 33$/)).toBeVisible();
+  expect(state.writes.at(-1)).toMatchObject({ path: "adoption", body: { ownerMemberId: "priya-shah", entryIds: ["access-review", "backups", "physical-access"] } });
+  await click(drawer.getByRole("button", { name: "Open controls" }));
+
+  await expect(drawer).toBeHidden();
+  await expect(page).toHaveURL(/\/controls$/);
+  await expect(page.getByRole("button", { name: "Periodic access review" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "No controls yet" })).toHaveCount(0);
+  // From an empty Controls page to the list of owned controls: the offer, one framework, two confirmations
+  // (continue and activate), the controls, the owner, create, and the list.
+  expect(counter.clicks).toBe(7);
+});
+
+test("cancelling the activation changes nothing and keeps the choice", async ({ page }) => {
+  const state = await mockWorkspace(page);
+  await page.goto("/controls?starter=frameworks");
+  const drawer = drawerOf(page);
+  await drawer.getByRole("checkbox", { name: "ISO/IEC 27001" }).check();
+  await drawer.getByRole("button", { name: "Continue" }).click();
+  const confirm = page.getByRole("alertdialog", { name: "Activate ISO/IEC 27001?" });
+  await confirm.getByRole("button", { name: "Cancel" }).click();
+  await expect(confirm).toBeHidden();
+  await expect(drawer.getByRole("checkbox", { name: "ISO/IEC 27001" })).toBeChecked();
+  expect(state.writes).toEqual([]);
+});
+
+test("a link to a step opens it, and a step needs a chosen framework", async ({ page }) => {
+  await mockWorkspace(page, ["aicpa-soc2-security"]);
+  await page.goto("/controls?starter=owner");
+  const drawer = drawerOf(page);
+  await expect(drawer.getByRole("combobox", { name: /^Owner/ })).toBeVisible();
+  await page.reload();
+  await expect(drawer.getByRole("button", { name: "Create 3 controls" })).toBeVisible();
+  await drawer.getByRole("button", { name: "Back" }).click();
+  await expect(drawer.getByText("3 of 3 selected")).toBeVisible();
+  await drawer.getByRole("button", { name: "Cancel" }).click();
+  await expect(drawer).toBeHidden();
+  expect(new URL(page.url()).searchParams.has("starter")).toBe(false);
+
+  const empty = await page.context().newPage();
+  await mockWorkspace(empty);
+  await empty.goto("/controls?starter=owner");
+  await expect(drawerOf(empty).getByRole("group", { name: "Frameworks" })).toBeVisible();
+  await expect(drawerOf(empty).getByText("Activate a framework first")).toHaveCount(0);
+});
+
+test("the Frameworks page says what is active, counts requirements with a control and activates after confirming", async ({ page }) => {
+  await mockWorkspace(page);
+  await page.goto("/frameworks");
+  await expect(page.getByText("No framework is active. Activate one to see which requirements have no control.")).toBeVisible();
+  await page.getByRole("button", { name: "Activate GDPR" }).click();
+  const confirm = page.getByRole("alertdialog", { name: "Activate GDPR?" });
+  await expect(confirm).toContainText("You can deactivate it later on Frameworks");
+  await confirm.getByRole("button", { name: "Activate framework" }).click();
+  await expect(page.getByText("1 of 3 frameworks active. Open one to see which requirements have no control.")).toBeVisible();
+  await expect(page.getByText("0 of 43 have a control")).toBeVisible();
+  await expect(page.getByText(/^43 of 43$/)).toBeVisible();
+  expect(new URL(page.url()).searchParams.has("pack")).toBe(false);
+  await expect(notifications(page).getByText("GDPR activated.")).toBeVisible();
+  await notifications(page).getByRole("link", { name: "View" }).click();
+  await expect(page).toHaveURL(/pack=shipped%2Feu-gdpr%2F2016-679/);
+});
+
+test("Add starter controls on Frameworks and on a framework's requirements opens the same flow", async ({ page }) => {
+  await mockWorkspace(page, ["aicpa-soc2-security"]);
+  await page.goto("/frameworks");
+  await page.locator("header.workspace-page-header").getByRole("button", { name: "Add starter controls" }).click();
+  const drawer = drawerOf(page);
+  await expect(page).toHaveURL(/starter=frameworks/);
+  await expect(drawer.getByRole("checkbox", { name: "SOC 2 Security (Common Criteria)" })).toBeChecked();
+  await expect(drawer.getByRole("checkbox", { name: "ISO/IEC 27001" })).not.toBeChecked();
+  await drawer.getByRole("button", { name: "Cancel" }).click();
+
+  await page.goto("/frameworks?pack=shipped%2Faicpa-soc2-security%2F2017");
+  await page.getByRole("button", { name: "Add starter controls" }).click();
+  await expect(drawer.getByRole("checkbox", { name: "SOC 2 Security (Common Criteria)" })).toBeChecked();
+  await expect(drawer.getByRole("checkbox", { name: "ISO/IEC 27001" })).not.toBeChecked();
+});
+
+test("the flow fits the screen with its footer reachable at every step", async ({ page }) => {
+  await mockWorkspace(page, ["aicpa-soc2-security"]);
+  await page.goto("/controls?starter=frameworks");
+  const drawer = drawerOf(page);
+  for (const name of ["Continue", "Continue", "Create 3 controls"]) {
+    const button = drawer.getByRole("button", { name });
+    await expect(button).toBeVisible();
+    const box = await button.boundingBox();
+    const viewport = page.viewportSize()!;
+    expect(box!.x + box!.width).toBeLessThanOrEqual(viewport.width);
+    expect(box!.y + box!.height).toBeLessThanOrEqual(viewport.height);
+    await button.click();
+  }
+  await expect(drawer.getByText("3 controls created")).toBeVisible();
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  expect(overflow).toBeLessThanOrEqual(0);
+});
