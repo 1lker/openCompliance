@@ -28,8 +28,9 @@ const COVERAGE: Record<EvidencePeriod["state"], { label: string; icon: OcIconNam
   open: { label: "Not covered yet", icon: "oc:periodOpen", tone: "secondary" },
 };
 
+/** A record count kept on one line when the text wraps. */
 function records(count: number) {
-  return `${count} ${count === 1 ? "record" : "records"}`;
+  return `${count}\u00a0${count === 1 ? "record" : "records"}`;
 }
 
 /**
@@ -53,7 +54,7 @@ function Coverage({ period, revision }: { period: EvidencePeriod; revision: numb
       {period.otherRevisionEvidence.map((other) => (
         <Text key={other.revision} type="supporting" color="secondary">
           {`Recorded on revision ${other.revision}, ${other.revision < period.revision
-            ? "before this control changed" : "after this period ended"} · ${records(other.evidenceCount)}, not counted`}
+            ? "before this control changed" : "after this period ended"} · ${records(other.evidenceCount)}, not\u00a0counted`}
         </Text>
       ))}
     </VStack>
