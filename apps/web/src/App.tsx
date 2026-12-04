@@ -29,6 +29,7 @@ import ExampleRoleNotice from "./example-roles/ExampleRoleNotice";
 import ExternalFindings from "./ExternalFindings";
 import GitHubConnection from "./GitHubConnection";
 import GoogleWorkspaceConnector from "./google-workspace/GoogleWorkspaceConnector";
+import AwsConnection from "./aws-connection/AwsConnection";
 import MyWork, { MY_WORK_DESCRIPTION } from "./my-work/MyWork";
 import OperatorOverviewWorkflow from "./overview-workflow/OperatorOverviewWorkflow";
 import PolicyLibrary from "./policies/PolicyLibrary";
@@ -110,6 +111,7 @@ function WorkspaceApp({
   const [connectorValidateRequest, setConnectorValidateRequest] = useState(0);
   const roleSwitch = (layout: "rail" | "collapsed" | "topbar") => access && <ExampleRoleMenu access={access} layout={layout} />;
   const [googleHeaderAction, setGoogleHeaderAction] = useState<ReactNode>(null);
+  const [awsHeaderAction, setAwsHeaderAction] = useState<ReactNode>(null);
 
   const setupCheck = useSetupCheck(
     view === "setup-check" && access?.role === "operator" ? access : undefined,
@@ -136,7 +138,7 @@ function WorkspaceApp({
         signOutControl={<WorkspaceSignOut busy={signOutState.busy} onSignOut={() => void signOutState.signOut()} />}>
         {signOutState.error && <Banner status="error" role="alert" title={signOutState.error} />}
         <ExampleRoleNotice />
-        {view === "google-workspace" ? (
+        {view === "google-workspace" || view === "aws" ? (
           <EmptyState
             title="View unavailable"
             description="This view is not available for your current workspace role."
@@ -240,6 +242,12 @@ function WorkspaceApp({
         onAccessChange={onAccessChange}
         onHeaderAction={setGoogleHeaderAction}
       />
+    );
+  } else if (view === "aws" && access?.role === "operator") {
+    content = verifyingNavigation ? (
+      <WorkspacePending view="aws" />
+    ) : (
+      <AwsConnection key={sessionKey} access={access} onHeaderAction={setAwsHeaderAction} />
     );
   } else if (view === "engagements" && access) {
     content = (
@@ -454,6 +462,8 @@ function WorkspaceApp({
         hasOwnHeader={vendorHeader}
         actions={access?.role === "operator" && view === "google-workspace" && !roleRestricted && !verifyingNavigation ? (
           googleHeaderAction
+        ) : access?.role === "operator" && view === "aws" && !roleRestricted && !verifyingNavigation ? (
+          awsHeaderAction
         ) : view === "my-work" && (access?.role === "operator" || access?.role === "reviewer") && !roleRestricted ? (
           <Button label="Program overview" href={views.overview.href} variant="secondary" />
         ) : access?.role === "operator" && view === "controls" && parseControlsRoute(search).kind === "catalogue"

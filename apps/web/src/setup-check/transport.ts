@@ -10,7 +10,7 @@ export type ProbeStatus = SetupProbe["status"];
 export class SetupCheckScopeError extends Error {}
 
 const probeIds = new Set<string>([
-  "oidc_discovery", "oidc_acr", "github_app", "github_workspace", "google_client", "google_workspace",
+  "oidc_discovery", "oidc_acr", "github_app", "github_workspace", "google_client", "google_workspace", "aws_account",
   "prowler_workspace", "tls_certificate", "evidence_directory", "clock_skew", "active_operator",
 ]);
 const probeStatuses = new Set<string>(["ok", "warning", "failed", "skipped"]);

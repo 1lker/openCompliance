@@ -3,6 +3,8 @@ import { useEffect, useState } from "react";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 
 export const MAX_INTERVAL_HOURS = 168;
+/** The interval a schedule form starts from before a schedule is saved. */
+export const DEFAULT_INTERVAL_HOURS = 24;
 
 export function isInterval(value: unknown): value is number {
   return typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= MAX_INTERVAL_HOURS;
@@ -17,6 +19,7 @@ export default function ScheduleDrawer({
   intervalHours,
   busy,
   error,
+  subtitle = "Scheduled runs collect from the last complete checkpoint, in UTC.",
   onSave,
   onClose,
 }: {
@@ -25,6 +28,7 @@ export default function ScheduleDrawer({
   intervalHours: number;
   busy: boolean;
   error: string;
+  subtitle?: string;
   onSave: (intervalHours: number) => void;
   onClose: () => void;
 }) {
@@ -42,7 +46,7 @@ export default function ScheduleDrawer({
   }
 
   return (
-    <FormDrawer isOpen={isOpen} title={title} subtitle="Scheduled runs collect from the last complete checkpoint, in UTC."
+    <FormDrawer isOpen={isOpen} title={title} subtitle={subtitle}
       onClose={onClose} onSubmit={submit} submitLabel={enabled ? "Save schedule" : "Enable schedule"} isSubmitting={busy}
       disabledReason={valid ? undefined : INTERVAL_RULE} error={error || undefined}>
       <TextInput

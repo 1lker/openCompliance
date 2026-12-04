@@ -15,12 +15,14 @@ export const INVENTORY_PATH = "/api/connectors/inventory";
 export const providerLabels: Record<ConnectorProvider, string> = {
   github: "GitHub",
   google_workspace: "Google Workspace",
+  aws: "AWS",
 };
 
 /** What a provider's selected resources are, in the operator's words. */
 export const resourceLabels: Record<ConnectorProvider, string> = {
   github: "Repositories",
   google_workspace: "Customer and users",
+  aws: "Account and Regions",
 };
 
 const healthStates: readonly ConnectorHealth[] = ["unchecked", "healthy", "degraded", "failing", "disconnected"];
@@ -32,7 +34,7 @@ function isTime(value: unknown): value is string | null {
 
 function isConnector(value: unknown): value is Connector {
   return isRecord(value)
-    && (value.provider === "github" || value.provider === "google_workspace")
+    && (value.provider === "github" || value.provider === "google_workspace" || value.provider === "aws")
     && (value.collection === "connected" || value.collection === "disconnected")
     && healthStates.includes(value.health as ConnectorHealth)
     && Array.isArray(value.resources) && value.resources.every((item) => typeof item === "string")
