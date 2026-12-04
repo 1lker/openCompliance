@@ -12,9 +12,8 @@ import { VStack } from "@astryxdesign/core/VStack";
 import { useEffect } from "react";
 import { type ApiError, type WorkspaceAccess } from "../api";
 import type { ScopedControlsSnapshot } from "../overview-workflow/workflowState";
+import { MemberPerson } from "../people/useMemberPeople";
 import { scopeKinds } from "../program-scope/transport";
-import { Identifier } from "../ui/Identifier";
-import { INACTIVE_PERSON_LABEL, Person } from "../ui/Person";
 import { FreshnessText } from "../ui/status/FreshnessText";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import {
@@ -336,17 +335,12 @@ export default function ScopedControlEvidence({
                                   Pinned checks: {checkOutcomesLabel(control.currentCheckOutcomes)}
                                 </Text>
                               )}
-                              {control.owner ? (
-                                <Person person={control.owner} secondary={`Owner · Revision ${control.revision}`} />
-                              ) : (
-                                <HStack gap={1} vAlign="center" wrap="wrap">
-                                  <Text type="supporting" color="secondary">Owner</Text>
-                                  <Identifier value={control.ownerMemberId} label="member ID" />
-                                  <Text type="supporting" color="secondary">
-                                    {control.ownerActive ? "" : `${INACTIVE_PERSON_LABEL} · `}Revision {control.revision}
-                                  </Text>
-                                </HStack>
-                              )}
+                              <MemberPerson
+                                person={control.owner}
+                                memberId={control.ownerMemberId}
+                                operator={control.ownerActive}
+                                secondary={`Owner · Revision ${control.revision}`}
+                              />
                             </VStack>
                           }
                         />

@@ -22,8 +22,8 @@ use crate::{
     AppState,
     access::{Member, Role},
     check_review_store as reviews, checks,
-    control_register::{PAGE_SIZE, needs_attention::person_json, positive_id},
-    remediation_tasks::store::RemediationPerson,
+    control_register::{PAGE_SIZE, positive_id},
+    people::{self, NamesPeople, PersonRef, person_json},
 };
 
 /// The approved exception that covered a failed run when the run arrived.
@@ -35,13 +35,19 @@ pub(crate) struct CoveringException {
     /// The check the exception was decided on.
     check_id: String,
     #[sqlx(json)]
-    owner: RemediationPerson,
+    owner: PersonRef,
     reason: String,
     expires_at: DateTime<Utc>,
     /// The exception's state now; coverage recorded earlier stays recorded.
     state: ExceptionState,
     /// When this run arrived and was recorded as covered.
     recorded_at: DateTime<Utc>,
+}
+
+impl NamesPeople for CoveringException {
+    fn people(&mut self) -> Vec<&mut PersonRef> {
+        vec![&mut self.owner]
+    }
 }
 
 /// One failed run an exception covered.
@@ -254,13 +260,17 @@ pub(crate) async fn covering(
                SELECT 1 FROM review_grants grant_row
                WHERE (grant_row.workspace_id, grant_row.member_id, grant_row.check_id) = ($1, $3, p.check_id)
            ))",
-        owner = person_json("p.owner_member_id"),
+        owner = person_json("$1", "p.owner_member_id"),
     ))
     .bind(&member.workspace_id)
     .bind(check_id)
     .bind(reviewer)
     .fetch_optional(connection)
     .await
+    .map(|mut covering| {
+        people::as_seen_by(member.role, &mut covering);
+        covering
+    })
     .map_err(database_error)
 }
 

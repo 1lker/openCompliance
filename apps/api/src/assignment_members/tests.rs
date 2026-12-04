@@ -216,31 +216,47 @@ async fn assignment_member_pages_require_current_operator_workspace_and_exact_ro
             "access":{"workspaceId":workspace,"memberId":"owner-primary","role":"operator"},
             "memberIds":(0..30).map(|n| format!("auditor_{n:02}")).collect::<Vec<_>>(),
             "members":(0..30)
-                .map(|n| json!({"memberId":format!("auditor_{n:02}"),"displayName":""}))
+                .map(|n| json!({"memberId":format!("auditor_{n:02}"),"displayName":"","role":"reviewer"}))
                 .collect::<Vec<_>>(),
             "nextAfter":"auditor_29",
         })
     );
-    // The picker shows display names and finds people by the start of their name.
+    // The picker shows display names and finds people by the start of their name, and only by
+    // names recorded in this workspace.
     sqlx::query(
         "INSERT INTO workspace_member_profiles (workspace_id, member_id, display_name)
-         VALUES ($1, 'auditor-nearby', 'Zoe Arden')",
+         VALUES ($1, 'auditor-nearby', 'Zoe Arden'), ($2, 'auditor_foreign', 'Foreign Auditor'),
+                ($2, 'auditor_02', 'Zoe Elsewhere')",
     )
     .bind(&workspace)
+    .bind(&other_workspace)
     .execute(&pool)
     .await
     .unwrap();
     let (status, named) = get(
         &app,
-        &path(&workspace, "owner-primary", "reviewer", Some("zoe a"), None),
+        &path(&workspace, "owner-primary", "reviewer", Some("zoe "), None),
         Some(&operator),
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{named}");
     assert_eq!(
         named["members"],
-        json!([{"memberId":"auditor-nearby","displayName":"Zoe Arden"}])
+        json!([{"memberId":"auditor-nearby","displayName":"Zoe Arden","role":"reviewer"}])
     );
+    let (_, foreign_name) = get(
+        &app,
+        &path(
+            &workspace,
+            "owner-primary",
+            "reviewer",
+            Some("foreign"),
+            None,
+        ),
+        Some(&operator),
+    )
+    .await;
+    assert_eq!(foreign_name["members"], json!([]));
     access::revoke(&pool, &workspace, "auditor_29")
         .await
         .unwrap();

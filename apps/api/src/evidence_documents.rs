@@ -18,7 +18,9 @@ use crate::{
     api_error,
     control_register::{invalid, not_found, positive_id, text},
     evidence_store::{self, EvidenceStore},
-    oidc_store, valid_id,
+    oidc_store,
+    people::{PersonRef, person_sql},
+    valid_id,
 };
 
 mod file_type;
@@ -31,13 +33,23 @@ const PAGE_SIZE: usize = 30;
 const DIGEST_PREFIX: &str = "sha256:";
 const TITLE_LIMIT: usize = 160;
 const FILE_NAME_LIMIT: usize = 255;
-const DOCUMENT_FIELDS: &str = "d.id::text AS id, d.title, d.classification, d.owner_member_id,
-    d.created_by_member_id, d.created_at";
+const DOCUMENT_FIELDS: &str = concat!(
+    "d.id::text AS id, d.title, d.classification, d.owner_member_id,
+    d.created_by_member_id, d.created_at, ",
+    person_sql!("d.workspace_id", "d.owner_member_id"),
+    " AS owner, ",
+    person_sql!("d.workspace_id", "d.created_by_member_id"),
+    " AS created_by"
+);
 /// Binds $2 (title search) and $3 (classification).
 const DOCUMENT_FILTER: &str = "($2::text IS NULL OR strpos(lower(d.title), lower($2)) > 0)
     AND ($3::evidence_document_classification IS NULL OR d.classification = $3)";
-const VERSION_FIELDS: &str = "v.version, 'sha256:' || v.content_digest AS digest, v.size_bytes,
-    v.content_type, v.file_name, v.uploaded_by_member_id, v.uploaded_at";
+const VERSION_FIELDS: &str = concat!(
+    "v.version, 'sha256:' || v.content_digest AS digest, v.size_bytes,
+    v.content_type, v.file_name, v.uploaded_by_member_id, v.uploaded_at, ",
+    person_sql!("v.workspace_id", "v.uploaded_by_member_id"),
+    " AS uploaded_by"
+);
 
 #[derive(Clone, Copy, Deserialize, PartialEq, Serialize, sqlx::Type, ToSchema)]
 #[serde(rename_all = "snake_case")]
@@ -62,6 +74,8 @@ pub(crate) struct DocumentVersion {
     file_name: String,
     uploaded_by_member_id: String,
     uploaded_at: DateTime<Utc>,
+    #[sqlx(json)]
+    uploaded_by: PersonRef,
 }
 
 #[derive(FromRow, Serialize, ToSchema)]
@@ -73,6 +87,11 @@ pub(crate) struct Document {
     owner_member_id: String,
     created_by_member_id: String,
     created_at: DateTime<Utc>,
+    /// The owner by display name.
+    #[sqlx(json)]
+    owner: PersonRef,
+    #[sqlx(json)]
+    created_by: PersonRef,
     version_count: i32,
     #[sqlx(flatten)]
     current_version: DocumentVersion,

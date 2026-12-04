@@ -73,6 +73,13 @@ async fn recorded_for_reviewers_only(suffix: &str, kind: &str) {
     let fx = fixture(None).await;
     let reviewer = sign_in(&fx.pool, &fx.app, &fx.workspace, "auditor", Role::Reviewer).await;
     let outsider = sign_in(&fx.pool, &fx.app, &fx.workspace, "outsider", Role::Reviewer).await;
+    sqlx::query(
+        "INSERT INTO workspace_member_profiles (workspace_id,member_id,display_name) VALUES ($1,'auditor','Anna Berg')",
+    )
+    .bind(&fx.workspace)
+    .execute(&fx.pool)
+    .await
+    .unwrap();
     let foreign_workspace = access::random_token().unwrap();
     let foreign = sign_in(
         &fx.pool,
@@ -113,6 +120,10 @@ async fn recorded_for_reviewers_only(suffix: &str, kind: &str) {
         .find(|event| event["kind"] == kind)
         .unwrap_or_else(|| panic!("{kind} is not listed in {activity}"));
     assert_eq!(listed["memberId"], "auditor");
+    assert_eq!(
+        listed["member"],
+        json!({"id":"auditor","displayName":"Anna Berg","active":true})
+    );
     assert_eq!(listed["auditEngagementId"], first);
     assert_eq!(listed["auditItemId"], selected["id"]);
     assert_eq!(listed["vendorName"], "Payments processor");

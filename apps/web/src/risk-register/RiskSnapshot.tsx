@@ -2,7 +2,7 @@ import { Code } from "@astryxdesign/core/Code";
 import { HStack } from "@astryxdesign/core/HStack";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
-import { ScopeRecordTime } from "../program-scope/ScopeRecords";
+import { personInSentence, ScopeRecordTime } from "../program-scope/ScopeRecords";
 import { scopeKinds } from "../program-scope/transport";
 import { riskLevels, treatmentStrategies, type Risk } from "./transport";
 
@@ -13,9 +13,9 @@ export default function RiskSnapshot({ risk }: { risk: Risk }) {
     <VStack gap={2}>
       <Text as="p" style={plainText}>{risk.riskStatement}</Text>
       <HStack gap={3} wrap="wrap">
-        <Text type="supporting">Owner <Code>{risk.ownerMemberId}</Code> · {risk.ownerActive ? "Active operator" : "Inactive operator"}</Text>
-        <ScopeRecordTime member={risk.createdByMemberId} timestamp={risk.createdAt} label="Recorded by" />
-        {risk.revision > 1 && <ScopeRecordTime member={risk.revisedByMemberId} timestamp={risk.revisedAt} label="Reassessed by" />}
+        <Text type="supporting">Owner <bdi>{personInSentence(risk.owner ?? risk.ownerMemberId)}</bdi> · {risk.ownerActive ? "Active operator" : "Inactive operator"}</Text>
+        <ScopeRecordTime member={risk.createdBy ?? risk.createdByMemberId} timestamp={risk.createdAt} label="Recorded by" />
+        {risk.revision > 1 && <ScopeRecordTime member={risk.revisedBy ?? risk.revisedByMemberId} timestamp={risk.revisedAt} label="Reassessed by" />}
       </HStack>
       {risk.scopeEntries.length > 0 && (
         <VStack gap={1}>

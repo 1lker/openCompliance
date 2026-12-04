@@ -1,6 +1,7 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Code } from "@astryxdesign/core/Code";
 import { Link } from "@astryxdesign/core/Link";
+import { personInSentence } from "../program-scope/ScopeRecords";
 import { DateText } from "../ui/DateText";
 import { views } from "../workspace-nav";
 import { providerLabels, type Connector } from "./transport";
@@ -19,7 +20,7 @@ export function collectionBlock(connector: Connector | undefined): "disconnected
 export function DisconnectedBy({ connector }: { connector: Connector }) {
   if (!connector.disconnected) return null;
   return (
-    <>By {connector.disconnected.by.displayName || "a former member"}, <DateText value={connector.disconnected.at} withTime /></>
+    <>By <bdi>{personInSentence(connector.disconnected.by)}</bdi>, <DateText value={connector.disconnected.at} withTime /></>
   );
 }
 

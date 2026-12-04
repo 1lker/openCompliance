@@ -103,10 +103,10 @@ test("assigned tester reports and auditor reviews only selected evidence in Comp
     await opPage.getByRole("button", { name: "New finding", exact: true }).click();
     await opPage.getByRole("textbox", { name: /^Title/ }).fill(findingTitle);
     await opPage.getByRole("textbox", { name: /^Scope/ }).fill("Verify TLS 1.2+ cipher suite enforcement across public edge.");
-    await opPage.getByRole("combobox", { name: /^Tester member ID/ }).click();
-    await opPage.getByRole("option", { name: "alpha-tester", exact: true }).click();
-    await opPage.getByRole("combobox", { name: /^Remediation owner member ID/ }).click();
-    await opPage.getByRole("option", { name: "alpha-operator", exact: true }).click();
+    await opPage.getByRole("combobox", { name: /^Tester/ }).click();
+    await opPage.getByRole("option", { name: "alpha-tester · Tester", exact: true }).click();
+    await opPage.getByRole("combobox", { name: /^Remediation owner/ }).click();
+    await opPage.getByRole("option", { name: "alpha-operator · Operator", exact: true }).click();
     await opPage.getByRole("button", { name: "Create finding", exact: true }).click();
 
     await expect(opPage.getByRole("heading", { name: findingTitle, exact: true, level: 2 })).toBeVisible();

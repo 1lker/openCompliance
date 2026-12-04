@@ -1,6 +1,7 @@
 import { ApiError, decodeWorkspaceAccess, type WorkspaceAccess } from "../api";
 import { isValidMemberId } from "../assignment-members/transport";
 import { isRevisionNumber } from "../controls/controlChoices";
+import { peopleOf, personOf } from "../people/personRecord";
 import { isProgramRecordId, trimProgramText } from "../program-scope/transport";
 import type { VerifiedProof } from "../remediation/types";
 import type { PersonRecord } from "../ui/Person";
@@ -19,7 +20,7 @@ type Proposal = {
   /** The newest earlier exception this proposal renews. */
   renewsExceptionId?: string | null;
 };
-type RecordedDecision = { decision: Decision; reason: string; decidedByMemberId: string; decidedAt: string };
+type RecordedDecision = { decision: Decision; reason: string; decidedByMemberId: string; decidedBy?: PersonRecord; decidedAt: string };
 export type VerifiedRetest = {
   remediationId: string;
   proofRunId: string;
@@ -36,7 +37,9 @@ export type CheckException = Proposal & {
   id: string;
   /** The check the exception was recorded on: this run, or another run of the same rule and target. */
   checkId?: string | null;
+  owner?: PersonRecord;
   proposedByMemberId: string;
+  proposedBy?: PersonRecord;
   proposedAt: string;
   state: ExceptionState;
   decision: RecordedDecision | null;
@@ -126,10 +129,12 @@ function reasonText(value: unknown): value is string {
 
 function decodeDecision(value: unknown): RecordedDecision | null {
   if (value === null) return null;
-  const { decision, reason, decidedByMemberId, decidedAt } = record(value);
-  if ((decision !== "approved" && decision !== "rejected") || !reasonText(reason)
+  const raw = record(value);
+  const { decision, reason, decidedByMemberId, decidedAt } = raw;
+  const people = peopleOf(raw, { decidedBy: "decidedByMemberId" });
+  if ((decision !== "approved" && decision !== "rejected") || !reasonText(reason) || !people
     || !isValidMemberId(decidedByMemberId) || !timestamp(decidedAt)) throw new ExceptionScopeError();
-  return { decision, reason, decidedByMemberId, decidedAt };
+  return { decision, reason, decidedByMemberId, ...people, decidedAt };
 }
 
 function decodeCompensatingControl(value: unknown): CompensatingControl | undefined {
@@ -160,11 +165,13 @@ function decodeVerifiedRetest(value: unknown): VerifiedRetest | undefined {
 
 function decodeException(value: unknown): CheckException | null {
   if (value === null) return null;
+  const raw = record(value);
   const {
     id, checkId, ownerMemberId, proposedByMemberId, proposedAt, reason, expiresAt, state, decision, compensatingControl,
     verifiedRetest, riskId, riskTitle, renewsExceptionId,
-  } = record(value);
-  if (!exceptionId(id) || (checkId != null && (typeof checkId !== "string" || !checkId))
+  } = raw;
+  const people = peopleOf(raw, { owner: "ownerMemberId", proposedBy: "proposedByMemberId" });
+  if (!people || !exceptionId(id) || (checkId != null && (typeof checkId !== "string" || !checkId))
     || !isValidMemberId(ownerMemberId) || !isValidMemberId(proposedByMemberId)
     || !timestamp(proposedAt) || !timestamp(expiresAt) || !reasonText(reason)
     || (state !== "pending" && state !== "approved" && state !== "rejected" && state !== "expired")
@@ -179,7 +186,7 @@ function decodeException(value: unknown): CheckException | null {
   }
   return {
     id, checkId: (checkId as string | null | undefined) ?? null,
-    ownerMemberId, proposedByMemberId, proposedAt, reason, expiresAt, state, decision: recorded,
+    ...people, ownerMemberId, proposedByMemberId, proposedAt, reason, expiresAt, state, decision: recorded,
     compensatingControl: decodeCompensatingControl(compensatingControl),
     verifiedRetest: decodeVerifiedRetest(verifiedRetest),
     riskId: (riskId as string | null | undefined) ?? null,
@@ -191,16 +198,16 @@ function decodeException(value: unknown): CheckException | null {
 function decodeCoveringException(value: unknown): CoveringException | null {
   if (value == null) return null;
   const { exceptionId: id, checkId, owner, reason, expiresAt, state, recordedAt } = record(value);
-  const person = owner == null ? null : record(owner);
-  if (!exceptionId(id) || typeof checkId !== "string" || !checkId || !person || !isValidMemberId(person.id)
-    || typeof person.displayName !== "string" || typeof person.active !== "boolean" || !reasonText(reason)
+  const memberId = owner == null ? null : record(owner).id;
+  const person = typeof memberId === "string" && isValidMemberId(memberId) ? personOf(owner, memberId) : null;
+  if (!exceptionId(id) || typeof checkId !== "string" || !checkId || !person || !reasonText(reason)
     || !timestamp(expiresAt) || !timestamp(recordedAt)
     || (state !== "pending" && state !== "approved" && state !== "rejected" && state !== "expired")) {
     throw new ExceptionScopeError();
   }
   return {
     exceptionId: id, checkId, reason, expiresAt, state, recordedAt,
-    owner: { id: person.id, displayName: person.displayName, active: person.active },
+    owner: person,
   };
 }
 

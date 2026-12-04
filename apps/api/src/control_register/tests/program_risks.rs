@@ -204,6 +204,7 @@ async fn program_risks_retain_owner_scope_and_normalized_requests() {
     let (_, retained) = call(&app, &path, Some(&operator), None).await;
     let mut inactive = original.clone();
     inactive["ownerActive"] = json!(false);
+    crate::people::mark_left(&mut inactive, "owner");
     assert_eq!(retained["risks"], json!([inactive]));
     assert_eq!(
         call(&app, RISKS, Some(&operator), Some(body.clone())).await,
@@ -225,7 +226,9 @@ async fn program_risks_retain_owner_scope_and_normalized_requests() {
         hidden
     );
     let (_, reviewer_owner) = call(&app, &path, Some(&operator), None).await;
-    assert_eq!(reviewer_owner["risks"], json!([inactive]));
+    let mut reviewer = original.clone();
+    reviewer["ownerActive"] = json!(false);
+    assert_eq!(reviewer_owner["risks"], json!([reviewer]));
     access::revoke(&pool, &workspace, "owner").await.unwrap();
     sign_in(&pool, &app, &workspace, "owner", Role::Operator).await;
     let (_, reactivated) = call(&app, &path, Some(&operator), None).await;

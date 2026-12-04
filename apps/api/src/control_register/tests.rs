@@ -22,7 +22,19 @@ pub(crate) async fn sign_in(
     member: &str,
     role: Role,
 ) -> String {
-    let code = access::issue_code(pool, workspace, member, role, None)
+    sign_in_for(pool, app, workspace, member, role, None).await
+}
+
+/// [`sign_in`] for a reviewer who may read one check.
+pub(crate) async fn sign_in_for(
+    pool: &PgPool,
+    app: &Router,
+    workspace: &str,
+    member: &str,
+    role: Role,
+    check: Option<&str>,
+) -> String {
+    let code = access::issue_code(pool, workspace, member, role, check)
         .await
         .unwrap();
     let response = app

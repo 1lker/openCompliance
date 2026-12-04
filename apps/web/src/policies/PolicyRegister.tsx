@@ -6,7 +6,8 @@ import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useMemo, useState, type Ref } from "react";
-import PolicyPerson from "./PolicyPerson";
+import { MemberPerson } from "../people/useMemberPeople";
+import { personInSentence } from "../program-scope/ScopeRecords";
 import PolicyStatus, { PolicyNextReview } from "./PolicyStatus";
 import type { Policy } from "./transport";
 import { useNarrowViewport } from "./useNarrowViewport";
@@ -54,7 +55,7 @@ export default function PolicyRegister({ policies, canOpen, canCreate, onOpen, o
     { key: "inForce", header: "In force", width: pixel(120),
       renderCell: (policy) => <Text as="span" type="supporting">{inForceText(policy)}</Text> },
     { key: "owner", header: "Owner", width: proportional(1, { minWidth: 120 }),
-      renderCell: (policy) => <PolicyPerson memberId={policy.ownerMemberId} /> },
+      renderCell: (policy) => <MemberPerson person={policy.owner} memberId={policy.ownerMemberId} /> },
     { key: "nextReview", header: "Next review", width: pixel(240),
       renderCell: (policy) => <PolicyNextReview policy={policy} /> },
   ];
@@ -66,7 +67,7 @@ export default function PolicyRegister({ policies, canOpen, canCreate, onOpen, o
           {open(policy)}
           <PolicyStatus state={policy.currentState} revision={policy.currentRevision} />
           <Text as="span" type="supporting" color="secondary">
-            <PolicyPerson memberId={policy.ownerMemberId} /> · {inForceText(policy)} in force
+            <bdi>{personInSentence(policy.owner ?? policy.ownerMemberId)}</bdi> · {inForceText(policy)} in force
           </Text>
           <PolicyNextReview policy={policy} />
         </VStack>

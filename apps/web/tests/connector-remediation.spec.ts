@@ -102,7 +102,7 @@ test("an operator assigns an owner, a severity and a different due date with a r
   const drawer = page.getByRole("dialog", { name: "Assign owner" });
   await drawer.getByRole("combobox", { name: /^Owner/ }).click();
   await expect(page.getByRole("option", { name: owner.id })).toHaveCount(0);
-  await page.getByRole("option", { name: owner.displayName, exact: true }).click();
+  await page.getByRole("option", { name: `${owner.displayName} · Operator`, exact: true }).click();
   await expect(drawer.getByRole("combobox", { name: /^Owner/ })).toContainText(owner.displayName);
   await drawer.getByRole("radio", { name: /^High/ }).check();
   await expect(drawer.locator("time[datetime='2027-01-01']").first()).toBeVisible();
@@ -142,7 +142,7 @@ test("the severity's default due date is pre-filled and saved without a reason",
   await section(page).getByRole("button", { name: "Assign owner", exact: true }).click();
   const drawer = page.getByRole("dialog", { name: "Assign owner" });
   await drawer.getByRole("combobox", { name: /^Owner/ }).click();
-  await page.getByRole("option", { name: owner.displayName, exact: true }).click();
+  await page.getByRole("option", { name: `${owner.displayName} · Operator`, exact: true }).click();
   await drawer.getByRole("radio", { name: /^Medium/ }).check();
   await expect(drawer.getByRole("textbox", { name: /^Reason for a different date/ })).toHaveCount(0);
   await drawer.getByRole("button", { name: "Assign owner", exact: true }).click();
@@ -157,7 +157,7 @@ test("a default due date that has passed is shown, not pre-filled", async ({ pag
   await section(page).getByRole("button", { name: "Assign owner", exact: true }).click();
   const drawer = page.getByRole("dialog", { name: "Assign owner" });
   await drawer.getByRole("combobox", { name: /^Owner/ }).click();
-  await page.getByRole("option", { name: owner.displayName, exact: true }).click();
+  await page.getByRole("option", { name: `${owner.displayName} · Operator`, exact: true }).click();
   await drawer.getByRole("radio", { name: /^Critical/ }).check();
   await expect(drawer.getByText(/has passed/)).toBeVisible();
   await expect(drawer.getByText("Choose a due date.")).toBeVisible();
@@ -224,10 +224,13 @@ test("a task whose owner left has no owner and an overdue task says so", async (
 });
 
 test("a task whose owner is no longer an operator needs a new owner", async ({ page }) => {
-  await workspace(page, operator, () => ({ ...task, owner: { ...owner, active: false }, unowned: true }));
+  // The owner is still a member of the workspace, so only the operator role is gone.
+  await workspace(page, operator, () => ({ ...task, owner: { ...owner, active: true }, unowned: true }));
   await page.goto(route);
   const remediation = section(page);
   await expect(remediation.getByText(owner.displayName, { exact: true }).first()).toBeVisible();
+  await expect(remediation.getByText("No longer an operator", { exact: true })).toBeVisible();
+  await expect(remediation.getByText("Left the workspace", { exact: true })).toHaveCount(0);
   await expect(remediation.locator('[data-status-form="attention"]', { hasText: "Needs a new owner" })).toBeVisible();
   await expect(remediation.locator(".astryx-badge")).toHaveCount(0);
   await expectAccessibleAndContained(page);

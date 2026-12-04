@@ -10,8 +10,9 @@ import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { VStack } from "@astryxdesign/core/VStack";
 import type { ApiError, WorkspaceAccess } from "../api";
 import type { NeedsAttentionSnapshot } from "../overview-workflow/workflowState";
+import { personInSentence } from "../program-scope/ScopeRecords";
 import { DateText } from "../ui/DateText";
-import { INACTIVE_PERSON_LABEL, NO_OWNER_LABEL } from "../ui/Person";
+import { FORMER_OPERATOR_LABEL, NO_OWNER_LABEL } from "../ui/Person";
 import {
   attentionGroupKeys,
   attentionRowHref,
@@ -68,14 +69,13 @@ function Since({ value }: { value: string }) {
   return <DateText value={value} withTime={!datePattern.test(value)} />;
 }
 
-/** The owner by name; the member ID stands in only when the workspace has no name for them. */
+/** The owner by name; the member ID stands in only for a release that sends no person. */
 function Owner({ row }: { row: AttentionRow }) {
   if (!row.ownerMemberId) return <>{NO_OWNER_LABEL}</>;
-  const name = row.ownerName?.trim();
   return (
     <>
-      Owner <bdi>{name || row.ownerMemberId}</bdi>
-      {row.ownerActive ? "" : ` (${INACTIVE_PERSON_LABEL.toLowerCase()})`}
+      Owner <bdi>{row.owner ? personInSentence(row.owner, row.ownerActive) : row.ownerMemberId}</bdi>
+      {row.owner || row.ownerActive ? "" : ` (${FORMER_OPERATOR_LABEL.toLowerCase()})`}
     </>
   );
 }

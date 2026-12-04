@@ -8,7 +8,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import { Identifier } from "../ui/Identifier";
-import { Person } from "../ui/Person";
+import { Person, type PersonRecord } from "../ui/Person";
 import { DispositionText } from "../ui/status/DispositionText";
 import { FeedbackKindText } from "./FeedbackKindText";
 import { formatSelectionLabel, roleLabel } from "./helpers";
@@ -61,7 +61,7 @@ export function EngagementFeedbackSection({
                   <HStack gap={2} wrap="wrap" vAlign="center">
                     <FeedbackKindText kind={entry.kind} />
                     {entry.disposition && <DispositionText disposition={entry.disposition} />}
-                    <FeedbackAuthor memberId={entry.authorMemberId} displayName={entry.authorDisplayName} />
+                    <FeedbackAuthor memberId={entry.authorMemberId} person={entry.author} displayName={entry.authorDisplayName} />
                     <Text type="body" color="secondary">{roleLabel(entry.authorRole)}</Text>
                   </HStack>
                 }
@@ -109,7 +109,10 @@ export function EngagementFeedbackSection({
 }
 
 /** Who recorded a feedback entry: their name, or the member ID when the API has no name for them. */
-export function FeedbackAuthor({ memberId, displayName }: { memberId: string; displayName?: string | null }) {
+export function FeedbackAuthor({ memberId, person, displayName }: {
+  memberId: string; person?: PersonRecord | null; displayName?: string | null;
+}) {
+  if (person) return <Person person={person} />;
   const name = displayName?.trim();
   return name
     ? <Person person={{ id: memberId, displayName: name, active: true }} />
