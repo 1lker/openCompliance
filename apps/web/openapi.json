@@ -4537,6 +4537,256 @@
         }
       }
     },
+    "/api/connectors/github/repositories": {
+      "get": {
+        "tags": [
+          "github_repositories::routes"
+        ],
+        "operationId": "listGitHubRepositories",
+        "responses": {
+          "200": {
+            "description": "Every repository the installation reached at the last verification, its decision, coverage and health, what is not covered, and N of M selected repositories complete",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GitHubRepositories"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Operator access is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No GitHub connection in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Repositories could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/connectors/github/repositories/decisions": {
+      "post": {
+        "tags": [
+          "github_repositories::routes"
+        ],
+        "operationId": "decideGitHubRepositories",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GitHubRepositoryDecisions"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Every decision was recorded, each with an Activity entry",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GitHubRepositories"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid decision, reason or scope entry",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Scope, role, actor binding, or request origin was refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No GitHub connection in this workspace, or a repository its installation never listed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The last verification did not list a repository to select",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The decisions could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/connectors/github/repositories/verify": {
+      "post": {
+        "tags": [
+          "github_repositories::routes"
+        ],
+        "operationId": "verifyGitHubRepositories",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VerifyGitHubRepositoriesRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The installation's repositories were listed; a repository no longer listed is not accessible, and the bootstrap repository of an upgraded deployment is selected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GitHubRepositories"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid verification request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Scope, role, actor binding, or request origin was refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No GitHub connection in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "GitHub rate limited the listing",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The listing could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "GitHub could not list the installation's repositories",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/connectors/github/schedule": {
       "get": {
         "tags": [
@@ -4675,6 +4925,16 @@
           },
           "404": {
             "description": "Connection unavailable for enabling",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "No repository is selected, and the bootstrap repository no longer stands in because repositories were decided",
             "content": {
               "application/json": {
                 "schema": {
@@ -18424,6 +18684,13 @@
             ],
             "description": "Title of the external finding the event is about."
           },
+          "githubRepositoryName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Current `owner/name` of the GitHub repository a repository decision is about."
+          },
           "id": {
             "type": "string"
           },
@@ -20148,6 +20415,13 @@
             "type": "integer",
             "format": "int32",
             "minimum": 0
+          },
+          "repositoryId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Selected repository ID, as a decimal string. Optional while one repository is selected."
           },
           "workspaceId": {
             "type": "string"
@@ -25026,6 +25300,387 @@
           }
         }
       },
+      "GitHubRepositories": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/GitHubRepositoryReport"
+          },
+          {
+            "type": "object",
+            "required": [
+              "workspaceId",
+              "memberId"
+            ],
+            "properties": {
+              "memberId": {
+                "type": "string"
+              },
+              "workspaceId": {
+                "type": "string"
+              }
+            }
+          }
+        ]
+      },
+      "GitHubRepository": {
+        "type": "object",
+        "required": [
+          "repositoryId",
+          "fullName",
+          "previousNames",
+          "accessible",
+          "archived",
+          "decision",
+          "scopeEntry",
+          "reason",
+          "decidedBy",
+          "decidedAt",
+          "decidedAtUpgrade",
+          "coverage",
+          "checkpoint",
+          "lastWindow",
+          "health"
+        ],
+        "properties": {
+          "accessible": {
+            "type": "boolean"
+          },
+          "archived": {
+            "type": "boolean"
+          },
+          "checkpoint": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Exclusive end of the last complete collection window."
+          },
+          "coverage": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/GitHubRepositoryCoverage",
+                "description": "Coverage of a selected repository; null for the others."
+              }
+            ]
+          },
+          "decidedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "decidedAtUpgrade": {
+            "type": "boolean",
+            "description": "Selected when the deployment was upgraded from one configured repository."
+          },
+          "decidedBy": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PersonRef",
+                "description": "Null for a decision recorded at upgrade."
+              }
+            ]
+          },
+          "decision": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/GitHubRepositoryDecisionState"
+              }
+            ]
+          },
+          "fullName": {
+            "type": "string",
+            "description": "The current `owner/name`."
+          },
+          "health": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ConnectorInventoryHealth",
+                "description": "Health of a selected repository; null for the others."
+              }
+            ]
+          },
+          "lastWindow": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/GitHubRepositoryWindow"
+              }
+            ]
+          },
+          "previousNames": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Earlier names of the same repository, oldest first."
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "repositoryId": {
+            "type": "string",
+            "description": "GitHub's immutable repository ID, as a decimal string."
+          },
+          "scopeEntry": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/GitHubRepositoryScopeEntry"
+              }
+            ]
+          }
+        }
+      },
+      "GitHubRepositoryChange": {
+        "type": "string",
+        "description": "What changed for a repository that is not covered.",
+        "enum": [
+          "undecided",
+          "no_scope_entry",
+          "scope_entry_retired",
+          "no_longer_accessible",
+          "renamed",
+          "transferred",
+          "archived"
+        ]
+      },
+      "GitHubRepositoryCoverage": {
+        "type": "string",
+        "description": "Source coverage of one selected repository, separate from its health and check results.",
+        "enum": [
+          "complete",
+          "incomplete",
+          "not_collected",
+          "not_covered"
+        ]
+      },
+      "GitHubRepositoryDecision": {
+        "type": "object",
+        "required": [
+          "repositoryId",
+          "decision"
+        ],
+        "properties": {
+          "decision": {
+            "$ref": "#/components/schemas/GitHubRepositoryDecisionKind"
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Required to mark a repository out of scope."
+          },
+          "repositoryId": {
+            "type": "string",
+            "description": "GitHub's immutable repository ID, as a decimal string."
+          },
+          "scopeEntryId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Program scope entry ID, as a decimal string. Required to select."
+          }
+        },
+        "additionalProperties": false
+      },
+      "GitHubRepositoryDecisionKind": {
+        "type": "string",
+        "enum": [
+          "selected",
+          "out_of_scope"
+        ]
+      },
+      "GitHubRepositoryDecisionState": {
+        "type": "string",
+        "enum": [
+          "selected",
+          "out_of_scope"
+        ]
+      },
+      "GitHubRepositoryDecisions": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "decisions"
+        ],
+        "properties": {
+          "decisions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GitHubRepositoryDecision"
+            }
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "GitHubRepositoryNotCovered": {
+        "type": "object",
+        "required": [
+          "repositoryId",
+          "fullName",
+          "change",
+          "previousName"
+        ],
+        "properties": {
+          "change": {
+            "$ref": "#/components/schemas/GitHubRepositoryChange"
+          },
+          "fullName": {
+            "type": "string"
+          },
+          "previousName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The name it was decided under, for a rename or transfer."
+          },
+          "repositoryId": {
+            "type": "string"
+          }
+        }
+      },
+      "GitHubRepositoryReport": {
+        "type": "object",
+        "required": [
+          "rollUp",
+          "repositories",
+          "notCovered",
+          "lastVerifiedAt"
+        ],
+        "properties": {
+          "lastVerifiedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the installation's repositories were last listed."
+          },
+          "notCovered": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GitHubRepositoryNotCovered"
+            }
+          },
+          "repositories": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GitHubRepository"
+            },
+            "description": "Selected repositories first, then the others; by name within each."
+          },
+          "rollUp": {
+            "$ref": "#/components/schemas/GitHubRepositoryRollUp"
+          }
+        }
+      },
+      "GitHubRepositoryRollUp": {
+        "type": "object",
+        "description": "\"N of M selected repositories complete\", with how many repositories need a decision.",
+        "required": [
+          "complete",
+          "selected",
+          "notCovered"
+        ],
+        "properties": {
+          "complete": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "notCovered": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "selected": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
+      "GitHubRepositoryScopeEntry": {
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "GitHubRepositoryWindow": {
+        "type": "object",
+        "description": "The latest collection attempt of a repository, scheduled or manual.",
+        "required": [
+          "from",
+          "until",
+          "recordedAt",
+          "complete",
+          "reason"
+        ],
+        "properties": {
+          "complete": {
+            "type": "boolean"
+          },
+          "from": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "recordedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "until": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
       "GitHubWindowCandidate": {
         "type": "object",
         "required": [
@@ -25463,6 +26118,17 @@
             "type": "integer",
             "format": "int32",
             "minimum": 0
+          },
+          "githubRepositories": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/GitHubRepositoryReport",
+                "description": "GitHub repository coverage when the handoff was exported: N of M selected repositories\ncomplete, each repository, and those not covered."
+              }
+            ]
           },
           "githubWindowSample": {
             "oneOf": [
@@ -31025,6 +31691,7 @@
           "configured",
           "requiresScopeRefresh",
           "coverage",
+          "repositories",
           "runs"
         ],
         "properties": {
@@ -31038,7 +31705,7 @@
               },
               {
                 "$ref": "#/components/schemas/CoverageLag",
-                "description": "How far complete collection trails now; null without an enabled schedule."
+                "description": "How far complete collection trails now, as its least current selected repository\ntrails; null without an enabled schedule."
               }
             ]
           },
@@ -31049,6 +31716,17 @@
             "type": [
               "string",
               "null"
+            ]
+          },
+          "repositories": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/GitHubRepositoryRollUp",
+                "description": "N of M selected repositories complete, and how many repositories are not covered;\nnull without a connection in this workspace."
+              }
             ]
           },
           "requiresScopeRefresh": {
@@ -34328,6 +35006,22 @@
         },
         "additionalProperties": false
       },
+      "VerifyGitHubRepositoriesRequest": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "VerifyRequest": {
         "type": "object",
         "required": [
@@ -34425,6 +35119,13 @@
               "null"
             ],
             "description": "Required when backfillRunId is supplied."
+          },
+          "repositoryId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Selected repository ID, as a decimal string. Optional while one repository is selected."
           },
           "until": {
             "type": "string",

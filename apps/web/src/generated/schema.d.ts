@@ -756,6 +756,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/connectors/github/repositories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listGitHubRepositories"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/connectors/github/repositories/decisions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["decideGitHubRepositories"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/connectors/github/repositories/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["verifyGitHubRepositories"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/connectors/github/schedule": {
         parameters: {
             query?: never;
@@ -2748,6 +2796,8 @@ export interface components {
             externalFindingId: string | null;
             /** @description Title of the external finding the event is about. */
             externalFindingTitle?: string | null;
+            /** @description Current `owner/name` of the GitHub repository a repository decision is about. */
+            githubRepositoryName?: string | null;
             id: string;
             kind: string;
             /** @description The recorded member by display name. */
@@ -3216,6 +3266,8 @@ export interface components {
         CaptureRequest: {
             /** Format: int32 */
             pullRequest: number;
+            /** @description Selected repository ID, as a decimal string. Optional while one repository is selected. */
+            repositoryId?: string | null;
             workspaceId: string;
         };
         CaptureResult: {
@@ -4647,6 +4699,106 @@ export interface components {
             nextBefore: string | null;
             windows: components["schemas"]["GitHubCollectionWindow"][];
         };
+        GitHubRepositories: components["schemas"]["GitHubRepositoryReport"] & {
+            memberId: string;
+            workspaceId: string;
+        };
+        GitHubRepository: {
+            accessible: boolean;
+            archived: boolean;
+            /**
+             * Format: date-time
+             * @description Exclusive end of the last complete collection window.
+             */
+            checkpoint: string | null;
+            coverage: null | components["schemas"]["GitHubRepositoryCoverage"];
+            /** Format: date-time */
+            decidedAt: string | null;
+            /** @description Selected when the deployment was upgraded from one configured repository. */
+            decidedAtUpgrade: boolean;
+            decidedBy: null | components["schemas"]["PersonRef"];
+            decision: null | components["schemas"]["GitHubRepositoryDecisionState"];
+            /** @description The current `owner/name`. */
+            fullName: string;
+            health: null | components["schemas"]["ConnectorInventoryHealth"];
+            lastWindow: null | components["schemas"]["GitHubRepositoryWindow"];
+            /** @description Earlier names of the same repository, oldest first. */
+            previousNames: string[];
+            reason: string | null;
+            /** @description GitHub's immutable repository ID, as a decimal string. */
+            repositoryId: string;
+            scopeEntry: null | components["schemas"]["GitHubRepositoryScopeEntry"];
+        };
+        /**
+         * @description What changed for a repository that is not covered.
+         * @enum {string}
+         */
+        GitHubRepositoryChange: "undecided" | "no_scope_entry" | "scope_entry_retired" | "no_longer_accessible" | "renamed" | "transferred" | "archived";
+        /**
+         * @description Source coverage of one selected repository, separate from its health and check results.
+         * @enum {string}
+         */
+        GitHubRepositoryCoverage: "complete" | "incomplete" | "not_collected" | "not_covered";
+        GitHubRepositoryDecision: {
+            decision: components["schemas"]["GitHubRepositoryDecisionKind"];
+            /** @description Required to mark a repository out of scope. */
+            reason?: string | null;
+            /** @description GitHub's immutable repository ID, as a decimal string. */
+            repositoryId: string;
+            /** @description Program scope entry ID, as a decimal string. Required to select. */
+            scopeEntryId?: string | null;
+        };
+        /** @enum {string} */
+        GitHubRepositoryDecisionKind: "selected" | "out_of_scope";
+        /** @enum {string} */
+        GitHubRepositoryDecisionState: "selected" | "out_of_scope";
+        GitHubRepositoryDecisions: {
+            decisions: components["schemas"]["GitHubRepositoryDecision"][];
+            memberId: string;
+            workspaceId: string;
+        };
+        GitHubRepositoryNotCovered: {
+            change: components["schemas"]["GitHubRepositoryChange"];
+            fullName: string;
+            /** @description The name it was decided under, for a rename or transfer. */
+            previousName: string | null;
+            repositoryId: string;
+        };
+        GitHubRepositoryReport: {
+            /**
+             * Format: date-time
+             * @description When the installation's repositories were last listed.
+             */
+            lastVerifiedAt: string | null;
+            notCovered: components["schemas"]["GitHubRepositoryNotCovered"][];
+            /** @description Selected repositories first, then the others; by name within each. */
+            repositories: components["schemas"]["GitHubRepository"][];
+            rollUp: components["schemas"]["GitHubRepositoryRollUp"];
+        };
+        /** @description "N of M selected repositories complete", with how many repositories need a decision. */
+        GitHubRepositoryRollUp: {
+            /** Format: int32 */
+            complete: number;
+            /** Format: int32 */
+            notCovered: number;
+            /** Format: int32 */
+            selected: number;
+        };
+        GitHubRepositoryScopeEntry: {
+            id: string;
+            name: string;
+        };
+        /** @description The latest collection attempt of a repository, scheduled or manual. */
+        GitHubRepositoryWindow: {
+            complete: boolean;
+            /** Format: date-time */
+            from: string;
+            reason: string | null;
+            /** Format: date-time */
+            recordedAt: string;
+            /** Format: date-time */
+            until: string;
+        };
         GitHubWindowCandidate: {
             checkId: string;
             pullRequest: string;
@@ -4752,6 +4904,7 @@ export interface components {
             feedback: components["schemas"]["AuditFeedbackEvent"][];
             /** Format: int32 */
             formatVersion: number;
+            githubRepositories?: null | components["schemas"]["GitHubRepositoryReport"];
             githubWindowSample?: null | components["schemas"]["GitHubWindowSample"];
             manualEvidence?: components["schemas"]["SelectedManualEvidence"][];
             prowlerEvidence?: components["schemas"]["SelectedProwlerEvidence"][];
@@ -6280,6 +6433,7 @@ export interface components {
             coverage: null | components["schemas"]["CoverageLag"];
             memberId: string;
             nextBefore?: string | null;
+            repositories: null | components["schemas"]["GitHubRepositoryRollUp"];
             requiresScopeRefresh: boolean;
             runs: components["schemas"]["ScheduleRun"][];
             schedule?: null | components["schemas"]["ScheduleSettings"];
@@ -7245,6 +7399,10 @@ export interface components {
             memberId: string;
             workspaceId: string;
         };
+        VerifyGitHubRepositoriesRequest: {
+            memberId: string;
+            workspaceId: string;
+        };
         VerifyRequest: {
             memberId: string;
             proofCheckId: string;
@@ -7270,6 +7428,8 @@ export interface components {
             from: string;
             /** @description Required when backfillRunId is supplied. */
             memberId?: string | null;
+            /** @description Selected repository ID, as a decimal string. Optional while one repository is selected. */
+            repositoryId?: string | null;
             /** Format: date-time */
             until: string;
             workspaceId: string;
@@ -10905,6 +11065,227 @@ export interface operations {
             };
         };
     };
+    listGitHubRepositories: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Every repository the installation reached at the last verification, its decision, coverage and health, what is not covered, and N of M selected repositories complete */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GitHubRepositories"];
+                };
+            };
+            /** @description A session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Operator access is required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description No GitHub connection in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Repositories could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    decideGitHubRepositories: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GitHubRepositoryDecisions"];
+            };
+        };
+        responses: {
+            /** @description Every decision was recorded, each with an Activity entry */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GitHubRepositories"];
+                };
+            };
+            /** @description Invalid decision, reason or scope entry */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Scope, role, actor binding, or request origin was refused */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description No GitHub connection in this workspace, or a repository its installation never listed */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The last verification did not list a repository to select */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The decisions could not be recorded */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    verifyGitHubRepositories: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VerifyGitHubRepositoriesRequest"];
+            };
+        };
+        responses: {
+            /** @description The installation's repositories were listed; a repository no longer listed is not accessible, and the bootstrap repository of an upgraded deployment is selected */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GitHubRepositories"];
+                };
+            };
+            /** @description Invalid verification request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Scope, role, actor binding, or request origin was refused */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description No GitHub connection in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description GitHub rate limited the listing */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The listing could not be recorded */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description GitHub could not list the installation's repositories */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     history: {
         parameters: {
             query?: {
@@ -11024,6 +11405,15 @@ export interface operations {
             };
             /** @description Connection unavailable for enabling */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description No repository is selected, and the bootstrap repository no longer stands in because repositories were decided */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

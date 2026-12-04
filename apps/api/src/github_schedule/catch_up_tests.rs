@@ -180,6 +180,13 @@ async fn detail(Fixture(source): Fixture<Synthetic>, UrlPath(number): UrlPath<u6
     .into_response()
 }
 
+fn fixture_scope() -> Scope {
+    Scope {
+        installation_id: NonZeroU64::new(INSTALLATION_ID).unwrap(),
+        repository_id: NonZeroU64::new(REPOSITORY_ID).unwrap(),
+    }
+}
+
 struct Harness {
     pool: PgPool,
     state: AppState,
@@ -814,11 +821,26 @@ async fn a_worker_whose_claim_moved_on_cannot_record_a_split_window() {
     let current = claim().await.unwrap();
     assert!(current.fence > stale.fence);
 
+    // The job selects the configured repository at upgrade before it collects any window.
+    let scope = fixture_scope();
+    let mut database = test.pool.acquire().await.unwrap();
+    crate::github_repositories::select_at_upgrade(
+        &mut database,
+        &test.workspace,
+        scope.installation_id,
+        scope.repository_id,
+        "example/app",
+    )
+    .await
+    .unwrap();
+    drop(database);
+
     let middle = start + TimeDelta::hours(12);
     let mut late = ScheduledWindows {
         state: &test.state,
         connection,
         job: &stale,
+        scope: fixture_scope(),
         generation,
         check_ids: Vec::new(),
         results: Vec::new(),
@@ -832,6 +854,7 @@ async fn a_worker_whose_claim_moved_on_cannot_record_a_split_window() {
         state: &test.state,
         connection,
         job: &current,
+        scope: fixture_scope(),
         generation,
         check_ids: Vec::new(),
         results: Vec::new(),

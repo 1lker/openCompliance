@@ -110,6 +110,9 @@ struct ActivityEvent {
     /// Title of the applicability statement the event is about.
     #[serde(skip_serializing_if = "Option::is_none")]
     statement_title: Option<String>,
+    /// Current `owner/name` of the GitHub repository a repository decision is about.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    github_repository_name: Option<String>,
 }
 
 impl ActivityEvent {
@@ -201,7 +204,11 @@ pub(crate) async fn list(
                      ELSE COALESCE(control_revision.title, control.title) END AS control_title,
                 policy_revision.title AS policy_title,
                 document.title AS document_title,
-                statement.title AS statement_title
+                statement.title AS statement_title,
+                (SELECT repo.full_name FROM github_repositories repo
+                 WHERE (repo.workspace_id, repo.repository_id) = (a.workspace_id, a.github_repository_id)
+                 ORDER BY repo.observed_at DESC NULLS LAST, repo.installation_id DESC
+                 LIMIT 1) AS github_repository_name
          FROM access_events a
          LEFT JOIN checks check_record
            ON (check_record.workspace_id, check_record.id) = (a.workspace_id, a.check_id)

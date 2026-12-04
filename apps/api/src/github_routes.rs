@@ -25,9 +25,11 @@ use crate::{
         github::{Gate, reload_unreadable_key},
     },
     github_approval::Outcome,
+    github_repositories::{self, SelectedRepository},
     github_store,
     github_transport::{
-        AppCredentials, GitHubTransport, Repository, SourceError, WindowCaptures, WindowSource,
+        AppCredentials, GitHubTransport, InstalledRepository, Repository, SourceError,
+        WindowCaptures, WindowSource,
     },
     github_window_store::{self, CollectionWindow, WindowOutcome, WindowStoreError},
     oidc_routes::setting,
@@ -55,8 +57,10 @@ pub(crate) struct ActiveKey {
 
 pub(crate) struct Connection {
     workspace: String,
-    owner: String,
-    name: String,
+    /// `OPEN_COMPLIANCE_GITHUB_REPOSITORY` of a deployment that collected one repository
+    /// before repositories were selected by ID. It is read only until that repository is
+    /// selected at upgrade.
+    bootstrap_repository: Option<(String, String)>,
     app_id: NonZeroU64,
     installation_id: NonZeroU64,
     /// The environment bootstrap key. A key that cannot be read does not stop the server.
@@ -76,7 +80,7 @@ impl Connection {
     ) -> Self {
         Self::assemble(
             workspace,
-            ("northwind", "payments-api"),
+            Some(("northwind", "payments-api")),
             Ok(credentials),
             (
                 KeySource::Setting("OPEN_COMPLIANCE_GITHUB_PRIVATE_KEY"),
@@ -88,7 +92,7 @@ impl Connection {
 
     fn assemble(
         workspace: String,
-        repository: (&str, &str),
+        repository: Option<(&str, &str)>,
         bootstrap: Result<AppCredentials, (NonZeroU64, NonZeroU64, SecretProblem)>,
         (key_source, secret_directory): (KeySource, Option<PathBuf>),
         transport: GitHubTransport,
@@ -102,8 +106,8 @@ impl Connection {
         };
         Self {
             workspace,
-            owner: repository.0.to_owned(),
-            name: repository.1.to_owned(),
+            bootstrap_repository: repository
+                .map(|(owner, name)| (owner.to_owned(), name.to_owned())),
             app_id,
             installation_id,
             active: RwLock::new(ActiveKey {
@@ -192,9 +196,28 @@ impl Connection {
         &self.transport
     }
 
+    /// Prepares a window of the bootstrap repository by its name, before it is selected.
     pub(crate) async fn prepare_window(&self) -> Result<WindowSource, SourceError> {
+        let repository = self.repository().ok_or(SourceError::Configuration)?;
         self.transport
-            .prepare_window(&*self.credentials()?, &self.repository())
+            .prepare_window(&*self.credentials()?, &repository)
+            .await
+    }
+
+    /// Prepares a window of one selected repository: the token reaches only that ID.
+    pub(crate) async fn prepare_selected(
+        &self,
+        repository_id: NonZeroU64,
+    ) -> Result<WindowSource, SourceError> {
+        self.transport
+            .prepare_selected(&*self.credentials()?, repository_id)
+            .await
+    }
+
+    /// Every repository the installation reaches.
+    pub(crate) async fn list_installation(&self) -> Result<Vec<InstalledRepository>, SourceError> {
+        self.transport
+            .list_installation(&*self.credentials()?)
             .await
     }
 
@@ -205,15 +228,21 @@ impl Connection {
         until: DateTime<Utc>,
     ) -> Result<WindowCaptures, SourceError> {
         self.transport
-            .capture_window(source, self.repository(), from, until)
+            .capture_prepared_window(source, from, until)
             .await
     }
 
-    pub(crate) fn repository(&self) -> Repository<'_> {
-        Repository {
-            owner: &self.owner,
-            name: &self.name,
-        }
+    /// The bootstrap repository, while the deployment still names one.
+    pub(crate) fn repository(&self) -> Option<Repository<'_>> {
+        self.bootstrap_repository
+            .as_ref()
+            .map(|(owner, name)| Repository { owner, name })
+    }
+
+    /// The bootstrap repository as `owner/name`.
+    pub(crate) fn bootstrap_name(&self) -> Option<String> {
+        self.repository()
+            .map(|repository| format!("{}/{}", repository.owner, repository.name))
     }
 
     pub(crate) fn take_rate_limit_wait(&self) -> Option<Duration> {
@@ -221,7 +250,7 @@ impl Connection {
     }
 
     /// The pieces that prove the installation can read the configured repository.
-    pub(crate) fn verification_parts(&self) -> (&GitHubTransport, Repository<'_>) {
+    pub(crate) fn verification_parts(&self) -> (&GitHubTransport, Option<Repository<'_>>) {
         (&self.transport, self.repository())
     }
 }
@@ -235,7 +264,7 @@ impl Connection {
     ) -> Self {
         Self::assemble(
             workspace,
-            ("example", "app"),
+            Some(("example", "app")),
             Ok(credentials),
             (
                 KeySource::Setting("OPEN_COMPLIANCE_GITHUB_PRIVATE_KEY"),
@@ -254,11 +283,29 @@ impl Connection {
     ) -> Self {
         Self::assemble(
             workspace,
-            repository,
+            Some(repository),
             Ok(credentials),
             (
                 KeySource::File("/run/secrets/github_app_key".into()),
                 secret_directory,
+            ),
+            transport,
+        )
+    }
+
+    /// A connection of a deployment that names no bootstrap repository.
+    pub(crate) fn fixture_without_repository(
+        workspace: String,
+        credentials: AppCredentials,
+        transport: GitHubTransport,
+    ) -> Self {
+        Self::assemble(
+            workspace,
+            None,
+            Ok(credentials),
+            (
+                KeySource::Setting("OPEN_COMPLIANCE_GITHUB_PRIVATE_KEY"),
+                None,
             ),
             transport,
         )
@@ -272,7 +319,7 @@ impl Connection {
     ) -> Self {
         Self::assemble(
             workspace,
-            ("example", "app"),
+            Some(("example", "app")),
             Err((
                 NonZeroU64::new(1).expect("nonzero"),
                 NonZeroU64::new(2).expect("nonzero"),
@@ -320,17 +367,21 @@ pub(crate) fn configure(
 
     let invalid = || {
         io::Error::other(
-            "configure the GitHub workspace, repository, App ID, installation ID, and one private key source",
+            "configure the GitHub workspace, App ID, installation ID, and one private key source",
         )
     };
     let workspace = workspace
         .filter(|id| crate::valid_id(id) && id != access::DEMO_WORKSPACE)
         .ok_or_else(invalid)?;
-    let repo = repo.ok_or_else(invalid)?;
-    let (owner, name) = repo.split_once('/').ok_or_else(invalid)?;
-    if !(Repository { owner, name }).valid() {
-        return Err(invalid());
-    }
+    // Read only to select the repository an earlier version collected, at upgrade.
+    let repository = repo
+        .as_deref()
+        .map(|repo| {
+            repo.split_once('/')
+                .filter(|(owner, name)| Repository { owner, name }.valid())
+                .ok_or_else(invalid)
+        })
+        .transpose()?;
     let app_id = app_id.and_then(|id| id.parse().ok()).ok_or_else(invalid)?;
     let installation_id = installation_id
         .and_then(|id| id.parse().ok())
@@ -357,7 +408,7 @@ pub(crate) fn configure(
 
     Ok(Some(Connection::assemble(
         workspace,
-        (owner, name),
+        repository,
         bootstrap,
         (
             key_source,
@@ -443,6 +494,8 @@ impl From<github_window_store::RecordedWindow> for CoverageWindow {
 pub(crate) struct CaptureRequest {
     workspace_id: String,
     pull_request: u32,
+    /// Selected repository ID, as a decimal string. Optional while one repository is selected.
+    repository_id: Option<String>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -460,6 +513,8 @@ pub(crate) struct WindowRequest {
     member_id: Option<String>,
     /// Decimal history run ID. Requires a non-null memberId.
     backfill_run_id: Option<String>,
+    /// Selected repository ID, as a decimal string. Optional while one repository is selected.
+    repository_id: Option<String>,
     from: DateTime<Utc>,
     until: DateTime<Utc>,
 }
@@ -529,29 +584,124 @@ pub(crate) async fn connection_for<'a>(
     Ok(connection)
 }
 
-/// A disconnected connector, or a selection without the configured repository, starts no
-/// collection. Checked before the upstream call so GitHub is not asked in vain.
-async fn may_collect(pool: &PgPool, connection: &Connection) -> Result<(), ApiFailure> {
-    let mut database = pool.acquire().await.map_err(access::unavailable)?;
-    require_collecting(&mut database, connection).await
+/// The repository a manual collection reads: one selected by ID, or, while nothing in the
+/// installation is decided, the bootstrap repository by name.
+#[derive(Clone)]
+enum Target {
+    Bootstrap,
+    Selected(SelectedRepository),
 }
 
-/// The same check inside the transaction that stores the work: the inventory row is held
-/// `FOR SHARE`, so a disconnect or scope change committed meanwhile refuses the write.
+/// Resolves the repository a manual collection asks for. Without an ID the one selected
+/// repository is meant; a repository that is not selected in this workspace is refused, and
+/// so is the bootstrap repository once any repository of the installation is decided.
+async fn target(
+    pool: &PgPool,
+    connection: &Connection,
+    workspace: &str,
+    requested: Option<&str>,
+) -> Result<Target, ApiFailure> {
+    let requested = requested
+        .map(|value| {
+            value
+                .bytes()
+                .all(|byte| byte.is_ascii_digit())
+                .then(|| value.parse::<NonZeroU64>().ok())
+                .flatten()
+                .ok_or_else(|| api_error(StatusCode::BAD_REQUEST, "invalid_request"))
+        })
+        .transpose()?;
+    let mut database = pool.acquire().await.map_err(access::unavailable)?;
+    let mut selected =
+        github_repositories::selected(&mut database, workspace, connection.installation_id())
+            .await
+            .map_err(access::unavailable)?;
+    match requested {
+        Some(id) => selected
+            .into_iter()
+            .find(|repository| repository.id == id)
+            .map(Target::Selected)
+            .ok_or_else(not_selected),
+        None if selected.len() == 1 => Ok(Target::Selected(selected.remove(0))),
+        None if selected.is_empty()
+            && connection.repository().is_some()
+            && github_repositories::nothing_decided(
+                &mut database,
+                workspace,
+                connection.installation_id(),
+            )
+            .await
+            .map_err(access::unavailable)? =>
+        {
+            Ok(Target::Bootstrap)
+        }
+        None if selected.is_empty() => Err(not_selected()),
+        None => Err(api_error(StatusCode::BAD_REQUEST, "repository_required")),
+    }
+}
+
+fn not_selected() -> ApiFailure {
+    api_error(StatusCode::CONFLICT, "connector_repository_not_selected")
+}
+
+/// A disconnected connector, or a selection without the repository, starts no collection.
+/// Checked before the upstream call so GitHub is not asked in vain.
+async fn may_collect(
+    pool: &PgPool,
+    connection: &Connection,
+    target: &Target,
+) -> Result<(), ApiFailure> {
+    let mut database = pool.acquire().await.map_err(access::unavailable)?;
+    require_collecting(&mut database, connection, target).await
+}
+
+/// The same check inside the transaction that stores the work: the inventory row and the
+/// selected repository's row are held `FOR SHARE`, so a disconnect, scope change or decision
+/// committed meanwhile waits for the write, and one committed before it refuses the write.
 async fn require_collecting(
     database: &mut sqlx::PgConnection,
     connection: &Connection,
+    target: &Target,
 ) -> Result<(), ApiFailure> {
+    let (workspace, installation) = (connection.workspace(), connection.installation_id());
+    if let Target::Selected(repository) = target {
+        crate::connector_inventory::require_connected(
+            database,
+            workspace,
+            crate::connector_contract::Provider::Github,
+        )
+        .await?;
+        return if github_repositories::still_selected(
+            database,
+            workspace,
+            installation,
+            repository.id,
+        )
+        .await
+        .map_err(access::unavailable)?
+        {
+            Ok(())
+        } else {
+            Err(not_selected())
+        };
+    }
     match crate::connector_inventory::github::gate(database, connection)
         .await
         .map_err(access::unavailable)?
     {
-        Gate::Collect => Ok(()),
-        Gate::Disconnected => Err(api_error(StatusCode::CONFLICT, "connector_disconnected")),
-        Gate::NotSelected => Err(api_error(
-            StatusCode::CONFLICT,
-            "connector_repository_not_selected",
-        )),
+        Gate::Collect => {}
+        Gate::Disconnected => {
+            return Err(api_error(StatusCode::CONFLICT, "connector_disconnected"));
+        }
+        Gate::NotSelected => return Err(not_selected()),
+    }
+    if github_repositories::nothing_decided(database, workspace, installation)
+        .await
+        .map_err(access::unavailable)?
+    {
+        Ok(())
+    } else {
+        Err(not_selected())
     }
 }
 
@@ -617,16 +767,15 @@ pub(crate) async fn status(
     headers: HeaderMap,
 ) -> Result<Json<ConnectionStatus>, ApiFailure> {
     let member = operator(&state, &headers).await?;
-    let repository = state
+    let connection = state
         .github
         .as_ref()
-        .filter(|item| item.workspace == member.workspace_id)
-        .map(|item| format!("{}/{}", item.owner, item.name));
+        .filter(|item| item.workspace == member.workspace_id);
     Ok(Json(ConnectionStatus {
         workspace_id: member.workspace_id,
         member_id: member.member_id,
-        configured: repository.is_some(),
-        repository,
+        configured: connection.is_some(),
+        repository: connection.and_then(|item| item.bootstrap_name()),
     }))
 }
 
@@ -660,7 +809,9 @@ pub(crate) async fn verify(
         return Err(denied());
     }
     let connection = connection_for(&state, &member, &payload.workspace_id).await?;
-    let repository = connection.repository();
+    let repository = connection
+        .repository()
+        .ok_or_else(|| api_error(StatusCode::NOT_FOUND, "not_found"))?;
     let credentials = connection.credentials().map_err(source_error)?;
     let observation_order = coverage::reserve_observation_order(&state.pool).await?;
     let outcome = tokio::time::timeout(
@@ -686,6 +837,18 @@ pub(crate) async fn verify(
         observation_order,
     )
     .await?;
+    // The first verification after the upgrade selects the bootstrap repository by its ID.
+    if let Some(name) = connection.bootstrap_name() {
+        github_repositories::select_at_upgrade(
+            &mut tx,
+            &member.workspace_id,
+            connection.installation_id(),
+            repository_id,
+            &name,
+        )
+        .await
+        .map_err(access::unavailable)?;
+    }
     tx.commit().await.map_err(access::unavailable)?;
     Ok(Json(ConnectionVerification {
         workspace_id: member.workspace_id,
@@ -723,23 +886,45 @@ pub(crate) async fn capture(
         .ok_or_else(|| api_error(StatusCode::BAD_REQUEST, "invalid_pull_request"))?;
     let member = operator(&state, &headers).await?;
     let connection = connection_for(&state, &member, &payload.workspace_id).await?;
-    may_collect(&state.pool, connection).await?;
-    let repository = connection.repository();
-    let credentials = connection.credentials().map_err(source_error)?;
-    let captured = tokio::time::timeout(
-        Duration::from_secs(30),
-        connection
-            .transport
-            .capture(&credentials, connection.repository(), number),
+    let target = target(
+        &state.pool,
+        connection,
+        &member.workspace_id,
+        payload.repository_id.as_deref(),
     )
+    .await?;
+    may_collect(&state.pool, connection, &target).await?;
+    let credentials = connection.credentials().map_err(source_error)?;
+    let (captured, full_name) = tokio::time::timeout(Duration::from_secs(30), async {
+        match &target {
+            Target::Bootstrap => {
+                let repository = connection.repository().ok_or(SourceError::Configuration)?;
+                let full_name = format!("{}/{}", repository.owner, repository.name);
+                let captured = connection
+                    .transport
+                    .capture(&credentials, repository, number)
+                    .await?;
+                Ok((captured, full_name))
+            }
+            Target::Selected(selected) => {
+                let source = connection.prepare_selected(selected.id).await?;
+                let captured = connection.transport.capture_from(&source, number).await?;
+                Ok((captured, source.full_name().to_owned()))
+            }
+        }
+    })
     .await
     .map_err(|_| api_error(StatusCode::BAD_GATEWAY, "source_timeout"))?
     .map_err(source_error)?;
+    let (owner, name) = full_name
+        .split_once('/')
+        .ok_or_else(|| source_error(SourceError::InvalidResponse))?;
+    let repository = Repository { owner, name };
 
     // The upstream request runs without a DB lock. Recheck the same session when storing.
     let mut tx = state.pool.begin().await.map_err(access::unavailable)?;
     require_same_operator_for_write(&mut tx, &state.access, &headers, &member).await?;
-    require_collecting(&mut tx, connection).await?;
+    require_collecting(&mut tx, connection, &target).await?;
     let stored = github_store::store_capture(
         &mut tx,
         state.evidence_store.as_ref(),
@@ -820,12 +1005,20 @@ pub(crate) async fn capture_window(
         ));
     }
     let connection = connection_for(&state, &member, &payload.workspace_id).await?;
-    may_collect(&state.pool, connection).await?;
-    let repository = connection.repository();
+    let target = target(
+        &state.pool,
+        connection,
+        &member.workspace_id,
+        payload.repository_id.as_deref(),
+    )
+    .await?;
+    may_collect(&state.pool, connection, &target).await?;
     let installation_id = connection.installation_id();
     let backfill = if let Some(run_id) = payload.backfill_run_id.as_deref() {
         let run = backfill_scope(&state.pool, &member.workspace_id, run_id).await?;
-        if installation_id != run.installation_id {
+        if installation_id != run.installation_id
+            || matches!(&target, Target::Selected(selected) if selected.id != run.repository_id)
+        {
             return Ok(backfill_scope_changed());
         }
         if payload.from < run.window_from || payload.until >= run.due_at {
@@ -838,14 +1031,20 @@ pub(crate) async fn capture_window(
     } else {
         None
     };
-    let prepared = tokio::time::timeout(Duration::from_secs(30), connection.prepare_window())
-        .await
-        .map_err(|_| api_error(StatusCode::BAD_GATEWAY, "source_timeout"))?
-        .map_err(source_error)?;
+    let prepared = tokio::time::timeout(Duration::from_secs(30), async {
+        match &target {
+            Target::Bootstrap => connection.prepare_window().await,
+            Target::Selected(selected) => connection.prepare_selected(selected.id).await,
+        }
+    })
+    .await
+    .map_err(|_| api_error(StatusCode::BAD_GATEWAY, "source_timeout"))?
+    .map_err(source_error)?;
+    let full_name = prepared.full_name().to_owned();
 
     let mut tx = state.pool.begin().await.map_err(access::unavailable)?;
     require_same_operator_for_write(&mut tx, &state.access, &headers, &member).await?;
-    require_collecting(&mut tx, connection).await?;
+    require_collecting(&mut tx, connection, &target).await?;
     if backfill
         .as_ref()
         .is_some_and(|run| prepared.repository_id != run.repository_id)
@@ -877,9 +1076,13 @@ pub(crate) async fn capture_window(
     .await
     .map_err(|_| api_error(StatusCode::BAD_GATEWAY, "source_timeout"))?
     .map_err(source_error)?;
+    let (owner, name) = full_name
+        .split_once('/')
+        .ok_or_else(|| source_error(SourceError::InvalidResponse))?;
+    let repository = Repository { owner, name };
     let mut tx = state.pool.begin().await.map_err(access::unavailable)?;
     require_same_operator_for_write(&mut tx, &state.access, &headers, &member).await?;
-    require_collecting(&mut tx, connection).await?;
+    require_collecting(&mut tx, connection, &target).await?;
     let outcome = github_window_store::record(
         &mut tx,
         state.evidence_store.as_ref(),
