@@ -4,14 +4,25 @@ import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
 import { ASTRYX_CREDIT, OPEN_COMPLIANCE_LICENSE } from "../src/about/credits";
 import { scanAccessibility } from "./support/accessibility";
+import { waitForFiniteAnimations } from "./support/animations";
 
 type Notifications = components["schemas"]["Notifications"];
 
 const operator = { workspaceId: "northwind", memberId: "priya-shah", role: "operator" } satisfies WorkspaceAccess;
 const participant = { workspaceId: "northwind", memberId: "sam-okafor", role: "participant" } satisfies WorkspaceAccess;
+const exampleOperator = { workspaceId: "approval-example", memberId: "example-operator", role: "operator" } satisfies WorkspaceAccess;
+const exampleRoster = {
+  workspaceId: exampleOperator.workspaceId,
+  members: [
+    { memberId: "example-operator", displayName: "Priya Shah", role: "operator" },
+    { memberId: "example-reviewer", displayName: "Daniel Okafor", role: "reviewer" },
+    { memberId: "example-tester", displayName: "Lena Fischer", role: "tester" },
+    { memberId: "example-participant", displayName: "Marco Alvarez", role: "participant" },
+  ],
+} satisfies components["schemas"]["ExampleRoster"];
 
-async function mockSession(page: Page) {
-  await page.route("**/api/session", (route) => route.fulfill({ json: operator }));
+async function mockSession(page: Page, access: WorkspaceAccess = operator) {
+  await page.route("**/api/session", (route) => route.fulfill({ json: access }));
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
 }
 
@@ -86,10 +97,10 @@ test("a toast appears in the app's own viewport, not a fallback one", async ({ p
   await expect(page.locator("[data-astryx-toast-fallback]")).toHaveCount(0);
 });
 
-async function openNotificationsAsOperator(page: Page) {
-  await mockSession(page);
+async function openNotificationsAsOperator(page: Page, access: WorkspaceAccess = operator) {
+  await mockSession(page, access);
   await page.route(/\/api\/notifications(?:\?|$)/, (route) => route.fulfill({
-    json: { access: operator, settings: null, channels: [], deliveries: [], nextAfter: null } satisfies Notifications,
+    json: { access, settings: null, channels: [], deliveries: [], nextAfter: null } satisfies Notifications,
   }));
   await page.goto("/?view=notifications");
   await expect(page.getByRole("heading", { name: "Notifications", level: 1 })).toBeVisible();
@@ -187,18 +198,74 @@ test("About opens from the participant top bar", async ({ page }) => {
   await openAndCloseAbout(page, opener, "Close");
 });
 
-test("the rail's dock does not cover the last navigation link at 1440 by 1000", async ({ page }) => {
-  test.skip((page.viewportSize()?.width ?? 0) < 1024, "The rail and its dock are the desktop layout");
-  await openNotificationsAsOperator(page);
-  const last = page.getByRole("navigation", { name: "Workspace navigation", exact: true }).getByRole("link", { name: "Setup check", exact: true });
-  await expect(last).toBeVisible();
-  // Visible is not enough: a dock that grows taller covers the end of the list, and Playwright still calls it visible.
-  const reachable = await last.evaluate((link) => {
-    const box = link.getBoundingClientRect();
-    return link.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
-  });
-  expect(reachable).toBe(true);
-});
+/**
+ * Scrolls each link of the rail into view and expects it whole inside the region its list scrolls in, above the
+ * dock, with the link itself under its centre and clickable. Visible is not enough: a link past the end of a
+ * region that clips still has a box on screen, Playwright calls it visible, and the dock is what a click hits.
+ * The dock must also stay where it was, so the list scrolls and the account controls do not.
+ */
+async function expectEveryRailLinkReachable(page: Page) {
+  const nav = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
+  const dock = nav.locator(".workspace-rail-dock");
+  const pinned = await dock.boundingBox();
+  const viewport = page.viewportSize();
+  expect(pinned).not.toBeNull();
+  expect(pinned!.y + pinned!.height).toBeLessThanOrEqual(viewport!.height);
+
+  const links = await nav.getByRole("link").all();
+  expect(links.length).toBeGreaterThan(1);
+  for (const link of links) {
+    await link.scrollIntoViewIfNeeded();
+    const placement = await link.evaluate((element) => {
+      const rail = element.closest("nav")!;
+      let region: Element = rail;
+      for (let node = element.parentElement; node && node !== rail; node = node.parentElement) {
+        if (/auto|scroll/.test(getComputedStyle(node).overflowY)) {
+          region = node;
+          break;
+        }
+      }
+      const box = element.getBoundingClientRect();
+      const bounds = region.getBoundingClientRect();
+      const dockTop = rail.querySelector(".workspace-rail-dock")!.getBoundingClientRect().top;
+      return {
+        insideRegion: box.top >= bounds.top && box.bottom <= bounds.bottom,
+        aboveDock: box.bottom <= dockTop,
+        underCentre: element.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)),
+      };
+    });
+    expect(placement, `link ${await link.getAttribute("href")}`).toEqual({ insideRegion: true, aboveDock: true, underCentre: true });
+    await link.click({ trial: true });
+  }
+  expect(await dock.boundingBox()).toEqual(pinned);
+}
+
+const railWorkspaces = [
+  { label: "the operator rail", access: operator, roster: null },
+  { label: "the example workspace's operator rail with Switch role", access: exampleOperator, roster: exampleRoster },
+];
+const railHeights = [1000, 720];
+
+for (const { label, access, roster } of railWorkspaces) {
+  for (const height of railHeights) {
+    for (const collapsed of [false, true]) {
+      test(`${label} keeps every link reachable above the dock at 1440 by ${height}${collapsed ? ", collapsed" : ""}`, async ({ page }) => {
+        test.skip((page.viewportSize()?.width ?? 0) < 1024, "The rail and its dock are the desktop layout");
+        await page.setViewportSize({ width: 1440, height });
+        if (roster) await page.route("**/api/example/roster", (route) => route.fulfill({ json: roster }));
+        await openNotificationsAsOperator(page, access);
+        const nav = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
+        if (roster) await expect(nav.getByRole("button", { name: "Switch role", exact: true })).toBeVisible();
+        if (collapsed) {
+          await nav.getByRole("button", { name: "Collapse sidebar", exact: true }).click();
+          await expect(nav.getByRole("button", { name: "Expand sidebar", exact: true })).toBeVisible();
+          await waitForFiniteAnimations(page);
+        }
+        await expectEveryRailLinkReachable(page);
+      });
+    }
+  }
+}
 
 test("Open Compliance's license matches the one its manifests declare", () => {
   const web = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as { license: string };
