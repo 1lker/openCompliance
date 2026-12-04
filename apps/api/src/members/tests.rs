@@ -366,7 +366,7 @@ async fn operators_add_change_reissue_and_deactivate_members_from_the_app() {
         ] {
             assert_eq!(
                 call(&app, method, path, cookie, body).await,
-                (StatusCode::FORBIDDEN, json!({"error": "operator_required"})),
+                (StatusCode::FORBIDDEN, json!({"error": "role_not_allowed"})),
                 "{path}"
             );
         }

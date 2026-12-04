@@ -121,9 +121,10 @@ async fn records_only_first_committed_control_writes_in_workspace_activity() {
     );
     let mut reviewer_manual = manual;
     reviewer_manual["memberId"] = json!("reviewer");
+    let wrong_role = (StatusCode::FORBIDDEN, json!({"error":"role_not_allowed"}));
     assert_eq!(
         call(&app, &manual_path, Some(&reviewer), Some(reviewer_manual)).await,
-        hidden
+        wrong_role
     );
     let mut foreign_link = link.clone();
     foreign_link["workspaceId"] = json!(foreign_workspace);

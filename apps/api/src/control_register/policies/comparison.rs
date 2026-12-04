@@ -14,7 +14,7 @@ use super::{
 use crate::{
     ApiError, ApiFailure, AppState,
     access::{self, Member},
-    control_register::{invalid, operator, positive_id},
+    control_register::{invalid, positive_id},
 };
 
 #[derive(Deserialize, IntoParams)]
@@ -67,7 +67,7 @@ pub(crate) async fn compare(
     headers: HeaderMap,
     query: Result<Query<ComparisonQuery>, QueryRejection>,
 ) -> Result<Json<PolicyComparison>, ApiFailure> {
-    let (mut tx, member) = operator(&state, &headers, false).await?;
+    let (mut tx, member) = crate::access::guard(&state, &headers).await?;
     let id = positive_id(&id)?;
     let Query(query) = query.map_err(|_| invalid())?;
     let (from, to) = (revision_number(&query.from)?, revision_number(&query.to)?);
@@ -127,7 +127,7 @@ pub(crate) async fn export(
     Path((id, number)): Path<(String, String)>,
     headers: HeaderMap,
 ) -> Result<([(header::HeaderName, HeaderValue); 2], String), ApiFailure> {
-    let (mut tx, member) = operator(&state, &headers, false).await?;
+    let (mut tx, member) = crate::access::guard(&state, &headers).await?;
     let id = positive_id(&id)?;
     let number = revision_number(&number)?;
     require_policy(&mut tx, &member, id, false).await?;

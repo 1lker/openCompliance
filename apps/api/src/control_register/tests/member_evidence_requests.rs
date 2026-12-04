@@ -290,15 +290,16 @@ async fn a_participant_answers_their_own_request_with_a_file_and_a_second_operat
     assert_eq!(own["request"]["controlTitle"], "Quarterly access review");
     assert_eq!(own["request"]["dueOn"], "2030-01-02");
     assert!(own["request"]["requestedBy"].get("active").is_none());
-    for path in [
-        format!("{requests}/{other}"),
-        requests.clone(),
-        format!("{CONTROLS}/{control}"),
-        format!("{CONTROLS}/{control}/manual-evidence"),
+    let wrong_role = (StatusCode::FORBIDDEN, json!({"error":"role_not_allowed"}));
+    for (path, refused) in [
+        (format!("{requests}/{other}"), &hidden),
+        (requests.clone(), &wrong_role),
+        (format!("{CONTROLS}/{control}"), &hidden),
+        (format!("{CONTROLS}/{control}/manual-evidence"), &wrong_role),
     ] {
         assert_eq!(
             call(&fixture.app, &path, Some(&engineer), None).await,
-            hidden,
+            *refused,
             "{path}"
         );
     }
@@ -324,12 +325,15 @@ async fn a_participant_answers_their_own_request_with_a_file_and_a_second_operat
             .await,
         hidden
     );
-    for (member, session) in [("tester", &tester), ("operator", &foreign)] {
+    for (member, session, refused) in [
+        ("tester", &tester, &wrong_role),
+        ("operator", &foreign, &hidden),
+    ] {
         assert_eq!(
             fixture
                 .upload(&upload_path(member, "refused", &request), session, bytes)
                 .await,
-            hidden,
+            *refused,
             "{member}"
         );
     }
@@ -746,7 +750,11 @@ async fn a_request_whose_assignee_left_is_flagged_and_reassigned_with_a_reason()
             json!({"error":"evidence_request_assignee_role_not_allowed"})
         )
     );
-    for session in [&successor, &tester, &foreign] {
+    for (session, refused) in [
+        (&successor, StatusCode::FORBIDDEN),
+        (&tester, StatusCode::FORBIDDEN),
+        (&foreign, StatusCode::NOT_FOUND),
+    ] {
         assert_eq!(
             call(
                 &fixture.app,
@@ -754,8 +762,9 @@ async fn a_request_whose_assignee_left_is_flagged_and_reassigned_with_a_reason()
                 Some(session),
                 Some(body("move", "successor", "Covers for Ana."))
             )
-            .await,
-            (StatusCode::NOT_FOUND, json!({"error":"not_found"}))
+            .await
+            .0,
+            refused
         );
     }
     let moved = body("move", "successor", "Ana left the company.");

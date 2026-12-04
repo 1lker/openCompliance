@@ -23,7 +23,7 @@ pub(crate) async fn read(
     State(state): State<AppState>,
     headers: HeaderMap,
 ) -> Result<Json<Coverage>, ApiFailure> {
-    let (mut tx, member) = access::member_manager(&state, &headers, false).await?;
+    let (mut tx, member) = access::guard(&state, &headers).await?;
     let library = library::shipped()?;
     let sources = sources(&state, &mut tx, &member.workspace_id).await?;
     let coverage = store::read(&mut tx, member, &sources, SHIPPED, library)

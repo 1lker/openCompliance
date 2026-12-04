@@ -62,7 +62,8 @@ async fn assigned_evidence_requests_preserve_old_scope_and_accept_one_custody_su
     let create = json!({"workspaceId":workspace,"memberId":"issuer","requestId":"request-existing","expectedRevision":1,
         "assigneeMemberId":"assignee","prompt":"  Send the original release record. ","dueOn":utc_today});
     let hidden = (StatusCode::NOT_FOUND, json!({"error":"not_found"}));
-    assert_eq!(call(&app, &path, Some(&reviewer), None).await, hidden);
+    let wrong_role = (StatusCode::FORBIDDEN, json!({"error":"role_not_allowed"}));
+    assert_eq!(call(&app, &path, Some(&reviewer), None).await, wrong_role);
     assert_eq!(call(&app, &path, Some(&foreign), None).await, hidden);
     let mut invalid_assignee = create.clone();
     invalid_assignee["assigneeMemberId"] = json!("reviewer");
@@ -262,7 +263,7 @@ async fn assigned_evidence_requests_preserve_old_scope_and_accept_one_custody_su
         call(&app, &release, Some(&issuer), Some(binding)).await.0,
         StatusCode::OK
     );
-    assert_eq!(call(&app, &path, Some(&reviewer), None).await, hidden);
+    assert_eq!(call(&app, &path, Some(&reviewer), None).await, wrong_role);
     let export = format!(
         "/api/audit-engagements/{}/export",
         engagement["id"].as_str().unwrap()

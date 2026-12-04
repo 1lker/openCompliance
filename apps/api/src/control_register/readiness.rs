@@ -14,7 +14,7 @@ use super::{
         Freshness, freshness_join,
         periods::{PersonRef, person},
     },
-    invalid, manual_evidence_on, not_found, operator, positive_id,
+    invalid, manual_evidence_on, not_found, positive_id,
     program_scope::ScopeKind,
 };
 use crate::{
@@ -147,7 +147,7 @@ pub(crate) async fn list(
     headers: HeaderMap,
     query: Result<Query<ReadinessQuery>, QueryRejection>,
 ) -> Result<Json<ControlEvidenceReadiness>, ApiFailure> {
-    let (mut tx, member) = operator(&state, &headers, false).await?;
+    let (mut tx, member) = crate::access::guard(&state, &headers).await?;
     let Query(query) = query.map_err(|_| invalid())?;
     let scope_entry_id = positive_id(&query.scope_entry_id)?;
     let before = query.before.as_deref().map(positive_id).transpose()?;
