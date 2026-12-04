@@ -1022,20 +1022,23 @@ async fn add(test: &Fixture, name: &str, selectors: &[&str]) -> (StatusCode, Val
     .await
 }
 
-/// Waits, at most ten seconds, until a run has ended and its results are listed.
+/// Waits, at most ten seconds, until a run has ended and its results are listed. The state is
+/// read once more after that, so every part of it was read after the run recorded.
 async fn finished(test: &Fixture) -> Value {
-    for _ in 0..100 {
-        tokio::time::sleep(Duration::from_millis(100)).await;
-        let (_, state) = call(
+    let read = || {
+        call(
             &test.router,
             &test.operator,
             Method::GET,
             "/api/email-domains",
             None,
         )
-        .await;
+    };
+    for _ in 0..100 {
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        let (_, state) = read().await;
         if state["running"] == json!(false) && state["lastRun"] != Value::Null {
-            return state;
+            return read().await.1;
         }
     }
     panic!("the run did not end");
