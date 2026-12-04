@@ -1,0 +1,97 @@
+import type { Page } from "@playwright/test";
+import type { WorkspaceAccess } from "../../src/api";
+import type { components } from "../../src/generated/schema";
+
+type View = components["schemas"]["ConnectorCoverageView"];
+type Connector = components["schemas"]["ConnectorCoverageViewConnector"];
+type Test = components["schemas"]["ConnectorCoverageViewTest"];
+type Framework = components["schemas"]["ConnectorCoverageViewFramework"];
+type Requirement = components["schemas"]["ConnectorCoverageViewRequirement"];
+
+export const operator = { workspaceId: "northwind", memberId: "priya-shah", role: "operator" } satisfies WorkspaceAccess;
+
+const soc2 = { framework: "aicpa-soc2-security", frameworkName: "SOC 2 Security (Common Criteria)", edition: "2017" };
+const iso = { framework: "iso-iec-27001", frameworkName: "ISO/IEC 27001", edition: "2022" };
+const gdpr = { framework: "eu-gdpr", frameworkName: "GDPR", edition: "2016-679" };
+
+const requirement = (pack: typeof soc2, identifier: string, title: string): Requirement => ({ ...pack, identifier, title });
+
+export const changeApprovalRequirements = [
+  requirement(soc2, "CC5.2", "General technology controls"),
+  requirement(soc2, "CC8.1", "Authorising and testing changes"),
+  requirement(iso, "A.8.32", "Change management"),
+];
+export const twoStepRequirements = [
+  requirement(soc2, "CC6.1", "Logical access protection"),
+  requirement(iso, "A.5.17", "Authentication secrets"),
+  requirement(iso, "A.8.5", "Secure authentication"),
+  requirement(gdpr, "ART-32", "Security of processing"),
+];
+
+const changeApproval: Test = {
+  ruleId: "github.change-approval", title: "Change approval",
+  checks: "Every merged pull request was approved by someone other than its author, on its final changes, before it was merged.",
+  lastCompleteRunAt: "2026-12-03T09:05:00Z", covers: true, requirements: changeApprovalRequirements,
+  intendedControls: [{ controlId: "15", title: "Independent approval of production changes", controlRevision: 1, ruleVersion: "github.change-approval@1" }],
+  starterControls: [],
+};
+
+const twoStep: Test = {
+  ruleId: "google-workspace.selected-super-admin-2sv", title: "Administrator 2-Step Verification",
+  checks: "Every active account in the confirmed administrator roster is enrolled in 2-Step Verification and has it enforced.",
+  lastCompleteRunAt: null, covers: false, requirements: twoStepRequirements,
+  intendedControls: [],
+  starterControls: [{ entryId: "admin-two-step-verification", title: "Two-step verification for administrators" }],
+};
+
+const frameworks: Framework[] = [
+  { origin: "shipped", framework: soc2.framework, edition: soc2.edition, name: soc2.frameworkName, requirementCount: 33, withTest: 3, manualOnly: 30, covered: 2 },
+  { origin: "shipped", framework: iso.framework, edition: iso.edition, name: iso.frameworkName, requirementCount: 100, withTest: 3, manualOnly: 97, covered: 1 },
+  { origin: "shipped", framework: gdpr.framework, edition: gdpr.edition, name: gdpr.frameworkName, requirementCount: 43, withTest: 1, manualOnly: 42, covered: 0 },
+];
+
+/** GitHub completed a run; Google Workspace is not set up. */
+export function coverage(overrides: Partial<View> = {}): View {
+  const github: Connector = {
+    provider: "github", state: "healthy", lastCompleteRunAt: "2026-12-03T09:05:00Z", tests: [changeApproval],
+    manualWithout: changeApprovalRequirements,
+  };
+  const google: Connector = {
+    provider: "google_workspace", state: "not_set_up", lastCompleteRunAt: null, tests: [twoStep],
+    manualWithout: twoStepRequirements,
+  };
+  return { access: operator, frameworks, connectors: [github, google], ...overrides };
+}
+
+/** The same connectors with nothing connected: no test counts as coverage. */
+export function nothingConnected(): View {
+  const view = coverage();
+  return {
+    ...view,
+    frameworks: frameworks.map((framework) => ({ ...framework, covered: 0 })),
+    connectors: view.connectors.map((connector) => ({
+      ...connector, state: "not_set_up", lastCompleteRunAt: null,
+      tests: connector.tests.map((test) => ({ ...test, covers: false, lastCompleteRunAt: null })),
+    })),
+  };
+}
+
+/** GitHub in a state that does not count as coverage, whatever its tests have run. */
+export function githubNotCounted(state: Exclude<Connector["state"], "healthy">): View {
+  const view = coverage();
+  return {
+    ...view,
+    connectors: view.connectors.map((connector) => connector.provider === "github"
+      ? { ...connector, state, tests: connector.tests.map((test) => ({ ...test, covers: false })) }
+      : connector),
+  };
+}
+
+export async function mockConnectorCoverage(page: Page, view: View = coverage()) {
+  const reads = { count: 0 };
+  await page.route(/\/api\/connector-coverage(?:\?|$)/, (route) => {
+    reads.count += 1;
+    return route.fulfill({ json: view });
+  });
+  return reads;
+}
