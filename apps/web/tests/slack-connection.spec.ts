@@ -180,8 +180,11 @@ test.describe("Slack connection", () => {
 
   test("an install Slack refused comes back to this screen with an error toast", async ({ page }) => {
     await open(page, operatorAccess, () => notConnected, "/slack?slackError=slack_team_mismatch");
-    await expect(notifications(page).getByRole("button", { name: "Dismiss notification" })).toHaveCount(1);
     await expect(page).toHaveURL(/\/slack$/);
+    // The toast stays after the URL is cleaned.
+    await expect(notifications(page).getByRole("button", { name: "Dismiss notification" })).toHaveCount(1);
+    await page.waitForTimeout(500);
+    await expect(notifications(page).getByRole("button", { name: "Dismiss notification" })).toHaveCount(1);
     await expect(page.getByRole("button", { name: "Connect Slack" })).toBeVisible();
   });
 
