@@ -69,9 +69,7 @@ export default function PolicyLibrary({ access, onAccessChange }: {
           <BreadcrumbItem onClick={vm.close}>Policies</BreadcrumbItem>
           <BreadcrumbItem isCurrent>{title}</BreadcrumbItem>
         </Breadcrumbs>
-        {panel.kind === "loading" && (receipt ? (
-          <Banner status="info" role="status" title={receipt.message} description="Loading the current policy." />
-        ) : <PolicyRecordPending />)}
+        {panel.kind === "loading" && <PolicyRecordPending />}
         {panel.kind === "error" && (
           <Banner status={receipt ? "warning" : "error"} role="alert" title={receipt ? receipt.message : "Could not load the policy."}
             description={receipt ? "Could not load the current policy. Retry the read to continue." : undefined}
@@ -95,7 +93,6 @@ export default function PolicyLibrary({ access, onAccessChange }: {
         <Text as="p" color="secondary">Policy versions with their approvals, effective dates and review dates.</Text>
         <Button label="New policy" variant="primary" ref={newButton} isDisabled={!vm.canChoose} onClick={vm.create} />
       </HStack>
-      {vm.announcement && <Text as="p" role="status">{vm.announcement}</Text>}
       {records.page && (
         <PolicyRegister policies={records.page.items} canOpen={vm.canChoose} canCreate={vm.canChoose}
           onOpen={vm.select} onCreate={vm.create} rowRef={rowRef} />

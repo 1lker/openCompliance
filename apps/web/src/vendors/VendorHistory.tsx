@@ -1,3 +1,4 @@
+import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Collapsible } from "@astryxdesign/core/Collapsible";
 import { HStack } from "@astryxdesign/core/HStack";
@@ -196,7 +197,7 @@ export function History({ vendorId, revisions, nextBefore, tiering, onAccessChan
             previous={all.find(({ revision: number }) => number === revision.revision - 1)} />
         ))}
       </List>
-      {older.failed && <Text role="alert" color="secondary">Earlier revisions could not be loaded.</Text>}
+      {older.failed && <Banner status="error" role="alert" title="Earlier revisions could not be loaded." />}
       {older.hasMore && (
         <HStack><Button label="Show earlier revisions" variant="secondary" isLoading={older.loading} onClick={older.load} /></HStack>
       )}

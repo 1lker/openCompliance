@@ -81,7 +81,6 @@ export default function AssignedPolicies({ access, onAccessChange }: { access: W
     return (
       <VStack gap={3}>
         <Heading id="assigned-policies-list" level={2} ref={listHeading} tabIndex={-1}>Assigned policy revisions</Heading>
-        {screen.notice && <Text as="p" role="status">{screen.notice}</Text>}
         {screen.page.items.length ? (
           <List density="compact" hasDividers aria-labelledby="assigned-policies-list">
             {screen.page.items.map((item) => (
@@ -100,7 +99,7 @@ export default function AssignedPolicies({ access, onAccessChange }: { access: W
             ))}
           </List>
         ) : <EmptyState title="No assigned policies" headingLevel={2} />}
-        {model.paging === "error" && <Text as="p" role="alert">Could not load older assignments.</Text>}
+        {model.paging === "error" && <Banner status="error" role="alert" title="Could not load older assignments." />}
         {screen.page.nextBefore !== null && (
           <VStack hAlign="start">
             <Button label={model.paging === "error" ? "Retry loading older assignments" : "Load older assignments"}
@@ -116,7 +115,6 @@ export default function AssignedPolicies({ access, onAccessChange }: { access: W
       <VStack hAlign="start">
         <Button label="Back to assigned policies" variant="ghost" onClick={model.back} />
       </VStack>
-      {model.announcement && <Text as="p" role="status">{model.announcement}</Text>}
       {screen.kind === "opening" && <Spinner label="Loading assigned policy revision" />}
       {screen.kind === "reading-error" && <Banner role="alert" status="error" title="Could not load the assigned revision."
         endContent={<Button label="Retry loading assigned revision" onClick={model.retryDetail} />} />}

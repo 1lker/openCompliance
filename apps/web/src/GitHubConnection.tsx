@@ -6,7 +6,6 @@ import { Divider } from "@astryxdesign/core/Divider";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Heading } from "@astryxdesign/core/Heading";
 import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
-import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useEffect, useRef, useState, type FormEvent } from "react";
@@ -155,7 +154,7 @@ function CapturePullRequest({
           value={number}
           onChange={setNumber}
         />
-        {error && <Text as="p" role="alert">{error}</Text>}
+        {error && <Banner status="error" role="alert" title={error} />}
         <Button type="submit" label="Record pull request" isLoading={busy} isDisabled={!valid || blocked} />
       </VStack>
     </form>

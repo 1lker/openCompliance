@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import { expect, test, type Page } from "@playwright/test";
 import type { components } from "../src/generated/schema";
 import { scanAccessibility } from "./support/accessibility";
+import { notifications } from "./support/toast";
 
 const project = process.env.OPEN_COMPLIANCE_AUDIT_TEST_PROJECT;
 const repoRoot = new URL("../../../", import.meta.url);
@@ -217,11 +218,11 @@ test("assigned tester reports and auditor reviews only selected evidence in Comp
     await audPage.getByRole("radio", { name: "Follow-up requested", exact: true }).check();
     await audPage.getByLabel("Disposition rationale").fill("Need confirmation of fallback endpoint config.");
     await audPage.getByRole("button", { name: "Record disposition", exact: true }).click();
-    await expect(audPage.getByRole("heading", { name: "Disposition recorded", exact: true })).toBeVisible();
+    await expect(notifications(audPage).getByText("Disposition recorded.", { exact: true })).toBeVisible();
 
     await audPage.getByLabel("Follow-up prompt").fill("Please confirm fallback ingress port 8443 cipher policy.");
     await audPage.getByRole("button", { name: "Open follow-up", exact: true }).click();
-    await expect(audPage.getByRole("heading", { name: "Follow-up opened", exact: true })).toBeVisible();
+    await expect(notifications(audPage).getByText("Follow-up opened.", { exact: true })).toBeVisible();
 
     expect(forbiddenAuditorRequests).toEqual([]);
     await expectZeroAxeViolations(audPage);
@@ -246,13 +247,20 @@ test("assigned tester reports and auditor reviews only selected evidence in Comp
     await expect(audPage.getByRole("button", { name: "Resolve follow-up", exact: true })).toHaveCount(0);
 
     // 7. Operator exports handoff and revokes engagement -> Auditor loses access (`404`)
+    await opPage.getByRole("button", { name: "Export handoff", exact: true }).click();
+    const exportPanel = opPage.getByRole("dialog", { name: "Export handoff package", exact: true });
     const [download] = await Promise.all([
       opPage.waitForEvent("download"),
-      opPage.getByRole("button", { name: "Export handoff", exact: true }).click(),
+      exportPanel.getByRole("button", { name: "Export package", exact: true }).click(),
     ]);
-    expect(download.suggestedFilename()).toContain("handoff");
-    const handoff = JSON.parse(await readFile(await download.path(), "utf8"));
-    expect(handoff.engagement.id).toBe(engagementId);
+    expect(download.suggestedFilename()).toBe("open-compliance-audit-handoff.zip");
+    // The package stores its files uncompressed, so the engagement ID is readable in its bytes.
+    const handoffPackage = await readFile(await download.path());
+    expect(handoffPackage.subarray(0, 2).toString("latin1")).toBe("PK");
+    expect(handoffPackage.includes(engagementId)).toBe(true);
+    await expect(exportPanel.getByRole("list", { name: "Past exports" }).getByRole("listitem")).toHaveCount(1);
+    await opPage.keyboard.press("Escape");
+    await expect(exportPanel).toHaveCount(0);
 
     await opPage.getByRole("button", { name: "Revoke engagement", exact: true }).click();
     const confirmDialog = opPage.getByRole("alertdialog", { name: "Revoke engagement access?", exact: true });

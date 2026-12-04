@@ -61,6 +61,7 @@ export default function GoogleWorkspaceConnector({
       <VStack gap={5} className="gws-connector-root">
         <Banner
           status="info"
+          isDismissable
           title={<Heading level={2}>Google Workspace is not available in the demo workspace</Heading>}
           description="Collections run only in private workspaces that use shared sign-in with multi-factor authentication. The setup below applies to your own installation."
         />
@@ -151,6 +152,7 @@ export default function GoogleWorkspaceConnector({
         {!viewState.oidc && (
           <Banner
             status="info"
+            isDismissable
             title="Shared sign-in is required to start a collection"
             description="Starting a collection needs shared single sign-in with multi-factor authentication and the server settings below. Earlier collections stay readable and can still be exported."
           />

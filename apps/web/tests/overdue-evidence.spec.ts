@@ -4,6 +4,7 @@ import type { Control } from "../src/controls/transport";
 import type { components } from "../src/generated/schema";
 import { scanAccessibility } from "./support/accessibility";
 import { person } from "./support/people";
+import { notifications } from "./support/toast";
 
 type Row = components["schemas"]["OverdueEvidenceRequest"];
 type EvidenceRequest = import("../src/controls/evidenceRequestTransport").EvidenceRequest;
@@ -124,7 +125,7 @@ test("opens an exact overdue request by keyboard and submits evidence to its pin
   await form.getByLabel("Custodian document reference").fill("rotation-2026");
   await form.getByLabel("SHA-256 checksum").fill("a".repeat(64));
   await form.getByRole("button", { name: "Submit evidence", exact: true }).press("Enter");
-  await expect(entry.getByText("Evidence submitted.", { exact: true })).toBeVisible();
+  await expect(notifications(page).getByText("Evidence submitted.", { exact: true })).toBeVisible();
   await expect(entry).toContainText("Control revision 1");
   await expect(entry).toContainText(shortDigest(digest));
   await expect(entry).not.toContainText(digest);

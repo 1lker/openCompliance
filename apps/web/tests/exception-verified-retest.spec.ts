@@ -105,6 +105,8 @@ test("links the same verified scheduled retest to the expired historical excepti
   const picker = governance.getByRole("region", { name: "Choose verified retest" });
   await expect(picker.getByRole("heading", { name: "Choose verified retest" })).toBeFocused();
   await expect(picker).toContainText("Remediation lookup incomplete");
+  // The banner holds the picker's only way forward, so it cannot be dismissed.
+  await expect(picker.getByRole("button", { name: /^Dismiss/ })).toHaveCount(0);
   expect(cursors).toEqual([null, "99", "98", "97", "96"]);
   const submit = picker.getByRole("button", { name: "Link verified retest" });
   await expect(submit).toBeDisabled();
@@ -227,6 +229,7 @@ test("rechecks the historical receipt once when its exception is unavailable", a
   await page.getByRole("button", { name: "Inspect prior snapshot" }).click();
   const history = page.getByRole("region", { name: "Historical evidence snapshot" });
   await expect(history.getByText("Historical exception unavailable", { exact: true })).toBeVisible();
+  await expect(history.getByRole("button", { name: /^Dismiss/ })).toHaveCount(0);
   await expect(history.getByText("Failed", { exact: true })).toBeVisible();
   expect(receiptReads).toBe(2);
   expect(exceptionReads).toBe(1);

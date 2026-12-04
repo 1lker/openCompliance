@@ -1,6 +1,7 @@
 import type { WorkspaceAccess } from "../api";
 import { isValidMemberId } from "../assignment-members/transport";
 import type { paths } from "../generated/schema";
+import type { FieldProblem } from "../ui/feedback";
 import { ControlScopeError, isControlDate, requestControlPayload } from "./transport";
 
 type Endpoint = paths["/api/controls/{id}/manual-evidence"];
@@ -37,15 +38,22 @@ export function isManualEvidence(value: unknown): value is ManualEvidence {
     && isValidMemberId(evidence.submittedByMemberId) && isAcceptance(evidence.acceptance);
 }
 
-export function validateEvidenceMetadata(metadata: EvidenceMetadata) {
+export type EvidenceMetadataField = keyof EvidenceMetadata;
+
+export function validateEvidenceMetadata(metadata: EvidenceMetadata): FieldProblem<EvidenceMetadataField> | undefined {
   if (!metadata.title || metadata.title.includes("\0") || [...metadata.title].length > 160) {
-    return "Enter a title of up to 160 characters.";
+    return { field: "title", message: "Enter a title of up to 160 characters." };
   }
-  if (!isControlDate(metadata.evidenceOn)) return "Enter a valid evidence date.";
+  if (!isControlDate(metadata.evidenceOn)) return { field: "evidenceOn", message: "Enter a valid evidence date." };
   if (!reference.test(metadata.documentReference)) {
-    return "Enter a document reference of up to 160 letters, digits, periods, underscores, or hyphens.";
+    return {
+      field: "documentReference",
+      message: "Enter a document reference of up to 160 letters, digits, periods, underscores, or hyphens.",
+    };
   }
-  if (!digest.test(metadata.documentDigest)) return "Enter 64 hexadecimal characters, optionally prefixed with sha256:.";
+  if (!digest.test(metadata.documentDigest)) {
+    return { field: "documentDigest", message: "Enter 64 hexadecimal characters, optionally prefixed with sha256:." };
+  }
 }
 
 function evidencePath(controlId: string) {

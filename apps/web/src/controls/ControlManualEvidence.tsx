@@ -64,7 +64,6 @@ export default function ControlManualEvidence({
       {!needsReload && vm.formOpen && (
         <ManualEvidenceForm busy={vm.busy} error={vm.error} onRecord={vm.record} onCancel={vm.closeForm} />
       )}
-      {vm.saved && <Text as="p" role="status">Manual evidence recorded.</Text>}
       {vm.listBusy && <Spinner label="Loading manual evidence" />}
       {vm.listError && (
         <Banner

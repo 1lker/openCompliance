@@ -149,7 +149,7 @@ function WindowPreview({ window, access, periodFrom, periodUntil, existingChecks
           })}
         </List>
       )}
-      {sampleError && <Text as="p" role="alert">{sampleError}</Text>}
+      {sampleError && <Banner status="error" role="alert" title={sampleError} />}
       <VStack hAlign="start">
         <Button type="button" label={pinLabel} className="engagements-touch-action" isDisabled={!canConfirm}
           onClick={() => { if (canConfirm) onPin({ window, samples }); }} />

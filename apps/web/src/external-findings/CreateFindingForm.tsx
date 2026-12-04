@@ -1,7 +1,7 @@
+import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Heading } from "@astryxdesign/core/Heading";
 import { HStack } from "@astryxdesign/core/HStack";
-import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { VStack } from "@astryxdesign/core/VStack";
@@ -112,11 +112,7 @@ export function CreateFindingForm({
               status={submitted && validation.ownerError ? { type: "error", message: validation.ownerError } : undefined}
             />
           </HStack>
-          {error && (
-            <Text as="p" role="alert">
-              <span className="workspace-action-error">{error}</span>
-            </Text>
-          )}
+          {error && <Banner status="error" role="alert" title={error} />}
           <HStack gap={2} wrap="wrap">
             <Button
               type="submit"

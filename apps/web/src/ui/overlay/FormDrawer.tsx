@@ -8,7 +8,10 @@ import { Layout, LayoutContent, LayoutFooter } from "@astryxdesign/core/Layout";
 import { Text } from "@astryxdesign/core/Text";
 import { useState, type FormEvent, type ReactNode } from "react";
 
-/** The drawer every create and edit uses (DESIGN.md 1.6): `default` keeps the Astryx width, `wide` is half the viewport. */
+/**
+ * The drawer every create and edit uses (DESIGN.md 1.6): `default` keeps the Astryx width, `wide` is half the viewport.
+ * The server's `error` shows until the person edits the form, and again after the next submit.
+ */
 export function FormDrawer({ title, subtitle, size = "default", isOpen = true, onClose, onSubmit, submitLabel, isSubmitting,
   isDirty, error, disabledReason, children }: {
   title: string;
@@ -26,6 +29,7 @@ export function FormDrawer({ title, subtitle, size = "default", isOpen = true, o
   children: ReactNode;
 }) {
   const [confirming, setConfirming] = useState(false);
+  const [edited, setEdited] = useState(false);
 
   function requestClose() {
     if (isSubmitting) return;
@@ -35,19 +39,20 @@ export function FormDrawer({ title, subtitle, size = "default", isOpen = true, o
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    setEdited(false);
     if (!isSubmitting && !disabledReason) onSubmit?.();
   }
 
   return (
     <Drawer isOpen={isOpen} label={title} purpose="form" side="end" width={size === "wide" ? "50%" : undefined}
       experimental={{ isFullWidthOnMobile: true }} onOpenChange={(open) => { if (!open) requestClose(); }}>
-      <form noValidate onSubmit={submit}>
+      <form noValidate onSubmit={submit} onChange={() => setEdited(true)}>
         <Layout
           header={<DrawerHeader title={title} subtitle={subtitle} hasDivider onOpenChange={isSubmitting ? undefined : requestClose} />}
           content={(
             <LayoutContent>
               <FormLayout defaultOptionality="required">
-                {error && <Banner status="error" role="alert" title={error} />}
+                {error && !edited && <Banner status="error" role="alert" title={error} />}
                 {children}
               </FormLayout>
             </LayoutContent>

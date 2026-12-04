@@ -91,7 +91,8 @@ ALTER TABLE access_events ADD CHECK (kind IN (
     'audit_reviewer_invited', 'audit_reviewer_removed', 'audit_engagement_released',
     'audit_access_extended', 'audit_engagement_completed', 'audit_engagement_reopened',
     'external_report_file_downloaded',
-    'audit_vendor_read', 'audit_vendor_revisions_read'
+    'audit_vendor_read', 'audit_vendor_revisions_read',
+    'handoff_signing_key_created', 'handoff_signing_key_rotated'
 ));
 
 ALTER TABLE access_events DROP CONSTRAINT access_events_control_target_check;

@@ -27,6 +27,8 @@ import {
   type ReportOutcome,
   type RetestOutcome,
 } from "./transport";
+import { personInSentence } from "../program-scope/ScopeRecords";
+import { useActionToast } from "../ui/feedback";
 
 export interface UseFindingMutationsOptions {
   workspaceId: string;
@@ -46,7 +48,6 @@ export interface UseFindingMutationsOptions {
   setDetailState: Dispatch<SetStateAction<DetailState>>;
   refreshList: () => void;
   refreshDetail: () => void;
-  setStatusAnnouncement: (message: string) => void;
 }
 
 /** Own CreateFinding and RecordReport form state, stable requestId retries, and immediate retirement. */
@@ -64,8 +65,8 @@ export function useFindingMutations({
   setDetailState,
   refreshList,
   refreshDetail,
-  setStatusAnnouncement,
 }: UseFindingMutationsOptions) {
+  const toast = useActionToast();
   const [createOpen, setCreateOpen] = useState(false);
   const [createTitle, setCreateTitle] = useState("");
   const [createScope, setCreateScope] = useState("");
@@ -142,7 +143,6 @@ export function useFindingMutations({
     if (!isOperator || createPendingRef.current) return;
     setCreateSubmitted(true);
     setCreateError("");
-    setStatusAnnouncement("");
     if (
       !createValidation.isValid
       || !returnedTesterIds.has(createValidation.normalizedTesterId)
@@ -177,7 +177,7 @@ export function useFindingMutations({
         return;
       }
       resetCreateForm(true);
-      setStatusAnnouncement(`Finding "${created.title}" assigned to ${created.testerMemberId}.`);
+      toast.done(`Finding "${created.title}" assigned to ${personInSentence(created.tester ?? created.testerMemberId)}.`);
       setListState((current) => current.kind !== "ready"
         ? { kind: "ready", findings: [created], nextAfter: null, loadedAt: new Date().toISOString() }
         : { ...current, findings: mergeUniqueFindings([created], current.findings), loadedAt: new Date().toISOString() });
@@ -220,7 +220,6 @@ export function useFindingMutations({
     const findingId = detailState.details.id;
     setReportSubmitted(true);
     setReportError("");
-    setStatusAnnouncement("");
     if (!reportValidation.isValid) return;
 
     reportPendingRef.current = true;
@@ -271,7 +270,7 @@ export function useFindingMutations({
       if (epoch !== scopeEpochRef.current) return;
 
       resetReportForm();
-      setStatusAnnouncement(
+      toast.done(
         savedReport.revisionNumber === 1
           ? "Original report recorded (revision 1)."
           : `Retest recorded (revision ${savedReport.revisionNumber}).`,

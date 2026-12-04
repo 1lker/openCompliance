@@ -13,6 +13,7 @@ import { attachWindowSample, type SampleCheck, type WindowSample } from "./githu
 import { isAuthError, selectionMatches } from "./helpers";
 import type { AuditEngagementDetail } from "./types";
 import { DigestCell } from "./DigestCell";
+import { useActionToast } from "../ui/feedback";
 
 export default function EngagementGitHubWindow({
   access, detail, onSelectSample, onAuthFailure, onRefresh,
@@ -25,6 +26,7 @@ export default function EngagementGitHubWindow({
 }) {
   const { engagement, selections } = detail;
   const [saved, setSaved] = useState<WindowSample>();
+  const toast = useActionToast();
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -63,6 +65,7 @@ export default function EngagementGitHubWindow({
       );
       if (signal.aborted) return;
       setSaved(result);
+      toast.done("Collection window sample attached.");
       setOpen(false);
     } catch (failure) {
       if (signal.aborted) return;
@@ -88,7 +91,6 @@ export default function EngagementGitHubWindow({
     return (
       <VStack as="section" aria-labelledby="pinned-github-window-heading" gap={3}>
         <Heading level={3} id="pinned-github-window-heading" ref={heading} tabIndex={-1}>Pinned GitHub collection window</Heading>
-        {saved && <Text as="p" role="status">Collection window sample attached.</Text>}
         <GitHubWindowFacts window={pinned.window} sampled={pinned.samples.length} />
         <VStack hAlign="start" gap={2}>
           {pinned.samples.map((sample) => {

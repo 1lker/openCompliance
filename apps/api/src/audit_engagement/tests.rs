@@ -66,11 +66,19 @@ fn assert_refused((status, body): (StatusCode, Value), expected: &[Value]) {
     assert_eq!(refused, expected.iter().collect::<Vec<_>>(), "{body}");
 }
 
+/// The JSON response, or for a handoff package its verified handoff.json.
 async fn call(app: &Router, path: &str, cookie: &str, body: Option<Value>) -> (StatusCode, Value) {
     let response = send(app, path, Some(cookie), body).await;
     assert_eq!(response.headers()[header::CACHE_CONTROL], "no-store");
     let status = response.status();
+    let package = response
+        .headers()
+        .get(header::CONTENT_TYPE)
+        .is_some_and(|value| value == "application/zip");
     let bytes = to_bytes(response.into_body(), 128 * 1024).await.unwrap();
+    if package {
+        return (status, crate::handoff_package::tests::unpack(&bytes));
+    }
     (status, serde_json::from_slice(&bytes).unwrap())
 }
 
@@ -164,7 +172,7 @@ async fn engagement_shares_exact_evidence_and_period_with_effective_revocation()
         oidc: None,
         github: None,
     };
-    let app = crate::app(state.clone(), Path::new("unused"));
+    let app = crate::handoff_package::tests::signed_app(state.clone(), Path::new("unused"));
     let operator = sign_in(&app, &pool, &workspace, "operator", Role::Operator, None).await;
     let reviewer = sign_in(&app, &pool, &workspace, "auditor", Role::Reviewer, None).await;
     let outsider = sign_in(&app, &pool, &workspace, "outsider", Role::Reviewer, None).await;
@@ -178,7 +186,7 @@ async fn engagement_shares_exact_evidence_and_period_with_effective_revocation()
         None,
     )
     .await;
-    let public_demo = crate::app(
+    let public_demo = crate::handoff_package::tests::signed_app(
         AppState {
             access: AccessPolicy::new(ORIGIN, true, true).unwrap(),
             ..state
@@ -570,14 +578,14 @@ async fn engagement_shares_exact_evidence_and_period_with_effective_revocation()
     )
     .await;
     assert_eq!(exported.status(), StatusCode::OK);
-    assert_eq!(exported.headers()[header::CONTENT_TYPE], "application/json");
+    assert_eq!(exported.headers()[header::CONTENT_TYPE], "application/zip");
     assert_eq!(exported.headers()[header::CACHE_CONTROL], "no-store");
     assert_eq!(
         exported.headers()[header::CONTENT_DISPOSITION],
-        "attachment; filename=open-compliance-audit-handoff.json"
+        "attachment; filename=open-compliance-audit-handoff.zip"
     );
     let bytes = to_bytes(exported.into_body(), 128 * 1024).await.unwrap();
-    let handoff: Value = serde_json::from_slice(&bytes).unwrap();
+    let handoff = crate::handoff_package::tests::unpack(&bytes);
     assert_eq!(handoff["formatVersion"], 1);
     assert_eq!(handoff["engagement"]["id"], id);
     assert_eq!(handoff["engagement"]["periodFrom"], "2026-01-10");
@@ -630,10 +638,8 @@ async fn engagement_shares_exact_evidence_and_period_with_effective_revocation()
     )
     .await;
     assert_eq!(repeated.status(), StatusCode::OK);
-    assert_eq!(
-        to_bytes(repeated.into_body(), 128 * 1024).await.unwrap(),
-        bytes
-    );
+    let repeated = to_bytes(repeated.into_body(), 128 * 1024).await.unwrap();
+    assert_eq!(crate::handoff_package::tests::unpack(&repeated), handoff);
     for (cookie, actor) in [
         (&outsider, "outsider"),
         (&legacy, "legacy"),
@@ -809,7 +815,7 @@ async fn compact_handoff_can_fit_when_postgres_receipt_text_exceeds_the_download
     .unwrap();
     sqlx::migrate!().run(&pool).await.unwrap();
     let workspace = access::random_token().unwrap();
-    let app = crate::app(
+    let app = crate::handoff_package::tests::signed_app(
         AppState {
             pool: pool.clone(),
             evidence_store: None,
@@ -889,7 +895,7 @@ async fn compact_handoff_can_fit_when_postgres_receipt_text_exceeds_the_download
     let bytes = to_bytes(exported.into_body(), DOWNLOAD_LIMIT)
         .await
         .unwrap();
-    let handoff: Value = serde_json::from_slice(&bytes).unwrap();
+    let handoff = crate::handoff_package::tests::unpack(&bytes);
     assert_eq!(
         handoff["checks"][0]["evidence"]["observations"]
             .as_array()
@@ -912,7 +918,7 @@ async fn engagements_pin_manual_evidence_and_export_only_selected_records() {
     sqlx::migrate!().run(&pool).await.unwrap();
     let workspace = access::random_token().unwrap();
     let other_workspace = access::random_token().unwrap();
-    let app = crate::app(
+    let app = crate::handoff_package::tests::signed_app(
         AppState {
             pool: pool.clone(),
             evidence_store: None,
@@ -1192,14 +1198,15 @@ async fn engagements_pin_manual_evidence_and_export_only_selected_records() {
     let read_handoff = async || {
         let result = send(&app, &export, Some(&auditor), Some(binding.clone())).await;
         assert_eq!(result.status(), StatusCode::OK);
-        to_bytes(result.into_body(), 128 * 1024).await.unwrap()
+        let bytes = to_bytes(result.into_body(), 128 * 1024).await.unwrap();
+        crate::handoff_package::tests::unpack(&bytes)
     };
-    let bytes = read_handoff().await;
+    let handoff = read_handoff().await;
     assert_eq!(
-        serde_json::from_slice::<Value>(&bytes).unwrap()["feedback"],
+        handoff["feedback"],
         json!([opened.clone(), replied.clone(), resolved.clone()].map(as_handed_off))
     );
-    assert_eq!(read_handoff().await, bytes);
+    assert_eq!(read_handoff().await, handoff);
     // Manual feedback shares the existing 1,000-event handoff cap and 50-row ledger page.
     sqlx::query("INSERT INTO audit_engagement_feedback
         (workspace_id, engagement_id, control_id, manual_evidence_id, manual_control_revision, manual_document_digest,
@@ -1251,6 +1258,7 @@ async fn engagements_pin_manual_evidence_and_export_only_selected_records() {
 
 mod applicability_statement;
 mod document_versions;
+mod handoff_package;
 mod period;
 mod prowler;
 mod statement_receipt_links;

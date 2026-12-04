@@ -30,6 +30,7 @@ import { useEvidenceDocuments, type DetailState } from "./useEvidenceDocuments";
 import { MemberPerson } from "../people/useMemberPeople";
 import { personInSentence } from "../program-scope/ScopeRecords";
 import "./evidence-documents.css";
+import { useActionToast } from "../ui/feedback";
 
 function ClassificationText({ value }: { value: Classification }) {
   return (
@@ -217,7 +218,7 @@ export default function EvidenceDocuments({ access, search, onNavigateSearch, on
 }) {
   const vm = useEvidenceDocuments({ access, search, onNavigateSearch, onAccessChange });
   const [target, setTarget] = useState<UploadTarget | null>(null);
-  const [announcement, setAnnouncement] = useState("");
+  const toast = useActionToast();
   const openNew = useCallback(() => setTarget({ kind: "new" }), []);
   useDocumentUploadRequests(openNew);
 
@@ -311,16 +312,6 @@ export default function EvidenceDocuments({ access, search, onNavigateSearch, on
           endContent={<Button label="Retry" onClick={vm.reload} />}
         />
       )}
-      {announcement && (
-        <Banner
-          status="success"
-          role="status"
-          title={announcement}
-          isDismissable
-          dismissLabel="Dismiss notification"
-          onDismiss={() => setAnnouncement("")}
-        />
-      )}
       {body}
       <DocumentUploadDrawer
         access={access}
@@ -329,7 +320,7 @@ export default function EvidenceDocuments({ access, search, onNavigateSearch, on
         onClose={() => setTarget(null)}
         onUploaded={(documentId, message) => {
           setTarget(null);
-          setAnnouncement(message);
+          toast.done(message);
           vm.reload();
           vm.select(documentId);
         }}

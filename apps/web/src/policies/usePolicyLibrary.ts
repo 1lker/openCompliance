@@ -4,6 +4,7 @@ import { ControlApiError } from "../controls/transport";
 import { bounded, useScopeRecords } from "../program-scope/useScopeRecords";
 import { knownPublication, listPolicies, readPolicy, stateOfRevision, writePolicy, type KnownPublication, type Policy,
   type PolicyDetail, type PolicyRevision, type PolicyWrite } from "./transport";
+import { useActionToast } from "../ui/feedback";
 
 type Receipt = { revision: PolicyRevision; message: string };
 type Address = { id: string; minimum: number; receipt?: Receipt; publication?: KnownPublication };
@@ -31,7 +32,7 @@ export function usePolicyLibrary(access: WorkspaceAccess, onAccessChange: (error
   const [action, setAction] = useState<PolicyAction>();
   const [writing, setWriting] = useState(false);
   const [error, setError] = useState("");
-  const [announcement, setAnnouncement] = useState("");
+  const toast = useActionToast();
   const active = useRef<AbortController | null>(null);
   const writePending = useRef(false);
   const pendingRequest = useRef<{ key: string; id: string } | undefined>(undefined);
@@ -45,7 +46,6 @@ export function usePolicyLibrary(access: WorkspaceAccess, onAccessChange: (error
     setPanel({ kind: "closed" });
     setAction(undefined);
     setError("");
-    setAnnouncement("");
     onAccessChange(failure instanceof ApiError && (failure.status === 401 || failure.status === 403) ? failure : undefined);
   }, [onAccessChange]);
   const read = useCallback((before: string | null, signal: AbortSignal) => listPolicies(access, before, signal), [access]);
@@ -80,13 +80,12 @@ export function usePolicyLibrary(access: WorkspaceAccess, onAccessChange: (error
     if (detail.policy.currentRevision < address.minimum) throw new Error("The current policy revision could not be confirmed");
     records.remember(detail.policy);
     setPanel({ kind: "ready", detail });
-    if (address.receipt) setAnnouncement(address.receipt.message);
+    if (address.receipt) toast.done(address.receipt.message);
   }
 
   function load(address: Address) {
     if (writePending.current) return;
     setAction(undefined);
-    setAnnouncement("");
     setPanel({ ...address, kind: "loading" });
     launch((signal) => confirm(address, signal), () => setPanel({ ...address, kind: "error" }));
   }
@@ -100,7 +99,6 @@ export function usePolicyLibrary(access: WorkspaceAccess, onAccessChange: (error
     const key = pin(write);
     if (pendingRequest.current?.key !== key) pendingRequest.current = { key, id: crypto.randomUUID() };
     const { id: requestId } = pendingRequest.current;
-    setAnnouncement("");
     launch(async (signal) => {
       const revision = await writePolicy(access, write, requestId, bounded(signal));
       if (signal.aborted) return;
@@ -137,7 +135,7 @@ export function usePolicyLibrary(access: WorkspaceAccess, onAccessChange: (error
   }
 
   return {
-    records, panel, action, writing, canChoose, announcement, error, submit, rejectScope: records.rejectScope,
+    records, panel, action, writing, canChoose, error, submit, rejectScope: records.rejectScope,
     select: ({ id, currentRevision, latestPublishedRevision, lastPublishedAt }: Policy) => {
       if (!canChoose) return;
       const prior = "id" in panel && panel.id === id ? panel : undefined;
@@ -154,7 +152,6 @@ export function usePolicyLibrary(access: WorkspaceAccess, onAccessChange: (error
       active.current?.abort();
       active.current = null;
       setAction(undefined);
-      setAnnouncement("");
       setError("");
       setPanel({ kind: "new" });
     },
@@ -164,7 +161,6 @@ export function usePolicyLibrary(access: WorkspaceAccess, onAccessChange: (error
       const scheduled = panel.detail.currentRevision.publication !== null;
       if ((next === "review" && state !== "draft" && state !== "in_review")
         || (next === "publish" && (state !== "approved" || scheduled))) return;
-      setAnnouncement("");
       setError("");
       setAction(next);
     },
@@ -180,7 +176,6 @@ export function usePolicyLibrary(access: WorkspaceAccess, onAccessChange: (error
       active.current = null;
       setError("");
       setAction(undefined);
-      setAnnouncement("");
       setPanel({ kind: "closed" });
     },
   };

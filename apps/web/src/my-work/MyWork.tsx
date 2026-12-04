@@ -10,6 +10,7 @@ import { VStack } from "@astryxdesign/core/VStack";
 import { useCallback, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import RequestSubmissionDrawer from "../controls/RequestSubmissionDrawer";
+import { useActionToast } from "../ui/feedback";
 import { DateText } from "../ui/DateText";
 import { DueText } from "../ui/status/DueText";
 import { WorkspacePending } from "../WorkspaceFeedback";
@@ -234,12 +235,12 @@ export default function MyWork({
 }) {
   const { data, loadedAt, status, more, loadMore, retry } = useMyWork({ access, onAccessChange });
   const [opened, setOpened] = useState<WorkItem>();
-  const [notice, setNotice] = useState("");
+  const toast = useActionToast();
   const onAccessError = useCallback((failure: unknown) => {
     setOpened(undefined);
     onAccessChange(failure instanceof ApiError ? failure : undefined);
   }, [onAccessChange]);
-  const open = useCallback((item: WorkItem) => { setNotice(""); setOpened(item); }, []);
+  const open = useCallback((item: WorkItem) => { toast.clearFailures(); setOpened(item); }, [toast]);
 
   if (status === "unavailable") {
     return <Banner status="warning" role="alert" title="My work is not available in this workspace" />;
@@ -269,7 +270,6 @@ export default function MyWork({
           endContent={<Button label="Retry" onClick={retry} />}
         />
       )}
-      {notice && <Text as="p" role="status">{notice}</Text>}
       {total === 0 ? (
         <EmptyState
           title="Nothing is assigned to you"
@@ -300,7 +300,7 @@ export default function MyWork({
       {opened?.parentId && (
         <RequestSubmissionDrawer access={access} controlId={opened.parentId} requestId={opened.id}
           onClose={() => setOpened(undefined)} onAccessError={onAccessError}
-          onSubmitted={(message) => { setOpened(undefined); setNotice(message); retry(); }} />
+          onSubmitted={(message) => { setOpened(undefined); toast.done(message); retry(); }} />
       )}
     </VStack>
   );

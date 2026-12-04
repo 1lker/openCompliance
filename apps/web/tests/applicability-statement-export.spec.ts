@@ -4,6 +4,7 @@ import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
 import { scanAccessibility } from "./support/accessibility";
 import { person } from "./support/people";
+import { notifications } from "./support/toast";
 
 type Header = components["schemas"]["StatementHeader"];
 type Entry = components["schemas"]["StatementEntry"];
@@ -62,7 +63,7 @@ test("hands off the original complete statement bytes after the exact scoped req
   const exportButton = details.getByRole("button", { name: "Export statement", exact: true });
   await expect(details).toContainText("Showing 30 of 31 controls");
   await exportButton.press("Enter");
-  await expect(details.getByRole("alert").filter({ hasText: "Could not export the statement. Try again." })).toBeVisible();
+  await expect(notifications(page).getByText("Could not export the statement.")).toBeVisible();
   await expect(details.getByRole("list", { name: "Statement controls" })).toBeVisible();
   await expect(details.getByText("Download started.", { exact: true })).toHaveCount(0);
   const nextDownload = page.waitForEvent("download");
@@ -70,7 +71,7 @@ test("hands off the original complete statement bytes after the exact scoped req
   const download = await nextDownload;
   expect(download.suggestedFilename()).toBe(expectedName);
   expect(await readFile(await download.path(), "utf8")).toBe(bytes);
-  await expect(details.getByRole("status").filter({ hasText: "Download started." })).toBeVisible();
+  await expect(notifications(page).getByText("Download started.")).toBeVisible();
   await expect(exportButton).toBeFocused();
   expect(bodies).toEqual(Array.from({ length: 2 }, () => ({ workspaceId: operator.workspaceId, memberId: operator.memberId })));
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);

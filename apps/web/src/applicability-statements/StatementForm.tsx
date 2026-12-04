@@ -1,4 +1,6 @@
+import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
+import { FieldStatus } from "@astryxdesign/core/FieldStatus";
 import { Heading } from "@astryxdesign/core/Heading";
 import { HStack } from "@astryxdesign/core/HStack";
 import { List, ListItem } from "@astryxdesign/core/List";
@@ -10,8 +12,12 @@ import { VStack } from "@astryxdesign/core/VStack";
 import { useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import type { WorkspaceAccess } from "../api";
 import type { Control } from "../controls/transport";
+import { fieldStatus, useServerError, type FieldProblem } from "../ui/feedback";
 import StatementControlCatalog from "./StatementControlCatalog";
-import { applicabilityLabels, implementationLabels, isImplementation, normalizeStatement, statementLimit, type DraftEntry, type StatementInput } from "./transport";
+import {
+  applicabilityLabels, implementationLabels, isImplementation, normalizeStatement, statementLimit,
+  type DraftEntry, type StatementField, type StatementInput,
+} from "./transport";
 
 const statusOptions = Object.entries(implementationLabels).map(([value, label]) => ({ value, label }));
 
@@ -23,7 +29,8 @@ export default function StatementForm({ access, busy, error, onAccessError, save
   const [selected, setSelected] = useState(() => new Map<string, DraftEntry>());
   const [showSelected, setShowSelected] = useState(false);
   const [editing, setEditing] = useState<string>();
-  const [validation, setValidation] = useState("");
+  const [problem, setProblem] = useState<FieldProblem<StatementField> | null>(null);
+  const serverError = useServerError(error, problem);
   const heading = useRef<HTMLHeadingElement>(null);
   useLayoutEffect(() => { heading.current?.focus(); }, []);
 
@@ -66,16 +73,27 @@ export default function StatementForm({ access, busy, error, onAccessError, save
     event.preventDefault();
     if (busy) return;
     const result = normalizeStatement(title, [...selected.values()]);
-    setValidation("error" in result ? result.error : "");
-    if ("value" in result) save(result.value);
+    if ("error" in result) {
+      setProblem(result.error);
+      const rationaleOf = /^rationale:(.+)$/.exec(result.error.field)?.[1];
+      if (rationaleOf) {
+        setShowSelected(true);
+        setEditing(rationaleOf);
+      }
+      return;
+    }
+    setProblem(null);
+    serverError.submitted();
+    save(result.value);
   }
 
   return (
     <VStack as="section" aria-labelledby="new-applicability-statement-heading" gap={3}>
       <Heading id="new-applicability-statement-heading" level={2} ref={heading} tabIndex={-1}>New statement</Heading>
-      <form noValidate onSubmit={submit}>
+      <form noValidate onSubmit={submit} onChange={serverError.edited}>
         <VStack gap={4}>
-          <TextInput label="Title" value={title} onChange={setTitle} isRequired isDisabled={busy} width="min(100%, 42rem)" />
+          <TextInput label="Title" value={title} onChange={setTitle} isRequired isDisabled={busy} width="min(100%, 42rem)"
+            status={fieldStatus(problem, "title")} />
           <VStack as="section" aria-labelledby="selected-statement-entries-heading" gap={2}>
             <Heading level={3} id="selected-statement-entries-heading">Selected statement entries</Heading>
             <HStack gap={2} wrap="wrap" vAlign="center">
@@ -85,6 +103,7 @@ export default function StatementForm({ access, busy, error, onAccessError, save
                   isDisabled={busy} aria-expanded={showSelected} onClick={() => setShowSelected((open) => !open)} />
               )}
             </HStack>
+            {problem?.field === "entries" && <FieldStatus type="error" variant="detached" message={problem.message} />}
             {showSelected && selected.size > 0 && (
               <List aria-label="Selected statement entries" hasDividers density="compact">
                 {[...selected.values()].map(({ control, rationale, implementationStatus }) => (
@@ -101,7 +120,7 @@ export default function StatementForm({ access, busy, error, onAccessError, save
                       {editing === control.id && (
                         <>
                           <TextArea label="Statement rationale" value={rationale} onChange={(value) => edit(control.id, { rationale: value })}
-                            isOptional isDisabled={busy} rows={3} />
+                            isOptional isDisabled={busy} rows={3} status={fieldStatus(problem, `rationale:${control.id}`)} />
                           <Selector label="Implementation status" value={implementationStatus} options={statusOptions} hasClear isOptional
                             isDisabled={busy} width="100%" onChange={(value) => {
                               if (value === null || isImplementation(value)) edit(control.id, { implementationStatus: value });
@@ -116,7 +135,7 @@ export default function StatementForm({ access, busy, error, onAccessError, save
           </VStack>
           <StatementControlCatalog access={access} disabled={busy} selected={selected} onAccessError={onAccessError}
             onPin={pin} onBulkPin={bulkPin} />
-          {(validation || error) && <Text as="p" role="alert">{validation || error}</Text>}
+          {serverError.shown && <Banner status="error" role="alert" title={serverError.shown} />}
           <HStack gap={2} wrap="wrap">
             <Button type="submit" label="Save statement" isDisabled={busy} isLoading={busy} />
             <Button type="button" label="Cancel" variant="ghost" isDisabled={busy} onClick={cancel} />

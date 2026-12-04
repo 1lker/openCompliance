@@ -13,6 +13,7 @@ import {
   type ReportedCoverage,
 } from "./prowlerEvidenceTransport";
 import { ControlScopeError, type Control } from "./transport";
+import { useActionToast } from "../ui/feedback";
 
 const bounded = (signal: AbortSignal) => AbortSignal.any([signal, AbortSignal.timeout(10_000)]);
 
@@ -90,7 +91,7 @@ export function useControlProwlerEvidence({
   const [listState, setListState] = useState<ProwlerListState>({ kind: "loading" });
   const [uploadState, setUploadState] = useState<ProwlerUploadState>({ kind: "closed" });
   const [revisionFilter, setRevisionFilter] = useState<ProwlerRevisionFilter>("all");
-  const [announcement, setAnnouncement] = useState("");
+  const toast = useActionToast();
   const [reloading, setReloading] = useState(false);
   const [reloadError, setReloadError] = useState("");
 
@@ -208,7 +209,6 @@ export function useControlProwlerEvidence({
     pendingRequest.current = undefined;
     setUploadState({ kind: "closed" });
     setRevisionFilter("all");
-    setAnnouncement("");
     setReloading(false);
     setReloadError("");
     void load(null);
@@ -309,7 +309,6 @@ export function useControlProwlerEvidence({
     if (attachAvailability?.kind !== "allowed" || reading.current || acting.current) return;
     fileReadSeq.current += 1;
     pendingRequest.current = undefined;
-    setAnnouncement("");
     setUploadState({
       kind: "open",
       file: null,
@@ -451,7 +450,7 @@ export function useControlProwlerEvidence({
           : prev,
       );
       setUploadState({ kind: "closed" });
-      setAnnouncement(
+      toast.done(
         result.status === 201
           ? `Prowler scanner result attached to control revision ${revision}.`
           : "Prowler scanner result already recorded for this request.",
@@ -598,7 +597,6 @@ export function useControlProwlerEvidence({
     revisionFilter,
     availableRevisions,
     visibleEvidence,
-    announcement,
     reloading,
     reloadError,
     load,

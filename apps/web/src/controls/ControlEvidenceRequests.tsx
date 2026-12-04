@@ -21,6 +21,7 @@ import { awaitsSubmission, createEvidenceRequest, listEvidenceRequests, readEvid
 import ReassignEvidenceRequestDialog from "./ReassignEvidenceRequestDialog";
 import { submissionFailure } from "./RequestSubmissionDrawer";
 import { ControlApiError, ControlScopeError, type Control } from "./transport";
+import { useActionToast } from "../ui/feedback";
 
 type Action = { kind: "create" } | { kind: "submit" | "reassign"; id: string } | { kind: "review"; id: string; source: EvidenceRequest };
 type LinkTarget = { source: EvidenceRequest; relation: RequestRelation };
@@ -46,7 +47,7 @@ export default function ControlEvidenceRequests({ access, control, requestId, ne
   const [action, setAction] = useState<Action>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
+  const toast = useActionToast();
   const [stalePage, setStalePage] = useState<ScopePage<EvidenceRequest>>();
   const [reviewSubject, setReviewSubject] = useState<EvidenceRequest>();
   const [reviewNeedsRefresh, setReviewNeedsRefresh] = useState(false);
@@ -67,7 +68,6 @@ export default function ControlEvidenceRequests({ access, control, requestId, ne
     mutation.current?.abort();
     mutation.current = null;
     setBusy(false);
-    setNotice("");
     setAction(undefined);
     setReviewSubject(undefined);
     setLinked(undefined);
@@ -121,7 +121,7 @@ export default function ControlEvidenceRequests({ access, control, requestId, ne
   function open(next: Action) {
     if (!canAct || mutation.current || action) return false;
     setError("");
-    setNotice("");
+    toast.clearFailures();
     setAction(next);
     return true;
   }
@@ -136,7 +136,7 @@ export default function ControlEvidenceRequests({ access, control, requestId, ne
   function refreshRequests(message: string) {
     setAction(undefined);
     setLinked(undefined);
-    setNotice(message);
+    toast.failed(message);
     setStalePage(records.page);
     void records.load();
   }
@@ -176,7 +176,7 @@ export default function ControlEvidenceRequests({ access, control, requestId, ne
       submissionKeys.current = undefined;
       rememberRequest(saved, !submitting);
       setAction(undefined);
-      setNotice(submitting ? "Evidence submitted." : "Evidence request sent.");
+      toast.done(submitting ? "Evidence submitted." : "Evidence request sent.");
     }, (failure) => {
       const code = failure instanceof ControlApiError ? failure.code : undefined;
       if (code === "evidence_request_assignee_required" || code === "evidence_request_already_submitted") {
@@ -213,7 +213,7 @@ export default function ControlEvidenceRequests({ access, control, requestId, ne
       if (request.review || refreshing) {
         setAction(undefined);
         setReviewSubject(undefined);
-        setNotice(request.review ? "A review is already recorded." : "Submission refreshed. Review it again before recording a decision.");
+        toast.failed(request.review ? "A review is already recorded." : "Submission refreshed. Review it again before recording a decision.");
       } else {
         setReviewSubject(request);
       }
@@ -256,7 +256,7 @@ export default function ControlEvidenceRequests({ access, control, requestId, ne
         if (stale || current.review) {
           setReviewSubject(undefined);
           setAction(undefined);
-          setNotice(current.review ? "A review is already recorded." : "Submission refreshed. Review it again before recording a decision.");
+          toast.failed(current.review ? "A review is already recorded." : "Submission refreshed. Review it again before recording a decision.");
         } else {
           setError("The follow-up assignee is unavailable.");
         }
@@ -267,7 +267,7 @@ export default function ControlEvidenceRequests({ access, control, requestId, ne
       rememberRequest(saved);
       setReviewSubject(undefined);
       setAction(undefined);
-      setNotice({ accepted: "Evidence acceptance recorded.", follow_up_requested: "Follow-up request sent.",
+      toast.done({ accepted: "Evidence acceptance recorded.", follow_up_requested: "Follow-up request sent.",
         returned: "Evidence returned to the assignee.", rejected: "Evidence rejected." }[draft.kind]);
     }, (failure) => {
       const code = failure instanceof ControlApiError ? failure.code : undefined;
@@ -295,7 +295,7 @@ export default function ControlEvidenceRequests({ access, control, requestId, ne
       requestKey.current = undefined;
       rememberRequest(saved);
       setAction(undefined);
-      setNotice("Evidence request reassigned.");
+      toast.done("Evidence request reassigned.");
     }, (failure) => {
       const code = failure instanceof ControlApiError ? failure.code : undefined;
       if (code === "evidence_request_not_open") refreshRequests("Evidence is already submitted.");
@@ -322,7 +322,6 @@ export default function ControlEvidenceRequests({ access, control, requestId, ne
   function openLinked(source: EvidenceRequest, relation: RequestRelation) {
     if (!canAct || action || mutation.current) return;
     if (!linked) returnToLink.current = `${relation}:${source.id}`;
-    setNotice("");
     loadLinked({ source, relation });
   }
 
@@ -409,13 +408,12 @@ export default function ControlEvidenceRequests({ access, control, requestId, ne
       </HStack>
       {requestId && records.page && <Text as="p" type="supporting">Current control · {control.title} · Revision {control.revision}</Text>}
       {requestId && records.status === "unavailable" && <Banner role="alert" status="warning" title="Evidence request unavailable." />}
-      {notice && <Text as="p" role="status">{notice}</Text>}
       {!linked && needsReload && onReloadControl && (
         <Banner status="warning" role="alert" title="The control revision changed."
           description="Reload the current revision before requesting evidence."
           endContent={<Button ref={reloadButton} label="Reload control revision" variant="secondary" isLoading={busy}
             isDisabled={Boolean(action)} onClick={() => void run(async (signal) => { await onReloadControl(signal); }, (failure) => {
-              if (!records.rejectScope(failure)) setNotice("Could not load the current control revision.");
+              if (!records.rejectScope(failure)) toast.failed("Could not load the current control revision.");
             })} />} />
       )}
       {action?.kind === "create" && (

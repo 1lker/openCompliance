@@ -51,6 +51,8 @@ const labels = new Map([
   ["audit_feedback_read", "Audit feedback viewed"],
   ["audit_feedback_recorded", "Audit feedback recorded"],
   ["audit_handoff_exported", "Audit handoff exported"],
+  ["handoff_signing_key_created", "Handoff signing key created"],
+  ["handoff_signing_key_rotated", "Handoff signing key rotated"],
   ["audit_manual_evidence_read", "Pinned manual evidence viewed"],
   ["audit_report_read", "Pinned external report viewed"],
   ["evidence_exported", "Evidence exported"],
@@ -221,7 +223,7 @@ export default function WorkspaceActivity({ access, onAccessChange }: {
       <List aria-label="Activity events" hasDividers>
         {state.events.map((event) => <ActivityRow key={event.id} event={event} people={people} />)}
       </List>
-      {state.paging === "error" && <Text as="p" role="alert">Could not load older activity.</Text>}
+      {state.paging === "error" && <Banner status="error" role="alert" title="Could not load older activity." />}
       {state.nextBefore !== null && (
         <VStack hAlign="start">
           <Button

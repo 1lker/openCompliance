@@ -1,3 +1,4 @@
+import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import type { ISODateString } from "@astryxdesign/core/Calendar";
 import { Code } from "@astryxdesign/core/Code";
@@ -106,7 +107,8 @@ export default function ControlEvidenceSubmission({ access, request, busy, error
       metadata = { title: name, evidenceOn: evidenceOn ?? "", documentReference: reference.trim(),
         documentDigest: checksum.startsWith("sha256:") ? checksum : `sha256:${checksum}` };
       const failure = validateEvidenceMetadata(metadata);
-      if (failure && !next.title && !next.evidenceOn) next.reference = failure;
+      if (failure?.field === "documentReference") next.reference = failure.message;
+      else if (failure?.field === "documentDigest") next.digest = failure.message;
     }
     setProblems(next);
     if (Object.keys(next).length || !evidenceOn) return;
@@ -136,7 +138,7 @@ export default function ControlEvidenceSubmission({ access, request, busy, error
       {method === "existing" ? (
         <VStack gap={1}>
           <ExistingEvidence access={access} request={request} selected={existing} onSelect={setExisting} onScopeError={onScopeError} />
-          {problems.existing && <Text as="p" role="alert">{problems.existing}</Text>}
+          {problems.existing && <Banner status="error" role="alert" title={problems.existing} />}
         </VStack>
       ) : (
         <>
@@ -159,7 +161,7 @@ export default function ControlEvidenceSubmission({ access, request, busy, error
               <TextInput label="Custodian document reference" description="Use the document identifier assigned by the custodian."
                 value={reference} onChange={setReference} status={status("reference")} isDisabled={busy} />
               <TextInput label="SHA-256 checksum" description="Paste the 64-character hexadecimal checksum. The sha256: prefix is optional."
-                value={digest} onChange={setDigest} autoCapitalize="none" isDisabled={busy} />
+                value={digest} onChange={setDigest} autoCapitalize="none" status={status("digest")} isDisabled={busy} />
             </>
           )}
           <DateField label="Evidence date" description="The day the evidence is about. It cannot be later than today."

@@ -3,6 +3,7 @@ import { mockPeriodPreview } from "./periodPreviewMock";
 import { scanAccessibility } from "./support/accessibility";
 import { releasedTeam } from "./support/auditTeam";
 import { routeChecks } from "./support/checkRoutes";
+import { notifications } from "./support/toast";
 
 const scope = { workspaceId: "alpha", memberId: "operator" };
 const reviewerScope = { workspaceId: "alpha", memberId: "auditor", role: "reviewer" as const };
@@ -250,12 +251,33 @@ test("operator creates engagement with period checks, stable requestId retry, im
     target.revokedByMemberId = "operator";
     return route.fulfill({ json: target });
   });
+  const fingerprint = "9f86 d081 884c 7d65 9a2f eaa0 c55a d015 a3bf 4f1b 2b0b 822c d15d 6c15 b0f0 0a08";
+  const exported: Array<Record<string, unknown>> = [];
+  await page.route("**/api/audit-engagements/eng-new/exports", (route) => route.fulfill({
+    json: {
+      access: operatorAccess,
+      signingConfigured: true,
+      signingFingerprint: exported.length ? fingerprint : null,
+      exports: exported,
+      nextAfter: null,
+    },
+  }));
   await page.route("**/api/audit-engagements/eng-new/export", (route) => {
     expect(route.request().postDataJSON()).toEqual(scope);
+    exported.unshift({
+      id: "1",
+      exportedAt: "2026-01-17T09:30:00Z",
+      exportedBy: { id: "operator", displayName: "Priya Shah" },
+      packageDigest: digestB,
+      packageSize: 4_096,
+      keyFingerprint: fingerprint,
+      engagementState: "open",
+    });
     return route.fulfill({
       status: 200,
-      contentType: "application/json",
-      body: JSON.stringify({ formatVersion: 1, engagement: engagements[0] }),
+      contentType: "application/zip",
+      headers: { "x-package-digest": digestB },
+      body: Buffer.from("PK\u0005\u0006"),
     });
   });
 
@@ -313,8 +335,23 @@ test("operator creates engagement with period checks, stable requestId retry, im
   await page.getByRole("button", { name: "Load more engagements" }).click();
   await expect(page.getByRole("button", { name: /Prior Q4 engagement/ })).toBeVisible();
 
-  // Export handoff & revoke engagement while retaining operator read-only inspection
-  await page.getByRole("button", { name: "Export handoff" }).click();
+  // Export a signed handoff package from its panel, then revoke while retaining operator read-only inspection
+  await page.getByRole("button", { name: "Export handoff" }).focus();
+  await page.keyboard.press("Enter");
+  const panel = page.getByRole("dialog", { name: "Export handoff package" });
+  await expect(panel.getByRole("heading", { name: "No package exported yet" })).toBeVisible();
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    panel.getByRole("button", { name: "Export package" }).click(),
+  ]);
+  expect(download.suggestedFilename()).toBe("open-compliance-audit-handoff.zip");
+  await expect(page.getByLabel("Notifications").getByText("Package exported")).toBeVisible();
+  await expect(panel.getByRole("list", { name: "Past exports" }).getByText("Priya Shah")).toBeVisible();
+  await expect(panel.getByRole("button", { name: "Copy signing key fingerprint" })).toBeVisible();
+  await expectAccessible(page);
+  await page.keyboard.press("Escape");
+  await expect(panel).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Export handoff" })).toBeFocused();
   await page.getByRole("button", { name: "More engagement actions" }).click();
   await page.getByRole("menuitem", { name: "Revoke engagement" }).click();
   const dialog = page.getByRole("alertdialog", { name: "Revoke January sample?" });
@@ -570,7 +607,8 @@ test("reviewer inspects pinned evidence strictly via engagement routes, handles 
   expect(feedbackPosts[0]?.requestId).not.toBe(feedbackPosts[1]?.requestId);
 
   // Committed disposition form is immediately retired even though GET /feedback refresh failed
-  await expect(page.getByRole("heading", { name: "Disposition recorded" })).toBeVisible();
+  await expect(notifications(page).getByText("Disposition recorded.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Record another disposition" })).toBeVisible();
   await expect(page.getByText("Could not load feedback ledger.")).toBeVisible();
   await page.getByRole("button", { name: "Retry" }).click();
 

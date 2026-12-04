@@ -100,7 +100,6 @@ export default function PolicyRecord({ access, detail, vm }: { access: Workspace
           </MetadataListItem>
         </MetadataList>
       </div>
-      {vm.announcement && <Text as="p" role="status">{vm.announcement}</Text>}
       {error && !action && <Banner status="error" role="alert" title={error} />}
       <PolicyFormDrawers access={access} detail={detail} vm={vm} />
       <VStack gap={3}>

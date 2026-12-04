@@ -85,7 +85,14 @@ pub(crate) async fn call(
         .unwrap();
     assert_eq!(response.headers()[header::CACHE_CONTROL], "no-store");
     let status = response.status();
+    let package = response
+        .headers()
+        .get(header::CONTENT_TYPE)
+        .is_some_and(|value| value == "application/zip");
     let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+    if package {
+        return (status, crate::handoff_package::tests::unpack(&bytes));
+    }
     (status, serde_json::from_slice(&bytes).unwrap())
 }
 

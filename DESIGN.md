@@ -14,7 +14,7 @@ Sources used: the component inventory and interaction census of 4 Dec 2026, the 
 4. **Quiet by default.** A status is a word with a small mark. A badge exists for exactly two states in the whole product (section 2.3).
 5. **The URL says what is open.** Reload, Back and a copied link all give the same screen.
 
-`pnpm --dir apps/web lint` enforces only the stylesheet-import and inline-`style` part of rules 1 and 2, locally (no workflow runs it). It refuses a stylesheet import outside `apps/web/src/ui`, `src/main.tsx` and the allowlist in `apps/web/eslint.config.js`, and any new inline `style`; `tests/design-language.spec.ts` also fails on an `@import` inside a stylesheet under `src`. It does not check which properties a module's CSS sets (rule 2) or whether a job has one implementation (rule 1). It cannot stop the two lists from growing: a line added to the allowlist, or a count raised in `eslint-suppressions.json` (`eslint --suppress-rule` does that), passes lint and shows only in the diff, and a reviewer refuses a diff that adds to either. Each list shrinks by deleting a line when its family moves to the shared layer. The header of `eslint.config.js` lists what lint cannot see.
+`pnpm --dir apps/web lint` enforces only the stylesheet-import and inline-`style` part of rules 1 and 2, and the feedback forms of section 4.5, locally (no workflow runs it). It refuses a stylesheet import outside `apps/web/src/ui`, `src/main.tsx` and the allowlist in `apps/web/eslint.config.js`, and any new inline `style`; outside `src/ui` it also refuses `useToast` and a lazy toast import (screens call `useActionToast` from `src/ui/feedback.ts`), `role="alert"` on anything but a `Banner` (in any spelling, or as a property of an object literal) and `status="success"` on any element, and `tests/lint-rules.spec.ts` lints a fixture of every spelling; `tests/design-language.spec.ts` also fails on an `@import` inside a stylesheet under `src`. It does not check which properties a module's CSS sets (rule 2) or whether a job has one implementation (rule 1). It cannot stop the two lists from growing: a line added to the allowlist, or a count raised in `eslint-suppressions.json` (`eslint --suppress-rule` does that), passes lint and shows only in the diff, and a reviewer refuses a diff that adds to either. Each list shrinks by deleting a line when its family moves to the shared layer. The header of `eslint.config.js` lists what lint cannot see.
 
 ---
 
@@ -410,7 +410,7 @@ Astryx `Heading` takes its size from `level`. Its `type` prop only offers displa
 | Situation | Form |
 | --- | --- |
 | An action succeeded | `Toast` (info), a few words in the past tense naming the object: `Control saved`, `SOC 2 activated`. `Undo` or `View` in `endContent` where 1.8 says so |
-| An in-place action failed (no form open) | `Toast type="error"`; it stays until dismissed |
+| An in-place action failed (no form open) | `Toast type="error"`; it stays until dismissed, a form opens or the screen closes |
 | A form field is wrong | The input's `status`, under that field |
 | A form failed for a reason no field owns | Error `Banner` at the top of the drawer, `collapsible={false}` |
 | A lasting condition of the page | `Banner`: denied (warning, says who can grant access), refresh failed (warning, keeps the last result with its load time and `Retry`), load failed (error with `Retry`). One per page; never stacked |
@@ -419,6 +419,8 @@ Astryx `Heading` takes its size from `level`. Its `type` prop only offers displa
 - `LayerProvider`, the Astryx app-level host that mounts the `ToastViewport`, is mounted once in `App.tsx`.
 - Text is never coloured to signal an error and never carries `role="alert"` as a bare paragraph. The 33 alert paragraphs and about 20 success paragraphs go.
 - `role="alert"` only on a banner the person must act on now.
+- A banner that holds the screen's only next step (`Retry`, `Search older remediations`) cannot be dismissed. Only a purely informational banner, one with no action, is `isDismissable`.
+- Toasts confirm actions; they never hold results. A result the person needs to read later stays on the page as status-kit text (the downloaded file and its fingerprint match, a verified connection), and the toast only says the action happened (`File downloaded`).
 - Loading a known layout is its `Skeleton`, sized in spacing tokens. `Spinner` only inside a busy button or where the size is unknown.
 - Empty is an `EmptyState` with a title, one sentence naming the next step, and at most one action; `isCompact` inside a region or peek. A denied view is the denied `Banner`, not an "unavailable" empty state.
 - One retry label: `Retry`.

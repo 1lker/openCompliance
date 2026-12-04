@@ -26,7 +26,7 @@ impl Fixture {
         let root = tempfile::tempdir().unwrap();
         fs::set_permissions(root.path(), fs::Permissions::from_mode(0o700)).unwrap();
         let store = EvidenceStore::open(root.path().to_path_buf()).unwrap();
-        let app = crate::app(
+        let app = crate::handoff_package::tests::signed_app(
             AppState {
                 pool: pool.clone(),
                 evidence_store: Some(store),

@@ -5,6 +5,7 @@ import type { ManualEvidence } from "../src/controls/manualEvidenceTransport";
 import type { Control } from "../src/controls/transport";
 import type { MyWork, WorkGroup } from "../src/my-work/transport";
 import { scanAccessibility } from "./support/accessibility";
+import { notifications } from "./support/toast";
 
 const participant = { workspaceId: "northwind", memberId: "jonas-weber", role: "participant" } satisfies WorkspaceAccess;
 const operator = { workspaceId: "northwind", memberId: "priya-shah", role: "operator" } satisfies WorkspaceAccess;
@@ -112,7 +113,7 @@ test("a participant answers their own request from My work with a file and the q
   await drawer.getByLabel("Evidence date").fill("2026-03-31");
   await drawer.getByRole("button", { name: "Submit evidence", exact: true }).click();
   await expect(drawer).toHaveCount(0);
-  await expect(page.getByText("Evidence submitted.", { exact: true })).toBeVisible();
+  await expect(notifications(page).getByText("Evidence submitted.", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Upload evidence", exact: true })).toHaveCount(0);
   expect(uploads).toHaveLength(2);
   expect(uploads[1]?.get("requestId")).toBe(uploads[0]?.get("requestId"));

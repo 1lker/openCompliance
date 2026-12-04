@@ -248,11 +248,7 @@ export function FindingDetailSheet({
           </List>
         )}
 
-        {loadOlderReportsError && (
-          <Text as="p" role="alert" type="supporting">
-            <span className="workspace-action-error">{loadOlderReportsError}</span>
-          </Text>
-        )}
+        {loadOlderReportsError && <Banner status="error" role="alert" title={loadOlderReportsError} />}
 
         {details.nextBeforeRevision != null && (
           <HStack gap={2} wrap="wrap">

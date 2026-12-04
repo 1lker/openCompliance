@@ -1,6 +1,7 @@
 import type { WorkspaceAccess } from "../api";
 import { isValidMemberId } from "../assignment-members/transport";
 import type { paths } from "../generated/schema";
+import type { FieldProblem } from "../ui/feedback";
 import { ControlScopeError, requestControlResponse } from "./transport";
 
 type Endpoint = paths["/api/controls/{id}/framework-references"];
@@ -17,18 +18,37 @@ export const frameworkLabels: Record<FrameworkCitation["framework"], string> = {
 };
 
 const identifier = /^[A-Za-z0-9]+(?:[._-][A-Za-z0-9]+)*$/;
+const identifierRule = "Use letters or numbers separated by single periods, underscores, or hyphens.";
 
-export function normalizeFrameworkCitation(framework: unknown, edition: string, referenceCode: string): FrameworkCitation | undefined {
+export type FrameworkCitationField = "framework" | "edition" | "referenceCode";
+
+/** Checks a citation as the form holds it and names the field a failed check belongs to. */
+export function checkFrameworkCitation(
+  framework: unknown, edition: string, referenceCode: string,
+): { value: FrameworkCitation } | { error: FieldProblem<FrameworkCitationField> } {
   const editionValue = edition.trim();
   const codeValue = referenceCode.trim();
-  if (typeof framework !== "string" || !Object.hasOwn(frameworkLabels, framework)
-    || editionValue.length > 32 || codeValue.length > 64
-    || !identifier.test(editionValue) || !identifier.test(codeValue)) return;
+  if (typeof framework !== "string" || !Object.hasOwn(frameworkLabels, framework)) {
+    return { error: { field: "framework", message: "Select a framework." } };
+  }
+  if (editionValue.length > 32 || !identifier.test(editionValue)) {
+    return { error: { field: "edition", message: `Enter an edition of up to 32 characters. ${identifierRule}` } };
+  }
+  if (codeValue.length > 64 || !identifier.test(codeValue)) {
+    return { error: { field: "referenceCode", message: `Enter a code of up to 64 characters. ${identifierRule}` } };
+  }
   return {
-    framework: framework as FrameworkCitation["framework"],
-    edition: editionValue.toLowerCase(),
-    referenceCode: codeValue.toUpperCase(),
+    value: {
+      framework: framework as FrameworkCitation["framework"],
+      edition: editionValue.toLowerCase(),
+      referenceCode: codeValue.toUpperCase(),
+    },
   };
+}
+
+export function normalizeFrameworkCitation(framework: unknown, edition: string, referenceCode: string): FrameworkCitation | undefined {
+  const checked = checkFrameworkCitation(framework, edition, referenceCode);
+  return "value" in checked ? checked.value : undefined;
 }
 
 function referenceId(value: unknown): value is string {

@@ -18,6 +18,7 @@ import ProwlerEvidenceMetadata from "./ProwlerEvidenceMetadata";
 import type { PeriodRecord, PinnedProwlerCandidate } from "./types";
 import { usePeriodPreview } from "./usePeriodPreview";
 import { useProwlerEvidenceCandidates } from "./useProwlerEvidenceCandidates";
+import { useActionToast } from "../ui/feedback";
 
 type PickerProps = {
   access: WorkspaceAccess;
@@ -62,7 +63,7 @@ export function ProwlerEvidenceChoices({
     onAuthFailure,
   );
   const [inspect, setInspect] = useState<InspectedCandidate>();
-  const [announcement, setAnnouncement] = useState("");
+  const toast = useActionToast();
   const confirmHeadingRef = useRef<HTMLHeadingElement>(null);
   const resultsHeadingRef = useRef<HTMLHeadingElement>(null);
   const previousInspectKey = useRef<string | undefined>(undefined);
@@ -191,7 +192,6 @@ export function ProwlerEvidenceChoices({
               className="engagements-touch-action"
               isDisabled={disabled || controlsState.pagingStatus === "loading"}
               onClick={() => {
-                setAnnouncement("");
                 void loadControls(null);
               }}
             />
@@ -227,7 +227,6 @@ export function ProwlerEvidenceChoices({
                   isDisabled={disabled}
                   onClick={() => {
                     setInspect(undefined);
-                    setAnnouncement("");
                     void loadRecords(control, null);
                   }}
                 />
@@ -319,7 +318,6 @@ export function ProwlerEvidenceChoices({
               isDisabled={disabled || recordsState.pagingStatus === "loading"}
               onClick={() => {
                 setInspect(undefined);
-                setAnnouncement("");
                 void loadRecords(recordsState.control, null);
               }}
             />
@@ -385,7 +383,7 @@ export function ProwlerEvidenceChoices({
                           isDisabled={disabled}
                           onClick={() => {
                             onRemove(pinnedItem);
-                            setAnnouncement(
+                            toast.done(
                               `Removed Prowler result ${item.id} for control ${recordsState.control.id}.`,
                             );
                           }}
@@ -507,7 +505,7 @@ export function ProwlerEvidenceChoices({
                   evidence: activeInspect.evidence,
                   controlTitle: activeInspect.controlTitle,
                 });
-                setAnnouncement(
+                toast.done(
                   `Pinned Prowler result ${activeInspect.evidence.id} for control ${activeInspect.controlId} (revision ${activeInspect.evidence.controlRevision}).`,
                 );
                 setInspect(undefined);
@@ -525,11 +523,6 @@ export function ProwlerEvidenceChoices({
         </VStack>
       )}
 
-      {announcement && (
-        <Text as="p" role="status" type="supporting">
-          {announcement}
-        </Text>
-      )}
     </VStack>
   );
 }
