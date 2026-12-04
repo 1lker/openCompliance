@@ -7,34 +7,12 @@ import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import type { Overview } from "./api";
 import { evidenceHref } from "./overview-workflow/workflowState";
+import { DateText } from "./ui/DateText";
 import { CheckResultBadge } from "./ui/status/CheckResultBadge";
 import "./ui/icons";
 import "./workspace-overview.css";
 
 export { evidenceHref };
-
-const fullDateFormatter = new Intl.DateTimeFormat("en-GB", {
-  day: "numeric",
-  month: "short",
-  year: "numeric",
-  hour: "2-digit",
-  minute: "2-digit",
-  second: "2-digit",
-  hourCycle: "h23",
-  timeZone: "UTC",
-  timeZoneName: "short",
-});
-
-const compactDateFormatter = new Intl.DateTimeFormat("en-GB", {
-  day: "numeric",
-  month: "short",
-  year: "numeric",
-  hour: "2-digit",
-  minute: "2-digit",
-  hourCycle: "h23",
-  timeZone: "UTC",
-  timeZoneName: "short",
-});
 
 const calendarDateFormatter = new Intl.DateTimeFormat("en-GB", {
   day: "numeric",
@@ -53,28 +31,17 @@ export function CalendarDate({ value }: { value: string }) {
   return <time dateTime={value}>{formatCalendarDate(value)}</time>;
 }
 
-export function CheckTimestamp({ value, compact = false }: { value: string; compact?: boolean }) {
-  const date = new Date(value);
-  if (compact) {
-    return (
-      <time dateTime={value} className="check-timestamp">
-        {compactDateFormatter.format(date)}
-      </time>
-    );
-  }
-  const fraction = value.match(/\.(\d+)(?:Z|[+-]\d{2}:\d{2})$/)?.[1];
-  const text = fraction
-    ? fullDateFormatter
-        .formatToParts(date)
-        .map((part) => (part.type === "second" ? `${part.value}.${fraction}` : part.value))
-        .join("")
-    : fullDateFormatter.format(date);
-
-  return (
-    <time dateTime={value} className="check-timestamp">
-      {text}
-    </time>
-  );
+/**
+ * A recorded moment in the product's one format, to the minute and always in
+ * UTC: "4 Dec 2026, 06:00 UTC". The full recorded value stays in the `<time>`
+ * element's `dateTime`.
+ */
+export function CheckTimestamp({ value }: {
+  value: string;
+  /** @deprecated Every timestamp reads to the minute now; the prop has no effect. */
+  compact?: boolean;
+}) {
+  return <DateText value={value} withTime />;
 }
 
 type MetricSpec = {
@@ -196,7 +163,7 @@ export default function WorkspaceOverview({ overview }: { overview: Overview }) 
         <div className="overview-ledger">
           <div className="overview-ledger-header" aria-hidden="true">
             <span>Check &amp; source</span>
-            <span>Checked (UTC)</span>
+            <span>Checked</span>
             <span className="overview-ledger-header-end">Outcome</span>
           </div>
           <ul className="overview-ledger-list">
