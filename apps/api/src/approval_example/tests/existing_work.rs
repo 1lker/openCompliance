@@ -234,7 +234,7 @@ impl Example {
                  WHERE workspace_id = $1 AND control_id IS NOT NULL"
             )
             .await,
-            57,
+            soc2_starter_controls(),
             "every SOC 2 starter control is adopted exactly once"
         );
     }
@@ -451,4 +451,16 @@ async fn an_interrupted_program_start_resumes_without_repeating_its_writes() {
 
     example.start_twice().await;
     example.assert_program_complete().await;
+}
+
+/// Starter library entries mapped to SOC 2, the pack the example adopts.
+fn soc2_starter_controls() -> i64 {
+    let Ok(library) = crate::control_register::starter_controls::library::shipped() else {
+        panic!("shipped library failed validation");
+    };
+    library
+        .entries
+        .iter()
+        .filter(|entry| !entry.codes("aicpa-soc2-security", "2017").is_empty())
+        .count() as i64
 }
