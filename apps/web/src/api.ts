@@ -38,6 +38,7 @@ const validCoverageReasons = new Set<string>([
   "rate_limit",
   "source_unavailable",
   "out_of_licence",
+  "unconfirmed_roster",
 ]);
 const validRoles = new Set<string>(["operator", "reviewer", "tester", "participant"]);
 

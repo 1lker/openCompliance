@@ -17,6 +17,7 @@ const reasons: Record<CheckSource["coverageReasons"][number], string> = {
   rate_limit: "rate limit",
   source_unavailable: "source unavailable",
   out_of_licence: "out of licence",
+  unconfirmed_roster: "undecided roster difference",
 };
 
 const UNAVAILABLE = "Not available";

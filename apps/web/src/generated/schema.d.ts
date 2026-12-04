@@ -932,6 +932,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/connectors/google-workspace/disconnect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["disconnectGoogleWorkspaceGrant"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/connectors/google-workspace/latest": {
         parameters: {
             query?: never;
@@ -942,6 +958,22 @@ export interface paths {
         get: operations["getLatestGoogleWorkspaceRun"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/connectors/google-workspace/roster/{userId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["decideGoogleRosterDifference"];
         delete?: never;
         options?: never;
         head?: never;
@@ -964,6 +996,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/connectors/google-workspace/schedule": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["configureGoogleWorkspaceSchedule"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/connectors/google-workspace/start": {
         parameters: {
             query?: never;
@@ -974,6 +1022,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["startGoogleWorkspaceConsent"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/connectors/google-workspace/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getGoogleWorkspaceStatus"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2829,15 +2893,29 @@ export interface components {
             auditEngagementTitle?: string | null;
             auditItemId: string | null;
             checkId: string | null;
+            /** @description Title of the check the event is about. */
+            checkTitle?: string | null;
             controlId: string | null;
             /** Format: int32 */
             controlRevision: number | null;
+            /** @description Title of the control the event is about, in the revision the event names. */
+            controlTitle?: string | null;
             documentId?: string | null;
+            /** @description Title of the evidence document the event is about. */
+            documentTitle?: string | null;
             /** Format: int32 */
             documentVersion?: number | null;
             externalFindingId: string | null;
+            /** @description Title of the external finding the event is about. */
+            externalFindingTitle?: string | null;
             /** @description Current `owner/name` of the GitHub repository a repository decision is about. */
             githubRepositoryName?: string | null;
+            /** @description The Google administrator a roster decision is about: the primary email, else the user ID. */
+            googleAdministrator?: string | null;
+            /** @description The roster decision: added, removed, excluded or returned. */
+            googleRosterDecision?: string | null;
+            /** @description The reason the operator gave for the roster decision. */
+            googleRosterReason?: string | null;
             id: string;
             kind: string;
             /** @description The recorded member by display name. */
@@ -2847,6 +2925,8 @@ export interface components {
             policyId?: string | null;
             /** Format: int32 */
             policyRevision?: number | null;
+            /** @description Title of the policy the event is about, in the revision the event names. */
+            policyTitle?: string | null;
             previousMember: null | components["schemas"]["PersonRef"];
             /** @description Member whose session an example role switch ended. */
             previousMemberId?: string | null;
@@ -2858,6 +2938,8 @@ export interface components {
             /** @description Display name of the reviewer an audit team invitation or removal is about. */
             reviewerDisplayName?: string | null;
             role?: null | components["schemas"]["Role"];
+            /** @description Title of the applicability statement the event is about. */
+            statementTitle?: string | null;
             /** @description Name of the vendor an audit reviewer's vendor read is about. */
             vendorName?: string | null;
         };
@@ -3214,7 +3296,7 @@ export interface components {
             prowlerEvidence?: components["schemas"]["SelectedProwlerEvidence"][];
             /** @description The audit team. Reviewers see the current team; operators also see removed reviewers. */
             reviewers: components["schemas"]["EngagementReviewer"][];
-            selections: components["schemas"]["AuditSelection"][];
+            selections: components["schemas"]["PinnedSelection"][];
             vendorIds?: string[];
         };
         AuditEngagementPage: {
@@ -3629,7 +3711,7 @@ export interface components {
         /** @enum {string} */
         ConnectorCoverage: "complete" | "partial" | "unknown";
         /** @enum {string} */
-        ConnectorCoverageReason: "missing_permission" | "pagination_gap" | "rate_limit" | "source_unavailable" | "out_of_licence";
+        ConnectorCoverageReason: "missing_permission" | "pagination_gap" | "rate_limit" | "source_unavailable" | "out_of_licence" | "unconfirmed_roster";
         ConnectorDisconnection: {
             /** Format: date-time */
             at: string;
@@ -3665,7 +3747,7 @@ export interface components {
             /** @description The reference replaced by the last rotation, kept until the new one completes a run. */
             previousSecretReference: string | null;
             provider: components["schemas"]["ConnectorProvider"];
-            /** @description Repositories for GitHub; the customer and selected users for Google Workspace. */
+            /** @description Repositories for GitHub; the customer for Google Workspace. */
             resources: string[];
             /** Format: date-time */
             rotatedAt: string | null;
@@ -4936,6 +5018,40 @@ export interface components {
             access: components["schemas"]["Member"];
             githubWindowSample: components["schemas"]["GitHubWindowSample"];
         };
+        /** @description The receipt of one administrator collection. */
+        GoogleAdminReceipt: {
+            /** @description Administrators role assignments named; empty when discovery did not finish. */
+            administrators: components["schemas"]["GoogleDirectoryAdministrator"][];
+            archivedUserIds: string[];
+            check: components["schemas"]["GoogleAdminRunCheck"];
+            coverage: components["schemas"]["ConnectorCoverage"];
+            coverageReasons: components["schemas"]["ConnectorCoverageReason"][];
+            customerId: string;
+            differences: components["schemas"]["GoogleRosterDifference"][];
+            enforcement: components["schemas"]["GoogleTwoStepPart"];
+            enrollment: components["schemas"]["GoogleTwoStepPart"];
+            /** @description Read-only scopes the grant lacked. */
+            missingScopes: string[];
+            observations: components["schemas"]["GoogleDirectoryObservation"][];
+            /** @description The confirmed roster the run evaluated. */
+            rosterUserIds: string[];
+            sourceErrors: components["schemas"]["GoogleAdminRunErrors"];
+            suspendedUserIds: string[];
+        };
+        GoogleAdminRunCheck: {
+            outcome: components["schemas"]["GoogleDirectoryOutcome"];
+            ruleVersion: string;
+        };
+        GoogleAdminRunErrors: {
+            accounts: null | components["schemas"]["GoogleDirectorySourceError"];
+            discovery: null | components["schemas"]["GoogleDirectorySourceError"];
+        };
+        /** @description The roles an administrator holds, as an exclusion records them. */
+        GoogleAdministratorRoles: {
+            delegated: boolean;
+            superAdmin: boolean;
+            viaGroup: boolean;
+        };
         GoogleConsentCallback: {
             code: string;
             state: string;
@@ -4943,9 +5059,18 @@ export interface components {
         GoogleConsentStart: {
             authorizationUrl: string;
         };
-        GoogleDirectoryEvaluation: {
-            outcome: components["schemas"]["GoogleDirectoryOutcome"];
-            ruleVersion: string;
+        GoogleDirectoryAccountName: {
+            fullName?: string | null;
+        };
+        /** @description One administrator as role assignments name them. */
+        GoogleDirectoryAdministrator: {
+            /** @description Holds a delegated administrator role. */
+            delegated: boolean;
+            /** @description Holds the super admin role. */
+            superAdmin: boolean;
+            userId: string;
+            /** @description Holds a role through a group rather than only directly. */
+            viaGroup: boolean;
         };
         GoogleDirectoryExportReceiptV1: {
             check: components["schemas"]["GoogleDirectoryRecordedCheckV1"];
@@ -4970,6 +5095,12 @@ export interface components {
             isAdmin: boolean;
             isEnforcedIn2Sv: boolean;
             isEnrolledIn2Sv: boolean;
+            name?: null | components["schemas"]["GoogleDirectoryAccountName"];
+            /**
+             * @description The account's primary email, so operators recognise the person. Receipts recorded before
+             *     it was read have none.
+             */
+            primaryEmail?: string | null;
             suspended: boolean;
         };
         /** @enum {string} */
@@ -4982,32 +5113,171 @@ export interface components {
         GoogleDirectoryRecordedCoverageV1: "complete" | "incomplete";
         /** @enum {string} */
         GoogleDirectorySourceError: "configuration" | "authentication" | "scope_denied" | "rate_limited" | "unavailable" | "invalid_response";
+        GoogleDisconnect: {
+            /**
+             * @description Whether Google confirmed the token is revoked. When it did not, the stored token is
+             *     still deleted and the administrator removes the access from their Google account.
+             */
+            revokedAtGoogle: boolean;
+            status: components["schemas"]["GoogleWorkspaceStatus"];
+        };
         GoogleLatestRun: {
             /** @description Connection health, recorded separately from every check outcome. */
             health: components["schemas"]["ConnectorHealth"];
             latest: null | components["schemas"]["GoogleRecordedRun"];
         };
-        GoogleReceipt: {
-            check: components["schemas"]["GoogleDirectoryEvaluation"];
-            coverage: string;
-            customerId: string;
-            observations: components["schemas"]["GoogleDirectoryObservation"][];
-            selectedUserIds: string[];
-            sourceError: null | components["schemas"]["GoogleDirectorySourceError"];
-        };
+        /**
+         * @description Why an administrator is a new difference.
+         * @enum {string}
+         */
+        GoogleNewAdministratorCause: "became_administrator" | "roles_changed" | "returned" | "found_at_upgrade";
         GoogleRecordedRun: {
             /** @description Evidence check recorded for this run; absent until a stored receipt is replayed. */
             checkId: string | null;
             id: string;
-            receipt: components["schemas"]["GoogleReceipt"];
+            receipt: components["schemas"]["GoogleRunReceipt"];
             /** Format: date-time */
             recordedAt: string;
         };
+        GoogleRoster: {
+            /** @description Open differences; coverage is complete only when there are none. */
+            differences: components["schemas"]["GoogleRosterDifferenceView"][];
+            /**
+             * Format: date-time
+             * @description The latest complete role-assignment discovery.
+             */
+            discoveredAt: string | null;
+            /** @description Accounts in the checked population, then accounts kept out of it. */
+            entries: components["schemas"]["GoogleRosterEntry"][];
+            /**
+             * Format: date-time
+             * @description When the upgrade seeded the roster from the retired environment list.
+             */
+            seededAt: string | null;
+        };
+        /**
+         * @description What an operator decides about one difference, or about an excluded account.
+         * @enum {string}
+         */
+        GoogleRosterDecision: "accept" | "exclude";
+        /** @description One kept roster decision: what was decided, why, who decided and when. */
+        GoogleRosterDecisionEntry: {
+            /** Format: date-time */
+            decidedAt: string;
+            decidedBy: components["schemas"]["PersonRef"];
+            decision: components["schemas"]["GoogleRosterDecisionRecord"];
+            reason: string;
+        };
+        /**
+         * @description What a kept roster decision did.
+         * @enum {string}
+         */
+        GoogleRosterDecisionRecord: "added" | "removed" | "excluded" | "returned";
+        GoogleRosterDecisionRequest: {
+            decision: components["schemas"]["GoogleRosterDecision"];
+            /** @description Why, as Activity and the roster record it. */
+            reason: string;
+            shownRoles?: null | components["schemas"]["GoogleAdministratorRoles"];
+        };
+        GoogleRosterDifference: {
+            kind: components["schemas"]["GoogleRosterDifferenceKind"];
+            userId: string;
+        };
+        /**
+         * @description How the discovered administrators differ from the operator-confirmed roster.
+         * @enum {string}
+         */
+        GoogleRosterDifferenceKind: "new" | "removed" | "unexpected";
+        GoogleRosterDifferenceView: {
+            administrator: null | components["schemas"]["GoogleDirectoryAdministrator"];
+            cause: null | components["schemas"]["GoogleNewAdministratorCause"];
+            /** @description Every decision kept for this account, newest first. */
+            decisions: components["schemas"]["GoogleRosterDecisionEntry"][];
+            /** @description The primary email the latest account read returned. */
+            email: string | null;
+            exclusion: null | components["schemas"]["GoogleRosterEntry"];
+            kind: components["schemas"]["GoogleRosterDifferenceKind"];
+            /** @description The name the latest account read returned. */
+            name: string | null;
+            userId: string;
+        };
+        /** @description One roster account as operators see it. */
+        GoogleRosterEntry: {
+            /** Format: date-time */
+            decidedAt: string;
+            decidedBy: null | components["schemas"]["PersonRef"];
+            /** @description Every decision kept for this account, newest first. */
+            decisions: components["schemas"]["GoogleRosterDecisionEntry"][];
+            /** @description The primary email the latest account read returned. */
+            email: string | null;
+            excludedRoles: null | components["schemas"]["GoogleAdministratorRoles"];
+            /** @description The name the latest account read returned. */
+            name: string | null;
+            reason: string | null;
+            state: components["schemas"]["GoogleRosterEntryState"];
+            userId: string;
+        };
+        /**
+         * @description Where a roster account stands.
+         * @enum {string}
+         */
+        GoogleRosterEntryState: "expected" | "excluded" | "removed";
         GoogleRun: {
             /** @description Evidence check recorded for this run. */
             checkId: string;
             id: string;
-            receipt: components["schemas"]["GoogleReceipt"];
+            receipt: components["schemas"]["GoogleAdminReceipt"];
+        };
+        /**
+         * @description A stored run receipt: an administrator collection, or a collection of the earlier selected
+         *     super-admin list.
+         */
+        GoogleRunReceipt: components["schemas"]["GoogleAdminReceipt"] | components["schemas"]["GoogleDirectoryExportReceiptV1"];
+        GoogleScheduleRequest: {
+            enabled: boolean;
+            /** Format: int32 */
+            intervalHours: number;
+        };
+        /** @description How many of the evaluated administrators satisfy one part of the rule. */
+        GoogleTwoStepPart: {
+            satisfied: number;
+            total: number;
+        };
+        /**
+         * @description Whether this server can keep a refresh token for collection without a browser.
+         * @enum {string}
+         */
+        GoogleUnattendedCollection: "available" | "not_set_up";
+        /** @description The stored grant as operators see it: never the token. */
+        GoogleWorkspaceGrant: {
+            /** Format: date-time */
+            consentedAt: string;
+            /** @description The operator whose Google consent the stored token carries. */
+            consentedBy: components["schemas"]["PersonRef"];
+            /** @description The read-only scopes Google granted. */
+            grantedScopes: string[];
+        };
+        GoogleWorkspaceSchedule: {
+            enabled: boolean;
+            /** Format: int32 */
+            intervalHours: number;
+            /**
+             * Format: date-time
+             * @description Null while the schedule is off.
+             */
+            nextRunAt: string | null;
+        };
+        GoogleWorkspaceStatus: {
+            grant: null | components["schemas"]["GoogleWorkspaceGrant"];
+            /** @description Connection health, separate from coverage and every check result. */
+            health: components["schemas"]["ConnectorHealth"];
+            /** @description Requested scopes the stored grant lacks. */
+            missingScopes: string[];
+            /** @description The read-only scopes consent asks for. */
+            requestedScopes: string[];
+            roster: components["schemas"]["GoogleRoster"];
+            schedule: null | components["schemas"]["GoogleWorkspaceSchedule"];
+            unattended: components["schemas"]["GoogleUnattendedCollection"];
         };
         /**
          * @description The date a record is judged by and what that date means.
@@ -5685,6 +5955,24 @@ export interface components {
         };
         /** @enum {string} */
         PinnedExceptionCheckResult: "failed";
+        /** @description A selected check revision or external report with the title people know it by. */
+        PinnedSelection: {
+            checkId: string;
+            evidenceRevisionDigest: string;
+            /** @enum {string} */
+            kind: "check";
+            /** @description The check's title in the pinned revision. */
+            title: string;
+        } | {
+            findingId: string;
+            /** @enum {string} */
+            kind: "report";
+            reportId: string;
+            /** Format: int32 */
+            revisionNumber: number;
+            /** @description The title of the finding the report belongs to. */
+            title: string;
+        };
         PolicyAcknowledgementAssignment: {
             /** Format: date-time */
             acknowledgedAt: string | null;
@@ -11969,6 +12257,62 @@ export interface operations {
             };
         };
     };
+    disconnectGoogleWorkspaceGrant: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The token was revoked at Google where Google answered, the sealed token deleted and the schedule stopped; every earlier run and check stays */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GoogleDisconnect"];
+                };
+            };
+            /** @description Sign-in required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin refused */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Operator access required, or the connector is not set up for this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description No grant is stored */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     getLatestGoogleWorkspaceRun: {
         parameters: {
             query?: never;
@@ -12000,6 +12344,78 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    decideGoogleRosterDifference: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Permanent Google user ID of the difference */
+                userId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GoogleRosterDecisionRequest"];
+            };
+        };
+        responses: {
+            /** @description The difference was accepted or excluded, or the excluded account returned to the roster; the decision is kept */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GoogleWorkspaceStatus"];
+                };
+            };
+            /** @description Invalid decision or reason */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin refused */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Operator access required, or the connector is not set up for this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description No open difference for this account, and it is not an excluded account to return; or, for an exclusion, the account's roles changed since they were shown */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
             };
         };
     };
@@ -12063,6 +12479,75 @@ export interface operations {
             };
         };
     };
+    configureGoogleWorkspaceSchedule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GoogleScheduleRequest"];
+            };
+        };
+        responses: {
+            /** @description The schedule was changed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GoogleWorkspaceStatus"];
+                };
+            };
+            /** @description Invalid interval */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin refused */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Operator access required, or the connector is not set up for this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unattended collection is not set up, no grant is stored, or the connector is disconnected */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     startGoogleWorkspaceConsent: {
         parameters: {
             query?: never;
@@ -12108,6 +12593,44 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    getGoogleWorkspaceStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Unattended collection, the stored grant without its token, schedule, health and the administrator roster with its differences */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GoogleWorkspaceStatus"];
+                };
+            };
+            /** @description Sign-in required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Operator access required, or the connector is not set up for this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
             };
         };
     };
@@ -12170,7 +12693,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Collection stopped; every earlier run, check and receipt stays readable and exportable */
+            /** @description Collection stopped; for Google Workspace the stored token is also revoked at Google where Google answers and deleted. Every earlier run, check and receipt stays readable and exportable */
             200: {
                 headers: {
                     [name: string]: unknown;

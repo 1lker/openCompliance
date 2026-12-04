@@ -22,3 +22,26 @@ export function contractProperties(schema: string): string[] {
 export function contractValues(schema: string): string[] {
   return [...(openApi.components.schemas[schema]?.enum ?? [])].sort();
 }
+
+type GoogleWorkspaceStatusReply = Record<string, unknown> & {
+  health: ConnectorHealth;
+  grant: Record<string, unknown> | null;
+};
+
+/** A reply of `GET /api/connectors/google-workspace/status`, unattended collection available and nothing stored yet. */
+export function googleStatusReply(overrides: Partial<GoogleWorkspaceStatusReply> = {}): GoogleWorkspaceStatusReply {
+  return {
+    unattended: "available",
+    requestedScopes: [
+      "https://www.googleapis.com/auth/admin.directory.user.readonly",
+      "https://www.googleapis.com/auth/admin.directory.rolemanagement.readonly",
+      "https://www.googleapis.com/auth/admin.directory.group.member.readonly",
+    ],
+    grant: null,
+    missingScopes: [],
+    health: "verified",
+    schedule: null,
+    roster: { entries: [], differences: [], seededAt: null, discoveredAt: null },
+    ...overrides,
+  };
+}

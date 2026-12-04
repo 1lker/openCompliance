@@ -125,9 +125,7 @@ fn bootstraps(
     if let Some(Extension(config)) = google.as_ref()
         && config.workspace() == workspace
     {
-        let scope = config.scope();
-        let mut resources = vec![scope.customer_id().to_owned()];
-        resources.extend(scope.user_ids().iter().cloned());
+        let resources = vec![config.customer().to_owned()];
         items.push(Bootstrap {
             provider: Provider::GoogleWorkspace,
             resources,
@@ -586,14 +584,41 @@ async fn set_connected(
     headers: HeaderMap,
     connected: bool,
 ) -> Result<Json<Change>, ApiFailure> {
+    let provider = provider(&provider_name)?;
+    // Disconnecting Google Workspace also ends its stored access, as the Google Workspace screen
+    // does: collection stops first, then Google is asked to revoke the token, then it is deleted.
+    let ending = if !connected && provider == Provider::GoogleWorkspace {
+        let (mut tx, first) = access::member_manager(&state, &headers, true).await?;
+        let bootstrap =
+            bootstrap_for(&mut tx, &state, &google, &azure, &first.workspace_id, provider).await?;
+        let started = google_routes::screen::begin_ending(
+            &mut tx,
+            &first.workspace_id,
+            &bootstrap.resources,
+            &first.member_id,
+        )
+        .await
+        .map_err(access::unavailable)?;
+        tx.commit().await.map_err(access::unavailable)?;
+        let config = google.as_ref().map(|Extension(config)| config.as_ref());
+        let ending = google_routes::screen::revoke(config, &first.workspace_id, started).await;
+        Some((first, ending))
+    } else {
+        None
+    };
     let (mut tx, member) = access::member_manager(&state, &headers, true).await?;
+    if let Some((first, _)) = &ending
+        && (first.workspace_id != member.workspace_id || first.member_id != member.member_id)
+    {
+        return Err(not_found());
+    }
     let bootstrap = bootstrap_for(
         &mut tx,
         &state,
         &google,
         &azure,
         &member.workspace_id,
-        provider(&provider_name)?,
+        provider,
     )
     .await?;
     let row = store::lock(
@@ -605,7 +630,11 @@ async fn set_connected(
     )
     .await
     .map_err(access::unavailable)?;
-    if row.disconnected_at.is_none() != connected {
+    if let Some((_, ending)) = &ending {
+        google_routes::screen::forget(&mut tx, &member.workspace_id, &member.member_id, ending)
+            .await
+            .map_err(access::unavailable)?;
+    } else if row.disconnected_at.is_none() != connected {
         store::set_connected(
             &mut tx,
             &member.workspace_id,
@@ -638,7 +667,7 @@ async fn set_connected(
     operation_id = "disconnectConnector",
     params(("provider" = String, Path, description = "github, google_workspace or azure")),
     responses(
-        (status = 200, description = "Collection stopped; every earlier run, check and receipt stays readable and exportable", body = Change),
+        (status = 200, description = "Collection stopped; for Google Workspace the stored token is also revoked at Google where Google answers and deleted. Every earlier run, check and receipt stays readable and exportable", body = Change),
         (status = 401, description = "A current session is required", body = ApiError),
         (status = 403, description = "Operator access or request origin was refused", body = ApiError),
         (status = 404, description = "No such connector in this workspace", body = ApiError)

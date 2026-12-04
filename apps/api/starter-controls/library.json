@@ -484,7 +484,7 @@
       "scope": "Administrator accounts of the company identity provider.",
       "evidenceType": "automated_rule",
       "reviewInterval": "monthly",
-      "automatedRule": "google-workspace.selected-super-admin-2sv@1",
+      "automatedRule": "google-workspace.selected-super-admin-2sv@2",
       "mappings": [
         {
           "framework": "aicpa-soc2-security",

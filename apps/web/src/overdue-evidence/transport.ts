@@ -4,6 +4,7 @@ import { ControlScopeError, isControlDate, requestControlResponse } from "../con
 import type { components, paths } from "../generated/schema";
 import { personOf, type OptionalPeople } from "../people/personRecord";
 import { isProgramRecordId } from "../program-scope/transport";
+import { workspaceHref } from "../routes/paths";
 
 type Schemas = components["schemas"];
 type Query = paths["/api/workspace/readiness/evidence-requests"]["get"]["parameters"]["query"];
@@ -73,5 +74,5 @@ export async function listOverdueEvidence(access: WorkspaceAccess, scope: Overdu
 }
 
 export function evidenceRequestHref(controlId: string, requestId: string) {
-  return `/?${new URLSearchParams({ view: "controls", control: controlId, request: requestId })}`;
+  return workspaceHref("controls", { control: controlId, request: requestId });
 }

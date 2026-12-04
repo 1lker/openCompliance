@@ -117,6 +117,8 @@ fn account(id: &str, enforced: bool) -> AccountObservation {
         archived: false,
         enrolled: true,
         enforced,
+        primary_email: None,
+        name: None,
     }
 }
 

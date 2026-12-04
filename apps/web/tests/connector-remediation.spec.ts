@@ -205,7 +205,7 @@ test("a task fixed by a later complete passing run reads as verified, linked to 
   });
   await page.goto(route);
   const remediation = section(page);
-  await expect(remediation.getByRole("link")).toHaveAttribute("href", `/?view=evidence&check=${proofCheckId}`);
+  await expect(remediation.getByRole("link")).toHaveAttribute("href", `/evidence?check=${proofCheckId}`);
   await expect(remediation.locator(`time[datetime='${verified.proofCheckedAt}']`).first()).toBeVisible();
   await expect(remediation.getByRole("button")).toHaveCount(0);
   await expect(remediation.getByText(/Overdue/)).toHaveCount(0);

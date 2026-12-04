@@ -203,7 +203,7 @@ test("retains the authenticated workspace shell across native navigation links",
   }
 
   let active = "Overview";
-  for (const [name, path] of [["Evidence", "/?view=evidence"], ["Roadmap", "/?view=roadmap"], ["Overview", "/"]] as const) {
+  for (const [name, path] of [["Evidence", "/evidence"], ["Roadmap", "/roadmap"], ["Overview", "/"]] as const) {
     const navigation = await openNavigation();
     await expect(navigation.getByRole("link", { name: active, exact: true })).toHaveAttribute("aria-current", "page");
     const link = navigation.getByRole("link", { name, exact: true });
@@ -322,7 +322,7 @@ test("verifies session scope on protected links and history transitions without 
 
   try {
     await clickNav("Evidence");
-    await expect(page).toHaveURL("/?view=evidence");
+    await expect(page).toHaveURL("/evidence");
     // While /api/check-summaries is pending, show WorkspacePending inside the mounted shell with zero cached evidence.
     await expect(page.getByRole("status").filter({ hasText: "Loading evidence" })).toBeVisible();
     await expect(page.getByText("Sensitive operator-only detail.")).toHaveCount(0);
@@ -346,7 +346,7 @@ test("verifies session scope on protected links and history transitions without 
 
   // Navigating to Roadmap and returning via Back after expiry must not flash cached Reviewer evidence.
   await clickNav("Roadmap");
-  await expect(page).toHaveURL("/?view=roadmap");
+  await expect(page).toHaveURL("/roadmap");
   await expect(page.getByRole("heading", { name: "Roadmap", exact: true, level: 1 })).toBeVisible();
 
   activeSession = "expired";
@@ -443,7 +443,7 @@ test("refreshes authorized checks when a new session for the same reviewer ident
     globalState.__stopLeakWatch?.();
     globalState.__leaks = leaks;
     const observer = new MutationObserver(() => {
-      if (window.location.search !== expectedSearch) return;
+      if (window.location.pathname + window.location.search !== expectedSearch) return;
       const text = document.body.textContent ?? "";
       for (const term of forbidden) {
         if (text.includes(term)) leaks.push(term);
@@ -467,7 +467,7 @@ test("refreshes authorized checks when a new session for the same reviewer ident
   // Narrow grants for the exact same { workspaceId, memberId, role } and click the revoked check link.
   narrowed = true;
   holdChecks = new Promise<void>((resolve) => { releaseChecks = resolve; });
-  await startLeakWatch("?view=evidence&check=revoked-grant", [
+  await startLeakWatch("/evidence?check=revoked-grant", [
     "Revoked audit check",
     "Revoked grant observation detail.",
     "Download evidence",
@@ -476,7 +476,7 @@ test("refreshes authorized checks when a new session for the same reviewer ident
 
   try {
     await revokedLink.click();
-    await expect(page).toHaveURL("/?view=evidence&check=revoked-grant");
+    await expect(page).toHaveURL("/evidence?check=revoked-grant");
     await expect(page.getByRole("status").filter({ hasText: "Loading evidence" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Download evidence", exact: true })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Download verification bundle", exact: true })).toHaveCount(0);
@@ -494,9 +494,9 @@ test("refreshes authorized checks when a new session for the same reviewer ident
   expect(await readLeaks()).toEqual([]);
 
   // Navigate to Back to checks (/?view=evidence) and verify keyboard CheckTable selection focus after refresh.
-  await startLeakWatch("?view=evidence", ["Revoked audit check", "Revoked grant observation detail."]);
+  await startLeakWatch("/evidence", ["Revoked audit check", "Revoked grant observation detail."]);
   await page.getByRole("link", { name: "Back to checks", exact: true }).click();
-  await expect(page).toHaveURL("/?view=evidence");
+  await expect(page).toHaveURL("/evidence");
   await expect(page.getByRole("button", { name: `${sharedCheck.title} ${sharedCheck.repository}`, exact: true })).toBeVisible();
   await expect(page.getByText("Revoked audit check")).toHaveCount(0);
   expect(await readLeaks()).toEqual([]);
@@ -507,7 +507,7 @@ test("refreshes authorized checks when a new session for the same reviewer ident
   });
   await secondRowButton.focus();
   await secondRowButton.press("Enter");
-  await expect(page).toHaveURL("/?view=evidence&check=shared-two");
+  await expect(page).toHaveURL("/evidence?check=shared-two");
   if (narrowDetail) {
     await expect(page.getByRole("heading", { name: secondSharedCheck.title, exact: true, level: 2 })).toBeFocused();
   } else {
@@ -518,13 +518,13 @@ test("refreshes authorized checks when a new session for the same reviewer ident
   }
 
   // History Back/Forward also refreshes checks without exposing the revoked check or unmounting the shell.
-  await startLeakWatch("?view=evidence&check=revoked-grant", [
+  await startLeakWatch("/evidence?check=revoked-grant", [
     "Revoked audit check",
     "Download evidence",
     "Download verification bundle",
   ]);
   await page.goBack();
-  await expect(page).toHaveURL("/?view=evidence&check=revoked-grant");
+  await expect(page).toHaveURL("/evidence?check=revoked-grant");
   await expect(page.getByRole("heading", { name: "Check unavailable", exact: true })).toBeVisible();
   expect(await readLeaks()).toEqual([]);
 
@@ -535,9 +535,9 @@ test("refreshes authorized checks when a new session for the same reviewer ident
   await expect(page.getByText("Revoked audit check")).toHaveCount(0);
   expect(await readLeaks()).toEqual([]);
 
-  await startLeakWatch("?view=evidence&check=revoked-grant", ["Revoked audit check", "Download evidence"]);
+  await startLeakWatch("/evidence?check=revoked-grant", ["Revoked audit check", "Download evidence"]);
   await page.goForward();
-  await expect(page).toHaveURL("/?view=evidence&check=revoked-grant");
+  await expect(page).toHaveURL("/evidence?check=revoked-grant");
   await expect(page.getByRole("heading", { name: "Check unavailable", exact: true })).toBeVisible();
   expect(await readLeaks()).toEqual([]);
   expect(await readSpaInstance(page)).toBe(spaInstance);
@@ -613,7 +613,7 @@ test("ignores stale in-flight session monitor 401 after newer checks confirm the
     }
     await newerChecksDone;
     expect(checksCallCount).toBeGreaterThanOrEqual(1);
-    await expect(page).toHaveURL("/?view=evidence");
+    await expect(page).toHaveURL("/evidence");
     await expect(page.getByRole("table", { name: "Checks", exact: true })).toBeVisible();
 
     // 3. Release the older in-flight GET /api/session with 401 -> must NOT sign out or unmount shell.
@@ -1147,7 +1147,9 @@ test("renders Overview from GET /api/overview without fetching GET /api/check-su
   expect(overviewCalls).toBeGreaterThanOrEqual(1);
   expect(checksCalls).toBe(0);
 
-  const metrics = page.getByRole("region", { name: "Check results", exact: true }).getByRole("term");
+  const results = page.getByRole("region", { name: "Check results", exact: true });
+  await expect(results.getByRole("term").first()).toBeVisible();
+  const metrics = results.getByRole("term");
   const totals = await metrics.evaluateAll((terms) => Object.fromEntries(terms.map((term) => [
     term.textContent?.trim(), term.nextElementSibling?.textContent?.trim(),
   ])));
@@ -1181,7 +1183,7 @@ test("renders Overview from GET /api/overview without fetching GET /api/check-su
   holdChecks = new Promise<void>((resolve) => { releaseChecks = resolve; });
   try {
     await clickNav("Evidence");
-    await expect(page).toHaveURL("/?view=evidence");
+    await expect(page).toHaveURL("/evidence");
     await expect(page.getByRole("status").filter({ hasText: "Loading evidence" })).toBeVisible();
     await expect(page.getByRole("table", { name: "Checks", exact: true })).toHaveCount(0);
     if (originalSidebar) {
@@ -1211,7 +1213,7 @@ test("renders Overview from GET /api/overview without fetching GET /api/check-su
 
   // 5. Roadmap -> Overview and Back/Forward into Overview also issue GET /api/overview ONLY (checksCalls unchanged).
   await clickNav("Roadmap");
-  await expect(page).toHaveURL("/?view=roadmap");
+  await expect(page).toHaveURL("/roadmap");
   const overviewBeforeBack = overviewCalls;
   await page.goBack();
   await expect(page).toHaveURL("/");
@@ -1366,7 +1368,7 @@ test("supersedes held broader GET /api/overview 200 after 401 then same-identity
 
     // 2. Evidence -> Overview navigation 503 fails closed to error banner + Retry recovery.
     await clickNav("Evidence");
-    await expect(page).toHaveURL("/?view=evidence");
+    await expect(page).toHaveURL("/evidence");
     await expect(page.getByRole("table", { name: "Checks", exact: true })).toBeVisible();
     const checksAfterEvidence = checksCalls;
 

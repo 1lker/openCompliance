@@ -1,6 +1,7 @@
 import type { MouseEvent } from "react";
 import { ApiError, type Check, type CheckCursor, type CheckSummary, type WorkspaceAccess } from "../api";
 import type { ConfirmedReview404 } from "../AuditorReview";
+import { hrefForViewSearch, viewForPath, viewSearchForLocation } from "../routes/paths";
 import type { ProtectedView, VerifiedReview404, WorkspaceState, WorkspaceView } from "./types";
 
 export function parseView(search: string): WorkspaceView {
@@ -94,6 +95,15 @@ export function isRoleRestricted(
   );
 }
 
+export function isRouteRestricted(
+  access: WorkspaceAccess | undefined,
+  view: WorkspaceView,
+  evidenceSessionRoute: boolean,
+): boolean {
+  return isRoleRestricted(access, view)
+    || (evidenceSessionRoute && access !== undefined && (access.role !== "operator" || access.workspaceId === "demo"));
+}
+
 export function accessFailure(error: unknown): WorkspaceState {
   if (error instanceof ApiError && error.status === 401) return { kind: "sign_in" };
   if (error instanceof ApiError && error.status === 403) return { kind: "denied" };
@@ -111,7 +121,7 @@ export function sameAccess(current: WorkspaceAccess, next: WorkspaceAccess): boo
 export function resolveInternalNavigationTarget(
   event: MouseEvent,
   origin: string,
-): { pathname: string; search: string } | null {
+): { href: string; search: string } | null {
   if (
     event.defaultPrevented
     || event.button !== 0
@@ -131,38 +141,15 @@ export function resolveInternalNavigationTarget(
     return null;
   }
   const destination = new URL(link.href);
-  if (destination.origin !== origin || destination.pathname !== "/" || destination.hash) {
+  if (destination.origin !== origin || viewForPath(destination.pathname) === undefined || destination.hash) {
     return null;
   }
-  const requested = destination.searchParams.get("view");
-  if (
-    requested !== null
-    && requested !== "evidence"
-    && requested !== "engagements"
-    && requested !== "findings"
-    && requested !== "controls"
-    && requested !== "program-scope"
-    && requested !== "risk-register"
-    && requested !== "vendors"
-    && requested !== "applicability-statements"
-    && requested !== "policies"
-    && requested !== "assigned-policies"
-    && requested !== "members"
-    && requested !== "my-work"
-    && requested !== "activity"
-    && requested !== "roadmap"
-    && requested !== "github"
-    && requested !== "frameworks"
-    && requested !== "google-workspace"
-    && requested !== "azure"
-    && requested !== "setup-check"
-    && requested !== "connectors"
-    && requested !== "notifications"
-    && requested !== "tests"
-  ) {
+  const search = viewSearchForLocation(destination.pathname, destination.search);
+  const requested = new URLSearchParams(search).get("view");
+  if (requested !== null && parseView(search) !== requested) {
     return null;
   }
-  return { pathname: destination.pathname, search: destination.search };
+  return { href: hrefForViewSearch(search), search };
 }
 
 function summarize(check: Check): CheckSummary {

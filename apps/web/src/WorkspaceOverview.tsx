@@ -10,6 +10,7 @@ import { Region } from "./ui/Region";
 import { CheckResultBadge } from "./ui/status/CheckResultBadge";
 import "./ui/icons";
 import "./workspace-overview.css";
+import { workspaceHref } from "./routes/paths";
 
 export { evidenceHref };
 
@@ -131,7 +132,7 @@ export default function WorkspaceOverview({ overview }: { overview: Overview }) 
         headingId="recent-checks-heading"
         className="overview-ledger-region"
         meta={`Showing ${recentChecks.length} of ${total}`}
-        actions={<Link href="/?view=evidence" hasUnderline>View all checks</Link>}
+        actions={<Link href={workspaceHref("evidence")} hasUnderline>View all checks</Link>}
       >
         <Panel as="ul" layout="rows" className="overview-ledger">
           <li className="overview-ledger-header" aria-hidden="true">

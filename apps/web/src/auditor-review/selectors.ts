@@ -56,7 +56,6 @@ export function describeWriteError(error: unknown, fallback: string): ActionFeed
       return {
         kind: "conflict",
         message: "The check evidence changed since this review was loaded. Reload the latest revision before saving.",
-        currentRevisionDigest: error.currentRevisionDigest,
         refreshEvidence: true,
       };
     }

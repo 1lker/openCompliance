@@ -56,7 +56,7 @@ test("enters a roster role from the sign-in page and lands on its start screen",
   await expect(chooser.getByRole("button")).toHaveCount(roster.members.length);
   await expect(page.getByLabel("Access code")).toBeVisible();
 
-  const navigation = page.waitForURL(/\?view=engagements$/);
+  const navigation = page.waitForURL(/\/audit-engagements$/);
   await chooser.getByRole("button", { name: /^Reviewer/ }).click();
   await navigation;
   expect(switched).toEqual([{ memberId: "example-reviewer" }]);
@@ -116,7 +116,7 @@ test("switches role from the account area with keyboard dismissal and focus retu
   expect(switched).toEqual([]);
 
   await trigger.click();
-  const navigation = page.waitForURL(/\?view=assigned-policies$/);
+  const navigation = page.waitForURL(/\/assigned-policies$/);
   await page.getByRole("menuitemradio", { name: /Marco Alvarez/ }).click();
   await navigation;
   expect(switched).toEqual([{ memberId: "example-participant" }]);
@@ -153,7 +153,7 @@ test("a participant entered through the switch can leave from the top bar; a dir
   const enter = page.getByRole("region", { name: "Example workspace" }).getByRole("button", { name: /^Participant/ });
   await expect(enter).toBeEnabled();
   access = participant;
-  const arrival = page.waitForURL(/\?view=assigned-policies$/);
+  const arrival = page.waitForURL(/\/assigned-policies$/);
   await enter.click();
   await arrival;
   await expect(page.getByText("Example workspace", { exact: true })).toBeVisible();

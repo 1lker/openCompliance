@@ -7,7 +7,8 @@ import { vendorReadEventLabels } from "./vendorEventLabels";
 
 type ActivityPage = paths["/api/workspace/activity"]["get"]["responses"][200]["content"]["application/json"];
 type PersonRef = components["schemas"]["PersonRef"];
-export type ActivityEvent = Omit<components["schemas"]["ActivityEvent"], "member" | "actor" | "previousMember"> & {
+type RecordTitle = "checkTitle" | "externalFindingTitle" | "controlTitle" | "policyTitle" | "documentTitle" | "statementTitle";
+export type ActivityEvent = Omit<components["schemas"]["ActivityEvent"], "member" | "actor" | "previousMember" | RecordTitle> & {
   applicabilityStatementId: string | null;
   policyId: string | null;
   policyRevision: number | null;
@@ -25,9 +26,23 @@ export type ActivityEvent = Omit<components["schemas"]["ActivityEvent"], "member
   accessChangeReason: string | null;
   accessEndsOn: string | null;
   vendorName: string | null;
+  googleAdministrator: string | null;
+  googleRosterDecision: GoogleRosterDecisionRecord | null;
+  /** The reason the operator gave for a Google Workspace roster decision. */
+  googleRosterReason: string | null;
+  /** The titles of the records the event is about, where the server found them. */
+  checkTitle: string | null;
+  externalFindingTitle: string | null;
+  controlTitle: string | null;
+  policyTitle: string | null;
+  documentTitle: string | null;
+  statementTitle: string | null;
   /** The current `owner/name` of the GitHub repository a repository decision is about. */
   githubRepositoryName: string | null;
 };
+/** What an operator decided about a Google Workspace administrator. */
+export type GoogleRosterDecisionRecord = "added" | "removed" | "excluded" | "returned";
+const googleRosterDecisions: ReadonlySet<string> = new Set(["added", "removed", "excluded", "returned"]);
 export const statementExported = "applicability_statement_exported";
 export const auditStatementRead = "audit_applicability_statement_read";
 export const checkExceptionEventLabels = new Map([
@@ -158,6 +173,20 @@ function decodeAuditDetails({ auditEngagementTitle, reviewerDisplayName, accessC
   };
 }
 
+/** The titles the server adds so a record reads by name, not by ID. */
+function decodeRecordTitles(
+  { checkTitle, externalFindingTitle, controlTitle, policyTitle, documentTitle, statementTitle }: Record<string, unknown>,
+) {
+  return {
+    checkTitle: optionalText(checkTitle),
+    externalFindingTitle: optionalText(externalFindingTitle),
+    controlTitle: optionalText(controlTitle),
+    policyTitle: optionalText(policyTitle),
+    documentTitle: optionalText(documentTitle),
+    statementTitle: optionalText(statementTitle),
+  };
+}
+
 function decodeEvent(value: unknown): ActivityEvent {
   if (!isRecord(value)) throw new Error("Invalid activity event");
   const { id, recordedAt, kind, memberId, checkId, externalFindingId, auditEngagementId, auditItemId, applicabilityStatementId } = value;
@@ -205,6 +234,19 @@ function decodeEvent(value: unknown): ActivityEvent {
     previousMember: decodePerson(value.previousMember, previousMemberId),
     reportFileId,
     ...decodeAuditDetails(value),
+    ...decodeGoogleRosterDecision(value),
+    ...decodeRecordTitles(value),
+  };
+}
+
+/** The administrator, the decision and its reason the server adds to a Google Workspace roster decision. */
+function decodeGoogleRosterDecision({ googleAdministrator, googleRosterDecision, googleRosterReason }: Record<string, unknown>) {
+  const decision = optionalText(googleRosterDecision);
+  if (decision !== null && !googleRosterDecisions.has(decision)) throw new Error("Invalid activity detail");
+  return {
+    googleAdministrator: optionalText(googleAdministrator),
+    googleRosterDecision: decision as GoogleRosterDecisionRecord | null,
+    googleRosterReason: optionalText(googleRosterReason),
   };
 }
 
