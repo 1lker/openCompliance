@@ -84,6 +84,9 @@ pub(super) struct Health {
     pub(super) connected: bool,
 }
 
+/// A window opening (+1) or closing (-1) at a boundary: whether it is complete, and its failure.
+type Step<'a> = (bool, Option<&'a str>, i32);
+
 /// The period cut at every window and health boundary, each piece judged and equal neighbours
 /// merged. `connected` is the connector's state before the first health change.
 pub(super) fn timeline(
@@ -93,7 +96,7 @@ pub(super) fn timeline(
     health: &[Health],
     mut connected: bool,
 ) -> Vec<ContinuityInterval> {
-    let mut changes: BTreeMap<DateTime<Utc>, Vec<(bool, Option<&str>, i32)>> = BTreeMap::new();
+    let mut changes: BTreeMap<DateTime<Utc>, Vec<Step>> = BTreeMap::new();
     for window in windows
         .iter()
         .filter(|window| window.from < until && window.until > from)
