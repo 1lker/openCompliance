@@ -169,6 +169,36 @@ test("an empty Controls page leads to owned starter controls without visiting Fr
   expect(counter.clicks).toBe(7);
 });
 
+test("with a framework already active the path from empty Controls to the list is five clicks", async ({ page }) => {
+  await mockWorkspace(page, ["aicpa-soc2-security"]);
+  const { counter, click } = clicker();
+  await page.goto("/controls");
+  await click(page.getByRole("main").getByRole("button", { name: "Add starter controls" }));
+  const drawer = drawerOf(page);
+  await expect(drawer.getByRole("checkbox", { name: "SOC 2 Security (Common Criteria)" })).toBeChecked();
+  await click(drawer.getByRole("button", { name: "Continue" }));
+  await click(drawer.getByRole("button", { name: "Continue" }));
+  await click(drawer.getByRole("button", { name: "Create 3 controls" }));
+  await click(drawer.getByRole("button", { name: "Open controls" }));
+  await expect(page.getByRole("button", { name: "Periodic access review" })).toBeVisible();
+  expect(counter.clicks).toBe(5);
+});
+
+test("closing the review keeps a link to the new controls", async ({ page }) => {
+  await mockWorkspace(page, ["aicpa-soc2-security"]);
+  await page.goto("/controls?starter=frameworks");
+  const drawer = drawerOf(page);
+  await drawer.getByRole("button", { name: "Continue" }).click();
+  await drawer.getByRole("button", { name: "Continue" }).click();
+  await drawer.getByRole("button", { name: "Create 3 controls" }).click();
+  await expect(drawer.getByText("3 controls created")).toBeVisible();
+  await drawer.getByRole("button", { name: "Close" }).last().click();
+  await expect(drawer).toBeHidden();
+  await notifications(page).getByRole("link", { name: "View" }).click();
+  await expect(page).toHaveURL(/\/controls$/);
+  await expect(page.getByRole("button", { name: "Periodic access review" })).toBeVisible();
+});
+
 test("cancelling the activation changes nothing and keeps the choice", async ({ page }) => {
   const state = await mockWorkspace(page);
   await page.goto("/controls?starter=frameworks");
