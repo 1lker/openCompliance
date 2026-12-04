@@ -57,6 +57,8 @@ export const policyEventLabels = new Map([
   ["policy_revision_published", "Policy revision published"],
   ["policy_acknowledgement_assigned", "Policy acknowledgement assigned"],
   ["policy_acknowledged", "Policy acknowledged"],
+  ["policy_control_linked", "Policy linked to a control"],
+  ["policy_control_unlinked", "Policy unlinked from a control"],
 ]);
 
 export const documentEventLabels = new Map([
@@ -87,8 +89,11 @@ function isRevision(value: unknown): value is number {
   return typeof value === "number" && Number.isInteger(value) && value > 0 && value <= 2147483647;
 }
 
+/** Policy entries that also name the control they link or unlink, with its revision at the time. */
+const policyControlEventKinds: ReadonlySet<string> = new Set(["policy_control_linked", "policy_control_unlinked"]);
+
 function decodeControlTarget(kind: string, { controlId, controlRevision }: Record<string, unknown>): Pick<ActivityEvent, "controlId" | "controlRevision"> {
-  if (!controlEventLabels.has(kind)) {
+  if (!controlEventLabels.has(kind) && !policyControlEventKinds.has(kind)) {
     if ((controlId === undefined && controlRevision === undefined) || (controlId === null && controlRevision === null)) {
       return { controlId: null, controlRevision: null };
     }
@@ -205,7 +210,7 @@ function decodeEvent(value: unknown): ActivityEvent {
   if (control.controlId !== null && otherTargets.some((target) => target !== null)) {
     throw new Error("Invalid activity control target");
   }
-  if (policy.policyId !== null && (control.controlId !== null || applicabilityStatementId != null
+  if (policy.policyId !== null && ((control.controlId !== null && !policyControlEventKinds.has(kind)) || applicabilityStatementId != null
     || otherTargets.some((target) => target !== null))) throw new Error("Invalid activity policy target");
   if (checkExceptionEventLabels.has(kind) && (checkId === null || checkId.startsWith("sha256:")
     || externalFindingId !== null || auditEngagementId !== null || auditItemId !== null)) {

@@ -23,7 +23,9 @@ use crate::{
     control_register::{
         ControlQuery, PAGE_SIZE,
         framework_references::Framework,
-        invalid, not_found, positive_id,
+        invalid, not_found,
+        policies::links::{self as policy_links, PolicyStanding},
+        positive_id,
         revisions::{current_revision, require_control},
         starter_controls::adoption::{self as starter_adoption, NotAdoptedEntry},
     },
@@ -84,6 +86,8 @@ pub(crate) struct Requirement {
     controls: Vec<MappedControl>,
     /// Starter controls for this requirement the team chose not to adopt.
     not_adopted: Vec<NotAdoptedEntry>,
+    /// Policies currently linked to the mapped controls, each once.
+    policies: Vec<PolicyStanding>,
 }
 
 #[derive(Default, Serialize, ToSchema)]
@@ -205,6 +209,7 @@ pub(crate) async fn requirements(
     .fetch_all(&mut *tx)
     .await
     .map_err(access::unavailable)?;
+    let mut policies = policy_links::for_requirements(&mut tx, &member, pack.id).await?;
     let summary = packs::summary(&mut tx, &member, &path).await?;
     let mut not_adopted = if path.origin == Origin::Shipped {
         starter_adoption::not_adopted(&mut tx, &member, &path.framework, &path.edition).await?
@@ -249,6 +254,7 @@ pub(crate) async fn requirements(
             state,
             controls,
             not_adopted: not_adopted.remove(&row.identifier).unwrap_or_default(),
+            policies: policies.remove(&row.id).unwrap_or_default(),
         });
     }
     if let Some(section) = &section {

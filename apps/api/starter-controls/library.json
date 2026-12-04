@@ -1,6 +1,6 @@
 {
   "formatVersion": 1,
-  "version": 5,
+  "version": 6,
   "name": "Open Compliance starter controls",
   "note": "Written by the Open Compliance project in its own words. Requirements are named only by their codes in the shipped framework packs; no standard text is reproduced. Review intervals are suggestions for the team to change.",
   "entries": [
@@ -1908,6 +1908,142 @@
             "ART-24",
             "ART-40",
             "ART-42"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "risk-management-policy",
+      "title": "Risk management policy",
+      "objective": "A written policy says how security risks are identified, assessed, treated and accepted, and who decides; leadership approves it and it is reviewed on a schedule.",
+      "scope": "The whole compliance program and the systems in program scope.",
+      "evidenceType": "policy",
+      "reviewInterval": "yearly",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC3.1",
+            "CC3.2",
+            "CC3.3",
+            "CC3.4",
+            "CC5.1",
+            "CC9.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "6",
+            "8"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "backup-policy",
+      "title": "Backup policy",
+      "objective": "A written policy says what is backed up, how often, how long copies are kept and how restores are tested.",
+      "scope": "Every system in program scope that holds data the organization needs to recover.",
+      "evidenceType": "policy",
+      "reviewInterval": "yearly",
+      "mappings": [
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.13"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "change-management-policy",
+      "title": "Change management policy",
+      "objective": "A written policy says how changes to production systems are requested, reviewed, approved, tested and recorded.",
+      "scope": "Every production system in program scope.",
+      "evidenceType": "policy",
+      "reviewInterval": "yearly",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC8.1",
+            "CC5.2",
+            "CC6.8",
+            "CC7.1"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "logging-and-monitoring-policy",
+      "title": "Logging and monitoring policy",
+      "objective": "A written policy says which events are logged, how long logs are kept, who reviews them and how alerts are followed up.",
+      "scope": "Every system in program scope.",
+      "evidenceType": "policy",
+      "reviewInterval": "yearly",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC7.2"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "business-continuity-policy",
+      "title": "Business continuity policy",
+      "objective": "A written policy says how the organization keeps critical services running and recovers them after a disruption, and how plans are tested.",
+      "scope": "Critical services and the systems in program scope that support them.",
+      "evidenceType": "policy",
+      "reviewInterval": "yearly",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC7.5",
+            "CC9.1"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "supplier-security-policy",
+      "title": "Supplier security policy",
+      "objective": "A written policy says how suppliers and cloud services are assessed before use, which security terms their contracts carry and how they are reviewed.",
+      "scope": "Every supplier and cloud service that handles the organization's systems or data.",
+      "evidenceType": "policy",
+      "reviewInterval": "yearly",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC9.2"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "data-protection-policy",
+      "title": "Data protection policy",
+      "objective": "A written policy says how personal data is processed lawfully and who is accountable, in proportion to the processing; leadership approves it and it is reviewed on a schedule.",
+      "scope": "Every processing activity that involves personal data.",
+      "evidenceType": "policy",
+      "reviewInterval": "yearly",
+      "mappings": [
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-24"
           ]
         }
       ]

@@ -55,6 +55,11 @@ const listProblemText: Record<ControlListProblem["code"], string> = {
 const stepLabels: Record<StarterStep, string> = { frameworks: "Frameworks", controls: "Controls", owner: "Owner", review: "Review" };
 const FIRST_STEP: StarterStep = "frameworks";
 
+/** "1 control" or "3 controls". */
+function controlCount(count: number): string {
+  return count === 1 ? "1 control" : `${count} controls`;
+}
+
 /** Conflicts that a retry with the same request cannot clear: the library or workspace moved on. */
 const staleSelection: Record<string, string> = {
   library_changed: "The starter set changed since you opened it. Nothing was created. Review the selection and create again.",
@@ -83,7 +88,7 @@ function CodeGroups({ groups }: { groups: CodeGroup[] }) {
   ));
 }
 
-type Created = { count: number; packKeys: string[] };
+type Created = { count: number; packKeys: string[]; controlIds: string[] };
 
 /**
  * The starter controls flow: choose and activate frameworks, choose the controls, choose the owner, then review
@@ -91,14 +96,19 @@ type Created = { count: number; packKeys: string[] };
  * changes no address, because every address change re-verifies the session and rebuilds the screen, which would
  * drop what was chosen and the opener's place.
  */
-export default function StarterControlsDrawer({ access, search, openOn, onClose, onNavigateSearch, onAccessChange }: {
+export default function StarterControlsDrawer({ access, search, openOn, entryId, onClose, onNavigateSearch, onAccessChange }: {
   access: WorkspaceAccess;
   /** The current view's search; a requirement view's `pack` parameter starts that framework chosen. */
   search: string;
   /** The step the flow opens on, or undefined while it is closed. */
   openOn: StarterStep | undefined;
+  /**
+   * A starter control to open the flow on. The flow offers only this entry, selects it and decides nothing about the
+   * others; when it is no longer offered, the flow says so and offers nothing else.
+   */
+  entryId?: string;
   /** Called when the flow closes; `created` is set when it added controls, so the screen behind can reload. */
-  onClose: (result: { created: boolean }) => void;
+  onClose: (result: { created: boolean; controlIds: string[] }) => void;
   onNavigateSearch: (nextSearch: string, options?: { replace?: boolean }) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
@@ -126,6 +136,8 @@ export default function StarterControlsDrawer({ access, search, openOn, onClose,
   const seeded = useRef(false);
   /** The frameworks chosen when the flow opened, to tell whether anything was chosen since. */
   const [initialPacks, setInitialPacks] = useState<string[]>([]);
+  /** The controls selected when the flow opened on one starter control, to tell whether the selection changed since. */
+  const [initialEntryIds, setInitialEntryIds] = useState<string[]>();
   const stepHeading = useRef<HTMLHeadingElement>(null);
   /** The step whose heading has had focus, so only a move to another step takes it. */
   const announcedStep = useRef<StarterStep>(openOn ?? FIRST_STEP);
@@ -157,6 +169,7 @@ export default function StarterControlsDrawer({ access, search, openOn, onClose,
   }, [openOn]);
 
   // The frameworks that are active when the flow opens start chosen, and so is the one a requirement view opened it from.
+  // A flow opened on one starter control starts with that control selected, if it is still offered.
   useEffect(() => {
     if (!isOpen) {
       seeded.current = false;
@@ -169,10 +182,19 @@ export default function StarterControlsDrawer({ access, search, openOn, onClose,
     const chosen = library.packs.filter((pack) => pack.active || libraryPackKey(pack) === start).map(libraryPackKey);
     setPacks(chosen);
     setInitialPacks(chosen);
+    if (entryId && offeredEntries(library, chosen).some((entry) => entry.id === entryId)) {
+      requestId.current = newRequestId();
+      setEntryIds([entryId]);
+      setInitialEntryIds([entryId]);
+    }
     setUpdateIds(library.mappingUpdates.map((update) => update.controlId));
-  }, [isOpen, library, search]);
+  }, [isOpen, library, search, entryId]);
 
-  const offered = useMemo(() => (library ? offeredEntries(library, packs) : []), [library, packs]);
+  const offered = useMemo(() => {
+    if (!library) return [];
+    const entries = offeredEntries(library, packs);
+    return entryId === undefined ? entries : entries.filter((entry) => entry.id === entryId);
+  }, [library, packs, entryId]);
   const selectedIds = entryIds ?? offered.filter((entry) => entry.status !== "not_adopted").map((entry) => entry.id);
   const chosenPacks = library?.packs.filter((pack) => packs.includes(libraryPackKey(pack))) ?? [];
   const toActivate = chosenPacks.filter((pack) => !pack.active);
@@ -213,6 +235,7 @@ export default function StarterControlsDrawer({ access, search, openOn, onClose,
     setError("");
     setConfirming(undefined);
     setEntryIds(undefined);
+    setInitialEntryIds(undefined);
     setOwner(access.memberId);
     setCreated(undefined);
     setMode("starter");
@@ -223,11 +246,12 @@ export default function StarterControlsDrawer({ access, search, openOn, onClose,
   /** Leaves the flow. `viewedControls` is set when the person goes on to the controls themselves. */
   function close(options: { viewedControls?: boolean; added?: boolean } = {}) {
     if (created && !options.viewedControls) {
-      toast.done(`${created.count === 1 ? "1 control" : `${created.count} controls`} created from the starter set.`, { href: workspaceHref("controls") });
+      toast.done(`${controlCount(created.count)} created from the starter set.`, { href: workspaceHref("controls") });
     }
     const addedControls = created !== undefined || options.added === true;
+    const controlIds = created?.controlIds ?? [];
     reset();
-    onClose({ created: addedControls });
+    onClose({ created: addedControls, controlIds });
   }
 
   function openControls() {
@@ -265,6 +289,7 @@ export default function StarterControlsDrawer({ access, search, openOn, onClose,
         setConfirming(undefined);
         setInitialPacks(packs);
         setEntryIds(undefined);
+        setInitialEntryIds(undefined);
         changed();
         goTo("controls");
       },
@@ -280,9 +305,10 @@ export default function StarterControlsDrawer({ access, search, openOn, onClose,
   const create = useMutation({
     mutationFn: () => adopt(access, {
       libraryVersion: library!.version, packs, entryIds: selectedIds, ownerMemberId: owner, requestId: requestId.current,
+      shownEntryIds: entryId === undefined ? undefined : offered.map((entry) => entry.id),
     }, bounded(new AbortController().signal)),
     onSuccess: (adoption) => {
-      setCreated({ count: adoption.created.length, packKeys: [...packs] });
+      setCreated({ count: adoption.created.length, packKeys: [...packs], controlIds: adoption.created.map((control) => control.controlId) });
       refreshAfterCreating();
       goTo("review");
     },
@@ -447,15 +473,20 @@ export default function StarterControlsDrawer({ access, search, openOn, onClose,
               onClick={() => { setEntryIds([]); changed(); }} />
           </HStack>
           <Text type="supporting">{library.note}</Text>
-          {adoptedCount > 0 && (
+          {entryId === undefined && adoptedCount > 0 && (
             <Text type="supporting">
               {adoptedCount === 1 ? "1 starter control is already in this workspace and is not offered again."
                 : `${adoptedCount} starter controls are already in this workspace and are not offered again.`}
             </Text>
           )}
           {offered.length === 0 ? (
-            <EmptyState headingLevel={3} title="Nothing left to add"
-              description="Every starter control for these frameworks is already in this workspace." />
+            entryId === undefined ? (
+              <EmptyState headingLevel={3} title="Nothing left to add"
+                description="Every starter control for these frameworks is already in this workspace." />
+            ) : (
+              <EmptyState headingLevel={3} title="No longer offered"
+                description="This starter control was added since the page loaded, or its framework is no longer chosen. Close this to see the current list." />
+            )
           ) : (
             <CheckboxList label="Starter controls" isLabelHidden value={selectedIds} hasDividers isDisabled={busy}
               onChange={(value) => { setEntryIds(value); changed(); }}>
@@ -480,7 +511,7 @@ export default function StarterControlsDrawer({ access, search, openOn, onClose,
         <VStack gap={4}>
           {ownerPicker}
           <Text as="p">
-            Creates {selectedIds.length} controls mapped to {packNames.join(" and ")}.
+            Creates {controlCount(selectedIds.length)} mapped to {packNames.join(" and ")}.
             {offered.length - selectedIds.length === 1
               ? " The one you did not select is recorded as not adopted, so its requirements stay visible as gaps."
               : offered.length > selectedIds.length
@@ -535,17 +566,19 @@ export default function StarterControlsDrawer({ access, search, openOn, onClose,
         : step === "owner" ? (!owner ? "Choose an owner." : "") : "";
   const ready = mode === "import" || library !== undefined;
   const choseOtherFrameworks = packs.length !== initialPacks.length || packs.some((key) => !initialPacks.includes(key));
+  const choseOtherControls = entryIds !== undefined
+    && (initialEntryIds === undefined || entryIds.length !== initialEntryIds.length || entryIds.some((id) => !initialEntryIds.includes(id)));
   /** Anything chosen since the flow opened; closing then asks before discarding it. The review has nothing left to discard. */
   const isDirty = created === undefined && (mode === "import"
     ? file !== null || owner !== access.memberId
-    : choseOtherFrameworks || entryIds !== undefined || owner !== access.memberId);
+    : choseOtherFrameworks || choseOtherControls || owner !== access.memberId);
   const reviewing = mode === "starter" && !reviewingMappings && step === "review";
 
   const action = mode === "import" ? { label: "Import controls", run: () => runImport.mutate() }
     : reviewingMappings ? { label: "Add mappings", run: () => addMappings.mutate() }
       : step === "frameworks" ? { label: "Continue", run: () => (toActivate.length > 0 ? setConfirming(toActivate.map((pack) => pack.name)) : goTo("controls")) }
         : step === "controls" ? { label: "Continue", run: () => goTo("owner") }
-          : step === "owner" ? { label: `Create ${selectedIds.length} controls`, run: () => create.mutate() }
+          : step === "owner" ? { label: `Create ${controlCount(selectedIds.length)}`, run: () => create.mutate() }
             : { label: "Open controls", run: openControls };
   const backTo: StarterStep | undefined = step === "controls" ? "frameworks" : step === "owner" ? "controls" : undefined;
   const stepping = mode === "starter" && !reviewingMappings && step === "controls";

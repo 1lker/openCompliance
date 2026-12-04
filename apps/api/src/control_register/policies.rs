@@ -23,6 +23,7 @@ use crate::{
 pub(crate) mod acknowledgements;
 pub(crate) mod comparison;
 pub(crate) mod governance;
+pub(crate) mod links;
 pub(crate) mod transitions;
 
 const REVISION_SELECT: &str = concat!("SELECT draft.policy_id::text AS policy_id,draft.revision,draft.title,draft.content,
@@ -621,8 +622,22 @@ async fn require_policy(
     id: i64,
     write: bool,
 ) -> Result<(), ApiFailure> {
+    let retired = policy_retired(connection, member, id, write).await?;
+    if write && retired {
+        return Err(conflict("policy_retired"));
+    }
+    Ok(())
+}
+
+/// Locks the policy row (for update when `write`) and says whether the policy is retired.
+async fn policy_retired(
+    connection: &mut PgConnection,
+    member: &Member,
+    id: i64,
+    write: bool,
+) -> Result<bool, ApiFailure> {
     let lock = if write { "FOR UPDATE" } else { "FOR SHARE" };
-    let retired = sqlx::query_scalar::<_, bool>(&format!(
+    sqlx::query_scalar::<_, bool>(&format!(
         "SELECT retired_at IS NOT NULL FROM program_policies WHERE workspace_id=$1 AND id=$2 {lock}"
     ))
     .bind(&member.workspace_id)
@@ -630,11 +645,7 @@ async fn require_policy(
     .fetch_optional(connection)
     .await
     .map_err(access::unavailable)?
-    .ok_or_else(not_found)?;
-    if write && retired {
-        return Err(conflict("policy_retired"));
-    }
-    Ok(())
+    .ok_or_else(not_found)
 }
 
 async fn require_current(

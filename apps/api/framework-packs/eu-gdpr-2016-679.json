@@ -237,5 +237,16 @@
       "title": "Derogations for specific situations",
       "parent": "S4"
     }
+  ],
+  "requiredPolicies": [
+    {
+      "policy": "data-protection-policy",
+      "title": "Data protection policy",
+      "need": "required_when_proportionate",
+      "requirements": [
+        "ART-24"
+      ],
+      "starterControl": "data-protection-policy"
+    }
   ]
 }

@@ -1017,3 +1017,246 @@ async fn a_framework_activated_after_adoption_is_offered_for_new_and_adopted_con
             .all(|update| update["controlId"] != partial["controlId"])
     );
 }
+
+/// An adoption request that names the entries the operator was shown.
+fn adoption_of_shown(
+    workspace: &str,
+    request: &str,
+    packs: &[(&str, &str)],
+    entries: &[&str],
+    shown: &[&str],
+) -> Value {
+    let mut body = adoption(workspace, request, packs, entries);
+    body["shownEntryIds"] = json!(shown);
+    body
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn adopting_the_entries_shown_decides_only_those_and_leaves_the_rest_to_the_full_flow() {
+    let (pool, app) = setup().await;
+    let workspace = access::random_token().unwrap();
+    let operator = sign_in(&pool, &app, &workspace, "operator", Role::Operator).await;
+    activate(&app, &operator, &workspace, SOC2).await;
+    let soc2 = [("aicpa-soc2-security", "2017")];
+    let row = "change-approval";
+    let deselected = "roles-and-responsibilities";
+    let all = offered(&soc2);
+    assert!(all.len() > 2);
+
+    // A policy row's flow shows one entry and selects it: one control, nothing recorded as not adopted.
+    let request = adoption_of_shown(&workspace, "from-a-row", &soc2, &[row], &[row]);
+    let (status, created) = call(&app, ADOPTIONS, Some(&operator), Some(request.clone())).await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    assert_eq!(created["adoption"]["created"].as_array().unwrap().len(), 1);
+    assert_eq!(created["adoption"]["created"][0]["entryId"], row);
+    assert_eq!(created["adoption"]["notAdopted"], json!([]));
+    assert_eq!(count(&pool, "program_controls", &workspace).await, 1);
+    assert_eq!(
+        count(&pool, "control_adoption_entries", &workspace).await,
+        1
+    );
+
+    // The replay returns it; the shown list is part of what the request ID stands for.
+    let (status, replay) = call(&app, ADOPTIONS, Some(&operator), Some(request)).await;
+    assert_eq!(status, StatusCode::OK, "{replay}");
+    assert_eq!(replay["adoption"], created["adoption"]);
+    let conflict = (StatusCode::CONFLICT, json!({"error":"request_id_reused"}));
+    for changed in [
+        adoption_of_shown(&workspace, "from-a-row", &soc2, &[row], &[row, deselected]),
+        adoption(&workspace, "from-a-row", &soc2, &[row]),
+    ] {
+        assert_eq!(
+            call(&app, ADOPTIONS, Some(&operator), Some(changed)).await,
+            conflict
+        );
+    }
+    assert_eq!(count(&pool, "program_controls", &workspace).await, 1);
+
+    // Every other entry is still available: no state in the library, no gap view entry says it was declined.
+    let (_, library) = call(&app, LIBRARY, Some(&operator), None).await;
+    for entry in library["entries"].as_array().unwrap() {
+        let expected = if entry["id"] == row {
+            "adopted"
+        } else {
+            "available"
+        };
+        assert_eq!(entry["status"], expected, "{entry}");
+    }
+    let (_, gaps) = call(&app, &format!("{SOC2}/requirements"), Some(&operator), None).await;
+    assert!(
+        gaps["requirements"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|item| item["notAdopted"]
+                .as_array()
+                .is_none_or(|entries| entries.is_empty())),
+        "{gaps}"
+    );
+
+    // The next full flow, without a shown list, still decides every entry it offers.
+    let rest: Vec<&str> = all
+        .iter()
+        .copied()
+        .filter(|id| *id != row && *id != deselected)
+        .collect();
+    let (status, full) = call(
+        &app,
+        ADOPTIONS,
+        Some(&operator),
+        Some(adoption(&workspace, "full-flow", &soc2, &rest)),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{full}");
+    assert_eq!(
+        full["adoption"]["created"].as_array().unwrap().len(),
+        rest.len()
+    );
+    assert_eq!(
+        full["adoption"]["notAdopted"],
+        json!([{"entryId": deselected, "title": "Security roles and responsibilities"}])
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn only_the_shown_entries_that_were_not_selected_are_recorded_as_not_adopted() {
+    let (pool, app) = setup().await;
+    let workspace = access::random_token().unwrap();
+    let operator = sign_in(&pool, &app, &workspace, "operator", Role::Operator).await;
+    activate(&app, &operator, &workspace, SOC2).await;
+    let soc2 = [("aicpa-soc2-security", "2017")];
+    let (selected, declined) = ("change-approval", "roles-and-responsibilities");
+    let (status, created) = call(
+        &app,
+        ADOPTIONS,
+        Some(&operator),
+        Some(adoption_of_shown(
+            &workspace,
+            "two-shown",
+            &soc2,
+            &[selected],
+            &[declined, selected],
+        )),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    assert_eq!(created["adoption"]["created"].as_array().unwrap().len(), 1);
+    assert_eq!(
+        created["adoption"]["notAdopted"],
+        json!([{"entryId": declined, "title": "Security roles and responsibilities"}])
+    );
+    assert_eq!(
+        count(&pool, "control_adoption_entries", &workspace).await,
+        2
+    );
+    let (_, library) = call(&app, LIBRARY, Some(&operator), None).await;
+    for entry in library["entries"].as_array().unwrap() {
+        let expected = match entry["id"].as_str().unwrap() {
+            id if id == selected => "adopted",
+            id if id == declined => "not_adopted",
+            _ => "available",
+        };
+        assert_eq!(entry["status"], expected, "{entry}");
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_shown_list_outside_the_offered_entries_is_refused_and_records_nothing() {
+    let (pool, app) = setup().await;
+    let workspace = access::random_token().unwrap();
+    let operator = sign_in(&pool, &app, &workspace, "operator", Role::Operator).await;
+    activate(&app, &operator, &workspace, SOC2).await;
+    let soc2 = [("aicpa-soc2-security", "2017")];
+    let row = "change-approval";
+    let other = offered(&soc2)
+        .into_iter()
+        .find(|id| *id != row)
+        .expect("a second entry");
+    // An entry that exists but is offered for no active pack of the request.
+    let unmapped = shipped()
+        .entries
+        .iter()
+        .find(|entry| entry.codes("aicpa-soc2-security", "2017").is_empty())
+        .map(|entry| entry.id.as_str())
+        .expect("an entry that does not map to SOC 2");
+    let invalid = (StatusCode::BAD_REQUEST, json!({"error":"invalid_request"}));
+    let refused = [
+        // An entry no pack offers, one the library lacks, and one repeated.
+        adoption_of_shown(&workspace, "unmapped", &soc2, &[row], &[row, unmapped]),
+        adoption_of_shown(
+            &workspace,
+            "unknown",
+            &soc2,
+            &[row],
+            &[row, "no-such-entry"],
+        ),
+        adoption_of_shown(&workspace, "repeated", &soc2, &[row], &[row, row]),
+        // A list that does not hold what is selected, or holds nothing.
+        adoption_of_shown(&workspace, "unselected", &soc2, &[row, other], &[row]),
+        adoption_of_shown(&workspace, "empty", &soc2, &[row], &[]),
+    ];
+    for request in refused {
+        let id = request["requestId"].clone();
+        assert_eq!(
+            call(&app, ADOPTIONS, Some(&operator), Some(request)).await,
+            invalid,
+            "{id}"
+        );
+    }
+    assert_eq!(count(&pool, "control_adoptions", &workspace).await, 0);
+    assert_eq!(count(&pool, "program_controls", &workspace).await, 0);
+
+    // An entry adopted in the meantime is no longer offered, so a list that still holds it is refused too.
+    let (status, adopted) = call(
+        &app,
+        ADOPTIONS,
+        Some(&operator),
+        Some(adoption_of_shown(
+            &workspace,
+            "first",
+            &soc2,
+            &[row],
+            &[row],
+        )),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{adopted}");
+    assert_eq!(
+        call(
+            &app,
+            ADOPTIONS,
+            Some(&operator),
+            Some(adoption_of_shown(
+                &workspace,
+                "stale",
+                &soc2,
+                &[other],
+                &[row, other]
+            )),
+        )
+        .await,
+        invalid
+    );
+    // Selecting the adopted entry again is the conflict it always was.
+    assert_eq!(
+        call(
+            &app,
+            ADOPTIONS,
+            Some(&operator),
+            Some(adoption_of_shown(
+                &workspace,
+                "again",
+                &soc2,
+                &[row],
+                &[row]
+            )),
+        )
+        .await,
+        (StatusCode::CONFLICT, json!({"error":"entry_unavailable"}))
+    );
+    assert_eq!(count(&pool, "control_adoptions", &workspace).await, 1);
+    assert_eq!(count(&pool, "program_controls", &workspace).await, 1);
+}

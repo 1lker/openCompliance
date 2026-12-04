@@ -34,8 +34,13 @@ export function libraryPackKey(pack: { framework: string; edition: string }) {
   return `${pack.framework}/${pack.edition}`;
 }
 
+/**
+ * Adopts the selected entries. `shownEntryIds` names the entries the person was shown when that is fewer than every
+ * entry offered for the packs; only those that are not selected are recorded as not adopted. Left out, every offered
+ * entry that is not selected is.
+ */
 export async function adopt(access: WorkspaceAccess, input: {
-  libraryVersion: number; packs: string[]; entryIds: string[]; ownerMemberId: string; requestId: string;
+  libraryVersion: number; packs: string[]; entryIds: string[]; shownEntryIds?: string[]; ownerMemberId: string; requestId: string;
 }, signal: AbortSignal): Promise<Adoption> {
   const packs = input.packs.map((key) => {
     const [framework, edition] = key.split("/");
@@ -45,7 +50,8 @@ export async function adopt(access: WorkspaceAccess, input: {
     method: "POST", headers: { "Content-Type": "application/json" }, signal,
     body: JSON.stringify({
       workspaceId: access.workspaceId, memberId: access.memberId, requestId: input.requestId,
-      libraryVersion: input.libraryVersion, packs, entryIds: input.entryIds, ownerMemberId: input.ownerMemberId,
+      libraryVersion: input.libraryVersion, packs, entryIds: input.entryIds, shownEntryIds: input.shownEntryIds,
+      ownerMemberId: input.ownerMemberId,
     }),
   });
   if (!isAdoption(payload.adoption)) throw new ControlScopeError();
