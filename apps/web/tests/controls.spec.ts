@@ -307,7 +307,8 @@ test("reloads an outdated definition explicitly, retries a revision and browses 
 
   await detail.getByRole("button", { name: "View revision history" }).click();
   const history = page.getByRole("region", { name: "Revision history" });
-  await expect(history.getByRole("button", { name: /Revision 2.*another-operator/ })).toBeVisible();
+  await expect(history.getByRole("button", { name: /Revision 2.*Unknown member/ })).toBeVisible();
+  await expect(history).not.toContainText("another-operator");
   await expect(history.locator(`time[datetime="${latest.revisedAt}"]`)).toBeVisible();
   await history.getByRole("button", { name: "Load older revisions" }).click();
   await history.getByRole("button", { name: /Revision 1/ }).press("Enter");

@@ -3,6 +3,7 @@ import type { Check, WorkspaceAccess } from "../src/api";
 import type { ReviewResponse } from "../src/auditor-review/types";
 import type { CheckException, VerifiedRetest } from "../src/check-exceptions/transport";
 import type { RemediationTask } from "../src/remediation/types";
+import type { PersonRecord } from "../src/ui/Person";
 import { truncateMiddle } from "../src/ui/truncate";
 import { scanAccessibility } from "./support/accessibility";
 import { routeChecks } from "./support/checkRoutes";
@@ -18,10 +19,19 @@ const passed = { ...failed, status: "passed", checkedAt: "2026-12-02T10:00:00Z" 
 const failedDigest = `sha256:${"a".repeat(64)}`;
 const currentDigest = `sha256:${"b".repeat(64)}`;
 const proofDigest = `sha256:${"c".repeat(64)}`;
+const person = (id: string, displayName: string): PersonRecord => ({ id, displayName });
+const owner = person("exception-owner", "Lena Fischer");
+const proposer = person(operator.memberId, "Priya Shah");
+const decider = person(reviewer.memberId, "Marco Alvarez");
+const verifier = person("verification-operator", "Daniel Okafor");
 const fixture: CheckException = {
-  id: "13", ownerMemberId: "exception-owner", proposedByMemberId: operator.memberId, reason: "Documented temporary mitigation.",
+  id: "13", ownerMemberId: owner.id, owner, proposedByMemberId: operator.memberId, proposedBy: proposer,
+  reason: "Documented temporary mitigation.",
   proposedAt: "2026-11-25T11:00:00Z", expiresAt: "2026-11-26T11:00:00Z", state: "expired",
-  decision: { decision: "approved", reason: "Verified independent evidence review.", decidedByMemberId: reviewer.memberId, decidedAt: "2026-11-25T13:00:00Z" },
+  decision: {
+    decision: "approved", reason: "Verified independent evidence review.", decidedByMemberId: reviewer.memberId, decidedBy: decider,
+    decidedAt: "2026-11-25T13:00:00Z",
+  },
   compensatingControl: { controlId: "11", controlRevision: 1, controlTitle: "Early review safeguard" },
 };
 const observedAt = "2026-11-27T10:11:12.123456Z";
@@ -34,8 +44,8 @@ const task: RemediationTask = {
 };
 const link: VerifiedRetest = {
   remediationId: task.id, proofRunId: "32", proofCheckId: "proof-check-later-run", proofEvidenceRevisionDigest: proofDigest,
-  observedAt, verifiedAt, verifiedByMemberId: "verification-operator", linkedAt: "2026-12-03T12:10:11Z",
-  linkedByMemberId: operator.memberId,
+  observedAt, verifiedAt, verifiedByMemberId: verifier.id, verifiedBy: verifier, linkedAt: "2026-12-03T12:10:11Z",
+  linkedByMemberId: operator.memberId, linkedBy: proposer,
 };
 const exceptionPath = /\/api\/checks\/check-42\/exceptions(?:\?|$)/;
 const retestPath = "**/api/checks/check-42/exceptions/13/retest";
@@ -120,10 +130,19 @@ test("links the same verified scheduled retest to the expired historical excepti
   const saved = governance.getByRole("region", { name: "Verified retest", exact: true });
   await expect(saved).toContainText(truncateMiddle(link.proofEvidenceRevisionDigest));
   await expect(saved).toContainText(truncateMiddle(link.proofCheckId));
-  await expect(saved).toContainText(truncateMiddle(link.verifiedByMemberId));
-  await expect(saved).toContainText(truncateMiddle(link.linkedByMemberId));
+  await expect(saved.getByText("Daniel Okafor", { exact: true })).toBeVisible();
+  await expect(saved.getByText("Priya Shah", { exact: true })).toBeVisible();
+  for (const memberId of [link.verifiedByMemberId, link.linkedByMemberId]) {
+    await expect(saved).not.toContainText(memberId);
+    await expect(saved).not.toContainText(truncateMiddle(memberId));
+  }
+  await expect(saved.getByRole("button", { name: /member id/i })).toHaveCount(0);
   await expect(saved.getByRole("link")).toHaveCount(0);
   await expect(governance).toContainText("Expired");
+  for (const name of ["Lena Fischer", "Priya Shah", "Marco Alvarez"]) await expect(governance).toContainText(name);
+  for (const memberId of [fixture.ownerMemberId, fixture.proposedByMemberId, fixture.decision!.decidedByMemberId]) {
+    await expect(governance).not.toContainText(memberId);
+  }
   await expect(governance).toContainText(fixture.decision!.reason);
   await expect(governance).toContainText(fixture.compensatingControl!.controlTitle);
   await expect(page.getByRole("region", { name: "Historical evidence snapshot" }).getByText("Failed", { exact: true })).toBeVisible();
@@ -174,11 +193,30 @@ test("a reviewer sees the saved retest without catalogues or access to the proof
   const saved = governance.getByRole("region", { name: "Verified retest", exact: true });
   await expect(saved).toContainText(truncateMiddle(link.proofCheckId));
   await expect(saved).toContainText(truncateMiddle(link.proofEvidenceRevisionDigest));
+  await expect(saved).toContainText("Daniel Okafor");
+  await expect(saved).not.toContainText(link.verifiedByMemberId);
   await expect(saved.getByRole("link")).toHaveCount(0);
   await expect(governance.getByRole("button", { name: "Choose verified retest" })).toHaveCount(0);
   await expect(page.getByRole("article", { name: failed.title }).locator(":scope > header").getByText("Failed", { exact: true })).toBeVisible();
   expect(taskReads).toBe(0);
   expect(proofReads).toBe(0);
+});
+
+test("a member with no display name reads Name not set and one the response names no person for reads Unknown member", async ({ page }) => {
+  await mockReview(page, reviewer);
+  const unnamed = { ...fixture, owner: person(fixture.ownerMemberId, ""), proposedBy: undefined };
+  const { verifiedBy: _verifiedBy, ...withoutVerifier } = link;
+  await page.route(exceptionPath, (route) =>
+    route.fulfill({ json: envelope(reviewer, { ...unnamed, verifiedRetest: withoutVerifier }) }));
+  await page.goto(evidenceUrl);
+  const governance = page.getByRole("region", { name: "Exception governance", exact: true });
+  await expect(governance.getByText("Name not set", { exact: true })).toBeVisible();
+  await expect(governance.getByText("Unknown member", { exact: true })).toHaveCount(2);
+  await expect(governance.getByText(fixture.proposedByMemberId)).toHaveCount(0);
+  await expect(governance.getByText(link.verifiedByMemberId)).toHaveCount(0);
+  // A nameless member is told apart by the ID, in plain secondary text and never as a copyable chip.
+  await expect(governance.getByText(fixture.ownerMemberId, { exact: true })).toBeVisible();
+  await expect(governance.getByRole("button", { name: /member id/i })).toHaveCount(0);
 });
 
 test("rejects a changed retest echo and preserves the recorded failure", async ({ page }) => {

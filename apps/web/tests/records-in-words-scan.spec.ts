@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { exampleStartHrefs } from "../src/example-roles/transport";
 import { roleViewKeys, views, type ViewKey } from "../src/workspace-nav";
 import { violationsOnPage } from "./support/recordsInWords";
 
@@ -39,6 +40,13 @@ async function scanRecords(page: Page, where: string): Promise<string[]> {
       await tabs.nth(tab).click();
       found.push(...await violationsOnPage(page, `${where} › record ${index} › ${name}`));
     }
+    // A control keeps its manual evidence and Prowler scanner results behind a button each.
+    for (const panel of [/^View manual evidence$/, /^View Prowler scanner results$/]) {
+      const opener = page.getByRole("button", { name: panel });
+      if (!(await opener.isVisible().catch(() => false))) continue;
+      await opener.click();
+      found.push(...await violationsOnPage(page, `${where} › record ${index} › ${panel.source}`));
+    }
     const items = page.locator(".engagements-selection-button");
     for (let item = 0; item < await items.count(); item += 1) {
       await items.nth(item).click();
@@ -54,8 +62,11 @@ test.describe("the approval example", () => {
   for (const role of roles) {
     test(`${role}: no screen prints a long digest, a time with seconds or an ISO date`, async ({ page }) => {
       await page.goto("/");
-      await page.getByRole("region", { name: "Example workspace" }).getByRole("button", { name: new RegExp(`^${role}`) }).click();
-      await page.waitForURL((url) => url.pathname === "/" || url.search.length > 0);
+      const chooser = page.getByRole("region", { name: "Example workspace" });
+      await chooser.getByRole("button", { name: new RegExp(`^${role}`) }).click();
+      // The role's start screen is a path of its own (/audit-engagements, /external-findings, ...).
+      await expect(chooser).toHaveCount(0);
+      await page.waitForURL((url) => url.pathname === exampleStartHrefs[roleKeys[role]]);
       const found = await violationsOnPage(page, `${role} start`);
       const keys: readonly ViewKey[] = role === "Participant"
         ? ["assigned-policies"]

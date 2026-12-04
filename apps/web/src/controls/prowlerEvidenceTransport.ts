@@ -1,6 +1,7 @@
 import type { WorkspaceAccess } from "../api";
 import { isValidMemberId } from "../assignment-members/transport";
 import type { components, paths } from "../generated/schema";
+import { peopleOf } from "../people/personRecord";
 import { ControlApiError, ControlScopeError, requestControlResponse } from "./transport";
 
 type ProwlerEndpoint = paths["/api/controls/{id}/prowler-evidence"];
@@ -199,6 +200,8 @@ export function decodeProwlerEvidence(value: unknown): ProwlerEvidence {
   ) {
     throw new ControlScopeError();
   }
+  const people = peopleOf(raw, { submittedBy: "submittedByMemberId" });
+  if (!people) throw new ControlScopeError();
 
   return {
     id,
@@ -213,6 +216,7 @@ export function decodeProwlerEvidence(value: unknown): ProwlerEvidence {
     reportedCoverage,
     freshnessAtImport,
     submittedByMemberId,
+    ...people,
     recordedAt,
   };
 }

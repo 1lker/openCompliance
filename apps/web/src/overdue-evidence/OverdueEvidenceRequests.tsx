@@ -219,7 +219,7 @@ export default function OverdueEvidenceRequests({
                         <CalendarDate value={item.dueOn} /> (UTC)
                       </Text>
                       <Text type="supporting" color="secondary">
-                        Assignee <bdi>{item.assignee ? personInSentence(item.assignee, item.assigneeActive) : item.assigneeMemberId}</bdi>
+                        Assignee <bdi>{personInSentence(item.assignee ?? item.assigneeMemberId, item.assigneeActive)}</bdi>
                         {item.assignee || item.assigneeActive ? "" : ` (${FORMER_OPERATOR_LABEL.toLowerCase()})`}
                       </Text>
                     </VStack>

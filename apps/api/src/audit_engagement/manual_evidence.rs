@@ -17,6 +17,7 @@ use crate::{
     ApiError, ApiFailure, AppState,
     access::{self, Member},
     control_register::manual_evidence::{ManualEvidence, evidence_fields},
+    people,
 };
 
 #[derive(Deserialize, Eq, FromRow, Ord, PartialEq, PartialOrd, Serialize, ToSchema)]
@@ -37,6 +38,18 @@ impl ManualEvidenceSelection {
             positive_id(&self.manual_evidence_id)?,
         ))
     }
+}
+
+/// A pinned manual evidence record as the engagement lists it: by its title and the title of the
+/// control it was recorded for, at the revision it was recorded for.
+#[derive(FromRow, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct PinnedManualEvidence {
+    control_id: String,
+    manual_evidence_id: String,
+    title: String,
+    control_title: String,
+    control_revision: i32,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -77,7 +90,7 @@ pub(crate) async fn read(
         control_id,
         manual_evidence_id,
     };
-    let evidence = selected(&mut tx, &engagement, &selection).await?;
+    let mut evidence = selected(&mut tx, &engagement, &selection).await?;
     event(
         &mut tx,
         &member,
@@ -86,6 +99,7 @@ pub(crate) async fn read(
     )
     .await?;
     tx.commit().await.map_err(access::unavailable)?;
+    people::as_seen_by(member.role, [&mut evidence]);
     Ok(Json(AuditManualEvidence {
         access: member,
         evidence,
@@ -101,6 +115,34 @@ pub(super) async fn selections(
          FROM audit_engagement_manual_evidence
          WHERE workspace_id=$1 AND engagement_id=$2
          ORDER BY audit_engagement_manual_evidence.control_id, audit_engagement_manual_evidence.manual_evidence_id
+         LIMIT $3",
+    )
+    .bind(&engagement.workspace_id)
+    .bind(&engagement.id)
+    .bind((MAX_SELECTIONS + 1) as i64)
+    .fetch_all(connection)
+    .await
+    .map_err(access::unavailable)
+}
+
+/// The engagement's pinned manual evidence in the order `selections` lists it, each by title.
+pub(super) async fn pinned(
+    connection: &mut PgConnection,
+    engagement: &AuditEngagement,
+) -> Result<Vec<PinnedManualEvidence>, ApiFailure> {
+    sqlx::query_as(
+        "SELECT s.control_id::text AS control_id, s.manual_evidence_id::text AS manual_evidence_id,
+                e.title, COALESCE(revision.definition->>'title', control.title) AS control_title,
+                e.control_revision
+         FROM audit_engagement_manual_evidence s
+         JOIN control_manual_evidence e ON
+           (e.workspace_id,e.control_id,e.id) = (s.workspace_id,s.control_id,s.manual_evidence_id)
+         JOIN program_controls control ON (control.workspace_id,control.id) = (e.workspace_id,e.control_id)
+         LEFT JOIN program_control_revisions revision ON
+           (revision.workspace_id,revision.control_id,revision.revision)
+           = (e.workspace_id,e.control_id,e.control_revision)
+         WHERE s.workspace_id=$1 AND s.engagement_id=$2
+         ORDER BY s.control_id, s.manual_evidence_id
          LIMIT $3",
     )
     .bind(&engagement.workspace_id)

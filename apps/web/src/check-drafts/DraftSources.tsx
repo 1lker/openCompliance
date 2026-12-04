@@ -4,6 +4,7 @@ import { List, ListItem } from "@astryxdesign/core/List";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { DateText } from "../ui/DateText";
+import { observationDetail } from "../evidence/observationDetail";
 import type { CheckDraft } from "./transport";
 
 /** States why a draft cannot be approved as cited; renders nothing for a fully cited draft. */
@@ -36,7 +37,7 @@ export function DraftSources({ draft }: { draft: CheckDraft }) {
               label={<Text type="label" weight="semibold">{source.label}</Text>}
               description={(
                 <VStack as="span" gap={1}>
-                  <Text color="secondary"><span className="observation-detail">{source.detail}</span></Text>
+                  <Text color="secondary"><span className="observation-detail">{observationDetail(source.detail)}</span></Text>
                   <Text type="supporting" color="secondary">
                     <bdi>{source.source}</bdi>{" · "}<DateText value={source.recordedAt} withTime />
                   </Text>

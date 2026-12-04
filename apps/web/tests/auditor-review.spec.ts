@@ -37,6 +37,7 @@ const evidenceV1: Check = {
       detail: "An independent reviewer approved the change before it was merged.",
       recordedAt: recordedAtV1,
       source: "GitHub review #42",
+      identifiers: [{ label: "GitHub account", value: "4821907" }, { label: "Review", value: "9140233" }],
     },
   ],
 };
@@ -583,6 +584,12 @@ test("enforces follow-up role boundaries, renders superseded threads read-only, 
   await expect(snapshotPanel).toBeVisible();
   await expect(snapshotPanel.getByText(truncateMiddle(captureDigestV1), { exact: true })).toBeVisible();
   await expect(snapshotPanel.getByText(evidenceV1.observations[0]!.detail, { exact: true })).toBeVisible();
+  // The snapshot keeps the GitHub account and the review number the check shows under Details.
+  await expect(snapshotPanel.getByText("Details", { exact: true })).toBeVisible();
+  await expect(snapshotPanel.locator(".oc-identifier", { hasText: "4821907" })).toBeVisible();
+  await expect(snapshotPanel.locator(".oc-identifier", { hasText: "9140233" })).toBeVisible();
+  await expect(snapshotPanel.getByRole("button", { name: "Copy GitHub account", exact: true })).toBeVisible();
+  await expect(snapshotPanel.getByRole("button", { name: "Copy review", exact: true })).toBeVisible();
   await expect(supersededObsCard).toContainText("Observation: Independent review recorded (observation-1)");
   await expect(reviewRegion.getByText("Check-wide", { exact: true })).toHaveCount(1);
 

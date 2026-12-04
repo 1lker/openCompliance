@@ -8,6 +8,7 @@ import { useCallback, useMemo, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import type { Statement } from "../applicability-statements/transport";
 import { ControlScopeError } from "../controls/transport";
+import { memberLabel, memberOptionDescription } from "../people/personRecord";
 import { DateField } from "../ui/DateField";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import CreateEngagementWindow from "./CreateEngagementWindow";
@@ -238,8 +239,8 @@ function CreateEngagementForm({
     ? reviewerDirectory.reviewers.filter((member) => member.deactivatedAt === null && member.memberId !== access.memberId)
       .map((member) => ({
         value: member.memberId,
-        label: member.displayName?.trim() || member.memberId,
-        description: member.contactEmail ?? undefined,
+        label: memberLabel(member),
+        description: memberOptionDescription(member, member.contactEmail),
       }))
     : [];
   const titleValid = isValidTitle(normalizedTitle);

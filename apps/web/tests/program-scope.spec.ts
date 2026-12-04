@@ -328,7 +328,7 @@ test("accepts the original assignment actor on an exact replay and drops history
   await expect(notifications(page).getByText("Scope entry already assigned.")).toBeVisible();
   const rows = section.getByRole("list", { name: "Control scope assignments" }).getByRole("listitem");
   await expect(rows).toHaveCount(2);
-  await expect(rows.filter({ hasText: "Control revision 2" })).toContainText("Assigned by prior-operator");
+  await expect(rows.filter({ hasText: "Control revision 2" })).toContainText("Assigned by Unknown member");
   await section.getByRole("button", { name: "Assign scope entry", exact: true }).click();
   await selectEntry(page, form, system.name);
   await form.getByRole("button", { name: "Save scope assignment" }).click();
@@ -375,7 +375,8 @@ test("retires an entry from its detail with a required reason and lists open req
   await expect(page.getByRole("heading", { name: "In-scope periods" })).toBeVisible();
   await expect(page.getByText("08:11:35.777237")).toHaveCount(0);
   await expect(page.locator("#scope-entry-detail code")).toHaveCount(0);
-  await expect(page.locator("#scope-entry-detail")).toContainText("Entered by prior-operator on 1 Jan 2026");
+  await expect(page.locator("#scope-entry-detail")).toContainText("Entered by Unknown member on 1 Jan 2026");
+  await expect(page.locator("#scope-entry-detail")).not.toContainText("prior-operator");
   await page.screenshot({ path: `test-results/ian-105/program-scope-detail-${info.project.name}.png`, fullPage: true });
 
   await page.getByRole("button", { name: `More actions for ${environment.name}` }).click();

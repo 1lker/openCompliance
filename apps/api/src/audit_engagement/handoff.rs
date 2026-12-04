@@ -209,7 +209,9 @@ pub(crate) async fn export(
     }
     let mut manual_evidence = Vec::with_capacity(manual_selections.len());
     for selection in manual_selections {
-        let evidence = manual_evidence::selected(&mut tx, &engagement, &selection).await?;
+        let evidence = manual_evidence::selected(&mut tx, &engagement, &selection)
+            .await?
+            .without_people();
         manual_evidence.push(manual_evidence::SelectedManualEvidence {
             control_id: selection.control_id,
             evidence,

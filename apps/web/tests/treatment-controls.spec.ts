@@ -126,7 +126,8 @@ test("previews matching titles, pins an exact older revision and accepts the can
   const row = linked.getByRole("listitem").filter({ hasText: "Risk revision 2" });
   await expect(row).toContainText(historical.title);
   await expect(row).toContainText("Control revision 1");
-  await expect(row).toContainText("Linked by original-operator");
+  await expect(row).toContainText("Linked by Unknown member");
+  await expect(row).not.toContainText("original-operator");
   await expect(row.locator(`time[datetime="${timestamp}"]`)).toBeVisible();
   expect(writes).toEqual(Array.from({ length: 2 }, () => ({
     workspaceId: operator.workspaceId, memberId: operator.memberId, expectedRiskRevision: 2,

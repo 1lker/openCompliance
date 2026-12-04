@@ -463,10 +463,10 @@ async fn invited_audit_team_reviews_released_selections_until_completion() {
         reopening["accessChangeReason"],
         "The auditor asked for one more sample."
     );
-    assert_eq!(
-        recorded("audit_reviewer_removed")["reviewerDisplayName"],
-        "Mina Kaya"
-    );
+    let removed = recorded("audit_reviewer_removed");
+    assert_eq!(removed["reviewer"]["id"], "mina");
+    assert_eq!(removed["reviewer"]["displayName"], "Mina Kaya");
+    assert!(removed.get("reviewerDisplayName").is_none());
     assert_eq!(
         recorded("audit_engagement_released")["auditEngagementTitle"],
         "Northwind SOC 2 fieldwork"

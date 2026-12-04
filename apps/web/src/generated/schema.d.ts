@@ -3329,8 +3329,7 @@ export interface components {
             recordedAt: string;
             /** @description Stored report file a report file download read. */
             reportFileId?: string | null;
-            /** @description Display name of the reviewer an audit team invitation or removal is about. */
-            reviewerDisplayName?: string | null;
+            reviewer: null | components["schemas"]["PersonRef"];
             role?: null | components["schemas"]["Role"];
             /** @description Title of the applicability statement the event is about. */
             statementTitle?: string | null;
@@ -3751,7 +3750,7 @@ export interface components {
             documentVersions?: components["schemas"]["SelectedDocumentVersion"][];
             engagement: components["schemas"]["AuditEngagement"];
             githubWindowSample?: null | components["schemas"]["GitHubWindowSample"];
-            manualEvidenceSelections?: components["schemas"]["ManualEvidenceSelection"][];
+            manualEvidenceSelections?: components["schemas"]["PinnedManualEvidence"][];
             /** @description Policy revisions in force on the as-of date or during the period. */
             policies?: components["schemas"]["SelectedPolicy"][];
             prowlerEvidence?: components["schemas"]["SelectedProwlerEvidence"][];
@@ -5082,6 +5081,7 @@ export interface components {
             id: string;
             /** Format: date-time */
             linkedAt: string;
+            linkedBy: components["schemas"]["PersonRef"];
             linkedByMemberId: string;
             /** @description Recorded outcome of the linked check revision. */
             result: components["schemas"]["CheckStatus"];
@@ -6348,6 +6348,7 @@ export interface components {
              *     day the evidence is about and governs every period check.
              */
             recordedAt: string;
+            submittedBy?: null | components["schemas"]["PersonRef"];
             submittedByMemberId: string;
             title: string;
         };
@@ -6529,10 +6530,19 @@ export interface components {
         Observation: {
             detail: string;
             id: string;
+            /**
+             * @description What names this observation's record at its source (a GitHub account and review number),
+             *     for the check's Details. Absent on an observation recorded without any.
+             */
+            identifiers?: components["schemas"]["ObservationIdentifier"][] | null;
             label: string;
             /** Format: date-time */
             recordedAt: string;
             source: string;
+        };
+        ObservationIdentifier: {
+            label: string;
+            value: string;
         };
         OffboardVendor: components["schemas"]["VendorRevisionBinding"] & {
             /** @description How the return or deletion of data was confirmed, up to 2,000 characters. */
@@ -6806,6 +6816,18 @@ export interface components {
         };
         /** @enum {string} */
         PinnedExceptionCheckResult: "failed";
+        /**
+         * @description A pinned manual evidence record as the engagement lists it: by its title and the title of the
+         *     control it was recorded for, at the revision it was recorded for.
+         */
+        PinnedManualEvidence: {
+            controlId: string;
+            /** Format: int32 */
+            controlRevision: number;
+            controlTitle: string;
+            manualEvidenceId: string;
+            title: string;
+        };
         /** @description A selected check revision or external report with the title people know it by. */
         PinnedSelection: {
             checkId: string;
@@ -7160,6 +7182,7 @@ export interface components {
             resourceId: string;
             scannerVersion: string;
             sourceDigest: string;
+            submittedBy?: null | components["schemas"]["PersonRef"];
             submittedByMemberId: string;
         };
         ProwlerEvidencePage: {
@@ -8916,6 +8939,7 @@ export interface components {
         VerifiedRetest: {
             /** Format: date-time */
             linkedAt: string;
+            linkedBy: components["schemas"]["PersonRef"];
             linkedByMemberId: string;
             /** Format: date-time */
             observedAt: string;
@@ -8925,6 +8949,7 @@ export interface components {
             remediationId: string;
             /** Format: date-time */
             verifiedAt: string;
+            verifiedBy: components["schemas"]["PersonRef"];
             verifiedByMemberId: string;
         };
         VerifyConnectionRequest: {

@@ -13,6 +13,7 @@ use crate::{
         positive_id,
         prowler::{FIELDS, ProwlerEvidence},
     },
+    people::{NamesPeople, PersonRef, person_sql},
 };
 
 #[derive(Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize, ToSchema)]
@@ -37,6 +38,12 @@ pub(super) struct SelectedProwlerEvidence {
     control_id: String,
     #[sqlx(json)]
     evidence: ProwlerEvidence,
+}
+
+impl NamesPeople for SelectedProwlerEvidence {
+    fn people(&mut self) -> Vec<&mut PersonRef> {
+        self.evidence.people()
+    }
 }
 
 /// Governing date of a retained Prowler result: the UTC date it was observed.
@@ -110,6 +117,7 @@ pub(super) async fn attach(
     Ok(())
 }
 
+/// The selected results as they were pinned, which is what the handoff export carries.
 pub(super) async fn selected(
     connection: &mut PgConnection,
     engagement: &AuditEngagement,
@@ -119,6 +127,29 @@ pub(super) async fn selected(
          WHERE workspace_id=$1 AND engagement_id=$2
          ORDER BY s.control_id,s.prowler_evidence_id LIMIT $3",
     )
+    .bind(&engagement.workspace_id)
+    .bind(&engagement.id)
+    .bind((MAX_SELECTIONS + 1) as i64)
+    .fetch_all(connection)
+    .await
+    .map_err(access::unavailable)
+}
+
+/// [`selected`] with each result's submitter named, as the engagement screen shows them. The
+/// pinned copy stays as it was: the name is read from the member's profile, not stored in it.
+pub(super) async fn named(
+    connection: &mut PgConnection,
+    engagement: &AuditEngagement,
+) -> Result<Vec<SelectedProwlerEvidence>, ApiFailure> {
+    sqlx::query_as(concat!(
+        "SELECT s.control_id::text AS control_id,
+                COALESCE(jsonb_set(s.evidence, '{submittedBy}', ",
+        person_sql!("s.workspace_id", "s.evidence->>'submittedByMemberId'"),
+        "), s.evidence) AS evidence
+         FROM audit_engagement_prowler_evidence s
+         WHERE s.workspace_id=$1 AND s.engagement_id=$2
+         ORDER BY s.control_id,s.prowler_evidence_id LIMIT $3",
+    ))
     .bind(&engagement.workspace_id)
     .bind(&engagement.id)
     .bind((MAX_SELECTIONS + 1) as i64)

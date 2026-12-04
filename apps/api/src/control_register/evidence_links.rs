@@ -22,11 +22,19 @@ use crate::{
     check_review::{self, ReviewFailure},
     check_review_store as reviews,
     checks::CheckStatus,
+    people::{PersonRef, person_sql},
 };
 
-const LINK_SELECT: &str = "SELECT id::text AS id, control_revision, check_id, check_title,
-            result, checked_at, evidence_revision_digest, linked_at, linked_by_member_id
-     FROM control_evidence_links WHERE workspace_id=$1 AND control_id=$2";
+const LINK_SELECT: &str = concat!(
+    "SELECT id::text AS id, control_revision, check_id, check_title,
+            result, checked_at, evidence_revision_digest, linked_at, linked_by_member_id, ",
+    person_sql!(
+        "control_evidence_links.workspace_id",
+        "control_evidence_links.linked_by_member_id"
+    ),
+    " AS linked_by
+     FROM control_evidence_links WHERE workspace_id=$1 AND control_id=$2"
+);
 
 #[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -71,6 +79,8 @@ struct EvidenceLink {
     evidence_revision_digest: String,
     linked_at: DateTime<Utc>,
     linked_by_member_id: String,
+    #[sqlx(json)]
+    linked_by: PersonRef,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -290,14 +300,19 @@ pub(crate) async fn attach(
     .await
     .map_err(|_| evidence_unavailable())?;
 
-    let link = sqlx::query_as(
+    let link = sqlx::query_as(concat!(
         "INSERT INTO control_evidence_links
              (workspace_id,control_id,control_revision,check_id,evidence_revision_digest,
               check_title,result,checked_at,linked_by_member_id)
          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
          RETURNING id::text AS id, control_revision, check_id, check_title, result, checked_at,
-                   evidence_revision_digest, linked_at, linked_by_member_id",
-    )
+                   evidence_revision_digest, linked_at, linked_by_member_id, ",
+        person_sql!(
+            "control_evidence_links.workspace_id",
+            "control_evidence_links.linked_by_member_id"
+        ),
+        " AS linked_by"
+    ))
     .bind(&member.workspace_id)
     .bind(id)
     .bind(input.expected_revision)

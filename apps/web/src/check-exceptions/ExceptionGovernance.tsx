@@ -11,9 +11,9 @@ import { List, ListItem } from "@astryxdesign/core/List";
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { evidenceHref } from "../overview-workflow/workflowState";
+import { MemberPerson } from "../people/useMemberPeople";
 import { DateText } from "../ui/DateText";
 import { Identifier } from "../ui/Identifier";
-import { Person } from "../ui/Person";
 import { DueText } from "../ui/status/DueText";
 import { ExceptionStateText, expiryLabel } from "../ui/status/ExceptionStateText";
 import { CoveredBy, CoveredRuns } from "./ExceptionCoverage";
@@ -35,14 +35,8 @@ function ExceptionRecord({ proposal }: { proposal: CheckException }) {
   return (
     <VStack gap={3}>
       <MetadataList label={{ position: "top" }}>
-        <MetadataListItem label="Owner">
-          {proposal.owner ? <Person person={proposal.owner} /> : <Identifier value={proposal.ownerMemberId} label="owner member ID" />}
-        </MetadataListItem>
-        <MetadataListItem label="Proposed by">
-          {proposal.proposedBy
-            ? <Person person={proposal.proposedBy} />
-            : <Identifier value={proposal.proposedByMemberId} label="proposer member ID" />}
-        </MetadataListItem>
+        <MetadataListItem label="Owner"><MemberPerson person={proposal.owner} /></MetadataListItem>
+        <MetadataListItem label="Proposed by"><MemberPerson person={proposal.proposedBy} /></MetadataListItem>
         <MetadataListItem label="Proposed"><DateText value={proposal.proposedAt} withTime /></MetadataListItem>
         {expiry && <MetadataListItem label={expiry}><DateText value={proposal.expiresAt} withTime /></MetadataListItem>}
         {proposal.riskTitle && (
@@ -60,11 +54,7 @@ function ExceptionRecord({ proposal }: { proposal: CheckException }) {
         {decision && (
           <>
             <MetadataListItem label="Recorded decision">{decisionLabels[decision.decision]}</MetadataListItem>
-            <MetadataListItem label="Decided by">
-              {decision.decidedBy
-                ? <Person person={decision.decidedBy} />
-                : <Identifier value={decision.decidedByMemberId} label="decider member ID" />}
-            </MetadataListItem>
+            <MetadataListItem label="Decided by"><MemberPerson person={decision.decidedBy} /></MetadataListItem>
             <MetadataListItem label="Decided"><DateText value={decision.decidedAt} withTime /></MetadataListItem>
             <MetadataListItem label="Decision rationale"><Text className="auditor-prose">{decision.reason}</Text></MetadataListItem>
           </>
@@ -160,9 +150,9 @@ function RetestSummary({ retest }: { retest: VerifiedRetest }) {
           <Identifier value={retest.proofEvidenceRevisionDigest} label="proof revision fingerprint" />
         </MetadataListItem>
         <MetadataListItem label="Observed"><DateText value={retest.observedAt} withTime /></MetadataListItem>
-        <MetadataListItem label="Verified by"><Identifier value={retest.verifiedByMemberId} label="verifier member ID" /></MetadataListItem>
+        <MetadataListItem label="Verified by"><MemberPerson person={retest.verifiedBy} /></MetadataListItem>
         <MetadataListItem label="Verified"><DateText value={retest.verifiedAt} withTime /></MetadataListItem>
-        <MetadataListItem label="Linked by"><Identifier value={retest.linkedByMemberId} label="linker member ID" /></MetadataListItem>
+        <MetadataListItem label="Linked by"><MemberPerson person={retest.linkedBy} /></MetadataListItem>
         <MetadataListItem label="Linked"><DateText value={retest.linkedAt} withTime /></MetadataListItem>
       </MetadataList>
     </VStack>

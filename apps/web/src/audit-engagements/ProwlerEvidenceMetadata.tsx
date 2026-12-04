@@ -4,6 +4,7 @@ import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList"
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import type { ProwlerEvidence } from "../controls/prowlerEvidenceTransport";
+import { MemberPerson } from "../people/useMemberPeople";
 import { Identifier } from "../ui/Identifier";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import { ImportFreshnessText, ScannerCoverageText, ScannerVerdictText } from "../ui/status/ScannerReportText";
@@ -72,7 +73,7 @@ export default function ProwlerEvidenceMetadata({
           <Identifier value={evidence.sourceDigest} label="source fingerprint" />
         </MetadataListItem>
         <MetadataListItem label="Submitted by">
-          <Code className="engagements-code"><bdi>{evidence.submittedByMemberId}</bdi></Code>
+          <MemberPerson person={evidence.submittedBy} />
         </MetadataListItem>
         <MetadataListItem label="Recorded">
           <CheckTimestamp value={evidence.recordedAt} />

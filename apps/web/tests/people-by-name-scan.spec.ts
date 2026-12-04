@@ -3,6 +3,7 @@ import type { WorkspaceAccess } from "../src/api";
 import type { Control } from "../src/controls/transport";
 import type { Finding, Report } from "../src/external-findings/transport";
 import type { PersonRecord } from "../src/ui/Person";
+import { exampleStartHrefs } from "../src/example-roles/transport";
 import { roleViewKeys, views, type ViewKey } from "../src/workspace-nav";
 import { person } from "./support/people";
 
@@ -55,7 +56,9 @@ for (const role of roles) {
     await page.goto("/");
     const chooser = page.getByRole("region", { name: "Example workspace" });
     await chooser.getByRole("button", { name: new RegExp(`^${role}`) }).click();
-    await page.waitForURL((url) => url.pathname === "/" || url.search.length > 0);
+    // The role's start screen is a path of its own (/audit-engagements, /external-findings, ...).
+    await expect(chooser).toHaveCount(0);
+    await page.waitForURL((url) => url.pathname === exampleStartHrefs[roleKeys[role]]);
     const found = await memberIdLines(page, `${role} start`);
     const keys: readonly ViewKey[] = role === "Participant"
       ? ["assigned-policies"]
@@ -145,7 +148,10 @@ test.describe("a workspace outside the example", () => {
     const roster = page.waitForResponse("**/api/example/roster");
     await page.goto(`/?view=findings&finding=${finding.id}`);
     await roster;
-    await expect(page.getByRole("region", { name: "Report history", exact: true })).toContainText(daniel.id);
+    const history = page.getByRole("region", { name: "Report history", exact: true });
+    // A report the response sent no person for names no one by ID and takes no name from another workspace's roster.
+    await expect(history).toContainText("Unknown member");
+    await expect(history).not.toContainText(daniel.id);
     await expect(page.getByText("Example Person")).toHaveCount(0);
   });
 
@@ -153,6 +159,10 @@ test.describe("a workspace outside the example", () => {
     await mockSession(page, operator);
     await page.route(/\/api\/controls(?:\?|$)/, (route) =>
       route.fulfill({ json: { access: operator, controls: [control], nextBefore: null } }));
+    await page.route(`**/api/controls/${control.id}/evidence-periods*`, (route) =>
+      route.fulfill({ json: { access: operator, revision: control.revision, periods: [], nextBefore: null } }));
+    await page.route(`**/api/controls/${control.id}/policies*`, (route) =>
+      route.fulfill({ json: { access: operator, links: [], nextBefore: null } }));
     await page.route("**/api/workspace/members*", (route) => route.fulfill({ json: {
       access: operator, memberIds: [priya.id, lena.id], nextAfter: null,
       members: [priya, lena].map(({ id, displayName }) => ({ memberId: id, displayName, role: "operator" })),

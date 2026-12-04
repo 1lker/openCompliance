@@ -194,7 +194,7 @@ export default function ControlRegister({
                   />
                 ),
               },
-              { key: "owner", header: "Owner", width: proportional(1, { minWidth: 132 }), renderCell: (control) => <MemberPerson person={control.owner} memberId={control.ownerMemberId} operator={control.ownerActive} /> },
+              { key: "owner", header: "Owner", width: proportional(1, { minWidth: 132 }), renderCell: (control) => <MemberPerson person={control.owner} operator={control.ownerActive} /> },
               {
                 key: "evidenceType",
                 header: "Evidence type",

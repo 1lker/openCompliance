@@ -4,6 +4,7 @@ import type { Control } from "../src/controls/transport";
 import type { components } from "../src/generated/schema";
 import { scanAccessibility } from "./support/accessibility";
 import { fieldError } from "./support/fields";
+import { person } from "./support/people";
 import { notifications } from "./support/toast";
 
 type RecordEvidence = components["schemas"]["RecordManualEvidence"];
@@ -44,6 +45,7 @@ function recorded(input: RecordEvidence) {
     documentDigest: input.documentDigest,
     recordedAt: "2026-12-02T12:30:00Z",
     submittedByMemberId: input.memberId,
+    submittedBy: person(input.memberId, "Priya Shah"),
     acceptance: null,
   };
 }
@@ -114,7 +116,8 @@ test("records only document metadata with a stable retry and retains older manua
   await expect(record.getByText(metadata.documentReference, { exact: true })).toBeVisible();
   await expect(record.getByRole("button", { name: "Copy SHA-256 hash" })).toBeVisible();
   await expect(record.getByText(metadata.documentDigest)).toHaveCount(0);
-  await expect(record.getByText(operator.memberId, { exact: true })).toBeVisible();
+  await expect(record).toContainText("Submitted by Priya Shah");
+  await expect(record).not.toContainText(operator.memberId);
   await expect(record.locator(`time[datetime="${metadata.evidenceOn}"]`)).toBeVisible();
   await expect(record.locator('time[datetime="2026-12-02T12:30:00Z"]')).toBeVisible();
   await expect(record.getByRole("link")).toHaveCount(0);
@@ -239,5 +242,8 @@ test("an accepted upload reads as its file with a download; a reference reads as
   await expect(uploaded.locator(referenceOnly, { hasText: "Reference only, no stored file" })).toHaveCount(0);
   const reference = section.getByRole("listitem").filter({ hasText: metadata.title });
   await expect(reference.locator(referenceOnly, { hasText: "Reference only, no stored file" })).toBeVisible();
+  // A record whose response sent no person for its submitter reads "Unknown member", never the member ID.
+  await expect(reference).toContainText("Submitted by Unknown member");
+  await expect(reference).not.toContainText(operator.memberId);
   await expect(reference.getByRole("link")).toHaveCount(0);
 });

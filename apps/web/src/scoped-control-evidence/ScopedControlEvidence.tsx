@@ -342,7 +342,6 @@ export default function ScopedControlEvidence({
                               )}
                               <MemberPerson
                                 person={control.owner}
-                                memberId={control.ownerMemberId}
                                 operator={control.ownerActive}
                                 secondary={`Owner · Revision ${control.revision}`}
                               />

@@ -17,6 +17,8 @@ import { DateText } from "../ui/DateText";
 import { Identifier } from "../ui/Identifier";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { CheckSourceFacts } from "./CheckSourceFacts";
+import { observationDetail } from "./observationDetail";
+import { observationIdentifierItems } from "./observationIdentifiers";
 
 export function CheckDetail({
   check,
@@ -89,7 +91,7 @@ export function CheckDetail({
                 description={
                   <VStack as="span" gap={1}>
                     <Text color="secondary">
-                      <span className="observation-detail">{observation.detail}</span>
+                      <span className="observation-detail">{observationDetail(observation.detail)}</span>
                     </Text>
                     <Text type="supporting" color="secondary">
                       <DateText value={observation.recordedAt} withTime />
@@ -112,6 +114,7 @@ export function CheckDetail({
         <Heading level={3} id="check-details-heading">Details</Heading>
         <MetadataList label={{ position: "top" }}>
           <MetadataListItem label="Check"><Identifier value={check.id} label="check" /></MetadataListItem>
+          {observationIdentifierItems(check.observations)}
           {shownRevision?.checkId === check.id && (
             <MetadataListItem label="Revision fingerprint">
               <Identifier value={shownRevision.digest} label="revision fingerprint" />

@@ -25,15 +25,34 @@ use crate::{
     access::{self, Member},
     api_error,
     oidc_routes::setting,
+    people::{NamesPeople, PersonRef, person_sql},
     valid_id,
 };
 use report::{CHECK_ID, ReportError, ReportedVerdict, SCANNER_VERSION};
 
 // A source byte can occupy six bytes in a JSON string. Reserve space for the attachment fields.
 pub(crate) const BODY_LIMIT: usize = 6 * report::MAX_REPORT_BYTES + 2048;
-pub(crate) const FIELDS: &str = "id::text AS id,control_revision,scanner_version,account_id,check_id,resource_id,
+macro_rules! columns {
+    () => {
+        "id::text AS id,control_revision,scanner_version,account_id,check_id,resource_id,
     observed_at,source_digest,reported_verdict,reported_coverage,submitted_by_member_id,recorded_at,
-    CASE WHEN recorded_at-observed_at > interval '24 hours' THEN 'stale' ELSE 'recent' END AS freshness_at_import";
+    CASE WHEN recorded_at-observed_at > interval '24 hours' THEN 'stale' ELSE 'recent' END AS freshness_at_import"
+    };
+}
+
+/// A result as it is retained and pinned: without the people it names.
+pub(crate) const FIELDS: &str = concat!(columns!(), ",NULL::jsonb AS submitted_by");
+
+/// A result with its submitter by display name, for the control's own list.
+const NAMED_FIELDS: &str = concat!(
+    columns!(),
+    ",",
+    person_sql!(
+        "control_prowler_evidence.workspace_id",
+        "control_prowler_evidence.submitted_by_member_id"
+    ),
+    " AS submitted_by"
+);
 
 #[derive(Clone)]
 pub(crate) struct ImportScope {
@@ -143,7 +162,18 @@ pub(crate) struct ProwlerEvidence {
     reported_coverage: ReportedCoverage,
     freshness_at_import: FreshnessAtImport,
     submitted_by_member_id: String,
+    /// The submitter by display name. People by name are left out of what an engagement pins and
+    /// of the handoff export, which keeps its format.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[sqlx(json(nullable))]
+    submitted_by: Option<PersonRef>,
     recorded_at: DateTime<Utc>,
+}
+
+impl NamesPeople for ProwlerEvidence {
+    fn people(&mut self) -> Vec<&mut PersonRef> {
+        self.submitted_by.iter_mut().collect()
+    }
 }
 
 #[derive(Serialize, ToSchema)]
@@ -190,7 +220,7 @@ pub(crate) async fn list(
     let before = query.before.as_deref().map(positive_id).transpose()?;
     require_control(&mut tx, &member, id, false).await?;
     let mut evidence = sqlx::query_as::<_, ProwlerEvidence>(&format!(
-        "SELECT {FIELDS} FROM control_prowler_evidence
+        "SELECT {NAMED_FIELDS} FROM control_prowler_evidence
          WHERE workspace_id=$1 AND control_id=$2 AND ($3::bigint IS NULL OR id<$3)
          ORDER BY control_prowler_evidence.id DESC LIMIT $4"
     ))
@@ -250,7 +280,7 @@ pub(crate) async fn attach(
     let source_digest = report::source_digest(&input.report).map_err(report_error)?;
     let coverage = ReportedCoverage::from(input.collection_complete);
     let saved = sqlx::query_as::<_, ProwlerEvidence>(&format!(
-        "SELECT {FIELDS} FROM control_prowler_evidence
+        "SELECT {NAMED_FIELDS} FROM control_prowler_evidence
          WHERE workspace_id=$1 AND control_id=$2 AND submitted_by_member_id=$3 AND request_id=$4"
     ))
     .bind(&member.workspace_id)
@@ -301,7 +331,7 @@ pub(crate) async fn attach(
               observed_at,source_digest,reported_verdict,reported_coverage,submitted_by_member_id,recorded_at,request_id)
          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
          ON CONFLICT (workspace_id,control_id,control_revision,source_digest) DO NOTHING
-         RETURNING {FIELDS}"
+         RETURNING {NAMED_FIELDS}"
     ))
     .bind(&member.workspace_id)
     .bind(id)

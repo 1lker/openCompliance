@@ -13,6 +13,10 @@ use crate::{
     github_transport::{Capture, Repository, SourceError},
 };
 
+/// How a recorded review names its author when the capture holds no GitHub login for them: every
+/// capture made before logins were stored, and an account whose login GitHub did not send.
+pub(crate) const UNRECORDED_LOGIN: &str = "a GitHub account whose login was not recorded";
+
 #[derive(Debug)]
 pub(crate) struct StoredCapture {
     pub(crate) check_id: String,
@@ -212,6 +216,15 @@ struct Observation {
     detail: String,
     recorded_at: DateTime<Utc>,
     source: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    identifiers: Option<[Identifier; 2]>,
+}
+
+/// A number GitHub gave a record, kept for the check's Details.
+#[derive(Serialize)]
+struct Identifier {
+    label: &'static str,
+    value: String,
 }
 
 impl Observation {
@@ -373,10 +386,12 @@ async fn store(
 
         let facts = observations(&record, recorded_at);
         sqlx::query(
-            "INSERT INTO observations (workspace_id, id, check_id, label, detail, recorded_at, source)
-             SELECT $1, $2 || ':' || facts.id, $2, facts.label, facts.detail, facts.recorded_at, facts.source
+            "INSERT INTO observations (workspace_id, id, check_id, label, detail, recorded_at, source, identifiers)
+             SELECT $1, $2 || ':' || facts.id, $2, facts.label, facts.detail, facts.recorded_at, facts.source,
+                    facts.identifiers
              FROM jsonb_to_recordset($3::jsonb)
-                  AS facts(id text, label text, detail text, recorded_at timestamptz, source text)",
+                  AS facts(id text, label text, detail text, recorded_at timestamptz, source text,
+                           identifiers jsonb)",
         )
         .bind(workspace)
         .bind(&check_id)
@@ -418,7 +433,9 @@ async fn store(
     Ok(StoredCapture { check_id, outcome })
 }
 
-/// Identify the recorded revision, including the original display slug for legacy captures.
+/// Identify the recorded revision, including the original display slug for legacy captures. A
+/// reviewer's login is a label for readers and is not part of the identity: a capture made before
+/// logins were stored and one made after it of the same pull request are the same revision.
 pub(crate) fn capture_identity(
     mut document: serde_json::Value,
 ) -> Result<(String, serde_json::Value), StoreError> {
@@ -429,6 +446,16 @@ pub(crate) fn capture_identity(
         .is_some_and(|id| id > 0)
     {
         fields.remove("repository");
+    }
+    if let Some(reviews) = document
+        .pointer_mut("/snapshot/reviews")
+        .and_then(serde_json::Value::as_array_mut)
+    {
+        for review in reviews {
+            if let Some(fields) = review.as_object_mut() {
+                fields.remove("reviewerLogin");
+            }
+        }
     }
     document.sort_all_objects();
     let digest =
@@ -486,6 +513,7 @@ fn observations(record: &Record, recorded_at: DateTime<Utc>) -> Vec<Observation>
         detail: coverage_detail,
         recorded_at,
         source: source("GitHub REST collection"),
+        identifiers: None,
     }];
 
     if let Some(merged_at) = snapshot.merged_at {
@@ -502,12 +530,13 @@ fn observations(record: &Record, recorded_at: DateTime<Utc>) -> Vec<Observation>
             detail,
             recorded_at: merged_at,
             source: source("GitHub REST pull request"),
+            identifiers: None,
         });
     }
 
     if let Some(reviews) = &snapshot.reviews {
         for (index, review) in reviews.iter().enumerate() {
-            let (Some(id), Some(reviewer), Some(submitted_at), Some(state)) = (
+            let (Some(review_id), Some(reviewer_id), Some(submitted_at), Some(state)) = (
                 review.id,
                 review.reviewer_id,
                 review.submitted_at,
@@ -521,8 +550,8 @@ fn observations(record: &Record, recorded_at: DateTime<Utc>) -> Vec<Observation>
                 ReviewState::Commented => "commented",
                 ReviewState::Dismissed => "dismissed",
             };
-            let mut detail =
-                format!("{reporter} records review #{id} by actor #{reviewer} as {state}.");
+            let reviewer = review.reviewer_login.as_deref().unwrap_or(UNRECORDED_LOGIN);
+            let mut detail = format!("{reporter} records a review by {reviewer} as {state}.");
             if let Some(commit_sha) = &review.commit_sha {
                 detail.push_str(&format!(" Reviewed commit {}.", commit_sha.as_str()));
             }
@@ -532,6 +561,16 @@ fn observations(record: &Record, recorded_at: DateTime<Utc>) -> Vec<Observation>
                 detail,
                 recorded_at: submitted_at,
                 source: source("GitHub REST pull request reviews"),
+                identifiers: Some([
+                    Identifier {
+                        label: "GitHub account",
+                        value: reviewer_id.to_string(),
+                    },
+                    Identifier {
+                        label: "Review",
+                        value: review_id.to_string(),
+                    },
+                ]),
             });
         }
     }
@@ -559,6 +598,7 @@ fn observations(record: &Record, recorded_at: DateTime<Utc>) -> Vec<Observation>
                 ),
                 recorded_at: dismissed_at,
                 source: source("GitHub REST pull request issue events"),
+                identifiers: None,
             });
         }
     }
@@ -596,6 +636,7 @@ mod tests {
         Review {
             id: Some(id(3)),
             reviewer_id: Some(id(2)),
+            reviewer_login: None,
             submitted_at: Some(timestamp(10)),
             state: Some(ReviewState::Approved),
             commit_sha: head(),
@@ -606,6 +647,7 @@ mod tests {
         let dismissed = Review {
             id: Some(id(4)),
             reviewer_id: Some(id(5)),
+            reviewer_login: None,
             submitted_at: Some(timestamp(11)),
             state: Some(ReviewState::Dismissed),
             commit_sha: head(),
@@ -654,6 +696,72 @@ mod tests {
         assert_eq!(
             github_approval::evaluate(&snapshot).outcome,
             Outcome::InsufficientEvidence
+        );
+    }
+
+    fn review_sentences(login: Option<&str>) -> Vec<String> {
+        let mut capture = capture(false);
+        for review in capture.snapshot.reviews.as_mut().unwrap() {
+            review.reviewer_login = login.map(str::to_owned);
+        }
+        let record = Record {
+            format_version: 1,
+            source: None,
+            repository_id: None,
+            repository: "example/approval".to_owned(),
+            pull_request: id(7),
+            evaluation: github_approval::evaluate(&capture.snapshot),
+            snapshot: capture.snapshot,
+            review_failure: None,
+            dismissal_failure: None,
+        };
+        observations(&record, timestamp(30))
+            .into_iter()
+            .filter(|fact| fact.label == "Pull request review")
+            .map(|fact| fact.detail)
+            .collect()
+    }
+
+    #[test]
+    fn a_new_capture_names_the_reviewer_by_login_and_never_by_an_account_or_review_number() {
+        assert_eq!(
+            review_sentences(Some("octocat")),
+            [
+                "GitHub records a review by octocat as approved. Reviewed commit aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.",
+                "GitHub records a review by octocat as dismissed. Reviewed commit aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.",
+            ]
+        );
+        for sentence in review_sentences(None) {
+            assert!(sentence.contains(UNRECORDED_LOGIN), "{sentence}");
+            assert!(!sentence.contains("actor #") && !sentence.contains("review #"));
+        }
+    }
+
+    #[test]
+    fn a_reviewers_login_is_not_part_of_the_recorded_revision() {
+        let record = |login: Option<&str>| {
+            let mut capture = capture(false);
+            for review in capture.snapshot.reviews.as_mut().unwrap() {
+                review.reviewer_login = login.map(str::to_owned);
+            }
+            serde_json::json!({
+                "formatVersion": 1, "repositoryId": 61, "repository": "example/approval",
+                "pullRequest": 7, "snapshot": serde_json::to_value(&capture.snapshot).unwrap(),
+            })
+        };
+        let without = capture_identity(record(None)).unwrap();
+        let with = capture_identity(record(Some("octocat"))).unwrap();
+        assert_eq!(with, without);
+        assert!(
+            with.1
+                .pointer("/snapshot/reviews/0/reviewerLogin")
+                .is_none()
+        );
+        assert_ne!(
+            capture_identity(record(Some("octocat"))).unwrap().0,
+            capture_identity(serde_json::json!({"formatVersion": 1, "pullRequest": 8}))
+                .unwrap()
+                .0
         );
     }
 

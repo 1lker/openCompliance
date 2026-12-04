@@ -6,6 +6,9 @@ import { VStack } from "@astryxdesign/core/VStack";
 import { Fragment, type ReactNode } from "react";
 import "./icons";
 import "./ui.css";
+import { UNNAMED_PERSON_LABEL, personName } from "./personName";
+
+export { UNNAMED_PERSON_LABEL, personName };
 
 /**
  * A person as the API returns them: always with a display name. `active` (still a member of the
@@ -14,14 +17,10 @@ import "./ui.css";
 export type PersonRecord = { id: string; displayName: string; active?: boolean };
 
 export const NO_OWNER_LABEL = "No owner";
-export const UNNAMED_PERSON_LABEL = "Name not set";
+/** A member ID with no person in the response: a gap to close on the server, never shown as the ID. */
+export const UNKNOWN_MEMBER_LABEL = "Unknown member";
 export const INACTIVE_PERSON_LABEL = "Left the workspace";
 export const FORMER_OPERATOR_LABEL = "No longer an operator";
-
-/** The name a person is shown by inside a sentence: the display name, or "Name not set". */
-export function personName(person: PersonRecord): string {
-  return person.displayName.trim() || UNNAMED_PERSON_LABEL;
-}
 
 /**
  * Why a named person can no longer act here: they left the workspace, or (when the record says

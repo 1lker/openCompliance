@@ -245,7 +245,8 @@ test("picks an exact saved scope including duplicate names and distinguishes evi
   await expect(rows).toHaveCount(3);
   await expect(rows.nth(0)).toContainText("Manual custody and linked check evidence on revision 2");
   await expect(rows.nth(1)).toContainText("No evidence on current revision 3; recorded evidence exists only on an earlier scoped revision");
-  await expect(rows.nth(1)).toContainText(controlEarlierOnly.ownerMemberId);
+  await expect(rows.nth(1)).toContainText("Unknown member");
+  await expect(rows.nth(1)).not.toContainText(controlEarlierOnly.ownerMemberId);
   await expect(rows.nth(1)).toContainText("Owner · Revision 3 · No longer an operator");
   await expect(rows.nth(1)).not.toContainText("Left the workspace");
   await expect(rows.nth(2)).toContainText("No manual custody or linked check evidence recorded on revision 1 or earlier scoped revisions");

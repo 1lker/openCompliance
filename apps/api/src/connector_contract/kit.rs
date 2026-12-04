@@ -113,6 +113,7 @@ fn review(review: u64, state: ReviewState) -> Review {
     Review {
         id: Some(id(review)),
         reviewer_id: Some(id(2)),
+        reviewer_login: None,
         submitted_at: Some(time(10 + i64::try_from(review).unwrap())),
         state: Some(state),
         commit_sha: Some(CommitSha::try_from("a".repeat(40)).unwrap()),

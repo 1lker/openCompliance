@@ -99,6 +99,16 @@ async fn verified_retest_pins_archived_failure_and_passing_proof_without_grantin
     let operator = sign_in(&app, &operator_code).await;
     let foreign = sign_in(&app, &foreign_code).await;
     let reviewer = sign_in(&app, &reviewer_code).await;
+    sqlx::query(
+        "INSERT INTO workspace_member_profiles (workspace_id, member_id, display_name)
+         VALUES ($1, 'operator', 'Priya Shah'), ($2, 'operator', 'Foreign Operator'),
+                ($2, 'stranger', 'Lena Fischer')",
+    )
+    .bind(&workspace)
+    .bind(&foreign_workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
     let failed_review = format!("/api/checks/{failed}/review");
     let passed_review = format!("/api/checks/{passed}/review");
     let (status, original) = call(&app, &failed_review, &operator, None).await;
@@ -231,6 +241,9 @@ async fn verified_retest_pins_archived_failure_and_passing_proof_without_grantin
     assert_eq!(summary["verifiedAt"], verified["proof"]["verifiedAt"]);
     assert_eq!(summary["verifiedByMemberId"], "operator");
     assert_eq!(summary["linkedByMemberId"], "operator");
+    let priya = json!({"id":"operator","displayName":"Priya Shah","active":true});
+    assert_eq!(summary["verifiedBy"], priya);
+    assert_eq!(summary["linkedBy"], priya);
     assert_eq!(linked["eligible"], false);
     let (status, readiness) =
         call(&app, "/api/workspace/readiness/exceptions", &operator, None).await;
@@ -281,7 +294,31 @@ async fn verified_retest_pins_archived_failure_and_passing_proof_without_grantin
         )
     );
     let (_, review) = call(&app, &read, &reviewer, None).await;
-    assert_eq!(&review["exception"]["verifiedRetest"], summary);
+    assert_eq!(
+        review["exception"]["verifiedRetest"],
+        crate::people::without_status(summary)
+    );
+    // A member is named from this workspace's profiles only: one who has a name just in another
+    // workspace is a member ID with no name here.
+    sqlx::query(
+        "UPDATE github_remediations SET verified_by='stranger' WHERE workspace_id=$1 AND id=$2",
+    )
+    .bind(&workspace)
+    .bind(task_id.parse::<i64>().unwrap())
+    .execute(&pool)
+    .await
+    .unwrap();
+    let (status, stranger) = call(&app, &read, &operator, None).await;
+    assert_eq!(status, StatusCode::OK, "{stranger}");
+    let retest = &stranger["exception"]["verifiedRetest"];
+    assert_eq!(retest["verifiedByMemberId"], "stranger");
+    assert_eq!(
+        retest["verifiedBy"],
+        json!({"id":"stranger","displayName":"","active":false})
+    );
+    assert_eq!(retest["linkedBy"], priya);
+    assert!(!stranger.to_string().contains("Lena Fischer"));
+    assert!(!stranger.to_string().contains("Foreign Operator"));
     assert_eq!(
         call(&app, &passed_review, &reviewer, None).await,
         (StatusCode::NOT_FOUND, json!({"error":"not_found"}))

@@ -88,7 +88,7 @@ export default function PolicyControls({ access, policy, canWrite, onAccessChang
   const linked = (link: PolicyControlLink) => (
     <HStack gap={1} wrap="wrap" vAlign="center">
       <Text as="span" type="supporting"><DateText value={link.linkedAt} /> by</Text>
-      <MemberPerson person={link.linkedBy} memberId={link.linkedByMemberId} />
+      <MemberPerson person={link.linkedBy} />
       <Text as="span" type="supporting">at revision {link.policyRevision}</Text>
     </HStack>
   );
@@ -145,7 +145,7 @@ export default function PolicyControls({ access, policy, canWrite, onAccessChang
                     <Text as="span" type="supporting" color="secondary">
                       Linked <DateText value={link.linkedAt} />, unlinked {link.unlinkedAt && <DateText value={link.unlinkedAt} />} by
                     </Text>
-                    <MemberPerson person={link.unlinkedBy} memberId={link.unlinkedByMemberId ?? ""} />
+                    <MemberPerson person={link.unlinkedBy} />
                   </HStack>
                 </VStack>
               </li>

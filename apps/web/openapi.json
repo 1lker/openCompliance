@@ -21409,7 +21409,8 @@
           "controlRevision",
           "member",
           "actor",
-          "previousMember"
+          "previousMember",
+          "reviewer"
         ],
         "properties": {
           "accessChangeReason": {
@@ -21637,12 +21638,16 @@
             ],
             "description": "Stored report file a report file download read."
           },
-          "reviewerDisplayName": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "Display name of the reviewer an audit team invitation or removal is about."
+          "reviewer": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PersonRef",
+                "description": "The reviewer an audit team invitation or removal is about, by display name."
+              }
+            ]
           },
           "role": {
             "oneOf": [
@@ -23077,7 +23082,7 @@
           "manualEvidenceSelections": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/ManualEvidenceSelection"
+              "$ref": "#/components/schemas/PinnedManualEvidence"
             }
           },
           "policies": {
@@ -27691,7 +27696,8 @@
           "checkedAt",
           "evidenceRevisionDigest",
           "linkedAt",
-          "linkedByMemberId"
+          "linkedByMemberId",
+          "linkedBy"
         ],
         "properties": {
           "checkId": {
@@ -27717,6 +27723,9 @@
           "linkedAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "linkedBy": {
+            "$ref": "#/components/schemas/PersonRef"
           },
           "linkedByMemberId": {
             "type": "string"
@@ -32160,6 +32169,17 @@
                 "format": "date-time",
                 "description": "When the server recorded the evidence: its upload time. The evidence date says what\nday the evidence is about and governs every period check."
               },
+              "submittedBy": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/PersonRef",
+                    "description": "The submitter by display name. People by name are left out of the handoff export, which\nkeeps its format."
+                  }
+                ]
+              },
               "submittedByMemberId": {
                 "type": "string"
               },
@@ -32785,6 +32805,16 @@
           "id": {
             "type": "string"
           },
+          "identifiers": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/ObservationIdentifier"
+            },
+            "description": "What names this observation's record at its source (a GitHub account and review number),\nfor the check's Details. Absent on an observation recorded without any."
+          },
           "label": {
             "type": "string"
           },
@@ -32793,6 +32823,21 @@
             "format": "date-time"
           },
           "source": {
+            "type": "string"
+          }
+        }
+      },
+      "ObservationIdentifier": {
+        "type": "object",
+        "required": [
+          "label",
+          "value"
+        ],
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "value": {
             "type": "string"
           }
         }
@@ -33674,6 +33719,35 @@
         "enum": [
           "failed"
         ]
+      },
+      "PinnedManualEvidence": {
+        "type": "object",
+        "description": "A pinned manual evidence record as the engagement lists it: by its title and the title of the\ncontrol it was recorded for, at the revision it was recorded for.",
+        "required": [
+          "controlId",
+          "manualEvidenceId",
+          "title",
+          "controlTitle",
+          "controlRevision"
+        ],
+        "properties": {
+          "controlId": {
+            "type": "string"
+          },
+          "controlRevision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "controlTitle": {
+            "type": "string"
+          },
+          "manualEvidenceId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
       },
       "PinnedSelection": {
         "oneOf": [
@@ -34989,6 +35063,17 @@
           },
           "sourceDigest": {
             "type": "string"
+          },
+          "submittedBy": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PersonRef",
+                "description": "The submitter by display name. People by name are left out of what an engagement pins and\nof the handoff export, which keeps its format."
+              }
+            ]
           },
           "submittedByMemberId": {
             "type": "string"
@@ -41033,13 +41118,18 @@
           "observedAt",
           "verifiedAt",
           "verifiedByMemberId",
+          "verifiedBy",
           "linkedAt",
-          "linkedByMemberId"
+          "linkedByMemberId",
+          "linkedBy"
         ],
         "properties": {
           "linkedAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "linkedBy": {
+            "$ref": "#/components/schemas/PersonRef"
           },
           "linkedByMemberId": {
             "type": "string"
@@ -41063,6 +41153,9 @@
           "verifiedAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "verifiedBy": {
+            "$ref": "#/components/schemas/PersonRef"
           },
           "verifiedByMemberId": {
             "type": "string"

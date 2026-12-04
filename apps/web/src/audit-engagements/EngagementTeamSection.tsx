@@ -5,13 +5,10 @@ import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useState } from "react";
+import { memberInSentence, memberLabel } from "../people/personRecord";
 import { DateText } from "../ui/DateText";
 import { Person } from "../ui/Person";
 import type { AuditEngagement, EngagementReviewer } from "./types";
-
-export function reviewerName(reviewer: EngagementReviewer) {
-  return reviewer.displayName?.trim() || reviewer.memberId;
-}
 
 function reviewerSupport(reviewer: EngagementReviewer, currentMemberId: string) {
   if (reviewer.removedAt) {
@@ -42,7 +39,7 @@ export function EngagementTeamSection({ engagement, reviewers, currentMemberId, 
   const ordered = [...reviewers].sort((left, right) =>
     Number(left.removedAt !== null) - Number(right.removedAt !== null)
     || Number(right.lead) - Number(left.lead)
-    || reviewerName(left).localeCompare(reviewerName(right)));
+    || memberLabel(left).localeCompare(memberLabel(right)));
 
   return (
     <VStack as="section" gap={3} aria-labelledby="audit-team-heading">
@@ -71,7 +68,7 @@ export function EngagementTeamSection({ engagement, reviewers, currentMemberId, 
               )}
               endContent={canManage && reviewer.removedAt === null ? (
                 <MoreMenu
-                  label={`Actions for ${reviewerName(reviewer)}`}
+                  label={`Actions for ${memberInSentence(reviewer)}`}
                   size="lg"
                   alignment="end"
                   items={[{ label: "Remove reviewer", variant: "destructive", onClick: () => setRemoving(reviewer) }]}
@@ -84,7 +81,7 @@ export function EngagementTeamSection({ engagement, reviewers, currentMemberId, 
       <AlertDialog
         isOpen={Boolean(removing)}
         onOpenChange={(open) => { if (!open && !busy) setRemoving(undefined); }}
-        title={removing ? `Remove ${reviewerName(removing)} from ${engagement.title}?` : "Remove reviewer?"}
+        title={removing ? `Remove ${memberInSentence(removing)} from ${engagement.title}?` : "Remove reviewer?"}
         description="They lose access to this engagement now. Their recorded dispositions stay."
         actionLabel="Remove reviewer"
         actionVariant="destructive"

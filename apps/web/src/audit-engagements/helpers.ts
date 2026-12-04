@@ -6,6 +6,7 @@ import type {
   AuditEngagement,
   AuditFeedbackEvent,
   FeedbackSelection,
+  ManualEvidenceSelection,
   AuditFeedbackKind,
   AuditSelection,
   PinnedSelection,
@@ -16,6 +17,7 @@ import type {
   ParsedEngagementParams,
   PeriodRecord,
   PeriodState,
+  PinnedManualEvidenceSelection,
   PinnedProwlerCandidate,
   ProwlerEvidenceSelection,
   RecordPeriod,
@@ -474,6 +476,16 @@ export function isNotFoundError(error: unknown): boolean {
 /** Selection titles by `selectionKey`, as the engagement detail or the candidate lists name them. */
 export type SelectionTitles = ReadonlyMap<string, string>;
 
+/** Pinned manual evidence by its title, the control it was recorded for and that control's revision. */
+export function pinnedManualEvidenceLabel(item: PinnedManualEvidenceSelection): string {
+  return `Manual evidence · ${item.title}, control ${item.controlTitle}, revision ${item.controlRevision}`;
+}
+
+/** The key of manual evidence in `SelectionTitles`. */
+export function manualSelectionKey({ controlId, manualEvidenceId }: ManualEvidenceSelection): string {
+  return `manual_evidence:${controlId}:${manualEvidenceId}`;
+}
+
 /** A pinned check by its title, an external report by its finding's title and revision. */
 export function pinnedSelectionLabel(selection: PinnedSelection): string {
   return selection.kind === "check"
@@ -481,13 +493,19 @@ export function pinnedSelectionLabel(selection: PinnedSelection): string {
     : `External report · ${selection.title}, revision ${selection.revisionNumber}`;
 }
 
-export function selectionTitles(selections: readonly PinnedSelection[]): SelectionTitles {
-  return new Map(selections.map((selection) => [selectionKey(selection), pinnedSelectionLabel(selection)]));
+export function selectionTitles(
+  selections: readonly PinnedSelection[],
+  manualEvidence: readonly PinnedManualEvidenceSelection[] = [],
+): SelectionTitles {
+  return new Map([
+    ...selections.map((selection): [string, string] => [selectionKey(selection), pinnedSelectionLabel(selection)]),
+    ...manualEvidence.map((item): [string, string] => [manualSelectionKey(item), pinnedManualEvidenceLabel(item)]),
+  ]);
 }
 
 /** Names a selected item in words; an item whose title is not known is named by its kind, never by its ID. */
 export function formatSelectionLabel(selection: FeedbackSelection, titles: SelectionTitles = new Map()): string {
-  if (selection.kind === "manual_evidence") return `Manual evidence ${selection.manualEvidenceId} for control ${selection.controlId}, revision ${selection.controlRevision}`;
+  if (selection.kind === "manual_evidence") return titles.get(manualSelectionKey(selection)) ?? "Manual evidence";
   return titles.get(selectionKey(selection)) ?? (selection.kind === "check" ? "Check" : "External report");
 }
 

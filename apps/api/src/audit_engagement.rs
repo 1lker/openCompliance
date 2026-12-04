@@ -399,7 +399,7 @@ pub(crate) struct AuditEngagementDetail {
     reviewers: Vec<team::EngagementReviewer>,
     selections: Vec<PinnedSelection>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
-    manual_evidence_selections: Vec<manual_evidence::ManualEvidenceSelection>,
+    manual_evidence_selections: Vec<manual_evidence::PinnedManualEvidence>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     prowler_evidence: Vec<prowler::SelectedProwlerEvidence>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -679,8 +679,8 @@ pub(crate) async fn read(
         (MAX_SELECTIONS + 1) as i64,
     )
     .await?;
-    let manual_evidence_selections = manual_evidence::selections(&mut tx, &engagement).await?;
-    let prowler_evidence = prowler::selected(&mut tx, &engagement).await?;
+    let manual_evidence_selections = manual_evidence::pinned(&mut tx, &engagement).await?;
+    let mut prowler_evidence = prowler::named(&mut tx, &engagement).await?;
     let mut applicability_statement =
         applicability_statement::header(&mut tx, &member, &engagement).await?;
     let github_window_sample = github_window_sample::read(&mut tx, &engagement).await?;
@@ -717,6 +717,7 @@ pub(crate) async fn read(
     tx.commit().await.map_err(access::unavailable)?;
     people::as_seen_by(member.role, [&mut engagement]);
     people::as_seen_by(member.role, &mut applicability_statement);
+    people::as_seen_by(member.role, &mut prowler_evidence);
     Ok(Json(AuditEngagementDetail {
         access: member,
         engagement,
