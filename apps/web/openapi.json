@@ -5276,6 +5276,76 @@
         }
       }
     },
+    "/api/connectors/google-cloud/schedule": {
+      "put": {
+        "tags": [
+          "google_cloud::routes"
+        ],
+        "operationId": "configureGoogleCloudSchedule",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GoogleCloudScheduleRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The schedule was saved; the connection with it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GoogleCloudConnection"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid interval",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Cross-origin request refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The connector is not configured for this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/connectors/google-cloud/verify": {
       "post": {
         "tags": [
@@ -26361,10 +26431,9 @@
           "scope",
           "serviceAccount",
           "credentialSource",
-          "intervalHours",
+          "schedule",
           "health",
           "lastRun",
-          "nextRunAt",
           "projects"
         ],
         "properties": {
@@ -26387,13 +26456,6 @@
           "health": {
             "$ref": "#/components/schemas/ConnectorHealth"
           },
-          "intervalHours": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "format": "int32"
-          },
           "lastRun": {
             "oneOf": [
               {
@@ -26404,18 +26466,23 @@
               }
             ]
           },
-          "nextRunAt": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "date-time"
-          },
           "projects": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/GoogleCloudProject"
-            }
+            },
+            "description": "In projects scope only the configured projects; in organization scope every project\na run has recorded."
+          },
+          "schedule": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/GoogleCloudSchedule",
+                "description": "The schedule an operator saved; empty until one is saved."
+              }
+            ]
           },
           "scope": {
             "type": "array",
@@ -26569,6 +26636,49 @@
             "type": "string"
           }
         }
+      },
+      "GoogleCloudSchedule": {
+        "type": "object",
+        "description": "The schedule an operator saved for the workspace.",
+        "required": [
+          "enabled",
+          "intervalHours",
+          "nextRunAt"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "intervalHours": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "nextRunAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Null while the schedule is off."
+          }
+        }
+      },
+      "GoogleCloudScheduleRequest": {
+        "type": "object",
+        "required": [
+          "intervalHours",
+          "enabled"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "intervalHours": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false
       },
       "GoogleCloudScopeKind": {
         "type": "string",

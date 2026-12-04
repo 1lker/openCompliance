@@ -884,6 +884,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/connectors/google-cloud/schedule": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["configureGoogleCloudSchedule"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/connectors/google-cloud/verify": {
         parameters: {
             query?: never;
@@ -4976,12 +4992,13 @@ export interface components {
             configured: boolean;
             credentialSource: null | components["schemas"]["GoogleCloudCredentialSource"];
             health: components["schemas"]["ConnectorHealth"];
-            /** Format: int32 */
-            intervalHours: number | null;
             lastRun: null | components["schemas"]["GoogleCloudRun"];
-            /** Format: date-time */
-            nextRunAt: string | null;
+            /**
+             * @description In projects scope only the configured projects; in organization scope every project
+             *     a run has recorded.
+             */
             projects: components["schemas"]["GoogleCloudProject"][];
+            schedule: null | components["schemas"]["GoogleCloudSchedule"];
             /** @description The configured project IDs, or the organization ID. */
             scope: string[];
             scopeKind: null | components["schemas"]["GoogleCloudScopeKind"];
@@ -5020,6 +5037,22 @@ export interface components {
         GoogleCloudRunStarted: {
             access: components["schemas"]["Member"];
             runId: string;
+        };
+        /** @description The schedule an operator saved for the workspace. */
+        GoogleCloudSchedule: {
+            enabled: boolean;
+            /** Format: int32 */
+            intervalHours: number;
+            /**
+             * Format: date-time
+             * @description Null while the schedule is off.
+             */
+            nextRunAt: string | null;
+        };
+        GoogleCloudScheduleRequest: {
+            enabled: boolean;
+            /** Format: int32 */
+            intervalHours: number;
         };
         /** @enum {string} */
         GoogleCloudScopeKind: "projects" | "organization";
@@ -12102,6 +12135,66 @@ export interface operations {
             };
             /** @description A run is already in progress */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    configureGoogleCloudSchedule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GoogleCloudScheduleRequest"];
+            };
+        };
+        responses: {
+            /** @description The schedule was saved; the connection with it */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GoogleCloudConnection"];
+                };
+            };
+            /** @description Invalid interval */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Cross-origin request refused */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The connector is not configured for this workspace */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
