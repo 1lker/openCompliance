@@ -17,10 +17,6 @@ use std::{io, sync::Arc};
 
 use crate::{access, oidc_routes::setting};
 
-/// Shortest and longest schedule interval, the same bounds as the GitHub schedule.
-pub(crate) const MIN_INTERVAL_HOURS: i32 = 1;
-pub(crate) const MAX_INTERVAL_HOURS: i32 = 168;
-
 /// Google's project ID format: 6 to 30 lowercase letters, digits or hyphens, starting
 /// with a letter and not ending with a hyphen.
 const PROJECT_ID_MIN: usize = 6;
@@ -72,7 +68,6 @@ pub(crate) struct Config {
     pub(crate) workspace: String,
     pub(crate) scope: Scope,
     pub(crate) credentials: auth::Credentials,
-    pub(crate) interval_hours: i32,
     pub(crate) parameters: Parameters,
 }
 
@@ -106,9 +101,9 @@ fn valid_service_account(value: &str) -> bool {
 }
 
 impl Config {
-    /// Reads the connector settings. None when nothing is set; an error when the settings
-    /// are incomplete or malformed, so the server does not start with a half-configured
-    /// connector. Credentials themselves are read only when a run starts.
+    /// Reads the connector settings. None when nothing is set; an error naming the setting
+    /// or the reason when the settings are incomplete or malformed, so the server does not
+    /// start with a half-configured connector. Credentials themselves are read only when a run starts.
     /// Like the other connectors that hold provider credentials, Google Cloud refuses to
     /// configure without shared OIDC sign-in and in public demo mode.
     pub(crate) fn load(
@@ -131,7 +126,6 @@ impl Config {
             "ORGANIZATION_ID",
             "SERVICE_ACCOUNT",
             "CREDENTIALS_FILE",
-            "INTERVAL_HOURS",
         ];
         let [
             workspace,
@@ -139,7 +133,6 @@ impl Config {
             organization,
             service_account,
             credentials_file,
-            interval,
         ] = keys.map(&read);
         let optional = ["MAX_KEY_AGE_DAYS", "PUBLIC_SOURCE_RANGES", "PUBLIC_BUCKETS"].map(&read);
         if [
@@ -148,7 +141,6 @@ impl Config {
             &organization,
             &service_account,
             &credentials_file,
-            &interval,
         ]
         .iter()
         .chain(optional.iter().collect::<Vec<_>>().iter())
@@ -156,32 +148,53 @@ impl Config {
         {
             return Ok(None);
         }
-        let invalid = || io::Error::other("Invalid Google Cloud connector configuration");
-        let workspace = workspace.ok_or_else(invalid)?;
-        if !shared_oidc
-            || policy.public_demo
-            || !crate::valid_id(&workspace)
-            || workspace == access::DEMO_WORKSPACE
-        {
-            return Err(invalid());
+        let refused = |reason: &str| io::Error::other(reason.to_owned());
+        if policy.public_demo {
+            return Err(refused("Google Cloud is unavailable in public demo mode"));
         }
+        if !shared_oidc {
+            return Err(refused(
+                "configure shared OIDC sign-in before enabling Google Cloud",
+            ));
+        }
+        let workspace = workspace
+            .filter(|id| crate::valid_id(id) && id != access::DEMO_WORKSPACE)
+            .ok_or_else(|| {
+                refused("set OPEN_COMPLIANCE_GCP_WORKSPACE to the ID of a private workspace")
+            })?;
         let scope = match (projects, organization) {
             (Some(projects), None) => {
                 let mut ids = list(&projects);
                 ids.sort_unstable();
                 ids.dedup();
                 if ids.is_empty() || !ids.iter().all(|id| valid_project_id(id)) {
-                    return Err(invalid());
+                    return Err(refused(
+                        "OPEN_COMPLIANCE_GCP_PROJECTS must list Google Cloud project IDs: 6 to 30 lowercase letters, digits or hyphens, starting with a letter",
+                    ));
                 }
                 Scope::Projects(ids)
             }
-            (None, Some(organization)) if valid_organization_id(organization.trim()) => {
+            (None, Some(organization)) => {
+                if !valid_organization_id(organization.trim()) {
+                    return Err(refused(
+                        "OPEN_COMPLIANCE_GCP_ORGANIZATION_ID must be the numeric organization ID",
+                    ));
+                }
                 Scope::Organization(organization.trim().to_owned())
             }
-            _ => return Err(invalid()),
+            _ => {
+                return Err(refused(
+                    "set exactly one of OPEN_COMPLIANCE_GCP_PROJECTS and OPEN_COMPLIANCE_GCP_ORGANIZATION_ID",
+                ));
+            }
         };
         let credentials = match (service_account, credentials_file) {
-            (Some(account), None) if valid_service_account(account.trim()) => {
+            (Some(account), None) => {
+                if !valid_service_account(account.trim()) {
+                    return Err(refused(
+                        "OPEN_COMPLIANCE_GCP_SERVICE_ACCOUNT must be the service account's email address",
+                    ));
+                }
                 auth::Credentials::Impersonate {
                     service_account: account.trim().to_owned(),
                 }
@@ -189,12 +202,12 @@ impl Config {
             (None, Some(file)) if !file.trim().is_empty() => {
                 auth::Credentials::KeyFile(file.trim().into())
             }
-            _ => return Err(invalid()),
+            _ => {
+                return Err(refused(
+                    "set exactly one of OPEN_COMPLIANCE_GCP_SERVICE_ACCOUNT and OPEN_COMPLIANCE_GCP_CREDENTIALS_FILE",
+                ));
+            }
         };
-        let interval_hours = interval
-            .and_then(|value| value.trim().parse::<i32>().ok())
-            .filter(|hours| (MIN_INTERVAL_HOURS..=MAX_INTERVAL_HOURS).contains(hours))
-            .ok_or_else(invalid)?;
         let [max_age, ranges, buckets] = optional;
         let mut parameters = Parameters::default();
         if let Some(days) = max_age {
@@ -203,12 +216,18 @@ impl Config {
                 .parse::<i64>()
                 .ok()
                 .filter(|days| *days > 0)
-                .ok_or_else(invalid)?;
+                .ok_or_else(|| {
+                    refused(
+                        "OPEN_COMPLIANCE_GCP_MAX_KEY_AGE_DAYS must be a positive number of days",
+                    )
+                })?;
         }
         if let Some(ranges) = ranges {
             parameters.public_source_ranges = list(&ranges);
             if parameters.public_source_ranges.is_empty() {
-                return Err(invalid());
+                return Err(refused(
+                    "OPEN_COMPLIANCE_GCP_PUBLIC_SOURCE_RANGES must list at least one source range",
+                ));
             }
         }
         if let Some(buckets) = buckets {
@@ -218,7 +237,6 @@ impl Config {
             workspace,
             scope,
             credentials,
-            interval_hours,
             parameters,
         })))
     }

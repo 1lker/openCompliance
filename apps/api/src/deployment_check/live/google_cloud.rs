@@ -61,7 +61,7 @@ pub(super) fn outcome_probe(outcome: Result<(), AuthError>) -> Probe {
         Err(AuthError::Refused) => Probe::failed(
             ProbeId::GoogleCloud,
             "credential_refused",
-            "Google refused the credential. Give the signed-in identity the Service Account Token Creator role on the connector's service account, or replace the key file.",
+            "Google refused the credential. If the application default login expired or was revoked, sign in again with gcloud auth application-default login on this host. Otherwise give the signed-in identity the Service Account Token Creator role on the connector's service account, or replace the key file.",
         ),
         Err(AuthError::Unavailable) => Probe::failed(
             ProbeId::GoogleCloud,

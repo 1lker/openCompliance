@@ -309,7 +309,8 @@ pub(crate) struct AppState {
         handoff_package::routes::rotate,
         google_cloud::routes::read,
         google_cloud::routes::verify,
-        google_cloud::routes::run_now
+        google_cloud::routes::run_now,
+        google_cloud::routes::configure_schedule
     ),
     components(schemas(
         Health,
@@ -924,6 +925,10 @@ fn app(state: AppState, web_dist: &Path) -> Router {
         .route(
             "/connectors/google-cloud/runs",
             post(google_cloud::routes::run_now),
+        )
+        .route(
+            "/connectors/google-cloud/schedule",
+            put(google_cloud::routes::configure_schedule),
         )
         .route(
             "/connectors/inventory",

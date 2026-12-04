@@ -123,6 +123,16 @@ async fn sources(
         },
         None => HealthState::NotConfigured,
     };
+    let google_cloud_interval_hours = match google_cloud {
+        Some(_) => sqlx::query_scalar::<_, i32>(
+            "SELECT interval_hours FROM google_cloud_schedules WHERE workspace_id = $1 AND enabled",
+        )
+        .bind(workspace)
+        .fetch_optional(&mut **tx)
+        .await
+        .map_err(access::unavailable)?,
+        None => None,
+    };
     Ok(Sources {
         health: vec![
             (Provider::Github, github),
@@ -130,7 +140,7 @@ async fn sources(
             (Provider::GoogleCloud, cloud),
         ],
         github_interval_hours,
-        google_cloud_interval_hours: google_cloud.map(|config| config.interval_hours),
+        google_cloud_interval_hours,
     })
 }
 

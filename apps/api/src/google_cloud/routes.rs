@@ -5,13 +5,13 @@ use std::{collections::BTreeMap, sync::Arc};
 
 use axum::{
     Extension, Json,
-    extract::State,
+    extract::{State, rejection::JsonRejection},
     http::{HeaderMap, StatusCode},
 };
 use chrono::{DateTime, Utc};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::json;
-use sqlx::FromRow;
+use sqlx::{FromRow, PgConnection};
 use utoipa::ToSchema;
 
 use super::{
@@ -29,7 +29,11 @@ use crate::{
         CoverageReason, CoverageState, Provider,
         health::{self, HealthChange, HealthState},
     },
+    github_schedule_store::INTERVAL_HOURS,
 };
+
+/// The activity event an operator's schedule change records.
+pub(crate) const SCHEDULE_CONFIGURED: &str = "google_cloud_schedule_configured";
 
 fn hidden() -> ApiFailure {
     api_error(StatusCode::NOT_FOUND, "not_found")
@@ -106,13 +110,14 @@ pub(crate) struct Connection {
     service_account: Option<String>,
     #[schema(required = true)]
     credential_source: Option<CredentialSource>,
+    /// The schedule an operator saved; empty until one is saved.
     #[schema(required = true)]
-    interval_hours: Option<i32>,
+    schedule: Option<schedule::Schedule>,
     health: HealthState,
     #[schema(required = true)]
     last_run: Option<RunView>,
-    #[schema(required = true)]
-    next_run_at: Option<DateTime<Utc>>,
+    /// In projects scope only the configured projects; in organization scope every project
+    /// a run has recorded.
     projects: Vec<ProjectResults>,
 }
 
@@ -169,9 +174,21 @@ pub(crate) async fn read(
     headers: HeaderMap,
 ) -> Result<Json<Connection>, ApiFailure> {
     let (mut tx, member) = access::workspace_operator(&state, &headers).await?;
-    let Some(config) = configured_for(config, &member.workspace_id) else {
-        tx.commit().await.map_err(access::unavailable)?;
-        return Ok(Json(Connection {
+    let config = configured_for(config, &member.workspace_id);
+    let connection = read_connection(&mut tx, config.as_deref(), member)
+        .await
+        .map_err(access::unavailable)?;
+    tx.commit().await.map_err(access::unavailable)?;
+    Ok(Json(connection))
+}
+
+async fn read_connection(
+    tx: &mut PgConnection,
+    config: Option<&Config>,
+    member: Member,
+) -> Result<Connection, sqlx::Error> {
+    let Some(config) = config else {
+        return Ok(Connection {
             access: member,
             configured: false,
             tests: tests(),
@@ -179,12 +196,11 @@ pub(crate) async fn read(
             scope: Vec::new(),
             service_account: None,
             credential_source: None,
-            interval_hours: None,
+            schedule: None,
             health: HealthState::NotConfigured,
             last_run: None,
-            next_run_at: None,
             projects: Vec::new(),
-        }));
+        });
     };
     let workspace = &member.workspace_id.clone();
     let last_run = sqlx::query_as::<_, RunRow>(
@@ -194,14 +210,13 @@ pub(crate) async fn read(
     )
     .bind(workspace)
     .fetch_optional(&mut *tx)
-    .await
-    .map_err(access::unavailable)?;
-    let next_run_at = schedule::next_run_at(&mut tx, &config)
-        .await
-        .map_err(access::unavailable)?;
-    let health = health::current(&mut tx, workspace, Provider::GoogleCloud)
-        .await
-        .map_err(access::unavailable)?;
+    .await?;
+    let saved = schedule::read(&mut *tx, workspace).await?;
+    let health = health::current(&mut *tx, workspace, Provider::GoogleCloud).await?;
+    let configured_projects = match &config.scope {
+        Scope::Projects(ids) => Some(ids.clone()),
+        Scope::Organization(_) => None,
+    };
     let rows = sqlx::query_as::<_, ResultRow>(
         "SELECT DISTINCT ON (record.target_id, record.rule_id)
                 record.target_id, record.target_name, record.rule_id, checks.status AS result,
@@ -209,14 +224,14 @@ pub(crate) async fn read(
          FROM connector_check_records record
          JOIN checks ON (checks.workspace_id, checks.id) = (record.workspace_id, record.check_id)
          WHERE record.workspace_id = $1 AND record.provider = $2
+           AND ($3::text[] IS NULL OR record.target_id = ANY($3))
          ORDER BY record.target_id, record.rule_id, checks.checked_at DESC, record.check_id DESC",
     )
     .bind(workspace)
     .bind(Provider::GoogleCloud.as_str())
+    .bind(configured_projects)
     .fetch_all(&mut *tx)
-    .await
-    .map_err(access::unavailable)?;
-    tx.commit().await.map_err(access::unavailable)?;
+    .await?;
     let mut projects: BTreeMap<String, ProjectResults> = BTreeMap::new();
     for row in rows {
         let order = rules::RULES
@@ -266,7 +281,7 @@ pub(crate) async fn read(
         Scope::Projects(ids) => (ScopeKind::Projects, ids.clone()),
         Scope::Organization(id) => (ScopeKind::Organization, vec![id.clone()]),
     };
-    Ok(Json(Connection {
+    Ok(Connection {
         access: member,
         configured: true,
         tests: tests(),
@@ -274,7 +289,7 @@ pub(crate) async fn read(
         scope,
         service_account: config.credentials.service_account().map(str::to_owned),
         credential_source: Some(config.credentials.source()),
-        interval_hours: Some(config.interval_hours),
+        schedule: saved,
         health,
         last_run: last_run.map(|run| RunView {
             started_at: run.started_at,
@@ -283,9 +298,8 @@ pub(crate) async fn read(
             projects: run.projects,
             requested: run.requested,
         }),
-        next_run_at: Some(next_run_at),
         projects: projects.into_values().collect(),
-    }))
+    })
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, ToSchema)]
@@ -509,4 +523,67 @@ pub(crate) async fn run_now(
             run_id: id.to_string(),
         }),
     ))
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[schema(as = GoogleCloudScheduleRequest)]
+pub(crate) struct ScheduleRequest {
+    interval_hours: i32,
+    enabled: bool,
+}
+
+#[utoipa::path(
+    put,
+    path = "/api/connectors/google-cloud/schedule",
+    operation_id = "configureGoogleCloudSchedule",
+    request_body = ScheduleRequest,
+    responses(
+        (status = 200, description = "The schedule was saved; the connection with it", body = Connection),
+        (status = 400, description = "Invalid interval", body = ApiError),
+        (status = 401, description = "A session is required", body = ApiError),
+        (status = 403, description = "Cross-origin request refused", body = ApiError),
+        (status = 404, description = "The connector is not configured for this workspace", body = ApiError)
+    )
+)]
+pub(crate) async fn configure_schedule(
+    State(state): State<AppState>,
+    config: Option<Extension<Arc<Config>>>,
+    headers: HeaderMap,
+    payload: Result<Json<ScheduleRequest>, JsonRejection>,
+) -> Result<Json<Connection>, ApiFailure> {
+    state.access.require_origin(&headers)?;
+    let (mut tx, member) = access::workspace_operator(&state, &headers).await?;
+    let config = configured_for(config, &member.workspace_id).ok_or_else(hidden)?;
+    let Json(payload) =
+        payload.map_err(|_| api_error(StatusCode::BAD_REQUEST, "invalid_request"))?;
+    if !INTERVAL_HOURS.contains(&payload.interval_hours) {
+        return Err(api_error(
+            StatusCode::BAD_REQUEST,
+            "invalid_schedule_interval",
+        ));
+    }
+    schedule::save(
+        &mut tx,
+        &member.workspace_id,
+        &member.member_id,
+        payload.interval_hours,
+        payload.enabled,
+    )
+    .await
+    .map_err(access::unavailable)?;
+    access::event(
+        &mut tx,
+        &member.workspace_id,
+        &member.member_id,
+        SCHEDULE_CONFIGURED,
+        None,
+    )
+    .await
+    .map_err(access::unavailable)?;
+    let connection = read_connection(&mut tx, Some(&config), member)
+        .await
+        .map_err(access::unavailable)?;
+    tx.commit().await.map_err(access::unavailable)?;
+    Ok(Json(connection))
 }

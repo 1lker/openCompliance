@@ -1,10 +1,12 @@
-//! Runs the Google Cloud tests once per configured interval. A run that cannot read
-//! records insufficient evidence; nothing turns the schedule off.
+//! Runs the Google Cloud tests on the schedule an operator saved for the workspace. A run
+//! that cannot read records insufficient evidence; nothing turns the schedule off.
 
 use std::sync::Arc;
 
 use chrono::{DateTime, Utc};
+use serde::Serialize;
 use sqlx::{PgConnection, PgPool};
+use utoipa::ToSchema;
 
 use super::{Config, run};
 use open_compliance_api::google_workspace::REQUEST_TIMEOUT;
@@ -13,6 +15,18 @@ use crate::github_schedule::POLL_INTERVAL;
 
 /// Serializes run starts of one workspace across server instances.
 const LOCK_KEY: &str = "google_cloud_runs:";
+
+/// The schedule an operator saved for the workspace.
+#[derive(Debug, Serialize, sqlx::FromRow, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = GoogleCloudSchedule)]
+pub(crate) struct Schedule {
+    pub(crate) enabled: bool,
+    pub(crate) interval_hours: i32,
+    /// Null while the schedule is off.
+    #[schema(required = true)]
+    pub(crate) next_run_at: Option<DateTime<Utc>>,
+}
 
 pub(crate) fn client() -> reqwest::Result<reqwest::Client> {
     reqwest::Client::builder()
@@ -29,28 +43,31 @@ async fn lock(connection: &mut PgConnection, workspace: &str) -> Result<(), sqlx
         .map(|_| ())
 }
 
-/// Starts a run when none started within the interval. Returns the new run's ID.
+/// Starts a scheduled run when the saved schedule is due and no run is in progress, and
+/// moves the next due time one interval on. Returns the new run's ID.
 pub(crate) async fn claim_due(pool: &PgPool, config: &Config) -> Result<Option<i64>, sqlx::Error> {
     let mut tx = pool.begin().await?;
     lock(&mut tx, &config.workspace).await?;
     let id = sqlx::query_scalar(
-        "INSERT INTO google_cloud_runs (workspace_id)
-         SELECT $1 WHERE NOT EXISTS (
-             SELECT 1 FROM google_cloud_runs
-             WHERE workspace_id = $1
-               AND started_at > statement_timestamp() - make_interval(hours => $2))
+        "WITH due AS (
+             UPDATE google_cloud_schedules
+             SET next_due_at = statement_timestamp() + make_interval(hours => interval_hours)
+             WHERE workspace_id = $1 AND enabled AND next_due_at <= statement_timestamp()
+               AND NOT EXISTS (
+                   SELECT 1 FROM google_cloud_runs
+                   WHERE workspace_id = $1 AND finished_at IS NULL)
+             RETURNING workspace_id)
+         INSERT INTO google_cloud_runs (workspace_id) SELECT workspace_id FROM due
          RETURNING id",
     )
     .bind(&config.workspace)
-    .bind(config.interval_hours)
     .fetch_optional(&mut *tx)
     .await?;
     tx.commit().await?;
     Ok(id)
 }
 
-/// Starts a run an operator asked for, unless one started within the interval is still
-/// running.
+/// Starts a run an operator asked for, unless a run is still in progress.
 pub(crate) async fn claim_requested(
     pool: &PgPool,
     config: &Config,
@@ -60,14 +77,11 @@ pub(crate) async fn claim_requested(
     lock(&mut tx, &config.workspace).await?;
     let id = sqlx::query_scalar(
         "INSERT INTO google_cloud_runs (workspace_id, requested_by_member_id)
-         SELECT $1, $3 WHERE NOT EXISTS (
-             SELECT 1 FROM google_cloud_runs
-             WHERE workspace_id = $1 AND finished_at IS NULL
-               AND started_at > statement_timestamp() - make_interval(hours => $2))
+         SELECT $1, $2 WHERE NOT EXISTS (
+             SELECT 1 FROM google_cloud_runs WHERE workspace_id = $1 AND finished_at IS NULL)
          RETURNING id",
     )
     .bind(&config.workspace)
-    .bind(config.interval_hours)
     .bind(member)
     .fetch_optional(&mut *tx)
     .await?;
@@ -75,19 +89,71 @@ pub(crate) async fn claim_requested(
     Ok(id)
 }
 
-/// When the next scheduled run is due: one interval after the latest start.
-pub(crate) async fn next_run_at(
-    connection: &mut PgConnection,
-    config: &Config,
-) -> Result<DateTime<Utc>, sqlx::Error> {
-    sqlx::query_scalar(
-        "SELECT COALESCE(max(started_at) + make_interval(hours => $2), statement_timestamp())
-         FROM google_cloud_runs WHERE workspace_id = $1",
+/// Closes the workspace's runs that a restart cut off as incomplete, so they no longer
+/// count as in progress. The schedule task calls it once when the server starts.
+pub(crate) async fn close_interrupted(pool: &PgPool, config: &Config) -> Result<u64, sqlx::Error> {
+    close(pool, config, None).await
+}
+
+/// Closes one unfinished run, or every unfinished run of the workspace, as incomplete.
+async fn close(pool: &PgPool, config: &Config, run: Option<i64>) -> Result<u64, sqlx::Error> {
+    let mut tx = pool.begin().await?;
+    lock(&mut tx, &config.workspace).await?;
+    let closed = sqlx::query(
+        "UPDATE google_cloud_runs
+         SET finished_at = statement_timestamp(), projects = 0, complete = false
+         WHERE workspace_id = $1 AND finished_at IS NULL AND ($2::bigint IS NULL OR id = $2)",
     )
     .bind(&config.workspace)
-    .bind(config.interval_hours)
-    .fetch_one(connection)
+    .bind(run)
+    .execute(&mut *tx)
+    .await?
+    .rows_affected();
+    tx.commit().await?;
+    Ok(closed)
+}
+
+/// The workspace's saved schedule, if an operator saved one.
+pub(crate) async fn read(
+    connection: &mut PgConnection,
+    workspace: &str,
+) -> Result<Option<Schedule>, sqlx::Error> {
+    sqlx::query_as(
+        "SELECT enabled, interval_hours, CASE WHEN enabled THEN next_due_at END AS next_run_at
+         FROM google_cloud_schedules WHERE workspace_id = $1",
+    )
+    .bind(workspace)
+    .fetch_optional(connection)
     .await
+}
+
+/// Saves the operator's schedule. An enabled schedule first runs one interval after the
+/// save; Run now covers the first result.
+pub(crate) async fn save(
+    connection: &mut PgConnection,
+    workspace: &str,
+    member: &str,
+    interval_hours: i32,
+    enabled: bool,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "INSERT INTO google_cloud_schedules
+             (workspace_id, interval_hours, enabled, next_due_at, updated_by_member_id)
+         VALUES ($1, $2, $3, statement_timestamp() + make_interval(hours => $2), $4)
+         ON CONFLICT (workspace_id) DO UPDATE SET
+             interval_hours = EXCLUDED.interval_hours,
+             enabled = EXCLUDED.enabled,
+             next_due_at = EXCLUDED.next_due_at,
+             updated_by_member_id = EXCLUDED.updated_by_member_id,
+             updated_at = statement_timestamp()",
+    )
+    .bind(workspace)
+    .bind(interval_hours)
+    .bind(enabled)
+    .bind(member)
+    .execute(connection)
+    .await
+    .map(|_| ())
 }
 
 pub(crate) async fn execute_logged(
@@ -107,7 +173,12 @@ pub(crate) async fn execute_logged(
                 "Google Cloud run incomplete"
             );
         }
-        Err(_) => tracing::error!("Google Cloud run could not be recorded"),
+        Err(_) => {
+            tracing::error!("Google Cloud run could not be recorded");
+            if close(pool, config, Some(id)).await.is_err() {
+                tracing::warn!("Google Cloud run could not be closed as incomplete");
+            }
+        }
     }
 }
 
@@ -119,6 +190,9 @@ pub(crate) async fn run(pool: PgPool, config: Arc<Config>) {
             return;
         }
     };
+    if close_interrupted(&pool, &config).await.is_err() {
+        tracing::warn!("Google Cloud schedule could not close runs a restart interrupted");
+    }
     let mut ticker = tokio::time::interval(POLL_INTERVAL);
     loop {
         ticker.tick().await;
