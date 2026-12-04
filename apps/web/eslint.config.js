@@ -19,6 +19,10 @@ import { posix } from "node:path";
 //     including with import().
 //     A screen confirms an action with useActionToast from src/ui/feedback.ts, and LayerProvider in App.tsx
 //     mounts the one toast viewport;
+//   - purpose="form" on any element but a Dialog, as an attribute in any spelling or as a `purpose` property
+//     in an object literal (a form drawer of the screen's own). A form opens in FormDrawer
+//     (src/ui/overlay/FormDrawer.tsx, DESIGN.md 1.6), which builds the one footer. A drawer that is not a
+//     form (purpose="info") is not covered; nor is a form in a Dialog;
 //   - role="alert" on any element but a `Banner` (a bare error paragraph), as an attribute in any spelling
 //     or as a `role` property in an object literal, and status="success" on any element (a success banner).
 //     A failed field shows the input's `status`, a failed form or page an error `Banner`, and a success a
@@ -59,7 +63,6 @@ const moduleCss = {
     "src/framework-packs/FrameworkPacks.tsx",
     "src/framework-packs/GapView.tsx",
   ],
-  "src/github-schedule/schedule-drawer.css": ["src/github-schedule/ScheduleDrawer.tsx"],
   "src/google-workspace/google-workspace.css": ["src/google-workspace/GoogleWorkspaceConnector.tsx"],
   "src/login.css": ["src/WorkspaceFeedback.tsx", "src/WorkspaceSignIn.tsx"],
   "src/members/members.css": ["src/members/MembersView.tsx"],
@@ -101,6 +104,10 @@ const toastMessage = "Report the outcome of an action with useActionToast from s
 
 const feedbackMessage = "No bare alert paragraph and no success banner. A failed field shows the input's `status`, a "
   + "failed form or page an error Banner, and a success a toast from useActionToast (src/ui/feedback.ts).";
+
+const drawerMessage = "A form drawer is FormDrawer (src/ui/overlay/FormDrawer.tsx, DESIGN.md 1.6), which builds the one "
+  + "footer: the reason, a ghost Cancel, any secondary action, then the primary. A screen does not build a form "
+  + "drawer or its footer of its own.";
 
 function cssImports(allowed = []) {
   return {
@@ -156,6 +163,14 @@ export default [
         { selector: "JSXAttribute[name.name='status']:matches([value.value='success'], [value.expression.value='success'])", message: feedbackMessage },
         // no-restricted-imports does not see import(); a lazy toast import is still a toast of its own.
         { selector: "ImportExpression[source.value=/^@astryxdesign\\/core(\\/Toast)?$/]", message: toastMessage },
+        // A form drawer under any element name (an aliased Drawer too), written as a string, an expression or
+        // a template literal, or handed over in an object (a spread or a props object). A Dialog form is not a drawer.
+        {
+          selector: "JSXOpeningElement:not([name.name='Dialog']) > JSXAttribute[name.name='purpose']"
+            + ":matches([value.value='form'], [value.expression.value='form'], [value.expression.quasis.0.value.cooked='form'])",
+          message: drawerMessage,
+        },
+        { selector: "ObjectExpression > Property[key.name='purpose']:matches([value.value='form'], [value.quasis.0.value.cooked='form'])", message: drawerMessage },
         // no-restricted-imports does not see import(); a lazy stylesheet import is still a stylesheet import.
         { selector: `ImportExpression[source.value=/${stylesheetPath}/]`, message: cssMessage },
         { selector: `ImportExpression > TemplateLiteral > TemplateElement[value.raw=/${stylesheetPath}/]`, message: cssMessage },
