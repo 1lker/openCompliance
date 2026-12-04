@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
 import { viewPaths } from "../src/routes/paths";
+import { routeChecks } from "./support/checkRoutes";
 import { person } from "./support/people";
 
 type Risk = components["schemas"]["ProgramRisk"];
@@ -32,7 +33,7 @@ async function mockChecks(page: Page, access: WorkspaceAccess) {
   await page.route(/\/api\/overview(?:\?|$)/, (route) => route.fulfill({ json: {
     access, total: 0, passed: 0, failed: 0, insufficientEvidence: 0, repositoryCount: 0, latestCheckedAt: null, recentChecks: [],
   } }));
-  await page.route(/\/api\/checks(?:\?|$)/, (route) => route.fulfill({ json: { access, checks: [] } }));
+  await routeChecks(page, (route) => route.fulfill({ json: { access, checks: [] } }));
 }
 
 function pageHeading(page: Page, name: string) {

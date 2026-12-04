@@ -203,7 +203,8 @@ test("lists the check exceptions that name a risk and links each to its check", 
   for (const [index, exception] of namingExceptions.entries()) {
     const href = await links.nth(index).getAttribute("href");
     const target = new URL(href ?? "", "http://localhost");
-    expect(Object.fromEntries(target.searchParams)).toEqual({ view: "evidence", check: exception.checkId });
+    expect(target.pathname).toBe("/evidence");
+    expect(Object.fromEntries(target.searchParams)).toEqual({ check: exception.checkId });
     await expect(links.nth(index)).toHaveText(exception.checkTitle);
   }
   // A rejected exception never took effect, so its row carries no date.
