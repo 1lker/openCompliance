@@ -12,7 +12,7 @@ use super::{Coverage, CoverageReason, CoverageState, Outcome, Provider, github, 
 
 pub(crate) const FORMAT: &str = "open-compliance.connector-check.v1";
 
-/// Rules whose recorded checks can be replayed offline.
+/// Rules whose recorded checks can be replayed offline, besides every Azure rule.
 const RULES: [super::RuleIdentity; 3] = [github::RULE, google::RULE, google::ADMIN_RULE];
 
 #[derive(Serialize, Deserialize, ToSchema)]
@@ -121,6 +121,7 @@ impl Bundle {
         let record: Record = serde_json::from_value(self.record.clone()).map_err(|_| invalid())?;
         let rule = RULES
             .into_iter()
+            .chain(crate::azure::rules::RULES)
             .find(|rule| {
                 rule.id == record.rule.id
                     && rule.version == record.rule.version
