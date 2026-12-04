@@ -12,12 +12,14 @@ type Provider = TestCatalogEntry["provider"];
 export const PROVIDER_LABELS: Record<Provider, string> = {
   github: "GitHub",
   google_workspace: "Google Workspace",
+  slack: "Slack",
 };
 
 /** Where an operator connects each source. */
 export const PROVIDER_SETUP: Record<Provider, { href: string; label: string }> = {
   github: { href: "/?view=github", label: "Open GitHub connection" },
   google_workspace: { href: views["google-workspace"].href, label: "Open Google Workspace" },
+  slack: { href: views.slack.href, label: "Open Slack" },
 };
 
 const REASON_LABELS: Record<CoverageReason, string> = {

@@ -22,6 +22,7 @@ export function parseView(search: string): WorkspaceView {
     || requestedView === "github"
     || requestedView === "frameworks"
     || requestedView === "google-workspace"
+    || requestedView === "slack"
     || requestedView === "setup-check"
     || requestedView === "connectors"
     || requestedView === "notifications"
@@ -37,7 +38,7 @@ export function isCheckView(view: WorkspaceView): view is "overview" | "evidence
 export function isSessionView(view: WorkspaceView): view is Exclude<ProtectedView, "overview" | "evidence"> {
   return view === "engagements" || view === "findings" || view === "controls" || view === "activity" || view === "members"
     || view === "program-scope" || view === "risk-register" || view === "vendors" || view === "applicability-statements" || view === "policies"
-    || view === "assigned-policies" || view === "frameworks" || view === "my-work" || view === "google-workspace"
+    || view === "assigned-policies" || view === "frameworks" || view === "my-work" || view === "google-workspace" || view === "slack"
     || view === "setup-check" || view === "connectors" || view === "notifications" || view === "tests";
 }
 
@@ -82,6 +83,7 @@ export function isRoleRestricted(
   if (access.role === "participant") return view !== "assigned-policies" || access.workspaceId === "demo";
   if (view === "assigned-policies") return true;
   if (view === "google-workspace") return access.role !== "operator";
+  if (view === "slack") return access.role !== "operator" || access.workspaceId === "demo";
   if (view === "vendors") return access.workspaceId === "demo" || (access.role !== "operator" && access.role !== "reviewer");
   if (view === "tests") return (access.role !== "operator" && access.role !== "reviewer") || access.workspaceId === "demo";
   return (

@@ -81,6 +81,18 @@ export function GoogleWorkspaceIcon(props: SVGProps<SVGSVGElement>) {
   );
 }
 
+/** A channel mark: the connected Slack workspace. */
+export function SlackIcon(props: SVGProps<SVGSVGElement>) {
+  return (
+    <NavIcon {...props}>
+      <path d="M9 4 7 20" />
+      <path d="M17 4l-2 16" />
+      <path d="M4 9h16" />
+      <path d="M3 15h16" />
+    </NavIcon>
+  );
+}
+
 /** A pulse line: the live health of this installation's setup. */
 export function SetupCheckIcon(props: SVGProps<SVGSVGElement>) {
   return (

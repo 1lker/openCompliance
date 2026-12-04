@@ -29,6 +29,7 @@ import ExampleRoleNotice from "./example-roles/ExampleRoleNotice";
 import ExternalFindings from "./ExternalFindings";
 import GitHubConnection from "./GitHubConnection";
 import GoogleWorkspaceConnector from "./google-workspace/GoogleWorkspaceConnector";
+import SlackConnection from "./slack-connection/SlackConnection";
 import MyWork, { MY_WORK_DESCRIPTION } from "./my-work/MyWork";
 import OperatorOverviewWorkflow from "./overview-workflow/OperatorOverviewWorkflow";
 import PolicyLibrary from "./policies/PolicyLibrary";
@@ -110,6 +111,7 @@ function WorkspaceApp({
   const [connectorValidateRequest, setConnectorValidateRequest] = useState(0);
   const roleSwitch = (layout: "rail" | "collapsed" | "topbar") => access && <ExampleRoleMenu access={access} layout={layout} />;
   const [googleHeaderAction, setGoogleHeaderAction] = useState<ReactNode>(null);
+  const [slackHeaderAction, setSlackHeaderAction] = useState<ReactNode>(null);
 
   const setupCheck = useSetupCheck(
     view === "setup-check" && access?.role === "operator" ? access : undefined,
@@ -240,6 +242,12 @@ function WorkspaceApp({
         onAccessChange={onAccessChange}
         onHeaderAction={setGoogleHeaderAction}
       />
+    );
+  } else if (view === "slack" && access?.role === "operator" && !roleRestricted) {
+    content = verifyingNavigation ? (
+      <WorkspacePending view="slack" />
+    ) : (
+      <SlackConnection key={sessionKey} access={access} onHeaderAction={setSlackHeaderAction} />
     );
   } else if (view === "engagements" && access) {
     content = (
@@ -454,6 +462,8 @@ function WorkspaceApp({
         hasOwnHeader={vendorHeader}
         actions={access?.role === "operator" && view === "google-workspace" && !roleRestricted && !verifyingNavigation ? (
           googleHeaderAction
+        ) : access?.role === "operator" && view === "slack" && !roleRestricted && !verifyingNavigation ? (
+          slackHeaderAction
         ) : view === "my-work" && (access?.role === "operator" || access?.role === "reviewer") && !roleRestricted ? (
           <Button label="Program overview" href={views.overview.href} variant="secondary" />
         ) : access?.role === "operator" && view === "controls" && parseControlsRoute(search).kind === "catalogue"

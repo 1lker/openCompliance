@@ -153,7 +153,7 @@ export default function WorkspaceOverview({ overview }: { overview: Overview }) 
                 <Text
                   type="supporting"
                   color="secondary"
-                  className={check.provider === "google_workspace" ? undefined : "overview-identifier"}
+                  className={check.provider === "github" ? "overview-identifier" : undefined}
                 >
                   <bdi>{check.repository}</bdi>
                 </Text>

@@ -1,7 +1,7 @@
 import type { IconName } from "@astryxdesign/core/Icon";
 import type { ComponentType, SVGProps } from "react";
 import type { WorkspaceAccess } from "./api";
-import { ApplicabilityIcon, ConnectorsIcon, FrameworksIcon, GoogleWorkspaceIcon, MembersIcon, NotificationsIcon, PoliciesIcon, SetupCheckIcon, TestsIcon, VendorsIcon } from "./nav-icons";
+import { ApplicabilityIcon, ConnectorsIcon, FrameworksIcon, GoogleWorkspaceIcon, MembersIcon, NotificationsIcon, PoliciesIcon, SetupCheckIcon, SlackIcon, TestsIcon, VendorsIcon } from "./nav-icons";
 import { isRoleRestricted } from "./workspace-session/selectors";
 
 export const roleLabels: Record<WorkspaceAccess["role"], string> = {
@@ -16,6 +16,7 @@ export const views = {
   overview: { label: "Overview", href: "/" },
   evidence: { label: "Evidence", href: "/?view=evidence" },
   "google-workspace": { label: "Google Workspace", href: "/?view=google-workspace" },
+  slack: { label: "Slack", href: "/?view=slack" },
   engagements: { label: "Audit engagements", href: "/?view=engagements" },
   findings: { label: "External findings", href: "/?view=findings" },
   controls: { label: "Controls", href: "/?view=controls" },
@@ -46,6 +47,7 @@ export const viewIcons: Record<View, NavIcon> = {
   evidence: "copy",
   github: "wrench",
   "google-workspace": GoogleWorkspaceIcon,
+  slack: SlackIcon,
   controls: "check",
   "program-scope": "funnel",
   "risk-register": "warning",
@@ -73,6 +75,7 @@ export const roleViewKeys: Record<WorkspaceAccess["role"], readonly ViewKey[]> =
     "overview",
     "evidence",
     "google-workspace",
+    "slack",
     "engagements",
     "findings",
     "controls",
@@ -108,7 +111,7 @@ export const workflowNavGroups: readonly {
   {
     id: "monitoring",
     title: "Monitoring & evidence",
-    items: ["overview", "evidence", "github", "google-workspace", "connectors", "tests"],
+    items: ["overview", "evidence", "github", "google-workspace", "slack", "connectors", "tests"],
   },
   {
     id: "controls",
