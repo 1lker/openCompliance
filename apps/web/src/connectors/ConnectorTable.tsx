@@ -96,12 +96,20 @@ function GoogleSelection({ connector }: { connector: Connector }) {
   );
 }
 
+/** Azure subscriptions are counted here; the Azure connection screen names each one. */
+function AzureSubscriptions({ connector }: { connector: Connector }) {
+  const count = connector.resources.length;
+  return <Text>{count === 1 ? "1 subscription" : `${count} subscriptions`}</Text>;
+}
+
 function ConnectorIdentity({ connector, isNarrow }: { connector: Connector; isNarrow: boolean }) {
   return (
     <VStack gap={0.5}>
       <Text weight="semibold">{providerLabels[connector.provider]}</Text>
       <Text type="supporting">{resourceLabels[connector.provider]}</Text>
-      {connector.provider === "github" ? <GitHubRepositories connector={connector} /> : <GoogleSelection connector={connector} />}
+      {connector.provider === "github" ? <GitHubRepositories connector={connector} />
+        : connector.provider === "azure" ? <AzureSubscriptions connector={connector} />
+          : <GoogleSelection connector={connector} />}
       {isNarrow && (
         <VStack gap={1}>
           <HealthCell connector={connector} />

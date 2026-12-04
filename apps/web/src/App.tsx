@@ -29,6 +29,7 @@ import ExampleRoleNotice from "./example-roles/ExampleRoleNotice";
 import ExternalFindings from "./ExternalFindings";
 import GitHubConnection from "./GitHubConnection";
 import GoogleWorkspaceConnector from "./google-workspace/GoogleWorkspaceConnector";
+import AzureConnection from "./azure-connection/AzureConnection";
 import MyWork, { MY_WORK_DESCRIPTION } from "./my-work/MyWork";
 import OperatorOverviewWorkflow from "./overview-workflow/OperatorOverviewWorkflow";
 import PolicyLibrary from "./policies/PolicyLibrary";
@@ -240,6 +241,12 @@ function WorkspaceApp({
         onAccessChange={onAccessChange}
         onHeaderAction={setGoogleHeaderAction}
       />
+    );
+  } else if (view === "azure" && access?.role === "operator") {
+    content = verifyingNavigation ? (
+      <WorkspacePending view="azure" />
+    ) : (
+      <AzureConnection key={sessionKey} access={access} onAccessChange={onAccessChange} />
     );
   } else if (view === "engagements" && access) {
     content = (

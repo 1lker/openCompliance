@@ -22,6 +22,7 @@ export function parseView(search: string): WorkspaceView {
     || requestedView === "github"
     || requestedView === "frameworks"
     || requestedView === "google-workspace"
+    || requestedView === "azure"
     || requestedView === "setup-check"
     || requestedView === "connectors"
     || requestedView === "notifications"
@@ -38,7 +39,7 @@ export function isSessionView(view: WorkspaceView): view is Exclude<ProtectedVie
   return view === "engagements" || view === "findings" || view === "controls" || view === "activity" || view === "members"
     || view === "program-scope" || view === "risk-register" || view === "vendors" || view === "applicability-statements" || view === "policies"
     || view === "assigned-policies" || view === "frameworks" || view === "my-work" || view === "google-workspace"
-    || view === "setup-check" || view === "connectors" || view === "notifications" || view === "tests";
+    || view === "azure" || view === "setup-check" || view === "connectors" || view === "notifications" || view === "tests";
 }
 
 export function isProtectedView(view: WorkspaceView): view is ProtectedView {
@@ -85,7 +86,7 @@ export function isRoleRestricted(
   if (view === "vendors") return access.workspaceId === "demo" || (access.role !== "operator" && access.role !== "reviewer");
   if (view === "tests") return (access.role !== "operator" && access.role !== "reviewer") || access.workspaceId === "demo";
   return (
-    ((view === "controls" || view === "activity" || view === "members" || view === "program-scope" || view === "risk-register" || view === "applicability-statements" || view === "policies" || view === "frameworks" || view === "setup-check" || view === "connectors" || view === "notifications")
+    ((view === "controls" || view === "activity" || view === "members" || view === "program-scope" || view === "risk-register" || view === "applicability-statements" || view === "policies" || view === "frameworks" || view === "setup-check" || view === "connectors" || view === "notifications" || view === "azure")
       && (access.role !== "operator" || access.workspaceId === "demo"))
     || (access.role === "tester"
       && (view === "overview" || view === "evidence" || view === "engagements" || view === "github"))
@@ -153,6 +154,7 @@ export function resolveInternalNavigationTarget(
     && requested !== "github"
     && requested !== "frameworks"
     && requested !== "google-workspace"
+    && requested !== "azure"
     && requested !== "setup-check"
     && requested !== "connectors"
     && requested !== "notifications"

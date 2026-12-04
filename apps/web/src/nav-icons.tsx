@@ -81,6 +81,15 @@ export function GoogleWorkspaceIcon(props: SVGProps<SVGSVGElement>) {
   );
 }
 
+/** A cloud: the Azure subscriptions the tests read. */
+export function AzureIcon(props: SVGProps<SVGSVGElement>) {
+  return (
+    <NavIcon {...props}>
+      <path d="M7 18.5a4.5 4.5 0 0 1-.6-8.96 6 6 0 0 1 11.5 1.46A3.75 3.75 0 0 1 17.25 18.5Z" />
+    </NavIcon>
+  );
+}
+
 /** A pulse line: the live health of this installation's setup. */
 export function SetupCheckIcon(props: SVGProps<SVGSVGElement>) {
   return (
