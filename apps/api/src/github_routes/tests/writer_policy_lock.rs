@@ -5,9 +5,16 @@ use super::harness::{
     waiting_for,
 };
 use super::*;
-use axum::http::Method;
+use crate::slack_connector::tests::contract::{
+    FakeSlack, Hold, page as slack_page, token_file_config,
+};
+use axum::{Extension, Router, http::Method};
 
 const POLICY_DATABASE: &str = "OPEN_COMPLIANCE_WRITER_POLICY_TEST_DATABASE_URL";
+/// Every Slack writer sits under this path and needs Slack set up (see [`slack_router`]).
+const SLACK_ROUTES: &str = "/api/connectors/slack/";
+const SLACK_START: &str = "/api/connectors/slack/start";
+const SLACK_TOKEN: &str = "xoxp-1111-2222-3333-northwind";
 
 struct Writer {
     name: &'static str,
@@ -18,7 +25,7 @@ struct Writer {
     event: Option<&'static str>,
 }
 
-fn writers() -> [Writer; 11] {
+fn writers() -> [Writer; 16] {
     [
         Writer {
             name: "capture one change",
@@ -113,6 +120,126 @@ fn writers() -> [Writer; 11] {
             body: |_, _| json!({"intervalHours": 6, "enabled": false}),
             event: Some(crate::azure::routes::SCHEDULE_CONFIGURED),
         },
+        Writer {
+            name: "connect Slack",
+            method: Method::POST,
+            path: "/api/connectors/slack/start",
+            body: |_, _| json!({"intervalHours": 24}),
+            event: None,
+        },
+        Writer {
+            name: "configure the Slack schedule",
+            method: Method::POST,
+            path: "/api/connectors/slack/schedule",
+            body: |_, _| json!({"intervalHours": 12}),
+            event: None,
+        },
+        Writer {
+            name: "verify the Slack connection",
+            method: Method::POST,
+            path: "/api/connectors/slack/verify",
+            body: |_, _| json!({}),
+            event: None,
+        },
+        Writer {
+            name: "run the Slack tests",
+            method: Method::POST,
+            path: "/api/connectors/slack/run",
+            body: |_, _| json!({}),
+            event: None,
+        },
+        Writer {
+            name: "disconnect Slack",
+            method: Method::POST,
+            path: "/api/connectors/slack/disconnect",
+            body: |_, _| json!({}),
+            event: None,
+        },
+    ]
+}
+
+/// A router with Slack set up for `workspace` on a local stand-in that answers every call a Slack
+/// writer makes. With `hold`, the stand-in stops its first call of that method until the test
+/// lets it answer.
+async fn slack_router(
+    pool: &sqlx::PgPool,
+    workspace: &str,
+    hold: Option<&str>,
+) -> (Router, Option<Hold>) {
+    let team = json!({
+        "ok": true, "team": "Northwind", "team_id": "T0NORTHWIND",
+        "user_id": "U0PRIYA", "user": "priya",
+    });
+    let replies = vec![
+        ("auth.test", 200, team.clone()),
+        ("auth.test", 200, team),
+        ("users.list", 200, slack_page(Vec::new(), "")),
+        ("auth.revoke", 200, json!({"ok": true})),
+    ];
+    let (slack, hold) = match hold {
+        Some(method) => {
+            let (slack, hold) = FakeSlack::holding(replies, method).await;
+            (slack, Some(hold))
+        }
+        None => (FakeSlack::start(replies).await, None),
+    };
+    let app = router(pool, None).layer(Extension(token_file_config(
+        workspace,
+        SLACK_TOKEN,
+        slack.slack,
+    )));
+    (app, hold)
+}
+
+/// Connects the workspace to Slack through the token file, so each Slack writer finds a connection.
+async fn connected_to_slack(pool: &sqlx::PgPool, workspace: &str, cookie: &str) {
+    let (app, _) = slack_router(pool, workspace, None).await;
+    let (status, _) = request_fixture(
+        &app,
+        cookie,
+        Method::POST,
+        SLACK_START,
+        json!({"intervalHours": 24}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+}
+
+/// A Slack writer stopped at its Slack call, past its first guard and before its write.
+struct SlackWriter {
+    name: &'static str,
+    path: &'static str,
+    body: Value,
+    /// The Slack method the stand-in holds.
+    held_call: &'static str,
+}
+
+fn slack_writers() -> [SlackWriter; 4] {
+    [
+        SlackWriter {
+            name: "connect Slack",
+            path: SLACK_START,
+            body: json!({"intervalHours": 24}),
+            held_call: "auth.test",
+        },
+        SlackWriter {
+            name: "verify the Slack connection",
+            path: "/api/connectors/slack/verify",
+            body: json!({}),
+            held_call: "auth.test",
+        },
+        SlackWriter {
+            name: "run the Slack tests",
+            path: "/api/connectors/slack/run",
+            body: json!({}),
+            held_call: "auth.test",
+        },
+        SlackWriter {
+            name: "disconnect Slack",
+            path: "/api/connectors/slack/disconnect",
+            body: json!({}),
+            held_call: "auth.revoke",
+        },
     ]
 }
 
@@ -203,7 +330,12 @@ async fn writers_hold_the_sign_in_policy_so_no_write_succeeds_under_the_old_mode
             .await
             .unwrap();
         let (workspace, member, cookie) = signed_in_operator(&pool, &router(&pool, None)).await;
-        let app = router(&pool, Some(github_connection(&workspace, &api)));
+        let app = if writer.path.starts_with(SLACK_ROUTES) {
+            connected_to_slack(&pool, &workspace, &cookie).await;
+            slack_router(&pool, &workspace, None).await.0
+        } else {
+            router(&pool, Some(github_connection(&workspace, &api)))
+        };
 
         // Model the sign-in mode change: it locks the policy row before it changes it.
         let mut change = pool.begin().await.unwrap();
@@ -329,6 +461,45 @@ async fn writers_hold_the_sign_in_policy_so_no_write_succeeds_under_the_old_mode
         hold.rollback().await.unwrap();
         request.await.unwrap();
         change.await.unwrap();
+    }
+
+    // A Slack write calls Slack between its first guard and its write. A sign-in mode change in
+    // that gap is caught when the write opens its own transaction.
+    for writer in slack_writers() {
+        crate::oidc_store::activate_policy(&pool, None, true)
+            .await
+            .unwrap();
+        let (workspace, _, cookie) = signed_in_operator(&pool, &router(&pool, None)).await;
+        connected_to_slack(&pool, &workspace, &cookie).await;
+        let (app, hold) = slack_router(&pool, &workspace, Some(writer.held_call)).await;
+        let hold = hold.unwrap();
+        let request = tokio::spawn({
+            let (app, cookie, body) = (app.clone(), cookie.clone(), writer.body.clone());
+            async move { request_fixture(&app, &cookie, Method::POST, writer.path, body).await }
+        });
+        if tokio::time::timeout(Duration::from_secs(5), hold.reached.notified())
+            .await
+            .is_err()
+        {
+            failures.push(format!("{}: did not reach its Slack call", writer.name));
+            hold.release.notify_one();
+            request.await.unwrap();
+            continue;
+        }
+        let mut change = pool.begin().await.unwrap();
+        sqlx::query("SELECT 1 FROM oidc_session_policy WHERE id FOR UPDATE")
+            .fetch_one(&mut *change)
+            .await
+            .unwrap();
+        finish_mode_change(change).await;
+        hold.release.notify_one();
+        let (status, _) = request.await.unwrap();
+        if status != StatusCode::UNAUTHORIZED {
+            failures.push(format!(
+                "{}: answered {status} instead of refusing once the mode changed during its Slack call",
+                writer.name
+            ));
+        }
     }
     source.abort();
     assert!(failures.is_empty(), "{failures:#?}");

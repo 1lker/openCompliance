@@ -88,6 +88,9 @@ pub(crate) async fn sources(
             HealthState::NotConfigured
         }
     };
+    let slack = health::current(tx, workspace, Provider::Slack)
+        .await
+        .map_err(access::unavailable)?;
     let github_interval_hours = sqlx::query_scalar::<_, i32>(
         "SELECT interval_hours FROM github_check_schedules WHERE workspace_id = $1 AND enabled",
     )
@@ -119,6 +122,17 @@ pub(crate) async fn sources(
         .map_err(access::unavailable)?,
         None => None,
     };
+    let email_domain = health::current(tx, workspace, Provider::EmailDomain)
+        .await
+        .map_err(access::unavailable)?;
+    let email_domain_interval_hours = sqlx::query_scalar::<_, i32>(
+        "SELECT interval_hours FROM email_domain_schedules
+         WHERE workspace_id = $1 AND interval_hours IS NOT NULL",
+    )
+    .bind(workspace)
+    .fetch_optional(&mut **tx)
+    .await
+    .map_err(access::unavailable)?;
     let azure = azure::routes::configured_for(azure, workspace);
     let azure_health = match azure {
         Some(_) => {
@@ -158,10 +172,13 @@ pub(crate) async fn sources(
             (Provider::Github, github),
             (Provider::GoogleWorkspace, google),
             (Provider::GoogleCloud, cloud),
+            (Provider::Slack, slack),
+            (Provider::EmailDomain, email_domain),
             (Provider::Azure, azure_health),
         ],
         github_interval_hours,
         google_cloud_interval_hours,
+        email_domain_interval_hours,
         azure_interval_hours,
     })
 }

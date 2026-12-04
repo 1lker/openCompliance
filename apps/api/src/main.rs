@@ -13,6 +13,7 @@ mod connector_coverage;
 mod connector_inventory;
 mod control_register;
 mod deployment_check;
+mod email_domain;
 mod evidence_documents;
 mod evidence_store;
 mod external_findings;
@@ -45,6 +46,7 @@ mod remediation_tasks;
 mod route_guard;
 mod server_secret;
 mod setup_check;
+mod slack_connector;
 mod test_catalog;
 mod vendors;
 mod workspace_activity;
@@ -194,6 +196,14 @@ pub(crate) struct AppState {
         google_routes::screen::configure_schedule,
         google_routes::screen::decide,
         google_routes::screen::disconnect,
+        slack_connector::routes::read,
+        slack_connector::routes::start,
+        slack_connector::routes::callback,
+        slack_connector::routes::complete,
+        slack_connector::routes::reschedule,
+        slack_connector::routes::verify,
+        slack_connector::routes::run_now,
+        slack_connector::routes::disconnect,
         connector_contract::routes::export,
         oidc_routes::options,
         oidc_routes::start,
@@ -294,6 +304,11 @@ pub(crate) struct AppState {
         connector_inventory::routes::reconnect,
         notifications::routes::list,
         notifications::routes::send_test,
+        email_domain::routes::list,
+        email_domain::routes::add_domain,
+        email_domain::routes::remove_domain,
+        email_domain::routes::set_schedule,
+        email_domain::routes::run_now,
         test_catalog::routes::list,
         test_catalog::routes::read,
         connector_coverage::routes::read,
@@ -612,6 +627,11 @@ async fn main() -> Result<(), Box<dyn Error>> {
     };
     let evidence_schedule =
         tokio::spawn(control_register::evidence_schedule::job::run(state.clone()));
+    let dns = email_domain::system_resolver();
+    let email_domains = tokio::spawn(email_domain::run_scheduled(
+        state.pool.clone(),
+        Arc::clone(&dns),
+    ));
     let google = google_routes::Config::load(&state.access, state.oidc.is_some())?;
     if let Some(config) = google.as_deref()
         && let Some(user_ids) = config.legacy_user_ids()
@@ -625,6 +645,10 @@ async fn main() -> Result<(), Box<dyn Error>> {
     let google_cloud_schedule = google_cloud
         .clone()
         .map(|config| tokio::spawn(google_cloud::schedule::run(state.pool.clone(), config)));
+    let slack = slack_connector::Config::load(&state.access, state.oidc.is_some())?;
+    let slack_schedule = slack
+        .clone()
+        .map(|config| tokio::spawn(slack_connector::schedule::run(state.pool.clone(), config)));
     let azure = azure::Config::load(&state.access, state.oidc.is_some())?;
     let azure_schedule = azure
         .clone()
@@ -633,7 +657,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
     let notifier = notifier_config
         .clone()
         .map(|config| tokio::spawn(notifications::worker::run(state.pool.clone(), config)));
-    let mut router = app(state, Path::new(&web_dist));
+    let mut router = app(state, Path::new(&web_dist)).layer(Extension(dns));
     if let Some(config) = notifier_config {
         router = router.layer(Extension(config));
     }
@@ -641,6 +665,9 @@ async fn main() -> Result<(), Box<dyn Error>> {
         router = router.layer(Extension(config));
     }
     if let Some(config) = google_cloud {
+        router = router.layer(Extension(config));
+    }
+    if let Some(config) = slack {
         router = router.layer(Extension(config));
     }
     if let Some(scope) = prowler {
@@ -680,11 +707,17 @@ async fn main() -> Result<(), Box<dyn Error>> {
     }
     evidence_schedule.abort();
     let _ = evidence_schedule.await;
+    email_domains.abort();
+    let _ = email_domains.await;
     if let Some(scheduler) = google_scheduler {
         scheduler.abort();
         let _ = scheduler.await;
     }
     if let Some(schedule) = google_cloud_schedule {
+        schedule.abort();
+        let _ = schedule.await;
+    }
+    if let Some(schedule) = slack_schedule {
         schedule.abort();
         let _ = schedule.await;
     }
@@ -960,6 +993,42 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         .route(
             "/connectors/google-cloud/schedule",
             route_guard::put(OPERATOR, google_cloud::routes::configure_schedule),
+        )
+        .route(
+            "/connectors/slack",
+            route_guard::get(OPERATOR, slack_connector::routes::read),
+        )
+        .route(
+            "/connectors/slack/start",
+            route_guard::post(OPERATOR, slack_connector::routes::start),
+        )
+        .route(
+            "/connectors/slack/callback",
+            route_guard::get(
+                Public("Slack returns the browser here; the next step re-checks the session"),
+                slack_connector::routes::callback,
+            ),
+        )
+        .route(
+            "/connectors/slack/complete",
+            route_guard::post(OPERATOR, slack_connector::routes::complete)
+                .layer(DefaultBodyLimit::max(8192)),
+        )
+        .route(
+            "/connectors/slack/schedule",
+            route_guard::post(OPERATOR, slack_connector::routes::reschedule),
+        )
+        .route(
+            "/connectors/slack/verify",
+            route_guard::post(OPERATOR, slack_connector::routes::verify),
+        )
+        .route(
+            "/connectors/slack/run",
+            route_guard::post(OPERATOR, slack_connector::routes::run_now),
+        )
+        .route(
+            "/connectors/slack/disconnect",
+            route_guard::post(OPERATOR, slack_connector::routes::disconnect),
         )
         .route(
             "/connectors/azure",
@@ -1749,6 +1818,26 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         .route(
             "/framework-packs",
             route_guard::get(OPERATOR, framework_packs::packs::list),
+        )
+        .route(
+            "/email-domains",
+            route_guard::get(OPERATOR, email_domain::routes::list)
+                .post(OPERATOR, email_domain::routes::add_domain)
+                .layer(DefaultBodyLimit::max(8192)),
+        )
+        .route(
+            "/email-domains/schedule",
+            route_guard::put(OPERATOR, email_domain::routes::set_schedule)
+                .layer(DefaultBodyLimit::max(1024)),
+        )
+        .route(
+            "/email-domains/run",
+            route_guard::post(OPERATOR, email_domain::routes::run_now)
+                .layer(DefaultBodyLimit::max(1024)),
+        )
+        .route(
+            "/email-domains/{name}",
+            route_guard::delete(OPERATOR, email_domain::routes::remove_domain),
         )
         .route(
             "/framework-packs/imports/preview",

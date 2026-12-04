@@ -2,11 +2,11 @@
 -- inventory can name.
 ALTER TABLE connector_check_records DROP CONSTRAINT connector_check_records_provider_check;
 ALTER TABLE connector_check_records ADD CONSTRAINT connector_check_records_provider_check
-    CHECK (provider IN ('github', 'google_workspace', 'google_cloud', 'azure'));
+    CHECK (provider IN ('github', 'google_workspace', 'google_cloud', 'email_domain', 'slack', 'azure'));
 
 ALTER TABLE connector_health_events DROP CONSTRAINT connector_health_events_provider_check;
 ALTER TABLE connector_health_events ADD CONSTRAINT connector_health_events_provider_check
-    CHECK (provider IN ('github', 'google_workspace', 'google_cloud', 'azure'));
+    CHECK (provider IN ('github', 'google_workspace', 'google_cloud', 'email_domain', 'slack', 'azure'));
 
 ALTER TABLE connector_inventory DROP CONSTRAINT connector_inventory_provider_check;
 ALTER TABLE connector_inventory ADD CONSTRAINT connector_inventory_provider_check
@@ -75,5 +75,6 @@ ALTER TABLE access_events ADD CHECK (kind IN (
     'google_workspace_consented', 'google_workspace_collected', 'google_workspace_disconnected',
     'google_schedule_configured', 'google_roster_changed',
     'google_cloud_schedule_configured',
+    'email_domain_added', 'email_domain_removed', 'email_domain_schedule_changed',
     'azure_schedule_configured'
 ));

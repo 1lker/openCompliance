@@ -27,6 +27,8 @@ const BOUNDED_BY_DEFINITION: Record<string, string> = {
   "/api/connectors/google-cloud": "the projects are the configured ones or the organization's, which every run reads in full; each lists the fixed set of Google Cloud tests",
   "/api/connectors/inventory":"one entry per enabled connector, from the fixed set the release supports",
   "/api/connectors/google-workspace/status": "the scopes are the fixed read-only set the release asks for; the roster is the tenant's administrators, which every collection reads in full",
+  "/api/connectors/slack": "the required and missing scopes are the fixed read-only set the release asks for, the granted scopes are the ones Slack lists for the connected token in one response, and the latest run holds one result per shipped Slack test",
+  "/api/email-domains": "the organization's own sending domains, which an operator lists by hand; each carries the fixed set of the release's rules",
   "/api/connectors/azure": "the tests are the shipped Azure set; the subscriptions are the ones the server's settings name, which every run reads in full; results are the latest result of each test per configured subscription",
   "/api/example/roster": "the bundled example workspace has a fixed roster",
   "/api/vendors/{id}": "a vendor returns its 30 newest reviews and the first page of its revisions; older ones page through /revisions",

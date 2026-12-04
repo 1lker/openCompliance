@@ -11,12 +11,14 @@ use crate::{
     connector_contract::{
         Provider, RuleIdentity,
         health::{self, HealthChange, HealthState},
+        store as checks,
     },
     control_register::starter_controls::library::{
         self, EntryMapping, EvidenceType, Library, LibraryEntry, ReviewInterval,
     },
     framework_packs::Origin,
     github_approval,
+    slack_connector::{rules as slack_rules, tests::contract::results_of_a_run},
     test_catalog::{
         CatalogRule, RuleVersion, SHIPPED,
         tests::{
@@ -301,6 +303,8 @@ fn a_catalog_lists_exactly_the_connectors_of_its_rules_in_catalog_order() {
             Provider::Github,
             Provider::GoogleWorkspace,
             Provider::GoogleCloud,
+            Provider::Slack,
+            Provider::EmailDomain,
             Provider::Azure
         ]
     );
@@ -547,6 +551,15 @@ async fn record_health(
     tx.commit().await.unwrap();
 }
 
+/// One Slack run's results, recorded as the scheduled run records them.
+async fn record_slack_run(pool: &sqlx::PgPool, workspace: &str, rate_limited: bool) {
+    let mut tx = pool.begin().await.unwrap();
+    for result in results_of_a_run(rate_limited).await {
+        checks::record(&mut tx, workspace, &result).await.unwrap();
+    }
+    tx.commit().await.unwrap();
+}
+
 /// One completed scheduled GitHub run over a passed pull request.
 async fn complete_github_run(pool: &sqlx::PgPool, workspace: &str) {
     let check = record_github(
@@ -619,7 +632,14 @@ async fn with_nothing_connected_every_connector_is_not_set_up_and_nothing_is_cov
         .collect();
     assert_eq!(
         providers,
-        ["github", "google_workspace", "google_cloud", "azure"]
+        [
+            "github",
+            "google_workspace",
+            "google_cloud",
+            "slack",
+            "email_domain",
+            "azure"
+        ]
     );
     for provider in providers {
         assert_eq!(connector(&view, provider)["state"], "not_set_up");
@@ -882,6 +902,68 @@ async fn a_google_workspace_test_counts_only_while_its_latest_result_read_the_wh
     assert!(test["lastCompleteRunAt"].is_string());
     assert_eq!(test["partialReasons"], json!(["missing_permission"]));
     assert_eq!(framework(&view, SOC2.0)["covered"], 0);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_slack_test_counts_only_while_its_latest_run_read_the_whole_scope() {
+    let pool = database().await;
+    let workspace = access::random_token().unwrap();
+    let app = app(&pool, None);
+    let operator = sign_in(&pool, &app, &workspace, "operator", Role::Operator).await;
+    activate(&app, &operator, &workspace, SOC2, true).await;
+    adopt_starter_set(&app, &operator, &workspace, &[SOC2]).await;
+    let slack_rules = [
+        slack_rules::ADMINS_TWO_FACTOR.id,
+        slack_rules::MEMBERS_TWO_FACTOR.id,
+        slack_rules::OWNER_ADMIN_COUNT.id,
+    ];
+
+    // A connected workspace whose tests have not run covers nothing.
+    record_health(&pool, &workspace, Provider::Slack, HealthState::Verified).await;
+    let (_, view) = get(&app, ENDPOINT, &operator).await;
+    assert_eq!(connector(&view, "slack")["state"], "never_run");
+    assert_eq!(framework(&view, SOC2.0)["covered"], 0);
+    for rule in slack_rules {
+        assert_eq!(test_of(&view, "slack", rule)["covers"], false);
+    }
+
+    // A run that read every page counts each of its tests once, and no more than the
+    // requirements those tests name.
+    record_slack_run(&pool, &workspace, false).await;
+    let (_, view) = get(&app, ENDPOINT, &operator).await;
+    let mut reached = BTreeSet::new();
+    for rule in slack_rules {
+        let test = test_of(&view, "slack", rule);
+        assert_eq!(test["covers"], true, "{rule}");
+        reached.extend(codes(test, SOC2.0));
+    }
+    assert!(!reached.is_empty());
+    assert_eq!(framework(&view, SOC2.0)["covered"], reached.len());
+    assert!(connector(&view, "slack")["lastCompleteRunAt"].is_string());
+
+    // The next run was rate limited part-way: the connector is degraded, its tests count
+    // nothing, and the reason is named.
+    record_slack_run(&pool, &workspace, true).await;
+    record_health(&pool, &workspace, Provider::Slack, HealthState::Degraded).await;
+    let (_, view) = get(&app, ENDPOINT, &operator).await;
+    assert_eq!(connector(&view, "slack")["state"], "degraded");
+    for rule in slack_rules {
+        let test = test_of(&view, "slack", rule);
+        assert_eq!(test["covers"], false, "{rule}");
+        assert!(test["lastCompleteRunAt"].is_string());
+        assert_eq!(test["partialReasons"], json!(["rate_limit"]));
+    }
+    assert_eq!(framework(&view, SOC2.0)["covered"], 0);
+
+    // A later run that read every page counts again.
+    record_slack_run(&pool, &workspace, false).await;
+    record_health(&pool, &workspace, Provider::Slack, HealthState::Verified).await;
+    let (_, view) = get(&app, ENDPOINT, &operator).await;
+    for rule in slack_rules {
+        assert_eq!(test_of(&view, "slack", rule)["covers"], true, "{rule}");
+    }
+    assert_eq!(framework(&view, SOC2.0)["covered"], reached.len());
 }
 
 #[tokio::test]

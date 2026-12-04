@@ -588,10 +588,16 @@ fn a_catalog_that_disagrees_with_the_library_refuses_to_start_naming_the_rule_an
     gdpr.requirements.push("ART-99".into());
     assert_eq!(
         validate(SHIPPED, &library),
-        Err(vec![CatalogProblem::UnknownRequirement {
-            rule: GOOGLE,
-            codes: vec!["eu-gdpr/2016-679 ART-99".into()],
-        }])
+        Err(vec![
+            CatalogProblem::UnknownRequirement {
+                rule: GOOGLE,
+                codes: vec!["eu-gdpr/2016-679 ART-99".into()],
+            },
+            CatalogProblem::UnknownRequirement {
+                rule: "slack.admins-2fa-or-sso",
+                codes: vec!["eu-gdpr/2016-679 ART-99".into()],
+            },
+        ])
     );
 
     let mut stale = SHIPPED.to_vec();
@@ -731,7 +737,13 @@ async fn every_shipped_rule_appears_once_with_version_permissions_scope_cadence_
             listed["permissions"].as_array().unwrap().len(),
             shipped.rule.permissions.len()
         );
-        assert!(!listed["permissions"].as_array().unwrap().is_empty());
+        // Public DNS needs no permission; every other rule names what it reads.
+        assert_eq!(
+            listed["permissions"].as_array().unwrap().is_empty(),
+            shipped.rule.provider == Provider::EmailDomain,
+            "{}",
+            shipped.rule.id
+        );
         assert!(!listed["resourceScope"].as_str().unwrap().is_empty());
         assert_eq!(
             listed_codes(listed),
@@ -1224,6 +1236,7 @@ async fn older_result_keeps_its_version_and_conditions_after_a_rule_version_chan
             health: vec![(Provider::Github, HealthState::Configured)],
             github_interval_hours: None,
             google_cloud_interval_hours: None,
+            email_domain_interval_hours: None,
             azure_interval_hours: None,
         },
         &rules,

@@ -1,0 +1,212 @@
+import { AlertDialog } from "@astryxdesign/core/AlertDialog";
+import { Banner } from "@astryxdesign/core/Banner";
+import { Button } from "@astryxdesign/core/Button";
+import { EmptyState } from "@astryxdesign/core/EmptyState";
+import { HStack } from "@astryxdesign/core/HStack";
+import { MoreMenu } from "@astryxdesign/core/MoreMenu";
+import { Text } from "@astryxdesign/core/Text";
+import { VStack } from "@astryxdesign/core/VStack";
+import { useEffect, useState, type ReactNode } from "react";
+import type { ApiError, WorkspaceAccess } from "../api";
+import ScheduleDrawer, { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
+import { DateText } from "../ui/DateText";
+import { useActionToast } from "../ui/feedback";
+import { Panel } from "../ui/Panel";
+import { Region } from "../ui/Region";
+import { CheckResultBadge } from "../ui/status/CheckResultBadge";
+import { WorkspacePending } from "../WorkspaceFeedback";
+import AddDomainDrawer from "./AddDomainDrawer";
+import ResultDrawer from "./ResultDrawer";
+import type { EmailDomain, EmailDomainResult } from "./transport";
+import { dnssecText, hoursText } from "./text";
+import { isFailure, useEmailDomains } from "./useEmailDomains";
+
+export const ADD_DOMAIN_BUTTON_ID = "add-email-domain";
+
+function DomainResults({ domain, onOpen }: { domain: EmailDomain; onOpen: (result: EmailDomainResult) => void }) {
+  if (domain.results.length === 0) {
+    return <Panel><Text color="secondary">Not checked yet. Run now reads this domain.</Text></Panel>;
+  }
+  return (
+    <Panel as="ul" layout="rows" aria-label={`Results for ${domain.name}`}>
+      {domain.results.map((result) => {
+        const record = result.observations[0];
+        return (
+          <li key={result.ruleId}>
+            <VStack gap={1}>
+              <HStack gap={2} vAlign="center" justify="between" wrap="wrap">
+                <Button label={result.title} variant="ghost" onClick={() => onOpen(result)} />
+                <CheckResultBadge result={result.outcome as Parameters<typeof CheckResultBadge>[0]["result"]} />
+              </HStack>
+              <Text type="supporting" color="secondary">{result.description}</Text>
+              {record && <Text type="supporting">{record.label}: {record.detail}</Text>}
+            </VStack>
+          </li>
+        );
+      })}
+    </Panel>
+  );
+}
+
+function DomainMeta({ domain }: { domain: EmailDomain }) {
+  const parts: ReactNode[] = [domain.sendsMail ? "Sends mail" : "Parked, never sends mail"];
+  if (domain.sendsMail) {
+    parts.push(domain.selectors.length > 0 ? `DKIM selectors: ${domain.selectors.join(", ")}` : "No DKIM selector set");
+  }
+  if (domain.dnssec) parts.push(dnssecText(domain.dnssec));
+  if (domain.lastCheckedAt) parts.push(<>Checked <DateText value={domain.lastCheckedAt} withTime /></>);
+  return <>{parts.map((part, index) => <span key={index}>{index > 0 && " · "}{part}</span>)}</>;
+}
+
+export default function EmailDomains({ access, onAccessChange, onHeaderAction }: {
+  access: WorkspaceAccess;
+  onAccessChange: (error?: ApiError) => void;
+  onHeaderAction: (action: ReactNode) => void;
+}) {
+  const vm = useEmailDomains(access, onAccessChange);
+  const toast = useActionToast();
+  const [drawer, setDrawer] = useState<"add" | "schedule">();
+  const [drawerError, setDrawerError] = useState("");
+  const [error, setError] = useState("");
+  const [removing, setRemoving] = useState<{ name: string; error: string }>();
+  const [opened, setOpened] = useState<{ domain: string; result: EmailDomainResult }>();
+
+  const state = vm.state;
+  const schedule = state?.schedule ?? null;
+  const hasDomains = (state?.domains.length ?? 0) > 0;
+  const running = state?.running === true;
+
+  function openDrawer(kind: "add" | "schedule") {
+    setDrawerError("");
+    setDrawer(kind);
+  }
+
+  useEffect(() => {
+    onHeaderAction(hasDomains ? (
+      <>
+        <Button id={ADD_DOMAIN_BUTTON_ID} label="Add domain" variant="primary" onClick={() => openDrawer("add")} />
+        <Button label="Run now" variant="secondary" isLoading={running || vm.busy} isDisabled={running || vm.busy}
+          onClick={() => void runNow()} />
+      </>
+    ) : null);
+  }, [hasDomains, running, vm.busy]);
+  useEffect(() => () => onHeaderAction(null), [onHeaderAction]);
+
+  async function runNow() {
+    setError("");
+    const outcome = await vm.run();
+    if (isFailure(outcome)) {
+      if (outcome.message) setError(outcome.message);
+      return;
+    }
+    toast.done("The run started. Results appear here when it ends.");
+  }
+
+  async function add(domain: { name: string; sendsMail: boolean; selectors: string[] }) {
+    const outcome = await vm.add(domain);
+    if (isFailure(outcome)) {
+      if (outcome.message) setDrawerError(outcome.message);
+      return;
+    }
+    setDrawer(undefined);
+    toast.done(`${domain.name} is listed. Run now reads it.`);
+  }
+
+  async function saveInterval(hours: number) {
+    const outcome = await vm.setInterval(hours);
+    if (isFailure(outcome)) {
+      if (outcome.message) setDrawerError(outcome.message);
+      return;
+    }
+    setDrawer(undefined);
+    toast.done(schedule ? "Schedule saved." : "Schedule enabled.");
+  }
+
+  async function remove(name: string) {
+    const outcome = await vm.remove(name);
+    if (isFailure(outcome)) {
+      if (outcome.message) setRemoving({ name, error: outcome.message });
+      return;
+    }
+    setRemoving(undefined);
+    toast.done(`${name} is no longer listed.`);
+  }
+
+  if (vm.status === "unavailable") {
+    return <EmptyState title="Email domains unavailable" headingLevel={2}
+      description="Could not confirm operator access to this workspace."
+      actions={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />} />;
+  }
+  if (!state && vm.status === "loading") return <WorkspacePending view="email-domains" />;
+  if (!state) {
+    return <Banner status="error" role="alert" title="Email domains could not be loaded."
+      endContent={<Button label="Try again" variant="secondary" onClick={() => void vm.reload()} />} />;
+  }
+
+  const lastRun = state.lastRun;
+  const drawers = (
+    <>
+      <AddDomainDrawer isOpen={drawer === "add"} busy={vm.busy} error={drawerError}
+        onSave={(domain) => void add(domain)} onClose={() => setDrawer(undefined)} />
+      <ScheduleDrawer isOpen={drawer === "schedule"} enabled={schedule !== null}
+        intervalHours={schedule?.intervalHours ?? DEFAULT_INTERVAL_HOURS} busy={vm.busy} error={drawerError}
+        subtitle="Every listed domain is read again after this many hours."
+        onSave={(hours) => void saveInterval(hours)} onClose={() => setDrawer(undefined)} />
+    </>
+  );
+
+  if (!hasDomains) {
+    return (
+      <>
+        <EmptyState title="No email domains yet" headingLevel={2}
+          description="Add the domains your organization sends mail from. Open Compliance reads their public DNS records and shows whether each publishes a valid SPF record, DKIM keys and an enforcing DMARC policy. No credentials are needed."
+          actions={<Button id={ADD_DOMAIN_BUTTON_ID} label="Add domain" variant="primary" onClick={() => openDrawer("add")} />} />
+        {drawers}
+      </>
+    );
+  }
+
+  return (
+    <VStack gap={5}>
+      {vm.status === "error" && (
+        <Banner status="error" role="alert" title="The latest results could not be loaded."
+          endContent={<Button label="Try again" variant="secondary" onClick={() => void vm.reload()} />} />
+      )}
+      {error && <Banner status="error" role="alert" title={error} />}
+      {running && <Banner status="info" role="status" title="A run is in progress. Results update here when it ends." />}
+      {!running && lastRun && !lastRun.complete && (
+        <Banner status="warning" role="status" title="Some lookups of the last run failed or timed out."
+          description="A result that rests on a failed lookup reads as insufficient evidence, never as a pass. Run again to retry." />
+      )}
+      <Region title="Schedule"
+        actions={<Button label={schedule ? "Edit schedule" : "Enable schedule"} variant="secondary"
+          onClick={() => openDrawer("schedule")} />}
+        description={`Records are read through ${state.resolver}, with the DNSSEC status of each domain where it can be determined.`}>
+        <Panel>
+          <VStack gap={1}>
+            <Text>{schedule ? `Every ${hoursText(schedule.intervalHours)}.` : "No schedule. Domains are read when you choose Run now."}</Text>
+            <Text type="supporting" color="secondary">
+              Last run: {lastRun ? <DateText value={lastRun.finishedAt} withTime /> : "none yet"}
+              {schedule && !running && <> · Next run: <DateText value={schedule.nextRunAt} withTime /></>}
+            </Text>
+          </VStack>
+        </Panel>
+      </Region>
+      {state.domains.map((domain) => (
+        <Region key={domain.name} title={domain.name} meta={<DomainMeta domain={domain} />}
+          actions={<MoreMenu label={`Actions for ${domain.name}`} alignment="end"
+            items={[{ label: "Remove domain", variant: "destructive" as const, onClick: () => setRemoving({ name: domain.name, error: "" }) }]} />}>
+          <DomainResults domain={domain} onOpen={(result) => setOpened({ domain: domain.name, result })} />
+        </Region>
+      ))}
+      {drawers}
+      <ResultDrawer domain={opened?.domain} result={opened?.result} onClose={() => setOpened(undefined)} />
+      {removing && (
+        <AlertDialog isOpen onOpenChange={(open) => { if (!open && !vm.busy) setRemoving(undefined); }}
+          title={`Remove ${removing.name}?`}
+          description={[removing.error, "The domain is no longer checked. Results already recorded stay in the evidence."].filter(Boolean).join(" ")}
+          actionLabel="Remove" isActionLoading={vm.busy} onAction={() => void remove(removing.name)} />
+      )}
+    </VStack>
+  );
+}

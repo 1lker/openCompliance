@@ -25,6 +25,7 @@ const UNAVAILABLE = "Not available";
 /** The noun a source is known by, and whether its name is a machine identifier users copy. */
 function sourceNoun(source: CheckSource | null | undefined): { label: string; identifier: boolean } {
   if (source?.provider === "google_workspace") return { label: "Google Workspace tenant", identifier: false };
+  if (source?.provider === "slack") return { label: "Slack workspace", identifier: false };
   if (source?.provider === "azure") return { label: "Azure subscription", identifier: false };
   return { label: "Repository", identifier: true };
 }
