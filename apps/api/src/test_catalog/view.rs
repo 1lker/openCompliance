@@ -122,16 +122,16 @@ pub(crate) struct ScopeState {
     run_reason: Option<String>,
     /// The most recent run that read its full scope, whatever its outcome.
     #[schema(required = true)]
-    last_complete_run_at: Option<DateTime<Utc>>,
+    pub(crate) last_complete_run_at: Option<DateTime<Utc>>,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[schema(as = TestCatalogEntry)]
 pub(crate) struct CatalogEntry {
-    rule_id: &'static str,
+    pub(crate) rule_id: &'static str,
     title: &'static str,
-    provider: Provider,
+    pub(crate) provider: Provider,
     version: &'static str,
     permissions: Vec<&'static str>,
     resource_scope: &'static str,
@@ -141,9 +141,9 @@ pub(crate) struct CatalogEntry {
     /// Newest first; the first is the version this release runs.
     versions: Vec<RuleVersion>,
     /// The latest recorded health of the source connection, separate from any result.
-    connector_health: HealthState,
+    pub(crate) connector_health: HealthState,
     state: RuleState,
-    scopes: Vec<ScopeState>,
+    pub(crate) scopes: Vec<ScopeState>,
 }
 
 /// Stored results whose rule this release does not describe.
@@ -160,7 +160,7 @@ pub(crate) struct UnknownRule {
 #[serde(rename_all = "camelCase")]
 #[schema(as = TestCatalog)]
 pub(crate) struct Catalog {
-    entries: Vec<CatalogEntry>,
+    pub(crate) entries: Vec<CatalogEntry>,
     unknown: Vec<UnknownRule>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) access: Option<Member>,
@@ -541,7 +541,7 @@ pub(crate) async fn catalog(
 
 /// Controls of the workspace whose current revision names any version of the rule, oldest
 /// first.
-async fn intended_controls(
+pub(crate) async fn intended_controls(
     connection: &mut PgConnection,
     viewer: Viewer<'_>,
     catalog_rule: &CatalogRule,
@@ -581,7 +581,7 @@ struct AdoptedRow {
 /// The starter entries that name the rule and that the workspace has not adopted, and the
 /// controls it adopted from one whose current revision no longer names the rule. An adopted
 /// entry is never offered again, as the adoption itself refuses it.
-async fn starter_and_detached_controls(
+pub(crate) async fn starter_and_detached_controls(
     connection: &mut PgConnection,
     viewer: Viewer<'_>,
     catalog_rule: &CatalogRule,

@@ -54,7 +54,7 @@ fn viewer(member: &Member) -> Viewer<'_> {
 /// disabled and no view calls it connected. A source that collects reads its recorded health;
 /// GitHub, configured by the deployment, reads as configured until a run or validation records
 /// one.
-async fn sources(
+pub(crate) async fn sources(
     state: &AppState,
     tx: &mut Transaction<'static, Postgres>,
     workspace: &str,

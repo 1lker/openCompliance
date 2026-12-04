@@ -8,6 +8,7 @@ mod check_review_store;
 mod checks;
 mod collection_catch_up;
 mod connector_contract;
+mod connector_coverage;
 mod connector_inventory;
 mod control_register;
 mod deployment_check;
@@ -284,6 +285,7 @@ pub(crate) struct AppState {
         notifications::routes::send_test,
         test_catalog::routes::list,
         test_catalog::routes::read,
+        connector_coverage::routes::read,
         vendors::list,
         vendors::create,
         vendors::detail,
@@ -1427,6 +1429,10 @@ fn app(state: AppState, web_dist: &Path) -> Router {
         )
         .route("/test-catalog", get(test_catalog::routes::list))
         .route("/test-catalog/{ruleId}", get(test_catalog::routes::read))
+        .route(
+            "/connector-coverage",
+            get(connector_coverage::routes::read),
+        )
         .route("/framework-packs", get(framework_packs::packs::list))
         .route(
             "/framework-packs/imports/preview",
