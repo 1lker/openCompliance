@@ -76,6 +76,107 @@ fn writers() -> [Writer; 7] {
     ]
 }
 
+/// A writer stopped after its guard at a table its write needs.
+struct HeldWriter {
+    name: &'static str,
+    path: &'static str,
+    body: fn(&str, &str) -> Value,
+    /// A table the writer writes after its guard, and that the guard never reads.
+    table: &'static str,
+}
+
+fn held_writers() -> [HeldWriter; 2] {
+    [
+        HeldWriter {
+            name: "add a vendor",
+            path: "/api/vendors",
+            body: |workspace, member| {
+                json!({
+                    "workspaceId": workspace, "memberId": member, "requestId": "request-1",
+                    "name": "Northwind Hosting", "service": "Synthetic hosted service",
+                    "ownerMemberId": member, "dataShared": "personal", "processingRole": "none",
+                    "country": "Ireland",
+                })
+            },
+            table: "vendors",
+        },
+        HeldWriter {
+            name: "add a control",
+            path: "/api/controls",
+            body: |workspace, member| {
+                json!({
+                    "workspaceId": workspace, "memberId": member, "requestId": "request-1",
+                    "title": "Change approval",
+                    "objective": "Require independent approval before release.",
+                    "scope": "Production releases", "ownerMemberId": member,
+                    "applicability": "excluded",
+                    "applicabilityRationale": "The system has no production release path.",
+                    "nextReviewOn": "2027-03-01",
+                })
+            },
+            table: "program_controls",
+        },
+    ]
+}
+
+/// Switches the sign-in mode in `change`, which already holds the policy row, and commits.
+async fn finish_mode_change(mut change: sqlx::Transaction<'static, sqlx::Postgres>) {
+    sqlx::query(
+        "UPDATE oidc_session_policy SET fingerprint = $1, generation = generation + 1 WHERE id",
+    )
+    .bind([9_u8; 32].as_slice())
+    .execute(&mut *change)
+    .await
+    .unwrap();
+    sqlx::query("DELETE FROM sessions WHERE authentication_method = 'preview'")
+        .execute(&mut *change)
+        .await
+        .unwrap();
+    sqlx::query("DELETE FROM access_codes")
+        .execute(&mut *change)
+        .await
+        .unwrap();
+    change.commit().await.unwrap();
+}
+
+async fn backend(transaction: &mut sqlx::Transaction<'static, sqlx::Postgres>) -> i32 {
+    sqlx::query_scalar("SELECT pg_backend_pid()")
+        .fetch_one(&mut **transaction)
+        .await
+        .unwrap()
+}
+
+/// The backend that waits for a lock `holder` holds, while `task` runs; `None` if `task` ends or
+/// none waits within the test's patience.
+async fn waiting_for<T>(
+    pool: &sqlx::PgPool,
+    holder: i32,
+    task: &tokio::task::JoinHandle<T>,
+) -> Option<i32> {
+    tokio::time::timeout(Duration::from_secs(5), async {
+        loop {
+            if task.is_finished() {
+                return None;
+            }
+            let waiting: Option<i32> = sqlx::query_scalar(
+                "SELECT pid FROM pg_stat_activity
+                 WHERE wait_event_type = 'Lock' AND $1 = ANY(pg_blocking_pids(pid)) LIMIT 1",
+            )
+            .bind(holder)
+            .fetch_optional(pool)
+            .await
+            .unwrap();
+            if waiting.is_some() {
+                return waiting;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .ok()
+    .flatten()
+}
+
 async fn blocked_by(pool: &sqlx::PgPool, holder: i32) -> bool {
     sqlx::query_scalar(
         "SELECT EXISTS (SELECT 1 FROM pg_stat_activity
@@ -141,22 +242,7 @@ async fn writers_hold_the_sign_in_policy_so_no_write_succeeds_under_the_old_mode
             ));
         }
 
-        sqlx::query(
-            "UPDATE oidc_session_policy SET fingerprint = $1, generation = generation + 1 WHERE id",
-        )
-        .bind([9_u8; 32].as_slice())
-        .execute(&mut *change)
-        .await
-        .unwrap();
-        sqlx::query("DELETE FROM sessions WHERE authentication_method = 'preview'")
-            .execute(&mut *change)
-            .await
-            .unwrap();
-        sqlx::query("DELETE FROM access_codes")
-            .execute(&mut *change)
-            .await
-            .unwrap();
-        change.commit().await.unwrap();
+        finish_mode_change(change).await;
 
         let (status, _) = request.await.unwrap();
         if status != StatusCode::UNAUTHORIZED {
@@ -181,6 +267,65 @@ async fn writers_hold_the_sign_in_policy_so_no_write_succeeds_under_the_old_mode
                 ));
             }
         }
+    }
+
+    // The other ordering: a writer past its guard holds the policy row until it commits, so a
+    // mode change that starts during the write waits for the writer's own transaction.
+    for writer in held_writers() {
+        crate::oidc_store::activate_policy(&pool, None, true)
+            .await
+            .unwrap();
+        let (workspace, member, cookie) = signed_in_operator(&pool, &router(&pool, None)).await;
+        let app = router(&pool, None);
+
+        let mut hold = pool.begin().await.unwrap();
+        let hold_pid = backend(&mut hold).await;
+        sqlx::query(&format!(
+            "LOCK TABLE {} IN ACCESS EXCLUSIVE MODE",
+            writer.table
+        ))
+        .execute(&mut *hold)
+        .await
+        .unwrap();
+        let request = tokio::spawn({
+            let (app, cookie, body) = (
+                app.clone(),
+                cookie.clone(),
+                (writer.body)(&workspace, &member),
+            );
+            async move {
+                post_fixture_response(&app, &cookie, writer.path, body)
+                    .await
+                    .status()
+            }
+        });
+        let Some(writer_pid) = waiting_for(&pool, hold_pid, &request).await else {
+            failures.push(format!("{}: did not reach its write", writer.name));
+            hold.rollback().await.unwrap();
+            request.await.unwrap();
+            continue;
+        };
+
+        let change = tokio::spawn({
+            let pool = pool.clone();
+            async move {
+                let mut change = pool.begin().await.unwrap();
+                sqlx::query("SELECT 1 FROM oidc_session_policy WHERE id FOR UPDATE")
+                    .fetch_one(&mut *change)
+                    .await
+                    .unwrap();
+                finish_mode_change(change).await;
+            }
+        });
+        if waiting_for(&pool, writer_pid, &change).await.is_none() {
+            failures.push(format!(
+                "{}: a sign-in mode change did not wait for the write in progress",
+                writer.name
+            ));
+        }
+        hold.rollback().await.unwrap();
+        request.await.unwrap();
+        change.await.unwrap();
     }
     source.abort();
     assert!(failures.is_empty(), "{failures:#?}");
