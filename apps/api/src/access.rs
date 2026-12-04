@@ -407,7 +407,7 @@ pub(crate) async fn guard_locking_workspace(
                 .await
                 .map_err(unavailable)?
                 .ok_or_else(unauthorized)?;
-        crate::members::store::lock_workspace(&mut tx, &workspace)
+        lock_workspace(&mut tx, &workspace)
             .await
             .map_err(unavailable)?;
     }
@@ -813,9 +813,23 @@ pub(crate) async fn revoke(
     member: &str,
 ) -> Result<(), sqlx::Error> {
     let mut tx = pool.begin().await?;
-    members::store::lock_workspace(&mut tx, workspace).await?;
+    lock_workspace(&mut tx, workspace).await?;
     members::store::end_access(&mut tx, workspace, member, None).await?;
     tx.commit().await
+}
+
+/// Membership changes lock the workspace row first, then membership rows. Every path that
+/// adds, demotes or removes a member takes this lock, so the last-operator rule is checked
+/// against a count no concurrent transaction can change.
+pub(crate) async fn lock_workspace(
+    connection: &mut PgConnection,
+    workspace: &str,
+) -> Result<(), sqlx::Error> {
+    sqlx::query("SELECT 1 FROM workspaces WHERE id = $1 FOR NO KEY UPDATE")
+        .bind(workspace)
+        .execute(connection)
+        .await?;
+    Ok(())
 }
 
 #[cfg(test)]
