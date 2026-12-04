@@ -118,6 +118,7 @@ export default function ControlEvidenceRequests({ access, control, requestId, ne
   function open(next: Action) {
     if (!canAct || mutation.current || action) return false;
     setError("");
+    toast.clearFailures();
     setAction(next);
     return true;
   }

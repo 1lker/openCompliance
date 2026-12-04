@@ -92,7 +92,7 @@ function Assignments({ access, revision, onScopeError }: Props) {
       <HStack gap={2} vAlign="center" justify="between" wrap="wrap">
         <Heading level={4} id={`${headingId}-heading`}>Policy acknowledgements</Heading>
         {!form && <Button label="Assign acknowledgement" variant="secondary" ref={assignButton} isDisabled={!records.page || records.status === "loading"}
-          onClick={() => { setParticipant(""); setReturned(new Set()); setError(""); setForm(true); }} />}
+          onClick={() => { setParticipant(""); setReturned(new Set()); setError(""); toast.clearFailures(); setForm(true); }} />}
       </HStack>
       {form && (
         <form noValidate onSubmit={(event) => void submit(event)}>

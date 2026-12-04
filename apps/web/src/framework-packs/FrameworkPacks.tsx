@@ -55,7 +55,8 @@ function PackCatalogue({ access, onNavigateSearch, onAccessChange }: Omit<Props,
   const toast = useActionToast();
   const requests = useRef(new Map<string, string>());
 
-  async function toggle(pack: PackSummary) {
+  /** Activating opens the framework unless `stay` is set, as for Undo, which leaves the person where they were. */
+  async function toggle(pack: PackSummary, stay = false) {
     const signal = packs.signal();
     if (!signal || busyKey) return;
     const key = `${packKey(pack)}:${!pack.active}`;
@@ -67,14 +68,15 @@ function PackCatalogue({ access, onNavigateSearch, onAccessChange }: Omit<Props,
       requests.current.delete(key);
       if (updated.active) {
         toast.done(`${updated.name} activated.`);
-        onNavigateSearch(packHref(updated).slice(1));
+        if (stay) await packs.load();
+        else onNavigateSearch(packHref(updated).slice(1));
       } else {
-        toast.done(`${updated.name} deactivated.`, { undo: () => void toggle(updated) });
+        toast.done(`${updated.name} deactivated.`, { undo: () => void toggle(updated, true) });
         await packs.load();
       }
     } catch (failure) {
       if (!packs.rejectScope(failure)) {
-        toast.failed(`Could not ${pack.active ? "deactivate" : "activate"} ${pack.name}.`, { retry: () => void toggle(pack) });
+        toast.failed(`Could not ${pack.active ? "deactivate" : "activate"} ${pack.name}.`, { retry: () => void toggle(pack, stay) });
       }
     } finally {
       setBusyKey(undefined);

@@ -66,6 +66,7 @@ export default function MembersView({ access, addRequest, onAccessChange }: {
   useEffect(() => {
     if (addRequest === seenRequest.current) return;
     seenRequest.current = addRequest;
+    toast.clearFailures();
     setAddError("");
     setAdding(true);
   }, [addRequest]);
@@ -84,6 +85,7 @@ export default function MembersView({ access, addRequest, onAccessChange }: {
 
   function act(member: MemberRow, action: MemberAction) {
     setError("");
+    if (action !== "code") toast.clearFailures();
     if (action === "role" && member.role) setTask({ kind: "role", member: { ...member, role: member.role } });
     else if (action === "deactivate") setTask({ kind: "deactivate", member });
     else if (action === "code") void reissue(member);
@@ -91,9 +93,10 @@ export default function MembersView({ access, addRequest, onAccessChange }: {
 
   /**
    * The list has already reloaded; the open dialog closes and an error toast says why the action did not
-   * apply. Retry runs the same action again with the same input against the reloaded list.
+   * apply. Only an add offers Retry, with the same input: an action on a member the server no longer finds
+   * gets the same answer again.
    */
-  function memberChanged(result: MutationFailure, close: () => void, retry: () => void) {
+  function memberChanged(result: MutationFailure, close: () => void, retry?: () => void) {
     if (result.code !== MEMBER_CHANGED) return false;
     close();
     toast.failed(result.message, { retry });
@@ -103,7 +106,7 @@ export default function MembersView({ access, addRequest, onAccessChange }: {
   async function reissue(member: MemberRow) {
     const result = await vm.reissue(member.memberId);
     if (isFailure(result)) {
-      if (!memberChanged(result, () => setFocusTarget({ kind: "heading" }), () => void reissue(member))) setError(result.message);
+      if (!memberChanged(result, () => setFocusTarget({ kind: "heading" }))) setError(result.message);
       return;
     }
     if (result.accessCode) {
@@ -114,7 +117,7 @@ export default function MembersView({ access, addRequest, onAccessChange }: {
   async function changeRole(member: MemberRow & { role: MemberRole }, role: MemberRole) {
     const result = await vm.changeRole(member.memberId, role);
     if (isFailure(result)) {
-      if (!memberChanged(result, () => closeTask({ kind: "heading" }), () => void changeRole(member, role))) setRoleError(result.message);
+      if (!memberChanged(result, () => closeTask({ kind: "heading" }))) setRoleError(result.message);
       return;
     }
     toast.done(`${memberName(member)} is now ${role === "operator" ? "an" : "a"} ${memberRoles[role].toLowerCase()}.`);
@@ -125,7 +128,7 @@ export default function MembersView({ access, addRequest, onAccessChange }: {
   async function deactivate(member: MemberRow) {
     const result = await vm.deactivate(member.memberId);
     if (isFailure(result)) {
-      if (memberChanged(result, () => closeTask({ kind: "heading" }), () => void deactivate(member))) return;
+      if (memberChanged(result, () => closeTask({ kind: "heading" }))) return;
       if (result.message) setTask({ kind: "deactivate", member, error: result.message });
       return;
     }
