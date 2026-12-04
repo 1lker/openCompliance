@@ -19,6 +19,7 @@ use utoipa::ToSchema;
 use super::manifest::fingerprint;
 use crate::{
     access::{self, Member},
+    members::store,
     people::{PersonRef, person_sql},
     server_secret::{self, EncryptionSecret, Purpose},
 };
@@ -251,6 +252,25 @@ async fn create(
     .fetch_optional(connection)
     .await?;
     Ok(inserted)
+}
+
+/// When the workspace has no signing key yet, takes the workspace lock that operator writes take,
+/// so the export that creates the first key and an operator's rotation run one after the other.
+/// Call it before the export takes any row lock, in the order operator writes lock.
+pub(crate) async fn lock_before_first_key(
+    connection: &mut PgConnection,
+    workspace: &str,
+) -> Result<(), sqlx::Error> {
+    let exists = sqlx::query_scalar::<_, bool>(
+        "SELECT EXISTS (SELECT 1 FROM handoff_signing_keys WHERE workspace_id = $1 AND retired_at IS NULL)",
+    )
+    .bind(workspace)
+    .fetch_one(&mut *connection)
+    .await?;
+    if !exists {
+        store::lock_workspace(connection, workspace).await?;
+    }
+    Ok(())
 }
 
 /// The active key, created by the server first when the workspace has none, held for the rest of

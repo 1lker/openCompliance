@@ -112,6 +112,11 @@ pub(crate) async fn export(
     let (mut tx, member) = actor(&state, &headers, AccessMode::Participate).await?;
     let Json(binding) = payload.map_err(|_| invalid())?;
     binding.validate(&member)?;
+    if secret.is_some() {
+        signing::lock_before_first_key(&mut tx, &member.workspace_id)
+            .await
+            .map_err(access::unavailable)?;
+    }
     // Feedback writes and engagement revocation take an exclusive lock on
     // this row. Keep the shared lock through serialization and the audit event.
     let engagement = engagement_in_scope(&mut tx, &member, &id, false).await?;

@@ -414,20 +414,21 @@ async fn without_signing_set_up_no_package_is_exported() {
     assert_eq!(recorded, 0);
 }
 
-/// Waits until `sessions` database sessions are queued behind a lock the session `holder` holds,
-/// directly or behind another queued session, so the requests under test wait on it.
-async fn wait_for_blocked(pool: &PgPool, holder: i32, sessions: i64) {
+/// Waits until `sessions` database sessions are queued behind a lock one of the sessions
+/// `holders` holds, directly or behind another queued session, so the requests under test wait
+/// on them.
+async fn wait_for_blocked(pool: &PgPool, holders: &[i32], sessions: i64) {
     for _ in 0..200 {
         let blocked: i64 = sqlx::query_scalar(
             "WITH RECURSIVE queued (pid) AS (
-                 SELECT pid FROM pg_stat_activity WHERE $1 = ANY (pg_blocking_pids(pid))
+                 SELECT pid FROM pg_stat_activity WHERE pg_blocking_pids(pid) && $1
                  UNION
                  SELECT waiting.pid FROM pg_stat_activity waiting
                  JOIN queued ON queued.pid = ANY (pg_blocking_pids(waiting.pid))
              )
              SELECT count(*) FROM queued",
         )
-        .bind(holder)
+        .bind(holders)
         .fetch_one(pool)
         .await
         .unwrap();
@@ -487,7 +488,7 @@ async fn two_rotations_at_once_each_rotate_and_record_one_event_per_key() {
     .unwrap();
     let pid = backend(&mut holder).await;
     let rotations = rotate_twice(&f);
-    wait_for_blocked(&f.pool, pid, 2).await;
+    wait_for_blocked(&f.pool, &[pid], 2).await;
     holder.commit().await.unwrap();
     for rotation in rotations {
         let (status, body) = rotation.await.unwrap();
@@ -499,33 +500,88 @@ async fn two_rotations_at_once_each_rotate_and_record_one_event_per_key() {
     assert_eq!(f.events(KEY_CREATED).await, 0);
 }
 
-#[tokio::test]
-#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
-async fn two_rotations_racing_a_concurrently_created_first_key_record_events_only_for_their_keys() {
-    let f = fixture(true).await;
-    // A first key created at the same moment, as a first export does: the rotation that waits on
-    // its insert inserts nothing and records nothing; the next one rotates that key.
-    let mut holder = f.pool.begin().await.unwrap();
+/// Starts an export of the fixture's engagement by `member` and returns its handle.
+fn spawn_export(f: &Fixture, member: &str) -> tokio::task::JoinHandle<(StatusCode, Vec<u8>)> {
+    let app = f.app.clone();
+    let cookie = if member == "operator" {
+        f.operator.clone()
+    } else {
+        f.auditor.clone()
+    };
+    let path = format!("{ENGAGEMENTS}/{}/export", f.engagement);
+    let body = f.binding(member);
+    tokio::spawn(async move {
+        let response = send(&app, &path, Some(&cookie), Some(body)).await;
+        let status = response.status();
+        (
+            status,
+            to_bytes(response.into_body(), usize::MAX)
+                .await
+                .unwrap()
+                .to_vec(),
+        )
+    })
+}
+
+/// Inserts an uncommitted first key in `holder`, so whoever inserts the first key next waits.
+async fn hold_first_key(f: &Fixture, holder: &mut sqlx::PgConnection) {
     sqlx::query(
         "INSERT INTO handoff_signing_keys (workspace_id, public_key, fingerprint, sealed_private_key)
          VALUES ($1, $2, 'held', '\\x00')",
     )
     .bind(&f.workspace)
     .bind(vec![0_u8; 32])
-    .execute(&mut *holder)
+    .execute(holder)
     .await
     .unwrap();
-    let pid = backend(&mut holder).await;
-    let rotations = rotate_twice(&f);
-    wait_for_blocked(&f.pool, pid, 2).await;
-    holder.commit().await.unwrap();
-    for rotation in rotations {
-        let (status, body) = rotation.await.unwrap();
-        assert_eq!(status, StatusCode::OK, "{body}");
-    }
-    let inserted = keys_created_by_operators(&f).await;
-    assert_eq!(inserted, 1);
-    assert_eq!(f.events(KEY_ROTATED).await, inserted);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_rotation_racing_the_first_export_rotates_the_key_the_export_creates() {
+    let f = fixture(true).await;
+    // One session holds the workspace row operator writes lock, another an uncommitted first key.
+    // The first export queues before the rotation.
+    let mut workspace = f.pool.begin().await.unwrap();
+    sqlx::query("SELECT 1 FROM workspaces WHERE id = $1 FOR NO KEY UPDATE")
+        .bind(&f.workspace)
+        .execute(&mut *workspace)
+        .await
+        .unwrap();
+    let mut key = f.pool.begin().await.unwrap();
+    hold_first_key(&f, &mut key).await;
+    let holders = [backend(&mut workspace).await, backend(&mut key).await];
+    let export = spawn_export(&f, "auditor");
+    wait_for_blocked(&f.pool, &holders, 1).await;
+    let rotation = {
+        let app = f.app.clone();
+        let cookie = f.operator.clone();
+        let body = json!({"workspaceId": f.workspace, "memberId": "operator", "requestId": "race"});
+        tokio::spawn(
+            async move { call(&app, &format!("{KEYS}/rotate"), &cookie, Some(body)).await },
+        )
+    };
+    wait_for_blocked(&f.pool, &holders, 2).await;
+    workspace.commit().await.unwrap();
+    wait_for_blocked(&f.pool, &holders[1..], 2).await;
+    key.rollback().await.unwrap();
+    let (status, bytes) = export.await.unwrap();
+    assert_eq!(status, StatusCode::OK);
+    let (status, body) = rotation.await.unwrap();
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let keys: Vec<(bool, bool, String)> = sqlx::query_as(
+        "SELECT created_by_member_id IS NULL, retired_at IS NULL, fingerprint
+         FROM handoff_signing_keys WHERE workspace_id = $1 ORDER BY id",
+    )
+    .bind(&f.workspace)
+    .fetch_all(&f.pool)
+    .await
+    .unwrap();
+    let exported = manifest(&bytes).signing_key.fingerprint;
+    assert_eq!(keys.len(), 2, "{keys:?}");
+    assert_eq!(keys[0], (true, false, exported));
+    assert_eq!((keys[1].0, keys[1].1), (false, true));
+    assert_eq!(f.events(KEY_ROTATED).await, 1);
     assert_eq!(f.events(KEY_CREATED).await, 0);
 }
 
@@ -534,38 +590,10 @@ async fn two_rotations_racing_a_concurrently_created_first_key_record_events_onl
 async fn two_first_exports_at_once_sign_with_one_key() {
     let f = fixture(true).await;
     let mut holder = f.pool.begin().await.unwrap();
-    sqlx::query(
-        "INSERT INTO handoff_signing_keys (workspace_id, public_key, fingerprint, sealed_private_key)
-         VALUES ($1, $2, 'held', '\\x00')",
-    )
-    .bind(&f.workspace)
-    .bind(vec![0_u8; 32])
-    .execute(&mut *holder)
-    .await
-    .unwrap();
+    hold_first_key(&f, &mut holder).await;
     let pid = backend(&mut holder).await;
-    let exports = ["operator", "auditor"].map(|member| {
-        let app = f.app.clone();
-        let cookie = if member == "operator" {
-            f.operator.clone()
-        } else {
-            f.auditor.clone()
-        };
-        let path = format!("{ENGAGEMENTS}/{}/export", f.engagement);
-        let body = f.binding(member);
-        tokio::spawn(async move {
-            let response = send(&app, &path, Some(&cookie), Some(body)).await;
-            let status = response.status();
-            (
-                status,
-                to_bytes(response.into_body(), usize::MAX)
-                    .await
-                    .unwrap()
-                    .to_vec(),
-            )
-        })
-    });
-    wait_for_blocked(&f.pool, pid, 2).await;
+    let exports = ["operator", "auditor"].map(|member| spawn_export(&f, member));
+    wait_for_blocked(&f.pool, &[pid], 2).await;
     holder.rollback().await.unwrap();
     let mut fingerprints = Vec::new();
     for export in exports {
