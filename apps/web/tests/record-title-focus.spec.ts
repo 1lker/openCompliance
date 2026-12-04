@@ -3,21 +3,22 @@ import type { WorkspaceAccess } from "../src/api";
 import type { Control } from "../src/controls/transport";
 import type { components } from "../src/generated/schema";
 import { mockOperatorWorld, northwindWorld } from "./support/auditTeamMocks";
+import { person } from "./support/people";
 
 type Vendor = components["schemas"]["Vendor"];
 
 const operator = { workspaceId: "northwind", memberId: "priya-shah", role: "operator" } satisfies WorkspaceAccess;
 
 const courier: Vendor = {
-  id: "12", name: "Courier Mail", service: "Transactional email for receipts", ownerMemberId: "priya-shah", ownerName: "Priya Shah",
+  id: "12", name: "Courier Mail", service: "Transactional email for receipts", ownerMemberId: "priya-shah", owner: person("priya-shah", "Priya Shah"),
   status: "proposed", dataShared: "personal", processingRole: "subprocessor", country: "Ireland",
   contractReference: null, contractSignedOn: null, dpaReference: null, dpaSignedOn: null, dpaExemptionReason: null,
   tier: "high", tierAnswers: {}, tierAssessedOn: "2026-11-02", lastReviewedOn: null,
   nextReviewOn: null, reviewState: "not_scheduled", certificateState: "no_certificate", certificateName: null,
-  certificateExpiresOn: null, approvedOn: null, approvedByMemberId: null, approvedByName: null, approvalConditions: null,
+  certificateExpiresOn: null, approvedOn: null, approvedByMemberId: null, approvedBy: null, approvalConditions: null,
   endedOn: null, dataDisposition: null, dispositionConfirmation: null, change: "tiered", revision: 2,
   createdAt: "2026-11-02T09:00:00Z", createdByMemberId: "priya-shah", revisedAt: "2026-11-02T09:05:00Z",
-  revisedByMemberId: "priya-shah", revisedByName: "Priya Shah",
+  revisedByMemberId: "priya-shah", revisedBy: person("priya-shah", "Priya Shah"),
 };
 
 const tiering: components["schemas"]["Tiering"] = {
@@ -34,6 +35,7 @@ const releases: Control = {
   objective: "Record a review before production changes are released.",
   scope: "Production repositories",
   ownerMemberId: "priya-shah",
+  owner: person("priya-shah", "Priya Shah"),
   ownerActive: true,
   applicability: "applicable",
   applicabilityRationale: null,
@@ -42,6 +44,7 @@ const releases: Control = {
   createdAt: "2026-12-02T12:00:00Z",
   revision: 1,
   revisedByMemberId: "priya-shah",
+  revisedBy: person("priya-shah", "Priya Shah"),
   revisedAt: "2026-12-02T12:00:00Z",
 };
 
