@@ -28,6 +28,7 @@ const probeLabels: Record<ProbeId, string> = {
   github_workspace: "GitHub connector workspace",
   google_client: "Google OAuth client",
   google_workspace: "Google Workspace connector workspace",
+  google_cloud: "Google Cloud service account",
   prowler_workspace: "Prowler import workspace",
   azure_connection: "Azure connection",
   azure_workspace: "Azure connector workspace",
@@ -37,7 +38,7 @@ const probeLabels: Record<ProbeId, string> = {
 };
 
 const connectorIds: readonly ProbeId[] = [
-  "github_app", "github_workspace", "google_client", "google_workspace", "azure_connection", "azure_workspace", "prowler_workspace",
+  "github_app", "github_workspace", "google_client", "google_workspace", "google_cloud", "azure_connection", "azure_workspace", "prowler_workspace",
 ];
 
 const groups: readonly { title: string; ids: readonly ProbeId[] }[] = [

@@ -1,12 +1,11 @@
 use std::time::Duration;
 
-use axum::http::Method;
-
 use super::harness::{
     backend, github_connection, github_source, router, scratch_pool, signed_in_operator,
     waiting_for,
 };
 use super::*;
+use axum::http::Method;
 
 const POLICY_DATABASE: &str = "OPEN_COMPLIANCE_WRITER_POLICY_TEST_DATABASE_URL";
 
@@ -19,7 +18,7 @@ struct Writer {
     event: Option<&'static str>,
 }
 
-fn writers() -> [Writer; 8] {
+fn writers() -> [Writer; 11] {
     [
         Writer {
             name: "capture one change",
@@ -85,6 +84,27 @@ fn writers() -> [Writer; 8] {
             path: "/api/members",
             body: |workspace, member| json!({"workspaceId": workspace, "memberId": member}),
             event: None,
+        },
+        Writer {
+            name: "verify the Google Cloud connection",
+            method: Method::POST,
+            path: "/api/connectors/google-cloud/verify",
+            body: |_, _| json!({}),
+            event: None,
+        },
+        Writer {
+            name: "start a Google Cloud run",
+            method: Method::POST,
+            path: "/api/connectors/google-cloud/runs",
+            body: |_, _| json!({}),
+            event: None,
+        },
+        Writer {
+            name: "configure the Google Cloud schedule",
+            method: Method::PUT,
+            path: "/api/connectors/google-cloud/schedule",
+            body: |_, _| json!({"intervalHours": 24, "enabled": true}),
+            event: Some("google_cloud_schedule_configured"),
         },
         Writer {
             name: "configure the Azure schedule",
@@ -197,26 +217,13 @@ async fn writers_hold_the_sign_in_policy_so_no_write_succeeds_under_the_old_mode
             .unwrap();
 
         let request = tokio::spawn({
-            let (app, cookie, body) = (
+            let (app, cookie, body, method) = (
                 app.clone(),
                 cookie.clone(),
                 (writer.body)(&workspace, &member),
+                writer.method.clone(),
             );
-            async move {
-                app.oneshot(
-                    Request::builder()
-                        .method(writer.method)
-                        .uri(writer.path)
-                        .header(header::CONTENT_TYPE, "application/json")
-                        .header(header::ORIGIN, ORIGIN)
-                        .header(header::COOKIE, cookie)
-                        .body(Body::from(body.to_string()))
-                        .unwrap(),
-                )
-                .await
-                .unwrap()
-                .status()
-            }
+            async move { request_fixture(&app, &cookie, method, writer.path, body).await }
         });
         let waiting = tokio::time::timeout(Duration::from_secs(5), async {
             loop {
@@ -240,7 +247,7 @@ async fn writers_hold_the_sign_in_policy_so_no_write_succeeds_under_the_old_mode
 
         finish_mode_change(change).await;
 
-        let status = request.await.unwrap();
+        let (status, _) = request.await.unwrap();
         if status != StatusCode::UNAUTHORIZED {
             failures.push(format!(
                 "{}: answered {status} instead of refusing once the mode changed",

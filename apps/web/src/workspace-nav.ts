@@ -1,7 +1,7 @@
 import type { IconName } from "@astryxdesign/core/Icon";
 import type { ComponentType, SVGProps } from "react";
 import type { WorkspaceAccess } from "./api";
-import { ApplicabilityIcon, AzureIcon, ConnectorsIcon, FrameworksIcon, GoogleWorkspaceIcon, MembersIcon, NotificationsIcon, PoliciesIcon, SetupCheckIcon, TestsIcon, VendorsIcon } from "./nav-icons";
+import { ApplicabilityIcon, AzureIcon, ConnectorsIcon, FrameworksIcon, GoogleCloudIcon, GoogleWorkspaceIcon, MembersIcon, NotificationsIcon, PoliciesIcon, SetupCheckIcon, TestsIcon, VendorsIcon } from "./nav-icons";
 import { workspaceHref } from "./routes/paths";
 import { isRoleRestricted } from "./workspace-session/selectors";
 
@@ -17,6 +17,7 @@ export const views = {
   overview: { label: "Overview", href: "/" },
   evidence: { label: "Evidence", href: workspaceHref("evidence") },
   "google-workspace": { label: "Google Workspace", href: workspaceHref("google-workspace") },
+  "google-cloud": { label: "Google Cloud", href: workspaceHref("google-cloud") },
   azure: { label: "Azure connection", href: workspaceHref("azure") },
   engagements: { label: "Audit engagements", href: workspaceHref("engagements") },
   findings: { label: "External findings", href: workspaceHref("findings") },
@@ -48,6 +49,7 @@ export const viewIcons: Record<View, NavIcon> = {
   evidence: "copy",
   github: "wrench",
   "google-workspace": GoogleWorkspaceIcon,
+  "google-cloud": GoogleCloudIcon,
   azure: AzureIcon,
   controls: "check",
   "program-scope": "funnel",
@@ -76,6 +78,7 @@ export const roleViewKeys: Record<WorkspaceAccess["role"], readonly ViewKey[]> =
     "overview",
     "evidence",
     "google-workspace",
+    "google-cloud",
     "azure",
     "engagements",
     "findings",
@@ -112,7 +115,7 @@ export const workflowNavGroups: readonly {
   {
     id: "monitoring",
     title: "Monitoring & evidence",
-    items: ["overview", "evidence", "github", "google-workspace", "azure", "connectors", "tests"],
+    items: ["overview", "evidence", "github", "google-workspace", "google-cloud", "azure", "connectors", "tests"],
   },
   {
     id: "controls",

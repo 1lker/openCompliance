@@ -106,6 +106,7 @@ pub(crate) struct Report {
     due_soon_window: OptionalConfiguration,
     notifications: OptionalConfiguration,
     google_workspace: OptionalConfiguration,
+    google_cloud: OptionalConfiguration,
     evidence_store: OptionalConfiguration,
     database: Database,
     azure: OptionalConfiguration,
@@ -123,6 +124,7 @@ impl Report {
             && self.due_soon_window.valid()
             && self.notifications.valid()
             && self.google_workspace.valid()
+            && self.google_cloud.valid()
             && self.azure.valid()
             && self.evidence_store.valid()
             && matches!(self.database, Database::Current)
@@ -160,11 +162,12 @@ pub(crate) async fn inspect_live() -> LiveOutput {
 }
 
 pub(crate) async fn inspect() -> Report {
-    let (access, mut authentication, github, google_workspace, check_preview_policy) =
+    let (access, mut authentication, github, google_workspace, google_cloud, check_preview_policy) =
         match runtime_access_configuration() {
             Ok(runtime) if runtime.seed_example => (
                 Access::Valid,
                 Authentication::ApprovalExample,
+                OptionalConfiguration::Disabled,
                 OptionalConfiguration::Disabled,
                 OptionalConfiguration::Disabled,
                 true,
@@ -191,6 +194,10 @@ pub(crate) async fn inspect() -> Report {
                             &runtime.policy,
                             oidc,
                         )),
+                        OptionalConfiguration::from_result(crate::google_cloud::Config::load(
+                            &runtime.policy,
+                            oidc,
+                        )),
                         implicit_preview,
                     )
                 }
@@ -199,12 +206,14 @@ pub(crate) async fn inspect() -> Report {
                     Authentication::Invalid,
                     OptionalConfiguration::NotChecked,
                     OptionalConfiguration::NotChecked,
+                    OptionalConfiguration::NotChecked,
                     false,
                 ),
             },
             Err(_) => (
                 Access::Invalid,
                 Authentication::NotChecked,
+                OptionalConfiguration::NotChecked,
                 OptionalConfiguration::NotChecked,
                 OptionalConfiguration::NotChecked,
                 false,
@@ -246,6 +255,7 @@ pub(crate) async fn inspect() -> Report {
         due_soon_window,
         notifications,
         google_workspace,
+        google_cloud,
         evidence_store,
         database,
         azure,
@@ -353,5 +363,36 @@ fn ledger_error(error: sqlx::Error) -> Database {
             Database::Incompatible
         }
         _ => Database::Unavailable,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_invalid_google_cloud_configuration_shows_in_the_offline_report() {
+        let report = |google_cloud| Report {
+            access: Access::Valid,
+            authentication: Authentication::OidcConfigured,
+            github: OptionalConfiguration::Disabled,
+            prowler: OptionalConfiguration::Disabled,
+            due_soon_window: OptionalConfiguration::Disabled,
+            notifications: OptionalConfiguration::Disabled,
+            google_workspace: OptionalConfiguration::Disabled,
+            google_cloud,
+            evidence_store: OptionalConfiguration::Disabled,
+            database: Database::Current,
+            azure: OptionalConfiguration::Disabled,
+        };
+        assert!(report(OptionalConfiguration::Configured).ready());
+        let invalid = report(OptionalConfiguration::from_result(Err::<Option<()>, _>(
+            io::Error::other("set OPEN_COMPLIANCE_GCP_WORKSPACE"),
+        )));
+        assert!(!invalid.ready());
+        assert_eq!(
+            serde_json::to_value(&invalid).unwrap()["googleCloud"],
+            "invalid"
+        );
     }
 }

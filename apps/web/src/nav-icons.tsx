@@ -81,6 +81,15 @@ export function GoogleWorkspaceIcon(props: SVGProps<SVGSVGElement>) {
   );
 }
 
+/** A cloud: the Google Cloud projects the connector reads. */
+export function GoogleCloudIcon(props: SVGProps<SVGSVGElement>) {
+  return (
+    <NavIcon {...props}>
+      <path d="M7 18h10a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.1 9.4 4.3 4.3 0 0 0 7 18Z" />
+    </NavIcon>
+  );
+}
+
 /** A cloud: the Azure subscriptions the tests read. */
 export function AzureIcon(props: SVGProps<SVGSVGElement>) {
   return (

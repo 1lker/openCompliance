@@ -2,15 +2,15 @@
 -- inventory can name.
 ALTER TABLE connector_check_records DROP CONSTRAINT connector_check_records_provider_check;
 ALTER TABLE connector_check_records ADD CONSTRAINT connector_check_records_provider_check
-    CHECK (provider IN ('github', 'google_workspace', 'azure'));
+    CHECK (provider IN ('github', 'google_workspace', 'google_cloud', 'azure'));
 
 ALTER TABLE connector_health_events DROP CONSTRAINT connector_health_events_provider_check;
 ALTER TABLE connector_health_events ADD CONSTRAINT connector_health_events_provider_check
-    CHECK (provider IN ('github', 'google_workspace', 'azure'));
+    CHECK (provider IN ('github', 'google_workspace', 'google_cloud', 'azure'));
 
 ALTER TABLE connector_inventory DROP CONSTRAINT connector_inventory_provider_check;
 ALTER TABLE connector_inventory ADD CONSTRAINT connector_inventory_provider_check
-    CHECK (provider IN ('github', 'google_workspace', 'azure'));
+    CHECK (provider IN ('github', 'google_workspace', 'google_cloud', 'azure'));
 
 -- One run of the Azure tests over the configured subscriptions, scheduled or started by an
 -- operator. The schedule reads when the latest one started; the connection screen shows it.
@@ -71,5 +71,6 @@ ALTER TABLE access_events ADD CHECK (kind IN (
     'github_repository_selected', 'github_repository_out_of_scope',
     'google_workspace_consented', 'google_workspace_collected', 'google_workspace_disconnected',
     'google_schedule_configured', 'google_roster_changed',
+    'google_cloud_schedule_configured',
     'azure_schedule_configured'
 ));
