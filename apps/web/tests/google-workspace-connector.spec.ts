@@ -212,6 +212,9 @@ async function expectZeroAxeViolations(page: Page) {
   ).toEqual([]);
 }
 
+/** What TanStack Router writes to `history.state` for every entry it creates. */
+const routerHistoryKeys = ["key", "__TSR_key", "__TSR_index", "__hashScrollIntoViewOptions"];
+
 async function expectZeroBrowserSecretOrConsentPersistence(page: Page) {
   const snapshot = await page.evaluate(() => ({
     localStorageKeys: Object.keys(window.localStorage),
@@ -231,7 +234,8 @@ async function expectZeroBrowserSecretOrConsentPersistence(page: Page) {
   expect(snapshot.sessionStorageKeys).toEqual([]);
   expect(snapshot.sessionStorageValues).toEqual([]);
   expect(snapshot.cookie).not.toMatch(/google|oauth|pkce|state|code|verifier/i);
-  expect(snapshot.historyState).toBeNull();
+  // The router keeps its own navigation keys in history state; nothing else may be stored there.
+  expect(Object.keys(snapshot.historyState ?? {}).filter((key) => !routerHistoryKeys.includes(key))).toEqual([]);
 }
 
 async function expectMobileTapTargets(page: Page, selector: string) {
