@@ -106,7 +106,25 @@ const controls = [
   { id: "21", title: "Independent approval of production changes" },
 ];
 
+/** The starter set once "Risk management policy" is adopted. */
+const riskAdopted = (set: Library): Library => ({
+  ...set,
+  entries: set.entries.map((entry): Entry => (entry.id === riskManagement.starterEntryId ? { ...entry, status: "adopted" } : entry)),
+});
+/** The control the row's flow creates, as the required list shows it once the starter control is adopted. */
+const adoptedRiskManagement: Required = {
+  title: "Risk management policy", needs: riskManagement.needs, controlId: "40", controlTitle: "Risk management policy",
+  controlRevision: 1, status: "missing", requirements: riskManagement.requirements, policies: [],
+};
+const soc2Pack: Schemas["PackSummary"] = {
+  origin: "shipped", framework: "aicpa-soc2-security", edition: "2017", name: "SOC 2 Security (Common Criteria)",
+  sourceNote: "Identifiers only.", licenceNote: "Titles are paraphrased.", requirementCount: 33, mappedRequirementCount: 3,
+  active: true, activation: { active: true, recordedByMemberId: actor.memberId, recordedAt: "2026-12-03T10:00:00Z" }, recorded: null,
+};
+
 type Options = {
+  /** The starter set no longer offers the "Risk management policy" entry: it was adopted in another tab. */
+  entryAdopted?: boolean;
   /** The policy library answers one policy per page, newest first. */
   pagedPolicies?: boolean;
   /** The first page of controls leaves out "Access control rules". */
@@ -126,6 +144,9 @@ const controlRecord = (control: { id: string; title: string }) => ({
 async function fixture(page: Page, options: Options = {}) {
   const change = options.retired ? { ...changePolicy, retiredAt: "2026-12-04T08:00:00Z" } : changePolicy;
   let required: Required[] = [securityPolicy, accessRules, development, dataProtection];
+  let notAdopted: Unadopted[] = [riskManagement];
+  let library = starterLibrary;
+  const adoptions: unknown[] = [];
   const links: unknown[] = [];
   const unlinks: unknown[] = [];
   let policyLinks: Link[] = [changeLink, endedLink];
@@ -139,8 +160,26 @@ async function fixture(page: Page, options: Options = {}) {
       : { access: actor, policies: [developmentPolicy], nextBefore: developmentPolicy.id } });
   });
   await page.route(/\/api\/program\/policies\/required(?:\?|$)/, (route) =>
-    route.fulfill({ json: { access: actor, required, notAdopted: [riskManagement], nextAfter: null } }));
-  await page.route("**/api/starter-controls", (route) => route.fulfill({ json: starterLibrary }));
+    route.fulfill({ json: { access: actor, required, notAdopted, nextAfter: null } }));
+  await page.route("**/api/starter-controls", (route) => route.fulfill({ json: options.entryAdopted ? riskAdopted(library) : library }));
+  await page.route("**/api/starter-controls/adoptions", (route) => {
+    adoptions.push(route.request().postDataJSON());
+    required = [...required, adoptedRiskManagement];
+    notAdopted = [];
+    library = riskAdopted(library);
+    return route.fulfill({ status: 201, json: { access: actor, adoption: {
+      id: "3", libraryVersion: 2, ownerMemberId: actor.memberId, recordedByMemberId: actor.memberId, recordedAt: "2026-12-04T10:00:00Z",
+      created: [{ entryId: riskManagement.starterEntryId, controlId: adoptedRiskManagement.controlId, title: adoptedRiskManagement.title }],
+      notAdopted: [],
+    } } });
+  });
+  await page.route(/\/api\/framework-packs(?:\?|$)/, (route) => route.fulfill({ json: { access: actor, packs: [soc2Pack], nextBefore: null } }));
+  await page.route(/\/api\/framework-packs\/shipped\/[^/]+\/[^/]+\/requirements$/, (route) => route.fulfill({ json: {
+    access: actor, pack: soc2Pack, counts: { noControl: 30, mapped: 3 },
+    requirements: [{ identifier: "CC3.2", title: "Risk identification and analysis", parent: null, description: null, state: "mapped",
+      controls: [], notAdopted: [], policies: [] }],
+    unmappedCitations: [],
+  } }));
   await page.route("**/api/workspace/members?*", (route) => route.fulfill({
     json: { access: actor, memberIds: [actor.memberId], nextAfter: null },
   }));
@@ -172,7 +211,7 @@ async function fixture(page: Page, options: Options = {}) {
   await page.route(/\/api\/program\/policies\/49\/revisions\/\d+\/acknowledgements/, (route) =>
     route.fulfill({ json: { access: actor, assignments: [], nextBefore: null } }));
   await page.goto("/?view=policies");
-  return { links, unlinks };
+  return { links, unlinks, adoptions };
 }
 
 const inForceRevision: Schemas["PolicyRevision"] = {
@@ -225,38 +264,121 @@ test("required policies list each policy control with its requirements, status a
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
 });
 
+function riskRow(page: Page) {
+  return requiredTable(page).getByRole("row").filter({ hasText: "Risk management policy" });
+}
+
+function startFlow(page: Page) {
+  return page.getByRole("dialog", { name: "Add starter controls" });
+}
+
+/** Opens the flow on the Risk management row, moves to the owner step and creates its control. */
+async function createFromRow(page: Page) {
+  const add = riskRow(page).getByRole("button", { name: "Add control", exact: true });
+  await add.click();
+  const drawer = startFlow(page);
+  await expect(drawer.getByRole("checkbox", { name: /^Risk management policy/ })).toBeChecked();
+  await drawer.getByRole("button", { name: "Continue", exact: true }).click();
+  await drawer.getByRole("button", { name: /^Create \d+ controls?$/ }).click();
+  await expect(drawer.getByText("1 control created")).toBeVisible();
+  return { drawer, add };
+}
+
 test("a listed policy whose starter control is not adopted is missing and adds that starter control", async ({ page }) => {
   await fixture(page);
-  const row = requiredTable(page).getByRole("row").filter({ hasText: "Risk management policy" });
+  const row = riskRow(page);
   await expect(row).toContainText("Missing");
   await expect(row).toContainText("SOC 2: Expected by auditors · ISO/IEC 27001: Required");
   await expect(row).toContainText("CC3.2");
   await expect(row).toContainText("6.1.2");
   await expect(row.getByRole("button", { name: "Link policy" })).toHaveCount(0);
   const add = row.getByRole("button", { name: "Add control", exact: true });
-  const [button, table] = [await add.boundingBox(), await requiredTable(page).boundingBox()];
-  expect(button!.x + button!.width).toBeLessThanOrEqual(table!.x + table!.width);
   await add.click();
-  const drawer = page.getByRole("dialog", { name: "Add starter controls" });
+  const drawer = startFlow(page);
   await expect(drawer.getByRole("checkbox", { name: /^Risk management policy/ })).toBeChecked();
-  await expect(drawer.getByRole("checkbox", { name: /^Change management policy/ })).not.toBeChecked();
   await drawer.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(drawer).toHaveCount(0);
   await expect(add).toBeFocused();
 });
 
+test("the flow opened from a row offers and records only that row's starter control", async ({ page }) => {
+  const { adoptions } = await fixture(page);
+  await riskRow(page).getByRole("button", { name: "Add control", exact: true }).click();
+  const drawer = startFlow(page);
+  await expect(drawer.getByRole("checkbox")).toHaveCount(1);
+  await expect(drawer.getByRole("checkbox", { name: /^Change management policy/ })).toHaveCount(0);
+  await drawer.getByRole("button", { name: "Continue", exact: true }).click();
+  await expect(drawer.getByText("recorded as not adopted", { exact: false })).toHaveCount(0);
+  await drawer.getByRole("button", { name: /^Create \d+ controls?$/ }).click();
+  await expect(drawer.getByText("1 control created")).toBeVisible();
+  expect(adoptions).toHaveLength(1);
+  expect(adoptions[0]).toMatchObject({ entryIds: ["risk-management-policy"], shownEntryIds: ["risk-management-policy"] });
+});
+
+test("a row whose starter control is no longer offered says so and offers nothing else", async ({ page }) => {
+  const { adoptions } = await fixture(page, { entryAdopted: true });
+  const add = riskRow(page).getByRole("button", { name: "Add control", exact: true });
+  await add.click();
+  const drawer = startFlow(page);
+  await expect(drawer.getByRole("heading", { name: "No longer offered" })).toBeVisible();
+  await expect(drawer.getByRole("checkbox")).toHaveCount(0);
+  await expect(drawer.getByRole("button", { name: "Continue", exact: true })).toBeDisabled();
+  await drawer.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(drawer).toHaveCount(0);
+  await expect(page.getByRole("alertdialog", { name: "Discard changes?" })).toHaveCount(0);
+  await expect(add).toBeFocused();
+  expect(adoptions).toEqual([]);
+});
+
 test("closing the drawer opened from a row asks before discarding a changed selection", async ({ page }) => {
   await fixture(page);
-  const add = requiredTable(page).getByRole("row").filter({ hasText: "Risk management policy" }).getByRole("button", { name: "Add control", exact: true });
+  const add = riskRow(page).getByRole("button", { name: "Add control", exact: true });
   await add.click();
-  const drawer = page.getByRole("dialog", { name: "Add starter controls" });
-  await drawer.getByRole("checkbox", { name: /^Change management policy/ }).check();
+  const drawer = startFlow(page);
+  await drawer.getByRole("checkbox", { name: /^Risk management policy/ }).uncheck();
   await drawer.getByRole("button", { name: "Cancel", exact: true }).click();
   const discard = page.getByRole("alertdialog", { name: "Discard changes?" });
   await expect(discard).toBeVisible();
   await discard.getByRole("button", { name: "Discard changes" }).click();
   await expect(drawer).toHaveCount(0);
   await expect(add).toBeFocused();
+});
+
+test("the review's link to the requirements takes the person out of the flow from a policy row", async ({ page }) => {
+  await fixture(page);
+  const { drawer } = await createFromRow(page);
+  await drawer.getByRole("link", { name: "See the requirements" }).click();
+  await expect(page).toHaveURL(/\/frameworks\?.*pack=shipped(\/|%2F)aicpa-soc2-security/);
+  await expect(drawer).toHaveCount(0);
+});
+
+test("after a row's flow creates its control, closing it puts focus on that row's new action", async ({ page }) => {
+  await fixture(page);
+  const { drawer } = await createFromRow(page);
+  await drawer.getByRole("button", { name: "Close", exact: true }).last().click();
+  await expect(drawer).toHaveCount(0);
+  await expect(riskRow(page).getByRole("button", { name: "Add control" })).toHaveCount(0);
+  await expect(riskRow(page).getByRole("button", { name: "Link policy", exact: true })).toBeFocused();
+});
+
+test("the required table needs no sideways scroll and keeps every action in view", async ({ page }, info) => {
+  await fixture(page);
+  const table = requiredTable(page);
+  await expect(table.getByRole("button", { name: "Add control", exact: true })).toBeVisible();
+  const widths = info.project.use.viewport?.width === 1440 ? [1440, 1280] : [info.project.use.viewport!.width];
+  for (const width of widths) {
+    await page.setViewportSize({ width, height: 900 });
+    const fit = await table.evaluate((element) => {
+      const scroller = element.closest<HTMLElement>('[role="group"]')!;
+      const edge = scroller.getBoundingClientRect().right;
+      const actions = [...element.querySelectorAll("button")].filter((button) => /^(Add control|Link policy|New policy)$/.test(button.textContent?.trim() ?? ""));
+      return { overflow: scroller.scrollWidth - scroller.clientWidth, actions: actions.length,
+        outside: actions.filter((button) => button.getBoundingClientRect().right > edge).length };
+    });
+    expect(fit.actions, `actions at ${width}`).toBeGreaterThan(0);
+    expect(fit.overflow, `sideways scroll at ${width}`).toBeLessThanOrEqual(0);
+    expect(fit.outside, `actions outside the table at ${width}`).toBe(0);
+  }
 });
 
 test("linking a policy from a missing row records the link and the row reads in force", async ({ page }) => {
