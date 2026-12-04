@@ -92,8 +92,10 @@ struct VerifiedRetest {
     observed_at: DateTime<Utc>,
     verified_at: DateTime<Utc>,
     verified_by_member_id: String,
+    verified_by: PersonRef,
     linked_at: DateTime<Utc>,
     linked_by_member_id: String,
+    linked_by: PersonRef,
 }
 
 #[derive(FromRow, Serialize, ToSchema)]
@@ -143,6 +145,9 @@ impl NamesPeople for CheckException {
                 .as_mut()
                 .map(|decision| &mut decision.decided_by),
         );
+        if let Some(retest) = self.verified_retest.as_mut() {
+            people.extend([&mut retest.verified_by, &mut retest.linked_by]);
+        }
         people
     }
 }
@@ -189,7 +194,12 @@ macro_rules! exception_select_from {
             'remediationId',retest.remediation_id::text,'proofRunId',retest.proof_run_id::text,
             'proofCheckId',retest.proof_check_id,'proofEvidenceRevisionDigest',retest.proof_evidence_revision_digest,
             'observedAt',run.recorded_at,'verifiedAt',task.verified_at,'verifiedByMemberId',task.verified_by,
-            'linkedAt',retest.linked_at,'linkedByMemberId',retest.linked_by_member_id
+            'verifiedBy',",
+    person_sql!("task.workspace_id", "task.verified_by"),
+    ",'linkedAt',retest.linked_at,'linkedByMemberId',retest.linked_by_member_id,
+            'linkedBy',",
+    person_sql!("retest.workspace_id", "retest.linked_by_member_id"),
+    "
        ) END AS verified_retest
      FROM check_exception_proposals p
      LEFT JOIN check_exception_decisions d ON (d.workspace_id,d.check_id,d.exception_id)=(p.workspace_id,p.check_id,p.id)
