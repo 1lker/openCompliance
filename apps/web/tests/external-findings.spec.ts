@@ -423,7 +423,7 @@ test("tester records original report then retest with validation, requestId stab
   await page.getByLabel(/External document reference/i).fill("bad ref with spaces!");
   await page.getByLabel(/Document SHA-256 digest/i).fill("sha256:nothex");
   await page.getByLabel(/Report summary/i).fill("Confirmed legacy TLS.");
-  await page.getByRole("button", { name: "Record", exact: true }).click();
+  await page.getByRole("button", { name: "Record evidence", exact: true }).click();
   await expect(page.getByText(/Use 1 to 160 characters from A-Z/).first()).toBeVisible();
   await expect(page.getByText(/Enter sha256: followed by 64 lowercase hexadecimal characters/).first()).toBeVisible();
   expect(reportSubmissions).toHaveLength(0);
@@ -432,12 +432,12 @@ test("tester records original report then retest with validation, requestId stab
   await page.getByLabel(/External document reference/i).fill("CUSTODIAN-RPT-2026-001.pdf");
   await page.getByLabel(/Document SHA-256 digest/i).fill(validDigest1);
   postBehavior = "502";
-  await page.getByRole("button", { name: "Record", exact: true }).click();
+  await page.getByRole("button", { name: "Record evidence", exact: true }).click();
   await expect(page.getByRole("alert").filter({ hasText: "Could not record report. Try again." })).toBeVisible();
 
   postBehavior = "ok";
   holdDetailRefresh = true;
-  await page.getByRole("button", { name: "Record", exact: true }).click();
+  await page.getByRole("button", { name: "Record evidence", exact: true }).click();
 
   expect(reportSubmissions).toHaveLength(2);
   expect(reportSubmissions[0]?.requestId).toBe(reportSubmissions[1]?.requestId);
@@ -457,20 +457,20 @@ test("tester records original report then retest with validation, requestId stab
   await page.getByLabel(/External document reference/i).fill("CUSTODIAN-RPT-2026-002.pdf");
   await page.getByLabel(/Document SHA-256 digest/i).fill(validDigest2);
   await page.getByLabel(/Report summary/i).fill("Retest passed.");
-  await page.getByRole("button", { name: "Record", exact: true }).click();
+  await page.getByRole("button", { name: "Record evidence", exact: true }).click();
   await expect(page.getByText(/Retest date must be on or after 15 Oct 2026/).first()).toBeVisible();
 
   // Server 409 retest_precedes_prior_assessment handled cleanly.
   await page.getByLabel(/Assessed on/i).fill("2026-10-18");
   postBehavior = "409_precedes";
-  await page.getByRole("button", { name: "Record", exact: true }).click();
+  await page.getByRole("button", { name: "Record evidence", exact: true }).click();
   await expect(page.getByRole("alert").filter({
     hasText: "The retest assessment date cannot precede the latest recorded report. Refreshing report history.",
   })).toBeVisible();
 
   // Server 409 request_id_reused rotates requestId on subsequent submit.
   postBehavior = "409_reused";
-  await page.getByRole("button", { name: "Record", exact: true }).click();
+  await page.getByRole("button", { name: "Record evidence", exact: true }).click();
   await expect(page.getByRole("alert").filter({
     hasText: "This request ID was already used for different report inputs. Review and submit again.",
   })).toBeVisible();
@@ -480,7 +480,7 @@ test("tester records original report then retest with validation, requestId stab
   postBehavior = "ok";
   await page.getByRole("radio", { name: /Resolved/i }).check();
   await page.getByLabel(/Document SHA-256 digest/i).fill(validDigest3);
-  await page.getByRole("button", { name: "Record", exact: true }).click();
+  await page.getByRole("button", { name: "Record evidence", exact: true }).click();
 
   const finalRequestId = reportSubmissions.at(-1)?.requestId;
   expect(finalRequestId).toBeTruthy();
@@ -509,7 +509,7 @@ test("tester records original report then retest with validation, requestId stab
   await page.getByLabel(/Document SHA-256 digest/i).fill(validDigest1);
   await page.getByLabel(/Report summary/i).fill("Concurrent original report.");
   postBehavior = "409_already";
-  await page.getByRole("button", { name: "Record", exact: true }).click();
+  await page.getByRole("button", { name: "Record evidence", exact: true }).click();
   await expect(page.getByRole("alert").filter({
     hasText: "The original report was already recorded. Refreshing report history so you can submit a retest.",
   })).toBeVisible();
@@ -595,7 +595,7 @@ test("handles direct-URL 404 after session revalidation, revocation while open, 
   await page.getByLabel(/External document reference/i).fill("CUSTODIAN-RPT-REVOKED");
   await page.getByLabel(/Document SHA-256 digest/i).fill(validDigest1);
   await page.getByLabel(/Report summary/i).fill("Report during revocation");
-  await page.getByRole("button", { name: "Record", exact: true }).click();
+  await page.getByRole("button", { name: "Record evidence", exact: true }).click();
 
   await expect(page.getByRole("heading", { name: "Finding unavailable", exact: true })).toBeVisible();
   releaseRevokedList();

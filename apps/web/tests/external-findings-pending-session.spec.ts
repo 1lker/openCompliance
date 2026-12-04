@@ -77,7 +77,7 @@ test("keeps a 404 undecided until the pending session check finishes", async ({ 
   await page.getByLabel(/External document reference/i).fill("NORTHWIND-RPT-2026-003.pdf");
   await page.getByLabel(/Document SHA-256 digest/i).fill(`sha256:${"c".repeat(64)}`);
   await page.getByLabel(/Report summary/i).fill("Retest after the configuration change.");
-  await page.getByRole("button", { name: "Record", exact: true }).click();
+  await page.getByRole("button", { name: "Record evidence", exact: true }).click();
   await expect.poll(() => notFoundAnswers).toBe(2);
   await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
 

@@ -68,11 +68,11 @@ export function RecordReportDrawer({
 }: RecordReportDrawerProps) {
   const heading = isRetest ? "Record retest" : "Record original report";
   return (
-    <FormDrawer isOpen={isOpen} title={heading}
+    <FormDrawer isOpen={isOpen} title={heading} size="wide"
       subtitle={isRetest && latestReport
         ? `Appends revision ${latestReport.revisionNumber + 1}.`
         : "Records revision 1 with outcome Finding confirmed."}
-      onClose={() => onOpenChange(false)} onSubmit={() => void onSubmit()} submitLabel="Record" isSubmitting={busy}
+      onClose={() => onOpenChange(false)} onSubmit={() => void onSubmit()} submitLabel="Record evidence" isSubmitting={busy}
       error={error || undefined}>
       {isRetest && (
         <RadioList

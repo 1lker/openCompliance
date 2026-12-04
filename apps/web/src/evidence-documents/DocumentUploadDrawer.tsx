@@ -123,11 +123,12 @@ export function DocumentUploadDrawer({ access, limits, target, onClose, onUpload
     }
   }
 
-  const heading = target?.kind === "version" ? "Upload new version" : "Upload document";
+  const isVersion = target?.kind === "version";
+  const heading = isVersion ? "Upload new version" : "Upload document";
   return (
     <FormDrawer isOpen={isOpen} title={heading}
       subtitle={target?.kind === "version" ? target.title : "Stored privately with its SHA-256 hash."}
-      onClose={onClose} onSubmit={() => void submit()} submitLabel="Upload" isSubmitting={busy}
+      onClose={onClose} onSubmit={() => void submit()} submitLabel={isVersion ? "Upload version" : "Upload document"} isSubmitting={busy}
       disabledReason={submitted && missing ? missing : undefined} error={error ?? undefined}>
       <FileInput
         label="File"
