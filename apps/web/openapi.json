@@ -4587,6 +4587,256 @@
         }
       }
     },
+    "/api/connectors/azure": {
+      "get": {
+        "tags": [
+          "azure::routes"
+        ],
+        "operationId": "getAzureConnection",
+        "responses": {
+          "200": {
+            "description": "The Azure connection and the latest result of each test per subscription",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AzureConnection"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The public demo has no Azure connection",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/connectors/azure/runs": {
+      "post": {
+        "tags": [
+          "azure::routes"
+        ],
+        "operationId": "runAzureTests",
+        "responses": {
+          "202": {
+            "description": "The run started; its results appear on the connection when it finishes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AzureRunStarted"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Cross-origin request refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The connector is not configured for this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A run is already in progress, or the connector is disconnected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/connectors/azure/schedule": {
+      "put": {
+        "tags": [
+          "azure::routes"
+        ],
+        "operationId": "configureAzureSchedule",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AzureScheduleRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The schedule was saved; the connection with it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AzureConnection"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid interval",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Cross-origin request refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The connector is not configured for this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The connector is disconnected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/connectors/azure/verify": {
+      "post": {
+        "tags": [
+          "azure::routes"
+        ],
+        "operationId": "verifyAzureConnection",
+        "responses": {
+          "200": {
+            "description": "Whether the identity can be used and which permissions each subscription lacks",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AzureVerification"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Cross-origin request refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The connector is not configured for this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The connector is disconnected, or was disconnected while it was verified",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/connectors/github": {
       "get": {
         "tags": [
@@ -6208,7 +6458,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github or google_workspace",
+            "description": "github, google_workspace or azure",
             "required": true,
             "schema": {
               "type": "string"
@@ -6269,7 +6519,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github or google_workspace",
+            "description": "github, google_workspace or azure",
             "required": true,
             "schema": {
               "type": "string"
@@ -6330,7 +6580,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github or google_workspace",
+            "description": "github, google_workspace or azure",
             "required": true,
             "schema": {
               "type": "string"
@@ -6421,7 +6671,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github or google_workspace",
+            "description": "github, google_workspace or azure",
             "required": true,
             "schema": {
               "type": "string"
@@ -6522,7 +6772,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github or google_workspace",
+            "description": "github, google_workspace or azure",
             "required": true,
             "schema": {
               "type": "string"
@@ -22349,6 +22599,382 @@
           }
         }
       },
+      "AzureConnection": {
+        "type": "object",
+        "description": "The connection as the operator sees it. When the connector is not configured for this\nworkspace only `configured: false` and the tests are returned.",
+        "required": [
+          "access",
+          "configured",
+          "tests",
+          "tenantId",
+          "subscriptions",
+          "clientId",
+          "credentialSource",
+          "schedule",
+          "health",
+          "disconnected",
+          "lastRun",
+          "nextRunAt",
+          "results"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "clientId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "configured": {
+            "type": "boolean"
+          },
+          "credentialSource": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/AzureCredentialSource"
+              }
+            ]
+          },
+          "disconnected": {
+            "type": "boolean",
+            "description": "True when the connector was disconnected on the Connectors screen."
+          },
+          "health": {
+            "$ref": "#/components/schemas/ConnectorHealth"
+          },
+          "lastRun": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/AzureRun"
+              }
+            ]
+          },
+          "nextRunAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "results": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AzureSubscription"
+            }
+          },
+          "schedule": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/AzureSchedule",
+                "description": "Null until an operator saves a schedule; no scheduled run starts before that."
+              }
+            ]
+          },
+          "subscriptions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The configured subscription IDs."
+          },
+          "tenantId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tests": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AzureTest"
+            }
+          }
+        }
+      },
+      "AzureCredentialSource": {
+        "type": "string",
+        "enum": [
+          "client_secret",
+          "client_certificate",
+          "azure_cli"
+        ]
+      },
+      "AzureCredentialState": {
+        "type": "string",
+        "enum": [
+          "accepted",
+          "unreadable",
+          "refused",
+          "unavailable"
+        ]
+      },
+      "AzureRun": {
+        "type": "object",
+        "required": [
+          "startedAt",
+          "finishedAt",
+          "complete",
+          "subscriptions",
+          "requested",
+          "running"
+        ],
+        "properties": {
+          "complete": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether every subscription and every test read its full scope. Empty while running."
+          },
+          "finishedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "requested": {
+            "type": "boolean",
+            "description": "True when an operator chose Run now."
+          },
+          "running": {
+            "type": "boolean",
+            "description": "True while the run is unfinished and its lease, which it renews after each subscription,\nhas not expired. A run cut off by a restart is unfinished but no longer running once its\nlease expires, and Run now closes it and admits a new one."
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "subscriptions": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          }
+        }
+      },
+      "AzureRunStarted": {
+        "type": "object",
+        "required": [
+          "access",
+          "runId"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "runId": {
+            "type": "string"
+          }
+        }
+      },
+      "AzureSchedule": {
+        "type": "object",
+        "description": "The workspace's schedule as an operator saved it.",
+        "required": [
+          "enabled",
+          "intervalHours"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "intervalHours": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "AzureScheduleRequest": {
+        "type": "object",
+        "required": [
+          "intervalHours",
+          "enabled"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "intervalHours": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false
+      },
+      "AzureSubscription": {
+        "type": "object",
+        "required": [
+          "subscriptionId",
+          "subscriptionName",
+          "tests"
+        ],
+        "properties": {
+          "subscriptionId": {
+            "type": "string"
+          },
+          "subscriptionName": {
+            "type": "string",
+            "description": "The newest display name Azure reported, or the ID when no run has read it."
+          },
+          "tests": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AzureTestResult"
+            }
+          }
+        }
+      },
+      "AzureSubscriptionAccess": {
+        "type": "string",
+        "enum": [
+          "readable",
+          "unreadable",
+          "other_tenant",
+          "not_enabled"
+        ]
+      },
+      "AzureSubscriptionVerification": {
+        "type": "object",
+        "required": [
+          "subscriptionId",
+          "subscriptionName",
+          "access",
+          "missingPermissions",
+          "permissionsRead"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/AzureSubscriptionAccess"
+          },
+          "missingPermissions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Permissions the shipped tests read with that the identity lacks here."
+          },
+          "permissionsRead": {
+            "type": "boolean",
+            "description": "False when the identity's permissions at this subscription could not be read."
+          },
+          "subscriptionId": {
+            "type": "string"
+          },
+          "subscriptionName": {
+            "type": "string"
+          }
+        }
+      },
+      "AzureTest": {
+        "type": "object",
+        "required": [
+          "ruleId",
+          "title"
+        ],
+        "properties": {
+          "ruleId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "AzureTestResult": {
+        "type": "object",
+        "required": [
+          "ruleId",
+          "title",
+          "result",
+          "coverage",
+          "coverageReasons",
+          "checkedAt",
+          "checkId"
+        ],
+        "properties": {
+          "checkId": {
+            "type": "string"
+          },
+          "checkedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "coverage": {
+            "$ref": "#/components/schemas/ConnectorCoverage"
+          },
+          "coverageReasons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConnectorCoverageReason"
+            }
+          },
+          "result": {
+            "$ref": "#/components/schemas/CheckStatus"
+          },
+          "ruleId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "AzureVerification": {
+        "type": "object",
+        "required": [
+          "access",
+          "checkedAt",
+          "credentialSource",
+          "credential",
+          "health",
+          "requiredPermissions",
+          "subscriptions"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "checkedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "credential": {
+            "$ref": "#/components/schemas/AzureCredentialState"
+          },
+          "credentialSource": {
+            "$ref": "#/components/schemas/AzureCredentialSource"
+          },
+          "health": {
+            "$ref": "#/components/schemas/ConnectorHealth"
+          },
+          "requiredPermissions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Every permission the shipped tests read with."
+          },
+          "subscriptions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AzureSubscriptionVerification"
+            }
+          }
+        }
+      },
       "Binding": {
         "type": "object",
         "required": [
@@ -23703,7 +24329,8 @@
           "google_workspace",
           "google_cloud",
           "slack",
-          "email_domain"
+          "email_domain",
+          "azure"
         ]
       },
       "ConnectorResourceCheck": {
@@ -32619,6 +33246,8 @@
           "google_workspace",
           "google_cloud",
           "prowler_workspace",
+          "azure_connection",
+          "azure_workspace",
           "tls_certificate",
           "evidence_directory",
           "clock_skew",
