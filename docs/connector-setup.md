@@ -96,6 +96,95 @@ docker run --rm --network none --read-only --user "$(id -u):$(id -g)" \
 
 Exit 0 confirms the exact report digest and the scanner-derived account, resource, timestamp, check, version and verdict. A verified report may record a failed check. Obtain the attachment response through a trusted channel to establish its origin. Operator identity, control assignment and collection completeness come from the workspace record and require separate review.
 
+## AWS account setup
+
+The AWS connector reads one AWS account through a read-only IAM role and records each AWS test as a check: account-level S3 Block Public Access, CloudTrail logging in every selected Region, root user MFA, no root access keys, the IAM password policy, GuardDuty, EBS encryption by default, IAM Access Analyzer, the AWS Config recorder and Security Hub. It complements the [Prowler import](#import-a-prowler-report), which stays available. Open Compliance never calls an AWS write API.
+
+### How it connects
+
+The server takes its source credentials from the AWS SDK's default chain: environment keys, a named profile (`OPEN_COMPLIANCE_AWS_PROFILE`), an SSO session from `aws sso login`, or the instance or task role it runs under. For every run it assumes the read-only role with `sts:AssumeRole`, passing the external ID and a session name that names the workspace (`open-compliance-<workspace>`), so CloudTrail shows which installation read the account. It then calls `sts:GetCallerIdentity` and refuses to read anything when the role belongs to another account than `OPEN_COMPLIANCE_AWS_ACCOUNT_ID`.
+
+| Setting | Value |
+| --- | --- |
+| `OPEN_COMPLIANCE_AWS_WORKSPACE` | The workspace the AWS tests record checks in |
+| `OPEN_COMPLIANCE_AWS_ACCOUNT_ID` | The 12-digit ID of the AWS account to read; a role in any other account is refused |
+| `OPEN_COMPLIANCE_AWS_ROLE_ARN` | The read-only role to assume; leave it unset only when the server's own credentials already hold `SecurityAudit` in that account |
+| `OPEN_COMPLIANCE_AWS_EXTERNAL_ID` | The role's external ID, required with the role |
+| `OPEN_COMPLIANCE_AWS_PROFILE` | Optional named profile for the source credentials, for example an SSO profile |
+| `OPEN_COMPLIANCE_AWS_REGIONS` | Optional comma-separated Regions, for example `eu-west-1,us-east-1`. Without it every Region enabled for the account is read |
+| `OPEN_COMPLIANCE_AWS_PASSWORD_MINIMUM_LENGTH` | Optional, default `8` (Security Hub IAM.7); CIS asks for 14 |
+| `OPEN_COMPLIANCE_AWS_PASSWORD_REUSE_PREVENTION` | Optional, default `24` passwords remembered (Security Hub IAM.16) |
+| `OPEN_COMPLIANCE_AWS_PASSWORD_MAX_AGE_DAYS` | Optional, default `90` days (Security Hub IAM.17) |
+
+The SDK also needs a Region for its first calls: `AWS_REGION` or the profile's `region`, otherwise the first entry of `OPEN_COMPLIANCE_AWS_REGIONS`. Like the GitHub and Google Workspace connectors, the AWS connector needs [shared OIDC sign-in](../README.md#shared-sign-in-with-oidc) and is unavailable in the public demo. The app refuses to start when sign-in is missing, in the public demo, or when a setting is missing or has the wrong shape; `check-deployment --live` and **Setup check** name which one. Recreate the application service after changing them.
+
+### Permissions
+
+The role holds the AWS managed `SecurityAudit` policy and nothing else. Every action the shipped tests call is in it: `s3:GetAccountPublicAccessBlock`, `ec2:DescribeRegions`, `ec2:GetEbsEncryptionByDefault`, `cloudtrail:DescribeTrails`, `cloudtrail:GetTrailStatus`, `cloudtrail:GetEventSelectors`, `iam:GenerateCredentialReport`, `iam:GetCredentialReport`, `iam:GetAccountSummary`, `iam:GetAccountPasswordPolicy`, `guardduty:ListDetectors`, `guardduty:GetDetector`, `access-analyzer:ListAnalyzers`, `config:DescribeConfigurationRecorders`, `config:DescribeConfigurationRecorderStatus`, `config:DescribeDeliveryChannels`, `securityhub:DescribeHub` and `securityhub:GetEnabledStandards`. No inline policy is needed for these tests. A service control policy or permissions boundary can still deny one; **Verify connection** names every action that is refused. [SecurityAudit policy](https://docs.aws.amazon.com/aws-managed-policy/latest/reference/SecurityAudit.html)
+
+### Create the role
+
+Generate a random external ID once and keep it with the deployment settings. It is not a secret, but it must be unique to this installation:
+
+```sh
+external_id=$(openssl rand -hex 32)
+```
+
+**CloudFormation (recommended).** The template [`deploy/aws/open-compliance-read-only-role.yaml`](../deploy/aws/open-compliance-read-only-role.yaml) creates the role with `SecurityAudit`. Its parameters are the trusted principal ARN and the external ID; its outputs are the role ARN, the external ID and the account ID.
+
+```sh
+aws cloudformation deploy \
+  --stack-name open-compliance-read-only \
+  --template-file deploy/aws/open-compliance-read-only-role.yaml \
+  --capabilities CAPABILITY_NAMED_IAM \
+  --parameter-overrides \
+    TrustedPrincipalArn=arn:aws:iam::111122223333:root \
+    ExternalId="$external_id"
+aws cloudformation describe-stacks --stack-name open-compliance-read-only \
+  --query "Stacks[0].Outputs" --output table
+```
+
+In the AWS console instead: open **CloudFormation**, choose **Create stack**, then **With new resources (standard)**. Choose **Upload a template file** and select `deploy/aws/open-compliance-read-only-role.yaml`. Name the stack `open-compliance-read-only`, enter **TrustedPrincipalArn** and **ExternalId**, keep **RoleName**, and on the review page tick **I acknowledge that AWS CloudFormation might create IAM resources with custom names**. When the stack shows `CREATE_COMPLETE`, copy **RoleArn**, **ExternalId** and **AccountId** from its **Outputs** tab.
+
+**AWS CLI.** [`deploy/aws/create-read-only-role.sh`](../deploy/aws/create-read-only-role.sh) creates the same role with `aws iam create-role` and `aws iam attach-role-policy` and prints its ARN:
+
+```sh
+deploy/aws/create-read-only-role.sh arn:aws:iam::111122223333:root "$external_id"
+```
+
+The trusted principal is the identity Open Compliance runs as. For a server in another account, use that account's role or user ARN. For a server reading its own account, trust the account itself (`arn:aws:iam::<account-id>:root`): then any identity of the account whose own policies allow `sts:AssumeRole` on the role can assume it, still only with the external ID.
+
+### Local setup with an SSO or default profile
+
+To read your own account from a local install, use your SSO or default profile as the source and assume the role in the same account:
+
+```sh
+aws configure sso --profile open-compliance-source   # once; choose the account and a permission set that may call sts:AssumeRole
+aws sso login --profile open-compliance-source
+export OPEN_COMPLIANCE_AWS_PROFILE=open-compliance-source
+export AWS_REGION=eu-west-1
+export OPEN_COMPLIANCE_AWS_WORKSPACE=<workspace-id>
+export OPEN_COMPLIANCE_AWS_ACCOUNT_ID=111122223333
+export OPEN_COMPLIANCE_AWS_ROLE_ARN=arn:aws:iam::111122223333:role/OpenComplianceReadOnly
+export OPEN_COMPLIANCE_AWS_EXTERNAL_ID="$external_id"
+```
+
+Create the role with `TrustedPrincipalArn=arn:aws:iam::111122223333:root` as above. An SSO session expires; run `aws sso login` again when Verify connection reports that the role could not be assumed. With the default profile, leave `OPEN_COMPLIANCE_AWS_PROFILE` unset. In Docker Compose, mount `~/.aws` read-only into the app container and set `AWS_CONFIG_FILE` and `AWS_SHARED_CREDENTIALS_FILE` to the mounted paths.
+
+### Runs, schedule and results
+
+Open **AWS connection** in the evidence workspace as an operator. **Run now** runs every test once. **Schedule** sets an interval of 1–168 hours; scheduled runs start at the next poll and repeat at that interval, in UTC, until the operator turns the schedule off. A run that cannot assume the role, cannot list Regions or does not finish within the 180-second run lease records every test as insufficient evidence, and the schedule carries on. Each test records a connector check with the account, the Regions it read, its coverage and its observations. A Region that could not be read is named in the check and makes the result insufficient evidence, never a pass. GuardDuty and Security Hub are paid services: a Region where they are off is insufficient evidence, never a failure.
+
+The root user tests read the IAM credential report. IAM builds it on request and keeps it for four hours; a run that finds it still being built records those two tests as insufficient evidence, and the next run reads it.
+
+### Check it works
+
+1. Start from an install with [shared OIDC sign-in](../README.md#shared-sign-in-with-oidc) configured, add the settings above, start the app and sign in as an operator of the workspace. **Setup check** shows the AWS account as reachable.
+2. Open **AWS connection** and choose **Verify connection**. It assumes the role, confirms the account, lists the Regions a run reads and probes every permission. Every permission should show as granted.
+3. Choose **Run now**. Each test shows its latest result: passed, failed, insufficient evidence or not applicable, with the Regions that could not be read.
+4. Open a result to read its check with its observations, or find the checks under **Checks** and in the **Test catalog**, where each AWS test lists the controls and framework requirements it supports.
+5. Set a schedule so the tests keep running.
+
 ## Google Workspace setup
 
 The on-demand Google Workspace connector collects Directory 2-Step Verification evidence for the configured roster. Configure the client and server-side secret using the on-demand consent settings below.
