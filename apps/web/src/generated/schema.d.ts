@@ -1476,6 +1476,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/email-domains": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listEmailDomains"];
+        put?: never;
+        post: operations["addEmailDomain"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/email-domains/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["runEmailDomains"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/email-domains/schedule": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["setEmailDomainSchedule"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/email-domains/{name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["removeEmailDomain"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/example/roster": {
         parameters: {
             query?: never;
@@ -2964,6 +3028,14 @@ export interface components {
             events: components["schemas"]["ActivityEvent"][];
             nextBefore: string | null;
         };
+        AddEmailDomain: {
+            /** @description The domain, such as example.com. */
+            name: string;
+            /** @description DKIM selectors the domain signs with; none for a parked domain. */
+            selectors: string[];
+            /** @description False for a parked domain that never sends mail. */
+            sendsMail: boolean;
+        };
         AddMember: {
             contactEmail?: string | null;
             displayName: string;
@@ -3686,7 +3758,7 @@ export interface components {
             secretReference: components["schemas"]["ConnectorSecretReference"];
         };
         /** @enum {string} */
-        ConnectorProvider: "github" | "google_workspace" | "google_cloud";
+        ConnectorProvider: "github" | "google_workspace" | "google_cloud" | "email_domain";
         ConnectorResourceCheck: {
             /** @description Read permissions the credential must grant when a permission is missing. */
             missingPermissions: string[];
@@ -4245,6 +4317,62 @@ export interface components {
              *     data needs either this or a data processing agreement reference.
              */
             dpaExemptionReason?: string | null;
+        };
+        EmailDomain: {
+            /** Format: date-time */
+            addedAt: string;
+            /** @description validated, not_signed or not_determinable; null before the first run. */
+            dnssec?: string | null;
+            /** Format: date-time */
+            lastCheckedAt?: string | null;
+            name: string;
+            results: components["schemas"]["EmailDomainResult"][];
+            selectors: string[];
+            sendsMail: boolean;
+        };
+        EmailDomainObservation: {
+            detail: string;
+            label: string;
+            /** Format: date-time */
+            observedAt: string;
+            source: string;
+        };
+        /** @description One rule's latest result for one domain. */
+        EmailDomainResult: {
+            /** Format: date-time */
+            checkedAt: string;
+            /** @description complete, partial or unknown: whether every lookup the result needed was answered. */
+            coverage: string;
+            description: string;
+            howToFix: string;
+            observations: components["schemas"]["EmailDomainObservation"][];
+            /** @description passed, failed, insufficient_evidence or not_applicable. */
+            outcome: string;
+            ruleId: string;
+            statement: string;
+            title: string;
+        };
+        EmailDomainRun: {
+            /** @description False when a lookup of the run failed or timed out. */
+            complete: boolean;
+            /** Format: date-time */
+            finishedAt: string;
+        };
+        EmailDomainSchedule: {
+            /** Format: int32 */
+            intervalHours: number;
+            /** Format: date-time */
+            nextRunAt: string;
+        };
+        EmailDomains: {
+            access: components["schemas"]["Member"];
+            domains: components["schemas"]["EmailDomain"][];
+            lastRun?: null | components["schemas"]["EmailDomainRun"];
+            /** @description The resolver the records are read through. */
+            resolver: string;
+            /** @description True while a run, scheduled or started with Run now, is reading the domains. */
+            running: boolean;
+            schedule?: null | components["schemas"]["EmailDomainSchedule"];
         };
         EngagementActor: {
             memberId: string;
@@ -7135,6 +7263,10 @@ export interface components {
         };
         SetActivation: components["schemas"]["WriteBinding"] & {
             active: boolean;
+        };
+        SetEmailDomainSchedule: {
+            /** Format: int32 */
+            intervalHours: number;
         };
         SetupCheck: {
             access: components["schemas"]["Member"];
@@ -15954,6 +16086,333 @@ export interface operations {
             };
             /** @description Private document storage is not configured */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listEmailDomains: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The listed email domains with each rule's latest result, the schedule and the last run */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmailDomains"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Operator access is required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unavailable in the public demo */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The domains could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    addEmailDomain: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddEmailDomain"];
+            };
+        };
+        responses: {
+            /** @description The domain is listed; Run now reads it */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmailDomains"];
+                };
+            };
+            /** @description The domain or a selector is not a valid DNS name */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Operator access is required, or the request origin was refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unavailable in the public demo */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The domain is already listed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The domain could not be saved */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    runEmailDomains: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A run of every listed domain has started; the state shows it running */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmailDomains"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Operator access is required, or the request origin was refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unavailable in the public demo */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description No domain is listed, or a run is already in progress */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The run could not be started */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    setEmailDomainSchedule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetEmailDomainSchedule"];
+            };
+        };
+        responses: {
+            /** @description The schedule is saved and its first run is due one interval after the last run, or after now when there was none */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmailDomains"];
+                };
+            };
+            /** @description The interval is outside 1 to 168 hours */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Operator access is required, or the request origin was refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unavailable in the public demo */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The schedule could not be saved */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    removeEmailDomain: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The listed domain */
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The domain is no longer listed; its recorded results stay in the checks */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmailDomains"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Operator access is required, or the request origin was refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The domain is not listed, or unavailable in the public demo */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The domain could not be removed */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };
