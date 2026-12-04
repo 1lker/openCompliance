@@ -11,14 +11,14 @@ const path = /\/api\/email-domains(?:\/[^?]*)?(?:\?|$)/;
 const operator = { workspaceId: "northwind", memberId: "priya-shah", role: "operator" } satisfies WorkspaceAccess;
 const checkedAt = "2026-12-04T10:00:00Z";
 
-function result(ruleId: string, title: string, outcome: Result["outcome"], description: string, detail: string): Result {
+function result(ruleId: string, title: string, outcome: Result["outcome"], description: string, label: string, detail: string): Result {
   return {
     ruleId, title, outcome, description, checkedAt,
     statement: "Every sending domain must publish exactly one SPF record.",
     howToFix: "Publish one SPF TXT record at each sending domain that lists every approved sender.",
     coverage: outcome === "insufficient_evidence" ? "unknown" : "complete",
     observations: [{
-      label: "SPF record", detail, source: "DNS TXT northwind.example through the system resolver", observedAt: checkedAt,
+      label, detail, source: "DNS TXT northwind.example through the system resolver", observedAt: checkedAt,
     }],
   };
 }
@@ -27,9 +27,9 @@ const domain: Domain = {
   name: "northwind.example", sendsMail: true, selectors: ["google", "selector1"], dnssec: "not_signed",
   lastCheckedAt: checkedAt, addedAt: "2026-12-03T10:00:00Z",
   results: [
-    result("email-domain-spf-record-published", "SPF record published", "passed", "SPF record published at northwind.example.", "v=spf1 include:_spf.google.com ~all"),
-    result("email-domain-dmarc-policy-reject", "DMARC policy set to reject", "failed", "DMARC policy applying to northwind.example.", "v=DMARC1; p=none; rua=mailto:dmarc@northwind.example"),
-    result("email-domain-dkim-key-published", "DKIM key published", "insufficient_evidence", "DKIM keys published for northwind.example.", "Could not be read: the lookup timed out."),
+    result("email-domain-spf-record-published", "SPF record published", "passed", "SPF record published at northwind.example.", "SPF record", "v=spf1 include:_spf.google.com ~all"),
+    result("email-domain-dmarc-policy-reject", "DMARC policy set to reject", "failed", "DMARC policy applying to northwind.example.", "DMARC record", "v=DMARC1; p=none; rua=mailto:dmarc@northwind.example"),
+    result("email-domain-dkim-key-published", "DKIM key published", "insufficient_evidence", "DKIM keys published for northwind.example.", "DKIM record", "Could not be read: the lookup timed out."),
   ],
 };
 
