@@ -531,7 +531,11 @@ async fn the_scheduler_asks_once_per_period_even_when_it_runs_twice() {
     assert_eq!(periods["periods"][0]["start"], current.0.to_string());
     assert_eq!(request["assignee"]["id"], "owner");
     assert_eq!(request["reassignedFrom"], Value::Null);
-    assert_eq!(request["dueOn"], fixture.today.to_string());
+    // Never due on the day it is made: without a grace window, the next day.
+    assert_eq!(
+        request["dueOn"],
+        fixture.today.succ_opt().unwrap().to_string()
+    );
 }
 
 #[tokio::test]
@@ -1132,7 +1136,10 @@ async fn a_scheduled_request_is_not_overdue_on_the_day_it_is_made() {
     assert_eq!(status, StatusCode::OK, "{work}");
     assert_eq!(work["groups"]["overdue"]["total"], 0, "{work}");
     let request = &fixture.periods(control, "").await["periods"][0]["request"];
-    assert_eq!(request["dueOn"], fixture.today.to_string());
+    assert_eq!(
+        request["dueOn"],
+        fixture.today.succ_opt().unwrap().to_string()
+    );
     assert_eq!(request["overdue"], false);
 }
 
