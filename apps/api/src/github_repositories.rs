@@ -108,13 +108,17 @@ pub(crate) async fn still_selected(
 
 /// Selects the repository a deployment collected before repositories were selected by ID,
 /// when nothing in the installation has been decided yet. No member decides it: it is
-/// recorded as selected at upgrade. Returns whether it was selected now.
+/// recorded as selected at upgrade. When a member's listing or verification selects it, a
+/// selection event under that member records when it entered scope; a scheduled job has no
+/// member, and the collection run it starts at once records that time. Returns whether it was
+/// selected now.
 pub(crate) async fn select_at_upgrade(
     database: &mut PgConnection,
     workspace: &str,
     installation: NonZeroU64,
     repository_id: NonZeroU64,
     full_name: &str,
+    member: Option<&str>,
 ) -> Result<bool, sqlx::Error> {
     // Upgrades of one workspace serialize on the workspace row.
     sqlx::query("SELECT 1 FROM workspaces WHERE id = $1 FOR UPDATE")
@@ -145,6 +149,17 @@ pub(crate) async fn select_at_upgrade(
     .is_some();
     if selected {
         remember_name(database, workspace, installation, repository_id, full_name).await?;
+        if let Some(member) = member {
+            sqlx::query(
+                "INSERT INTO access_events (workspace_id, member_id, kind, github_repository_id)
+                 VALUES ($1, $2, 'github_repository_selected', $3::text::numeric)",
+            )
+            .bind(workspace)
+            .bind(member)
+            .bind(repository_id.to_string())
+            .execute(&mut *database)
+            .await?;
+        }
     }
     Ok(selected)
 }
@@ -187,6 +202,7 @@ pub(crate) async fn upgrade_from_schedule(
         installation,
         parse_id(&repository_id)?,
         &name,
+        None,
     )
     .await?;
     Ok(())

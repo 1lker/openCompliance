@@ -234,9 +234,10 @@ pub(crate) async fn read(
     if from < until {
         // In scope at some time in the period: selected before it ended and still selected, or
         // selected before it ended and not taken out of scope again before it started, or selected
-        // at upgrade (collected before selection existed, so no selection event) and taken out of
-        // scope after it started, or collected during it. One entry per repository, whatever
-        // installation reached it, named as most recently observed.
+        // at upgrade before upgrades recorded a selection event (so collected before selection
+        // existed), collected before the period ended and taken out of scope after it started, or
+        // collected during it. One entry per repository, whatever installation reached it, named
+        // as most recently observed.
         let repositories = sqlx::query_as::<_, (String, Option<String>)>(
             "SELECT DISTINCT ON (r.repository_id) r.repository_id::text,
                     (SELECT known.full_name FROM github_repositories known
@@ -269,9 +270,11 @@ pub(crate) async fn read(
                          AND selected.kind = 'github_repository_selected'
                    )
                    AND (EXISTS (SELECT 1 FROM github_collection_runs run
-                                WHERE (run.workspace_id, run.repository_id) = (repository.workspace_id, repository.repository_id))
+                                WHERE (run.workspace_id, run.repository_id) = (repository.workspace_id, repository.repository_id)
+                                  AND run.window_from < $3)
                         OR EXISTS (SELECT 1 FROM github_scheduled_check_runs run
-                                   WHERE (run.workspace_id, run.repository_id) = (repository.workspace_id, repository.repository_id)))
+                                   WHERE (run.workspace_id, run.repository_id) = (repository.workspace_id, repository.repository_id)
+                                     AND run.window_from < $3))
                  UNION
                  SELECT installation_id, repository_id FROM github_collection_runs
                  WHERE workspace_id = $1 AND window_from < $3 AND window_until > $2
@@ -306,32 +309,43 @@ pub(crate) async fn read(
         .into_iter()
         .map(|(at, connected)| Health { at, connected })
         .collect::<Vec<_>>();
-        for (repository_id, repository) in repositories {
-            // Every installation that reached the repository: a reinstall keeps its history.
-            let windows = sqlx::query_as::<_, (DateTime<Utc>, DateTime<Utc>, bool, Option<String>)>(
-                "SELECT window_from, window_until, failure IS NULL, failure #>> '{}' FROM github_collection_runs
-                 WHERE workspace_id = $1 AND repository_id = $2::numeric
-                   AND window_from < $4 AND window_until > $3
-                 UNION ALL
-                 SELECT window_from, due_at, complete, reason FROM github_scheduled_check_runs
-                 WHERE workspace_id = $1 AND repository_id = $2::numeric
-                   AND window_from < $4 AND due_at > $3 AND window_from < due_at",
-            )
-            .bind(workspace)
-            .bind(&repository_id)
-            .bind(from)
-            .bind(until)
-            .fetch_all(&mut *tx)
-            .await
-            .map_err(access::unavailable)?
-            .into_iter()
-            .map(|(from, until, complete, reason)| Window {
+        // The windows of every listed repository, from every installation that reached it: a
+        // reinstall keeps its history.
+        let listed = repositories
+            .iter()
+            .map(|(repository_id, _)| repository_id.as_str())
+            .collect::<Vec<_>>();
+        let mut windows = BTreeMap::<String, Vec<Window>>::new();
+        for (repository_id, from, until, complete, reason) in sqlx::query_as::<
+            _,
+            (String, DateTime<Utc>, DateTime<Utc>, bool, Option<String>),
+        >(
+            "SELECT repository_id::text, window_from, window_until, failure IS NULL, failure #>> '{}'
+             FROM github_collection_runs
+             WHERE workspace_id = $1 AND repository_id = ANY($2::text[]::numeric[])
+               AND window_from < $4 AND window_until > $3
+             UNION ALL
+             SELECT repository_id::text, window_from, due_at, complete, reason FROM github_scheduled_check_runs
+             WHERE workspace_id = $1 AND repository_id = ANY($2::text[]::numeric[])
+               AND window_from < $4 AND due_at > $3 AND window_from < due_at",
+        )
+        .bind(workspace)
+        .bind(&listed)
+        .bind(from)
+        .bind(until)
+        .fetch_all(&mut *tx)
+        .await
+        .map_err(access::unavailable)?
+        {
+            windows.entry(repository_id).or_default().push(Window {
                 from,
                 until,
                 complete,
                 reason,
-            })
-            .collect::<Vec<_>>();
+            });
+        }
+        for (repository_id, repository) in repositories {
+            let windows = windows.remove(&repository_id).unwrap_or_default();
             let intervals = timeline(from, until, &windows, &health, false);
             let gaps = intervals
                 .iter()
