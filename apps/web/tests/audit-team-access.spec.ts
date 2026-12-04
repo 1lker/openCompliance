@@ -199,7 +199,7 @@ for (const { start, view, lands } of [
   });
 }
 
-test("activity names the engagement, the reviewer and the recorded reason", async ({ page }) => {
+test("activity names the engagement, the reviewer and the recorded reason of an access change and a fieldwork change", async ({ page }) => {
   await mockOperatorWorld(page, northwindWorld());
   const event = {
     memberId: operator.memberId, checkId: null, externalFindingId: null, auditEngagementId: "eng-1",
@@ -209,6 +209,10 @@ test("activity names the engagement, the reviewer and the recorded reason", asyn
     json: {
       access: operator, nextBefore: null,
       events: [
+        {
+          ...event, id: "44", kind: "audit_engagement_assurance_set", recordedAt: "2026-12-04T11:00:00Z", auditItemId: "9",
+          accessChangeReason: "The client added the ledger to the audit scope.",
+        },
         {
           ...event, id: "43", kind: "audit_access_extended", recordedAt: "2026-12-04T10:00:00Z", auditItemId: "7",
           accessChangeReason: "Fieldwork moved by two weeks at the auditor's request.", accessEndsOn: "2027-04-30",
@@ -231,6 +235,9 @@ test("activity names the engagement, the reviewer and the recorded reason", asyn
   await expect(extended).toContainText("Audit engagement: FY2026 SOC 2 Type II");
   await expect(extended).toContainText("Access until 30 Apr 2027");
   await expect(extended).toContainText("Reason: Fieldwork moved by two weeks at the auditor's request.");
+  const changed = events.getByRole("listitem").filter({ hasText: "Audit type and scope stated" });
+  await expect(changed).toContainText("Audit engagement: FY2026 SOC 2 Type II");
+  await expect(changed).toContainText("Reason: The client added the ledger to the audit scope.");
   const invited = events.getByRole("listitem").filter({ hasText: "Reviewer invited to an audit engagement" });
   await expect(invited).toContainText("Reviewer: Mina Kaya");
   await expect(events).not.toContainText("Audit item");

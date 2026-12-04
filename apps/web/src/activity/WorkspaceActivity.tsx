@@ -115,9 +115,9 @@ function ActivityId({ label, value }: { label: string; value: string }) {
   );
 }
 
-/** Audit team events whose item is the reviewer, access changes whose item is the recorded change, and vendor reads whose item is the vendor. */
+/** Audit team events whose item is the reviewer, engagement changes whose item is the recorded change, and vendor reads whose item is the vendor. */
 const reviewerEvents: ReadonlySet<string> = new Set(["audit_reviewer_invited", "audit_reviewer_removed"]);
-const accessChangeEvents: ReadonlySet<string> = new Set(["audit_access_extended", "audit_engagement_reopened"]);
+const changeRecordEvents: ReadonlySet<string> = new Set(["audit_access_extended", "audit_engagement_reopened", "audit_engagement_assurance_set"]);
 const rosterDecision = "google_roster_changed";
 const rosterDecisionLabels: Record<GoogleRosterDecisionRecord, string> = {
   added: "Added to the roster",
@@ -191,7 +191,7 @@ function idTargets(event: ActivityEvent) {
   return targets.flatMap(([label, field]): Array<{ field: string; label: string; value: string }> => {
     const value = event[field];
     if (value === null || named.has(field)) return [];
-    if (field === "auditItemId" && accessChangeEvents.has(event.kind)) return [];
+    if (field === "auditItemId" && changeRecordEvents.has(event.kind)) return [];
     if (field === "auditItemId" && reviewerEvents.has(event.kind)) {
       return event.reviewerDisplayName !== null ? [] : [{ field, label: "Reviewer", value: String(value) }];
     }
