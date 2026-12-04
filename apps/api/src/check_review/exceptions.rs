@@ -132,7 +132,11 @@ struct CheckException {
 impl NamesPeople for CheckException {
     fn people(&mut self) -> Vec<&mut PersonRef> {
         let mut people = vec![&mut self.owner, &mut self.proposed_by];
-        people.extend(self.decision.as_mut().map(|decision| &mut decision.decided_by));
+        people.extend(
+            self.decision
+                .as_mut()
+                .map(|decision| &mut decision.decided_by),
+        );
         people
     }
 }

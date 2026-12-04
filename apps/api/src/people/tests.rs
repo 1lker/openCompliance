@@ -242,6 +242,7 @@ async fn every_route_names_people_from_the_session_workspace_only() {
             binding("op", "names-engagement"),
             json!({
                 "title": "January sample", "periodFrom": "2026-01-01", "periodUntil": "2026-02-01",
+                "accessStartsOn": "2026-01-01", "accessEndsOn": "2999-12-31",
                 "reviewerMemberId": "rev", "selections": [selection], "vendorIds": [vendor["id"]]
             }),
         ),
@@ -251,6 +252,28 @@ async fn every_route_names_people_from_the_session_workspace_only() {
         "/api/audit-engagements/{}",
         engagement["id"].as_str().unwrap()
     );
+    let (status, released) = call(
+        &app,
+        &format!("{engagement_path}/release"),
+        Some(op),
+        Some(json!({"workspaceId": w, "memberId": "op"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{released}");
+    let (status, task) = call(
+        &app,
+        "/api/remediations",
+        Some(op),
+        Some(with(
+            binding("op", "names-remediation"),
+            json!({
+                "sourceKind": "external_finding", "sourceId": finding["id"],
+                "ownerMemberId": "owner", "severity": "high"
+            }),
+        )),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{task}");
     created(&app, &format!("{engagement_path}/feedback"), rev, with(binding("rev", "names-follow-up"), json!({
         "action": "follow_up", "selection": selection, "prompt": "Please confirm the report date."
     })))
@@ -320,6 +343,7 @@ async fn every_route_names_people_from_the_session_workspace_only() {
                 "/api/vendors".into(),
                 vendor_path.clone(),
                 format!("{vendor_path}/revisions"),
+                "/api/remediations".into(),
             ],
         ),
         (
