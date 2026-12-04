@@ -325,7 +325,8 @@ export function ReviewDrawer({ access, vendor, rule, today, onClose, onSaved, on
   const [reviewedOn, setReviewedOn] = useState<string | null>(today);
   const [report, setReport] = useState<DocumentVersionChoice | null>(null);
   const [questionnaire, setQuestionnaire] = useState<DocumentVersionChoice | null>(null);
-  const [picker, setPicker] = useState<"report" | "questionnaire" | null>(null);
+  const [certificateDocument, setCertificateDocument] = useState<DocumentVersionChoice | null>(null);
+  const [picker, setPicker] = useState<"report" | "questionnaire" | "certificate" | null>(null);
   const [certificateName, setCertificateName] = useState("");
   const [certificateExpiresOn, setCertificateExpiresOn] = useState<string | null>(null);
   const [decision, setDecision] = useState<ReviewDecision>("continue");
@@ -337,7 +338,7 @@ export function ReviewDrawer({ access, vendor, rule, today, onClose, onSaved, on
   const provided: Record<ExaminedKind, boolean> = {
     report: report !== null,
     questionnaire: questionnaire !== null,
-    certificate: Boolean(certificateName.trim() && certificateExpiresOn),
+    certificate: Boolean(certificateName.trim() && certificateExpiresOn && certificateDocument),
   };
   const nouns = required.map((kind) => examinedKindNouns[kind]);
   const missing = !reviewedOn ? "Choose the review date."
@@ -353,7 +354,10 @@ export function ReviewDrawer({ access, vendor, rule, today, onClose, onSaved, on
       reviewedOn,
       report: report && { documentId: report.documentId, version: report.version },
       questionnaire: questionnaire && { documentId: questionnaire.documentId, version: questionnaire.version },
-      certificate: certificateName.trim() ? { name: certificateName.trim(), expiresOn: certificateExpiresOn } : null,
+      certificate: certificateName.trim() ? {
+        name: certificateName.trim(), expiresOn: certificateExpiresOn,
+        document: certificateDocument && { documentId: certificateDocument.documentId, version: certificateDocument.version },
+      } : null,
       decision,
       notes: notes.trim() || null,
       findings: finding.trim() ? [{ title: finding.trim(), riskId: riskId || null }] : [],
@@ -361,6 +365,7 @@ export function ReviewDrawer({ access, vendor, rule, today, onClose, onSaved, on
   }
   function choose(choice: DocumentVersionChoice) {
     if (picker === "questionnaire") setQuestionnaire(choice);
+    else if (picker === "certificate") setCertificateDocument(choice);
     else setReport(choice);
     write.clearFieldReason();
     setPicker(null);
@@ -384,11 +389,17 @@ export function ReviewDrawer({ access, vendor, rule, today, onClose, onSaved, on
           status={evidenceStatus("questionnaire")} onChoose={() => setPicker("questionnaire")}
           onClear={() => { setQuestionnaire(null); write.clearFieldReason(); }} />
         <TextInput label="Certificate" isOptional description="Such as the standard and the certifying body."
-          value={certificateName} isDisabled={write.busy} status={evidenceStatus("certificate")}
+          value={certificateName} isDisabled={write.busy}
           onChange={(value) => { setCertificateName(value); write.clearFieldReason(); }} />
         {certificateName.trim() && (
-          <DateField label="Certificate expires" value={dateValue(certificateExpiresOn)}
-            onChange={(value) => { setCertificateExpiresOn(value ?? null); write.clearFieldReason(); }} isDisabled={write.busy} />
+          <>
+            <DateField label="Certificate expires" value={dateValue(certificateExpiresOn)}
+              onChange={(value) => { setCertificateExpiresOn(value ?? null); write.clearFieldReason(); }} isDisabled={write.busy} />
+            <DocumentField id="vendor-review-certificate" label="Certificate document" value={certificateDocument} isDisabled={write.busy}
+              description="Without its document, the certificate is kept as a note and does not count towards the tier."
+              status={evidenceStatus("certificate")} onChoose={() => setPicker("certificate")}
+              onClear={() => { setCertificateDocument(null); write.clearFieldReason(); }} />
+          </>
         )}
         <RadioList label="Decision" value={decision} onChange={(value) => setDecision(value as ReviewDecision)} isDisabled={write.busy}>
           {options(decisionLabels).map((option) => <RadioListItem key={option.value} value={option.value} label={option.label} />)}
@@ -401,7 +412,7 @@ export function ReviewDrawer({ access, vendor, rule, today, onClose, onSaved, on
         )}
       </Shell>
       <DocumentPinDrawer isOpen={picker !== null} busy={false} error="" evidenceDate={false}
-        label={picker === "questionnaire" ? "Choose questionnaire" : "Choose report"}
+        label={picker === "questionnaire" ? "Choose questionnaire" : picker === "certificate" ? "Choose certificate document" : "Choose report"}
         subtitle="The review points at this exact version and never copies it." submitLabel="Use this version"
         size="lg" onClose={() => setPicker(null)} onPin={choose} />
     </>

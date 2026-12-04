@@ -36,7 +36,7 @@ export const processingRoleLabels: Record<ProcessingRole, string> = {
 export const examinedKindNouns: Record<ExaminedKind, string> = {
   report: "a report",
   questionnaire: "a questionnaire",
-  certificate: "a certificate",
+  certificate: "a certificate with its document",
 };
 
 export const tierLabels: Record<VendorTier, string> = { low: "Low", medium: "Medium", high: "High" };

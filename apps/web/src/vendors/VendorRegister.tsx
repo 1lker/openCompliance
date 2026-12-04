@@ -354,7 +354,14 @@ function ReviewItem({ review }: { review: VendorReview }) {
           {review.certificate && (
             <Text>Certificate: {review.certificate.name}, expires <DateText value={review.certificate.expiresOn} /></Text>
           )}
-          {examined.length === 0 && !review.certificate && <Text color="secondary">Nothing examined was recorded.</Text>}
+          {review.documentsNotShared > 0 && (
+            <Text color="secondary">
+              {review.documentsNotShared === 1 ? "1 examined document is" : `${review.documentsNotShared} examined documents are`} not
+              shared with your engagement.
+            </Text>
+          )}
+          {examined.length === 0 && !review.certificate && review.documentsNotShared === 0
+            && <Text color="secondary">Nothing examined was recorded.</Text>}
           {review.decisionNotes && <Text>{review.decisionNotes}</Text>}
           {review.findings.length > 0 && (
             <VStack gap={1}>

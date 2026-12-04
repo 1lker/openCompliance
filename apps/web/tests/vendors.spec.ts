@@ -31,7 +31,7 @@ const courier: Vendor = {
   status: "proposed", dataShared: "personal", processingRole: "subprocessor", country: "Ireland",
   contractReference: null, contractSignedOn: null, dpaReference: null, dpaSignedOn: null, dpaExemptionReason: null,
   tier: "high", tierAnswers: { system_access: "no" }, tierAssessedOn: "2026-11-02", lastReviewedOn: null,
-  nextReviewOn: "2027-11-02", reviewState: "upcoming", certificateState: "no_certificate", certificateName: null,
+  nextReviewOn: null, reviewState: "not_scheduled", certificateState: "no_certificate", certificateName: null,
   certificateExpiresOn: null, approvedOn: null, approvedByMemberId: null, approvedByName: null, approvalConditions: null,
   endedOn: null, dataDisposition: null, dispositionConfirmation: null, change: "tiered", revision: 2,
   createdAt: "2026-11-02T09:00:00Z", createdByMemberId: "priya", revisedAt: "2026-11-02T09:05:00Z",
@@ -262,7 +262,7 @@ test("an in-use vendor that starts receiving personal data records why there is 
   });
 });
 
-test("a high-tier review states what it must examine and cannot be saved until a report or certificate is given", async ({ page }) => {
+test("a high-tier review states what it must examine and cannot be saved until a report or a certificate with its document is given", async ({ page }) => {
   await routeSession(page, operator);
   await routeDocuments(page);
   const reviews: Array<Record<string, unknown>> = [];
@@ -285,25 +285,35 @@ test("a high-tier review states what it must examine and cannot be saved until a
   await drawer.getByRole("textbox", { name: /^Certificate/ }).fill("ISO/IEC 27001");
   await expect(submit).toBeDisabled();
   await drawer.getByLabel("Certificate expires").fill("2027-12-31");
+  // A typed certificate without its document is a note; it does not meet the tier.
+  await expect(submit).toBeDisabled();
+  await drawer.getByRole("button", { name: "Choose certificate document" }).click();
+  const picker = page.getByRole("dialog", { name: "Choose certificate document" });
+  await picker.getByRole("combobox", { name: "Document" }).click();
+  await page.getByRole("option", { name: ledgerDocument.title }).click();
+  await picker.getByRole("button", { name: "Use this version" }).click();
+  await expect(picker).toHaveCount(0);
   await expect(submit).toBeEnabled();
 
   const reviewedOn = drawer.getByLabel("Reviewed on");
   await submit.click();
   await expect(reviewedOn).toHaveAttribute("aria-invalid", "true");
   await expect(reviewedOn).toHaveAccessibleDescription(/\S/);
-  await expect(drawer.getByRole("textbox", { name: /^Certificate/ })).not.toHaveAttribute("aria-invalid", "true");
+  const certificate = drawer.getByRole("group", { name: "Certificate document" });
+  await expect(certificate).not.toHaveAttribute("aria-describedby", /vendor-review-certificate-status/);
   await reviewedOn.fill("2026-11-20");
   await expect(reviewedOn).not.toHaveAttribute("aria-invalid", "true");
 
   await submit.click();
-  const certificate = drawer.getByRole("textbox", { name: /^Certificate/ });
-  await expect(certificate).toHaveAttribute("aria-invalid", "true");
-  await expect(certificate).toHaveAccessibleDescription(/\S/);
+  await expect(certificate).toHaveAttribute("aria-describedby", /vendor-review-certificate-status/);
   await expect(reviewedOn).not.toHaveAttribute("aria-invalid", "true");
   await submit.click();
   await expect(toast(page, "Review of Ledger Payroll recorded.")).toBeVisible();
   expect(reviews).toHaveLength(3);
-  expect(reviews[2]).toMatchObject({ expectedRevision: 5, report: null, questionnaire: null, certificate: { name: "ISO/IEC 27001", expiresOn: "2027-12-31" } });
+  expect(reviews[2]).toMatchObject({
+    expectedRevision: 5, report: null, questionnaire: null,
+    certificate: { name: "ISO/IEC 27001", expiresOn: "2027-12-31", document: { documentId: "4", version: 2 } },
+  });
 });
 
 test("a review points at an exact older version of a document chosen in the document picker", async ({ page }) => {
