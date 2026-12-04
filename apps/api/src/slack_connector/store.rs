@@ -5,6 +5,7 @@ use serde::Serialize;
 use sqlx::{FromRow, PgConnection, types::Json};
 use utoipa::ToSchema;
 
+use super::client::Identity;
 use crate::{
     connector_contract::Outcome,
     github_schedule_store::LEASE_SECONDS,
@@ -14,7 +15,12 @@ use crate::{
 /// A stored connection. The sealed token never leaves the server.
 #[derive(FromRow)]
 pub(crate) struct Stored {
+    /// The team ID the installation accepts: the workspace's, or the Enterprise organization's.
     pub(crate) team_id: String,
+    /// The workspace `auth.test` names, which the tests read.
+    pub(crate) read_team_id: String,
+    /// The Enterprise organization `auth.test` names, if the workspace belongs to one.
+    pub(crate) enterprise_id: Option<String>,
     pub(crate) team_name: String,
     pub(crate) plan: String,
     pub(crate) sealed_token: Vec<u8>,
@@ -26,6 +32,8 @@ pub(crate) struct Stored {
     pub(crate) next_due_at: DateTime<Utc>,
     pub(crate) connected_at: DateTime<Utc>,
     pub(crate) connected_by: Json<PersonRef>,
+    /// Changes with every connect; a run records only under the connection it read.
+    pub(crate) claim_fence: i64,
 }
 
 impl std::fmt::Debug for Stored {
@@ -43,9 +51,9 @@ pub(crate) async fn connection(
     lock: bool,
 ) -> Result<Option<Stored>, sqlx::Error> {
     let query = format!(
-        "SELECT team_id, team_name, plan, sealed_token, granted_scopes, interval_hours,
-                max_owners_and_admins, enterprise_install, sso_enforces_mfa, next_due_at,
-                connected_at,
+        "SELECT team_id, read_team_id, enterprise_id, team_name, plan, sealed_token,
+                granted_scopes, interval_hours, max_owners_and_admins, enterprise_install,
+                sso_enforces_mfa, next_due_at, connected_at, claim_fence,
                 {} AS connected_by
          FROM slack_connections c WHERE workspace_id = $1 {}",
         person_sql!("c.workspace_id", "c.connected_by_member_id"),
@@ -136,42 +144,63 @@ pub(crate) async fn take_install_state(
 /// What a connect stores.
 pub(crate) struct NewConnection<'a> {
     pub(crate) team_id: &'a str,
-    pub(crate) team_name: &'a str,
+    pub(crate) identity: &'a Identity,
     pub(crate) plan: &'a str,
     pub(crate) sealed_token: &'a [u8],
-    pub(crate) granted_scopes: &'a [String],
     pub(crate) choice: Choice,
 }
 
-/// Stores the connection; the first scheduled run is due at once.
+/// The connection a connect replaced: its team and sealed token.
+pub(crate) struct Replaced {
+    pub(crate) team_id: String,
+    pub(crate) sealed_token: Vec<u8>,
+}
+
+/// Stores the connection and returns the one it replaced; the first scheduled run is due at
+/// once. A run that holds the lease keeps it, and records nothing, because the new claim fence
+/// no longer matches the connection it read.
 pub(crate) async fn connect(
     connection: &mut PgConnection,
     member: &crate::access::Member,
     new: NewConnection<'_>,
-) -> Result<(), sqlx::Error> {
+) -> Result<Option<Replaced>, sqlx::Error> {
+    let replaced = sqlx::query_as::<_, (String, Vec<u8>)>(
+        "SELECT team_id, sealed_token FROM slack_connections WHERE workspace_id = $1 FOR UPDATE",
+    )
+    .bind(&member.workspace_id)
+    .fetch_optional(&mut *connection)
+    .await?
+    .map(|(team_id, sealed_token)| Replaced {
+        team_id,
+        sealed_token,
+    });
     sqlx::query(
         "INSERT INTO slack_connections
-             (workspace_id, team_id, team_name, plan, sealed_token, granted_scopes, interval_hours,
-              max_owners_and_admins, enterprise_install, sso_enforces_mfa, next_due_at,
-              connected_by_member_id)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, statement_timestamp(), $11)
+             (workspace_id, team_id, read_team_id, enterprise_id, team_name, plan, sealed_token,
+              granted_scopes, interval_hours, max_owners_and_admins, enterprise_install,
+              sso_enforces_mfa, next_due_at, connected_by_member_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, statement_timestamp(), $13)
          ON CONFLICT (workspace_id) DO UPDATE SET
-             team_id = EXCLUDED.team_id, team_name = EXCLUDED.team_name, plan = EXCLUDED.plan,
-             sealed_token = EXCLUDED.sealed_token, granted_scopes = EXCLUDED.granted_scopes,
-             interval_hours = EXCLUDED.interval_hours,
+             team_id = EXCLUDED.team_id, read_team_id = EXCLUDED.read_team_id,
+             enterprise_id = EXCLUDED.enterprise_id, team_name = EXCLUDED.team_name,
+             plan = EXCLUDED.plan, sealed_token = EXCLUDED.sealed_token,
+             granted_scopes = EXCLUDED.granted_scopes, interval_hours = EXCLUDED.interval_hours,
              max_owners_and_admins = EXCLUDED.max_owners_and_admins,
              enterprise_install = EXCLUDED.enterprise_install,
              sso_enforces_mfa = EXCLUDED.sso_enforces_mfa,
-             next_due_at = EXCLUDED.next_due_at, lease_until = NULL,
+             next_due_at = EXCLUDED.next_due_at,
+             claim_fence = nextval('slack_connection_fence'),
              connected_by_member_id = EXCLUDED.connected_by_member_id,
              connected_at = statement_timestamp()",
     )
     .bind(&member.workspace_id)
     .bind(new.team_id)
-    .bind(new.team_name)
+    .bind(&new.identity.team_id)
+    .bind(new.identity.enterprise_id.as_deref())
+    .bind(&new.identity.team_name)
     .bind(new.plan)
     .bind(new.sealed_token)
-    .bind(new.granted_scopes)
+    .bind(&new.identity.granted_scopes)
     .bind(new.choice.interval_hours)
     .bind(new.choice.max_owners_and_admins)
     .bind(new.choice.enterprise_install)
@@ -179,7 +208,22 @@ pub(crate) async fn connect(
     .bind(&member.member_id)
     .execute(connection)
     .await?;
-    Ok(())
+    Ok(replaced)
+}
+
+/// Locks the connection and says whether it is still the one with this claim fence.
+pub(crate) async fn still_connected(
+    connection: &mut PgConnection,
+    workspace: &str,
+    claim_fence: i64,
+) -> Result<bool, sqlx::Error> {
+    Ok(sqlx::query_scalar::<_, i64>(
+        "SELECT claim_fence FROM slack_connections WHERE workspace_id = $1 FOR UPDATE",
+    )
+    .bind(workspace)
+    .fetch_optional(connection)
+    .await?
+        == Some(claim_fence))
 }
 
 /// Changes the schedule, the limit and the SSO confirmation. The install path stays as installed:
@@ -207,18 +251,19 @@ pub(crate) async fn update_choice(
 pub(crate) async fn refresh_identity(
     connection: &mut PgConnection,
     workspace: &str,
-    team_name: &str,
-    plan: &str,
-    granted_scopes: &[String],
+    identity: &Identity,
 ) -> Result<(), sqlx::Error> {
     sqlx::query(
-        "UPDATE slack_connections SET team_name = $2, plan = $3, granted_scopes = $4
+        "UPDATE slack_connections SET team_name = $2, plan = $3, granted_scopes = $4,
+             read_team_id = $5, enterprise_id = $6
          WHERE workspace_id = $1",
     )
     .bind(workspace)
-    .bind(team_name)
-    .bind(plan)
-    .bind(granted_scopes)
+    .bind(&identity.team_name)
+    .bind(super::rules::Plan::of(identity).as_str())
+    .bind(&identity.granted_scopes)
+    .bind(&identity.team_id)
+    .bind(identity.enterprise_id.as_deref())
     .execute(connection)
     .await?;
     Ok(())
@@ -236,33 +281,40 @@ pub(crate) async fn disconnect(
 }
 
 /// Claims the workspace's run when it is due and no other server holds it, and moves the next
-/// run one interval on, so a run that cannot finish never stops the schedule.
+/// run one interval on, so a run that cannot finish never stops the schedule. Returns the lease
+/// taken.
 pub(crate) async fn claim_due(
     connection: &mut PgConnection,
     workspace: &str,
-) -> Result<bool, sqlx::Error> {
-    let claimed = sqlx::query(
+) -> Result<Option<DateTime<Utc>>, sqlx::Error> {
+    sqlx::query_scalar(
         "UPDATE slack_connections
          SET lease_until = statement_timestamp() + make_interval(secs => $2),
              next_due_at = statement_timestamp() + make_interval(hours => interval_hours)
          WHERE workspace_id = $1 AND next_due_at <= statement_timestamp()
-           AND (lease_until IS NULL OR lease_until <= statement_timestamp())",
+           AND (lease_until IS NULL OR lease_until <= statement_timestamp())
+         RETURNING lease_until",
     )
     .bind(workspace)
     .bind(f64::from(LEASE_SECONDS))
-    .execute(connection)
-    .await?;
-    Ok(claimed.rows_affected() == 1)
+    .fetch_optional(connection)
+    .await
 }
 
+/// Ends the lease this claim took, and no later one.
 pub(crate) async fn release(
     connection: &mut PgConnection,
     workspace: &str,
+    lease: DateTime<Utc>,
 ) -> Result<(), sqlx::Error> {
-    sqlx::query("UPDATE slack_connections SET lease_until = NULL WHERE workspace_id = $1")
-        .bind(workspace)
-        .execute(connection)
-        .await?;
+    sqlx::query(
+        "UPDATE slack_connections SET lease_until = NULL
+         WHERE workspace_id = $1 AND lease_until = $2",
+    )
+    .bind(workspace)
+    .bind(lease)
+    .execute(connection)
+    .await?;
     Ok(())
 }
 

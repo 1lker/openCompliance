@@ -2,8 +2,10 @@
 
 use std::{sync::Arc, time::Duration};
 
+use axum::http::HeaderMap;
 use chrono::Utc;
 use sqlx::PgPool;
+use tokio::time::Instant;
 
 use super::{
     Config,
@@ -12,6 +14,7 @@ use super::{
     store::{self, NewRun, TestResult},
 };
 use crate::{
+    AppState, access,
     connector_contract::{Provider, health, store as checks},
     github_schedule::POLL_INTERVAL,
     github_schedule_store::LEASE_SECONDS,
@@ -20,8 +23,12 @@ use crate::{
 /// Why a run recorded nothing.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum RunError {
+    /// No connection, or not the one the run read: a disconnect or reconnect since it started.
     NotConnected,
     Database,
+    /// The operator who asked for the run no longer holds the session or the role: the status
+    /// and error code to answer with.
+    Refused(axum::http::StatusCode, &'static str),
 }
 
 impl From<sqlx::Error> for RunError {
@@ -30,12 +37,29 @@ impl From<sqlx::Error> for RunError {
     }
 }
 
+/// How long one run may read Slack: the schedule's lease.
+pub(crate) fn budget() -> Duration {
+    Duration::from_secs(u64::from(LEASE_SECONDS.unsigned_abs()))
+}
+
+/// Who asked for a run: the schedule, or an operator whose session the recording transaction
+/// checks again.
+pub(crate) enum Trigger<'a> {
+    Scheduled,
+    Manual {
+        state: &'a AppState,
+        headers: &'a HeaderMap,
+        member: &'a access::Member,
+    },
+}
+
 /// Reads the workspace once, records every test's check and the run, and returns the tests'
-/// results. A token that does not open or is refused records insufficient evidence.
+/// results. A token that does not open or is refused records insufficient evidence. Nothing is
+/// recorded when the connection the run read was replaced or removed meanwhile.
 pub(crate) async fn run_tests(
     pool: &PgPool,
     config: &Config,
-    requested_by: Option<&str>,
+    trigger: Trigger<'_>,
 ) -> Result<Vec<TestResult>, RunError> {
     let workspace = config.workspace();
     let stored = {
@@ -47,7 +71,8 @@ pub(crate) async fn run_tests(
     let token = config
         .seal
         .open(workspace, &stored.team_id, &stored.sealed_token);
-    let budget = Duration::from_secs(u64::from(LEASE_SECONDS.unsigned_abs()));
+    let budget = budget();
+    let deadline = Instant::now() + budget;
     let refused = |error| {
         (
             None,
@@ -56,9 +81,11 @@ pub(crate) async fn run_tests(
                 error: Some(error),
             },
             None,
+            None,
         )
     };
-    let (identity, listing, admin): (_, _, Option<AdminListing>) = match token {
+    let (identity, listing, admin, admins_and_owners): (_, _, Option<AdminListing>, _) = match token
+    {
         None => refused(SlackError::Authentication),
         Some(token) => {
             let read = async {
@@ -73,13 +100,16 @@ pub(crate) async fn run_tests(
                         let team = (identity.enterprise_id.as_deref()
                             != Some(identity.team_id.as_str()))
                         .then_some(identity.team_id.as_str());
-                        let listing = config.slack.members(&token, team).await;
-                        let admin = if stored.enterprise_install {
-                            Some(config.slack.admin_users(&token, team).await)
+                        let listing = config.slack.members(&token, team, deadline).await;
+                        let (admin, admins_and_owners) = if stored.enterprise_install {
+                            (
+                                Some(config.slack.admin_users(&token, team, deadline).await),
+                                Some(config.slack.admins_and_owners(&token, team, deadline).await),
+                            )
                         } else {
-                            None
+                            (None, None)
                         };
-                        (Some(identity), listing, admin)
+                        (Some(identity), listing, admin, admins_and_owners)
                     }
                     Ok(_) => refused(SlackError::Authentication),
                     Err(error) => refused(error),
@@ -95,17 +125,18 @@ pub(crate) async fn run_tests(
         .as_ref()
         .map(Plan::of)
         .or_else(|| Plan::parse(&stored.plan));
-    let team_name = identity
-        .as_ref()
-        .map_or(stored.team_name.as_str(), |identity| {
-            identity.team_name.as_str()
-        });
+    // The workspace read: on an org-level install, the one `auth.test` names.
+    let (read_team_id, team_name) = identity.as_ref().map_or(
+        (stored.read_team_id.as_str(), stored.team_name.as_str()),
+        |identity| (identity.team_id.as_str(), identity.team_name.as_str()),
+    );
     let reading = Reading {
-        team_id: &stored.team_id,
+        team_id: read_team_id,
         team_name,
         plan,
         listing: &listing,
         admin: admin.as_ref(),
+        admins_and_owners: admins_and_owners.as_ref(),
         sso_enforces_mfa: stored.sso_enforces_mfa,
         started_at,
         finished_at,
@@ -115,19 +146,25 @@ pub(crate) async fn run_tests(
     });
 
     let mut tx = pool.begin().await?;
-    // A disconnect while the run read Slack stops it from recording anything.
-    if store::connection(&mut tx, workspace, true).await?.is_none() {
+    let requested_by = match trigger {
+        Trigger::Scheduled => None,
+        Trigger::Manual {
+            state,
+            headers,
+            member,
+        } => {
+            access::require_same_member(&mut tx, state, headers, member)
+                .await
+                .map_err(|(status, error)| RunError::Refused(status, error.0.error))?;
+            Some(member.member_id.as_str())
+        }
+    };
+    // A disconnect or reconnect while the run read Slack stops it from recording anything.
+    if !store::still_connected(&mut tx, workspace, stored.claim_fence).await? {
         return Err(RunError::NotConnected);
     }
     if let Some(identity) = &identity {
-        store::refresh_identity(
-            &mut tx,
-            workspace,
-            &identity.team_name,
-            Plan::of(identity).as_str(),
-            &identity.granted_scopes,
-        )
-        .await?;
+        store::refresh_identity(&mut tx, workspace, identity).await?;
     }
     let mut recorded = Vec::with_capacity(results.len());
     for result in &results {
@@ -141,22 +178,23 @@ pub(crate) async fn run_tests(
             description: result.description().to_owned(),
         });
     }
+    let error = reading.error();
     health::record(
         &mut tx,
         workspace,
         Provider::Slack,
-        rules::health(listing.error, !listing.members.is_empty()),
+        rules::health(error, !listing.members.is_empty()),
     )
     .await?;
     store::record_run(
         &mut tx,
         workspace,
         NewRun {
-            team_id: &stored.team_id,
+            team_id: read_team_id,
             requested_by,
             started_at,
             finished_at,
-            complete: listing.error.is_none(),
+            complete: error.is_none(),
             checks: &recorded,
         },
     )
@@ -170,12 +208,12 @@ pub(crate) async fn run_once(pool: &PgPool, config: &Config) -> Result<bool, Run
     let mut tx = pool.begin().await?;
     let claimed = store::claim_due(&mut tx, config.workspace()).await?;
     tx.commit().await?;
-    if !claimed {
+    let Some(lease) = claimed else {
         return Ok(false);
-    }
-    let result = run_tests(pool, config, None).await;
+    };
+    let result = run_tests(pool, config, Trigger::Scheduled).await;
     let mut connection = pool.acquire().await?;
-    store::release(&mut connection, config.workspace()).await?;
+    store::release(&mut connection, config.workspace(), lease).await?;
     result.map(|_| true)
 }
 
@@ -187,7 +225,9 @@ pub(crate) async fn run(pool: PgPool, config: Arc<Config>) {
         tick.tick().await;
         match run_once(&pool, &config).await {
             Ok(_) | Err(RunError::NotConnected) => {}
-            Err(RunError::Database) => tracing::warn!("Could not complete a scheduled Slack run"),
+            Err(RunError::Database | RunError::Refused(..)) => {
+                tracing::warn!("Could not complete a scheduled Slack run");
+            }
         }
     }
 }

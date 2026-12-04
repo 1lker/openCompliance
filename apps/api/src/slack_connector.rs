@@ -29,6 +29,8 @@ const CLIENT_ID: &str = "OPEN_COMPLIANCE_SLACK_CLIENT_ID";
 const CLIENT_SECRET_FILE: &str = "OPEN_COMPLIANCE_SLACK_CLIENT_SECRET_FILE";
 const TEAM_ID: &str = "OPEN_COMPLIANCE_SLACK_TEAM_ID";
 const TOKEN_FILE: &str = "OPEN_COMPLIANCE_SLACK_TOKEN_FILE";
+/// The first character of a Slack Enterprise organization ID.
+const ORGANIZATION_ID_PREFIX: char = 'E';
 /// Every Slack setting, as Setup check names them.
 pub(crate) const SETTINGS: [&str; 5] = [
     WORKSPACE,
@@ -73,18 +75,37 @@ impl TokenSeal {
     }
 }
 
-/// How the connector gets its token.
+/// The Slack app's client secret. Its value never prints.
+pub(crate) struct ClientSecret(String);
+
+impl fmt::Debug for ClientSecret {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("ClientSecret(..)")
+    }
+}
+
+impl ClientSecret {
+    pub(crate) fn new(value: String) -> Self {
+        Self(value)
+    }
+
+    pub(crate) fn expose(&self) -> &str {
+        &self.0
+    }
+}
+
+/// How the connector gets its token. Neither the client secret nor the token prints.
 #[derive(Debug)]
 pub(crate) enum Install {
     /// OAuth v2 from the app origin, with the app's client ID and secret.
     OAuth {
         client_id: String,
-        client_secret: String,
+        client_secret: ClientSecret,
         redirect_uri: String,
     },
     /// A user token from "Install to workspace" on the app's settings page, read from a file,
     /// for installs without a public HTTPS origin (Slack refuses plain HTTP redirect URLs).
-    TokenFile(String),
+    TokenFile(UserToken),
 }
 
 /// The Slack connection settings of this installation.
@@ -125,6 +146,17 @@ impl Config {
 
     pub(crate) fn install(&self) -> &Install {
         &self.install
+    }
+
+    /// Whether the accepted team ID is the Enterprise organization's, the only configuration
+    /// under which an org-level install can be accepted. Once connected, `auth.test` names the
+    /// organization (`enterprise_id`); before that, the ID's form does: Slack organization IDs
+    /// start with `E`, workspace IDs with `T`.
+    pub(crate) fn accepts_organization(&self, connection: Option<&store::Stored>) -> bool {
+        match connection {
+            Some(stored) => stored.enterprise_id.as_deref() == Some(self.team_id.as_str()),
+            None => self.team_id.starts_with(ORGANIZATION_ID_PREFIX),
+        }
     }
 
     /// Reads the settings at startup. `None` when no Slack setting is present. A connector that
@@ -175,7 +207,11 @@ impl Config {
             lookup(CLIENT_SECRET_FILE),
             lookup(TOKEN_FILE),
         ) {
-            (_, _, Some(_)) => Install::TokenFile(secret_file(lookup, TOKEN_FILE)?),
+            (_, _, Some(_)) => Install::TokenFile(
+                UserToken::parse(&secret_file(lookup, TOKEN_FILE)?).ok_or_else(|| {
+                    invalid("OPEN_COMPLIANCE_SLACK_TOKEN_FILE does not hold a Slack user token")
+                })?,
+            ),
             (Some(client_id), Some(_), None) if !client_id.trim().is_empty() => {
                 let redirect_uri = format!("{}{CALLBACK}", policy.origin());
                 if !redirect_uri.starts_with("https://") {
@@ -185,7 +221,7 @@ impl Config {
                 }
                 Install::OAuth {
                     client_id: client_id.trim().to_owned(),
-                    client_secret: secret_file(lookup, CLIENT_SECRET_FILE)?,
+                    client_secret: ClientSecret::new(secret_file(lookup, CLIENT_SECRET_FILE)?),
                     redirect_uri,
                 }
             }
@@ -195,13 +231,6 @@ impl Config {
                 ));
             }
         };
-        if let Install::TokenFile(token) = &install
-            && UserToken::parse(token).is_none()
-        {
-            return Err(invalid(
-                "OPEN_COMPLIANCE_SLACK_TOKEN_FILE does not hold a Slack user token",
-            ));
-        }
         let Some(secret) = secret()? else {
             return Err(invalid(
                 "OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE is required to seal the Slack token",
@@ -218,9 +247,19 @@ impl Config {
 
     #[cfg(test)]
     pub(crate) fn fixture(workspace: String, install: Install, slack: Slack) -> Arc<Self> {
+        Self::fixture_for_team(workspace, "T0NORTHWIND", install, slack)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn fixture_for_team(
+        workspace: String,
+        team_id: &str,
+        install: Install,
+        slack: Slack,
+    ) -> Arc<Self> {
         Arc::new(Self {
             workspace,
-            team_id: "T0NORTHWIND".to_owned(),
+            team_id: team_id.to_owned(),
             install,
             seal: TokenSeal::new(&EncryptionSecret::from_bytes(&[7; 32])),
             slack,

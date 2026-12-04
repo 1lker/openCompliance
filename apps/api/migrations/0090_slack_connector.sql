@@ -10,10 +10,16 @@ ALTER TABLE connector_health_events ADD CONSTRAINT connector_health_events_provi
 -- with the server encryption secret and never stored in clear. An Enterprise install also holds
 -- admin.users:read; SSO counts for two-factor only where the operator confirmed that the
 -- identity provider enforces multi-factor authentication. The schedule never turns itself
--- off; a lease keeps two servers from running the same due run.
+-- off; a lease keeps two servers from running the same due run, and the claim fence, new on
+-- every connect, keeps a run from recording under a connection it did not read. team_id is the
+-- team the installation accepts (a workspace, or the Enterprise organization); read_team_id is
+-- the workspace auth.test names, which the tests read.
+CREATE SEQUENCE slack_connection_fence;
 CREATE TABLE slack_connections (
     workspace_id text PRIMARY KEY REFERENCES workspaces (id) CHECK (workspace_id <> 'demo'),
     team_id text NOT NULL CHECK (team_id ~ '^[A-Z0-9]{1,32}$'),
+    read_team_id text NOT NULL CHECK (read_team_id ~ '^[A-Z0-9]{1,32}$'),
+    enterprise_id text CHECK (enterprise_id ~ '^[A-Z0-9]{1,32}$'),
     team_name text NOT NULL CHECK (length(team_name) BETWEEN 1 AND 256),
     plan text NOT NULL CHECK (plan IN ('enterprise', 'not_enterprise')),
     sealed_token bytea NOT NULL,
@@ -24,6 +30,7 @@ CREATE TABLE slack_connections (
     sso_enforces_mfa boolean NOT NULL,
     next_due_at timestamptz NOT NULL,
     lease_until timestamptz,
+    claim_fence bigint NOT NULL DEFAULT nextval('slack_connection_fence'),
     connected_by_member_id text NOT NULL,
     connected_at timestamptz NOT NULL DEFAULT statement_timestamp()
 );

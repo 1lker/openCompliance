@@ -17,8 +17,8 @@ use super::{
     Config, Install,
     client::{self, Identity, UserToken},
     rules::{ADMIN_USERS_READ, Plan, REQUIRED_SCOPES, required_scopes},
-    schedule::{self, RunError},
-    store::{self, Choice, NewConnection, Run},
+    schedule::{self, RunError, Trigger},
+    store::{self, Choice, NewConnection, Replaced, Run},
 };
 use crate::{
     ApiFailure, AppState, access, api_error,
@@ -32,6 +32,8 @@ use crate::{
 
 /// Where the browser lands after an install.
 const SCREEN: &str = "/slack";
+/// The search parameter of [`SCREEN`] that names why an install was refused.
+const INSTALL_ERROR: &str = "slackError";
 
 fn hidden() -> ApiFailure {
     api_error(StatusCode::NOT_FOUND, "not_found")
@@ -91,6 +93,10 @@ pub(crate) struct SlackConnection {
     pub(crate) latest_run: Option<Run>,
     /// Connection health, recorded separately from every test outcome.
     health: HealthState,
+    /// An org-level Enterprise install can succeed here: the team ID the server accepts is the
+    /// Enterprise organization's. Otherwise the server administrator changes the Slack app and
+    /// the team ID first.
+    enterprise_install_offered: bool,
 }
 
 fn missing(granted: &[String], enterprise_install: bool) -> Vec<String> {
@@ -116,6 +122,8 @@ async fn view(
     let health = health::current(connection, workspace, Provider::Slack)
         .await
         .map_err(access::unavailable)?;
+    let enterprise_install_offered =
+        config.is_some_and(|config| config.accepts_organization(stored.as_ref()));
     Ok(SlackConnection {
         configured: config.is_some(),
         install_method: config.map(|config| match config.install() {
@@ -138,7 +146,7 @@ async fn view(
                 enterprise_install: stored.enterprise_install,
                 sso_enforces_mfa: stored.sso_enforces_mfa,
                 plan: Plan::parse(&stored.plan).unwrap_or(Plan::NotEnterprise),
-                team_id: stored.team_id,
+                team_id: stored.read_team_id,
                 team_name: stored.team_name,
                 granted_scopes: stored.granted_scopes,
                 interval_hours: stored.interval_hours,
@@ -149,30 +157,52 @@ async fn view(
             }),
         latest_run: latest_run.filter(|_| config.is_some()),
         health,
+        enterprise_install_offered,
     })
 }
 
-/// The operator of the configured workspace, inside a transaction, and the configuration.
+/// The configuration of the member's workspace.
+fn configured(
+    config: Option<Extension<Arc<Config>>>,
+    member: &access::Member,
+) -> Result<Arc<Config>, ApiFailure> {
+    config
+        .map(|Extension(config)| config)
+        .filter(|config| config.workspace() == member.workspace_id)
+        .ok_or_else(hidden)
+}
+
+/// The admitted operator and the configuration, for a handler that calls Slack before it writes.
+/// No transaction is open while Slack answers.
 async fn operator(
     state: &AppState,
     config: Option<Extension<Arc<Config>>>,
     headers: &HeaderMap,
-) -> Result<
-    (
-        sqlx::Transaction<'static, sqlx::Postgres>,
-        access::Member,
-        Arc<Config>,
-    ),
-    ApiFailure,
-> {
+) -> Result<(access::Member, Arc<Config>), ApiFailure> {
     state.access.require_private_mode()?;
     state.access.require_origin(headers)?;
-    let (tx, member) = access::workspace_operator(state, headers).await?;
-    let config = config
-        .map(|Extension(config)| config)
-        .filter(|config| config.workspace() == member.workspace_id)
-        .ok_or_else(hidden)?;
-    Ok((tx, member, config))
+    let member = access::current_member(state, headers).await?;
+    let config = configured(config, &member)?;
+    Ok((member, config))
+}
+
+/// The transaction that writes after the Slack calls, for the same member, still admitted.
+async fn write(
+    state: &AppState,
+    headers: &HeaderMap,
+    member: &access::Member,
+) -> Result<sqlx::Transaction<'static, sqlx::Postgres>, ApiFailure> {
+    let mut tx = state.pool.begin().await.map_err(access::unavailable)?;
+    access::require_same_member(&mut tx, state, headers, member).await?;
+    Ok(tx)
+}
+
+/// The stored connection, read without a transaction.
+async fn stored(state: &AppState, workspace: &str) -> Result<Option<store::Stored>, ApiFailure> {
+    let mut connection = state.pool.acquire().await.map_err(access::unavailable)?;
+    store::connection(&mut connection, workspace, false)
+        .await
+        .map_err(access::unavailable)
 }
 
 #[utoipa::path(get, path = "/api/connectors/slack", operation_id = "readSlackConnection",
@@ -187,7 +217,7 @@ pub(crate) async fn read(
     headers: HeaderMap,
 ) -> Result<Json<SlackConnection>, ApiFailure> {
     state.access.require_private_mode()?;
-    let (mut tx, member) = access::workspace_operator(&state, &headers).await?;
+    let (mut tx, member) = access::guard(&state, &headers).await?;
     let response = view(
         &mut tx,
         config.as_deref().map(Arc::as_ref),
@@ -207,8 +237,8 @@ pub(crate) struct ChoiceRequest {
     /// Largest number of active owners plus admins accepted; Slack states no number.
     max_owners_and_admins: Option<i32>,
     /// When connecting: the workspace belongs to a Slack Enterprise organization, so the app is
-    /// installed on the whole organization and also asks for `admin.users:read`. A schedule
-    /// change keeps the install as it is.
+    /// installed on the whole organization and also asks for `admin.users:read`. Accepted only
+    /// where `enterpriseInstallOffered` is true. A schedule change keeps the install as it is.
     #[serde(default)]
     enterprise_install: bool,
     /// The identity provider behind Slack SSO enforces multi-factor authentication, so SSO
@@ -262,6 +292,7 @@ async fn expected_identity(config: &Config, token: &UserToken) -> Result<Identit
     Ok(identity)
 }
 
+/// Stores the connection in `tx` and returns the one it replaced.
 async fn store_connection(
     tx: &mut sqlx::PgConnection,
     config: &Config,
@@ -269,21 +300,20 @@ async fn store_connection(
     token: &UserToken,
     identity: &Identity,
     choice: Choice,
-) -> Result<(), ApiFailure> {
+) -> Result<Option<Replaced>, ApiFailure> {
     let team_id = config.team_id();
     let sealed = config
         .seal
         .seal(&member.workspace_id, team_id, token)
         .ok_or_else(|| api_error(StatusCode::INTERNAL_SERVER_ERROR, "slack_seal_unavailable"))?;
-    store::connect(
+    let replaced = store::connect(
         tx,
         member,
         NewConnection {
             team_id,
-            team_name: &identity.team_name,
+            identity,
             plan: Plan::of(identity).as_str(),
             sealed_token: &sealed,
-            granted_scopes: &identity.granted_scopes,
             choice,
         },
     )
@@ -299,7 +329,45 @@ async fn store_connection(
         },
     )
     .await
-    .map_err(access::unavailable)
+    .map_err(access::unavailable)?;
+    Ok(replaced)
+}
+
+/// After a reconnect commits: the token it replaced is withdrawn in Slack when it is not the new
+/// one, so no earlier admin's token stays valid. Best effort, as for a wrong team's token.
+async fn revoke_replaced(
+    config: &Config,
+    workspace: &str,
+    replaced: Option<Replaced>,
+    current: &UserToken,
+) {
+    let earlier = replaced.and_then(|replaced| {
+        config
+            .seal
+            .open(workspace, &replaced.team_id, &replaced.sealed_token)
+    });
+    if let Some(earlier) = earlier
+        && earlier != *current
+    {
+        let _ = config.slack.revoke(&earlier).await;
+    }
+}
+
+/// Connects with `token`, which Slack issued for `identity`, and withdraws the token it replaced.
+async fn connect(
+    state: &AppState,
+    headers: &HeaderMap,
+    config: &Config,
+    member: &access::Member,
+    token: &UserToken,
+    identity: &Identity,
+    choice: Choice,
+) -> Result<(), ApiFailure> {
+    let mut tx = write(state, headers, member).await?;
+    let replaced = store_connection(&mut tx, config, member, token, identity, choice).await?;
+    tx.commit().await.map_err(access::unavailable)?;
+    revoke_replaced(config, &member.workspace_id, replaced, token).await;
+    Ok(())
 }
 
 #[utoipa::path(post, path = "/api/connectors/slack/start", operation_id = "startSlackInstall",
@@ -310,7 +378,7 @@ async fn store_connection(
         (status = 401, description = "Sign-in required"),
         (status = 403, description = "Operator access or the request origin was refused"),
         (status = 404, description = "No Slack connector for this workspace"),
-        (status = 409, description = "The token belongs to another Slack team or was refused"),
+        (status = 409, description = "The token belongs to another Slack team or was refused, or the Enterprise install was asked for where the server accepts a workspace"),
         (status = 502, description = "Slack was unavailable")))]
 pub(crate) async fn start(
     State(state): State<AppState>,
@@ -318,15 +386,21 @@ pub(crate) async fn start(
     headers: HeaderMap,
     payload: Result<Json<ChoiceRequest>, JsonRejection>,
 ) -> Result<Json<SlackInstallStart>, ApiFailure> {
-    let (mut tx, member, config) = operator(&state, config, &headers).await?;
+    let (member, config) = operator(&state, config, &headers).await?;
     let Json(payload) = payload.map_err(|_| invalid())?;
     let choice = payload.choice()?;
+    if choice.enterprise_install
+        && !config.accepts_organization(stored(&state, &member.workspace_id).await?.as_ref())
+    {
+        return Err(api_error(
+            StatusCode::CONFLICT,
+            "slack_enterprise_install_unavailable",
+        ));
+    }
     match config.install() {
         Install::TokenFile(token) => {
-            let token = UserToken::parse(token).ok_or_else(invalid)?;
-            let identity = expected_identity(&config, &token).await?;
-            store_connection(&mut tx, &config, &member, &token, &identity, choice).await?;
-            tx.commit().await.map_err(access::unavailable)?;
+            let identity = expected_identity(&config, token).await?;
+            connect(&state, &headers, &config, &member, token, &identity, choice).await?;
             Ok(Json(SlackInstallStart {
                 authorization_url: None,
             }))
@@ -340,6 +414,7 @@ pub(crate) async fn start(
             let nonce = access::random_token()
                 .map_err(|_| api_error(StatusCode::INTERNAL_SERVER_ERROR, "entropy_unavailable"))?;
             let digest = access::digest_token(&nonce).ok_or_else(invalid)?;
+            let mut tx = write(&state, &headers, &member).await?;
             store::save_install_state(&mut tx, &session, &member, &digest, choice)
                 .await
                 .map_err(access::unavailable)?;
@@ -358,6 +433,18 @@ pub(crate) async fn start(
     }
 }
 
+/// What Slack sends back to the callback: the code and state of an approved install, or the
+/// error of one the person cancelled.
+#[derive(Deserialize)]
+pub(crate) struct Return {
+    #[serde(default)]
+    state: Option<String>,
+    #[serde(default)]
+    code: Option<String>,
+    #[serde(default)]
+    error: Option<String>,
+}
+
 #[derive(Deserialize, ToSchema)]
 #[schema(as = SlackInstallCallback)]
 pub(crate) struct Callback {
@@ -374,22 +461,35 @@ fn valid_callback(input: &Callback) -> bool {
             .all(|byte| byte.is_ascii_alphanumeric() || b"-_.".contains(&byte))
 }
 
+/// Back to the Slack screen, naming why the install did not finish.
+fn install_refused(code: &str) -> Response {
+    Redirect::to(&format!("{SCREEN}?{INSTALL_ERROR}={code}")).into_response()
+}
+
 // Slack's redirect is a top-level cross-site navigation, which cannot carry the Strict session
 // cookie. A same-origin form submission restores the session the install is bound to.
 #[utoipa::path(get, path = "/api/connectors/slack/callback", operation_id = "returnSlackInstall",
-    params(("code" = String, Query), ("state" = String, Query)),
+    params(("code" = Option<String>, Query), ("state" = Option<String>, Query), ("error" = Option<String>, Query)),
     responses(
         (status = 200, description = "Same-origin install confirmation", body = String, content_type = "text/html"),
-        (status = 400, description = "Invalid Slack install response")))]
-pub(crate) async fn callback(Query(input): Query<Callback>) -> Result<Response, ApiFailure> {
+        (status = 303, description = "The install was cancelled or its answer is invalid; back to the Slack connection screen, which names the reason")))]
+pub(crate) async fn callback(Query(input): Query<Return>) -> Response {
+    let (Some(state), Some(code), None) = (input.state, input.code, input.error.as_deref()) else {
+        return install_refused(if input.error.is_some() {
+            "slack_install_cancelled"
+        } else {
+            "invalid_slack_connection"
+        });
+    };
+    let input = Callback { state, code };
     if !valid_callback(&input) {
-        return Err(invalid());
+        return install_refused("invalid_slack_connection");
     }
     let html = format!(
         r#"<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Slack connection</title><main><h1>Slack</h1><form method="post" action="/api/connectors/slack/complete"><input type="hidden" name="state" value="{}"><input type="hidden" name="code" value="{}"><button>Finish connecting Slack</button></form></main></html>"#,
         input.state, input.code
     );
-    Ok((
+    (
         [
             (header::REFERRER_POLICY, "origin"),
             (
@@ -399,27 +499,53 @@ pub(crate) async fn callback(Query(input): Query<Callback>) -> Result<Response, 
         ],
         Html(html),
     )
-        .into_response())
+        .into_response()
 }
 
 #[utoipa::path(post, path = "/api/connectors/slack/complete", operation_id = "completeSlackInstall",
     request_body(content = Callback, content_type = "application/x-www-form-urlencoded"),
     responses(
-        (status = 303, description = "Connected; back to the Slack connection screen"),
-        (status = 400, description = "Expired, used or invalid install"),
+        (status = 303, description = "Back to the Slack connection screen. A refused install names its reason in the slackError search parameter: an expired, used or invalid install, another Slack team (its token is revoked), or Slack unavailable"),
         (status = 401, description = "Sign-in required"),
-        (status = 403, description = "Operator access or the request origin was refused"),
-        (status = 404, description = "No Slack connector for this workspace"),
-        (status = 409, description = "The install is for another Slack team; its token was revoked"),
-        (status = 502, description = "Slack was unavailable")))]
+        (status = 403, description = "Operator access or the request origin was refused")))]
 pub(crate) async fn complete(
     State(state): State<AppState>,
     config: Option<Extension<Arc<Config>>>,
     headers: HeaderMap,
     Form(input): Form<Callback>,
-) -> Result<Response, ApiFailure> {
-    let (mut tx, member, config) = operator(&state, config, &headers).await?;
-    if !valid_callback(&input) {
+) -> Response {
+    match install(&state, config, &headers, &input).await {
+        Ok(()) => Redirect::to(SCREEN).into_response(),
+        Err((_, Json(error))) => install_refused(error.error),
+    }
+}
+
+/// Uses up the install state of this session and member in its own committed transaction,
+/// before any Slack call, so a refused install cannot be tried again with it.
+async fn consume(
+    state: &AppState,
+    headers: &HeaderMap,
+    member: &access::Member,
+    input: &Callback,
+) -> Result<Choice, ApiFailure> {
+    let session = state.access.session_digest(headers).ok_or_else(hidden)?;
+    let digest = access::digest_token(&input.state).ok_or_else(invalid)?;
+    let mut tx = write(state, headers, member).await?;
+    let choice = store::take_install_state(&mut tx, &session, member, &digest)
+        .await
+        .map_err(access::unavailable)?;
+    tx.commit().await.map_err(access::unavailable)?;
+    choice.ok_or_else(invalid)
+}
+
+async fn install(
+    state: &AppState,
+    config: Option<Extension<Arc<Config>>>,
+    headers: &HeaderMap,
+    input: &Callback,
+) -> Result<(), ApiFailure> {
+    let (member, config) = operator(state, config, headers).await?;
+    if !valid_callback(input) {
         return Err(invalid());
     }
     let Install::OAuth {
@@ -430,41 +556,42 @@ pub(crate) async fn complete(
     else {
         return Err(hidden());
     };
-    let session = state.access.session_digest(&headers).ok_or_else(hidden)?;
-    let digest = access::digest_token(&input.state).ok_or_else(invalid)?;
-    let choice = store::take_install_state(&mut tx, &session, &member, &digest)
-        .await
-        .map_err(access::unavailable)?
-        .ok_or_else(invalid)?;
+    let choice = consume(state, headers, &member, input).await?;
     let install = config
         .slack
-        .exchange(client_id, client_secret, &input.code, redirect_uri)
+        .exchange(client_id, client_secret.expose(), &input.code, redirect_uri)
         .await
         .map_err(|_| api_error(StatusCode::BAD_GATEWAY, "slack_exchange_failed"))?;
-    if !install.belongs_to(config.team_id()) {
-        // A token for the wrong team is withdrawn, never kept.
-        let _ = config.slack.revoke(&install.token).await;
-        return Err(api_error(StatusCode::CONFLICT, "slack_team_mismatch"));
-    }
-    let identity = match expected_identity(&config, &install.token).await {
-        Ok(identity) => identity,
-        Err(error) => {
-            // A token for the wrong team is withdrawn, never kept.
-            let _ = config.slack.revoke(&install.token).await;
-            return Err(error);
+    let connected = async {
+        if !install.belongs_to(config.team_id()) {
+            return Err(api_error(StatusCode::CONFLICT, "slack_team_mismatch"));
         }
-    };
-    let identity = Identity {
-        granted_scopes: if identity.granted_scopes.is_empty() {
-            install.granted_scopes.clone()
-        } else {
-            identity.granted_scopes
-        },
-        ..identity
-    };
-    store_connection(&mut tx, &config, &member, &install.token, &identity, choice).await?;
-    tx.commit().await.map_err(access::unavailable)?;
-    Ok(Redirect::to(SCREEN).into_response())
+        let identity = expected_identity(&config, &install.token).await?;
+        let identity = Identity {
+            granted_scopes: if identity.granted_scopes.is_empty() {
+                install.granted_scopes.clone()
+            } else {
+                identity.granted_scopes
+            },
+            ..identity
+        };
+        connect(
+            state,
+            headers,
+            &config,
+            &member,
+            &install.token,
+            &identity,
+            choice,
+        )
+        .await
+    }
+    .await;
+    if connected.is_err() {
+        // A token that is not stored, for the wrong team or after a refusal, is withdrawn.
+        let _ = config.slack.revoke(&install.token).await;
+    }
+    connected
 }
 
 #[utoipa::path(post, path = "/api/connectors/slack/schedule", operation_id = "scheduleSlackTests",
@@ -481,7 +608,10 @@ pub(crate) async fn reschedule(
     headers: HeaderMap,
     payload: Result<Json<ChoiceRequest>, JsonRejection>,
 ) -> Result<Json<SlackConnection>, ApiFailure> {
-    let (mut tx, member, config) = operator(&state, config, &headers).await?;
+    state.access.require_private_mode()?;
+    state.access.require_origin(&headers)?;
+    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let config = configured(config, &member)?;
     let Json(payload) = payload.map_err(|_| invalid())?;
     let choice = payload.choice()?;
     if !store::update_choice(&mut tx, &member.workspace_id, choice)
@@ -508,25 +638,25 @@ pub(crate) async fn verify(
     config: Option<Extension<Arc<Config>>>,
     headers: HeaderMap,
 ) -> Result<Json<SlackConnection>, ApiFailure> {
-    let (mut tx, member, config) = operator(&state, config, &headers).await?;
-    let stored = store::connection(&mut tx, &member.workspace_id, true)
-        .await
-        .map_err(access::unavailable)?
+    let (member, config) = operator(&state, config, &headers).await?;
+    let stored = stored(&state, &member.workspace_id)
+        .await?
         .ok_or_else(hidden)?;
     let token = config
         .seal
         .open(&member.workspace_id, &stored.team_id, &stored.sealed_token)
         .ok_or_else(|| api_error(StatusCode::CONFLICT, "slack_token_refused"))?;
     let identity = expected_identity(&config, &token).await?;
-    store::refresh_identity(
-        &mut tx,
-        &member.workspace_id,
-        &identity.team_name,
-        Plan::of(&identity).as_str(),
-        &identity.granted_scopes,
-    )
-    .await
-    .map_err(access::unavailable)?;
+    let mut tx = write(&state, &headers, &member).await?;
+    // A reconnect or disconnect meanwhile leaves the newer connection as it is.
+    if store::still_connected(&mut tx, &member.workspace_id, stored.claim_fence)
+        .await
+        .map_err(access::unavailable)?
+    {
+        store::refresh_identity(&mut tx, &member.workspace_id, &identity)
+            .await
+            .map_err(access::unavailable)?;
+    }
     let response = view(&mut tx, Some(&config), &member.workspace_id).await?;
     tx.commit().await.map_err(access::unavailable)?;
     Ok(Json(response))
@@ -537,25 +667,31 @@ pub(crate) async fn verify(
         (status = 200, description = "The connection with the run just recorded", body = SlackConnection),
         (status = 401, description = "Sign-in required"),
         (status = 403, description = "Operator access or the request origin was refused"),
-        (status = 404, description = "No Slack connection in this workspace"),
+        (status = 404, description = "No Slack connection in this workspace, or it changed during the run"),
         (status = 500, description = "The run could not be recorded")))]
 pub(crate) async fn run_now(
     State(state): State<AppState>,
     config: Option<Extension<Arc<Config>>>,
     headers: HeaderMap,
 ) -> Result<Json<SlackConnection>, ApiFailure> {
-    let (tx, member, config) = operator(&state, config, &headers).await?;
-    tx.commit().await.map_err(access::unavailable)?;
-    schedule::run_tests(&state.pool, &config, Some(&member.member_id))
-        .await
-        .map_err(|error| match error {
-            RunError::NotConnected => hidden(),
-            RunError::Database => {
-                api_error(StatusCode::INTERNAL_SERVER_ERROR, "slack_run_unavailable")
-            }
-        })?;
-    let (mut tx, current, config) = operator(&state, Some(Extension(config)), &headers).await?;
-    let response = view(&mut tx, Some(&config), &current.workspace_id).await?;
+    let (member, config) = operator(&state, config, &headers).await?;
+    schedule::run_tests(
+        &state.pool,
+        &config,
+        Trigger::Manual {
+            state: &state,
+            headers: &headers,
+            member: &member,
+        },
+    )
+    .await
+    .map_err(|error| match error {
+        RunError::NotConnected => hidden(),
+        RunError::Refused(status, code) => api_error(status, code),
+        RunError::Database => api_error(StatusCode::INTERNAL_SERVER_ERROR, "slack_run_unavailable"),
+    })?;
+    let mut tx = write(&state, &headers, &member).await?;
+    let response = view(&mut tx, Some(&config), &member.workspace_id).await?;
     tx.commit().await.map_err(access::unavailable)?;
     Ok(Json(response))
 }
@@ -566,16 +702,16 @@ pub(crate) async fn run_now(
         (status = 401, description = "Sign-in required"),
         (status = 403, description = "Operator access or the request origin was refused"),
         (status = 404, description = "No Slack connection in this workspace"),
+        (status = 409, description = "The connection was replaced while its token was revoked; nothing was deleted"),
         (status = 502, description = "Slack could not revoke the token; nothing was deleted")))]
 pub(crate) async fn disconnect(
     State(state): State<AppState>,
     config: Option<Extension<Arc<Config>>>,
     headers: HeaderMap,
 ) -> Result<Json<SlackConnection>, ApiFailure> {
-    let (mut tx, member, config) = operator(&state, config, &headers).await?;
-    let stored = store::connection(&mut tx, &member.workspace_id, true)
-        .await
-        .map_err(access::unavailable)?
+    let (member, config) = operator(&state, config, &headers).await?;
+    let stored = stored(&state, &member.workspace_id)
+        .await?
         .ok_or_else(hidden)?;
     // A token that no longer opens cannot be used by anyone, so there is nothing to revoke.
     if let Some(token) =
@@ -588,6 +724,13 @@ pub(crate) async fn disconnect(
             .revoke(&token)
             .await
             .map_err(|_| api_error(StatusCode::BAD_GATEWAY, "slack_revoke_failed"))?;
+    }
+    let mut tx = write(&state, &headers, &member).await?;
+    if !store::still_connected(&mut tx, &member.workspace_id, stored.claim_fence)
+        .await
+        .map_err(access::unavailable)?
+    {
+        return Err(api_error(StatusCode::CONFLICT, "slack_connection_changed"));
     }
     store::disconnect(&mut tx, &member.workspace_id)
         .await
