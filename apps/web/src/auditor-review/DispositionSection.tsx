@@ -8,13 +8,14 @@ import { TextArea } from "@astryxdesign/core/TextArea";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { WorkspaceAccess } from "../api";
-import { Identifier } from "../ui/Identifier";
+import { type MemberViewer, useMemberPeople } from "../people/useMemberPeople";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import { dispositionChoices, nextAttempt } from "./selectors";
 import { createReviewRequestId } from "./transport";
 import type { RecordedDisposition, RequestTracker, ReviewResponse, WriteOutcome } from "./types";
 
 export function DispositionSection({
+  viewer,
   review,
   role,
   busy,
@@ -24,6 +25,7 @@ export function DispositionSection({
   onToggleSnapshot,
   onSubmitDisposition,
 }: {
+  viewer: MemberViewer;
   review: ReviewResponse;
   role: WorkspaceAccess["role"];
   busy: boolean;
@@ -38,6 +40,7 @@ export function DispositionSection({
     onCommitted: () => void,
   ) => Promise<WriteOutcome>;
 }) {
+  const people = useMemberPeople(viewer);
   const [formOpen, setFormOpen] = useState(false);
   const [selectedDisposition, setSelectedDisposition] = useState<RecordedDisposition>("accepted");
   const [rationale, setRationale] = useState("");
@@ -83,13 +86,7 @@ export function DispositionSection({
           status="warning"
           role="status"
           title="Evidence revision changed since last disposition"
-          description={
-            <>
-              The prior disposition applies to revision{" "}
-              <Identifier value={review.currentDisposition.evidenceRevisionDigest} label="revision fingerprint" />
-              . Review the current evidence before recording a disposition for this revision.
-            </>
-          }
+          description="The prior disposition applies to an earlier revision of this evidence. Review the current evidence before recording a disposition for this revision."
           endContent={
             <Button
               ref={staleBannerSnapshotRef}
@@ -112,26 +109,18 @@ export function DispositionSection({
         />
       )}
 
-      <div className="auditor-review-metadata">
-        <MetadataList label={{ position: "top" }} orientation="horizontal">
-          <MetadataListItem label="Check">
-            <Identifier value={review.checkId} label="check" />
-          </MetadataListItem>
-          <MetadataListItem label="Revision fingerprint">
-            <Identifier value={review.evidenceRevisionDigest} label="revision fingerprint" />
-          </MetadataListItem>
-          {review.currentDisposition && (
+      {review.currentDisposition && (
+        <div className="auditor-review-metadata">
+          <MetadataList label={{ position: "top" }} orientation="horizontal">
             <MetadataListItem label="Disposition recorded">
               <CheckTimestamp value={review.currentDisposition.recordedAt} />
             </MetadataListItem>
-          )}
-          {review.currentDisposition && (
             <MetadataListItem label="Reviewer">
-              <Identifier value={review.currentDisposition.reviewerMemberId} label="reviewer member ID" />
+              {people(review.currentDisposition.reviewerMemberId)}
             </MetadataListItem>
-          )}
-        </MetadataList>
-      </div>
+          </MetadataList>
+        </div>
+      )}
 
       {review.currentDisposition ? (
         <div className="auditor-rationale-block">
@@ -158,7 +147,7 @@ export function DispositionSection({
             <VStack gap={4}>
               <RadioList
                 label="Independent disposition"
-                description="Bound to the current check ID and evidence revision digest."
+                description="Recorded for the evidence as it stands now."
                 value={selectedDisposition}
                 onChange={(value) => setSelectedDisposition(value as RecordedDisposition)}
                 isRequired
