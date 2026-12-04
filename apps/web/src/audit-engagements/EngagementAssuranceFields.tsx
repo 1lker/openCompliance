@@ -1,6 +1,6 @@
 import { Button } from "@astryxdesign/core/Button";
 import { MultiSelector } from "@astryxdesign/core/MultiSelector";
-import { Selector } from "@astryxdesign/core/Selector";
+import { Selector, SelectorOption } from "@astryxdesign/core/Selector";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import type { ReactNode } from "react";
 import { packKey } from "../framework-packs/transport";
@@ -105,6 +105,7 @@ export function EngagementAssuranceFields({
         options={scopeEntries.items.map((entry) => ({
           value: entry.id, label: entry.name, description: `In scope ${scopeDatesText(entry.inScopeFrom, entry.retiredOn)}`,
         }))}
+        renderOption={(option) => <SelectorOption label={option.label ?? option.value} description={option.description} />}
         value={value.scopeIds}
         onChange={(scopeIds) => onChange({ ...value, scopeIds })}
         isOptional

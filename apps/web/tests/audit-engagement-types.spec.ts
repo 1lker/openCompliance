@@ -214,15 +214,14 @@ test("the scope picker shows each entry's in-scope dates, and a refused entry is
 
   const scopeField = drawer.getByRole("combobox", { name: /^Program scope/ });
   await expect(scopeField).toHaveAttribute("aria-invalid", "true");
-  const refusal = drawer.getByText(/Data warehouse \(in scope/);
-  await expect(refusal).toContainText("15 Nov 2026");
-  await expect(refusal).not.toContainText("Payments API");
+  await expect(scopeField).toHaveAccessibleDescription(/Data warehouse \(in scope[^)]*15 Nov 2026/);
+  await expect(scopeField).not.toHaveAccessibleDescription(/Payments API/);
   expect(posts).toHaveLength(1);
   expect(posts[0]).toMatchObject({ scopeEntryIds: ["12", "13"] });
   await expectAccessible(page);
 
   await choose(page, /^Program scope/, /^Data warehouse/);
-  await expect(refusal).toHaveCount(0);
+  await expect(scopeField).not.toHaveAccessibleDescription(/Data warehouse/);
   await expect(drawer).toBeVisible();
 });
 

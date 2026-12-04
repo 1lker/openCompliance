@@ -92,7 +92,8 @@ test("records a scope entry with an exact canonical retry and reads older entrie
   await form.getByRole("textbox", { name: /^Name/ }).fill(" Billing service ");
   await form.getByRole("textbox", { name: /^Description/ }).fill(" Processes invoices. ");
   await form.getByRole("button", { name: "Save scope entry" }).click();
-  await expect(form.getByRole("alert")).toBeVisible();
+  // The date field keeps an empty live region of its own; the failure is the alert with text.
+  await expect(form.getByRole("alert").filter({ hasText: /\S/ })).toBeVisible();
   await form.getByRole("textbox", { name: /^Name/ }).fill("Billing service");
   await form.getByRole("button", { name: "Save scope entry" }).click();
   await expect(notifications(page).getByText("Scope entry saved.")).toBeVisible();
