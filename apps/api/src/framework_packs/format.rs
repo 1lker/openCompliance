@@ -25,6 +25,10 @@ pub(crate) struct PackFile {
     /// Free-text citation framework whose references this pack can resolve.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) legacy_framework: Option<String>,
+    /// A shipped pack's policy list. Only the shipped catalogue reads it; an imported file's
+    /// list is ignored, so a shipped pack file imports as is.
+    #[serde(default, skip_serializing)]
+    pub(crate) required_policies: Option<serde::de::IgnoredAny>,
     pub(crate) requirements: Vec<RequirementEntry>,
 }
 
@@ -172,6 +176,7 @@ pub(crate) fn parse_csv(header: CsvHeader, text: &str) -> Result<ValidPack, Vec<
             source_note: header.source_note,
             licence_note: header.licence_note,
             legacy_framework: None,
+            required_policies: None,
             requirements,
         },
         Some(&row_lines),
@@ -445,6 +450,7 @@ mod tests {
             source_note: "Operator defined".into(),
             licence_note: "Internal use".into(),
             legacy_framework: None,
+            required_policies: None,
             requirements: requirements
                 .iter()
                 .map(|(identifier, title, parent)| RequirementEntry {
