@@ -12,7 +12,7 @@ export async function expectNotSetUp(group: Locator, { isOperator }: { isOperato
   await expect(group.getByRole("alert")).toHaveCount(0);
   await expect(group.getByRole("button")).toHaveCount(0);
   const setupCheck = group.getByRole("link", { name: "Open Setup check" });
-  if (isOperator) await expect(setupCheck).toHaveAttribute("href", "/?view=setup-check");
+  if (isOperator) await expect(setupCheck).toHaveAttribute("href", "/setup-check");
   else {
     await expect(setupCheck).toHaveCount(0);
     await expect(group).toContainText(/operator/i);
