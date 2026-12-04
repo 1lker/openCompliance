@@ -1,0 +1,103 @@
+use std::path::Path;
+
+use axum::{Extension, Router, http::StatusCode};
+use chrono::{Days, NaiveDate};
+use serde_json::{Value, json};
+use sqlx::PgPool;
+
+use super::*;
+use crate::{
+    access::AccessPolicy,
+    control_register::tests::{ORIGIN, call, sign_in},
+};
+
+mod queue;
+pub(crate) mod seed;
+
+const MY_WORK: &str = "/api/my-work";
+const ALL_ROLES: [Role; 4] = [
+    Role::Operator,
+    Role::Reviewer,
+    Role::Tester,
+    Role::Participant,
+];
+
+async fn pool() -> PgPool {
+    let pool = PgPool::connect(
+        &std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap(),
+    )
+    .await
+    .unwrap();
+    sqlx::migrate!().run(&pool).await.unwrap();
+    pool
+}
+
+fn app(pool: &PgPool, due_soon_days: Option<u16>) -> Router {
+    let router = crate::app(
+        AppState {
+            pool: pool.clone(),
+            evidence_store: None,
+            access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+            oidc: None,
+            github: None,
+        },
+        Path::new("unused"),
+    );
+    match due_soon_days {
+        Some(days) => router.layer(Extension(DueSoonWindow(days))),
+        None => router,
+    }
+}
+
+async fn today(pool: &PgPool) -> NaiveDate {
+    sqlx::query_scalar(&format!("SELECT {TODAY_UTC}"))
+        .fetch_one(pool)
+        .await
+        .unwrap()
+}
+
+fn ahead(day: NaiveDate, days: u64) -> NaiveDate {
+    day.checked_add_days(Days::new(days)).unwrap()
+}
+
+fn behind(day: NaiveDate, days: u64) -> NaiveDate {
+    day.checked_sub_days(Days::new(days)).unwrap()
+}
+
+/// Every item of the queue as (group, kind, title), in the order the response lists them.
+fn flat(body: &Value) -> Vec<(String, String, String)> {
+    ["overdue", "dueSoon", "upcoming", "waiting", "noDate"]
+        .into_iter()
+        .flat_map(|group| {
+            body["groups"][group]["items"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(move |item| {
+                    (
+                        group.to_owned(),
+                        item["kind"].as_str().unwrap().to_owned(),
+                        item["title"].as_str().unwrap().to_owned(),
+                    )
+                })
+        })
+        .collect()
+}
+
+fn entry(group: &str, kind: &str, title: &str) -> (String, String, String) {
+    (group.to_owned(), kind.to_owned(), title.to_owned())
+}
+
+#[test]
+fn every_role_has_work_and_receives_only_the_sources_listed_for_it() {
+    for role in ALL_ROLES {
+        let sql = queue_sql(role);
+        let mut offered = 0;
+        for source in SOURCES {
+            let included = sql.contains(&format!("'{}'", source.kind.as_str()));
+            assert_eq!(included, source.roles.contains(&role));
+            offered += usize::from(included);
+        }
+        assert!(offered > 0);
+    }
+}

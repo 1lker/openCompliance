@@ -18,7 +18,7 @@
 }
 
 .auditor-review-card-header {
-  padding: var(--spacing-3-5, 0.875rem) var(--spacing-4);
+  padding: var(--spacing-4) var(--spacing-4);
   border-block-end: 1px solid var(--color-border);
   background-color: var(--auditor-surface-elevated);
 }
@@ -41,7 +41,7 @@
 }
 
 .auditor-review-metadata {
-  padding: var(--spacing-3) var(--spacing-3-5, 0.875rem);
+  padding: var(--spacing-3) var(--spacing-4);
   border-radius: var(--radius-element);
   background-color: var(--auditor-surface-elevated);
   border: 1px solid var(--color-border);
@@ -56,7 +56,7 @@
 }
 
 .auditor-rationale-block {
-  padding: var(--spacing-3) var(--spacing-3-5, 0.875rem);
+  padding: var(--spacing-3) var(--spacing-4);
   border-radius: var(--radius-element);
   background-color: var(--auditor-surface-elevated);
   border: 1px solid var(--color-border);
@@ -79,7 +79,7 @@
   border-radius: var(--radius-element);
   background-color: var(--auditor-surface-elevated);
   border: 1px solid var(--color-border);
-  padding: var(--spacing-2) var(--spacing-3-5, 0.875rem);
+  padding: var(--spacing-2) var(--spacing-4);
 }
 
 .auditor-history-meta {
@@ -91,7 +91,7 @@
   border-radius: var(--radius-element);
   background-color: var(--auditor-surface-elevated);
   border: 1px solid var(--color-border-emphasized);
-  padding: var(--spacing-3-5, 0.875rem) var(--spacing-4);
+  padding: var(--spacing-4) var(--spacing-4);
   min-inline-size: 0;
 }
 
@@ -109,7 +109,7 @@
   border-radius: var(--radius-element);
   background-color: var(--auditor-surface-elevated);
   border: 1px solid var(--color-border);
-  padding: var(--spacing-3-5, 0.875rem) var(--spacing-4);
+  padding: var(--spacing-4) var(--spacing-4);
   min-inline-size: 0;
 }
 
@@ -120,7 +120,7 @@
 
 .auditor-followup-resolution,
 .auditor-followup-superseded {
-  padding: var(--spacing-2-5, 0.625rem) var(--spacing-3);
+  padding: var(--spacing-3) var(--spacing-3);
   border-radius: var(--radius-inner);
   background-color: var(--auditor-surface-subtle);
   border: 1px solid var(--color-border);
@@ -136,85 +136,10 @@
 }
 
 .auditor-readonly-note {
-  padding: var(--spacing-2-5, 0.625rem) var(--spacing-3);
+  padding: var(--spacing-3) var(--spacing-3);
   border-radius: var(--radius-element);
   background-color: var(--auditor-surface-elevated);
   border: 1px dashed var(--color-border-emphasized);
-}
-
-/* Accent-invariant review disposition & follow-up status badges */
-.review-badge {
-  block-size: auto;
-  border: 1px solid transparent;
-  font-weight: var(--font-weight-medium);
-}
-
-.review-badge-label {
-  white-space: normal;
-}
-
-.review-badge-pending_review {
-  background-color: var(--color-background-gray);
-  color: var(--color-text-gray);
-  border-color: var(--color-border-emphasized);
-}
-
-.review-badge-accepted {
-  background-color: var(--color-background-green);
-  color: var(--color-text-green);
-  border-color: light-dark(
-    color-mix(in srgb, var(--color-border-green) 80%, transparent),
-    color-mix(in srgb, var(--color-border-green) 45%, transparent)
-  );
-}
-
-.review-badge-follow_up_requested {
-  background-color: var(--color-background-blue);
-  color: var(--color-text-blue);
-  border-color: light-dark(
-    color-mix(in srgb, var(--color-border-blue) 80%, transparent),
-    color-mix(in srgb, var(--color-border-blue) 45%, transparent)
-  );
-}
-
-.review-badge-exception_noted {
-  background-color: var(--color-background-purple);
-  color: var(--color-text-purple);
-  border-color: light-dark(
-    color-mix(in srgb, var(--color-border-purple) 80%, transparent),
-    color-mix(in srgb, var(--color-border-purple) 45%, transparent)
-  );
-}
-
-.followup-badge-open {
-  background-color: var(--color-background-orange);
-  color: var(--color-text-orange);
-  border-color: light-dark(
-    color-mix(in srgb, var(--color-border-orange) 80%, transparent),
-    color-mix(in srgb, var(--color-border-orange) 45%, transparent)
-  );
-}
-
-.followup-badge-responded {
-  background-color: var(--color-background-blue);
-  color: var(--color-text-blue);
-  border-color: light-dark(
-    color-mix(in srgb, var(--color-border-blue) 80%, transparent),
-    color-mix(in srgb, var(--color-border-blue) 45%, transparent)
-  );
-}
-
-.followup-badge-resolved {
-  background-color: var(--color-background-gray);
-  color: var(--color-text-gray);
-  border-color: var(--color-border);
-}
-
-.followup-badge-superseded {
-  background-color: var(--color-background-gray);
-  color: var(--color-text-secondary);
-  border-color: var(--color-border-emphasized);
-  border-style: dashed;
 }
 
 .auditor-action-bar > * {

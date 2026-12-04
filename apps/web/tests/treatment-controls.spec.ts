@@ -1,10 +1,11 @@
-import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { Control } from "../src/controls/transport";
 import type { components } from "../src/generated/schema";
+import type { Risk } from "../src/risk-register/transport";
+import { scanAccessibility } from "./support/accessibility";
+import { notifications } from "./support/toast";
 
-type Risk = components["schemas"]["ProgramRisk"];
 type LinkInput = components["schemas"]["LinkTreatmentControl"];
 type Link = components["schemas"]["TreatmentControlLink"];
 const risksPath = /\/api\/program\/risks(?:\?|$)/;
@@ -18,6 +19,7 @@ const risk: Risk = {
   ownerMemberId: operator.memberId, ownerActive: true, scopeEntries: [], likelihood: "medium", impact: "high",
   treatment: { strategy: "mitigate", rationale: "Require explicit approvals." },
   createdAt: timestamp, createdByMemberId: operator.memberId, revision: 2, revisedAt: timestamp, revisedByMemberId: operator.memberId,
+  exceptions: [],
 };
 const current: Control = {
   id: "12", title: "Approve deployments", objective: "Required for customer deployments.",
@@ -120,7 +122,7 @@ test("previews matching titles, pins an exact older revision and accepts the can
   await save.click();
   await expect(form.getByRole("alert")).toContainText("Could not link the treatment control.");
   await save.click();
-  await expect(section.getByRole("status").filter({ hasText: "Treatment control already linked." })).toBeVisible();
+  await expect(notifications(page).getByText("Treatment control already linked.")).toBeVisible();
   const row = linked.getByRole("listitem").filter({ hasText: "Risk revision 2" });
   await expect(row).toContainText(historical.title);
   await expect(row).toContainText("Control revision 1");
@@ -133,7 +135,7 @@ test("previews matching titles, pins an exact older revision and accepts the can
   expect(linkCursors.filter((cursor) => cursor !== null)).toEqual(["33"]);
   expect(controlCursors.filter((cursor) => cursor !== null)).toEqual(["18"]);
   expect(revisionCursors).toEqual(["3", "2"]);
-  const scan = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
+  const scan = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
   expect(scan.violations.map(({ id }) => id)).toEqual([]);
 });
 
@@ -172,7 +174,7 @@ test("requires a current risk reload after 409 and keeps links from the earlier 
   await expect(form.getByRole("button", { name: "Link treatment control" })).toBeDisabled();
   await chooseControl(page, form, current.id);
   await form.getByRole("button", { name: "Link treatment control" }).click();
-  await expect(section.getByRole("status").filter({ hasText: "Treatment control linked." })).toBeVisible();
+  await expect(notifications(page).getByText("Treatment control linked.")).toBeVisible();
   const list = section.getByRole("list", { name: "Linked treatment controls" });
   await expect(list.getByRole("listitem").filter({ hasText: "Risk revision 1" })).toContainText(historical.title);
   await expect(list.getByRole("listitem").filter({ hasText: "Risk revision 3" })).toContainText("Control revision 3");

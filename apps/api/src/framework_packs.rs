@@ -1,0 +1,125 @@
+//! Framework packs: versioned requirement lists a workspace activates and maps controls to.
+
+use axum::http::StatusCode;
+use serde::{Deserialize, Serialize};
+use sqlx::PgConnection;
+use utoipa::ToSchema;
+
+use crate::{
+    ApiFailure,
+    access::{self, Member},
+    api_error,
+    control_register::{invalid, not_found},
+    valid_id,
+};
+
+pub(crate) mod catalogue;
+pub(crate) mod format;
+pub(crate) mod gaps;
+pub(crate) mod packs;
+
+/// SQL: the requirement aliased `r` is a section, a heading over child requirements that
+/// controls cannot be mapped to.
+pub(crate) const REQUIREMENT_IS_SECTION: &str = "EXISTS (
+             SELECT 1 FROM framework_pack_requirements child
+             WHERE (child.workspace_id, child.pack_id, child.parent_identifier) = (r.workspace_id, r.pack_id, r.identifier)
+         )";
+
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize, sqlx::Type, ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[sqlx(type_name = "framework_pack_origin", rename_all = "snake_case")]
+pub(crate) enum Origin {
+    /// Shipped with the product as an official edition's identifiers.
+    Shipped,
+    /// Imported by an operator; never presented as an official edition.
+    Custom,
+}
+
+/// Request binding shared by every pack write.
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct WriteBinding {
+    workspace_id: String,
+    member_id: String,
+    pub(crate) request_id: String,
+}
+
+impl WriteBinding {
+    pub(crate) fn authorize(&self, member: &Member) -> Result<(), ApiFailure> {
+        if self.workspace_id != member.workspace_id {
+            return Err(not_found());
+        }
+        if self.member_id != member.member_id {
+            return Err(api_error(StatusCode::FORBIDDEN, "session_binding_mismatch"));
+        }
+        if !valid_id(&self.request_id) {
+            return Err(invalid());
+        }
+        Ok(())
+    }
+}
+
+/// Identifies one pack version from the route.
+#[derive(Deserialize)]
+pub(crate) struct PackPath {
+    origin: Origin,
+    framework: String,
+    edition: String,
+}
+
+#[derive(Clone, sqlx::FromRow)]
+struct PackRow {
+    id: i64,
+    active: bool,
+}
+
+/// Locks and returns the workspace's recorded copy of a pack, if any.
+async fn recorded_pack(
+    connection: &mut PgConnection,
+    member: &Member,
+    path: &PackPath,
+    lock: bool,
+) -> Result<Option<PackRow>, ApiFailure> {
+    let lock = if lock { "FOR UPDATE OF p" } else { "" };
+    sqlx::query_as(&format!(
+        "SELECT p.id, COALESCE(latest.active, false) AS active
+         FROM framework_packs p
+         LEFT JOIN LATERAL (
+             SELECT a.active FROM framework_pack_activations a
+             WHERE (a.workspace_id, a.pack_id) = (p.workspace_id, p.id)
+             ORDER BY a.id DESC LIMIT 1
+         ) latest ON TRUE
+         WHERE p.workspace_id = $1 AND p.origin = $2 AND p.framework = $3 AND p.edition = $4
+         {lock}"
+    ))
+    .bind(&member.workspace_id)
+    .bind(path.origin)
+    .bind(&path.framework)
+    .bind(&path.edition)
+    .fetch_optional(connection)
+    .await
+    .map_err(access::unavailable)
+}
+
+/// The pack must be recorded and currently active.
+async fn active_pack(
+    connection: &mut PgConnection,
+    member: &Member,
+    path: &PackPath,
+    lock: bool,
+) -> Result<PackRow, ApiFailure> {
+    let pack = recorded_pack(connection, member, path, lock).await?;
+    match pack {
+        Some(pack) if pack.active => Ok(pack),
+        Some(_) => Err(api_error(StatusCode::CONFLICT, "pack_inactive")),
+        None if path.origin == Origin::Shipped
+            && catalogue::find(&path.framework, &path.edition).is_some() =>
+        {
+            Err(api_error(StatusCode::CONFLICT, "pack_inactive"))
+        }
+        None => Err(not_found()),
+    }
+}
+
+#[cfg(test)]
+mod tests;

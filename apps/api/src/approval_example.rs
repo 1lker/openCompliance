@@ -1,4 +1,11 @@
-use std::{env, error::Error, io, num::NonZeroU64};
+use std::{
+    env,
+    error::Error,
+    ffi::OsString,
+    io,
+    num::NonZeroU64,
+    path::{Path, PathBuf},
+};
 
 use serde::Deserialize;
 use sqlx::PgPool;
@@ -7,7 +14,19 @@ use crate::{
     evidence_store::EvidenceStore, github_approval::ApprovalSnapshot, github_store, oidc_store,
 };
 
+pub(crate) mod content;
+mod program;
+mod program_content;
+pub(crate) mod roster;
+pub(crate) mod switch;
+#[cfg(test)]
+mod tests;
+
 pub(crate) const WORKSPACE: &str = "approval-example";
+/// Private evidence directory of the example when `OPEN_COMPLIANCE_EVIDENCE_DIRECTORY` is
+/// unset: the image's `/var/lib/open-compliance/evidence`, under the working directory, which
+/// the default `WEB_DIST` is also relative to.
+const LOCAL_EVIDENCE_DIRECTORY: &str = "open-compliance/evidence";
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -34,10 +53,48 @@ pub(crate) fn require_local_settings() -> io::Result<()> {
     });
     if configured_provider {
         return Err(io::Error::other(
-            "the approval example requires provider settings to be unset",
+            "the approval example and its role switch require OIDC and other provider settings to be unset",
         ));
     }
     Ok(())
+}
+
+/// Whether the approval example is requested (`APPROVAL_EXAMPLE=true`).
+pub(crate) fn requested() -> bool {
+    env::var("APPROVAL_EXAMPLE").is_ok_and(|value| value == "true")
+}
+
+/// The private evidence store. A configured directory wins and must already exist; a bad one is
+/// an error, never a fall back. Without one, the example (`example_directory` is its working
+/// directory) uses `LOCAL_EVIDENCE_DIRECTORY` under it, which `create` makes owner-only when
+/// missing, as the app's own start does; the maintenance commands only open it. Errors on the
+/// example's directory name its absolute path.
+pub(crate) fn evidence_store(
+    configured: Option<OsString>,
+    example_directory: Option<&Path>,
+    create: bool,
+) -> io::Result<Option<EvidenceStore>> {
+    if let Some(directory) = configured.filter(|directory| !directory.is_empty()) {
+        return EvidenceStore::open(PathBuf::from(directory)).map(Some);
+    }
+    let Some(working_directory) = example_directory else {
+        return Ok(None);
+    };
+    let directory = working_directory.join(LOCAL_EVIDENCE_DIRECTORY);
+    let store = if create {
+        EvidenceStore::create(directory.clone())
+    } else {
+        EvidenceStore::open(directory.clone())
+    };
+    store.map(Some).map_err(|error| {
+        io::Error::new(
+            error.kind(),
+            format!(
+                "the approval example's private evidence directory {} is not usable: {error}",
+                directory.display()
+            ),
+        )
+    })
 }
 
 pub(crate) async fn seed(
@@ -68,6 +125,7 @@ pub(crate) async fn seed(
         )
         .await?;
     }
+    roster::ensure(&mut transaction).await?;
     transaction.commit().await?;
     Ok(())
 }

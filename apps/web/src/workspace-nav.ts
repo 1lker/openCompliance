@@ -1,75 +1,115 @@
 import type { IconName } from "@astryxdesign/core/Icon";
+import type { ComponentType, SVGProps } from "react";
 import type { WorkspaceAccess } from "./api";
+import { ApplicabilityIcon, ConnectorsIcon, FrameworksIcon, GoogleWorkspaceIcon, MembersIcon, NotificationsIcon, PoliciesIcon, SetupCheckIcon, TestsIcon, VendorsIcon } from "./nav-icons";
 import { workspaceHref } from "./routes/paths";
 import { isRoleRestricted } from "./workspace-session/selectors";
 
+export const roleLabels: Record<WorkspaceAccess["role"], string> = {
+  operator: "Operator",
+  reviewer: "Reviewer",
+  tester: "Tester",
+  participant: "Participant",
+};
+
 export const views = {
+  "my-work": { label: "My work", href: workspaceHref("my-work") },
   overview: { label: "Overview", href: "/" },
   evidence: { label: "Evidence", href: workspaceHref("evidence") },
+  "google-workspace": { label: "Google Workspace", href: workspaceHref("google-workspace") },
   engagements: { label: "Audit engagements", href: workspaceHref("engagements") },
   findings: { label: "External findings", href: workspaceHref("findings") },
   controls: { label: "Controls", href: workspaceHref("controls") },
   "program-scope": { label: "Program scope", href: workspaceHref("program-scope") },
   "risk-register": { label: "Risk register", href: workspaceHref("risk-register") },
+  vendors: { label: "Vendors", href: workspaceHref("vendors") },
   "applicability-statements": { label: "Applicability", href: workspaceHref("applicability-statements") },
   policies: { label: "Policies", href: workspaceHref("policies") },
   "assigned-policies": { label: "Assigned policies", href: workspaceHref("assigned-policies") },
   members: { label: "Members", href: workspaceHref("members") },
   activity: { label: "Activity", href: workspaceHref("activity") },
   roadmap: { label: "Roadmap", href: workspaceHref("roadmap") },
+  frameworks: { label: "Frameworks", href: workspaceHref("frameworks") },
+  "setup-check": { label: "Setup check", href: workspaceHref("setup-check") },
+  connectors: { label: "Connectors", href: workspaceHref("connectors") },
+  notifications: { label: "Notifications", href: workspaceHref("notifications") },
+  tests: { label: "Tests", href: workspaceHref("tests") },
 } as const;
 
 export type ViewKey = keyof typeof views;
 export type View = ViewKey | "github";
 
-export const viewIcons: Record<View, IconName> = {
+export type NavIcon = IconName | ComponentType<SVGProps<SVGSVGElement>>;
+
+export const viewIcons: Record<View, NavIcon> = {
+  "my-work": "success",
   overview: "viewColumns",
   evidence: "copy",
   github: "wrench",
+  "google-workspace": GoogleWorkspaceIcon,
   controls: "check",
   "program-scope": "funnel",
   "risk-register": "warning",
-  "applicability-statements": "viewColumns",
-  policies: "copy",
+  vendors: VendorsIcon,
+  "applicability-statements": ApplicabilityIcon,
+  policies: PoliciesIcon,
   "assigned-policies": "check",
   engagements: "checkDouble",
   findings: "search",
-  members: "viewColumns",
+  members: MembersIcon,
   activity: "clock",
   roadmap: "calendar",
+  frameworks: FrameworksIcon,
+  "setup-check": SetupCheckIcon,
+  connectors: ConnectorsIcon,
+  notifications: NotificationsIcon,
+  tests: TestsIcon,
 };
 
 export const publicViewKeys: readonly ViewKey[] = ["overview", "evidence", "roadmap"];
 
 export const roleViewKeys: Record<WorkspaceAccess["role"], readonly ViewKey[]> = {
   operator: [
+    "my-work",
     "overview",
     "evidence",
+    "google-workspace",
     "engagements",
     "findings",
     "controls",
     "program-scope",
     "risk-register",
+    "vendors",
     "applicability-statements",
     "policies",
     "members",
     "activity",
     "roadmap",
+    "frameworks",
+    "notifications",
+    "setup-check",
+    "connectors",
+    "tests",
   ],
-  reviewer: ["overview", "evidence", "engagements", "roadmap"],
-  tester: ["findings", "roadmap"],
+  reviewer: ["my-work", "overview", "evidence", "engagements", "vendors", "roadmap", "tests"],
+  tester: ["my-work", "findings", "roadmap"],
   participant: [],
 };
 
 export const workflowNavGroups: readonly {
-  id: "monitoring" | "controls" | "audits";
+  id: "work" | "monitoring" | "controls" | "audits";
   title: string;
   items: readonly View[];
 }[] = [
   {
+    id: "work",
+    title: "Your work",
+    items: ["my-work"],
+  },
+  {
     id: "monitoring",
     title: "Monitoring & evidence",
-    items: ["overview", "evidence", "github"],
+    items: ["overview", "evidence", "github", "google-workspace", "connectors", "tests"],
   },
   {
     id: "controls",
@@ -78,15 +118,17 @@ export const workflowNavGroups: readonly {
       "controls",
       "program-scope",
       "risk-register",
+      "vendors",
       "applicability-statements",
       "policies",
       "assigned-policies",
+      "frameworks",
     ],
   },
   {
     id: "audits",
     title: "Audits & review",
-    items: ["engagements", "findings", "members", "activity", "roadmap"],
+    items: ["engagements", "findings", "members", "activity", "roadmap", "notifications", "setup-check"],
   },
 ];
 
@@ -94,7 +136,7 @@ export type ResolvedNavItem = {
   key: View;
   label: string;
   href: string;
-  icon: IconName;
+  icon: NavIcon;
   isSelected: boolean;
 };
 

@@ -39,7 +39,7 @@ async fn audit_window_sample_keeps_private_verified_population_and_pins_only_sel
     sqlx::migrate!().run(&pool).await.unwrap();
     let workspace = access::random_token().unwrap();
     let beta = access::random_token().unwrap();
-    let app = crate::app(
+    let app = crate::handoff_package::tests::signed_app(
         AppState {
             pool: pool.clone(),
             evidence_store: None,
@@ -222,10 +222,11 @@ async fn audit_window_sample_keeps_private_verified_population_and_pins_only_sel
     let selected = check_selection(&app, &operator, &first).await;
     let unsampled = check_selection(&app, &operator, &second).await;
     let input = json!({"workspaceId":workspace,"memberId":"operator","requestId":"old-engagement",
-        "title":"Existing change audit","reviewerMemberId":"reviewer","periodFrom":"2026-01-01","periodUntil":"2026-01-03",
+        "title":"Existing change audit","reviewerMemberId":"reviewer","periodFrom":"2026-01-01","accessStartsOn":"2026-01-01", "accessEndsOn":"2999-12-31", "periodUntil":"2026-01-03",
         "selections":[selected]});
     let (status, engagement) = call(&app, ENGAGEMENTS, &operator, Some(input.clone())).await;
     assert_eq!(status, StatusCode::CREATED, "{engagement}");
+    let engagement = release(&app, &operator, &engagement).await;
     let id = engagement["id"].as_str().unwrap();
     let root = format!("{ENGAGEMENTS}/{id}");
     let attach = format!("{root}/github-window-sample");
@@ -340,6 +341,7 @@ async fn audit_window_sample_keeps_private_verified_population_and_pins_only_sel
         call(&app, ENGAGEMENTS, &operator, Some(zero_input)).await,
         (StatusCode::OK, empty.clone())
     );
+    release(&app, &operator, &empty).await;
     let (_, empty_detail) = call(
         &app,
         &format!("{ENGAGEMENTS}/{}", empty["id"].as_str().unwrap()),

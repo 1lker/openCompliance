@@ -1,7 +1,5 @@
-import { Badge } from "@astryxdesign/core/Badge";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { Code } from "@astryxdesign/core/Code";
 import { Divider } from "@astryxdesign/core/Divider";
 import { Heading } from "@astryxdesign/core/Heading";
 import { HStack } from "@astryxdesign/core/HStack";
@@ -12,7 +10,12 @@ import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { VStack } from "@astryxdesign/core/VStack";
 import type { ApiError, WorkspaceAccess } from "../api";
 import type { NeedsAttentionSnapshot } from "../overview-workflow/workflowState";
-import { CheckTimestamp } from "../WorkspaceOverview";
+import { personInSentence } from "../program-scope/ScopeRecords";
+import { DateText } from "../ui/DateText";
+import { Panel } from "../ui/Panel";
+import { Region } from "../ui/Region";
+import { LifecycleText } from "../ui/status/LifecycleText";
+import { FORMER_OPERATOR_LABEL, NO_OWNER_LABEL } from "../ui/Person";
 import {
   attentionGroupKeys,
   attentionRowHref,
@@ -27,19 +30,29 @@ import "./needs-attention.css";
 const groupTitles: Record<AttentionGroupKey, string> = {
   overdueReviews: "Control reviews overdue",
   expiredExceptions: "Expired exceptions on failing checks",
+  overdueRemediations: "Remediation tasks overdue",
   missingOwners: "Missing or inactive owners",
   scopeEvidenceGaps: "Scoped controls without current evidence",
   policyReviews: "Policy drafts awaiting review",
   auditorFollowUps: "Open reviewer follow-ups",
+  vendorReviewsOverdue: "Vendor reviews overdue",
+  vendorReviewsDueSoon: "Vendor reviews due soon",
+  vendorCertificatesExpired: "Expired vendor certificates",
+  vendorCertificatesExpiring: "Vendor certificates expiring soon",
 };
 
 const sinceLabels: Record<AttentionGroupKey, string> = {
   overdueReviews: "Overdue · review due",
   expiredExceptions: "Expired",
+  overdueRemediations: "Overdue · due",
   missingOwners: "",
   scopeEvidenceGaps: "",
   policyReviews: "Drafted",
   auditorFollowUps: "Requested",
+  vendorReviewsOverdue: "Overdue · review due",
+  vendorReviewsDueSoon: "Review due",
+  vendorCertificatesExpired: "Expired",
+  vendorCertificatesExpiring: "Expires",
 };
 
 const recordKindLabels: Record<AttentionRow["recordKind"], string> = {
@@ -49,36 +62,31 @@ const recordKindLabels: Record<AttentionRow["recordKind"], string> = {
   exception: "Exception",
   policy: "Policy",
   follow_up: "Follow-up",
+  vendor: "Vendor",
+  evidence_request: "Evidence request",
 };
 
 const datePattern = /^\d{4}-\d{2}-\d{2}$/;
-const dateFormatter = new Intl.DateTimeFormat("en-GB", {
-  day: "numeric",
-  month: "short",
-  year: "numeric",
-  timeZone: "UTC",
-});
 const pendingRows = 3;
 
 function Since({ value }: { value: string }) {
-  if (datePattern.test(value)) {
-    return (
-      <time dateTime={value} className="check-timestamp">
-        {dateFormatter.format(new Date(`${value}T00:00:00Z`))}
-      </time>
-    );
-  }
-  return <CheckTimestamp value={value} compact />;
+  return <DateText value={value} withTime={!datePattern.test(value)} />;
 }
 
+/** The owner by name; the member ID stands in only for a release that sends no person. */
 function Owner({ row }: { row: AttentionRow }) {
-  if (!row.ownerMemberId) return <>No owner</>;
+  if (!row.ownerMemberId) return <>{NO_OWNER_LABEL}</>;
   return (
     <>
-      Owner <Code size="inherit" className="needs-attention-code"><bdi>{row.ownerMemberId}</bdi></Code>
-      {row.ownerActive ? "" : " (inactive)"}
+      Owner <bdi>{row.owner ? personInSentence(row.owner, row.ownerActive) : row.ownerMemberId}</bdi>
+      {row.owner || row.ownerActive ? "" : ` (${FORMER_OPERATOR_LABEL.toLowerCase()})`}
     </>
   );
+}
+
+/** A request whose assignee left: it waits on nobody until an operator reassigns it. */
+function AssigneeInactive() {
+  return <LifecycleText kind="evidence_request" state="assignee_inactive" />;
 }
 
 function AttentionRowItem({ groupKey, row }: { groupKey: AttentionGroupKey; row: AttentionRow }) {
@@ -99,7 +107,7 @@ function AttentionRowItem({ groupKey, row }: { groupKey: AttentionGroupKey; row:
             </>
           )}
           {" · "}
-          <Owner row={row} />
+          {row.recordKind === "evidence_request" ? <AssigneeInactive /> : <Owner row={row} />}
           {scopes && <> · Scope {scopes}</>}
         </Text>
       }
@@ -115,12 +123,9 @@ function AttentionGroupSection({ groupKey, group }: { groupKey: AttentionGroupKe
         <Heading level={3} id={headingId}>
           {groupTitles[groupKey]}
         </Heading>
-        <HStack gap={2} vAlign="center">
-          <Text as="span" type="supporting" color="secondary">
-            Oldest first
-          </Text>
-          <Badge variant="neutral" label={<span className="needs-attention-count">{group.total}</span>} />
-        </HStack>
+        <Text as="span" type="supporting" color="secondary" hasTabularNumbers>
+          {group.total} · Oldest first
+        </Text>
       </HStack>
       <List aria-labelledby={headingId} hasDividers>
         {group.rows.map((row) => (
@@ -138,7 +143,7 @@ function AttentionGroupSection({ groupKey, group }: { groupKey: AttentionGroupKe
 
 function NeedsAttentionPending() {
   return (
-    <VStack gap={0} className="overview-surface">
+    <Panel layout="flush">
       <VisuallyHidden role="status">Loading records that need attention</VisuallyHidden>
       <VStack gap={0} aria-busy="true" aria-hidden="true">
         {Array.from({ length: pendingRows }, (_, index) => (
@@ -151,7 +156,7 @@ function NeedsAttentionPending() {
           </VStack>
         ))}
       </VStack>
-    </VStack>
+    </Panel>
   );
 }
 
@@ -168,18 +173,17 @@ export default function NeedsAttention({
   const groups = data ? attentionGroupKeys.filter((key) => data.groups[key].total > 0) : [];
 
   return (
-    <VStack as="section" aria-labelledby="needs-attention-heading" gap={2} className="overview-workflow-section">
-      <HStack gap={2} justify="between" vAlign="center" wrap="wrap" className="overview-section-header">
-        <Heading level={2} id="needs-attention-heading" tabIndex={-1}>
-          Needs attention
-        </Heading>
-        {data && (
-          <Text as="p" type="supporting" color="secondary" hasTabularNumbers>
-            {attentionTotal(data.groups)} across all program scope entries · As of{" "}
-            <CheckTimestamp value={data.asOf} compact />
-          </Text>
-        )}
-      </HStack>
+    <Region
+      title="Needs attention"
+      headingId="needs-attention-heading"
+      isFocusTarget
+      meta={data && (
+        <>
+          {attentionTotal(data.groups)} across all program scope entries · As of <DateText value={data.asOf} withTime />
+        </>
+      )}
+      className="overview-workflow-section"
+    >
 
       {status === "loading" && !data && <NeedsAttentionPending />}
       {status === "unavailable" && (
@@ -195,25 +199,27 @@ export default function NeedsAttention({
       )}
       {data &&
         (groups.length ? (
-          <VStack gap={0} className="overview-surface needs-attention-groups">
+          <Panel layout="flush" className="needs-attention-groups">
             {groups.map((key, index) => (
               <VStack key={key} gap={0}>
                 {index > 0 && <Divider />}
                 <AttentionGroupSection groupKey={key} group={data.groups[key]} />
               </VStack>
             ))}
-          </VStack>
+          </Panel>
         ) : (
-          <VStack gap={0.5} className="overview-quiet-empty">
-            <Text as="p" weight="semibold">
-              Nothing needs attention
-            </Text>
-            <Text as="p" type="supporting" color="secondary">
-              Watching control review dates, expired exceptions, owners, scoped control evidence, policy drafts and
-              reviewer follow-ups across every program scope entry.
-            </Text>
-          </VStack>
+          <Panel>
+            <VStack gap={0.5}>
+              <Text as="p" weight="semibold">
+                Nothing needs attention
+              </Text>
+              <Text as="p" type="supporting" color="secondary">
+                Watching control review dates, expired exceptions, owners, scoped control evidence, policy drafts and
+                reviewer follow-ups across every program scope entry.
+              </Text>
+            </VStack>
+          </Panel>
         ))}
-    </VStack>
+    </Region>
   );
 }

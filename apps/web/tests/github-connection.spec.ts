@@ -1,5 +1,9 @@
-import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
+import { scanAccessibility } from "./support/accessibility";
+import { connector, disconnected, routeInventory } from "./support/connectorInventory";
+import { routeChecks } from "./support/checkRoutes";
+import { reportOf, routeRepositories } from "./support/githubRepositories";
+import { dismissToasts, expectOneToastOnly } from "./support/toast";
 
 const connectionPath = "**/api/connectors/github";
 const capturePath = `${connectionPath}/capture`;
@@ -21,11 +25,18 @@ const completeWindow = {
   reason: null,
 };
 
+const operatorAccess = { workspaceId: "example", memberId: "operator", role: "operator" } as const;
+
 const reachable = {
   workspaceId: "example",
   memberId: "operator",
   reachability: "reachable",
 };
+
+// These specs cover the connection, capture and verification; the repositories have their own spec.
+test.beforeEach(async ({ page }) => {
+  await routeRepositories(page, () => reportOf([]));
+});
 
 test("records one scoped pull request and opens its exact evidence", async ({ page }) => {
   await page.route(connectionPath, (route) => route.fulfill({
@@ -36,7 +47,7 @@ test("records one scoped pull request and opens its exact evidence", async ({ pa
     expect(route.request().postDataJSON()).toEqual({ workspaceId: "example", pullRequest: 42 });
     await route.fulfill({ json: { checkId: "github-approval-example", outcome: "passed" } });
   });
-  await page.route("**/api/checks", (route) => route.fulfill({ json: { checks: [], access: null } }));
+  await routeChecks(page, (route) => route.fulfill({ json: { checks: [], access: null } }));
 
   await page.goto("/?view=github");
   const number = page.getByLabel("Pull request number");
@@ -48,7 +59,7 @@ test("records one scoped pull request and opens its exact evidence", async ({ pa
   }
   await number.fill("42");
   await expect(submit).toBeEnabled();
-  const accessibility = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
+  const accessibility = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
   expect(accessibility.violations.map(({ id }) => id)).toEqual([]);
   await number.press("Enter");
   await expect(page).toHaveURL(/\/evidence\?check=github-approval-example$/);
@@ -158,12 +169,15 @@ test("verifies repository reachability and displays complete, incomplete and nev
   expect(calls).toBe(0);
 
   await verify.click();
-  await expect(panel.getByRole("status").filter({ hasText: "GitHub repository is reachable." })).toBeVisible();
+  await expectOneToastOnly(page);
+  // The toast only confirms the check; that the repository is reachable stays in the panel.
+  await dismissToasts(page);
+  await expect(panel.getByText("Connection", { exact: true })).toBeVisible();
   await expect(panel.getByText("Last complete checkpoint")).toBeVisible();
   await expect(panel.getByText("Complete", { exact: true })).toBeVisible();
   await expect(panel.locator(`time[datetime="${checkpoint}"]`)).toHaveCount(2);
   await expect(panel.locator(`time[datetime="${completeWindow.recordedAt}"]`)).toBeVisible();
-  const accessibility = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
+  const accessibility = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
   expect(accessibility.violations.map(({ id }) => id)).toEqual([]);
 
   await verify.click();
@@ -247,6 +261,8 @@ test("cancels a held verification when the configured operator changes", async (
   const finishedVerification = new Promise<void>((resolve) => { finishVerification = resolve; });
 
   await page.route(connectionPath, (route) => route.fulfill({ json: connection }));
+  // Nothing is decided for either operator, so the configured repository stays in the header.
+  await routeRepositories(page, () => ({ ...reportOf([]), memberId: connection.memberId }));
   await page.route(verificationPath, async (route) => {
     const requested = route.request().postDataJSON();
     if (requested.memberId === "replacement") {
@@ -310,6 +326,7 @@ test("hides prior verification when the workspace session changes ahead of the c
   await page.route(verificationPath, (route) => route.fulfill({
     json: { ...reachable, coverage: { checkpoint, lastWindow: completeWindow } },
   }));
+  await routeRepositories(page, () => ({ ...reportOf([]), workspaceId: access.workspaceId, memberId: access.memberId }));
 
   try {
     await page.goto("/?view=github");
@@ -335,4 +352,71 @@ test("hides prior verification when the workspace session changes ahead of the c
   } finally {
     releaseLookup();
   }
+});
+
+for (const [reason, item] of [
+  ["disconnected", disconnected("github")],
+  ["its configured repository is not selected", connector("github", {
+    resources: ["example/other"],
+    collectedResource: { resource: "example/dispatch", selected: false },
+    nextRunAt: null,
+  })],
+] as const) {
+  test(`turns off collection and links to Connectors when ${reason}`, async ({ page }) => {
+    await page.clock.setFixedTime(new Date("2026-12-02T12:00:00Z"));
+    await page.route(connectionPath, (route) => route.fulfill({ json: configuredConnection }));
+    const reads = await routeInventory(page, operatorAccess, () => [item]);
+
+    await page.goto("/?view=github");
+    const link = page.getByRole("link", { name: "Open Connectors" });
+    await expect(link).toHaveAttribute("href", "/connectors");
+    const notice = page.getByRole("status").filter({ has: link });
+    await expect(notice).toBeVisible();
+    if (item.disconnected) {
+      await expect(notice).toContainText(item.disconnected.by.displayName);
+      await expect(notice.locator(`time[datetime="${item.disconnected.at}"]`)).toHaveCount(1);
+    }
+
+    await page.getByLabel("Pull request number").fill("42");
+    await expect(page.getByRole("button", { name: "Record pull request" })).toBeDisabled();
+    await page.getByLabel("From date (UTC, inclusive)").fill("2026-11-24");
+    await page.getByLabel("Until date (UTC, exclusive)").fill("2026-11-25");
+    await expect(page.getByRole("button", { name: "Collect date window" })).toBeDisabled();
+    await expect(page.getByRole("button", { name: "Verify connection" })).toBeEnabled();
+    expect(reads()).toBe(1);
+    const accessibility = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
+    expect(accessibility.violations.map(({ id }) => id)).toEqual([]);
+  });
+}
+
+test("keeps collection on and shows no notice while the connector collects", async ({ page }) => {
+  await page.route(connectionPath, (route) => route.fulfill({ json: configuredConnection }));
+  await routeInventory(page, operatorAccess, () => [connector("github")]);
+  await page.goto("/?view=github");
+  await page.getByLabel("Pull request number").fill("42");
+  await expect(page.getByRole("button", { name: "Record pull request" })).toBeEnabled();
+  await expect(page.getByRole("link", { name: "Open Connectors" })).toHaveCount(0);
+});
+
+test("explains each refusal to record a pull request instead of the generic failure", async ({ page }) => {
+  const responses = [
+    { status: 409, json: { error: "connector_disconnected" } },
+    { status: 409, json: { error: "connector_repository_not_selected" } },
+    { status: 500 },
+  ];
+  await page.route(connectionPath, (route) => route.fulfill({ json: configuredConnection }));
+  await page.route(capturePath, (route) => route.fulfill(responses.shift()));
+  await page.goto("/?view=github");
+  await page.getByLabel("Pull request number").fill("42");
+  const messages: string[] = [];
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    await Promise.all([
+      page.waitForResponse(capturePath),
+      page.getByRole("button", { name: "Record pull request" }).click(),
+    ]);
+    const alert = page.getByRole("alert").filter({ hasText: /\S/ });
+    await expect(alert).toHaveCount(1);
+    messages.push(await alert.innerText());
+  }
+  expect(new Set(messages).size).toBe(3);
 });

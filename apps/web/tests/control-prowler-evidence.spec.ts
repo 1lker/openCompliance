@@ -1,8 +1,10 @@
-import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { Control } from "../src/controls/transport";
 import type { components } from "../src/generated/schema";
+import { scanAccessibility } from "./support/accessibility";
+import { expectNotSetUp } from "./support/notSetUp";
+import { notifications } from "./support/toast";
 
 type AttachProwler = components["schemas"]["AttachProwlerEvidence"];
 type ProwlerEvidence = components["schemas"]["ProwlerEvidence"];
@@ -231,7 +233,7 @@ test("validates UTF-8 and 256 KiB boundaries, preserves exact bytes, retries wit
 
     // Retry same file & coverage -> MUST reuse exact same requestId and exact same report bytes
     await submitButton.click();
-    await expect(section.getByRole("status").filter({ hasText: "Prowler scanner result attached to control revision 2." })).toBeVisible();
+    await expect(notifications(page).getByText("Prowler scanner result attached to control revision 2.")).toBeVisible();
     await expect(form).toHaveCount(0);
     expect(writes).toHaveLength(2);
     expect(writes[0]).toEqual({
@@ -275,9 +277,7 @@ test("validates UTF-8 and 256 KiB boundaries, preserves exact bytes, retries wit
     expect(writes[2]?.report).toBe(exact256KiB);
 
     // Accessibility & overflow check at current viewport (360, 768, 1440)
-    const accessibility = await new AxeBuilder({ page })
-      .withTags(["wcag2a", "wcag2aa", "wcag21aa"])
-      .analyze();
+    const accessibility = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
     expect(accessibility.violations.map(({ id }) => id)).toEqual([]);
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth),
@@ -341,7 +341,7 @@ test("handles backend rejection errors, duplicate reports, and retry ID rotation
   await submit.click();
   await expect(form.getByRole("alert")).toContainText("conflicts with an earlier scanner attachment");
   await submit.click();
-  await expect(section.getByRole("status").filter({ hasText: "Prowler scanner result attached to control revision 2." })).toBeVisible();
+  await expect(notifications(page).getByText("Prowler scanner result attached to control revision 2.")).toBeVisible();
   expect(writes[4]?.requestId).not.toBe(writes[3]?.requestId);
 });
 
@@ -406,7 +406,7 @@ test("enforces explicit revision reload on 409 revision_changed without silently
   await expect(freshForm).toContainText("Target control revision 3");
   await selectValidFile(freshForm, "rev3-upload.ocsf.json", makeSyntheticOcsfReport("rev3"));
   await freshForm.getByRole("button", { name: "Attach Prowler report", exact: true }).click();
-  await expect(section.getByRole("status").filter({ hasText: "Prowler scanner result attached to control revision 3." })).toBeVisible();
+  await expect(notifications(page).getByText("Prowler scanner result attached to control revision 3.")).toBeVisible();
   expect(writes.map((w) => w.expectedRevision)).toEqual([2, 3]);
   expect(writes[1]?.requestId).not.toBe(writes[0]?.requestId);
 });
@@ -451,7 +451,7 @@ test("handles unconfigured/disabled import scope, mid-session disable 404, and r
   // and filtering to an earlier revision keeps the disabled-import banner instead of falsely promising attachment on current revision
   await page.goto("/?view=controls");
   const section = await openProwlerPanel(page);
-  await expect(section.getByText("Prowler report import is not configured for this workspace.")).toBeVisible();
+  await expectNotSetUp(section.getByRole("group", { name: "Prowler report import" }), { isOperator: true });
   await expect(section.getByRole("button", { name: "Attach Prowler report", exact: true })).toHaveCount(0);
   await expect(section.getByText("Scanner reported: Fail")).toBeVisible();
   await expect(section.getByText("Freshness at import: Stale")).toBeVisible();
@@ -459,7 +459,7 @@ test("handles unconfigured/disabled import scope, mid-session disable 404, and r
 
   await section.getByRole("combobox", { name: "Filter retained revisions" }).click();
   await page.getByRole("option", { name: "Revision 1 (read-only history)", exact: true }).click();
-  await expect(section.getByText("Prowler report import is not configured for this workspace.")).toBeVisible();
+  await expect(section.getByRole("group", { name: "Prowler report import" })).toBeVisible();
   await expect(section.getByText(/New Prowler reports can only be attached/i)).toHaveCount(0);
   await expect(section.getByRole("button", { name: "Attach Prowler report", exact: true })).toHaveCount(0);
 
@@ -495,7 +495,7 @@ test("handles unconfigured/disabled import scope, mid-session disable 404, and r
   const form = section.getByRole("region", { name: "Attach Prowler report", exact: true });
   await selectValidFile(form, "mid-disable.ocsf.json", makeSyntheticOcsfReport("disable"));
   await form.getByRole("button", { name: "Attach Prowler report", exact: true }).click();
-  await expect(section.getByText("Prowler report import is not configured for this workspace.")).toBeVisible();
+  await expect(section.getByRole("group", { name: "Prowler report import" })).toBeVisible();
   await expect(form).toHaveCount(0);
   await expect(section.getByRole("heading", { name: "Prowler scanner results" })).toBeFocused();
   await expect(page.getByRole("heading", { name: control.title, exact: true })).toBeVisible();
@@ -716,7 +716,7 @@ test("preserves selected file, in-flight POST, and idempotency nonce across unre
     expect(abortedPosts).toBe(0);
 
     await submit.click();
-    await expect(section.getByRole("status").filter({ hasText: "Prowler scanner result attached to control revision 2." })).toBeVisible();
+    await expect(notifications(page).getByText("Prowler scanner result attached to control revision 2.")).toBeVisible();
     expect(writes).toHaveLength(2);
     expect(writes[0]?.requestId).toMatch(/^[a-f0-9]{32}$/);
     expect(writes[1]).toEqual(writes[0]);

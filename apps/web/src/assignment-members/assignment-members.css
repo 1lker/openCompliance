@@ -3,14 +3,6 @@
   min-inline-size: 0;
 }
 
-.assignment-member-code {
-  display: inline-block;
-  max-inline-size: 100%;
-  white-space: normal;
-  overflow-wrap: anywhere;
-  word-break: break-word;
-}
-
 .assignment-member-popup {
   min-inline-size: min(17rem, calc(100vi - var(--spacing-8)));
   max-inline-size: min(24rem, calc(100vi - var(--spacing-6)));
@@ -45,7 +37,7 @@
   gap: var(--spacing-2);
   inline-size: 100%;
   min-block-size: var(--spacing-9);
-  padding: var(--spacing-1-5) var(--spacing-2-5);
+  padding: var(--spacing-1-5) var(--spacing-3);
   border: 0;
   border-radius: var(--radius-inner);
   background-color: transparent;

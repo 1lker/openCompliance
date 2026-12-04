@@ -9,19 +9,8 @@
   container-type: inline-size;
 }
 
-.remediation-badge {
-  block-size: auto;
-}
-
-.remediation-badge-label {
-  white-space: normal;
-}
-
 .remediation-plan-block {
-  padding: var(--spacing-3);
-  border: var(--border-width) solid var(--color-border);
-  border-radius: var(--radius-inner);
-  background-color: var(--color-background-muted);
+  min-inline-size: 0;
 }
 
 .remediation-plan-text {
@@ -118,12 +107,6 @@
   border-color: var(--color-border-error);
   background-color: var(--color-error-muted);
   color: var(--color-icon-error);
-}
-
-.remediation-timeline-marker--verified {
-  border-color: var(--color-border-success);
-  background-color: var(--color-success-muted);
-  color: var(--color-icon-success);
 }
 
 .remediation-timeline-body {

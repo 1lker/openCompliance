@@ -1,6 +1,5 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { Code } from "@astryxdesign/core/Code";
 import { ComplexSelector, type ComplexSelectorStatus } from "@astryxdesign/core/ComplexSelector";
 import { HStack } from "@astryxdesign/core/HStack";
 import { Icon } from "@astryxdesign/core/Icon";
@@ -11,6 +10,8 @@ import { VStack } from "@astryxdesign/core/VStack";
 import { useListFocus } from "@astryxdesign/core/hooks";
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
+import { UNNAMED_PERSON_LABEL, type PersonRecord } from "../ui/Person";
+import { roleLabels } from "../workspace-nav";
 import type { AssignmentRole } from "./transport";
 import { useAssignmentMembers } from "./useAssignmentMembers";
 import "./assignment-members.css";
@@ -29,6 +30,15 @@ export interface AssignmentMemberSelectorProps {
   isDisabled?: boolean;
   status?: ComplexSelectorStatus;
   width?: string;
+  /** People the caller already knows by name, such as the current owner, so the trigger names them before the list loads. */
+  knownPeople?: readonly PersonRecord[];
+}
+
+/** A member's label: the display name, `Name not set` when it is empty, the ID only when no name was returned. */
+function memberLabel(memberId: string, names: ReadonlyMap<string, string>): { text: string; isId: boolean } {
+  const name = names.get(memberId);
+  if (name === undefined) return { text: memberId, isId: true };
+  return { text: name.trim() || UNNAMED_PERSON_LABEL, isId: false };
 }
 
 const ROLE_NOUN: Record<AssignmentRole, string> = {
@@ -56,6 +66,7 @@ export function AssignmentMemberSelector({
   isDisabled = false,
   status,
   width = "min(100%, 20rem)",
+  knownPeople,
 }: AssignmentMemberSelectorProps) {
   const members = useAssignmentMembers({
     access,
@@ -145,6 +156,10 @@ export function AssignmentMemberSelector({
   );
 
   const roleNoun = ROLE_NOUN[role];
+  const names = new Map(members.names);
+  for (const person of knownPeople ?? []) if (!names.has(person.id)) names.set(person.id, person.displayName);
+  const selected = value ? memberLabel(value, names) : null;
+  const shownNames = members.memberIds.map((memberId) => memberLabel(memberId, names).text);
 
   return (
     <ComplexSelector<string>
@@ -161,10 +176,8 @@ export function AssignmentMemberSelector({
       }}
       onOpenChange={handleOpenChange}
       triggerLabel={
-        value ? (
-          <Code size="inherit">
-            <bdi>{value}</bdi>
-          </Code>
+        selected ? (
+          <bdi>{selected.text}</bdi>
         ) : undefined
       }
       placeholder={placeholder}
@@ -176,8 +189,8 @@ export function AssignmentMemberSelector({
         <VStack gap={3} className="assignment-member-popup">
           <TextInput
             ref={searchInputRef}
-            label={`Filter ${roleNoun} member IDs`}
-            placeholder="Literal ID prefix (a-z, 0-9, -, _)"
+            label={`Filter ${roleNoun} members`}
+            placeholder="Start of a name"
             value={members.prefix}
             onChange={members.setPrefix}
             onKeyDown={handleSearchKeyDown}
@@ -216,10 +229,8 @@ export function AssignmentMemberSelector({
 
           {!members.loading && !members.error && members.memberIds.length === 0 && (
             <Text as="p" type="supporting" color="secondary" role="status" className="assignment-member-empty">
-              {members.prefix.length > 0
-                ? members.isInvalidPrefix
-                  ? `No ${roleNoun} IDs match "${members.prefix}". Member IDs use lowercase letters, digits, hyphens, and underscores.`
-                  : `No ${roleNoun} IDs match prefix "${members.prefix}".`
+              {members.prefix.trim().length > 0
+                ? `No ${roleNoun} members match "${members.prefix.trim()}".`
                 : `No provisioned ${roleNoun} members found in this workspace.`}
             </Text>
           )}
@@ -235,6 +246,8 @@ export function AssignmentMemberSelector({
             >
               {members.memberIds.map((memberId) => {
                 const isSelected = memberId === value;
+                const label = memberLabel(memberId, names);
+                const shared = !label.isId && shownNames.filter((text) => text === label.text).length > 1;
                 return (
                   <button
                     key={memberId}
@@ -255,9 +268,10 @@ export function AssignmentMemberSelector({
                       }
                     }}
                   >
-                    <Code size="inherit" className="assignment-member-code">
-                      <bdi>{memberId}</bdi>
-                    </Code>
+                    <VStack gap={0}>
+                      <Text type="body"><bdi>{label.text}</bdi> · {roleLabels[role]}</Text>
+                      {shared && <Text type="supporting" color="secondary"><bdi>{memberId}</bdi></Text>}
+                    </VStack>
                     {isSelected && <Icon icon="check" size="sm" color="accent" />}
                   </button>
                 );

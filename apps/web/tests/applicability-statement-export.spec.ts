@@ -1,8 +1,10 @@
-import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
+import { scanAccessibility } from "./support/accessibility";
+import { person } from "./support/people";
+import { notifications } from "./support/toast";
 
 type Header = components["schemas"]["StatementHeader"];
 type Entry = components["schemas"]["StatementEntry"];
@@ -10,6 +12,7 @@ const operator = { workspaceId: "export-fixture", memberId: "fixture-operator", 
 const timestamp = "2026-12-03T11:12:13.123456Z";
 const statement: Header = {
   id: "48", title: "Operating scope statement", entryCount: 31, createdAt: timestamp, createdByMemberId: "statement-author",
+  createdBy: person("statement-author", "Priya Shah"),
 };
 const second = { ...statement, id: "47", title: "Another saved statement", entryCount: 1 };
 const records: Entry[] = Array.from({ length: 31 }, (_, index) => ({
@@ -22,7 +25,9 @@ records[1]!.frameworkCitations = [];
 const statementsPath = "**/api/program/applicability-statements";
 const exportPath = "**/api/program/applicability-statements/48/export";
 const expectedName = `applicability-statement-${statement.id}.json`;
-const json = { formatVersion: 1, statement, entries: records };
+/** The export file keeps its format: the statement names its author by member ID only. */
+const { createdBy: _author, ...exportedStatement } = statement;
+const json = { formatVersion: 1, statement: exportedStatement, entries: records };
 const attachment = { "content-type": "application/json", "content-disposition": `attachment; filename=${expectedName}` };
 const bytes = `${JSON.stringify(json, null, 2)}\n`;
 
@@ -58,7 +63,7 @@ test("hands off the original complete statement bytes after the exact scoped req
   const exportButton = details.getByRole("button", { name: "Export statement", exact: true });
   await expect(details).toContainText("Showing 30 of 31 controls");
   await exportButton.press("Enter");
-  await expect(details.getByRole("alert").filter({ hasText: "Could not export the statement. Try again." })).toBeVisible();
+  await expect(notifications(page).getByText("Could not export the statement.")).toBeVisible();
   await expect(details.getByRole("list", { name: "Statement controls" })).toBeVisible();
   await expect(details.getByText("Download started.", { exact: true })).toHaveCount(0);
   const nextDownload = page.waitForEvent("download");
@@ -66,11 +71,11 @@ test("hands off the original complete statement bytes after the exact scoped req
   const download = await nextDownload;
   expect(download.suggestedFilename()).toBe(expectedName);
   expect(await readFile(await download.path(), "utf8")).toBe(bytes);
-  await expect(details.getByRole("status").filter({ hasText: "Download started." })).toBeVisible();
+  await expect(notifications(page).getByText("Download started.")).toBeVisible();
   await expect(exportButton).toBeFocused();
   expect(bodies).toEqual(Array.from({ length: 2 }, () => ({ workspaceId: operator.workspaceId, memberId: operator.memberId })));
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
-  const scan = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
+  const scan = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
   expect(scan.violations.map(({ id }) => id)).toEqual([]);
 });
 
@@ -162,7 +167,7 @@ test("shows statement export activity with a canonical target alongside legacy e
   const list = page.getByRole("list", { name: "Activity events" });
   const exported = list.getByRole("listitem").filter({ hasText: "Statement exported" });
   await expect(exported).toContainText("Statement: 48");
-  await expect(exported).toContainText("Member: fixture-operator");
+  await expect(exported).toContainText("fixture-operator");
   await expect(list.getByRole("listitem").filter({ hasText: "Signed in" })).not.toContainText("Statement:");
   await expect(list.getByRole("link")).toHaveCount(0);
 });

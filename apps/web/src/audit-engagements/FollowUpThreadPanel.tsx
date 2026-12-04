@@ -1,4 +1,3 @@
-import { Badge } from "@astryxdesign/core/Badge";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Code } from "@astryxdesign/core/Code";
@@ -13,7 +12,8 @@ import { VStack } from "@astryxdesign/core/VStack";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { CheckTimestamp } from "../WorkspaceOverview";
-import { FeedbackKindBadge, ThreadStatusBadge } from "./EngagementBadges";
+import { LifecycleText } from "../ui/status/LifecycleText";
+import { FeedbackKindText } from "./FeedbackKindText";
 import {
   formatSelectionLabel,
   isAuthError,
@@ -21,6 +21,7 @@ import {
   isValidFeedbackText,
   roleLabel,
 } from "./helpers";
+import { FeedbackAuthor } from "./EngagementFeedbackSection";
 import { recordAuditEngagementFeedback } from "./transport";
 import { EngagementApiError, type AuditEngagement, type FeedbackSelection } from "./types";
 import { useFollowUpThread } from "./useEngagementFeedback";
@@ -252,7 +253,7 @@ export function FollowUpThreadPanel({
             Follow-up thread
           </Heading>
           <Code color="secondary" className="engagements-code"><bdi>{followUpId}</bdi></Code>
-          {thread && <ThreadStatusBadge resolved={thread.resolved} />}
+          {thread && <LifecycleText kind="follow_up" state={thread.resolved ? "resolved" : "open"} />}
         </HStack>
         <Button label="Close thread" variant="ghost" size="sm" onClick={onClose} />
       </HStack>
@@ -282,10 +283,8 @@ export function FollowUpThreadPanel({
           <VStack gap={2} className="engagements-subpanel">
             <HStack gap={2} justify="between" vAlign="center" wrap="wrap">
               <HStack gap={2} wrap="wrap" vAlign="center">
-                <Code color="secondary" className="engagements-code">
-                  <bdi>{thread.followUp.authorMemberId}</bdi>
-                </Code>
-                <Badge variant="neutral" label={roleLabel(thread.followUp.authorRole)} />
+                <FeedbackAuthor memberId={thread.followUp.authorMemberId} person={thread.followUp.author} displayName={thread.followUp.authorDisplayName} />
+                <Text type="body" color="secondary">{roleLabel(thread.followUp.authorRole)}</Text>
                 <Text type="supporting" color="secondary">
                   <CheckTimestamp value={thread.followUp.recordedAt} />
                 </Text>
@@ -309,11 +308,9 @@ export function FollowUpThreadPanel({
                   key={entry.id}
                   label={
                     <HStack gap={2} wrap="wrap" vAlign="center">
-                      <FeedbackKindBadge kind={entry.kind} />
-                      <Code color="secondary" className="engagements-code">
-                        <bdi>{entry.authorMemberId}</bdi>
-                      </Code>
-                      <Badge variant="neutral" label={roleLabel(entry.authorRole)} />
+                      <FeedbackKindText kind={entry.kind} />
+                      <FeedbackAuthor memberId={entry.authorMemberId} person={entry.author} displayName={entry.authorDisplayName} />
+                      <Text type="body" color="secondary">{roleLabel(entry.authorRole)}</Text>
                     </HStack>
                   }
                   description={
@@ -342,8 +339,8 @@ export function FollowUpThreadPanel({
             />
           )}
 
-          {replyError && <Text as="p" role="alert">{replyError}</Text>}
-          {resolveError && <Text as="p" role="alert">{resolveError}</Text>}
+          {replyError && <Banner status="error" role="alert" title={replyError} />}
+          {resolveError && <Banner status="error" role="alert" title={resolveError} />}
 
           {isActiveEngagement && !thread.resolved && access.role === "operator" && !replyRetired && (
             <form onSubmit={(event) => void submitReply(event)}>

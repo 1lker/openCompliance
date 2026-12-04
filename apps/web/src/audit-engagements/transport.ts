@@ -9,12 +9,13 @@ import {
   isAuditEngagement,
   isAuditFeedbackEvent,
   isAuditSelection,
+  isEngagementReviewer,
   isExternalFinding,
   isExternalReport,
   isMember,
   isNonEmptyString,
-  isProwlerEvidenceInPeriod,
   isRecord,
+  isRecordPeriod,
   isRole,
   isValidSha256,
   prowlerRecordKey,
@@ -36,9 +37,47 @@ import {
   type ExternalFindingDetails,
   type ExternalFindingPage,
   type ManualEvidenceSelection,
+  type RecordPeriod,
+  type SelectedDocumentVersion,
   type ReviewResponse,
   type WriteAuditFeedback,
 } from "./types";
+
+function isSelectedDocumentVersion(value: unknown): value is SelectedDocumentVersion {
+  const id = /^[1-9][0-9]*$/;
+  return isRecord(value)
+    && typeof value.documentId === "string" && id.test(value.documentId)
+    && typeof value.controlId === "string" && id.test(value.controlId)
+    && typeof value.pinId === "string" && id.test(value.pinId)
+    && typeof value.version === "number" && Number.isSafeInteger(value.version) && value.version > 0
+    && typeof value.documentTitle === "string" && typeof value.fileName === "string"
+    && typeof value.digest === "string" && isValidSha256(value.digest)
+    && typeof value.evidenceOn === "string" && typeof value.uploadedAt === "string"
+    && (value.withdrawnAt === null || typeof value.withdrawnAt === "string");
+}
+
+export function auditDocumentDownloadHref(engagementId: string, { documentId, version }: SelectedDocumentVersion): string {
+  return `/api/audit-engagements/${encodeURIComponent(engagementId)}/documents/${encodeURIComponent(documentId)}/versions/${version}/download`;
+}
+
+export async function withdrawAuditDocumentVersion(
+  engagementId: string,
+  { documentId, version }: SelectedDocumentVersion,
+  actor: EngagementActor,
+  signal?: AbortSignal,
+): Promise<SelectedDocumentVersion> {
+  const path = `/api/audit-engagements/${encodeURIComponent(engagementId)}/documents/${encodeURIComponent(documentId)}/versions/${version}/withdraw`;
+  const payload = await fetchJson(path, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(actor),
+    signal,
+  });
+  if (!isRecord(payload) || !isSelectedDocumentVersion(payload.selection) || payload.selection.withdrawnAt === null) {
+    throw new Error("Invalid withdrawn document version");
+  }
+  return payload.selection;
+}
 
 function isManualSelection(value: unknown): value is ManualEvidenceSelection {
   const id = /^[1-9][0-9]*$/;
@@ -47,20 +86,24 @@ function isManualSelection(value: unknown): value is ManualEvidenceSelection {
     && typeof value.manualEvidenceId === "string" && id.test(value.manualEvidenceId);
 }
 
-async function parseErrorResponse(response: Response): Promise<EngagementApiError> {
+export async function parseErrorResponse(response: Response): Promise<EngagementApiError> {
   let code: string | undefined;
+  let refused: RecordPeriod[] = [];
   try {
     const body: unknown = await response.json();
     if (isRecord(body) && typeof body.error === "string") {
       code = body.error;
     }
+    if (isRecord(body) && Array.isArray(body.refused)) {
+      refused = body.refused.filter(isRecordPeriod);
+    }
   } catch {
     // Response may have no JSON body.
   }
-  return new EngagementApiError(response.status, code);
+  return new EngagementApiError(response.status, code, refused);
 }
 
-async function fetchJson(path: string, init: RequestInit): Promise<unknown> {
+export async function fetchJson(path: string, init: RequestInit): Promise<unknown> {
   const response = await fetch(path, { ...init, cache: "no-store" });
   if (!response.ok) {
     throw await parseErrorResponse(response);
@@ -104,8 +147,9 @@ export async function createAuditEngagement(
     throw new Error("Invalid created audit engagement");
   }
   if (payload.workspaceId !== input.workspaceId || payload.createdByMemberId !== input.memberId
-    || payload.reviewerMemberId !== input.reviewerMemberId || payload.title !== input.title
-    || payload.periodFrom !== input.periodFrom || payload.periodUntil !== input.periodUntil) throw new ControlScopeError();
+    || payload.title !== input.title || payload.periodFrom !== input.periodFrom || payload.periodUntil !== input.periodUntil) {
+    throw new ControlScopeError();
+  }
   return payload;
 }
 
@@ -127,22 +171,26 @@ export async function getAuditEngagement(
     || (payload.manualEvidenceSelections !== undefined
       && (!Array.isArray(payload.manualEvidenceSelections)
         || payload.selections.length + payload.manualEvidenceSelections.length > 50
-        || !payload.manualEvidenceSelections.every(isManualSelection)))) {
+        || !payload.manualEvidenceSelections.every(isManualSelection)))
+    || (payload.reviewers !== undefined
+      && (!Array.isArray(payload.reviewers) || !payload.reviewers.every(isEngagementReviewer)))) {
     throw new Error("Invalid audit engagement detail");
   }
   const githubWindowSample = payload.githubWindowSample == null ? undefined : decodeSavedWindowSample(
     payload.githubWindowSample, payload.selections, payload.engagement.periodFrom, payload.engagement.periodUntil,
   );
-  const { periodFrom, periodUntil } = payload.engagement;
+  const documentVersions = payload.documentVersions;
+  if (documentVersions !== undefined
+    && (!Array.isArray(documentVersions) || !documentVersions.every(isSelectedDocumentVersion))) throw new ControlScopeError();
   const selectedProwler = payload.prowlerEvidence;
   if (selectedProwler !== undefined && !Array.isArray(selectedProwler)) throw new ControlScopeError();
   if (payload.selections.length + (payload.manualEvidenceSelections?.length ?? 0) + (selectedProwler?.length ?? 0)
-    + Number(payload.applicabilityStatement != null) + Number(Boolean(githubWindowSample)) > 50) throw new ControlScopeError();
+    + Number(payload.applicabilityStatement != null) + Number(Boolean(githubWindowSample))
+    + (documentVersions?.length ?? 0) > 50) throw new ControlScopeError();
   const seenProwler = new Set<string>();
   const prowlerEvidence = selectedProwler?.map((item: unknown) => {
     if (!isRecord(item) || !isProgramRecordId(item.controlId)) throw new ControlScopeError();
     const evidence = decodeProwlerEvidence(item.evidence);
-    if (!isProwlerEvidenceInPeriod(evidence.observedAt, periodFrom, periodUntil)) throw new ControlScopeError();
     const key = prowlerRecordKey(item.controlId, evidence.id);
     if (seenProwler.has(key)) throw new ControlScopeError();
     seenProwler.add(key);
@@ -152,10 +200,12 @@ export async function getAuditEngagement(
     access: payload.access,
     engagement: payload.engagement,
     selections: payload.selections,
+    reviewers: payload.reviewers ?? [],
     manualEvidenceSelections: payload.manualEvidenceSelections,
     ...(prowlerEvidence && { prowlerEvidence }),
     ...(payload.applicabilityStatement == null ? {} : { applicabilityStatement: decodeStatement(payload.applicabilityStatement) }),
     ...(githubWindowSample && { githubWindowSample }),
+    ...(documentVersions?.length ? { documentVersions } : {}),
   };
 }
 
@@ -318,24 +368,6 @@ export async function recordAuditEngagementFeedback(
   return payload;
 }
 
-export async function exportAuditHandoff(
-  engagementId: string,
-  actor: EngagementActor,
-  signal?: AbortSignal,
-): Promise<Blob> {
-  const response = await fetch(`/api/audit-engagements/${encodeURIComponent(engagementId)}/export`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(actor),
-    cache: "no-store",
-    signal,
-  });
-  if (!response.ok) {
-    throw await parseErrorResponse(response);
-  }
-  return response.blob();
-}
-
 /** Operator-only: resolves a workspace check's current `evidenceRevisionDigest`. */
 export async function loadOperatorCheckReview(
   checkId: string,
@@ -406,5 +438,6 @@ export async function getOperatorExternalFinding(
     ...payload,
     reports: payload.reports,
     nextBeforeRevision,
+    reportFileLimits: null,
   };
 }

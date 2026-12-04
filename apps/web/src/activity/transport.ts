@@ -1,13 +1,32 @@
 import { ApiError, decodeWorkspaceAccess, type WorkspaceAccess } from "../api";
 import type { components, paths } from "../generated/schema";
+import { personOf } from "../people/personRecord";
 import { sameAccess } from "../workspace-session/selectors";
 import { controlEventLabels } from "./controlEventLabels";
+import { vendorReadEventLabels } from "./vendorEventLabels";
 
 type ActivityPage = paths["/api/workspace/activity"]["get"]["responses"][200]["content"]["application/json"];
-export type ActivityEvent = components["schemas"]["ActivityEvent"] & {
+type PersonRef = components["schemas"]["PersonRef"];
+export type ActivityEvent = Omit<components["schemas"]["ActivityEvent"], "member" | "actor" | "previousMember"> & {
   applicabilityStatementId: string | null;
   policyId: string | null;
   policyRevision: number | null;
+  documentId: string | null;
+  documentVersion: number | null;
+  previousMemberId: string | null;
+  actorMemberId: string | null;
+  /** The people of the event by display name; null when the server sent only member IDs. */
+  member: PersonRef | null;
+  actor: PersonRef | null;
+  previousMember: PersonRef | null;
+  reportFileId: string | null;
+  auditEngagementTitle: string | null;
+  reviewerDisplayName: string | null;
+  accessChangeReason: string | null;
+  accessEndsOn: string | null;
+  vendorName: string | null;
+  /** The current `owner/name` of the GitHub repository a repository decision is about. */
+  githubRepositoryName: string | null;
 };
 export const statementExported = "applicability_statement_exported";
 export const auditStatementRead = "audit_applicability_statement_read";
@@ -24,6 +43,15 @@ export const policyEventLabels = new Map([
   ["policy_acknowledgement_assigned", "Policy acknowledgement assigned"],
   ["policy_acknowledged", "Policy acknowledged"],
 ]);
+
+export const documentEventLabels = new Map([
+  ["document_uploaded", "Document uploaded"],
+  ["document_downloaded", "Document downloaded"],
+  ["document_access_denied", "Document access refused"],
+]);
+
+export const exampleRoleSwitched = "example_role_switched";
+export const reportFileDownloaded = "external_report_file_downloaded";
 
 export class ActivityScopeError extends Error {}
 
@@ -66,16 +94,84 @@ function decodePolicyTarget(kind: string, { policyId, policyRevision }: Record<s
   throw new Error("Invalid activity policy target");
 }
 
+function decodeDocumentTarget(kind: string, { documentId, documentVersion }: Record<string, unknown>): Pick<ActivityEvent, "documentId" | "documentVersion"> {
+  const id = documentId === undefined ? null : documentId;
+  const version = documentVersion === undefined ? null : documentVersion;
+  if (!documentEventLabels.has(kind)) {
+    if (id === null && version === null) return { documentId: null, documentVersion: null };
+  } else if ((id === null || isPositiveId(id)) && (version === null || isRevision(version))
+    && (kind === "document_access_denied" || (id !== null && version !== null))) {
+    return { documentId: id, documentVersion: version };
+  }
+  throw new Error("Invalid activity document target");
+}
+
+function isMemberId(value: unknown): value is string {
+  return typeof value === "string" && /^[a-z0-9_-]{1,64}$/.test(value);
+}
+
+function decodePreviousMember(kind: string, { previousMemberId }: Record<string, unknown>): string | null {
+  if (previousMemberId === undefined || previousMemberId === null) return null;
+  if (kind === exampleRoleSwitched && isMemberId(previousMemberId)) return previousMemberId;
+  throw new Error("Invalid activity previous member");
+}
+
+function decodeActor({ actorMemberId }: Record<string, unknown>): string | null {
+  if (actorMemberId === undefined || actorMemberId === null) return null;
+  if (isMemberId(actorMemberId)) return actorMemberId;
+  throw new Error("Invalid activity actor");
+}
+
+/** The person named by `memberId`, when the server sent one; it must name that same member. */
+function decodePerson(value: unknown, memberId: string | null): PersonRef | null {
+  const person = personOf(value, memberId);
+  if (person === undefined) throw new Error("Invalid activity person");
+  return person;
+}
+
+function decodeReportFile(kind: string, { reportFileId, externalFindingId, auditItemId }: Record<string, unknown>): string | null {
+  if (kind !== reportFileDownloaded) {
+    if (reportFileId === undefined || reportFileId === null) return null;
+  } else if (isPositiveId(reportFileId) && typeof externalFindingId === "string" && typeof auditItemId === "string") {
+    return reportFileId;
+  }
+  throw new Error("Invalid activity report file target");
+}
+
+function optionalText(value: unknown): string | null {
+  if (value === undefined || value === null) return null;
+  if (typeof value === "string" && value.trim() !== "") return value;
+  throw new Error("Invalid activity detail");
+}
+
+/** Names and the recorded reason the server adds to audit engagement and vendor read events. */
+function decodeAuditDetails({ auditEngagementTitle, reviewerDisplayName, accessChangeReason, accessEndsOn, vendorName, githubRepositoryName }: Record<string, unknown>) {
+  const endsOn = optionalText(accessEndsOn);
+  if (endsOn !== null && !/^\d{4}-\d{2}-\d{2}$/.test(endsOn)) throw new Error("Invalid activity detail");
+  return {
+    auditEngagementTitle: optionalText(auditEngagementTitle),
+    reviewerDisplayName: optionalText(reviewerDisplayName),
+    accessChangeReason: optionalText(accessChangeReason),
+    accessEndsOn: endsOn,
+    vendorName: optionalText(vendorName),
+    githubRepositoryName: optionalText(githubRepositoryName),
+  };
+}
+
 function decodeEvent(value: unknown): ActivityEvent {
   if (!isRecord(value)) throw new Error("Invalid activity event");
   const { id, recordedAt, kind, memberId, checkId, externalFindingId, auditEngagementId, auditItemId, applicabilityStatementId } = value;
   if (!isPositiveId(id) || typeof recordedAt !== "string" || !Number.isFinite(Date.parse(recordedAt))
-    || typeof kind !== "string" || typeof memberId !== "string" || !/^[a-z0-9_-]{1,64}$/.test(memberId)
+    || typeof kind !== "string" || !isMemberId(memberId)
     || !isTargetId(checkId) || !isTargetId(externalFindingId) || !isTargetId(auditEngagementId) || !isTargetId(auditItemId)) {
     throw new Error("Invalid activity event");
   }
   const control = decodeControlTarget(kind, value);
   const policy = decodePolicyTarget(kind, value);
+  const document = decodeDocumentTarget(kind, value);
+  const previousMemberId = decodePreviousMember(kind, value);
+  const actorMemberId = decodeActor(value);
+  const reportFileId = decodeReportFile(kind, value);
   const otherTargets = [checkId, externalFindingId, auditEngagementId, auditItemId];
   if (control.controlId !== null && otherTargets.some((target) => target !== null)) {
     throw new Error("Invalid activity control target");
@@ -95,9 +191,20 @@ function decodeEvent(value: unknown): ActivityEvent {
   } else if (applicabilityStatementId != null) {
     throw new Error("Invalid activity statement target");
   }
+  if (vendorReadEventLabels.has(kind) && (auditEngagementId === null || !isPositiveId(auditItemId)
+    || checkId !== null || externalFindingId !== null)) {
+    throw new Error("Invalid activity vendor target");
+  }
   return {
-    id, recordedAt, kind, memberId, checkId, externalFindingId, auditEngagementId, auditItemId, ...control, ...policy,
+    id, recordedAt, kind, memberId, checkId, externalFindingId, auditEngagementId, auditItemId, ...control, ...policy, ...document,
     applicabilityStatementId: typeof applicabilityStatementId === "string" ? applicabilityStatementId : null,
+    previousMemberId,
+    actorMemberId,
+    member: decodePerson(value.member, memberId),
+    actor: decodePerson(value.actor, actorMemberId),
+    previousMember: decodePerson(value.previousMember, previousMemberId),
+    reportFileId,
+    ...decodeAuditDetails(value),
   };
 }
 

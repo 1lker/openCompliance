@@ -1,8 +1,10 @@
-import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { Control } from "../src/controls/transport";
 import type { components } from "../src/generated/schema";
+import { scanAccessibility } from "./support/accessibility";
+import { fieldError } from "./support/fields";
+import { notifications } from "./support/toast";
 
 type RecordEvidence = components["schemas"]["RecordManualEvidence"];
 const operator: WorkspaceAccess = { role: "operator", workspaceId: "alpha", memberId: "alpha-operator" };
@@ -42,6 +44,7 @@ function recorded(input: RecordEvidence) {
     documentDigest: input.documentDigest,
     recordedAt: "2026-12-02T12:30:00Z",
     submittedByMemberId: input.memberId,
+    acceptance: null,
   };
 }
 
@@ -87,14 +90,17 @@ test("records only document metadata with a stable retry and retains older manua
   const form = await fillForm(page, "https://example.com/private.pdf");
   const submit = form.getByRole("button", { name: "Save manual evidence" });
   await submit.click();
-  await expect(form.getByRole("alert").filter({ hasText: "Enter a document reference" })).toBeVisible();
+  await expect(fieldError(form, "Enter a document reference")).toBeVisible();
+  await expect(form.getByLabel("Custodian document reference")).toHaveAttribute("aria-invalid", "true");
+  // The date input keeps an empty live region of its own; no alert says anything.
+  await expect(form.getByRole("alert").filter({ hasText: /\S/ })).toHaveCount(0);
   expect(writes).toHaveLength(0);
   await form.getByLabel("Custodian document reference").fill(metadata.documentReference);
   await submit.click();
   await expect(form.getByRole("alert").filter({ hasText: "Could not record manual evidence." })).toBeVisible();
   await form.getByLabel("SHA-256 checksum").fill(metadata.documentDigest.toUpperCase());
   await submit.click();
-  await expect(section.getByRole("status").filter({ hasText: "Manual evidence recorded." })).toBeVisible();
+  await expect(notifications(page).getByText("Manual evidence recorded.")).toBeVisible();
   await expect(form).toHaveCount(0);
   expect(writes[0]).toEqual({
     ...metadata, workspaceId: operator.workspaceId, memberId: operator.memberId,
@@ -106,7 +112,8 @@ test("records only document metadata with a stable retry and retains older manua
   const record = section.getByRole("listitem").filter({ hasText: metadata.title });
   await expect(record.getByText("Control revision 2", { exact: true })).toBeVisible();
   await expect(record.getByText(metadata.documentReference, { exact: true })).toBeVisible();
-  await expect(record.getByText(metadata.documentDigest, { exact: true })).toBeVisible();
+  await expect(record.getByRole("button", { name: "Copy SHA-256 hash" })).toBeVisible();
+  await expect(record.getByText(metadata.documentDigest)).toHaveCount(0);
   await expect(record.getByText(operator.memberId, { exact: true })).toBeVisible();
   await expect(record.locator(`time[datetime="${metadata.evidenceOn}"]`)).toBeVisible();
   await expect(record.locator('time[datetime="2026-12-02T12:30:00Z"]')).toBeVisible();
@@ -115,7 +122,7 @@ test("records only document metadata with a stable retry and retains older manua
   await section.getByRole("button", { name: "Load older manual evidence" }).click();
   await expect(section.getByRole("listitem").filter({ hasText: historical.title }).getByText("Control revision 1")).toBeVisible();
   await expect(record).toBeVisible();
-  const accessibility = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
+  const accessibility = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
   expect(accessibility.violations.map(({ id }) => id)).toEqual([]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
 });
@@ -210,4 +217,27 @@ test("discards a held write on control switch and makes no manual evidence reque
   } finally {
     release();
   }
+});
+
+test("an accepted upload reads as its file with a download; a reference reads as reference only", async ({ page }) => {
+  await mockWorkspace(page);
+  const file = { documentId: "81", version: 2, digest: metadata.documentDigest, fileName: "access-register.pdf",
+    contentType: "application/pdf", sizeBytes: 4096 };
+  const base = { ...metadata, controlRevision: 2, recordedAt: "2026-12-02T12:30:00Z", submittedByMemberId: operator.memberId };
+  await page.route(manualPath, (route) => route.fulfill({ json: { access: operator, nextBefore: null, evidence: [
+    { ...base, id: "32", title: "Uploaded access register", document: file, acceptance: { evidenceRequestId: "5",
+      reviewedAt: "2026-12-03T09:00:00Z", reviewedBy: { id: "priya-shah", displayName: "Priya Shah" }, independent: true } },
+    { ...base, id: "31", document: null, acceptance: null },
+  ] } }));
+  await page.goto("/?view=controls");
+  const section = await openManualEvidence(page);
+  const uploaded = section.getByRole("listitem").filter({ hasText: "Uploaded access register" });
+  await expect(uploaded.getByText(file.fileName, { exact: true })).toBeVisible();
+  await expect(uploaded.getByRole("link", { name: `Download ${file.fileName}, version ${file.version}` }))
+    .toHaveAttribute("href", `/api/documents/${file.documentId}/versions/${file.version}/download`);
+  const referenceOnly = '[data-status-form="plain"]';
+  await expect(uploaded.locator(referenceOnly, { hasText: "Reference only, no stored file" })).toHaveCount(0);
+  const reference = section.getByRole("listitem").filter({ hasText: metadata.title });
+  await expect(reference.locator(referenceOnly, { hasText: "Reference only, no stored file" })).toBeVisible();
+  await expect(reference.getByRole("link")).toHaveCount(0);
 });

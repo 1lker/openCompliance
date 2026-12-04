@@ -1,14 +1,17 @@
-import { ApiError, type Check, type WorkspaceAccess } from "../api";
+import { ApiError, type CheckCursor, type CheckSummary, type WorkspaceAccess } from "../api";
 import type { Statement } from "../applicability-statements/transport";
 import type { components, paths } from "../generated/schema";
+import type { OptionalPeople } from "../people/personRecord";
 import type { WindowSample, WindowSampleInput } from "./githubWindowTransport";
 
-export type AuditEngagement = components["schemas"]["AuditEngagement"];
+export type AuditEngagement = OptionalPeople<components["schemas"]["AuditEngagement"], "createdBy" | "revokedBy">;
 export type AuditEngagementPage =
-  paths["/api/audit-engagements"]["get"]["responses"][200]["content"]["application/json"];
+  Omit<paths["/api/audit-engagements"]["get"]["responses"][200]["content"]["application/json"], "engagements">
+  & { engagements: AuditEngagement[] };
 export type AuditEngagementDetail =
-  paths["/api/audit-engagements/{id}"]["get"]["responses"][200]["content"]["application/json"]
-  & { applicabilityStatement?: Statement; githubWindowSample?: WindowSample };
+  Omit<paths["/api/audit-engagements/{id}"]["get"]["responses"][200]["content"]["application/json"],
+    "engagement" | "applicabilityStatement">
+  & { engagement: AuditEngagement; applicabilityStatement?: Statement; githubWindowSample?: WindowSample };
 export type AuditSelection = components["schemas"]["AuditSelection"];
 export type ManualEvidenceSelection = components["schemas"]["ManualEvidenceSelection"];
 export type AuditManualEvidence = components["schemas"]["AuditManualEvidence"];
@@ -16,6 +19,8 @@ export type SelectedManualEvidence = {
   selection: ManualEvidenceSelection;
   evidence: components["schemas"]["ManualEvidence"];
 };
+export type DocumentVersionSelection = components["schemas"]["DocumentVersionSelection"];
+export type SelectedDocumentVersion = components["schemas"]["SelectedDocumentVersion"];
 export type ProwlerEvidenceSelection = components["schemas"]["ProwlerEvidenceSelection"];
 export type SelectedProwlerEvidence = components["schemas"]["SelectedProwlerEvidence"];
 export type PinnedProwlerCandidate = {
@@ -27,10 +32,16 @@ export type CreateAuditEngagement =
   paths["/api/audit-engagements"]["post"]["requestBody"]["content"]["application/json"]
   & { applicabilityStatementId?: string; githubWindowSample?: WindowSampleInput };
 export type EngagementActor = components["schemas"]["EngagementActor"];
+export type EngagementState = components["schemas"]["EngagementState"];
+export type EngagementReviewer = components["schemas"]["EngagementReviewer"];
+export type InvitedPerson = components["schemas"]["InvitedPerson"];
+export type InvitedReviewer = components["schemas"]["InvitedReviewer"];
 export type AuditCheckEvidence =
   paths["/api/audit-engagements/{id}/checks/{check_id}/revisions/{digest}"]["get"]["responses"][200]["content"]["application/json"];
-export type AuditReportEvidence =
-  paths["/api/audit-engagements/{id}/findings/{finding_id}/reports/{report_id}"]["get"]["responses"][200]["content"]["application/json"];
+export type AuditReportEvidence = Omit<
+  paths["/api/audit-engagements/{id}/findings/{finding_id}/reports/{report_id}"]["get"]["responses"][200]["content"]["application/json"],
+  "report"
+> & { report: ExternalReport };
 export type FeedbackSelection = components["schemas"]["FeedbackSelection"];
 export type ManualFeedbackTarget = components["schemas"]["ManualFeedbackTarget"];
 export type AuditFeedbackEvent = components["schemas"]["AuditFeedbackEvent"];
@@ -46,10 +57,19 @@ export type RecordedDisposition = components["schemas"]["RecordedDisposition"];
 export type ExternalFinding = components["schemas"]["Finding"];
 export type ExternalFindingPage =
   paths["/api/external-findings"]["get"]["responses"][200]["content"]["application/json"];
-export type ExternalFindingDetails =
-  paths["/api/external-findings/{id}"]["get"]["responses"][200]["content"]["application/json"];
-export type ExternalReport = components["schemas"]["Report"];
+export type ExternalFindingDetails = Omit<
+  paths["/api/external-findings/{id}"]["get"]["responses"][200]["content"]["application/json"],
+  "reports"
+> & { reports: ExternalReport[] };
+/** `recordedBy` is absent from older releases, which send only the member ID. */
+export type ExternalReport = OptionalPeople<components["schemas"]["Report"], "recordedBy">;
 export type ReportOutcome = components["schemas"]["ReportOutcome"];
+export type PeriodRecord = components["schemas"]["PeriodRecord"];
+export type RecordPeriod = components["schemas"]["RecordPeriod"];
+export type PeriodStatus = components["schemas"]["PeriodStatus"];
+export type PeriodState = components["schemas"]["PeriodState"];
+export type GoverningDateKind = components["schemas"]["GoverningDateKind"];
+export type PeriodPreviewRequest = components["schemas"]["PeriodPreviewRequest"];
 export type ReviewResponse =
   paths["/api/checks/{id}/review"]["get"]["responses"][200]["content"]["application/json"];
 
@@ -69,8 +89,12 @@ export type ParsedEngagementParams = {
 
 export type CheckCandidateState = {
   loading: boolean;
+  loadingMore: boolean;
   error?: string;
-  checks: Check[];
+  /** Trimmed text the listed checks were searched with; empty lists every check. */
+  search: string;
+  checks: CheckSummary[];
+  nextCursor: CheckCursor | null;
   digests: Record<string, string>;
   resolvingId?: string;
 };
@@ -87,7 +111,7 @@ export type FindingCandidateState = {
 
 /** API failure preserving HTTP status and optional server error code. */
 export class EngagementApiError extends ApiError {
-  constructor(status: number, readonly code?: string) {
+  constructor(status: number, readonly code?: string, readonly refused: readonly RecordPeriod[] = []) {
     super(status);
     this.name = "EngagementApiError";
   }

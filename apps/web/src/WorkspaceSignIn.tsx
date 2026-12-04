@@ -2,7 +2,10 @@ import { Heading } from "@astryxdesign/core/Heading";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import type { ReactNode } from "react";
+import { AccessEndedBanner } from "./access-ended/AccessEndedBanner";
+import { useAccessEndedNotice } from "./access-ended/accessEnded";
 import { EvidenceSignIn } from "./EvidenceAccess";
+import ExampleRoleChooser from "./example-roles/ExampleRoleChooser";
 import type { ProtectedView } from "./workspace-session/types";
 import "./login.css";
 
@@ -14,11 +17,19 @@ const signInHeadings: Record<ProtectedView, string> = {
   controls: "Sign in to view controls",
   "program-scope": "Sign in to view program scope",
   "risk-register": "Sign in to view the risk register",
+  vendors: "Sign in to view vendors",
   "applicability-statements": "Sign in to view applicability statements",
   policies: "Sign in to view policies",
   "assigned-policies": "Sign in to view assigned policies",
   members: "Sign in to manage members",
+  "my-work": "Sign in to view your work",
   activity: "Sign in to view activity",
+  frameworks: "Sign in to view frameworks",
+  tests: "Sign in to view tests",
+  "google-workspace": "Sign in to view Google Workspace",
+  "setup-check": "Sign in to run the setup check",
+  connectors: "Sign in to manage connectors",
+  notifications: "Sign in to see notifications",
 };
 
 export default function WorkspaceSignIn({
@@ -30,6 +41,7 @@ export default function WorkspaceSignIn({
   onSuccess: () => void;
   appearanceMenu: ReactNode;
 }) {
+  const accessEnded = useAccessEndedNotice();
   return (
     <div className="workspace-sign-in">
       <header className="workspace-sign-in-header">
@@ -39,6 +51,8 @@ export default function WorkspaceSignIn({
       <main className="workspace-sign-in-main">
         <VStack className="workspace-sign-in-panel" gap={4}>
           <Heading level={1}>{signInHeadings[view]}</Heading>
+          {accessEnded && <AccessEndedBanner accessEnded={accessEnded.accessEnded} />}
+          <ExampleRoleChooser />
           <EvidenceSignIn onSuccess={onSuccess} showHeading={false} />
         </VStack>
       </main>

@@ -4,12 +4,13 @@ import { ControlApiError, ControlScopeError } from "../controls/transport";
 import type { ScopePage } from "../program-scope/transport";
 import { bounded } from "../program-scope/useScopeRecords";
 import { acknowledgePolicy, listAssignedPolicies, readAssignedPolicy, type AssignedPolicy, type Assignment } from "./transport";
+import { useActionToast } from "../ui/feedback";
 
 type Page = ScopePage<Assignment>;
 type Target = { assignment: Assignment; digest?: string };
 type Operation = { controller: AbortController; kind: "foreground" | "paging" | "background" };
 type Screen = { kind: "loading" | "error" | "unavailable" }
-  | { kind: "list"; page: Page; notice?: string }
+  | { kind: "list"; page: Page }
   | { kind: "opening" | "reading-error"; page: Page; target: Target }
   | { kind: "detail"; page: Page; detail: AssignedPolicy };
 
@@ -18,7 +19,7 @@ export function useAssignedPolicies(access: WorkspaceAccess, onAccessChange: (er
   const [paging, setPaging] = useState<"loading" | "error">();
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
-  const [announcement, setAnnouncement] = useState("");
+  const toast = useActionToast();
   const target = useRef<Target | undefined>(undefined);
   const operation = useRef<Operation | null>(null);
   const depth = useRef(1);
@@ -54,7 +55,6 @@ export function useAssignedPolicies(access: WorkspaceAccess, onAccessChange: (er
     oldest.current = undefined;
     setScreen({ kind: "unavailable" });
     setSaving(false);
-    setAnnouncement("");
     onAccessChange(failure instanceof ApiError ? failure : undefined);
     return true;
   }, [stop, onAccessChange]);
@@ -95,12 +95,12 @@ export function useAssignedPolicies(access: WorkspaceAccess, onAccessChange: (er
     setPaging(undefined);
     setSaving(false);
     setError("");
-    setAnnouncement("");
     run(async (signal) => {
       const page = await readPages(signal);
       if (signal.aborted) return;
       if (!chosen) {
-        setScreen({ kind: "list", page, notice });
+        setScreen({ kind: "list", page });
+        if (notice) toast.failed(notice);
         return;
       }
       try {
@@ -111,14 +111,14 @@ export function useAssignedPolicies(access: WorkspaceAccess, onAccessChange: (er
         if (failure instanceof ApiError && failure.status === 404) {
           target.current = undefined;
           request.current = undefined;
-          setScreen({ kind: "list", page: { ...page, items: page.items.filter(({ id }) => id !== chosen.assignment.id) },
-            notice: "This assignment is unavailable." });
+          setScreen({ kind: "list", page: { ...page, items: page.items.filter(({ id }) => id !== chosen.assignment.id) } });
+          toast.failed("This assignment is unavailable.");
         } else setScreen({ kind: "reading-error", page, target: chosen });
       }
     }, (failure) => {
       if (!rejectScope(failure)) setScreen({ kind: failure instanceof ApiError && failure.status === 404 ? "unavailable" : "error" });
     });
-  }, [read, readPages, rejectScope, run, show]);
+  }, [read, readPages, rejectScope, run, show, toast]);
 
   const revalidate = useCallback(() => {
     if (document.hidden || operation.current?.kind === "foreground") return;
@@ -170,7 +170,6 @@ export function useAssignedPolicies(access: WorkspaceAccess, onAccessChange: (er
   function open(page: Page, chosen: Target) {
     target.current = chosen;
     setError("");
-    setAnnouncement("");
     setScreen({ kind: "opening", page, target: chosen });
     run(async (signal) => {
       const detail = await read(chosen, signal);
@@ -215,7 +214,7 @@ export function useAssignedPolicies(access: WorkspaceAccess, onAccessChange: (er
       request.current = undefined;
       setSaving(false);
       show({ ...page, items: page.items.map((item) => item.id === id ? assignment : item) }, { ...detail, assignment });
-      setAnnouncement("Policy revision acknowledged.");
+      toast.done("Policy revision acknowledged.");
     }, (failure) => {
       setSaving(false);
       if (rejectScope(failure)) return;
@@ -226,7 +225,7 @@ export function useAssignedPolicies(access: WorkspaceAccess, onAccessChange: (er
   }
 
   return {
-    screen, paging, saving, error, announcement, loadOlder, acknowledge,
+    screen, paging, saving, error, loadOlder, acknowledge,
     select: (assignment: Assignment) => {
       if (screen.kind === "list" && operation.current?.kind !== "foreground") open(screen.page, { assignment });
     },

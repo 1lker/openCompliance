@@ -1,0 +1,27 @@
+import { formOf, StatusMark } from "./StatusMark";
+import type { StatusForm } from "./StatusMark";
+
+export type CheckResult = "passed" | "failed" | "insufficient_evidence" | "not_applicable" | "not_run";
+
+type ResultForm =
+  | { label: string; form: "badge"; tone: "error" | "warning" }
+  | { label: string; form: Extract<StatusForm, "done" | "plain"> };
+
+/**
+ * The outcome of a check or a test run. Failed and insufficient evidence are the only
+ * badges in the product; a pass is a finished outcome, and the rest are plain words.
+ */
+export const CHECK_RESULT_FORMS: Record<CheckResult, ResultForm> = {
+  failed: { label: "Failed", form: "badge", tone: "error" },
+  insufficient_evidence: { label: "Insufficient evidence", form: "badge", tone: "warning" },
+  passed: { label: "Passed", form: "done" },
+  not_applicable: { label: "Not applicable", form: "plain" },
+  not_run: { label: "Not run", form: "plain" },
+};
+
+export function CheckResultBadge({ result }: { result: CheckResult }) {
+  const spec: ResultForm = formOf(CHECK_RESULT_FORMS, result);
+  return spec.form === "badge"
+    ? <StatusMark form="badge" tone={spec.tone} label={spec.label} />
+    : <StatusMark form={spec.form} label={spec.label} />;
+}

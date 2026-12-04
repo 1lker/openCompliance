@@ -1,6 +1,5 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { Code } from "@astryxdesign/core/Code";
 import { Heading } from "@astryxdesign/core/Heading";
 import { HStack } from "@astryxdesign/core/HStack";
 import { Link } from "@astryxdesign/core/Link";
@@ -13,29 +12,34 @@ import { VStack } from "@astryxdesign/core/VStack";
 import { useEffect } from "react";
 import { type ApiError, type WorkspaceAccess } from "../api";
 import type { ScopedControlsSnapshot } from "../overview-workflow/workflowState";
+import { MemberPerson } from "../people/useMemberPeople";
 import { scopeKinds } from "../program-scope/transport";
+import { Panel } from "../ui/Panel";
+import { FreshnessText } from "../ui/status/FreshnessText";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import {
   scopedControlHref,
-  type RecordedEvidenceStatus,
+  type FreshnessCounts,
   type ScopeCheckOutcomes,
   type ScopeEvidenceControl,
 } from "./transport";
 import { useScopedControlEvidence } from "./useScopedControlEvidence";
 import { workspaceHref } from "../routes/paths";
 
-const statusLabels: Record<RecordedEvidenceStatus, string> = {
-  current: "Current revision evidence",
-  earlier_only: "Earlier-revision evidence only",
-  none: "Missing evidence",
-};
+/** "Evidenced 3 of 6 · Due soon 1 · Stale 2 · Never provided 1", counts with their denominator. */
+export function freshnessCountsLabel({ current, dueSoon, stale, neverProvided, evidenced, checkNotPassing }: FreshnessCounts) {
+  const total = current + dueSoon + stale + neverProvided;
+  const parts = [`Evidenced ${evidenced} of ${total}`, `Due soon ${dueSoon}`, `Stale ${stale}`, `Never provided ${neverProvided}`];
+  if (checkNotPassing > 0) parts.push(`Held back by checks ${checkNotPassing}`);
+  return parts.join(" · ");
+}
 
 function checkOutcomesLabel({ passed, failed, insufficientEvidence }: ScopeCheckOutcomes) {
   return `${passed} passed · ${failed} failed · ${insufficientEvidence} insufficient evidence`;
 }
 
 function evidenceDetail(control: ScopeEvidenceControl): string {
-  if (control.evidenceStatus === "current") {
+  if (control.hasCurrentManualEvidence || control.hasCurrentCheckEvidence) {
     if (control.hasCurrentManualEvidence && control.hasCurrentCheckEvidence) {
       return `Manual custody and linked check evidence on revision ${control.revision}`;
     }
@@ -106,10 +110,12 @@ export default function ScopedControlEvidence({
         phase: "ready",
         scopeName: shown.scopeEntry.name,
         currentEvidence: shown.counts.currentEvidence,
+        staleEvidence: shown.counts.staleEvidence,
         earlierEvidenceOnly: shown.counts.earlierEvidenceOnly,
         noEvidence: shown.counts.noEvidence,
         earlierScopeOnly: shown.counts.earlierScopeOnly,
         currentCheckOutcomes: shown.counts.currentCheckOutcomes,
+        freshness: shown.counts.freshness,
         firstCheckGapHref: firstCheckGap ? scopedControlHref(firstCheckGap.id, firstCheckGap.revision) : undefined,
         firstGapHref: firstGap ? scopedControlHref(firstGap.id, firstGap.revision) : undefined,
         firstLinkedHref: firstLinked ? scopedControlHref(firstLinked.id, firstLinked.revision) : undefined,
@@ -170,13 +176,16 @@ export default function ScopedControlEvidence({
         />
       )}
       {scopePage && scopePage.items.length === 0 && (
-        <Text as="p" color="secondary" className="overview-quiet-empty">
-          No program scope entries recorded yet.
-        </Text>
+        <Panel>
+          <Text as="p" color="secondary">
+            No program scope entries recorded yet.
+          </Text>
+        </Panel>
       )}
 
       {scopePage && scopePage.items.length > 0 && (
-        <VStack gap={3} className="overview-surface overview-surface-padded">
+        <Panel>
+          <VStack gap={3}>
           <VStack gap={2} maxWidth="38rem">
             <Selector
               ref={selectorRef}
@@ -189,7 +198,7 @@ export default function ScopedControlEvidence({
               options={scopePage.items.map((entry) => ({
                 value: entry.id,
                 label: entry.name,
-                description: `${scopeKinds[entry.kind]} · Scope ${entry.id}`,
+                description: scopeKinds[entry.kind],
               }))}
               renderValue={(option) =>
                 typeof option.description === "string"
@@ -256,15 +265,16 @@ export default function ScopedControlEvidence({
                   <MetadataList label={{ position: "top" }} columns="multi">
                     <MetadataListItem label="Selected scope">
                       <Text as="span">
-                        {shown.scopeEntry.name} · {scopeKinds[shown.scopeEntry.kind]} · Scope{" "}
-                        <Code>{shown.scopeEntry.id}</Code>
+                        {shown.scopeEntry.name} · {scopeKinds[shown.scopeEntry.kind]}
                       </Text>
                     </MetadataListItem>
-                    <MetadataListItem label="Current revision evidence">
-                      <Text as="span" hasTabularNumbers>
-                        {shown.counts.currentEvidence}
-                      </Text>
-                    </MetadataListItem>
+                    {shown.counts.freshness && (
+                      <MetadataListItem label="Evidence freshness">
+                        <Text as="span" hasTabularNumbers>
+                          {freshnessCountsLabel(shown.counts.freshness)}
+                        </Text>
+                      </MetadataListItem>
+                    )}
                     {shown.counts.currentCheckOutcomes && (
                       <MetadataListItem label="Pinned check outcomes">
                         <Text as="span" hasTabularNumbers>
@@ -287,7 +297,7 @@ export default function ScopedControlEvidence({
                         {shown.counts.earlierScopeOnly}
                       </Text>
                     </MetadataListItem>
-                    <MetadataListItem label="As of (UTC)">
+                    <MetadataListItem label="As of">
                       <CheckTimestamp value={shown.asOf} />
                     </MetadataListItem>
                   </MetadataList>
@@ -313,9 +323,15 @@ export default function ScopedControlEvidence({
                           }
                           description={
                             <VStack gap={0.5}>
-                              <Text type="supporting" weight="semibold">
-                                {statusLabels[control.evidenceStatus]}
-                              </Text>
+                              {control.freshness && (
+                                <FreshnessText state={control.freshness.state} date={control.freshness.date} />
+                              )}
+                              {control.evidenced === false
+                                && (control.freshness?.state === "current" || control.freshness?.state === "due_soon") && (
+                                <Text type="supporting" color="secondary">
+                                  Not counted as evidenced while a pinned check failed or lacks evidence
+                                </Text>
+                              )}
                               <Text type="supporting" color="secondary">
                                 {evidenceDetail(control)}
                               </Text>
@@ -324,11 +340,12 @@ export default function ScopedControlEvidence({
                                   Pinned checks: {checkOutcomesLabel(control.currentCheckOutcomes)}
                                 </Text>
                               )}
-                              <Text type="supporting" color="secondary">
-                                Control <Code>{control.id}</Code> · Revision {control.revision} · Owner{" "}
-                                <Code>{control.ownerMemberId}</Code>
-                                {control.ownerActive ? "" : " (inactive)"}
-                              </Text>
+                              <MemberPerson
+                                person={control.owner}
+                                memberId={control.ownerMemberId}
+                                operator={control.ownerActive}
+                                secondary={`Owner · Revision ${control.revision}`}
+                              />
                             </VStack>
                           }
                         />
@@ -363,7 +380,8 @@ export default function ScopedControlEvidence({
               )}
             </>
           )}
-        </VStack>
+          </VStack>
+        </Panel>
       )}
     </VStack>
   );

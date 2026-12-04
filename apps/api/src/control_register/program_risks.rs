@@ -8,32 +8,57 @@ use axum::{
 };
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
-use sqlx::{FromRow, PgConnection};
+use sqlx::{FromRow, PgConnection, Postgres, Transaction};
 use utoipa::ToSchema;
 
 use super::{
-    ControlQuery, PAGE_SIZE, invalid, not_found, operator, positive_id, program_scope::ScopeKind,
+    ControlQuery, PAGE_SIZE, invalid, not_found, operator, positive_id,
+    program_scope::{ScopeKind, lock_active_entries},
     text,
 };
 use crate::{
     ApiError, ApiFailure, AppState,
     access::{self, Member, Role},
-    api_error, valid_id,
+    api_error,
+    check_review::exceptions::{
+        ExceptionState,
+        undecidable::{Listed, settle},
+    },
+    people::{PersonRef, person_sql},
+    valid_id,
 };
 
 pub(crate) mod revisions;
 pub(crate) mod treatment_controls;
 
-const FIELDS: &str = "risk.id::text AS id, snapshot.title, snapshot.risk_statement, snapshot.owner_member_id,
+const FIELDS: &str = concat!(
+    "risk.id::text AS id, snapshot.title, snapshot.risk_statement, snapshot.owner_member_id,
     snapshot.likelihood, snapshot.impact, risk.created_at, risk.created_by_member_id,
-    snapshot.revision, snapshot.revised_at, snapshot.revised_by_member_id,
+    snapshot.revision, snapshot.revised_at, snapshot.revised_by_member_id, ",
+    person_sql!("risk.workspace_id", "snapshot.owner_member_id"), " AS owner, ",
+    person_sql!("risk.workspace_id", "risk.created_by_member_id"), " AS created_by, ",
+    person_sql!("risk.workspace_id", "snapshot.revised_by_member_id"), " AS revised_by,
     EXISTS (SELECT 1 FROM workspace_members owner
             WHERE owner.workspace_id=risk.workspace_id AND owner.member_id=snapshot.owner_member_id
               AND owner.role='operator') AS owner_active,
     CASE WHEN snapshot.treatment_strategy IS NULL THEN 'null'::jsonb ELSE
         jsonb_build_object('strategy', snapshot.treatment_strategy, 'rationale', snapshot.treatment_rationale)
     END AS treatment,
-    COALESCE(scope.entries,'[]'::jsonb) AS scope_entries";
+    COALESCE(scope.entries,'[]'::jsonb) AS scope_entries",
+    ",
+    COALESCE((
+        SELECT jsonb_agg(jsonb_build_object(
+            'id', p.id::text, 'checkId', p.check_id, 'checkTitle', recorded.title,
+            'state', ",
+    crate::check_review::exceptions::exception_state_sql!(),
+    ", 'expiresAt', p.expires_at) ORDER BY p.id DESC)
+        FROM check_exception_proposals p
+        JOIN checks recorded ON (recorded.workspace_id, recorded.id) = (p.workspace_id, p.check_id)
+        LEFT JOIN check_exception_decisions d
+          ON (d.workspace_id, d.check_id, d.exception_id) = (p.workspace_id, p.check_id, p.id)
+        WHERE (p.workspace_id, p.risk_id) = (risk.workspace_id, risk.id)
+    ), '[]'::jsonb) AS exceptions"
+);
 const SCOPE_JOIN: &str = "LEFT JOIN LATERAL (
     SELECT jsonb_agg(jsonb_build_object('id', entry.id::text, 'kind', entry.kind, 'name', entry.name)
                      ORDER BY entry.id) AS entries
@@ -44,7 +69,7 @@ const SCOPE_JOIN: &str = "LEFT JOIN LATERAL (
         SELECT scope_entry_id FROM program_risk_revision_scope_entries
         WHERE workspace_id=risk.workspace_id AND risk_id=risk.id AND revision=snapshot.revision
     ) pin
-    JOIN program_scope_entries entry ON (entry.workspace_id,entry.id)=(risk.workspace_id,pin.scope_entry_id)
+    JOIN program_scope_current_entries entry ON (entry.workspace_id,entry.id)=(risk.workspace_id,pin.scope_entry_id)
 ) scope ON TRUE";
 
 #[derive(Clone, Copy, Deserialize, PartialEq, Serialize, sqlx::Type, ToSchema)]
@@ -154,6 +179,51 @@ struct ProgramRisk {
     revision: i32,
     revised_at: DateTime<Utc>,
     revised_by_member_id: String,
+    /// The owner by display name.
+    #[sqlx(json)]
+    owner: PersonRef,
+    #[sqlx(json)]
+    created_by: PersonRef,
+    #[sqlx(json)]
+    revised_by: PersonRef,
+    /// Check exceptions that name this risk as the one they accept, newest first.
+    #[sqlx(json)]
+    exceptions: Vec<RiskException>,
+}
+
+#[derive(Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+struct RiskException {
+    id: String,
+    check_id: String,
+    check_title: String,
+    state: ExceptionState,
+    expires_at: DateTime<Utc>,
+}
+
+impl Listed for RiskException {
+    fn id(&self) -> &str {
+        &self.id
+    }
+
+    fn state(&self) -> &ExceptionState {
+        &self.state
+    }
+
+    fn set_state(&mut self, state: ExceptionState) {
+        self.state = state;
+    }
+}
+
+/// Reads the exceptions listed under `risks` that can no longer be decided as such.
+async fn settle_exceptions(
+    state: &AppState,
+    tx: &mut Transaction<'_, Postgres>,
+    workspace: &str,
+    risks: &mut [ProgramRisk],
+) -> Result<(), ApiFailure> {
+    let listed = risks.iter_mut().flat_map(|risk| risk.exceptions.iter_mut());
+    Ok(settle(state, tx, workspace, listed).await?)
 }
 
 impl ProgramRisk {
@@ -231,6 +301,7 @@ pub(crate) async fn list(
     } else {
         None
     };
+    settle_exceptions(&state, &mut tx, &member.workspace_id, &mut risks).await?;
     tx.commit().await.map_err(access::unavailable)?;
     Ok(Json(ProgramRiskPage {
         access: member,
@@ -261,7 +332,7 @@ pub(crate) async fn create(
     let Json(mut input) = payload.map_err(|_| invalid())?;
     let scope_ids = input.normalize(&member)?;
     let existing = by_request(&mut tx, &member, &input.request_id).await?;
-    let (status, risk) = if let Some(existing) = existing {
+    let (status, mut risk) = if let Some(existing) = existing {
         (StatusCode::OK, existing)
     } else {
         require_active_scope(&mut tx, &member, &input.owner_member_id, &scope_ids).await?;
@@ -307,6 +378,13 @@ pub(crate) async fn create(
     if !risk.matches(&input, &scope_ids) {
         return Err(api_error(StatusCode::CONFLICT, "request_id_reused"));
     }
+    settle_exceptions(
+        &state,
+        &mut tx,
+        &member.workspace_id,
+        std::slice::from_mut(&mut risk),
+    )
+    .await?;
     tx.commit().await.map_err(access::unavailable)?;
     Ok((
         status,
@@ -350,16 +428,5 @@ async fn require_active_scope(
         Role::Operator,
     )
     .await?;
-    let entries = sqlx::query_scalar::<_, i64>(
-        "SELECT id FROM program_scope_entries WHERE workspace_id=$1 AND id=ANY($2) ORDER BY id FOR SHARE",
-    )
-    .bind(&member.workspace_id)
-    .bind(scope_ids)
-    .fetch_all(connection)
-    .await
-    .map_err(access::unavailable)?;
-    if entries != scope_ids {
-        return Err(not_found());
-    }
-    Ok(())
+    lock_active_entries(connection, member, scope_ids).await
 }

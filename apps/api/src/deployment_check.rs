@@ -1,13 +1,15 @@
-use std::time::Duration;
+use std::{io, time::Duration};
 
 use serde::Serialize;
-use sqlx::{ConnectOptions, Connection, PgConnection};
+use sqlx::{ConnectOptions, Connection, PgConnection, PgPool, postgres::PgPoolOptions};
 
 use crate::{
-    MIGRATIONS, configured_evidence_store, database_options, github_routes, oidc_routes,
-    oidc_routes::AuthenticationMode, oidc_store, runtime_access_configuration,
+    MIGRATIONS, configured_evidence_store, connector_inventory, database_options, github_routes,
+    oidc_routes, oidc_routes::AuthenticationMode, oidc_store, runtime_access_configuration,
 };
 
+pub(crate) mod container_health;
+pub(crate) mod live;
 pub(crate) mod recovery;
 
 const DATABASE_CHECK_TIMEOUT: Duration = Duration::from_secs(5);
@@ -50,6 +52,38 @@ impl OptionalConfiguration {
     fn valid(self) -> bool {
         matches!(self, Self::Disabled | Self::Configured)
     }
+
+    /// The server starts with a GitHub key it cannot read, so `configure` accepts one. The
+    /// check holds the connection to the key it would sign with: the inventory's active
+    /// reference after a rotation, else the environment key. One that is missing or holds no
+    /// RSA private key is invalid.
+    async fn github(result: io::Result<Option<github_routes::Connection>>) -> Self {
+        let Ok(Some(connection)) = result else {
+            return Self::from_result(result);
+        };
+        let pool = check_pool();
+        let key = tokio::time::timeout(
+            DATABASE_CHECK_TIMEOUT,
+            connector_inventory::github::key_in_force(&connection, pool.as_ref()),
+        )
+        .await
+        .unwrap_or_else(|_| connection.bootstrap_key());
+        if key.credentials.is_ok() {
+            Self::Configured
+        } else {
+            Self::Invalid
+        }
+    }
+}
+
+/// A lazy single-connection pool for the checks that read the database, when one is configured.
+fn check_pool() -> Option<PgPool> {
+    database_options().ok().map(|options| {
+        PgPoolOptions::new()
+            .max_connections(1)
+            .acquire_timeout(DATABASE_CHECK_TIMEOUT)
+            .connect_lazy_with(options.disable_statement_logging())
+    })
 }
 
 #[derive(Clone, Copy, Serialize)]
@@ -69,6 +103,8 @@ pub(crate) struct Report {
     authentication: Authentication,
     github: OptionalConfiguration,
     prowler: OptionalConfiguration,
+    due_soon_window: OptionalConfiguration,
+    notifications: OptionalConfiguration,
     google_workspace: OptionalConfiguration,
     evidence_store: OptionalConfiguration,
     database: Database,
@@ -79,16 +115,46 @@ impl Report {
         matches!(self.access, Access::Valid)
             && matches!(
                 self.authentication,
-                Authentication::Preview
-                    | Authentication::OidcConfigured
-                    | Authentication::ApprovalExample
+                Authentication::Preview | Authentication::OidcConfigured
             )
             && self.github.valid()
             && self.prowler.valid()
+            && self.due_soon_window.valid()
+            && self.notifications.valid()
             && self.google_workspace.valid()
             && self.evidence_store.valid()
             && matches!(self.database, Database::Current)
     }
+}
+
+/// The offline report followed by the live probes. The offline fields keep their order and
+/// values, so the output starts with exactly what `inspect` prints.
+#[derive(Serialize)]
+pub(crate) struct LiveOutput {
+    #[serde(flatten)]
+    offline: Report,
+    /// Absent when the access configuration is invalid and no target could be probed.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    live: Option<live::Report>,
+}
+
+impl LiveOutput {
+    pub(crate) fn ready(&self) -> bool {
+        self.offline.ready() && self.live.as_ref().is_some_and(|live| live.ready)
+    }
+}
+
+pub(crate) async fn inspect_live() -> LiveOutput {
+    let offline = inspect().await;
+    let live = match runtime_access_configuration() {
+        Ok(runtime) => {
+            let target = live::Target::from_environment(&runtime.policy);
+            let pool = check_pool();
+            Some(live::run(&target, pool.as_ref(), live::Scope::Installation).await)
+        }
+        Err(_) => None,
+    };
+    LiveOutput { offline, live }
 }
 
 pub(crate) async fn inspect() -> Report {
@@ -114,10 +180,11 @@ pub(crate) async fn inspect() -> Report {
                         } else {
                             Authentication::Preview
                         },
-                        OptionalConfiguration::from_result(github_routes::configure(
+                        OptionalConfiguration::github(github_routes::configure(
                             &runtime.policy,
                             oidc,
-                        )),
+                        ))
+                        .await,
                         OptionalConfiguration::from_result(crate::google_routes::Config::load(
                             &runtime.policy,
                             oidc,
@@ -142,6 +209,11 @@ pub(crate) async fn inspect() -> Report {
             ),
         };
     let prowler = OptionalConfiguration::from_result(crate::control_register::prowler::configure());
+    let due_soon_window = OptionalConfiguration::from_result(crate::my_work::configure());
+    // Only the notification settings: the origin and the due-soon window are reported above.
+    let notifications = OptionalConfiguration::from_result(
+        crate::notifications::config::configure_with(&crate::oidc_routes::setting, "", None),
+    );
     let evidence_store = OptionalConfiguration::from_result(configured_evidence_store());
     let (database, preview_blocked) = tokio::time::timeout(
         DATABASE_CHECK_TIMEOUT,
@@ -157,6 +229,8 @@ pub(crate) async fn inspect() -> Report {
         authentication,
         github,
         prowler,
+        due_soon_window,
+        notifications,
         google_workspace,
         evidence_store,
         database,

@@ -13,13 +13,21 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use utoipa::ToSchema;
 
-use crate::{ApiFailure, AppState, access, api_error, oidc_routes::setting};
+use crate::{
+    ApiFailure, AppState, access, api_error,
+    connector_contract::{
+        self, Provider,
+        health::{self, HealthState},
+    },
+    oidc_routes::setting,
+};
 
 const CALLBACK: &str = "/api/connectors/google-workspace/callback";
 
 pub(crate) struct Config {
     workspace: String,
     scope: Scope,
+    secret_file: String,
     fingerprint: Vec<u8>,
     oauth: OAuth,
     secret: ClientSecret,
@@ -27,6 +35,40 @@ pub(crate) struct Config {
 }
 
 impl Config {
+    pub(crate) fn workspace(&self) -> &str {
+        &self.workspace
+    }
+
+    pub(crate) fn client(&self) -> (&OAuth, &ClientSecret) {
+        (&self.oauth, &self.secret)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn fixture(workspace: String, secret_file: &str) -> Arc<Self> {
+        Arc::new(Self {
+            workspace,
+            scope: Scope::new("C01abc".into(), vec!["112233".into()]).unwrap(),
+            secret_file: secret_file.to_owned(),
+            fingerprint: vec![1; 32],
+            oauth: OAuth::new(
+                "fixture",
+                "http://localhost:3000/api/connectors/google-workspace/callback",
+            )
+            .unwrap(),
+            secret: ClientSecret::new("fixture-client-secret".into()),
+            directory: Directory::new().unwrap(),
+        })
+    }
+
+    pub(crate) fn scope(&self) -> &Scope {
+        &self.scope
+    }
+
+    /// Where the client secret was read from; the value itself stays in memory only.
+    pub(crate) fn secret_file(&self) -> &str {
+        &self.secret_file
+    }
+
     pub(crate) fn load(
         policy: &access::AccessPolicy,
         shared_oidc: bool,
@@ -74,13 +116,14 @@ impl Config {
             &redirect,
         ))?)
         .to_vec();
-        let secret = std::fs::read_to_string(file).map_err(|_| invalid())?;
+        let secret = std::fs::read_to_string(&file).map_err(|_| invalid())?;
         if secret.trim().is_empty() {
             return Err(invalid());
         }
         Ok(Some(Arc::new(Self {
             workspace,
             scope,
+            secret_file: file,
             fingerprint,
             oauth: OAuth::new(&client, &redirect).map_err(|_| invalid())?,
             secret: ClientSecret::new(secret.trim().to_owned()),
@@ -90,12 +133,9 @@ impl Config {
 }
 
 async fn lock_policy(state: &AppState, tx: &mut sqlx::PgConnection) -> Result<(), ApiFailure> {
-    let authorized = if let Some(policy) = &state.access.oidc {
-        crate::oidc_store::require_current_policy(tx, policy.generation).await
-    } else {
-        crate::oidc_store::require_preview_policy(tx).await
-    }
-    .map_err(access::unavailable)?;
+    let authorized = access::sign_in_is_current(tx, &state.access)
+        .await
+        .map_err(access::unavailable)?;
     if !authorized {
         return Err(hidden());
     }
@@ -134,7 +174,7 @@ pub(crate) struct GoogleConsentStart {
 }
 
 #[utoipa::path(post,path="/api/connectors/google-workspace/start",operation_id="startGoogleWorkspaceConsent",
-responses((status=200,description="One-time operator consent URL",body=GoogleConsentStart),(status=401,description="Sign-in required"),(status=403,description="Origin refused"),(status=404,description="Connector unavailable in this workspace")))]
+responses((status=200,description="One-time operator consent URL",body=GoogleConsentStart),(status=401,description="Sign-in required"),(status=403,description="Origin refused"),(status=404,description="Connector unavailable in this workspace"),(status=409,description="The connector is disconnected")))]
 pub(crate) async fn start(
     State(state): State<AppState>,
     config: Option<Extension<Arc<Config>>>,
@@ -145,6 +185,12 @@ pub(crate) async fn start(
     let config = config
         .filter(|c| c.workspace == member.workspace_id)
         .ok_or_else(hidden)?;
+    crate::connector_inventory::require_connected(
+        &mut tx,
+        &member.workspace_id,
+        Provider::GoogleWorkspace,
+    )
+    .await?;
     lock_policy(&state, &mut tx).await?;
     let session = state.access.session_digest(&headers).ok_or_else(hidden)?;
     let nonce = access::random_token()
@@ -223,10 +269,13 @@ pub(crate) struct GoogleReceipt<'a> {
 }
 
 #[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
 pub(crate) struct GoogleRun {
     id: String,
     #[schema(value_type=GoogleReceipt)]
     receipt: Value,
+    /// Evidence check recorded for this run.
+    check_id: String,
 }
 
 #[derive(Serialize, sqlx::FromRow, ToSchema)]
@@ -236,17 +285,22 @@ pub(crate) struct GoogleRecordedRun {
     recorded_at: chrono::DateTime<chrono::Utc>,
     #[schema(value_type=GoogleReceipt)]
     receipt: Value,
+    /// Evidence check recorded for this run; absent until a stored receipt is replayed.
+    #[schema(required = true)]
+    check_id: Option<String>,
 }
 
 #[derive(Serialize, ToSchema)]
 pub(crate) struct GoogleLatestRun {
     #[schema(required = true)]
     latest: Option<GoogleRecordedRun>,
+    /// Connection health, recorded separately from every check outcome.
+    health: HealthState,
 }
 
 #[utoipa::path(post,path="/api/connectors/google-workspace/complete",operation_id="completeGoogleWorkspaceConsent",
 request_body(content=Callback,content_type="application/x-www-form-urlencoded"),
-responses((status=200,description="Saved scoped Directory run",body=GoogleRun),(status=400,description="Expired or invalid consent"),(status=401,description="Sign-in required"),(status=403,description="Origin refused"),(status=404,description="Connector unavailable"),(status=502,description="Exchange failed")))]
+responses((status=200,description="Saved scoped Directory run",body=GoogleRun),(status=400,description="Expired or invalid consent"),(status=401,description="Sign-in required"),(status=403,description="Origin refused"),(status=404,description="Connector unavailable"),(status=409,description="The connector is disconnected; nothing was stored"),(status=502,description="Exchange failed")))]
 pub(crate) async fn complete(
     State(state): State<AppState>,
     config: Option<Extension<Arc<Config>>>,
@@ -263,6 +317,7 @@ pub(crate) async fn complete(
         )
         .await
         .map_err(|_| api_error(StatusCode::BAD_GATEWAY, "google_exchange_failed"))?;
+    let started_at = chrono::Utc::now();
     let (observations, source_error) = match grant.collect(&config.directory, &config.scope).await {
         Ok(observations) => (observations, None),
         Err(error) => (Vec::new(), Some(error)),
@@ -272,6 +327,7 @@ pub(crate) async fn complete(
         &headers,
         &member,
         &config.scope,
+        started_at,
         &observations,
         source_error,
     )
@@ -320,6 +376,7 @@ async fn record(
     headers: &HeaderMap,
     member: &access::Member,
     scope: &Scope,
+    started_at: chrono::DateTime<chrono::Utc>,
     observations: &[open_compliance_api::google_workspace::AccountObservation],
     source_error: Option<open_compliance_api::google_workspace::SourceError>,
 ) -> Result<Json<GoogleRun>, ApiFailure> {
@@ -341,15 +398,47 @@ async fn record(
         return Err(hidden());
     }
     lock_session(state, headers, &mut tx).await?;
-    let id: i64 = sqlx::query_scalar("INSERT INTO google_directory_runs (workspace_id,member_id,receipt) VALUES ($1,$2,$3) RETURNING id")
+    // A disconnect since the consent started stops the run it would have stored.
+    crate::connector_inventory::require_connected(
+        &mut tx,
+        &current.workspace_id,
+        Provider::GoogleWorkspace,
+    )
+    .await?;
+    let result = connector_contract::google::result(
+        scope,
+        started_at,
+        chrono::Utc::now(),
+        observations,
+        source_error,
+    );
+    let check_id = connector_contract::store::record(&mut tx, &current.workspace_id, &result)
+        .await
+        .map_err(|_| {
+            api_error(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "google_check_unavailable",
+            )
+        })?;
+    health::record(
+        &mut tx,
+        &current.workspace_id,
+        Provider::GoogleWorkspace,
+        connector_contract::google::health(source_error, !observations.is_empty()),
+    )
+    .await
+    .map_err(access::unavailable)?;
+    let id: i64 = sqlx::query_scalar("INSERT INTO google_directory_runs (workspace_id,member_id,receipt,check_id) VALUES ($1,$2,$3,$4) RETURNING id")
         .bind(&current.workspace_id)
         .bind(&current.member_id)
         .bind(&receipt)
+        .bind(&check_id)
         .fetch_one(&mut *tx).await.map_err(access::unavailable)?;
     tx.commit().await.map_err(access::unavailable)?;
     Ok(Json(GoogleRun {
         id: id.to_string(),
         receipt,
+        check_id,
     }))
 }
 
@@ -360,10 +449,13 @@ pub(crate) async fn latest(
     headers: HeaderMap,
 ) -> Result<Json<GoogleLatestRun>, ApiFailure> {
     let (mut tx, member) = access::workspace_operator(&state, &headers).await?;
-    let latest=sqlx::query_as::<_,GoogleRecordedRun>("SELECT id::text, recorded_at, receipt FROM google_directory_runs WHERE workspace_id=$1 ORDER BY id DESC LIMIT 1")
+    let latest=sqlx::query_as::<_,GoogleRecordedRun>("SELECT id::text, recorded_at, receipt, check_id FROM google_directory_runs WHERE workspace_id=$1 ORDER BY id DESC LIMIT 1")
         .bind(&member.workspace_id).fetch_optional(&mut *tx).await.map_err(access::unavailable)?;
+    let health = health::current(&mut tx, &member.workspace_id, Provider::GoogleWorkspace)
+        .await
+        .map_err(access::unavailable)?;
     tx.commit().await.map_err(access::unavailable)?;
-    Ok(Json(GoogleLatestRun { latest }))
+    Ok(Json(GoogleLatestRun { latest, health }))
 }
 
 #[cfg(test)]

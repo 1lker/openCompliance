@@ -247,8 +247,8 @@ async fn check_exceptions_retain_failed_receipts_and_require_an_independent_acti
     let (_, expired) = call(&app, &read, &operator, None).await;
     assert_eq!(expired["exception"]["state"], "expired");
     assert_eq!(
-        expired["exception"]["decision"],
-        first.1["exception"]["decision"]
+        crate::people::without_status(&expired["exception"]["decision"]),
+        crate::people::without_status(&first.1["exception"]["decision"])
     );
     sqlx::query(
         "UPDATE checks SET description='Later local metadata' WHERE workspace_id=$1 AND id=$2",
@@ -357,13 +357,12 @@ async fn check_exceptions_retain_failed_receipts_and_require_an_independent_acti
 }
 
 #[tokio::test]
-#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+#[ignore = "requires OPEN_COMPLIANCE_EXAMPLE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn bundled_failed_example_requires_explicit_example_mode_for_exception_actions() {
-    let pool = PgPool::connect(
-        &std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap(),
-    )
-    .await
-    .unwrap();
+    let pool =
+        PgPool::connect(&std::env::var("OPEN_COMPLIANCE_EXAMPLE_TEST_DATABASE_URL").unwrap())
+            .await
+            .unwrap();
     sqlx::migrate!().run(&pool).await.unwrap();
     crate::approval_example::seed(&pool, None).await.unwrap();
     let workspace = crate::approval_example::WORKSPACE;
@@ -384,7 +383,13 @@ async fn bundled_failed_example_requires_explicit_example_mode_for_exception_act
         None,
     )
     .await;
-    let (_, list) = call(&default_app, "/api/checks", &operator, None).await;
+    let (_, list) = call(
+        &default_app,
+        "/api/check-summaries?limit=100",
+        &operator,
+        None,
+    )
+    .await;
     let failed = list["checks"]
         .as_array()
         .unwrap()
@@ -415,7 +420,10 @@ async fn bundled_failed_example_requires_explicit_example_mode_for_exception_act
     assert_eq!(pending["exception"]["state"], "pending");
     let (_, denied) = call(&default_app, &read, &operator, None).await;
     assert_eq!(denied["eligible"], false);
-    assert_eq!(denied["exception"], pending["exception"]);
+    // Without example mode no decision can be made on it, and nothing else about it changes.
+    let mut undecidable = pending["exception"].clone();
+    undecidable["state"] = json!("undecidable");
+    assert_eq!(denied["exception"], undecidable);
 }
 
 mod compensating_control;

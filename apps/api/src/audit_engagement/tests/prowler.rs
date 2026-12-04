@@ -31,7 +31,7 @@ async fn scoped_retained_prowler_selections_are_exact_bounded_and_durable() {
     sqlx::migrate!().run(&pool).await.unwrap();
     let ws = access::random_token().unwrap();
     let foreign_ws = access::random_token().unwrap();
-    let app = crate::app(
+    let app = crate::handoff_package::tests::signed_app(
         AppState {
             pool: pool.clone(),
             evidence_store: None,
@@ -73,30 +73,27 @@ async fn scoped_retained_prowler_selections_are_exact_bounded_and_durable() {
     .await;
     let draft = |req: &str, selections: &[Value]| {
         json!({"workspaceId":ws,"memberId":"operator","requestId":req,
-        "title":"Audit","reviewerMemberId":"reviewer","periodFrom":"2026-01-01","periodUntil":"2026-02-01",
+        "title":"Audit","reviewerMemberId":"reviewer","periodFrom":"2026-01-01","accessStartsOn":"2026-01-01", "accessEndsOn":"2999-12-31", "periodUntil":"2026-02-01",
         "selections":[],"prowlerEvidenceSelections":selections})
     };
     let hidden = (StatusCode::NOT_FOUND, json!({"error":"not_found"}));
     let mut wrong_revision = candidates[0].clone();
     wrong_revision["controlRevision"] = json!(2);
     for selection in [&foreign_records[0], &wrong_revision] {
-        assert_eq!(
+        assert_refused(
             call(
                 &app,
                 ENGAGEMENTS,
                 &op,
-                Some(draft("denied", std::slice::from_ref(selection)))
+                Some(draft("denied", std::slice::from_ref(selection))),
             )
             .await,
-            hidden
+            &[named("prowler", selection)],
         );
     }
-    assert_eq!(
+    assert_refused(
         call(&app, ENGAGEMENTS, &op, Some(draft("outside", &outside))).await,
-        (
-            StatusCode::CONFLICT,
-            json!({"error":"selection_unavailable"})
-        )
+        &[named("prowler", &outside[0])],
     );
     let duplicate = [candidates[0].clone(), candidates[0].clone()];
     assert_eq!(
@@ -129,6 +126,7 @@ async fn scoped_retained_prowler_selections_are_exact_bounded_and_durable() {
         .0,
         StatusCode::CONFLICT
     );
+    release(&app, &op, &created).await;
     let root = format!("{ENGAGEMENTS}/{}", created["id"].as_str().unwrap());
     let export = format!("{root}/export");
     let bind = |workspace: &str, member: &str| json!({"workspaceId":workspace,"memberId":member});
@@ -178,13 +176,11 @@ async fn scoped_retained_prowler_selections_are_exact_bounded_and_durable() {
     let get_bytes = async || {
         let response = send(&app, &export, Some(&rev), Some(bind(&ws, "reviewer"))).await;
         assert_eq!(response.status(), StatusCode::OK);
-        to_bytes(response.into_body(), 128 * 1024).await.unwrap()
+        let bytes = to_bytes(response.into_body(), 128 * 1024).await.unwrap();
+        crate::handoff_package::tests::unpack(&bytes)
     };
     let before = get_bytes().await;
-    assert_eq!(
-        serde_json::from_slice::<Value>(&before).unwrap()["prowlerEvidence"],
-        detail["prowlerEvidence"]
-    );
+    assert_eq!(before["prowlerEvidence"], detail["prowlerEvidence"]);
 
     // Later control revisions and even a repair of the source row cannot change the grant's retained projection.
     let mut edit = definition(&ws);
@@ -218,6 +214,7 @@ async fn scoped_retained_prowler_selections_are_exact_bounded_and_durable() {
     );
     let (status, full) = call(&app, ENGAGEMENTS, &op, Some(draft("max", &candidates))).await;
     assert_eq!(status, StatusCode::CREATED, "{full}");
+    release(&app, &op, &full).await;
     let attach_window = format!(
         "{ENGAGEMENTS}/{}/github-window-sample",
         full["id"].as_str().unwrap()

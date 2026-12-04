@@ -7,6 +7,18 @@ permissions:
 jobs:
   verify:
     runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 127.0.0.1:5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 15
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
@@ -17,6 +29,8 @@ jobs:
       - run: cargo fmt --all -- --check
       - run: cargo clippy --locked --workspace --all-targets -- -D warnings
       - run: cargo test --locked --workspace
+      - name: Test database-backed permission boundaries
+        run: scripts/test-database.sh postgres://postgres:postgres@127.0.0.1:5432/postgres
       - name: Check generated API contract
         run: |
           cargo run --quiet --locked -p open-compliance-api -- --print-openapi > apps/web/openapi.json
@@ -34,7 +48,7 @@ jobs:
           EOF
           curl --fail --silent --show-error --retry 20 --retry-all-errors --retry-delay 1 http://127.0.0.1:3000/api/health
           curl --fail --silent --show-error http://127.0.0.1:3000/ | grep -F '<title>Open Compliance</title>'
-          test "$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' http://127.0.0.1:3000/api/checks)" = 401
+          test "$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' http://127.0.0.1:3000/api/check-summaries)" = 401
       - name: Test evidence in Chromium and WebKit
         run: |
           pnpm --dir apps/web exec playwright install --with-deps chromium webkit

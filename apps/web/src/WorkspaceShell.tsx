@@ -1,7 +1,5 @@
 import { AppShell } from "@astryxdesign/core/AppShell";
-import { Badge } from "@astryxdesign/core/Badge";
 import { Button } from "@astryxdesign/core/Button";
-import { Code } from "@astryxdesign/core/Code";
 import { Divider } from "@astryxdesign/core/Divider";
 import { Heading } from "@astryxdesign/core/Heading";
 import { HStack } from "@astryxdesign/core/HStack";
@@ -20,10 +18,15 @@ import { Tooltip } from "@astryxdesign/core/Tooltip";
 import { TopNav, TopNavHeading, TopNavItem } from "@astryxdesign/core/TopNav";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useCallback, useEffect, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from "react";
+import AboutButton from "./about/AboutButton";
 import type { WorkspaceAccess } from "./api";
+import ExampleWorkspaceTag from "./example-roles/ExampleWorkspaceTag";
+import { useExampleIdentity } from "./example-roles/useExampleRoster";
+import { PageHeader } from "./ui/PageHeader";
 import {
   publicViewKeys,
   resolveWorkflowNavGroups,
+  roleLabels,
   views,
   workflowNavGroups,
   type View,
@@ -31,13 +34,6 @@ import {
 import "./workspace-shell.css";
 
 export { resolveWorkflowNavGroups, views, workflowNavGroups };
-
-const roleLabels: Record<WorkspaceAccess["role"], string> = {
-  operator: "Operator",
-  reviewer: "Reviewer",
-  tester: "Tester",
-  participant: "Participant",
-};
 
 const wideViews = new Set<View>(["evidence", "engagements", "findings"]);
 const compactNavQuery = "(width < 1024px)";
@@ -68,7 +64,7 @@ function WorkspacePageHeader({ title, actions }: { title: string; actions?: Reac
       vAlign="center"
       className="workspace-page-header"
     >
-      <Heading level={1} className="workspace-page-title">
+      <Heading level={1}>
         {title}
       </Heading>
       {actions && (
@@ -177,8 +173,9 @@ function WorkspaceRailHeader({
   );
 }
 
-function workspaceMonogram(workspaceId: string): string {
-  return (workspaceId.trim().slice(0, 1) || "W").toUpperCase();
+function workspaceMonogram(label: string): string {
+  const initials = label.trim().split(/\s+/).slice(0, 2).map((word) => word.slice(0, 1)).join("");
+  return (initials || "W").toUpperCase();
 }
 
 function WorkspaceRailDock({
@@ -188,6 +185,8 @@ function WorkspaceRailDock({
   collapsedAppearanceMenu,
   signOutControl,
   collapsedSignOutControl,
+  roleSwitchMenu,
+  collapsedRoleSwitchMenu,
 }: {
   access: WorkspaceAccess;
   roleLabel: string;
@@ -195,15 +194,21 @@ function WorkspaceRailDock({
   collapsedAppearanceMenu: ReactNode;
   signOutControl: ReactNode;
   collapsedSignOutControl: ReactNode;
+  roleSwitchMenu?: ReactNode;
+  collapsedRoleSwitchMenu?: ReactNode;
 }) {
   const { isCollapsed, toggle } = useSideNavCollapse();
+  const { isExampleWorkspace, displayName } = useExampleIdentity(access);
   const renderMode = useSideNavRenderMode();
   const isInDrawer = renderMode === "drawer" || renderMode === "drawer-content";
   const compactRail = isCollapsed && !isInDrawer;
-  const monogram = workspaceMonogram(access.workspaceId);
+  const primaryLabel = displayName ?? roleLabel;
+  const monogram = workspaceMonogram(displayName ?? access.workspaceId);
 
   if (compactRail) {
-    const identityLabel = `Workspace ${access.workspaceId} · ${roleLabel}`;
+    const identityLabel = [primaryLabel, displayName && roleLabel, isExampleWorkspace ? "Example workspace" : access.workspaceId]
+      .filter(Boolean)
+      .join(" · ");
     return (
       <VStack gap={1.5} hAlign="center" className="workspace-rail-dock workspace-rail-dock-collapsed">
         <Tooltip content={identityLabel} placement="end">
@@ -217,7 +222,9 @@ function WorkspaceRailDock({
             <span aria-hidden="true">{monogram}</span>
           </Button>
         </Tooltip>
+        {isExampleWorkspace && collapsedRoleSwitchMenu}
         {collapsedAppearanceMenu}
+        <AboutButton layout="collapsed" />
         {collapsedSignOutControl}
       </VStack>
     );
@@ -233,16 +240,27 @@ function WorkspaceRailDock({
         <span className="workspace-monogram" aria-hidden="true">
           {monogram}
         </span>
-        <HStack gap={1.5} vAlign="center" wrap="wrap" className="workspace-identity-meta">
-          <Code size="inherit" className="workspace-identity-id">
-            <bdi>{access.workspaceId}</bdi>
-          </Code>
-          <Badge variant="neutral" label={roleLabel} className="workspace-role-badge" />
-        </HStack>
+        <VStack gap={0.5} className="workspace-identity-meta">
+          <Text type="label" weight="semibold" className="workspace-identity-name">
+            <bdi>{primaryLabel}</bdi>
+          </Text>
+          {displayName && <Text type="supporting">{roleLabel}</Text>}
+          {isExampleWorkspace ? (
+            <ExampleWorkspaceTag />
+          ) : (
+            <Text type="supporting" className="workspace-identity-workspace">
+              <bdi>{access.workspaceId}</bdi>
+            </Text>
+          )}
+        </VStack>
       </HStack>
       <VStack gap={0.5} className="workspace-rail-utilities">
+        {isExampleWorkspace && roleSwitchMenu && <HStack className="workspace-rail-utility">{roleSwitchMenu}</HStack>}
         <HStack className="workspace-rail-utility">{appearanceMenu}</HStack>
-        {signOutControl}
+        <HStack gap={0.5}>
+          <AboutButton layout="rail" />
+          {signOutControl}
+        </HStack>
       </VStack>
     </VStack>
   );
@@ -256,7 +274,11 @@ export default function WorkspaceShell({
   collapsedAppearanceMenu,
   signOutControl,
   collapsedSignOutControl,
+  roleSwitchMenu,
+  collapsedRoleSwitchMenu,
   actions,
+  description,
+  hasOwnHeader = false,
   onNavigate,
   children,
 }: {
@@ -267,7 +289,12 @@ export default function WorkspaceShell({
   collapsedAppearanceMenu?: ReactNode;
   signOutControl?: ReactNode;
   collapsedSignOutControl?: ReactNode;
+  roleSwitchMenu?: ReactNode;
+  collapsedRoleSwitchMenu?: ReactNode;
   actions?: ReactNode;
+  description?: string;
+  /** The content renders its own PageHeader, as a record detail does with the record's name as its title. */
+  hasOwnHeader?: boolean;
   onNavigate?: (event: MouseEvent) => void;
   children: ReactNode;
 }) {
@@ -323,6 +350,8 @@ export default function WorkspaceShell({
             collapsedAppearanceMenu={collapsedAppearanceMenu ?? appearanceMenu}
             signOutControl={signOutControl}
             collapsedSignOutControl={collapsedSignOutControl ?? signOutControl}
+            roleSwitchMenu={roleSwitchMenu}
+            collapsedRoleSwitchMenu={collapsedRoleSwitchMenu}
           />
         }
       >
@@ -400,6 +429,13 @@ export default function WorkspaceShell({
       : "evidence-page evidence-page-editorial"
     : "evidence-page";
 
+  const title =
+    view === "github"
+      ? "GitHub connection"
+      : view === "applicability-statements"
+        ? "Statement of Applicability"
+        : views[view].label;
+
   return (
     <AppShell
       className={access ? "signed-workspace" : undefined}
@@ -414,16 +450,11 @@ export default function WorkspaceShell({
       topNav={access ? signedInCompactTopNav : publicTopNav}
     >
       <VStack gap={access ? 5 : 6} className={pageWidthClass}>
-        <WorkspacePageHeader
-          title={
-            view === "github"
-              ? "GitHub connection"
-              : view === "applicability-statements"
-                ? "Statement of Applicability"
-                : views[view].label
-          }
-          actions={actions}
-        />
+        {hasOwnHeader ? null : description ? (
+          <PageHeader title={title} description={description} secondaryActions={actions} />
+        ) : (
+          <WorkspacePageHeader title={title} actions={actions} />
+        )}
         {!access && <Divider />}
         {children}
       </VStack>

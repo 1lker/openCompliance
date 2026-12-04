@@ -1,0 +1,327 @@
+import { expect, test, type Page } from "@playwright/test";
+import type { WorkspaceAccess } from "../src/api";
+import type { Control } from "../src/controls/transport";
+import type { components } from "../src/generated/schema";
+import { scanAccessibility } from "./support/accessibility";
+import { notifications } from "./support/toast";
+
+type Pack = components["schemas"]["PackSummary"];
+type Gaps = components["schemas"]["GapView"];
+type Requirement = components["schemas"]["Requirement"];
+
+const operator = { workspaceId: "northwind", memberId: "priya-shah", role: "operator" } satisfies WorkspaceAccess;
+const recordedAt = "2026-12-03T10:00:00Z";
+const iso: Pack = {
+  origin: "shipped", framework: "iso-iec-27001", edition: "2022", name: "ISO/IEC 27001",
+  sourceNote: "Identifiers only.", licenceNote: "Titles are paraphrased.", requirementCount: 10, active: false,
+  activation: null, recorded: null,
+};
+const soc2: Pack = { ...iso, framework: "aicpa-soc2-security", edition: "2017", name: "SOC 2 Security", requirementCount: 33 };
+const gdpr: Pack = { ...iso, framework: "eu-gdpr", edition: "2016/679", name: "GDPR", requirementCount: 41 };
+const custom: Pack = {
+  ...iso, origin: "custom", framework: "northwind-vendor-security", edition: "2026", name: "Northwind vendor security standard",
+  requirementCount: 12, active: true, activation: { active: true, recordedByMemberId: operator.memberId, recordedAt: "2026-11-24T09:30:00Z" },
+  recorded: { recordedByMemberId: operator.memberId, recordedAt: "2026-11-24T09:30:00Z" },
+};
+const control: Control = {
+  id: "12", title: "Quarterly access review", objective: "Review production access every quarter.", scope: "Production",
+  ownerMemberId: operator.memberId, ownerActive: true, applicability: "applicable", applicabilityRationale: null,
+  nextReviewOn: "2027-02-01", createdAt: "2026-12-01T09:00:00Z", createdByMemberId: operator.memberId,
+  revision: 1, revisedAt: "2026-12-01T09:00:00Z", revisedByMemberId: operator.memberId,
+};
+const inventory: Control = { ...control, id: "7", title: "Asset inventory review" };
+
+function packs(isoActive: boolean) {
+  return [{ ...iso, active: isoActive }, { ...soc2 }, { ...gdpr }, custom];
+}
+
+function requirement(identifier: string, title: string, parent: string | null, state: Requirement["state"]): Requirement {
+  return { identifier, title, parent, description: null, state, controls: [], notAdopted: [] };
+}
+
+function mappedTo(source: Control) {
+  return {
+    controlId: source.id, title: source.title, ownerMemberId: operator.memberId, applicability: "applicable" as const,
+    controlRevision: 1, mappedByMemberId: operator.memberId, mappedAt: recordedAt,
+  };
+}
+
+function gaps(accessRuleMapped: boolean): Gaps {
+  const assets = requirement("A.5.9", "Inventory of information and other assets", "A.5", "mapped");
+  assets.controls = [mappedTo(inventory)];
+  const accessRule = requirement("A.5.15", "Access control", "A.5", accessRuleMapped ? "mapped" : "no_control");
+  accessRule.description = "Rules to control physical and logical access to information are established and applied.";
+  if (accessRuleMapped) accessRule.controls = [mappedTo(control)];
+  const requirements = [
+    requirement("A", "Annex A reference controls", null, "section"),
+    requirement("A.5", "Organizational controls", "A", "section"),
+    requirement("A.5.1", "Policies for information security", "A.5", "no_control"),
+    requirement("A.5.2", "Information security roles and responsibilities", "A.5", "no_control"),
+    assets,
+    accessRule,
+    requirement("A.5.16", "Identity management", "A.5", "no_control"),
+    requirement("A.6", "People controls", "A", "section"),
+    requirement("A.6.1", "Screening", "A.6", "no_control"),
+    requirement("A.6.3", "Information security awareness and training", "A.6", "no_control"),
+    requirement("A.8", "Technological controls", "A", "section"),
+    requirement("A.8.5", "Secure authentication", "A.8", "no_control"),
+    requirement("A.8.15", "Logging", "A.8", "no_control"),
+    requirement("A.8.24", "Use of cryptography", "A.8", "no_control"),
+  ];
+  const mapped = requirements.filter((item) => item.state === "mapped").length;
+  const noControl = requirements.filter((item) => item.state === "no_control").length;
+  return {
+    access: operator,
+    pack: { ...iso, active: true, activation: { active: true, recordedByMemberId: operator.memberId, recordedAt }, requirementCount: mapped + noControl },
+    counts: { noControl, mapped },
+    requirements,
+    unmappedCitations: accessRuleMapped ? [] : [{
+      controlId: control.id, controlTitle: control.title, edition: "2022", referenceCode: "A.5.15", requirementIdentifier: "A.5.15",
+    }],
+  };
+}
+
+async function mockSession(page: Page) {
+  await page.route("**/api/session", (route) => route.fulfill({ json: operator }));
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+}
+
+async function mockPackRoutes(page: Page, state: { isoActive: boolean; mapped: boolean; writes: unknown[] }) {
+  await page.route(/\/api\/framework-packs(?:\?|$)/, (route) => route.fulfill({
+    json: { access: operator, packs: packs(state.isoActive), nextBefore: null },
+  }));
+  await page.route("**/api/framework-packs/shipped/iso-iec-27001/2022/activation", (route) => {
+    state.writes.push(route.request().postDataJSON());
+    state.isoActive = true;
+    return route.fulfill({ json: { access: operator, pack: { ...iso, active: true } } });
+  });
+  await page.route("**/api/framework-packs/shipped/iso-iec-27001/2022/requirements", (route) => route.fulfill({ json: gaps(state.mapped) }));
+  await page.route("**/api/framework-packs/shipped/iso-iec-27001/2022/mappings", (route) => {
+    state.writes.push(route.request().postDataJSON());
+    state.mapped = true;
+    return route.fulfill({ status: 201, json: { access: operator, mapping: {
+      id: "5", requirementIdentifier: "A.5.15", controlId: control.id, controlRevision: 1,
+      mappedByMemberId: operator.memberId, mappedAt: recordedAt,
+    } } });
+  });
+  await page.route(/\/api\/controls(?:\?|$)/, (route) => route.fulfill({
+    json: { access: operator, controls: [control, inventory], nextBefore: null },
+  }));
+}
+
+test("activates a shipped pack, lists requirements with no control and maps a control from the requirement", async ({ page }) => {
+  await mockSession(page);
+  const state = { isoActive: false, mapped: false, writes: [] as unknown[] };
+  await mockPackRoutes(page, state);
+
+  await page.goto("/?view=frameworks");
+  const header = page.locator("header.workspace-page-header");
+  await expect(header.getByRole("button", { name: "Import custom pack" })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Import custom pack/ })).toHaveCount(1);
+  await expect(page.getByText("Custom pack", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Activate ISO/IEC 27001" }).click();
+  await expect(page).toHaveURL(/pack=shipped%2Fiso-iec-27001%2F2022/);
+  expect(state.writes[0]).toMatchObject({ workspaceId: operator.workspaceId, memberId: operator.memberId, active: true });
+
+  await expect(page.getByRole("heading", { name: "ISO/IEC 27001", level: 2 })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Back to frameworks" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Map control", exact: true })).toBeEnabled();
+  await expect(page.getByText("No control").first()).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Unmapped citations" })).toBeVisible();
+  expect(await page.locator("body").innerText()).not.toContain("%");
+
+  await page.getByRole("treeitem", { name: /A\.5\.15/ }).click();
+  await expect(page).toHaveURL(/requirement=A\.5\.15/);
+  const detail = page.getByRole("heading", { name: /A\.5\.15 Access control/ });
+  if ((page.viewportSize()?.width ?? 0) < 1024) await expect(detail).toBeFocused();
+  else await expect(detail).toBeVisible();
+  await page.getByRole("region", { name: /A\.5\.15 Access control/ }).getByRole("button", { name: "Map control" }).click();
+  const drawer = page.getByRole("dialog", { name: "Map control" });
+  await expect(drawer.getByRole("button", { name: /^Requirement/ })).toContainText("A.5.15 Access control");
+  await drawer.getByRole("button", { name: /^Control/ }).click();
+  await page.getByRole("option", { name: new RegExp(control.title) }).click();
+  await drawer.getByRole("button", { name: "Map control" }).click();
+  await expect(page.getByLabel("Notifications").getByText(`${control.title} mapped to A.5.15.`)).toBeVisible();
+  expect(state.writes[1]).toMatchObject({ requirementIdentifier: "A.5.15", controlId: control.id });
+  await expect(page.getByRole("link", { name: control.title })).toBeVisible();
+
+  const results = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
+  expect(results.violations).toEqual([]);
+});
+
+test("maps a control from an unmapped citation with the requirement and control chosen for the user", async ({ page }) => {
+  await mockSession(page);
+  const state = { isoActive: true, mapped: false, writes: [] as unknown[] };
+  await mockPackRoutes(page, state);
+  await page.goto("/?view=frameworks&pack=shipped%2Fiso-iec-27001%2F2022");
+  await page.getByRole("button", { name: `Map ${control.title} to A.5.15` }).click();
+  const drawer = page.getByRole("dialog", { name: "Map control" });
+  await expect(drawer.getByRole("button", { name: /^Requirement/ })).toContainText("A.5.15 Access control");
+  await expect(drawer.getByRole("button", { name: /^Control/ })).toContainText(control.title);
+  await drawer.getByRole("button", { name: "Map control" }).click();
+  await expect(page).toHaveURL(/requirement=A\.5\.15/);
+  expect(state.writes).toEqual([expect.objectContaining({ requirementIdentifier: "A.5.15", controlId: control.id })]);
+});
+
+test("lists frameworks as a register with search, a status filter and a result count", async ({ page }) => {
+  await mockSession(page);
+  await mockPackRoutes(page, { isoActive: false, mapped: false, writes: [] });
+  await page.goto("/?view=frameworks");
+  await expect(page.getByRole("status").filter({ hasText: "4 frameworks" })).toBeVisible();
+  await page.getByRole("radio", { name: "Active", exact: true }).click();
+  await expect(page.getByRole("status").filter({ hasText: "1 of 4 frameworks" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Deactivate Northwind vendor security standard" })).toBeVisible();
+  await page.getByRole("radio", { name: "All", exact: true }).click();
+  await page.getByRole("textbox", { name: "Search frameworks" }).fill("gdpr");
+  await expect(page.getByRole("status").filter({ hasText: "1 of 4 frameworks" })).toBeVisible();
+  await page.getByRole("textbox", { name: "Search frameworks" }).fill("nothing like this");
+  await expect(page.getByRole("heading", { name: "No frameworks match" })).toBeVisible();
+  await page.getByRole("button", { name: "Clear filters" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "4 frameworks" })).toBeVisible();
+});
+
+test("gives every navigation item its own icon", async ({ page }) => {
+  await mockSession(page);
+  await mockPackRoutes(page, { isoActive: false, mapped: false, writes: [] });
+  await page.goto("/?view=frameworks");
+  if ((page.viewportSize()?.width ?? 0) < 1024) await page.getByRole("button", { name: "Open navigation" }).click();
+  const icons = await page.locator("a.workspace-sidebar-link:visible").evaluateAll((links) =>
+    links.map((link) => ({ label: link.textContent?.trim(), icon: link.querySelector("svg")?.outerHTML ?? "" })));
+  expect(icons.length).toBeGreaterThan(8);
+  expect(icons.every((item) => item.icon !== "")).toBe(true);
+  expect(new Set(icons.map((item) => item.icon)).size).toBe(icons.length);
+});
+
+test("filters to requirements with no control", async ({ page }) => {
+  await mockSession(page);
+  await page.route("**/api/framework-packs/shipped/iso-iec-27001/2022/requirements", (route) => route.fulfill({ json: gaps(true) }));
+  await page.goto("/?view=frameworks&pack=shipped%2Fiso-iec-27001%2F2022");
+  await expect(page.getByRole("treeitem", { name: /A\.5\.15/ })).toBeVisible();
+  await page.getByRole("radio", { name: "No control" }).click();
+  await expect(page.getByRole("treeitem", { name: /A\.5\.15/ })).toHaveCount(0);
+  await expect(page.getByRole("treeitem", { name: /A\.5\.1 / })).toBeVisible();
+});
+
+test("reports malformed rows by line and imports nothing", async ({ page }) => {
+  await mockSession(page);
+  const imports: string[] = [];
+  await page.route(/\/api\/framework-packs(?:\?|$)/, (route) => route.fulfill({
+    json: { access: operator, packs: packs(false), nextBefore: null },
+  }));
+  await page.route("**/api/framework-packs/imports/preview", (route) => route.fulfill({ json: {
+    access: operator, problems: [{ code: "malformed_row", line: 3, identifier: null }],
+    framework: null, edition: null, name: null, requirements: [], unchanged: false,
+  } }));
+  await page.route("**/api/framework-packs/imports", (route) => {
+    imports.push(route.request().url());
+    return route.fulfill({ status: 500, json: { error: "unexpected" } });
+  });
+  await page.goto("/?view=frameworks");
+  await page.getByRole("button", { name: "Import custom pack" }).click();
+  const drawer = page.getByRole("dialog", { name: "Import custom pack" });
+  await drawer.locator('input[type="file"]').setInputFiles({
+    name: "ops.csv", mimeType: "text/csv", buffer: Buffer.from("identifier,title,parent\nR1,Root,\nR2,\"broken,R1\n"),
+  });
+  await drawer.getByRole("textbox", { name: /^Framework identifier/ }).fill("northwind-vendor-security");
+  await drawer.getByRole("textbox", { name: /^Framework name/ }).fill("Northwind vendor security standard");
+  await drawer.getByRole("textbox", { name: /^Edition/ }).fill("2026");
+  await drawer.getByRole("textbox", { name: /^Source note/ }).fill("Written by Northwind security");
+  await drawer.getByRole("textbox", { name: /^Licence note/ }).fill("Internal use at Northwind");
+  await drawer.getByRole("button", { name: "Check file" }).click();
+  await expect(drawer.getByText("Line 3")).toBeVisible();
+  await expect(drawer.getByRole("button", { name: "Import and activate" })).toHaveCount(0);
+  expect(imports).toEqual([]);
+  await page.screenshot({ path: test.info().outputPath("import-problems.png"), fullPage: true });
+});
+
+test("shows the unavailable state when the workspace refuses framework packs", async ({ page }) => {
+  await mockSession(page);
+  await page.route(/\/api\/framework-packs(?:\?|$)/, (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
+  await page.goto("/?view=frameworks");
+  await expect(page.getByRole("heading", { name: "Frameworks unavailable" })).toBeVisible();
+});
+
+async function failActivation(page: Page, writes: unknown[], failures: number) {
+  await page.route(/\/api\/framework-packs(?:\?|$)/, (route) => route.fulfill({
+    json: { access: operator, packs: [iso, custom], nextBefore: null },
+  }));
+  await page.route("**/api/framework-packs/shipped/iso-iec-27001/2022/activation", (route) => {
+    writes.push(route.request().postDataJSON());
+    if (writes.length <= failures) return route.fulfill({ status: 500, json: { error: "unexpected" } });
+    return route.fulfill({ json: { access: operator, pack: { ...iso, active: true } } });
+  });
+}
+
+function toastCount(page: Page) {
+  return notifications(page).getByRole("button", { name: "Dismiss notification" });
+}
+
+test("a failure repeated shows one toast, whose Retry sends the same request again", async ({ page }) => {
+  await mockSession(page);
+  const writes: unknown[] = [];
+  await failActivation(page, writes, 2);
+  await page.goto("/?view=frameworks");
+  const activate = page.getByRole("button", { name: "Activate ISO/IEC 27001" });
+  await activate.click();
+  await expect(toastCount(page)).toHaveCount(1);
+  await activate.click();
+  await expect.poll(() => writes.length).toBe(2);
+  await expect(activate).toBeEnabled();
+  await expect(toastCount(page)).toHaveCount(1);
+  await notifications(page).getByRole("button", { name: "Retry" }).click();
+  await expect.poll(() => writes.length).toBe(3);
+  expect(writes[2]).toEqual(writes[0]);
+  await expect(page).toHaveURL(/pack=shipped%2Fiso-iec-27001%2F2022/);
+  await expect(toastCount(page)).toHaveCount(1);
+});
+
+test("opening a form closes a lasting error toast, so the form's own buttons are not covered", async ({ page }) => {
+  await mockSession(page);
+  await failActivation(page, [], Number.POSITIVE_INFINITY);
+  await page.goto("/?view=frameworks");
+  await page.getByRole("button", { name: "Activate ISO/IEC 27001" }).click();
+  await expect(toastCount(page)).toHaveCount(1);
+  await page.getByRole("button", { name: "Import custom pack" }).click();
+  const drawer = page.getByRole("dialog", { name: "Import custom pack" });
+  await expect(drawer).toBeVisible();
+  await expect(toastCount(page)).toHaveCount(0);
+  for (const name of ["Check file", "Cancel"]) {
+    const button = drawer.getByRole("button", { name, exact: true });
+    await button.scrollIntoViewIfNeeded();
+    const onTop = await button.evaluate((element) => {
+      const box = element.getBoundingClientRect();
+      return element.contains(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2));
+    });
+    expect(onTop).toBe(true);
+  }
+});
+
+test("an error toast closes with the screen that raised it", async ({ page }) => {
+  await mockSession(page);
+  await failActivation(page, [], Number.POSITIVE_INFINITY);
+  await page.route("**/api/framework-packs/custom/northwind-vendor-security/2026/requirements", (route) => route.fulfill({ json: gaps(false) }));
+  await page.goto("/?view=frameworks");
+  await page.getByRole("button", { name: "Activate ISO/IEC 27001" }).click();
+  await expect(notifications(page).getByRole("button", { name: "Retry" })).toBeVisible();
+  await page.getByRole("link", { name: custom.name }).click();
+  await expect(page).toHaveURL(/pack=custom/);
+  await expect(toastCount(page)).toHaveCount(0);
+});
+
+test("Undo of a deactivation keeps the person on the frameworks list", async ({ page }) => {
+  await mockSession(page);
+  let active = true;
+  await page.route(/\/api\/framework-packs(?:\?|$)/, (route) => route.fulfill({
+    json: { access: operator, packs: [iso, { ...custom, active }], nextBefore: null },
+  }));
+  await page.route("**/api/framework-packs/custom/northwind-vendor-security/2026/activation", (route) => {
+    active = (route.request().postDataJSON() as { active: boolean }).active;
+    return route.fulfill({ json: { access: operator, pack: { ...custom, active } } });
+  });
+  await page.goto("/?view=frameworks");
+  await page.getByRole("button", { name: `Deactivate ${custom.name}` }).click();
+  await notifications(page).getByRole("button", { name: "Undo" }).click();
+  await expect.poll(() => active).toBe(true);
+  await expect(page.getByRole("button", { name: `Deactivate ${custom.name}` })).toBeVisible();
+  expect(new URL(page.url()).searchParams.get("pack")).toBeNull();
+});

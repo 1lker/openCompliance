@@ -1,0 +1,26 @@
+.test-catalog {
+  overflow-wrap: anywhere;
+}
+
+.test-catalog-mono {
+  font-family: var(--font-family-code);
+}
+
+.test-catalog-filters > :first-child {
+  flex: 1 1 16rem;
+  max-width: 24rem;
+}
+
+.test-catalog-count {
+  margin-inline-start: auto;
+  padding-block-end: var(--spacing-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.test-catalog-strip {
+  box-sizing: border-box;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-container);
+  background-color: var(--oc-card-bg, var(--color-background-card));
+  padding: var(--spacing-3) var(--spacing-4);
+}

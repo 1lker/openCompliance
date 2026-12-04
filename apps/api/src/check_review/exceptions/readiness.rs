@@ -8,12 +8,16 @@ use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, types::Json as DbJson};
 use utoipa::ToSchema;
 
-use super::{EXCEPTION_STATE, ExceptionDecisionKind, ExceptionState};
+use super::{
+    ExceptionDecisionKind, ExceptionState,
+    undecidable::{settled_state_sql, undecidable_ids},
+};
 use crate::{
     ApiError, ApiFailure, AppState,
     access::{self, Member},
     api_error,
     control_register::positive_id,
+    people::{PersonRef, person_json},
 };
 
 const PAGE_SIZE: usize = 30;
@@ -59,6 +63,9 @@ struct ExceptionReadinessRow {
     evidence_revision_digest: String,
     pinned_check_result: PinnedExceptionCheckResult,
     owner_member_id: String,
+    /// The owner by display name. Whether they are still a member of the workspace is
+    /// `owner.active`; `ownerActive` is whether they are still an operator.
+    owner: PersonRef,
     owner_active: bool,
     expires_at: DateTime<Utc>,
     state: ExceptionState,
@@ -69,10 +76,13 @@ struct ExceptionReadinessRow {
 
 #[derive(Deserialize, Serialize, ToSchema)]
 struct ExceptionReadinessCounts {
+    /// Waiting for a decision a reviewer can still make.
     pending: i64,
     approved: i64,
     rejected: i64,
     expired: i64,
+    /// Proposed, never decided, and past deciding: the run's evidence changed after the proposal.
+    undecidable: i64,
 }
 
 #[derive(FromRow)]
@@ -98,7 +108,7 @@ pub(crate) struct ExceptionReadinessPage {
 #[utoipa::path(
     get, path = "/api/workspace/readiness/exceptions", operation_id = "listExceptionReadiness",
     params(
-        ("scope" = Option<ExceptionReadinessScope>, Query, description = "Open (default) for pending and approved, closed for expired and rejected"),
+        ("scope" = Option<ExceptionReadinessScope>, Query, description = "Open (default) for pending and approved, closed for expired, rejected and undecidable"),
         ("afterExpiresAt" = Option<String>, Query, description = "UTC expiry from nextAfter"),
         ("afterExceptionId" = Option<String>, Query, description = "Exception ID from nextAfter"),
         ("afterCheckId" = Option<String>, Query, description = "Check ID from nextAfter")
@@ -143,12 +153,14 @@ pub(crate) async fn list(
     };
     let scope = match query.scope {
         ExceptionReadinessScope::Open => "state IN ('pending','approved')",
-        ExceptionReadinessScope::Closed => "state IN ('rejected','expired')",
+        ExceptionReadinessScope::Closed => "state IN ('rejected','expired','undecidable')",
     };
+    let undecidable = undecidable_ids(&state, &mut tx, &member.workspace_id, None).await?;
+    let state_sql = settled_state_sql("$6");
     let snapshot = sqlx::query_as::<_, Snapshot>(&format!(
         "WITH classified AS MATERIALIZED (
              SELECT p.workspace_id,p.check_id,p.id,p.evidence_revision_digest,p.owner_member_id,p.expires_at,
-                    d.decision,{EXCEPTION_STATE} AS state
+                    d.decision,{state_sql} AS state
              FROM check_exception_proposals p
              LEFT JOIN check_exception_decisions d
                ON (d.workspace_id,d.check_id,d.exception_id)=(p.workspace_id,p.check_id,p.id)
@@ -163,13 +175,15 @@ pub(crate) async fn list(
                     'pending',count(*) FILTER (WHERE state='pending'),
                     'approved',count(*) FILTER (WHERE state='approved'),
                     'rejected',count(*) FILTER (WHERE state='rejected'),
-                    'expired',count(*) FILTER (WHERE state='expired')
+                    'expired',count(*) FILTER (WHERE state='expired'),
+                    'undecidable',count(*) FILTER (WHERE state='undecidable')
                 ) FROM classified) AS counts,
                 COALESCE((SELECT jsonb_agg(jsonb_build_object(
                     'exceptionId',page.id::text,'checkId',page.check_id,
                     'checkTitle',receipt.evidence->'title','pinnedCheckResult',receipt.evidence->'status',
                     'evidenceRevisionDigest',page.evidence_revision_digest,'expiresAt',page.expires_at,
                     'state',page.state,'recordedDecision',page.decision,'ownerMemberId',page.owner_member_id,
+                    'owner',{owner},
                     'ownerActive',EXISTS (
                         SELECT 1 FROM workspace_members owner WHERE owner.workspace_id=page.workspace_id
                         AND owner.member_id=page.owner_member_id AND owner.role='operator'
@@ -183,12 +197,14 @@ pub(crate) async fn list(
                 JOIN review_evidence_receipts receipt
                   ON (receipt.workspace_id,receipt.check_id,receipt.evidence_revision_digest)=
                      (page.workspace_id,page.check_id,page.evidence_revision_digest)), '[]'::jsonb) AS exceptions",
+        owner = person_json("page.workspace_id", "page.owner_member_id"),
     ))
     .bind(&member.workspace_id)
     .bind(cursor.map(|(expires, _, _)| expires))
     .bind(cursor.map(|(_, id, _)| id))
     .bind(cursor.map(|(_, _, check)| check))
     .bind((PAGE_SIZE + 1) as i64)
+    .bind(&undecidable)
     .fetch_one(&mut *tx)
     .await
     .map_err(access::unavailable)?;

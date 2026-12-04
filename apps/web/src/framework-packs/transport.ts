@@ -1,0 +1,103 @@
+import type { WorkspaceAccess } from "../api";
+import { ControlScopeError, requestControlResponse } from "../controls/transport";
+import type { components } from "../generated/schema";
+
+export type PackSummary = components["schemas"]["PackSummary"];
+export type GapView = components["schemas"]["GapView"];
+export type Requirement = components["schemas"]["Requirement"];
+export type RequirementState = components["schemas"]["RequirementState"];
+export type ImportPreview = components["schemas"]["ImportPreview"];
+export type PackProblem = components["schemas"]["PackProblem"];
+export type ImportPack = components["schemas"]["ImportPack"];
+type ImportSource =
+  | { format: "json"; content: string }
+  | { format: "csv"; content: string; framework: string; name: string; edition: string; sourceNote: string; licenceNote: string };
+
+export type PackKey = Pick<PackSummary, "origin" | "framework" | "edition">;
+
+const packsPath = "/api/framework-packs";
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+export function packKey(pack: PackKey) {
+  return `${pack.origin}/${pack.framework}/${pack.edition}`;
+}
+
+export function parsePackKey(value: string | null): PackKey | undefined {
+  const [origin, framework, edition, ...rest] = (value ?? "").split("/");
+  if (rest.length || !framework || !edition || (origin !== "shipped" && origin !== "custom")) return undefined;
+  return { origin, framework, edition };
+}
+
+function packPath(pack: PackKey, suffix: string) {
+  return `${packsPath}/${pack.origin}/${encodeURIComponent(pack.framework)}/${encodeURIComponent(pack.edition)}/${suffix}`;
+}
+
+export function newRequestId() {
+  return Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+function isPack(value: unknown): value is PackSummary {
+  return isRecord(value) && (value.origin === "shipped" || value.origin === "custom")
+    && typeof value.framework === "string" && typeof value.edition === "string" && typeof value.name === "string"
+    && typeof value.requirementCount === "number" && typeof value.active === "boolean";
+}
+
+export async function listPacks(access: WorkspaceAccess, signal: AbortSignal): Promise<PackSummary[]> {
+  const { payload, status } = await requestControlResponse(packsPath, access, { signal });
+  const packs = payload.packs;
+  if (status !== 200 || !Array.isArray(packs) || !packs.every(isPack)) throw new ControlScopeError();
+  return packs;
+}
+
+export async function setActivation(access: WorkspaceAccess, pack: PackKey, active: boolean, requestId: string, signal: AbortSignal) {
+  const { payload } = await requestControlResponse(packPath(pack, "activation"), access, {
+    method: "POST", headers: { "Content-Type": "application/json" }, signal,
+    body: JSON.stringify({ workspaceId: access.workspaceId, memberId: access.memberId, requestId, active }),
+  });
+  if (!isPack(payload.pack) || payload.pack.active !== active) throw new ControlScopeError();
+  return payload.pack;
+}
+
+export async function readGaps(access: WorkspaceAccess, pack: PackKey, signal: AbortSignal): Promise<GapView> {
+  const { payload, status } = await requestControlResponse(packPath(pack, "requirements"), access, { signal });
+  if (status !== 200 || !isPack(payload.pack) || !Array.isArray(payload.requirements) || !isRecord(payload.counts)
+    || !Array.isArray(payload.unmappedCitations)) throw new ControlScopeError();
+  return payload as unknown as GapView;
+}
+
+export async function mapControl(
+  access: WorkspaceAccess, pack: PackKey, requirementIdentifier: string, controlId: string, requestId: string, signal: AbortSignal,
+) {
+  const { payload, status } = await requestControlResponse(packPath(pack, "mappings"), access, {
+    method: "POST", headers: { "Content-Type": "application/json" }, signal,
+    body: JSON.stringify({ workspaceId: access.workspaceId, memberId: access.memberId, requestId, requirementIdentifier, controlId }),
+  });
+  if (!isRecord(payload.mapping) || payload.mapping.controlId !== controlId
+    || payload.mapping.requirementIdentifier !== requirementIdentifier) throw new ControlScopeError();
+  return status;
+}
+
+function importBody(access: WorkspaceAccess, source: ImportSource, requestId: string) {
+  return JSON.stringify({ workspaceId: access.workspaceId, memberId: access.memberId, requestId, ...source });
+}
+
+export async function previewImport(access: WorkspaceAccess, source: ImportSource, requestId: string, signal: AbortSignal) {
+  const { payload } = await requestControlResponse(`${packsPath}/imports/preview`, access, {
+    method: "POST", headers: { "Content-Type": "application/json" }, signal, body: importBody(access, source, requestId),
+  });
+  if (!Array.isArray(payload.problems) || !Array.isArray(payload.requirements)) throw new ControlScopeError();
+  return payload as unknown as ImportPreview;
+}
+
+export async function importPack(access: WorkspaceAccess, source: ImportSource, requestId: string, signal: AbortSignal) {
+  const { payload } = await requestControlResponse(`${packsPath}/imports`, access, {
+    method: "POST", headers: { "Content-Type": "application/json" }, signal, body: importBody(access, source, requestId),
+  });
+  if (!isPack(payload.pack) || payload.pack.origin !== "custom") throw new ControlScopeError();
+  return payload.pack;
+}
+
+export type { ImportSource };

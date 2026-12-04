@@ -1,5 +1,5 @@
+import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { Code } from "@astryxdesign/core/Code";
 import { Heading } from "@astryxdesign/core/Heading";
 import { HStack } from "@astryxdesign/core/HStack";
 import { List, ListItem } from "@astryxdesign/core/List";
@@ -14,6 +14,8 @@ import { ScopePageActions } from "../program-scope/ScopeRecords";
 import { bounded, useScopeRecords } from "../program-scope/useScopeRecords";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import { assignAcknowledgement, listPolicyAssignments } from "./transport";
+import { MemberPerson } from "../people/useMemberPeople";
+import { useActionToast } from "../ui/feedback";
 
 type Props = { access: WorkspaceAccess; revision: PolicyRevision; onScopeError: (failure: unknown) => void };
 
@@ -23,7 +25,7 @@ function Assignments({ access, revision, onScopeError }: Props) {
   const [returned, setReturned] = useState<ReadonlySet<string>>(() => new Set());
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
+  const toast = useActionToast();
   const pending = useRef(false);
   const request = useRef<{ recipient: string; nonce: string } | undefined>(undefined);
   const headingId = useId();
@@ -57,14 +59,14 @@ function Assignments({ access, revision, onScopeError }: Props) {
       if (signal.aborted) return;
       request.current = undefined;
       records.remember(saved);
-      setNotice(saved.active ? "Acknowledgement assigned." : "The previous assignment is revoked.");
+      toast.done(saved.active ? "Acknowledgement assigned." : "The previous assignment is revoked.");
       setForm(false);
     } catch (failure) {
       if (signal.aborted) return;
       const code = failure instanceof ControlApiError ? failure.code : undefined;
       if (code === "policy_acknowledgement_already_assigned") {
         setForm(false);
-        setNotice("An active assignment already exists for this participant.");
+        toast.failed("An active assignment already exists for this participant.");
         void records.load();
       } else if (failure instanceof ApiError && failure.status === 404) {
         try {
@@ -90,9 +92,8 @@ function Assignments({ access, revision, onScopeError }: Props) {
       <HStack gap={2} vAlign="center" justify="between" wrap="wrap">
         <Heading level={4} id={`${headingId}-heading`}>Policy acknowledgements</Heading>
         {!form && <Button label="Assign acknowledgement" variant="secondary" ref={assignButton} isDisabled={!records.page || records.status === "loading"}
-          onClick={() => { setParticipant(""); setReturned(new Set()); setError(""); setNotice(""); setForm(true); }} />}
+          onClick={() => { setParticipant(""); setReturned(new Set()); setError(""); toast.clearFailures(); setForm(true); }} />}
       </HStack>
-      {notice && <Text as="p" role="status">{notice}</Text>}
       {form && (
         <form noValidate onSubmit={(event) => void submit(event)}>
           <VStack gap={3}>
@@ -101,7 +102,7 @@ function Assignments({ access, revision, onScopeError }: Props) {
             <AssignmentMemberSelector access={access} role="participant" label="Participant" value={participant} onChange={setParticipant}
               onReturnedIdsChange={setReturned} onAuthFailure={(failure) => void records.rejectScope(failure ?? new ControlScopeError())}
               isDisabled={busy} isRequired />
-            {error && <Text as="p" role="alert">{error}</Text>}
+            {error && <Banner status="error" role="alert" title={error} />}
             <HStack gap={2} wrap="wrap">
               <Button label="Send assignment" type="submit" variant="primary" isLoading={busy} />
               <Button label="Cancel" variant="ghost" isDisabled={busy} onClick={() => setForm(false)} />
@@ -112,7 +113,7 @@ function Assignments({ access, revision, onScopeError }: Props) {
       {records.page?.items.length ? (
         <List aria-label="Acknowledgement assignments" density="compact" hasDividers>
           {records.page.items.map((item) => (
-            <ListItem key={item.id} label={<Code>{item.recipientMemberId}</Code>} description={(
+            <ListItem key={item.id} label={<MemberPerson person={item.recipient} memberId={item.recipientMemberId} />} description={(
               <VStack gap={1}>
                 <Text type="supporting">{item.active ? "Active" : "Revoked"} · {item.acknowledgedAt ? "Acknowledged" : "Pending"}</Text>
                 <Text type="supporting">Assigned <CheckTimestamp value={item.assignedAt} /></Text>

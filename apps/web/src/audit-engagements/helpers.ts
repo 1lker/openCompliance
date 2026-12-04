@@ -1,18 +1,26 @@
 import { ApiError, type Check, type Observation, type WorkspaceAccess } from "../api";
 import { isProgramRecordId } from "../program-scope/transport";
 import { isRevisionNumber } from "../controls/controlChoices";
+import { isPersonOf, peopleOf } from "../people/personRecord";
 import type {
   AuditEngagement,
   AuditFeedbackEvent,
   FeedbackSelection,
   AuditFeedbackKind,
   AuditSelection,
+  EngagementReviewer,
+  EngagementState,
   ExternalFinding,
   ExternalReport,
   ParsedEngagementParams,
+  PeriodRecord,
+  PeriodState,
+  PinnedProwlerCandidate,
   ProwlerEvidenceSelection,
+  RecordPeriod,
   RecordedDisposition,
   ReportOutcome,
+  SelectedManualEvidence,
 } from "./types";
 
 const VALID_ID_PATTERN = /^[a-z0-9_-]{1,64}$/;
@@ -68,12 +76,97 @@ export function isAuditSelection(value: unknown): value is AuditSelection {
   return false;
 }
 
+const PERIOD_STATUSES = ["in_period", "outside_period", "unavailable"];
+const GOVERNING_DATE_KINDS = [
+  "pull_request_merged", "checked", "assessed", "evidence_dated", "observed",
+];
+const PERIOD_RECORD_KINDS = ["check", "report", "manual_evidence", "prowler", "document_version"];
+
+/** Shape check for one per-record period answer returned by the API. */
+export function isRecordPeriod(value: unknown): value is RecordPeriod {
+  if (!isRecord(value) || !isRecord(value.record)) return false;
+  if (typeof value.status !== "string" || !PERIOD_STATUSES.includes(value.status)) return false;
+  if (typeof value.record.kind !== "string" || !PERIOD_RECORD_KINDS.includes(value.record.kind)) return false;
+  if (value.status === "unavailable") return value.governingDate === undefined;
+  return isValidIsoDate(value.governingDate)
+    && typeof value.governingDateKind === "string"
+    && GOVERNING_DATE_KINDS.includes(value.governingDateKind);
+}
+
+/** Identity of a record in period answers; check records with a digest are identified by revision. */
+export function periodKey(record: PeriodRecord): string {
+  switch (record.kind) {
+    case "check":
+      return record.evidenceRevisionDigest
+        ? `check:${record.checkId}:${record.evidenceRevisionDigest}` : `check:${record.checkId}`;
+    case "report":
+      return `report:${record.findingId}:${record.reportId}`;
+    case "manual_evidence":
+      return `manual:${record.controlId}:${record.manualEvidenceId}`;
+    case "prowler":
+      return `prowler:${record.controlId}:${record.controlRevision}:${record.prowlerEvidenceId}`;
+    case "document_version":
+      return `document:${record.controlId}:${record.pinId}`;
+  }
+}
+
+/** The record a selected check revision or external report puts to the period check. */
+export function selectionRecord(selection: AuditSelection): PeriodRecord {
+  return selection.kind === "check"
+    ? { kind: "check", checkId: selection.checkId, evidenceRevisionDigest: selection.evidenceRevisionDigest }
+    : { kind: "report", findingId: selection.findingId, reportId: selection.reportId };
+}
+
+export function manualRecord({ selection }: SelectedManualEvidence): PeriodRecord {
+  return { kind: "manual_evidence", controlId: selection.controlId, manualEvidenceId: selection.manualEvidenceId };
+}
+
+export function prowlerRecord({ selection }: PinnedProwlerCandidate): PeriodRecord {
+  return {
+    kind: "prowler",
+    controlId: selection.controlId,
+    controlRevision: selection.controlRevision,
+    prowlerEvidenceId: selection.prowlerEvidenceId,
+  };
+}
+
+const PERIOD_STATES: ReadonlySet<unknown> = new Set<PeriodState>(["not_started", "in_progress", "ended"]);
+const ENGAGEMENT_STATES: ReadonlySet<unknown> = new Set<EngagementState>([
+  "draft", "access_scheduled", "released", "in_review", "completed", "access_ended", "reviewer_removed",
+]);
+
+function isCount(value: unknown): value is number {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+}
+
+function isOptionalTimestamp(value: unknown): value is string | null {
+  return value === null || isTimestamp(value);
+}
+
+function isOptionalText(value: unknown): value is string | null {
+  return value === null || typeof value === "string";
+}
+
+export function isEngagementReviewer(value: unknown): value is EngagementReviewer {
+  return isRecord(value)
+    && isNonEmptyString(value.memberId)
+    && isOptionalText(value.displayName)
+    && typeof value.lead === "boolean"
+    && isTimestamp(value.invitedAt)
+    && (value.invitedByMemberId === null || isNonEmptyString(value.invitedByMemberId))
+    && isOptionalText(value.invitedByDisplayName)
+    && isOptionalTimestamp(value.removedAt)
+    && isOptionalText(value.removedByDisplayName)
+    && typeof value.signedIn === "boolean";
+}
+
 export function isAuditEngagement(value: unknown): value is AuditEngagement {
   return isRecord(value)
+    && PERIOD_STATES.has(value.periodState)
     && isNonEmptyString(value.id)
     && isNonEmptyString(value.workspaceId)
     && isNonEmptyString(value.title)
-    && isNonEmptyString(value.reviewerMemberId)
+    && ENGAGEMENT_STATES.has(value.state)
     && isValidIsoDate(value.periodFrom)
     && isValidIsoDate(value.periodUntil)
     && isNonEmptyString(value.createdByMemberId)
@@ -81,7 +174,19 @@ export function isAuditEngagement(value: unknown): value is AuditEngagement {
     && (value.revokedAt === undefined || value.revokedAt === null || isTimestamp(value.revokedAt))
     && (value.revokedByMemberId === undefined
       || value.revokedByMemberId === null
-      || isNonEmptyString(value.revokedByMemberId));
+      || isNonEmptyString(value.revokedByMemberId))
+    && (value.accessStartsOn === null || isValidIsoDate(value.accessStartsOn))
+    && (value.accessEndsOn === null || isValidIsoDate(value.accessEndsOn))
+    && isOptionalTimestamp(value.releasedAt)
+    && isOptionalTimestamp(value.completedAt)
+    && isCount(value.activeReviewers)
+    && isCount(value.removedReviewers)
+    && isCount(value.reviewItems)
+    && isCount(value.itemsToReview)
+    && isOptionalText(value.invitedByDisplayName)
+    && (value.createdByDisplayName === undefined || isOptionalText(value.createdByDisplayName))
+    && (value.revokedByDisplayName === undefined || isOptionalText(value.revokedByDisplayName))
+    && peopleOf(value, { createdBy: "createdByMemberId", revokedBy: "revokedByMemberId" }) !== undefined;
 }
 
 function isFeedbackSelection(value: unknown): value is FeedbackSelection {
@@ -99,6 +204,8 @@ export function isAuditFeedbackEvent(value: unknown): value is AuditFeedbackEven
     && (value.disposition === undefined || value.disposition === null || isRecordedDisposition(value.disposition))
     && (value.message === undefined || value.message === null || typeof value.message === "string")
     && isNonEmptyString(value.authorMemberId)
+    && (value.author === undefined || isPersonOf(value.author, value.authorMemberId))
+    && (value.authorDisplayName === undefined || isOptionalText(value.authorDisplayName))
     && isRole(value.authorRole)
     && isTimestamp(value.recordedAt);
 }
@@ -110,9 +217,10 @@ export function isExternalReport(value: unknown): value is ExternalReport {
     && typeof value.revisionNumber === "number"
     && Number.isInteger(value.revisionNumber)
     && isNonEmptyString(value.recordedByMemberId)
+    && (value.recordedBy === undefined || isPersonOf(value.recordedBy, value.recordedByMemberId))
     && isValidIsoDate(value.assessedOn)
     && isTimestamp(value.recordedAt)
-    && isNonEmptyString(value.documentReference)
+    && (isNonEmptyString(value.documentReference) || (isRecord(value.file) && isNonEmptyString(value.file.fileName)))
     && isNonEmptyString(value.documentDigest)
     && typeof value.summary === "string"
     && isReportOutcome(value.outcome);
@@ -251,18 +359,6 @@ export function canonicalizeSelections(selections: AuditSelection[]): AuditSelec
     }
     return 0;
   });
-}
-
-export function prowlerObservedUtcDate(observedAt: string): string {
-  const timestamp = Date.parse(observedAt);
-  if (!Number.isFinite(timestamp)) return "";
-  return new Date(timestamp).toISOString().slice(0, 10);
-}
-
-export function isProwlerEvidenceInPeriod(observedAt: string, from: string, until: string): boolean {
-  if (!isValidIsoDate(from) || !isValidIsoDate(until) || from >= until) return false;
-  const observedOn = prowlerObservedUtcDate(observedAt);
-  return isValidIsoDate(observedOn) && observedOn >= from && observedOn < until;
 }
 
 export function prowlerRecordKey(controlId: string, prowlerEvidenceId: string): string {

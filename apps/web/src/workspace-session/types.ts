@@ -1,5 +1,16 @@
-import type { Evidence, Overview, WorkspaceAccess } from "../api";
+import type { Check, CheckCursor, CheckSummary, Overview, WorkspaceAccess } from "../api";
 import type { ConfirmedReview404 } from "../AuditorReview";
+
+/** One page of Evidence and the check opened beside it. */
+export type Evidence = {
+  checks: CheckSummary[];
+  nextCursor: CheckCursor | null;
+  /** The check the detail was read for: the one in the URL or, without one, the first on the page. */
+  openedId: string | null;
+  /** The detail of `openedId`; absent only when that read found no such check. */
+  selected?: Check;
+  access?: WorkspaceAccess | null;
+};
 
 export type WorkspaceView =
   | "overview"
@@ -9,13 +20,21 @@ export type WorkspaceView =
   | "controls"
   | "program-scope"
   | "risk-register"
+  | "vendors"
   | "applicability-statements"
   | "policies"
   | "assigned-policies"
   | "members"
+  | "my-work"
   | "activity"
   | "roadmap"
-  | "github";
+  | "github"
+  | "frameworks"
+  | "google-workspace"
+  | "setup-check"
+  | "connectors"
+  | "notifications"
+  | "tests";
 
 export type ProtectedView = Exclude<WorkspaceView, "roadmap" | "github">;
 
@@ -25,7 +44,7 @@ export type WorkspaceState =
   | { kind: "ready"; evidence: Evidence; loadedAt: string; stale?: boolean }
   | { kind: "session_ready"; loadedAt: string; stale?: boolean }
   | { kind: "sign_in" }
-  | { kind: "denied" }
+  | { kind: "denied"; publicDemo?: true }
   | { kind: "error" };
 
 export type VerifiedReview404 = ConfirmedReview404 & {

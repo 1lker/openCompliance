@@ -23,6 +23,7 @@ import {
   type WriteOutcome,
 } from "./types";
 import { useReviewSnapshots } from "./useReviewSnapshots";
+import { useActionToast } from "../ui/feedback";
 
 export function useAuditorReview({
   checkId,
@@ -36,7 +37,8 @@ export function useAuditorReview({
   checkId: string;
   access: WorkspaceAccess;
   confirmed404?: ConfirmedReview404;
-  onEvidenceSynced: (evidence: Check) => void;
+  /** Receives the evidence now on screen and its revision. */
+  onEvidenceSynced: (evidence: Check, evidenceRevisionDigest: string) => void;
   onReviewNotFound: (checkId: string, scope: ReviewNotFoundScope) => void;
   onAccessChange: (error?: ApiError) => void;
   onResetDrafts?: () => void;
@@ -54,6 +56,7 @@ export function useAuditorReview({
   const [reloadGeneration, setReloadGeneration] = useState(0);
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<ActionFeedback>();
+  const toast = useActionToast();
 
   const resetDraftsRef = useRef(onResetDrafts);
   resetDraftsRef.current = onResetDrafts;
@@ -126,7 +129,7 @@ export function useAuditorReview({
   clearAllSnapshotsRef.current = clearAllSnapshots;
 
   const applyLiveReview = useCallback((review: ReviewResponse) => {
-    onEvidenceSynced(review.evidence);
+    onEvidenceSynced(review.evidence, review.evidenceRevisionDigest);
     setState({ kind: "ready", review, loadedAt: new Date().toISOString() });
   }, [onEvidenceSynced]);
 
@@ -220,14 +223,14 @@ export function useAuditorReview({
         return "committed_refresh_failed";
       }
       applyLiveReview(live);
-      setFeedback(
-        live.evidenceRevisionDigest !== submittedDigest
-          ? {
-              kind: "info",
-              message: `${newerDigestPrefix} ${submittedDigest}. Loaded the newer current evidence revision (${live.evidenceRevisionDigest}) before another action.`,
-            }
-          : { kind: "success", message: sameDigestMessage },
-      );
+      if (live.evidenceRevisionDigest !== submittedDigest) {
+        setFeedback({
+          kind: "info",
+          message: `${newerDigestPrefix} ${submittedDigest}. Loaded the newer current evidence revision (${live.evidenceRevisionDigest}) before another action.`,
+        });
+      } else {
+        toast.done(sameDigestMessage);
+      }
       return "applied";
     } catch (refreshFailure) {
       if (controller.signal.aborted) return "committed_refresh_failed";
@@ -251,7 +254,7 @@ export function useAuditorReview({
       setState({ kind: "error", acknowledgedBeforeError: true });
       return "committed_refresh_failed";
     }
-  }, [applyLiveReview, checkId, clearActiveSnapshot, expectedAccess, revalidateSession, triggerScopeRecheck]);
+  }, [applyLiveReview, checkId, clearActiveSnapshot, expectedAccess, revalidateSession, toast, triggerScopeRecheck]);
 
   const runWrite = useCallback(async (
     operation: (signal: AbortSignal) => Promise<ParsedMutationResult>,
@@ -321,7 +324,7 @@ export function useAuditorReview({
       }
 
       applyLiveReview(result.response);
-      setFeedback({ kind: "success", message: successMessage });
+      toast.done(successMessage);
       return "applied";
     } catch (error) {
       if (controller.signal.aborted) return "failed";
@@ -339,7 +342,7 @@ export function useAuditorReview({
       if (writeAbortRef.current === controller) writeAbortRef.current = undefined;
       if (!controller.signal.aborted) setBusy(false);
     }
-  }, [applyLiveReview, busy, checkId, expectedAccess, refreshCommittedLiveReview, revalidateSession, triggerScopeRecheck]);
+  }, [applyLiveReview, busy, checkId, expectedAccess, refreshCommittedLiveReview, revalidateSession, toast, triggerScopeRecheck]);
 
   const submitDisposition = useCallback((
     disposition: RecordedDisposition,

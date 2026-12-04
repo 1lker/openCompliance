@@ -14,31 +14,70 @@ use utoipa::ToSchema;
 use crate::{
     ApiError, ApiFailure, AppState,
     access::{self, Member, Role},
-    api_error, oidc_store, valid_id,
+    api_error,
+    people::{PersonRef, person_sql},
+    valid_id,
 };
 
-const PAGE_SIZE: usize = 30;
-const CONTROL_FIELDS: &str = "SELECT c.id::text AS id, c.created_by_member_id, c.created_at,
+pub(crate) const PAGE_SIZE: usize = 30;
+/// Longest control title, in characters.
+pub(crate) const TITLE_MAX: usize = 160;
+/// Longest control objective, scope or rationale, in characters.
+pub(crate) const TEXT_MAX: usize = 2000;
+/// Largest JSON body a control write accepts.
+pub(crate) const BODY_LIMIT: usize = 32 * 1024;
+const CONTROL_FIELDS: &str = concat!("SELECT c.id::text AS id, c.created_by_member_id, c.created_at,
            snapshot.definition, snapshot.revision, snapshot.revised_by_member_id, snapshot.revised_at,
            EXISTS (
                SELECT 1 FROM workspace_members owner
                WHERE owner.workspace_id = c.workspace_id
                  AND owner.member_id = snapshot.definition->>'ownerMemberId'
                  AND owner.role = 'operator'
-           ) AS owner_active";
+           ) AS owner_active, ",
+    person_sql!("c.workspace_id", "snapshot.definition->>'ownerMemberId'"), " AS owner, ",
+    person_sql!("c.workspace_id", "snapshot.revised_by_member_id"), " AS revised_by, ",
+    person_sql!("c.workspace_id", "snapshot.definition->>'evidenceAssigneeMemberId'"), " AS evidence_assignee");
 
-const ORIGINAL_DEFINITION: &str = "jsonb_build_object(
+pub(crate) const ORIGINAL_DEFINITION: &str = "jsonb_build_object(
     'title', c.title, 'objective', c.objective, 'scope', c.scope, 'ownerMemberId', c.owner_member_id,
     'applicability', c.applicability, 'applicabilityRationale', c.applicability_rationale,
-    'nextReviewOn', c.next_review_on
+    'nextReviewOn', c.next_review_on,
+    'evidenceCadence', c.evidence_cadence, 'evidenceInterval', c.evidence_interval,
+    'evidenceGraceDays', c.evidence_grace_days, 'evidenceAssigneeMemberId', c.evidence_assignee_member_id,
+    'automatedRule', c.automated_rule
 )";
 
-const LATEST_CONTROL_REVISION: &str = "LEFT JOIN LATERAL (
+pub(crate) const LATEST_CONTROL_REVISION: &str = "LEFT JOIN LATERAL (
              SELECT definition, revision, revised_by_member_id, revised_at
              FROM program_control_revisions r
              WHERE (r.workspace_id,r.control_id) = (c.workspace_id,c.id)
              ORDER BY r.revision DESC LIMIT 1
          ) latest ON TRUE";
+
+/// SQL: today's calendar day in UTC on the database clock.
+pub(crate) const TODAY_UTC: &str = "(statement_timestamp() AT TIME ZONE 'UTC')::date";
+
+/// Seconds east of UTC of the largest offset in use, UTC+14. The calendar date there is the
+/// latest one that has begun anywhere; a later date has not started for anyone yet.
+pub(crate) const LATEST_UTC_OFFSET_SECONDS: i32 = 14 * 60 * 60;
+
+/// SQL predicate: a due or review date that is before today in UTC. Every overdue list
+/// uses this one definition so the same record is overdue everywhere.
+pub(crate) fn date_overdue(date: &str) -> String {
+    format!("{date} < {TODAY_UTC}")
+}
+
+/// SQL: one row per control in the workspace (`$1`) with its current revision number and
+/// definition, falling back to the original definition before the first revision.
+pub(crate) fn current_control_definitions() -> String {
+    format!(
+        "SELECT c.id,COALESCE(latest.revision,1) AS revision,
+                COALESCE(latest.definition,{ORIGINAL_DEFINITION}) AS definition
+         FROM program_controls c
+         {LATEST_CONTROL_REVISION}
+         WHERE c.workspace_id=$1"
+    )
+}
 
 /// SQL predicate: manual evidence is recorded on the given control revision.
 fn manual_evidence_on(workspace: &str, control: &str, revision: &str) -> String {
@@ -70,8 +109,10 @@ fn evidence_on(workspace: &str, control: &str, revision: &str) -> String {
 }
 
 pub(crate) mod applicability_statements;
+pub(crate) mod document_pins;
 pub(crate) mod evidence_links;
 pub(crate) mod evidence_requests;
+pub(crate) mod evidence_schedule;
 pub(crate) mod framework_references;
 pub(crate) mod manual_evidence;
 pub(crate) mod needs_attention;
@@ -82,6 +123,7 @@ pub(crate) mod prowler;
 pub(crate) mod readiness;
 pub(crate) mod revisions;
 pub(crate) mod scope_links;
+pub(crate) mod starter_controls;
 
 #[derive(Clone, Copy, Deserialize, PartialEq, Serialize, sqlx::Type, ToSchema)]
 #[serde(rename_all = "snake_case")]
@@ -101,18 +143,20 @@ struct ControlDefinition {
     applicability: Applicability,
     applicability_rationale: Option<String>,
     next_review_on: NaiveDate,
+    #[serde(flatten)]
+    evidence: evidence_schedule::EvidenceSchedule,
 }
 
 impl ControlDefinition {
     fn normalize(&mut self) -> Result<(), ApiFailure> {
-        self.title = text(&self.title, 160)?;
-        self.objective = text(&self.objective, 2000)?;
-        self.scope = text(&self.scope, 2000)?;
+        self.title = text(&self.title, TITLE_MAX)?;
+        self.objective = text(&self.objective, TEXT_MAX)?;
+        self.scope = text(&self.scope, TEXT_MAX)?;
         self.applicability_rationale = self
             .applicability_rationale
             .as_deref()
             .filter(|reason| !reason.trim().is_empty())
-            .map(|reason| text(reason, 2000))
+            .map(|reason| text(reason, TEXT_MAX))
             .transpose()?;
         if self.applicability == Applicability::Excluded && self.applicability_rationale.is_none() {
             return Err(api_error(
@@ -123,7 +167,7 @@ impl ControlDefinition {
         if !valid_id(&self.owner_member_id) || !(1..=9999).contains(&self.next_review_on.year()) {
             return Err(invalid());
         }
-        Ok(())
+        self.evidence.normalize()
     }
 }
 
@@ -164,7 +208,17 @@ struct Control {
     revision: i32,
     revised_by_member_id: String,
     revised_at: DateTime<Utc>,
+    /// The member who recorded this revision.
+    #[sqlx(json)]
+    revised_by: PersonRef,
+    /// Whether the owner may still own controls: an operator of this workspace.
     owner_active: bool,
+    /// The owner by display name.
+    #[sqlx(json)]
+    owner: PersonRef,
+    /// The evidence assignee by display name, when the control names one.
+    #[sqlx(json(nullable))]
+    evidence_assignee: Option<PersonRef>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -178,6 +232,13 @@ pub(crate) struct ControlQuery {
     pub(crate) before: Option<String>,
 }
 
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ControlListQuery {
+    before: Option<String>,
+    evidence_cadence: Option<evidence_schedule::CadenceFilter>,
+}
+
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct ControlPage {
@@ -189,10 +250,13 @@ pub(crate) struct ControlPage {
 
 #[utoipa::path(
     get, path = "/api/controls", operation_id = "listControls",
-    params(("before" = Option<String>, Query, description = "Use nextBefore from the preceding page")),
+    params(
+        ("before" = Option<String>, Query, description = "Use nextBefore from the preceding page"),
+        ("evidenceCadence" = inline(Option<evidence_schedule::CadenceFilter>), Query, description = "Only controls whose current definition has this evidence type; not_set for controls without one")
+    ),
     responses(
         (status = 200, description = "Current definitions for up to 30 controls in the active operator workspace, newest first", body = ControlPage),
-        (status = 400, description = "Invalid page cursor", body = ApiError),
+        (status = 400, description = "Invalid page cursor or evidence type", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 404, description = "Controls unavailable in this scope", body = ApiError),
         (status = 500, description = "Controls could not be read", body = ApiError)
@@ -201,17 +265,25 @@ pub(crate) struct ControlPage {
 pub(crate) async fn list(
     State(state): State<AppState>,
     headers: HeaderMap,
-    query: Result<Query<ControlQuery>, QueryRejection>,
+    query: Result<Query<ControlListQuery>, QueryRejection>,
 ) -> Result<Json<ControlPage>, ApiFailure> {
     let (mut tx, member) = operator(&state, &headers, false).await?;
     let Query(query) = query.map_err(|_| invalid())?;
     let before = query.before.as_deref().map(positive_id).transpose()?;
+    let cadence =
+        evidence_schedule::cadence_of(&format!("COALESCE(head.definition, {ORIGINAL_DEFINITION})"));
     let mut controls = sqlx::query_as::<_, Control>(&format!(
         "{CONTROL_FIELDS}
          FROM (
-             SELECT * FROM program_controls
-             WHERE workspace_id = $1 AND ($2::bigint IS NULL OR id < $2)
-             ORDER BY id DESC LIMIT $3
+             SELECT c.* FROM program_controls c
+             LEFT JOIN LATERAL (
+                 SELECT r.definition FROM program_control_revisions r
+                 WHERE (r.workspace_id,r.control_id) = (c.workspace_id,c.id)
+                 ORDER BY r.revision DESC LIMIT 1
+             ) head ON TRUE
+             WHERE c.workspace_id = $1 AND ($2::bigint IS NULL OR c.id < $2)
+               AND ($4::text IS NULL OR {cadence} = $4)
+             ORDER BY c.id DESC LIMIT $3
          ) c
          {LATEST_CONTROL_REVISION}
          CROSS JOIN LATERAL (
@@ -225,6 +297,11 @@ pub(crate) async fn list(
     .bind(&member.workspace_id)
     .bind(before)
     .bind((PAGE_SIZE + 1) as i64)
+    .bind(
+        query
+            .evidence_cadence
+            .map(evidence_schedule::CadenceFilter::as_str),
+    )
     .fetch_all(&mut *tx)
     .await
     .map_err(access::unavailable)?;
@@ -276,26 +353,7 @@ pub(crate) async fn create(
         Role::Operator,
     )
     .await?;
-    let created = sqlx::query_scalar::<_, i64>(
-        "INSERT INTO program_controls
-            (workspace_id, title, objective, scope, owner_member_id, applicability,
-             applicability_rationale, next_review_on, created_by_member_id, request_id)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
-         ON CONFLICT (workspace_id, created_by_member_id, request_id) DO NOTHING RETURNING id",
-    )
-    .bind(&member.workspace_id)
-    .bind(&definition.title)
-    .bind(&definition.objective)
-    .bind(&definition.scope)
-    .bind(&definition.owner_member_id)
-    .bind(definition.applicability)
-    .bind(&definition.applicability_rationale)
-    .bind(definition.next_review_on)
-    .bind(&member.member_id)
-    .bind(&input.request_id)
-    .fetch_optional(&mut *tx)
-    .await
-    .map_err(access::unavailable)?;
+    let created = insert_control(&mut tx, &member, definition, &input.request_id).await?;
     let control = by_request(&mut tx, &member, &input.request_id)
         .await?
         .ok_or_else(|| access::unavailable(sqlx::Error::RowNotFound))?;
@@ -315,6 +373,46 @@ pub(crate) async fn create(
     finish_write(tx, member, control, definition, status).await
 }
 
+/// Records a control at revision 1. Returns None when the member already used the request ID.
+async fn insert_control(
+    connection: &mut PgConnection,
+    member: &Member,
+    definition: &ControlDefinition,
+    request_id: &str,
+) -> Result<Option<i64>, ApiFailure> {
+    definition
+        .evidence
+        .require_assignee(&mut *connection, &member.workspace_id)
+        .await?;
+    sqlx::query_scalar::<_, i64>(
+        "INSERT INTO program_controls
+            (workspace_id, title, objective, scope, owner_member_id, applicability,
+             applicability_rationale, next_review_on, created_by_member_id, request_id,
+             evidence_cadence, evidence_interval, evidence_grace_days, evidence_assignee_member_id,
+             automated_rule)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)
+         ON CONFLICT (workspace_id, created_by_member_id, request_id) DO NOTHING RETURNING id",
+    )
+    .bind(&member.workspace_id)
+    .bind(&definition.title)
+    .bind(&definition.objective)
+    .bind(&definition.scope)
+    .bind(&definition.owner_member_id)
+    .bind(definition.applicability)
+    .bind(&definition.applicability_rationale)
+    .bind(definition.next_review_on)
+    .bind(&member.member_id)
+    .bind(request_id)
+    .bind(definition.evidence.cadence())
+    .bind(definition.evidence.interval())
+    .bind(definition.evidence.grace_days())
+    .bind(definition.evidence.assignee())
+    .bind(definition.evidence.automated_rule())
+    .fetch_optional(connection)
+    .await
+    .map_err(access::unavailable)
+}
+
 enum ControlActivity {
     Created,
     Revised,
@@ -323,6 +421,7 @@ enum ControlActivity {
     EvidenceRequested,
     EvidenceSubmitted,
     EvidenceSubmissionReviewed,
+    EvidenceRequestReassigned,
 }
 
 async fn record_activity(
@@ -340,6 +439,7 @@ async fn record_activity(
         ControlActivity::EvidenceRequested => "control_evidence_requested",
         ControlActivity::EvidenceSubmitted => "control_evidence_submitted",
         ControlActivity::EvidenceSubmissionReviewed => "control_evidence_submission_reviewed",
+        ControlActivity::EvidenceRequestReassigned => "control_evidence_request_reassigned",
     };
     sqlx::query(
         "INSERT INTO access_events (workspace_id,member_id,kind,control_id,control_revision)
@@ -398,7 +498,7 @@ async fn by_request(
     .map_err(access::unavailable)
 }
 
-async fn operator(
+pub(crate) async fn operator(
     state: &AppState,
     headers: &HeaderMap,
     write: bool,
@@ -416,19 +516,12 @@ async fn operator(
         return Err(not_found());
     }
     if write {
-        let current = match &state.access.oidc {
-            Some(policy) => oidc_store::require_current_policy(&mut tx, policy.generation).await,
-            None => oidc_store::require_preview_policy(&mut tx).await,
-        }
-        .map_err(access::unavailable)?;
-        if !current {
-            return Err(sign_in_required());
-        }
+        access::require_current_sign_in(&mut tx, &state.access).await?;
     }
     Ok((tx, member))
 }
 
-fn text(value: &str, maximum: usize) -> Result<String, ApiFailure> {
+pub(crate) fn text(value: &str, maximum: usize) -> Result<String, ApiFailure> {
     let value = value.trim();
     if value.is_empty() || value.contains('\0') || value.chars().count() > maximum {
         return Err(invalid());
@@ -444,13 +537,13 @@ pub(crate) fn positive_id(value: &str) -> Result<i64, ApiFailure> {
         .ok_or_else(invalid)
 }
 
-fn invalid() -> ApiFailure {
+pub(crate) fn invalid() -> ApiFailure {
     api_error(StatusCode::BAD_REQUEST, "invalid_request")
 }
 
-fn not_found() -> ApiFailure {
+pub(crate) fn not_found() -> ApiFailure {
     api_error(StatusCode::NOT_FOUND, "not_found")
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

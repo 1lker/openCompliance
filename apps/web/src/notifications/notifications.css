@@ -1,0 +1,9 @@
+.notifications-detail {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.notifications-table-frame {
+  inline-size: 100%;
+  overflow-x: auto;
+}

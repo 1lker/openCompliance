@@ -1,24 +1,7 @@
-import { Badge } from "@astryxdesign/core/Badge";
 import { Divider } from "@astryxdesign/core/Divider";
-import { Icon } from "@astryxdesign/core/Icon";
 import { Skeleton } from "@astryxdesign/core/Skeleton";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { VStack } from "@astryxdesign/core/VStack";
-import { OUTCOME_DISPLAY } from "./helpers";
-import type { ReportOutcome } from "./transport";
-
-/** Render a semantic external-finding outcome badge distinct from checks and auditor dispositions. */
-export function ReportOutcomeBadge({ outcome }: { outcome: ReportOutcome }) {
-  const spec = OUTCOME_DISPLAY[outcome];
-  return (
-    <Badge
-      className={`finding-outcome-badge ${spec.toneClass}`}
-      variant={spec.variant}
-      icon={<Icon icon={spec.icon} />}
-      label={<span className="finding-outcome-label">{spec.label}</span>}
-    />
-  );
-}
 
 /** Render the loading skeleton matching the master-detail External Findings layout. */
 export function FindingsSkeleton() {

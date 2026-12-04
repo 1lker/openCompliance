@@ -1,8 +1,11 @@
 import { createHash } from "node:crypto";
-import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
+import { scanAccessibility } from "./support/accessibility";
+import { routeChecks } from "./support/checkRoutes";
+import { person } from "./support/people";
+import { notifications } from "./support/toast";
 
 type Assignment = components["schemas"]["PolicyAcknowledgementAssignment"];
 type Revision = components["schemas"]["PolicyRevision"];
@@ -12,16 +15,23 @@ const revokedMember = "previous-staff";
 const first: Revision = {
   policyId: "9223372036854775807", revision: 1, title: "Production custody policy",
   content: `  Μυστικό · 封存\n\t<custody-text> & retain evidence\n${"c".repeat(330)}`,
-  createdAt: "2026-12-02T15:00:00Z", createdByMemberId: operator.memberId,
-  review: { decision: "approved", reason: "Approved custody wording.", reviewedAt: "2026-12-02T15:10:00Z", reviewedByMemberId: operator.memberId },
-  publication: { publishedAt: "2026-12-02T18:00:00Z", publishedByMemberId: operator.memberId },
+  createdAt: "2026-12-02T15:00:00Z", createdByMemberId: operator.memberId, createdBy: person(operator.memberId, "Priya Shah"),
+  state: "superseded", change: null, submission: null,
+  review: { decision: "approved", reason: "Approved custody wording.", reviewedAt: "2026-12-02T15:10:00Z", reviewedByMemberId: operator.memberId,
+    reviewedBy: person(operator.memberId, "Priya Shah"), singleOperator: false },
+  publication: { publishedAt: "2026-12-02T18:00:00Z", publishedByMemberId: operator.memberId, publishedBy: person(operator.memberId, "Priya Shah"),
+    effectiveFrom: "2026-12-02",
+    nextReviewOn: null, supersedesRevision: null, approvalRecorded: true },
 };
-const latest: Revision = { ...first, revision: 2, content: "The newest published wording belongs to this revision.",
-  publication: { publishedAt: "2026-12-03T01:00:00Z", publishedByMemberId: operator.memberId } };
-const draft: Revision = { ...latest, revision: 3, content: "A draft that is not assigned to participants.", publication: null, review: null };
+const latest: Revision = { ...first, revision: 2, state: "in_force", content: "The newest published wording belongs to this revision.",
+  publication: { publishedAt: "2026-12-03T01:00:00Z", publishedByMemberId: operator.memberId, publishedBy: person(operator.memberId, "Priya Shah"),
+    effectiveFrom: "2026-12-03",
+    nextReviewOn: null, supersedesRevision: 1, approvalRecorded: true } };
+const draft: Revision = { ...latest, revision: 3, content: "A draft that is not assigned to participants.", state: "draft", publication: null, review: null };
 const assignment: Assignment = {
   id: "37", policyId: first.policyId, revision: first.revision, title: first.title, publishedAt: first.publication!.publishedAt,
-  recipientMemberId: participant.memberId, assignedAt: "2026-12-03T02:00:00Z", active: true, acknowledgedAt: null,
+  recipientMemberId: participant.memberId, recipient: person(participant.memberId, "Marco Alvarez"),
+  assignedAt: "2026-12-03T02:00:00Z", active: true, acknowledgedAt: null,
 };
 const digest = `sha256:${createHash("sha256").update("oc-policy-acknowledgement-v1\0").update(
   `[${JSON.stringify(participant.workspaceId)},${first.policyId},${first.revision},${JSON.stringify(first.title)},${JSON.stringify(first.content)}]`,
@@ -100,13 +110,14 @@ test("identifies staff before any legacy route reads and acknowledges only verif
   await submit.press("Enter");
   await expect(detail.getByRole("alert").filter({ hasText: "Could not acknowledge the revision." })).toBeVisible();
   await submit.press("Enter");
-  await expect(page.getByText("Policy revision acknowledged.", { exact: true })).toBeVisible();
-  await expect(detail).toContainText("02:10:11.123456 UTC");
+  await expect(notifications(page).getByText("Policy revision acknowledged.", { exact: true })).toBeVisible();
+  await expect(detail.locator(`time[datetime="${acknowledged.acknowledgedAt}"]`)).toContainText("02:10 UTC");
+  await expect(detail).not.toContainText("02:10:11");
   expect(writes[1]).toEqual(writes[0]);
   expect(writes[1]).toEqual({ workspaceId: participant.workspaceId, memberId: participant.memberId,
     requestId: writes[0]?.requestId, revisionDigest: digest });
   expect(forbidden).toEqual([]);
-  const scan = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
+  const scan = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
   expect(scan.violations.map(({ id }) => id)).toEqual([]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
 });
@@ -151,7 +162,7 @@ test("discards a revoked same-identity grant and ignores an older retained respo
     held.release();
     await finished.promise;
   }
-  await expect(page.getByText("This assignment is unavailable.", { exact: true })).toBeVisible();
+  await expect(notifications(page).getByText("This assignment is unavailable.", { exact: true })).toBeVisible();
   await expect(page.getByText("<custody-text>")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Acknowledge revision", exact: true })).toHaveCount(0);
 });
@@ -198,7 +209,7 @@ test("routine grant checks preserve confirmation focus and do not interrupt a pe
   } finally {
     write.release();
   }
-  await expect(page.getByText("Policy revision acknowledged.", { exact: true })).toBeVisible();
+  await expect(notifications(page).getByText("Policy revision acknowledged.", { exact: true })).toBeVisible();
 });
 
 test("revalidates expanded assignments without losing older rows or keyboard focus", async ({ page }) => {
@@ -290,16 +301,20 @@ test("operators assign the exact published revision and retain active and revoke
   await mockSession(page, () => operator);
   const policy = { id: first.policyId, title: draft.title, currentRevision: draft.revision, currentState: "draft",
     latestPublishedRevision: latest.revision, lastPublishedAt: latest.publication!.publishedAt, createdAt: first.createdAt,
-    createdByMemberId: operator.memberId };
+    createdByMemberId: operator.memberId, ownerMemberId: operator.memberId, reviewIntervalMonths: null, inForceRevision: latest.revision,
+    effectiveFrom: latest.publication!.effectiveFrom, nextReviewOn: null, reviewDue: false, retiredAt: null };
   const policyPath = `**/api/program/policies/${first.policyId}`;
   await page.route("**/api/program/policies", (route) => route.fulfill({ json: { access: operator, policies: [policy], nextBefore: null } }));
-  await page.route(policyPath, (route) => route.fulfill({ json: { access: operator, policy, currentRevision: draft, lastPublishedRevision: latest } }));
+  await page.route(policyPath, (route) => route.fulfill({
+    json: { access: operator, policy, currentRevision: draft, lastPublishedRevision: latest, inForceRevision: latest } }));
+  await page.route(new RegExp(`/api/program/policies/${first.policyId}/comparison\\?`), (route) => route.fulfill({ json: { access: operator, from: latest, to: draft,
+    changes: [{ kind: "removed", text: latest.content }, { kind: "added", text: draft.content }] } }));
   await page.route(`${policyPath}/revisions`, (route) => route.fulfill({ json: { access: operator, revisions: [draft, latest, first], nextBefore: null } }));
   await page.route("**/api/workspace/members?*", (route) => {
     expect(new URL(route.request().url()).searchParams.get("role")).toBe("participant");
     return route.fulfill({ json: { access: operator, memberIds: [participant.memberId], nextAfter: null } });
   });
-  const revoked = { ...acknowledged, recipientMemberId: revokedMember, active: false };
+  const revoked = { ...acknowledged, recipientMemberId: revokedMember, recipient: person(revokedMember, "Lena Fischer", false), active: false };
   const writes: components["schemas"]["AssignPolicyAcknowledgement"][] = [];
   let oldReads = 0;
   let latestReads = 0;
@@ -318,16 +333,17 @@ test("operators assign the exact published revision and retain active and revoke
       : route.fulfill({ status: 201, json: { access: operator, assignment: { ...assignment, id: "38" } } });
   });
   await page.goto("/?view=policies");
-  await page.getByRole("list", { name: "Policy library" }).getByRole("button", { name: first.title, exact: true }).click();
-  const current = page.getByRole("region", { name: "Current policy revision" });
-  await expect(current).toContainText("Revision 3 · Draft");
+  await page.getByRole("table", { name: "Policies" }).getByRole("button", { name: first.title, exact: true }).click();
+  const current = page.getByRole("region", { name: "Current revision", exact: true });
+  await expect(current).toContainText("Revision 3");
   await expect(current.getByRole("button", { name: "View acknowledgements" })).toHaveCount(0);
   expect(oldReads + latestReads).toBe(0);
-  const published = page.getByRole("region", { name: "Latest published revision" });
+  await page.getByRole("button", { name: "Acknowledgements", exact: true }).click();
+  const published = page.getByRole("region", { name: "Acknowledgements", exact: true });
   await published.getByRole("button", { name: "View acknowledgements" }).press("Enter");
   await expect(published).toContainText("No acknowledgements assigned for this revision.");
   await published.getByRole("button", { name: "Hide acknowledgements" }).press("Enter");
-  await page.getByRole("button", { name: "View policy history" }).press("Enter");
+  await page.getByRole("button", { name: "History", exact: true }).click();
   await page.getByRole("button", { name: "View revision 1", exact: true }).press("Enter");
   const historic = page.getByRole("region", { name: "Policy revision 1", exact: true });
   await historic.getByRole("button", { name: "View acknowledgements" }).press("Enter");
@@ -337,12 +353,12 @@ test("operators assign the exact published revision and retain active and revoke
   await start.press("Enter");
   await expect(historic.getByRole("heading", { name: "Assign acknowledgement" })).toBeFocused();
   await historic.getByRole("combobox", { name: /^Participant\b/ }).click();
-  await page.getByRole("option", { name: participant.memberId, exact: true }).click();
+  await page.getByRole("option", { name: `${participant.memberId} · Participant`, exact: true }).click();
   const send = historic.getByRole("button", { name: "Send assignment" });
   await send.press("Enter");
   await expect(historic.getByRole("alert").filter({ hasText: "Could not assign the acknowledgement." })).toBeVisible();
   await send.press("Enter");
-  await expect(historic.getByText("Acknowledgement assigned.", { exact: true })).toBeVisible();
+  await expect(notifications(page).getByText("Acknowledgement assigned.", { exact: true })).toBeVisible();
   await expect(historic).toContainText("Active · Pending");
   expect(writes[1]).toEqual(writes[0]);
   expect(writes[1]).toEqual({ workspaceId: operator.workspaceId, memberId: operator.memberId, recipientMemberId: participant.memberId,
@@ -383,7 +399,7 @@ test("an authoritative participant session retires a later in-flight legacy view
     insufficientEvidence: 0, repositoryCount: 0, latestCheckedAt: null, recentChecks: [] } }));
   await page.route("**/api/connectors/github/schedule*", (route) => route.fulfill({ status: 404 }));
   await page.route("**/api/remediations/github*", (route) => route.fulfill({ status: 404 }));
-  await page.route("**/api/checks", async (route) => {
+  await routeChecks(page, async (route) => {
     checksRequests += 1;
     await evidenceGate.promise;
     try {
@@ -405,7 +421,7 @@ test("an authoritative participant session retires a later in-flight legacy view
   }
   mode = "hold-participant";
   const probe = page.waitForRequest("**/api/session");
-  const checks = page.waitForRequest("**/api/checks");
+  const checks = page.waitForRequest("**/api/check-summaries*");
   try {
     await page.evaluate(() => window.dispatchEvent(new Event("focus")));
     await probe;

@@ -10,12 +10,14 @@ use utoipa::ToSchema;
 
 use super::{
     AccessMode, AuditEngagement, AuditTarget, MAX_SELECTIONS, actor, engagement_in_scope, event,
-    not_found, selection_unavailable,
+    not_found,
+    period::{Governing, GoverningDateKind},
+    selection_unavailable,
 };
 use crate::{
     ApiError, ApiFailure, AppState,
     access::{self, Member},
-    control_register::manual_evidence::{EVIDENCE_FIELDS, ManualEvidence},
+    control_register::manual_evidence::{ManualEvidence, evidence_fields},
 };
 
 #[derive(Deserialize, Eq, FromRow, Ord, PartialEq, PartialOrd, Serialize, ToSchema)]
@@ -117,12 +119,13 @@ pub(super) async fn selected(
 ) -> Result<ManualEvidence, ApiFailure> {
     let (control, id) = selection.ids()?;
     sqlx::query_as(&format!(
-        "SELECT {EVIDENCE_FIELDS}
+        "SELECT {}
          FROM audit_engagement_manual_evidence s
          JOIN control_manual_evidence e ON
            (e.workspace_id,e.control_id,e.id) = (s.workspace_id,s.control_id,s.manual_evidence_id)
          WHERE s.workspace_id=$1 AND s.engagement_id=$2 AND s.control_id=$3 AND s.manual_evidence_id=$4
-           AND e.evidence_on >= $5 AND e.evidence_on < $6"
+           AND e.evidence_on >= $5 AND e.evidence_on < $6",
+        evidence_fields("e")
     ))
     .bind(&engagement.workspace_id)
     .bind(&engagement.id)
@@ -134,6 +137,31 @@ pub(super) async fn selected(
     .await
     .map_err(access::unavailable)?
     .ok_or_else(not_found)
+}
+
+/// Governing date of a manual evidence record: the date the custodian recorded it for.
+pub(super) async fn governing(
+    connection: &mut PgConnection,
+    workspace_id: &str,
+    control_id: &str,
+    manual_evidence_id: &str,
+) -> Result<Option<Governing>, ApiFailure> {
+    let (Ok(control), Ok(id)) = (positive_id(control_id), positive_id(manual_evidence_id)) else {
+        return Ok(None);
+    };
+    Ok(sqlx::query_scalar::<_, NaiveDate>(
+        "SELECT evidence_on FROM control_manual_evidence WHERE workspace_id=$1 AND control_id=$2 AND id=$3",
+    )
+    .bind(workspace_id)
+    .bind(control)
+    .bind(id)
+    .fetch_optional(connection)
+    .await
+    .map_err(access::unavailable)?
+    .map(|date| Governing {
+        date,
+        kind: GoverningDateKind::EvidenceDated,
+    }))
 }
 
 pub(super) async fn attach(
@@ -153,7 +181,11 @@ pub(super) async fn attach(
     .await
     .map_err(access::unavailable)?
     .ok_or_else(not_found)?;
-    if evidence_on < engagement.period_from || evidence_on >= engagement.period_until {
+    let governing = Governing {
+        date: evidence_on,
+        kind: GoverningDateKind::EvidenceDated,
+    };
+    if !governing.inside(engagement.period_from, engagement.period_until) {
         return Err(selection_unavailable());
     }
     sqlx::query(

@@ -1,4 +1,4 @@
-use std::time::Duration;
+use std::{ops::Range, time::Duration};
 
 use axum::{
     Json,
@@ -17,20 +17,30 @@ use crate::{
     ApiError, ApiFailure, AppState,
     access::{self, Member},
     api_error,
+    collection_catch_up::{
+        CatchUp, CatchUpSettings, CoverageLag, Resume, RunBudget, SourceLimits, Step,
+        WindowCollector, catch_up,
+    },
+    connector_inventory,
     evidence_store::EvidenceStore,
     github_approval::Outcome,
+    github_repositories,
     github_routes::{self, Connection},
     github_schedule_store::{
-        self as schedules, Completion, Job, ScheduleRun, ScheduleSettings, Scope,
+        self as schedules, Completion, Job, LEASE_SECONDS, ScheduleRun, ScheduleSettings, Scope,
     },
-    github_transport::WindowCaptures,
+    github_transport::{
+        RATE_LIMIT_FALLBACK_WAIT, Repository, SOURCE_TIME_RESOLUTION, SourceError, WindowCaptures,
+    },
     github_window_store::{self as windows, WindowStoreError},
     oidc_store,
 };
 
-const PREPARE_TIMEOUT: Duration = Duration::from_secs(30);
+pub(crate) const PREPARE_TIMEOUT: Duration = Duration::from_secs(30);
 const CAPTURE_TIMEOUT: Duration = Duration::from_secs(90);
-const POLL_INTERVAL: Duration = Duration::from_secs(30);
+pub(crate) const POLL_INTERVAL: Duration = Duration::from_secs(30);
+/// Why a job recorded no window for a repository marked out of scope while it ran.
+const NOT_SELECTED: &str = "connector_repository_not_selected";
 
 #[derive(Deserialize)]
 pub(crate) struct HistoryQuery {
@@ -54,6 +64,14 @@ pub(crate) struct ScheduleResponse {
     configured: bool,
     requires_scope_refresh: bool,
     schedule: Option<ScheduleSettings>,
+    /// How far complete collection trails now, as its least current selected repository
+    /// trails; null without an enabled schedule.
+    #[schema(required = true)]
+    coverage: Option<CoverageLag>,
+    /// N of M selected repositories complete, and how many repositories are not covered;
+    /// null without a connection in this workspace.
+    #[schema(required = true)]
+    repositories: Option<github_repositories::RollUp>,
     runs: Vec<ScheduleRun>,
     next_before: Option<String>,
 }
@@ -107,6 +125,7 @@ pub(crate) async fn history(
         (status = 401, description = "A session is required", body = ApiError),
         (status = 403, description = "Scope, role, or request origin was refused", body = ApiError),
         (status = 404, description = "Connection unavailable for enabling", body = ApiError),
+        (status = 409, description = "No repository is selected, and the bootstrap repository no longer stands in because repositories were decided", body = ApiError),
         (status = 429, description = "GitHub rate limited scope verification", body = ApiError),
         (status = 500, description = "Schedule could not be updated", body = ApiError),
         (status = 502, description = "GitHub scope verification failed", body = ApiError)
@@ -135,21 +154,53 @@ pub(crate) async fn configure(
     // The configured connection is available only under the OIDC policy.
     // Resolve its scope before opening the transaction that changes the schedule.
     let scope = if payload.enabled {
-        let connection = github_routes::connection_for(&state, &member, &payload.workspace_id)?;
-        let prepared = tokio::time::timeout(PREPARE_TIMEOUT, connection.prepare_window())
-            .await
-            .map_err(|_| api_error(StatusCode::BAD_GATEWAY, "source_timeout"))?
-            .map_err(github_routes::source_error)?;
+        let connection =
+            github_routes::connection_for(&state, &member, &payload.workspace_id).await?;
+        let (selected, nothing_decided) = {
+            let mut database = state.pool.acquire().await.map_err(access::unavailable)?;
+            let installation = connection.installation_id();
+            (
+                github_repositories::selected(&mut database, &member.workspace_id, installation)
+                    .await
+                    .map_err(access::unavailable)?,
+                github_repositories::nothing_decided(
+                    &mut database,
+                    &member.workspace_id,
+                    installation,
+                )
+                .await
+                .map_err(access::unavailable)?,
+            )
+        };
+        // Selected repositories are collected by ID; while nothing is decided, the bootstrap
+        // repository is resolved to its ID so the job can select it at upgrade.
+        let repository_id = match selected.first() {
+            Some(repository) => repository.id,
+            None if !nothing_decided => {
+                return Err(api_error(
+                    StatusCode::CONFLICT,
+                    "connector_repository_not_selected",
+                ));
+            }
+            None => {
+                tokio::time::timeout(PREPARE_TIMEOUT, connection.prepare_window())
+                    .await
+                    .map_err(|_| api_error(StatusCode::BAD_GATEWAY, "source_timeout"))?
+                    .map_err(github_routes::source_error)?
+                    .repository_id
+            }
+        };
         Some(Scope {
             installation_id: connection.installation_id(),
-            repository_id: prepared.repository_id,
+            repository_id,
         })
     } else {
         None
     };
 
     let mut tx = state.pool.begin().await.map_err(access::unavailable)?;
-    github_routes::require_same_operator(&mut tx, &state.access, &headers, &member).await?;
+    github_routes::require_same_operator_for_write(&mut tx, &state.access, &headers, &member)
+        .await?;
     schedules::configure(
         &mut tx,
         &member.workspace_id,
@@ -188,6 +239,15 @@ async fn read_response(
         .filter(|connection| connection.workspace() == member.workspace_id)
         .map(|connection| connection.installation_id());
     let configured = installation.is_some();
+    let repositories = match installation {
+        Some(installation) => Some(
+            github_repositories::report(tx, &member.workspace_id, installation)
+                .await
+                .map_err(access::unavailable)?
+                .roll_up,
+        ),
+        None => None,
+    };
     let requires_scope_refresh = history
         .installation_id
         .zip(installation)
@@ -204,12 +264,28 @@ async fn read_response(
         configured,
         requires_scope_refresh,
         schedule,
+        coverage: history.coverage,
+        repositories,
         runs: history.runs,
         next_before: history.next_before,
     })
 }
 
-pub(crate) async fn run(state: AppState) {
+/// The catch-up limits of scheduled GitHub collection, read and checked at startup.
+pub(crate) fn settings() -> std::io::Result<CatchUpSettings> {
+    CatchUpSettings::load(&source_limits())
+}
+
+fn source_limits() -> SourceLimits {
+    SourceLimits {
+        time_resolution: SOURCE_TIME_RESOLUTION,
+        fallback_wait: RATE_LIMIT_FALLBACK_WAIT,
+        run_budget: Duration::from_secs(u64::from(LEASE_SECONDS.unsigned_abs())),
+        attempt_bound: PREPARE_TIMEOUT + CAPTURE_TIMEOUT,
+    }
+}
+
+pub(crate) async fn run(state: AppState, settings: CatchUpSettings) {
     if state.github.is_none() || state.access.oidc.is_none() {
         return;
     }
@@ -218,13 +294,16 @@ pub(crate) async fn run(state: AppState) {
     tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     loop {
         tick.tick().await;
-        if run_once(&state).await.is_err() {
+        if run_once(&state, &settings).await.is_err() {
             tracing::warn!("Could not complete a scheduled GitHub check");
         }
     }
 }
 
-pub(crate) async fn run_once(state: &AppState) -> Result<bool, sqlx::Error> {
+pub(crate) async fn run_once(
+    state: &AppState,
+    settings: &CatchUpSettings,
+) -> Result<bool, sqlx::Error> {
     let Some(connection) = state.github.as_deref() else {
         return Ok(false);
     };
@@ -236,106 +315,367 @@ pub(crate) async fn run_once(state: &AppState) -> Result<bool, sqlx::Error> {
     if !oidc_store::require_current_policy(&mut claim_tx, generation).await? {
         return Ok(false);
     }
+    // Checked under the claim: a disconnect or scope change waits for it, then stops later runs.
+    if connector_inventory::github::gate(&mut claim_tx, connection).await?
+        != connector_inventory::github::Gate::Collect
+    {
+        return Ok(false);
+    }
     let job = schedules::claim(
         &mut claim_tx,
         connection.workspace(),
         connection.installation_id(),
     )
     .await?;
-    claim_tx.commit().await?;
     let Some(job) = job else {
         return Ok(false);
     };
-
-    let from = windows::checkpoint(
-        &state.pool,
+    // A deployment upgraded from one configured repository keeps collecting it.
+    github_repositories::upgrade_from_schedule(
+        &mut claim_tx,
         &job.workspace,
-        job.scope.installation_id,
-        job.scope.repository_id,
+        job.installation_id,
+        connection.bootstrap_name().as_deref(),
     )
-    .await?
-    .unwrap_or(job.from);
-    let (from, captured) = if from >= job.due_at {
-        (job.from, Err("checkpoint_ahead"))
-    } else {
-        (from, collect(connection, &job, from).await)
+    .await?;
+    let repositories =
+        github_repositories::selected(&mut claim_tx, &job.workspace, job.installation_id).await?;
+    claim_tx.commit().await?;
+    // The key is read once per claimed run, from the reference the inventory holds now. The
+    // run records that reference, so only a complete run that used it retires the previous one.
+    let key = {
+        let mut database = state.pool.acquire().await?;
+        connector_inventory::github::active_key(&mut database, connection).await?
     };
+    let readable = key.credentials.is_ok();
+    let used = key.reference.clone();
+    connection.use_key(key);
+
+    // Every selected repository in turn, each with its own lease, budget, checkpoint and run
+    // record: one repository's failure never stops or fails another.
+    let mut resume = Resume::Interval;
+    let mut finished = Vec::with_capacity(repositories.len());
+    for repository in &repositories {
+        let mut tx = state.pool.begin().await?;
+        if !oidc_store::require_current_policy(&mut tx, generation).await?
+            || !schedules::renew_lease(&mut tx, &job).await?
+        {
+            return Ok(false);
+        }
+        let done = schedules::recorded(&mut tx, &job, repository.id).await?;
+        tx.commit().await?;
+        if done {
+            continue;
+        }
+        let Some(run) = collect_repository(
+            state,
+            connection,
+            &job,
+            repository,
+            (readable, generation),
+            settings,
+        )
+        .await?
+        else {
+            return Ok(false);
+        };
+        let mut tx = state.pool.begin().await?;
+        // Hold the current policy lock through the run write.
+        if !oidc_store::require_current_policy(&mut tx, generation).await?
+            || !schedules::lock_claim(&mut tx, &job).await?
+        {
+            return Ok(false);
+        }
+        schedules::record_run(
+            &mut tx,
+            &job,
+            repository.id,
+            run.completion,
+            settings.incomplete_runs_alert,
+        )
+        .await?;
+        tx.commit().await?;
+        resume = later(resume, run.resume);
+        // A repository marked out of scope during the job says nothing about GitHub's health.
+        if run.reason != Some(NOT_SELECTED) {
+            finished.push((run.complete, run.reason));
+        }
+    }
 
     let mut tx = state.pool.begin().await?;
-    // Hold the current policy lock through the durable window and run writes.
     if !oidc_store::require_current_policy(&mut tx, generation).await?
         || !schedules::lock_claim(&mut tx, &job).await?
     {
         return Ok(false);
     }
-    let completion = match captured {
-        Ok(captured) => {
-            record_window(
-                &mut tx,
-                state.evidence_store.as_ref(),
-                connection,
-                &job,
-                from,
-                captured,
-            )
-            .await?
-        }
-        Err(reason) => incomplete(from, reason),
-    };
-    schedules::finish(&mut tx, &job, completion).await?;
+    if !finished.is_empty() {
+        connector_inventory::github::finish_job(
+            &mut tx,
+            &job.workspace,
+            &finished,
+            used.as_deref(),
+        )
+        .await?;
+    }
+    schedules::advance(&mut tx, &job, resume).await?;
     tx.commit().await?;
     Ok(true)
 }
 
-async fn collect(
+/// The later of two resumes: the schedule never resumes before any wait a repository asked
+/// for has passed.
+fn later(current: Resume, next: Resume) -> Resume {
+    match (current, next) {
+        (Resume::After(left), Resume::After(right)) => Resume::After(left.max(right)),
+        (Resume::After(wait), Resume::Interval) | (Resume::Interval, Resume::After(wait)) => {
+            Resume::After(wait)
+        }
+        (Resume::Interval, Resume::Interval) => Resume::Interval,
+    }
+}
+
+/// One repository's run of a job, ready to record.
+struct RepositoryRun {
+    completion: Completion,
+    complete: bool,
+    reason: Option<&'static str>,
+    resume: Resume,
+}
+
+/// Collects one selected repository from its own checkpoint up to the job's due time.
+/// Returns `None` when the claim was lost.
+async fn collect_repository(
+    state: &AppState,
     connection: &Connection,
     job: &Job,
+    repository: &github_repositories::SelectedRepository,
+    (readable, generation): (bool, i64),
+    settings: &CatchUpSettings,
+) -> Result<Option<RepositoryRun>, sqlx::Error> {
+    let limits = source_limits();
+    let budget = RunBudget {
+        started: tokio::time::Instant::now(),
+        total: limits.run_budget,
+        attempt: limits.attempt_bound,
+    };
+    let scope = Scope {
+        installation_id: job.installation_id,
+        repository_id: repository.id,
+    };
+    let from = windows::checkpoint(
+        &state.pool,
+        &job.workspace,
+        scope.installation_id,
+        scope.repository_id,
+    )
+    .await?
+    .unwrap_or(job.from);
+    let mut collector = ScheduledWindows {
+        state,
+        connection,
+        job,
+        scope,
+        generation,
+        check_ids: Vec::new(),
+        results: Vec::new(),
+    };
+    let (from, progress) = if !readable {
+        (
+            job.from,
+            incomplete_progress(job.from, "source_authentication_failed"),
+        )
+    } else if from >= job.due_at {
+        (job.from, incomplete_progress(job.from, "checkpoint_ahead"))
+    } else {
+        let Some(progress) = catch_up(&mut collector, from, job.due_at, settings, &budget).await?
+        else {
+            return Ok(None);
+        };
+        (from, progress)
+    };
+    let ScheduledWindows {
+        check_ids, results, ..
+    } = collector;
+    let reason = if progress.complete {
+        check_ids.is_empty().then_some("no_changes")
+    } else {
+        progress.reason
+    };
+    Ok(Some(RepositoryRun {
+        completion: Completion {
+            window_from: from,
+            outcome: aggregate(progress.complete, &results),
+            complete: progress.complete,
+            reason,
+            check_ids,
+        },
+        complete: progress.complete,
+        reason,
+        resume: progress.resume,
+    }))
+}
+
+fn incomplete_progress(reached: DateTime<Utc>, reason: &'static str) -> CatchUp {
+    CatchUp {
+        reached,
+        complete: false,
+        reason: Some(reason),
+        resume: Resume::Interval,
+    }
+}
+
+/// Collects and records each window of one repository of a claimed job under its claim and
+/// the current sign-in policy, keeping the checks and results for the run record.
+struct ScheduledWindows<'a> {
+    state: &'a AppState,
+    connection: &'a Connection,
+    job: &'a Job,
+    scope: Scope,
+    generation: i64,
+    check_ids: Vec<String>,
+    results: Vec<Outcome>,
+}
+
+impl WindowCollector for ScheduledWindows<'_> {
+    async fn collect(
+        &mut self,
+        from: DateTime<Utc>,
+        until: DateTime<Utc>,
+    ) -> Result<Step, sqlx::Error> {
+        let rate_limited = github_routes::source_status(SourceError::RateLimited).1;
+        self.connection.take_rate_limit_wait();
+        let (captured, full_name) = match collect(self.connection, self.scope, from, until).await {
+            Ok(captured) => captured,
+            Err(reason) if reason == rate_limited => {
+                return Ok(Step::RateLimited {
+                    wait: self.connection.take_rate_limit_wait(),
+                    reason,
+                });
+            }
+            Err(reason) => return Ok(Step::Incomplete(reason)),
+        };
+        if captured.failure == Some(SourceError::WindowLimit) && captured.captures.is_empty() {
+            return Ok(Step::TooLarge {
+                reason: github_routes::source_status(SourceError::WindowLimit).1,
+                fits_before: captured.fits_before,
+            });
+        }
+        let limited = captured.failure == Some(SourceError::RateLimited);
+
+        let mut tx = self.state.pool.begin().await?;
+        if !oidc_store::require_current_policy(&mut tx, self.generation).await?
+            || !schedules::lock_claim(&mut tx, self.job).await?
+        {
+            return Ok(Step::ClaimLost);
+        }
+        let recorded = record_window(
+            &mut tx,
+            self.state.evidence_store.as_ref(),
+            &full_name,
+            self.job,
+            self.scope,
+            from..until,
+            captured,
+        )
+        .await?;
+        tx.commit().await?;
+        self.check_ids.extend(recorded.check_ids);
+        self.results.extend(recorded.results);
+        if limited && !recorded.complete {
+            return Ok(Step::RateLimited {
+                wait: self.connection.take_rate_limit_wait(),
+                reason: rate_limited,
+            });
+        }
+        Ok(Step::Recorded {
+            complete: recorded.complete,
+            reason: recorded.reason,
+        })
+    }
+}
+
+/// Collects one window of a selected repository with a token that reaches only that
+/// repository's ID, returning its captures and the name GitHub reports for it now.
+async fn collect(
+    connection: &Connection,
+    scope: Scope,
     from: DateTime<Utc>,
-) -> Result<WindowCaptures, &'static str> {
-    let prepared = tokio::time::timeout(PREPARE_TIMEOUT, connection.prepare_window())
-        .await
-        .map_err(|_| "source_timeout")?
-        .map_err(|error| github_routes::source_status(error).1)?;
-    if connection.installation_id() != job.scope.installation_id
-        || prepared.repository_id != job.scope.repository_id
+    until: DateTime<Utc>,
+) -> Result<(WindowCaptures, String), &'static str> {
+    let prepared = tokio::time::timeout(
+        PREPARE_TIMEOUT,
+        connection.prepare_selected(scope.repository_id),
+    )
+    .await
+    .map_err(|_| "source_timeout")?
+    .map_err(|error| github_routes::source_status(error).1)?;
+    if connection.installation_id() != scope.installation_id
+        || prepared.repository_id != scope.repository_id
     {
         return Err("source_scope_changed");
     }
+    let full_name = prepared.full_name().to_owned();
     tokio::time::timeout(
         CAPTURE_TIMEOUT,
-        connection.capture_window(prepared, from, job.due_at),
+        connection.capture_window(prepared, from, until),
     )
     .await
     .map_err(|_| "source_timeout")?
     .map_err(|error| github_routes::source_status(error).1)
+    .map(|captured| (captured, full_name))
 }
 
-fn incomplete(window_from: DateTime<Utc>, reason: &'static str) -> Completion {
-    Completion {
-        window_from,
-        outcome: Outcome::InsufficientEvidence,
-        complete: false,
-        reason: Some(reason),
-        check_ids: Vec::new(),
+/// One recorded window: whether it completed, why not, and its checks and results.
+struct RecordedWindow {
+    complete: bool,
+    reason: Option<&'static str>,
+    check_ids: Vec<String>,
+    results: Vec<Outcome>,
+}
+
+impl RecordedWindow {
+    fn incomplete(reason: &'static str) -> Self {
+        Self {
+            complete: false,
+            reason: Some(reason),
+            check_ids: Vec::new(),
+            results: Vec::new(),
+        }
     }
 }
 
 async fn record_window(
     tx: &mut Transaction<'_, Postgres>,
     evidence_store: Option<&EvidenceStore>,
-    connection: &Connection,
+    full_name: &str,
     job: &Job,
-    from: DateTime<Utc>,
+    scope: Scope,
+    window: Range<DateTime<Utc>>,
     captured: WindowCaptures,
-) -> Result<Completion, sqlx::Error> {
+) -> Result<RecordedWindow, sqlx::Error> {
+    let Some((owner, name)) = full_name.split_once('/') else {
+        return Ok(RecordedWindow::incomplete("source_coverage_incomplete"));
+    };
+    // A repository marked out of scope while the job ran is not recorded; its row stays held
+    // until this window is, so a decision made meanwhile applies to the next window.
+    if !github_repositories::still_selected(
+        tx,
+        &job.workspace,
+        scope.installation_id,
+        scope.repository_id,
+    )
+    .await?
+    {
+        return Ok(RecordedWindow::incomplete(NOT_SELECTED));
+    }
     let mut write = tx.begin().await?;
     let recorded = match windows::record(
         &mut write,
         evidence_store,
         &job.workspace,
-        job.scope.installation_id,
-        &connection.repository(),
-        from..job.due_at,
+        scope.installation_id,
+        &Repository { owner, name },
+        window,
         captured,
     )
     .await
@@ -343,11 +683,11 @@ async fn record_window(
         Ok(result) => result,
         Err(WindowStoreError::NonContiguous(_)) => {
             write.rollback().await?;
-            return Ok(incomplete(from, "checkpoint_changed"));
+            return Ok(RecordedWindow::incomplete("checkpoint_changed"));
         }
         Err(WindowStoreError::Storage) => {
             write.rollback().await?;
-            return Ok(incomplete(from, "evidence_unavailable"));
+            return Ok(RecordedWindow::incomplete("evidence_unavailable"));
         }
     };
 
@@ -360,22 +700,16 @@ async fn record_window(
     .await?
     else {
         write.rollback().await?;
-        return Ok(incomplete(from, "evidence_unavailable"));
+        return Ok(RecordedWindow::incomplete("evidence_unavailable"));
     };
     write.commit().await?;
-    let reason = if recorded.complete && recorded.check_ids.is_empty() {
-        Some("no_changes")
-    } else {
-        recorded
-            .failure
-            .map(|error| github_routes::source_status(error).1)
-    };
-    Ok(Completion {
-        window_from: from,
-        outcome: aggregate(recorded.complete, &results),
+    Ok(RecordedWindow {
         complete: recorded.complete,
-        reason,
+        reason: recorded
+            .failure
+            .map(|error| github_routes::source_status(error).1),
         check_ids: recorded.check_ids,
+        results,
     })
 }
 
@@ -435,6 +769,9 @@ fn aggregate(complete: bool, outcomes: &[Outcome]) -> Outcome {
         Outcome::InsufficientEvidence
     }
 }
+
+#[cfg(test)]
+mod catch_up_tests;
 
 #[cfg(test)]
 mod tests {

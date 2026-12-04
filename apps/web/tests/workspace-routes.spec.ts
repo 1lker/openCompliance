@@ -1,20 +1,23 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
+import { person } from "./support/people";
 
 type Risk = components["schemas"]["ProgramRisk"];
 
 const operator = { workspaceId: "northwind", memberId: "priya-shah", role: "operator" } satisfies WorkspaceAccess;
 const reviewer = { workspaceId: "northwind", memberId: "marcus-lee", role: "reviewer" } satisfies WorkspaceAccess;
 const riskPath = /\/api\/program\/risks(?:\?|$)/;
+const priya = person("priya-shah", "Priya Shah");
 const restoreRisk: Risk = {
   id: "29", title: "Restore job can miss its window", riskStatement: "A stalled job can delay data recovery.",
-  ownerMemberId: "priya-shah", ownerActive: true, scopeEntries: [], likelihood: "medium", impact: "high", treatment: null,
-  createdAt: "2026-12-01T10:11:12Z", createdByMemberId: "priya-shah",
-  revision: 1, revisedAt: "2026-12-01T10:11:12Z", revisedByMemberId: "priya-shah",
+  ownerMemberId: "priya-shah", ownerActive: true, owner: priya, scopeEntries: [], likelihood: "medium", impact: "high",
+  treatment: null, exceptions: [], createdAt: "2026-12-01T10:11:12Z", createdByMemberId: "priya-shah", createdBy: priya,
+  revision: 1, revisedAt: "2026-12-01T10:11:12Z", revisedByMemberId: "priya-shah", revisedBy: priya,
 };
 const vendorRisk: Risk = { ...restoreRisk, id: "17", title: "Payroll vendor loses access logs" };
-const roadmapScreenModule = /\/src\/routes\/screens\/RoadmapScreen\.tsx(?:\?|$)/;
+// The roadmap screen's module: its source file on the dev server, its own chunk in a production build.
+const roadmapScreenModule = /\/(?:src\/routes\/screens\/RoadmapScreen\.tsx|assets\/RoadmapScreen-[\w-]+\.js)(?:\?|$)/;
 
 async function mockSession(page: Page, getAccess: () => WorkspaceAccess | undefined) {
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));

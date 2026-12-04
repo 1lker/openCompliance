@@ -1,0 +1,73 @@
+import { expect, test } from "@playwright/test";
+import { ESLint } from "eslint";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+
+const webRoot = fileURLToPath(new URL("..", import.meta.url));
+
+/** The lines of `fixture` that ESLint flags when it lints the text as a file at `filePath` under src, and the lines marked "caught". */
+async function lintFixture(fixture: string, filePath = "src/lint-fixture/Screen.tsx") {
+  const source = readFileSync(new URL(`./lint-fixtures/${fixture}`, import.meta.url), "utf8");
+  const expected = source.split("\n").flatMap((line, index) => (/\/\/ caught$|\{\/\* caught \*\/\}$/.test(line) ? [index + 1] : []));
+  expect(expected.length).toBeGreaterThan(0);
+
+  const [result] = await new ESLint({ cwd: webRoot }).lintText(source, { filePath });
+  expect(result?.fatalErrorCount).toBe(0);
+  const flagged = [...new Set(result?.messages.filter(({ severity }) => severity === 2).map(({ line }) => line))].sort((a, b) => a - b);
+  return { flagged, expected };
+}
+
+// The design-language rules in eslint.config.js match syntax, so a spelling they do not know slips
+// through. The fixture holds every spelling they must catch, one per line, linted as a screen under src.
+test("the feedback lint rules catch every spelling of a toast, an alert paragraph and a success banner", async () => {
+  const { flagged, expected } = await lintFixture("feedback-screen.txt");
+  expect(flagged).toEqual(expected);
+});
+
+// Astryx's Drawer is imported only under src/ui/overlay (DESIGN.md 1.6): a form drawer is FormDrawer, which builds
+// the one footer, and a read-only side panel is InfoDrawer. The rule is on the import, so an alias, a constant, a
+// computed prop and a spread cannot get past it.
+test("the drawer lint rule refuses every import of Astryx's Drawer outside src/ui/overlay", async () => {
+  const { flagged, expected } = await lintFixture("drawer-screen.txt");
+  expect(flagged).toEqual(expected);
+});
+
+test("a form drawer of a screen's own fails on its import, whatever its purpose is spelled as", async () => {
+  const eslint = new ESLint({ cwd: webRoot });
+  const spellings = [
+    'purpose="form"',
+    "purpose={FORM}",
+    "purpose={kinds.form}",
+    'purpose={flag ? "form" : "info"}',
+    "{...props}",
+    "",
+  ];
+  for (const spelling of spellings) {
+    const source = [
+      'import { Drawer as Sheet } from "@astryxdesign/core/Drawer";',
+      `export const Screen = (props: object) => <Sheet isOpen label="Add risk" ${spelling}>Fields</Sheet>;`,
+    ].join("\n");
+    const [result] = await eslint.lintText(source, { filePath: "src/lint-fixture/Screen.tsx" });
+    expect(result?.messages.map(({ ruleId, line }) => [ruleId, line]), spelling).toEqual([["no-restricted-imports", 1]]);
+  }
+});
+
+test("only src/ui/overlay may import Astryx's Drawer, and FormDrawer and InfoDrawer pass", async () => {
+  const eslint = new ESLint({ cwd: webRoot });
+  const source = 'import { Drawer, DrawerHeader } from "@astryxdesign/core/Drawer";\nexport const Panel = Drawer;\nexport const Header = DrawerHeader;\n';
+  const errors = async (filePath: string) => {
+    const [result] = await eslint.lintText(source, { filePath });
+    return result?.messages.filter(({ severity }) => severity === 2).length;
+  };
+  expect(await errors("src/ui/overlay/Anything.tsx")).toBe(0);
+  expect(await errors("src/ui/status/Anything.tsx")).toBeGreaterThan(0);
+  expect(await errors("src/ui/Anything.tsx")).toBeGreaterThan(0);
+  expect(await errors("src/main.tsx")).toBeGreaterThan(0);
+  expect(await errors("src/handoff-package/Anything.tsx")).toBeGreaterThan(0);
+
+  const results = await eslint.lintFiles(["src/ui/overlay/FormDrawer.tsx", "src/ui/overlay/InfoDrawer.tsx"]);
+  expect(results.map(({ filePath, errorCount }) => [filePath.slice(webRoot.length), errorCount])).toEqual([
+    ["src/ui/overlay/FormDrawer.tsx", 0],
+    ["src/ui/overlay/InfoDrawer.tsx", 0],
+  ]);
+});

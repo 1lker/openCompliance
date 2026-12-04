@@ -8,11 +8,13 @@ use utoipa::ToSchema;
 use crate::{
     access::DEMO_WORKSPACE,
     checks::CheckSummary,
+    collection_catch_up::{CoverageLag, Resume, coverage_state},
     github_approval::{Outcome, RULE_VERSION},
 };
 
 const PAGE_SIZE: usize = 30;
-const LEASE_SECONDS: i32 = 180;
+/// A claimed run must record its result within this lease; it is the run budget.
+pub(crate) const LEASE_SECONDS: i32 = 180;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Scope {
@@ -20,10 +22,12 @@ pub(crate) struct Scope {
     pub(crate) repository_id: NonZeroU64,
 }
 
+/// One claimed due time of a workspace's schedule. The job collects every selected
+/// repository of the installation in turn, each under its own lease.
 #[derive(Debug)]
 pub(crate) struct Job {
     pub(crate) workspace: String,
-    pub(crate) scope: Scope,
+    pub(crate) installation_id: NonZeroU64,
     pub(crate) from: DateTime<Utc>,
     pub(crate) due_at: DateTime<Utc>,
     pub(crate) fence: i64,
@@ -78,6 +82,7 @@ pub(crate) struct ScheduleRun {
 #[derive(Debug)]
 pub(crate) struct ScheduleHistory {
     pub(crate) schedule: Option<ScheduleSettings>,
+    pub(crate) coverage: Option<CoverageLag>,
     pub(crate) installation_id: Option<NonZeroU64>,
     pub(crate) runs: Vec<ScheduleRun>,
     pub(crate) next_before: Option<String>,
@@ -108,7 +113,6 @@ pub(crate) async fn configure(
              ON CONFLICT (workspace_id) DO UPDATE SET
                 start_at = CASE
                     WHEN github_check_schedules.installation_id = EXCLUDED.installation_id
-                     AND github_check_schedules.repository_id = EXCLUDED.repository_id
                     THEN github_check_schedules.start_at ELSE EXCLUDED.start_at END,
                 installation_id = EXCLUDED.installation_id,
                 repository_id = EXCLUDED.repository_id,
@@ -146,36 +150,68 @@ pub(crate) async fn claim(
     workspace: &str,
     installation: NonZeroU64,
 ) -> Result<Option<Job>, sqlx::Error> {
-    let row: Option<(String, DateTime<Utc>, DateTime<Utc>, i64)> = sqlx::query_as(
+    let row: Option<(DateTime<Utc>, DateTime<Utc>, i64)> = sqlx::query_as(
         "UPDATE github_check_schedules
          SET claim_fence = claim_fence + 1,
              lease_expires_at = statement_timestamp() + make_interval(secs => $3)
          WHERE workspace_id = $1 AND installation_id = $2::text::numeric AND enabled
            AND next_due_at <= statement_timestamp()
            AND (lease_expires_at IS NULL OR lease_expires_at <= statement_timestamp())
-         RETURNING repository_id::text, start_at, next_due_at, claim_fence",
+         RETURNING start_at, next_due_at, claim_fence",
     )
     .bind(workspace)
     .bind(installation.to_string())
     .bind(f64::from(LEASE_SECONDS))
     .fetch_optional(&mut **transaction)
     .await?;
-    let Some((repository, from, due_at, fence)) = row else {
-        return Ok(None);
-    };
-    let repository_id = repository
-        .parse()
-        .map_err(|_| sqlx::Error::Protocol("invalid scheduled repository ID".into()))?;
-    Ok(Some(Job {
+    Ok(row.map(|(from, due_at, fence)| Job {
         workspace: workspace.to_owned(),
-        scope: Scope {
-            installation_id: installation,
-            repository_id,
-        },
+        installation_id: installation,
         from,
         due_at,
         fence,
     }))
+}
+
+/// Gives the next repository of a claimed job a full lease and run budget of its own.
+/// False when the claim was lost.
+pub(crate) async fn renew_lease(
+    transaction: &mut Transaction<'_, Postgres>,
+    job: &Job,
+) -> Result<bool, sqlx::Error> {
+    if !lock_claim(transaction, job).await? {
+        return Ok(false);
+    }
+    sqlx::query(
+        "UPDATE github_check_schedules
+         SET lease_expires_at = statement_timestamp() + make_interval(secs => $2)
+         WHERE workspace_id = $1",
+    )
+    .bind(&job.workspace)
+    .bind(f64::from(LEASE_SECONDS))
+    .execute(&mut **transaction)
+    .await?;
+    Ok(true)
+}
+
+/// Whether a repository's run for the job's due time is already recorded, by a worker whose
+/// claim lapsed after recording it.
+pub(crate) async fn recorded(
+    transaction: &mut Transaction<'_, Postgres>,
+    job: &Job,
+    repository_id: NonZeroU64,
+) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar::<_, bool>(
+        "SELECT EXISTS (SELECT 1 FROM github_scheduled_check_runs
+                        WHERE workspace_id = $1 AND installation_id = $2::text::numeric
+                          AND repository_id = $3::text::numeric AND due_at = $4)",
+    )
+    .bind(&job.workspace)
+    .bind(job.installation_id.to_string())
+    .bind(repository_id.to_string())
+    .bind(job.due_at)
+    .fetch_one(&mut **transaction)
+    .await
 }
 
 pub(crate) async fn lock_claim(
@@ -184,14 +220,13 @@ pub(crate) async fn lock_claim(
 ) -> Result<bool, sqlx::Error> {
     sqlx::query_scalar::<_, bool>(
         "SELECT true FROM github_check_schedules
-         WHERE workspace_id = $1 AND installation_id = $2::text::numeric AND repository_id = $3::text::numeric
-           AND start_at = $4 AND next_due_at = $5 AND claim_fence = $6 AND enabled
+         WHERE workspace_id = $1 AND installation_id = $2::text::numeric
+           AND start_at = $3 AND next_due_at = $4 AND claim_fence = $5 AND enabled
            AND next_due_at <= statement_timestamp() AND lease_expires_at > statement_timestamp()
          FOR UPDATE",
     )
     .bind(&job.workspace)
-    .bind(job.scope.installation_id.to_string())
-    .bind(job.scope.repository_id.to_string())
+    .bind(job.installation_id.to_string())
     .bind(job.from)
     .bind(job.due_at)
     .bind(job.fence)
@@ -200,11 +235,15 @@ pub(crate) async fn lock_claim(
     .map(|current| current.is_some())
 }
 
-pub(crate) async fn finish(
+/// Records one repository's run of a claimed job, and raises a collection alert when it makes
+/// that repository's incomplete streak reach `alert_after` runs. Returns the run ID.
+pub(crate) async fn record_run(
     transaction: &mut Transaction<'_, Postgres>,
     job: &Job,
+    repository_id: NonZeroU64,
     completion: Completion,
-) -> Result<(), sqlx::Error> {
+    alert_after: u32,
+) -> Result<i64, sqlx::Error> {
     if !lock_claim(transaction, job).await? {
         return Err(sqlx::Error::RowNotFound);
     }
@@ -213,22 +252,25 @@ pub(crate) async fn finish(
         Outcome::Failed => "failed",
         Outcome::InsufficientEvidence => "insufficient_evidence",
     };
-    sqlx::query(
+    // The schedule row is locked, so run IDs of one workspace are assigned in order.
+    let run_id: i64 = sqlx::query_scalar(
         "INSERT INTO github_scheduled_check_runs
             (workspace_id, id, installation_id, repository_id, due_at, window_from, rule_version, outcome, complete, reason)
-         VALUES ($1, $2, $3::text::numeric, $4::text::numeric, $5, $6, $7, $8::text::check_status, $9, $10)",
+         SELECT $1, COALESCE(max(existing.id), 0) + 1, $2::text::numeric, $3::text::numeric, $4, $5, $6,
+                $7::text::check_status, $8, $9
+         FROM github_scheduled_check_runs existing WHERE existing.workspace_id = $1
+         RETURNING id",
     )
     .bind(&job.workspace)
-    .bind(job.fence)
-    .bind(job.scope.installation_id.to_string())
-    .bind(job.scope.repository_id.to_string())
+    .bind(job.installation_id.to_string())
+    .bind(repository_id.to_string())
     .bind(job.due_at)
     .bind(completion.window_from)
     .bind(RULE_VERSION)
     .bind(outcome)
     .bind(completion.complete)
     .bind(completion.reason)
-    .execute(&mut **transaction)
+    .fetch_one(&mut **transaction)
     .await?;
 
     sqlx::query(
@@ -237,17 +279,58 @@ pub(crate) async fn finish(
          ON CONFLICT DO NOTHING",
     )
     .bind(&job.workspace)
-    .bind(job.fence)
+    .bind(run_id)
     .bind(&completion.check_ids)
     .execute(&mut **transaction)
     .await?;
 
+    if !completion.complete {
+        sqlx::query(
+            "INSERT INTO collection_alerts (workspace_id, source, kind, run_id, incomplete_runs, reason)
+             SELECT $1, 'github', 'consecutive_incomplete_runs', $2, streak.runs, $4
+             FROM (SELECT count(*)::integer AS runs FROM github_scheduled_check_runs run
+                   WHERE run.workspace_id = $1 AND run.repository_id = $5::text::numeric AND NOT run.complete
+                     AND run.id > COALESCE((SELECT max(done.id) FROM github_scheduled_check_runs done
+                                            WHERE done.workspace_id = $1 AND done.complete
+                                              AND done.repository_id = $5::text::numeric), 0)) streak
+             WHERE streak.runs = $3",
+        )
+        .bind(&job.workspace)
+        .bind(run_id)
+        .bind(i32::try_from(alert_after).unwrap_or(i32::MAX))
+        .bind(completion.reason)
+        .bind(repository_id.to_string())
+        .execute(&mut **transaction)
+        .await?;
+    }
+    Ok(run_id)
+}
+
+/// Ends a claimed job: the next due time is one interval later, or once the wait a
+/// catch-up asked for has passed, never sooner.
+pub(crate) async fn advance(
+    transaction: &mut Transaction<'_, Postgres>,
+    job: &Job,
+    resume: Resume,
+) -> Result<(), sqlx::Error> {
+    if !lock_claim(transaction, job).await? {
+        return Err(sqlx::Error::RowNotFound);
+    }
+    let resume_after = match resume {
+        Resume::Interval => None,
+        Resume::After(wait) => Some(wait.as_secs_f64()),
+    };
     sqlx::query(
         "UPDATE github_check_schedules
-         SET next_due_at = next_due_at + make_interval(hours => interval_hours), lease_expires_at = NULL
+         SET next_due_at = CASE WHEN $2::double precision IS NULL
+                 THEN next_due_at + make_interval(hours => interval_hours)
+                 ELSE statement_timestamp() + make_interval(secs => $2)
+             END,
+             lease_expires_at = NULL
          WHERE workspace_id = $1",
     )
     .bind(&job.workspace)
+    .bind(resume_after)
     .execute(&mut **transaction)
     .await?;
     Ok(())
@@ -277,6 +360,7 @@ pub(crate) async fn read(
         Some((schedule, installation_id)) => (Some(schedule), Some(installation_id)),
         None => (None, None),
     };
+    let coverage = read_coverage(transaction, workspace).await?;
     let mut runs = sqlx::query(
         "SELECT run.id::text AS id, run.due_at, run.recorded_at, run.window_from, run.rule_version,
                 run.installation_id::text AS installation_id, run.repository_id::text AS repository_id,
@@ -334,10 +418,87 @@ pub(crate) async fn read(
     };
     Ok(ScheduleHistory {
         schedule,
+        coverage,
         installation_id,
         runs,
         next_before,
     })
+}
+
+#[derive(FromRow)]
+struct CoverageRow {
+    as_of: DateTime<Utc>,
+    start_at: DateTime<Utc>,
+    interval_hours: i32,
+    checkpoint: Option<DateTime<Utc>>,
+    incomplete_runs: i64,
+    reason: Option<String>,
+}
+
+async fn read_coverage(
+    transaction: &mut Transaction<'_, Postgres>,
+    workspace: &str,
+) -> Result<Option<CoverageLag>, sqlx::Error> {
+    // Collection is as current as its least current selected repository. While nothing in
+    // the installation is decided, the repository the schedule was configured for is the one
+    // collected.
+    let row: Option<CoverageRow> = sqlx::query_as(
+        "WITH schedule AS (
+            SELECT * FROM github_check_schedules WHERE workspace_id = $1 AND enabled
+         ), repos AS (
+            SELECT repo.repository_id FROM github_repositories repo
+            JOIN schedule ON repo.workspace_id = schedule.workspace_id
+                         AND repo.installation_id = schedule.installation_id
+            WHERE repo.decision = 'selected'
+            UNION ALL
+            SELECT schedule.repository_id FROM schedule
+            WHERE schedule.repository_id IS NOT NULL
+              AND NOT EXISTS (SELECT 1 FROM github_repositories repo
+                              WHERE repo.workspace_id = schedule.workspace_id
+                                AND repo.installation_id = schedule.installation_id
+                                AND repo.decision IS NOT NULL)
+         ), per_repo AS (
+            SELECT scope.checkpoint, streak.incomplete_runs, streak.reason
+            FROM repos CROSS JOIN schedule
+            LEFT JOIN github_collection_checkpoints scope
+              ON (scope.workspace_id, scope.installation_id, scope.repository_id) =
+                 (schedule.workspace_id, schedule.installation_id, repos.repository_id)
+            CROSS JOIN LATERAL (
+               SELECT count(*) AS incomplete_runs,
+                      (array_agg(run.reason ORDER BY run.id DESC))[1] AS reason
+               FROM github_scheduled_check_runs run
+               WHERE run.workspace_id = schedule.workspace_id AND NOT run.complete
+                 AND run.repository_id = repos.repository_id
+                 AND run.id > COALESCE((SELECT max(done.id) FROM github_scheduled_check_runs done
+                                        WHERE done.workspace_id = schedule.workspace_id AND done.complete
+                                          AND done.repository_id = repos.repository_id), 0)
+            ) streak
+         )
+         SELECT statement_timestamp() AS as_of, schedule.start_at, schedule.interval_hours,
+                CASE WHEN bool_or(per_repo.checkpoint IS NULL) THEN NULL
+                     ELSE min(per_repo.checkpoint) END AS checkpoint,
+                COALESCE(max(per_repo.incomplete_runs), 0) AS incomplete_runs,
+                (array_agg(per_repo.reason ORDER BY per_repo.incomplete_runs DESC)
+                     FILTER (WHERE per_repo.reason IS NOT NULL))[1] AS reason
+         FROM schedule LEFT JOIN per_repo ON true
+         GROUP BY schedule.start_at, schedule.interval_hours",
+    )
+    .bind(workspace)
+    .fetch_optional(&mut **transaction)
+    .await?;
+    Ok(row.map(|row| CoverageLag {
+        state: coverage_state(
+            row.checkpoint,
+            row.start_at,
+            row.as_of,
+            chrono::TimeDelta::hours(i64::from(row.interval_hours)),
+        ),
+        covered_through: row.checkpoint,
+        behind_since: row.checkpoint.unwrap_or(row.start_at),
+        as_of: row.as_of,
+        incomplete_runs: row.incomplete_runs,
+        last_incomplete_reason: row.reason,
+    }))
 }
 
 #[cfg(test)]
@@ -345,6 +506,20 @@ mod tests {
     use sqlx::PgPool;
 
     use super::*;
+
+    /// Records one repository's run of a claimed job and advances the schedule, as a job of
+    /// one repository does.
+    async fn finish(
+        transaction: &mut Transaction<'_, Postgres>,
+        job: &Job,
+        repository_id: NonZeroU64,
+        completion: Completion,
+        resume: Resume,
+        alert_after: u32,
+    ) -> Result<(), sqlx::Error> {
+        record_run(transaction, job, repository_id, completion, alert_after).await?;
+        advance(transaction, job, resume).await
+    }
 
     async fn claim_committed(
         pool: &PgPool,
@@ -451,7 +626,7 @@ mod tests {
             (Some(job), None) | (None, Some(job)) => job,
             _ => panic!("expected just one worker to claim the due slot"),
         };
-        assert_eq!(initial.scope, scope);
+        assert_eq!(initial.installation_id, scope.installation_id);
         let mut tx = pool.begin().await.unwrap();
         configure(&mut tx, &workspace, Some(scope), 24, true)
             .await
@@ -476,6 +651,7 @@ mod tests {
         let outside_scope = finish(
             &mut tx,
             &job,
+            scope.repository_id,
             Completion {
                 window_from: job.from,
                 outcome: Outcome::Passed,
@@ -483,6 +659,8 @@ mod tests {
                 reason: None,
                 check_ids: vec!["foreign-check".into()],
             },
+            Resume::Interval,
+            1,
         )
         .await
         .unwrap_err();
@@ -498,6 +676,7 @@ mod tests {
         let invalid = finish(
             &mut tx,
             &job,
+            scope.repository_id,
             Completion {
                 window_from: job.from,
                 outcome: Outcome::Passed,
@@ -505,6 +684,8 @@ mod tests {
                 reason: Some("source_unavailable"),
                 check_ids: vec![],
             },
+            Resume::Interval,
+            1,
         )
         .await
         .unwrap_err();
@@ -518,6 +699,7 @@ mod tests {
         finish(
             &mut tx,
             &job,
+            scope.repository_id,
             Completion {
                 window_from: job.from,
                 outcome: Outcome::Failed,
@@ -525,13 +707,16 @@ mod tests {
                 reason: Some("source_unavailable"),
                 check_ids: vec!["local-check".into(), "local-failed".into()],
             },
+            Resume::Interval,
+            1,
         )
         .await
         .unwrap();
         assert!(!lock_claim(&mut tx, &job).await.unwrap());
         let history = read(&mut tx, &workspace, None).await.unwrap();
+        assert!(history.coverage.is_some());
         assert_eq!(history.runs.len(), 1);
-        assert_eq!(history.runs[0].id, job.fence.to_string());
+        assert_eq!(history.runs[0].id, "1", "the workspace's first run");
         assert_eq!(history.runs[0].result, Outcome::Failed);
         assert_eq!(
             history.runs[0].reason.as_deref(),
@@ -551,8 +736,9 @@ mod tests {
             history.schedule.unwrap().next_run_at,
             Some(job.due_at + chrono::Duration::hours(24))
         );
+        // Nothing comes before the workspace's first run.
         assert!(
-            read(&mut tx, &workspace, Some(job.fence))
+            read(&mut tx, &workspace, Some(1))
                 .await
                 .unwrap()
                 .runs
@@ -573,6 +759,10 @@ mod tests {
         assert!(!lock_claim(&mut tx, &invalidated).await.unwrap());
         let disabled = read(&mut tx, &workspace, None).await.unwrap();
         assert_eq!(disabled.runs.len(), 1);
+        assert!(
+            disabled.coverage.is_none(),
+            "a disabled schedule is unscheduled"
+        );
         let schedule = disabled.schedule.unwrap();
         assert!(!schedule.enabled);
         assert_eq!(schedule.interval_hours, 24);

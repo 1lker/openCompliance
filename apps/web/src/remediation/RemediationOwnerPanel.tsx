@@ -1,59 +1,51 @@
-import { Badge } from "@astryxdesign/core/Badge";
 import { Button } from "@astryxdesign/core/Button";
 import { Card } from "@astryxdesign/core/Card";
 import { Code } from "@astryxdesign/core/Code";
 import { Heading } from "@astryxdesign/core/Heading";
 import { HStack } from "@astryxdesign/core/HStack";
 import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
-import { Selector } from "@astryxdesign/core/Selector";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
-import { useEffect, useMemo, useState, type FormEvent } from "react";
-import { CheckResult } from "../WorkspaceOverview";
-import { RemediationStatusBadge, TabularTimestamp } from "./RemediationPrimitives";
+import { useEffect, useState, type FormEvent } from "react";
+import type { ApiError, WorkspaceAccess } from "../api";
+import { AssignmentMemberSelector } from "../assignment-members/AssignmentMemberSelector";
+import { CheckResultBadge } from "../ui/status/CheckResultBadge";
+import { RemediationOwner, RemediationStatusText, TabularTimestamp } from "./RemediationPrimitives";
+import { taskOwnerId } from "./selectors";
 import type { RemediationTask } from "./types";
 
 export interface RemediationOwnerPanelProps {
   task: RemediationTask | null;
-  owners: readonly string[];
+  access: WorkspaceAccess;
   canAssign: boolean;
   editing: boolean;
   busy: boolean;
   onStartEdit: () => void;
   onCancelEdit: () => void;
   onAssign: (ownerMemberId: string) => void;
+  onAuthFailure: (error?: ApiError) => void;
 }
 
 export function RemediationOwnerPanel({
   task,
-  owners,
+  access,
   canAssign,
   editing,
   busy,
   onStartEdit,
   onCancelEdit,
   onAssign,
+  onAuthFailure,
 }: RemediationOwnerPanelProps) {
   const isVerified = task?.proof != null;
   const ownerRemoved = task !== null && !task.ownerMemberId;
+  const ownerId = task ? taskOwnerId(task) : null;
   const showForm = canAssign && !isVerified && (task === null || editing);
-  const [selectedOwner, setSelectedOwner] = useState(task?.ownerMemberId ?? owners[0] ?? "");
+  const [selectedOwner, setSelectedOwner] = useState(task?.ownerMemberId ?? "");
 
   useEffect(() => {
-    const preferred = task?.ownerMemberId && owners.includes(task.ownerMemberId)
-      ? task.ownerMemberId
-      : owners[0] ?? "";
-    setSelectedOwner(preferred);
-  }, [task?.ownerMemberId, editing, owners]);
-
-  const ownerOptions = useMemo(
-    () => owners.map((memberId) => ({
-      value: memberId,
-      label: memberId,
-      description: "Workspace operator",
-    })),
-    [owners],
-  );
+    setSelectedOwner(task?.ownerMemberId ?? "");
+  }, [task?.ownerMemberId, editing]);
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -72,7 +64,7 @@ export function RemediationOwnerPanel({
               variant="secondary"
               size="sm"
               className="remediation-action-button"
-              isDisabled={busy || owners.length === 0}
+              isDisabled={busy}
               onClick={onStartEdit}
             />
           )}
@@ -82,25 +74,18 @@ export function RemediationOwnerPanel({
           <VStack gap={3}>
             <MetadataList label={{ position: "top" }} orientation="horizontal">
               <MetadataListItem label="Recorded check outcome">
-                <CheckResult status="failed" />
+                <CheckResultBadge result="failed" />
               </MetadataListItem>
               <MetadataListItem label="Remediation status">
-                <RemediationStatusBadge status={isVerified ? "verified" : "open"} />
+                <RemediationStatusText status={isVerified ? "verified" : "open"} />
               </MetadataListItem>
               <MetadataListItem label="Owner">
-                {task.ownerMemberId ? (
-                  <Code className="remediation-code-wrap">{task.ownerMemberId}</Code>
-                ) : (
-                  <HStack as="span" gap={1.5} wrap="wrap" vAlign="center">
-                    <Badge variant="neutral" label="Owner removed" />
-                    <Text type="supporting" color="secondary">History retained</Text>
-                  </HStack>
-                )}
+                {ownerId && <RemediationOwner memberId={ownerId} viewer={access} left={ownerRemoved} />}
               </MetadataListItem>
-              <MetadataListItem label="Opened (UTC)">
+              <MetadataListItem label="Opened">
                 <TabularTimestamp value={task.openedAt} />
               </MetadataListItem>
-              <MetadataListItem label="Assigned (UTC)">
+              <MetadataListItem label="Assigned">
                 <TabularTimestamp value={task.assignedAt} />
               </MetadataListItem>
               <MetadataListItem label="Task ID">
@@ -134,44 +119,39 @@ export function RemediationOwnerPanel({
                 </Text>
               )}
 
-              {owners.length > 0 ? (
-                <>
-                  <Selector
-                    label="Remediation owner"
-                    description="Only active workspace operators can own GitHub remediation tasks."
-                    placeholder="Select an operator"
-                    options={ownerOptions}
-                    value={selectedOwner || undefined}
-                    onChange={setSelectedOwner}
-                    isDisabled={busy}
-                    width="100%"
-                  />
+              <AssignmentMemberSelector
+                access={access}
+                role="operator"
+                label="Remediation owner"
+                description="Only active workspace operators can own GitHub remediation tasks."
+                placeholder="Select an operator"
+                value={selectedOwner}
+                onChange={setSelectedOwner}
+                onAuthFailure={onAuthFailure}
+                isRequired
+                isDisabled={busy}
+                width="100%"
+              />
 
-                  <HStack gap={2} wrap="wrap">
-                    <Button
-                      type="submit"
-                      variant="primary"
-                      className="remediation-action-button"
-                      label={task ? "Save owner" : "Assign owner"}
-                      isLoading={busy}
-                      isDisabled={!selectedOwner || busy}
-                    />
-                    {task && (
-                      <Button
-                        label="Cancel"
-                        variant="ghost"
-                        className="remediation-action-button"
-                        isDisabled={busy}
-                        onClick={onCancelEdit}
-                      />
-                    )}
-                  </HStack>
-                </>
-              ) : (
-                <Text as="p" type="supporting" color="secondary">
-                  No active workspace operators are available to assign.
-                </Text>
-              )}
+              <HStack gap={2} wrap="wrap">
+                <Button
+                  type="submit"
+                  variant="primary"
+                  className="remediation-action-button"
+                  label={task ? "Save owner" : "Assign owner"}
+                  isLoading={busy}
+                  isDisabled={!selectedOwner || busy}
+                />
+                {task && (
+                  <Button
+                    label="Cancel"
+                    variant="ghost"
+                    className="remediation-action-button"
+                    isDisabled={busy}
+                    onClick={onCancelEdit}
+                  />
+                )}
+              </HStack>
             </VStack>
           </form>
         )}

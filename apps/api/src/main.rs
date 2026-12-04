@@ -2,16 +2,23 @@ mod access;
 mod approval_example;
 mod assignment_members;
 mod audit_engagement;
+mod check_drafts;
 mod check_review;
 mod check_review_store;
 mod checks;
+mod collection_catch_up;
+mod connector_contract;
+mod connector_inventory;
 mod control_register;
 mod deployment_check;
+mod evidence_documents;
 mod evidence_store;
 mod external_findings;
+mod framework_packs;
 mod github_approval;
 mod github_remediation;
 mod github_remediation_store;
+mod github_repositories;
 mod github_routes;
 mod github_schedule;
 mod github_schedule_store;
@@ -20,11 +27,21 @@ mod github_store;
 mod github_transport;
 mod github_window_store;
 mod google_routes;
+mod handoff_package;
 mod members;
+mod my_work;
+mod notifications;
 mod oidc_provider;
 mod oidc_routes;
 mod oidc_store;
+mod page_cursor;
+mod people;
 mod portable_bundle;
+mod remediation_tasks;
+mod server_secret;
+mod setup_check;
+mod test_catalog;
+mod vendors;
 mod workspace_activity;
 
 use std::{
@@ -32,7 +49,7 @@ use std::{
     error::Error,
     fs::{self, File},
     io::{self, Write},
-    path::{Path, PathBuf},
+    path::Path,
     sync::Arc,
     time::Duration,
 };
@@ -44,7 +61,7 @@ use axum::{
         rejection::{JsonRejection, QueryRejection},
     },
     http::{HeaderMap, HeaderValue, StatusCode, header},
-    routing::{get, post},
+    routing::{delete, get, post, put},
 };
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
@@ -61,10 +78,12 @@ use tower_http::{
 use utoipa::{OpenApi, ToSchema};
 
 use access::{AccessPolicy, Role};
-use checks::{Check, CheckCursor, CheckDetail, CheckSummaries, Checks, Overview};
+use checks::{Check, CheckCursor, CheckDetail, CheckSummaries, Overview};
 use evidence_store::EvidenceStore;
 
 static MIGRATIONS: Migrator = sqlx::migrate!();
+
+const DEFAULT_BIND: &str = "127.0.0.1:3000";
 
 #[derive(Clone)]
 pub(crate) struct AppState {
@@ -80,12 +99,13 @@ pub(crate) struct AppState {
     paths(
         health,
         workspace_overview,
-        list_checks,
         list_check_summaries,
         check_detail,
         export_check,
         export_bundle,
         access::current_session,
+        approval_example::switch::roster_list,
+        approval_example::switch::switch,
         assignment_members::list,
         members::routes::list,
         members::routes::add,
@@ -106,6 +126,13 @@ pub(crate) struct AppState {
         control_register::policies::acknowledgements::list_mine,
         control_register::policies::acknowledgements::detail,
         control_register::policies::acknowledgements::acknowledge,
+        control_register::policies::transitions::submit,
+        control_register::policies::governance::update,
+        control_register::policies::governance::retire,
+        control_register::policies::governance::record_review,
+        control_register::policies::governance::review_due,
+        control_register::policies::comparison::compare,
+        control_register::policies::comparison::export,
         control_register::applicability_statements::list,
         control_register::applicability_statements::create,
         control_register::applicability_statements::detail,
@@ -120,6 +147,13 @@ pub(crate) struct AppState {
         control_register::framework_references::attach,
         control_register::program_scope::list,
         control_register::program_scope::create,
+        control_register::program_scope::detail,
+        control_register::program_scope::revisions::list,
+        control_register::program_scope::revisions::append,
+        control_register::program_scope::periods::retire,
+        control_register::program_scope::periods::reenter,
+        control_register::program_scope::periods::coverage,
+        control_register::program_scope::periods::open_work,
         control_register::program_risks::list,
         control_register::program_risks::create,
         control_register::program_risks::revisions::list,
@@ -140,6 +174,10 @@ pub(crate) struct AppState {
         control_register::evidence_requests::submit,
         control_register::evidence_requests::detail,
         control_register::evidence_requests::review::record,
+        control_register::evidence_requests::reassign::record,
+        control_register::evidence_requests::files::upload,
+        control_register::evidence_schedule::periods::list,
+        control_register::evidence_schedule::periods::request,
         access::sign_in,
         access::sign_out,
         google_routes::start,
@@ -147,6 +185,7 @@ pub(crate) struct AppState {
         google_routes::complete,
         google_routes::latest,
         google_routes::export,
+        connector_contract::routes::export,
         oidc_routes::options,
         oidc_routes::start,
         oidc_routes::callback,
@@ -155,17 +194,27 @@ pub(crate) struct AppState {
         github_routes::verify,
         github_routes::capture,
         github_routes::capture_window,
+        github_repositories::routes::list,
+        github_repositories::routes::verify,
+        github_repositories::routes::decisions,
         github_schedule::history,
         github_schedule::configure,
         github_remediation::history,
         github_remediation::assign,
         github_remediation::verify,
+        remediation_tasks::list,
+        remediation_tasks::assign,
+        remediation_tasks::fix,
+        remediation_tasks::due_dates,
+        remediation_tasks::close,
         check_review::read,
         check_review::exceptions::read,
+        check_review::exceptions::earlier,
         check_review::exceptions::readiness::list,
         check_review::exceptions::propose,
         check_review::exceptions::decide,
         check_review::exceptions::retest::link,
+        check_review::exceptions::coverage::list,
         check_review::read_revision,
         check_review::disposition,
         check_review::request_follow_up,
@@ -175,23 +224,91 @@ pub(crate) struct AppState {
         external_findings::create,
         external_findings::read,
         external_findings::record_report,
+        external_findings::report_files::upload,
+        external_findings::report_files::download,
         audit_engagement::list,
         audit_engagement::create,
+        audit_engagement::period::preview,
         audit_engagement::read,
         audit_engagement::github_window_sample::list,
         audit_engagement::github_window_sample::detail,
         audit_engagement::github_window_sample::attach,
         audit_engagement::revoke,
+        audit_engagement::team::invite,
+        audit_engagement::team::remove,
+        audit_engagement::team::release,
+        audit_engagement::team::extend,
+        audit_engagement::team::complete,
+        audit_engagement::team::reopen,
         audit_engagement::read_check,
         audit_engagement::read_report,
+        audit_engagement::read_report_file,
         audit_engagement::manual_evidence::read,
         audit_engagement::applicability_statement::read,
         audit_engagement::feedback::list,
         audit_engagement::feedback::thread,
         audit_engagement::feedback::record,
-        audit_engagement::handoff::export
+        audit_engagement::handoff::export,
+        evidence_documents::list,
+        evidence_documents::upload,
+        evidence_documents::detail,
+        evidence_documents::upload_version,
+        evidence_documents::download,
+        evidence_documents::holders::delete_version,
+        control_register::document_pins::list,
+        control_register::document_pins::pin,
+        audit_engagement::document_versions::download,
+        audit_engagement::document_versions::withdraw,
+        framework_packs::packs::list,
+        framework_packs::packs::preview,
+        framework_packs::packs::import,
+        framework_packs::packs::set_activation,
+        framework_packs::gaps::requirements,
+        framework_packs::gaps::map,
+        framework_packs::gaps::for_control,
+        check_drafts::read,
+        check_drafts::generate,
+        check_drafts::decide,
+        my_work::list,
+        my_work::list_group,
+        setup_check::read,
+        control_register::starter_controls::adoption::list,
+        control_register::starter_controls::adoption::adopt,
+        control_register::starter_controls::import::import,
+        control_register::starter_controls::updates::read,
+        control_register::starter_controls::updates::apply_update,
+        connector_inventory::routes::list,
+        connector_inventory::routes::validate,
+        connector_inventory::routes::change_scope,
+        connector_inventory::routes::rotate_secret_reference,
+        connector_inventory::routes::disconnect,
+        connector_inventory::routes::reconnect,
+        notifications::routes::list,
+        notifications::routes::send_test,
+        test_catalog::routes::list,
+        test_catalog::routes::read,
+        vendors::list,
+        vendors::create,
+        vendors::detail,
+        vendors::revisions,
+        vendors::edit,
+        vendors::answer_tier,
+        vendors::approve,
+        vendors::start_use,
+        vendors::offboard,
+        vendors::reviews::record,
+        vendors::reviews::for_risk,
+        audit_engagement::handoff_history::list,
+        handoff_package::routes::list,
+        handoff_package::routes::rotate
     ),
-    components(schemas(Health, ApiError)),
+    components(schemas(
+        Health,
+        ApiError,
+        my_work::WorkState,
+        vendors::VendorView,
+        audit_engagement::handoff::Handoff
+    )),
     info(title = "Open Compliance API")
 )]
 struct Api;
@@ -225,6 +342,20 @@ async fn main() -> Result<(), Box<dyn Error>> {
         }
         return Ok(());
     }
+    if arguments == ["check-deployment", "--live"] {
+        let output = deployment_check::inspect_live().await;
+        println!("{}", serde_json::to_string(&output)?);
+        if !output.ready() {
+            std::process::exit(1);
+        }
+        return Ok(());
+    }
+    if arguments == ["healthcheck"] {
+        if !deployment_check::container_health::healthy().await {
+            std::process::exit(1);
+        }
+        return Ok(());
+    }
     if arguments == ["verify-recovery"] {
         let report = deployment_check::recovery::inspect().await;
         println!("{}", serde_json::to_string(&report)?);
@@ -234,6 +365,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
         return Ok(());
     }
     if arguments == ["--print-openapi"] {
+        test_catalog::ensure_shipped_valid()?;
         println!("{}", Api::openapi().to_pretty_json()?);
         return Ok(());
     }
@@ -246,11 +378,23 @@ async fn main() -> Result<(), Box<dyn Error>> {
         println!("{}", serde_json::to_string(&result)?);
         return Ok(());
     }
+    if let Some(command) = arguments.first()
+        && command == "verify-handoff"
+    {
+        std::process::exit(handoff_package::verify::command(&arguments[1..]));
+    }
     if let [command, path, digest] = arguments.as_slice()
         && command == "verify-google-directory"
     {
         let result =
             open_compliance_api::google_workspace::portable::verify(File::open(path)?, digest)?;
+        println!("{}", serde_json::to_string(&result)?);
+        return Ok(());
+    }
+    if let [command, path, digest] = arguments.as_slice()
+        && command == "verify-connector-check"
+    {
+        let result = connector_contract::portable::verify(File::open(path)?, digest)?;
         println!("{}", serde_json::to_string(&result)?);
         return Ok(());
     }
@@ -280,27 +424,54 @@ async fn main() -> Result<(), Box<dyn Error>> {
     }
 
     let command = access_command(&arguments)?;
+    test_catalog::ensure_shipped_valid()?;
     let prowler = if command.is_none() {
         control_register::prowler::configure()?
     } else {
         None
     };
-    let evidence_store = if command.is_none() {
-        configured_evidence_store()?
+    let due_soon = if command.is_none() {
+        my_work::configure()?
     } else {
         None
     };
+    let control_import = if command.is_none() {
+        control_register::starter_controls::configure()?
+    } else {
+        None
+    };
+    let audit_access_window = if command.is_none() {
+        audit_engagement::team::configure()?
+    } else {
+        None
+    };
+    if command.is_none() {
+        vendors::tiering::require_valid()?;
+    }
     let runtime_access = if command.is_none() {
         Some(runtime_access_configuration()?)
+    } else {
+        None
+    };
+    let evidence_store = if runtime_access.is_some() {
+        environment_evidence_store(true)?
+    } else {
+        None
+    };
+    let document_limits = if command.is_none() {
+        Some(evidence_documents::settings::configure()?)
+    } else {
+        None
+    };
+    let handoff_signing = if command.is_none() {
+        handoff_package::signing::configure()?
     } else {
         None
     };
 
     tracing_subscriber::fmt().with_writer(io::stderr).init();
     let options = database_options()?;
-    let pool = PgPoolOptions::new()
-        .max_connections(5)
-        .acquire_timeout(Duration::from_secs(3))
+    let pool = database_pool()
         .connect_with(options)
         .await
         .map_err(|_| io::Error::other("Could not connect to the configured PostgreSQL database"))?;
@@ -348,8 +519,9 @@ async fn main() -> Result<(), Box<dyn Error>> {
 
     if let Some(store) = &evidence_store {
         let digests = sqlx::query_scalar::<_, String>(
-            "SELECT DISTINCT artifact_digest FROM github_change_captures
-             WHERE artifact_digest IS NOT NULL",
+            "SELECT artifact_digest FROM github_change_captures WHERE artifact_digest IS NOT NULL
+             UNION SELECT content_digest FROM evidence_document_versions
+             UNION SELECT content_digest FROM external_finding_report_files",
         )
         .fetch_all(&pool)
         .await?;
@@ -357,7 +529,9 @@ async fn main() -> Result<(), Box<dyn Error>> {
             io::Error::other("The private evidence directory is missing required artifacts")
         })?;
     } else if sqlx::query_scalar::<_, bool>(
-        "SELECT EXISTS (SELECT 1 FROM github_change_captures WHERE artifact_digest IS NOT NULL)",
+        "SELECT EXISTS (SELECT 1 FROM github_change_captures WHERE artifact_digest IS NOT NULL)
+             OR EXISTS (SELECT 1 FROM evidence_document_versions)
+             OR EXISTS (SELECT 1 FROM external_finding_report_files)",
     )
     .fetch_one(&pool)
     .await?
@@ -389,11 +563,15 @@ async fn main() -> Result<(), Box<dyn Error>> {
             github_routes::configure(&access, access.oidc.is_some())?.map(Arc::new),
         )
     };
+    if let Some(connection) = github.as_deref() {
+        connector_inventory::github::load_at_startup(&pool, connection).await?;
+    }
     if seed_demo {
         checks::seed_demo(&pool).await?;
     }
+    connector_contract::google::record_stored_runs(&pool).await?;
 
-    let bind = env::var("APP_BIND").unwrap_or_else(|_| "127.0.0.1:3000".into());
+    let bind = env::var("APP_BIND").unwrap_or_else(|_| DEFAULT_BIND.into());
     let web_dist = env::var("WEB_DIST").unwrap_or_else(|_| "apps/web/dist".into());
     let listener = TcpListener::bind(bind).await?;
     tracing::info!(address = %listener.local_addr()?, "Listening");
@@ -405,17 +583,53 @@ async fn main() -> Result<(), Box<dyn Error>> {
         oidc,
         github,
     };
-    let scheduler = state
-        .github
-        .is_some()
-        .then(|| tokio::spawn(github_schedule::run(state.clone())));
+    if seed_example {
+        approval_example::content::seed(&state).await?;
+    }
+    let scheduler = if state.github.is_some() {
+        let catch_up = github_schedule::settings()?;
+        Some(tokio::spawn(github_schedule::run(state.clone(), catch_up)))
+    } else {
+        None
+    };
+    let evidence_schedule =
+        tokio::spawn(control_register::evidence_schedule::job::run(state.clone()));
     let google = google_routes::Config::load(&state.access, state.oidc.is_some())?;
+    let notifier_config = notifications::config::configure(state.access.origin())?;
+    let notifier = notifier_config
+        .clone()
+        .map(|config| tokio::spawn(notifications::worker::run(state.pool.clone(), config)));
     let mut router = app(state, Path::new(&web_dist));
+    if let Some(config) = notifier_config {
+        router = router.layer(Extension(config));
+    }
     if let Some(config) = google {
         router = router.layer(Extension(config));
     }
     if let Some(scope) = prowler {
         router = router.layer(Extension(scope));
+    }
+    match check_drafts::provider::Provider::from_env() {
+        Ok(Some(provider)) => router = router.layer(Extension(provider)),
+        Ok(None) => {}
+        Err(_) => tracing::warn!(
+            "Follow-up request drafting is off because the model provider configuration is incomplete or unsafe"
+        ),
+    }
+    if let Some(limits) = document_limits {
+        router = router.layer(Extension(limits));
+    }
+    if let Some(window) = due_soon {
+        router = router.layer(Extension(window));
+    }
+    if let Some(limit) = control_import {
+        router = router.layer(Extension(limit));
+    }
+    if let Some(window) = audit_access_window {
+        router = router.layer(Extension(window));
+    }
+    if let Some(secret) = handoff_signing {
+        router = router.layer(Extension(secret));
     }
     let result = axum::serve(listener, router)
         .with_graceful_shutdown(shutdown())
@@ -423,6 +637,12 @@ async fn main() -> Result<(), Box<dyn Error>> {
     if let Some(scheduler) = scheduler {
         scheduler.abort();
         let _ = scheduler.await;
+    }
+    evidence_schedule.abort();
+    let _ = evidence_schedule.await;
+    if let Some(notifier) = notifier {
+        notifier.abort();
+        let _ = notifier.await;
     }
     result?;
     Ok(())
@@ -436,7 +656,7 @@ struct RuntimeAccess {
 
 fn runtime_access_configuration() -> io::Result<RuntimeAccess> {
     let seed_demo = env::var("DEMO_DATA").is_ok_and(|value| value == "true");
-    let seed_example = env::var("APPROVAL_EXAMPLE").is_ok_and(|value| value == "true");
+    let seed_example = approval_example::requested();
     let policy = AccessPolicy::new(
         &env::var("APP_ORIGIN").unwrap_or_else(|_| "http://127.0.0.1:3000".into()),
         seed_demo,
@@ -455,6 +675,14 @@ fn runtime_access_configuration() -> io::Result<RuntimeAccess> {
         seed_demo,
         seed_example,
     })
+}
+
+/// The server's connection pool. A request that waits longer than the acquire timeout for a
+/// connection fails, so no request may hold one while a client is still sending.
+fn database_pool() -> PgPoolOptions {
+    PgPoolOptions::new()
+        .max_connections(5)
+        .acquire_timeout(Duration::from_secs(3))
 }
 
 fn database_options() -> io::Result<PgConnectOptions> {
@@ -485,11 +713,22 @@ fn database_options() -> io::Result<PgConnectOptions> {
         .options([("timezone", "UTC")]))
 }
 
+/// The private evidence store the commands and the check use: the one
+/// `OPEN_COMPLIANCE_EVIDENCE_DIRECTORY` names or, in the approval example, its default directory.
 fn configured_evidence_store() -> io::Result<Option<EvidenceStore>> {
-    env::var_os("OPEN_COMPLIANCE_EVIDENCE_DIRECTORY")
-        .filter(|value| !value.is_empty())
-        .map(|value| EvidenceStore::open(PathBuf::from(value)))
-        .transpose()
+    environment_evidence_store(false)
+}
+
+/// Only the app's own start creates the example's default directory (`create_example_default`).
+fn environment_evidence_store(create_example_default: bool) -> io::Result<Option<EvidenceStore>> {
+    let working_directory = approval_example::requested()
+        .then(env::current_dir)
+        .transpose()?;
+    approval_example::evidence_store(
+        env::var_os("OPEN_COMPLIANCE_EVIDENCE_DIRECTORY"),
+        working_directory.as_deref(),
+        create_example_default,
+    )
 }
 
 fn required_evidence_store() -> io::Result<EvidenceStore> {
@@ -529,7 +768,7 @@ fn access_command(arguments: &[String]) -> io::Result<Option<AccessCommand<'_>>>
     let invalid = || {
         io::Error::new(
             io::ErrorKind::InvalidInput,
-            "usage: open-compliance-api [--print-openapi | check-deployment | verify-recovery | verify-bundle <path> | verify-google-directory <file> <sha256:digest> | verify-prowler-evidence <attachment-response> <report> | archive-evidence | restore-evidence <sha256> | issue-access <workspace> <member> <operator|tester|participant> | issue-access <workspace> <member> reviewer [<check-id>] | revoke-access <workspace> <member> | link-oidc-identity <workspace> <member> <subject> <operator|tester|participant> | link-oidc-identity <workspace> <member> <subject> reviewer [<check-id>]]",
+            "usage: open-compliance-api [--print-openapi | check-deployment [--live] | healthcheck | verify-recovery | verify-bundle <path> | verify-handoff <package> [--fingerprint <fingerprint>] | verify-google-directory <file> <sha256:digest> | verify-connector-check <file> <sha256:digest> | verify-prowler-evidence <attachment-response> <report> | archive-evidence | restore-evidence <sha256> | issue-access <workspace> <member> <operator|tester|participant> | issue-access <workspace> <member> reviewer [<check-id>] | revoke-access <workspace> <member> | link-oidc-identity <workspace> <member> <subject> <operator|tester|participant> | link-oidc-identity <workspace> <member> <subject> reviewer [<check-id>]]",
         )
     };
     let valid_subject = members::types::valid_subject;
@@ -630,12 +869,49 @@ fn app(state: AppState, web_dist: &Path) -> Router {
         )
         .route("/connectors/github", get(github_routes::status))
         .route(
+            "/connectors/inventory",
+            get(connector_inventory::routes::list),
+        )
+        .route(
+            "/connectors/inventory/{provider}/validate",
+            post(connector_inventory::routes::validate),
+        )
+        .route(
+            "/connectors/inventory/{provider}/scope",
+            put(connector_inventory::routes::change_scope),
+        )
+        .route(
+            "/connectors/inventory/{provider}/secret-reference",
+            put(connector_inventory::routes::rotate_secret_reference),
+        )
+        .route(
+            "/connectors/inventory/{provider}/disconnect",
+            post(connector_inventory::routes::disconnect),
+        )
+        .route(
+            "/connectors/inventory/{provider}/reconnect",
+            post(connector_inventory::routes::reconnect),
+        )
+        .route(
             "/connectors/github/coverage",
             get(github_routes::coverage::read),
         )
         .route(
             "/connectors/github/verify",
             post(github_routes::verify).layer(DefaultBodyLimit::max(1024)),
+        )
+        .route(
+            "/connectors/github/repositories",
+            get(github_repositories::routes::list),
+        )
+        .route(
+            "/connectors/github/repositories/verify",
+            post(github_repositories::routes::verify).layer(DefaultBodyLimit::max(1024)),
+        )
+        .route(
+            "/connectors/github/repositories/decisions",
+            post(github_repositories::routes::decisions)
+                .layer(DefaultBodyLimit::max(control_register::BODY_LIMIT)),
         )
         .route(
             "/connectors/github/capture",
@@ -661,6 +937,22 @@ fn app(state: AppState, web_dist: &Path) -> Router {
             "/remediations/github/{id}/verify",
             post(github_remediation::verify).layer(DefaultBodyLimit::max(1024)),
         )
+        .route(
+            "/remediations",
+            get(remediation_tasks::list)
+                .post(remediation_tasks::assign)
+                .layer(DefaultBodyLimit::max(control_register::BODY_LIMIT)),
+        )
+        .route("/remediations/due-dates", get(remediation_tasks::due_dates))
+        .route(
+            "/remediations/{id}/fix",
+            post(remediation_tasks::fix).layer(DefaultBodyLimit::max(1024)),
+        )
+        .route(
+            "/remediations/{id}/close",
+            post(remediation_tasks::close)
+                .layer(DefaultBodyLimit::max(control_register::BODY_LIMIT)),
+        )
         .route("/checks/{id}/review", get(check_review::read))
         .route(
             "/checks/{id}/exceptions",
@@ -669,12 +961,20 @@ fn app(state: AppState, web_dist: &Path) -> Router {
                 .layer(DefaultBodyLimit::max(32 * 1024)),
         )
         .route(
+            "/checks/{id}/exceptions/earlier",
+            get(check_review::exceptions::earlier),
+        )
+        .route(
             "/checks/{id}/exceptions/{exception_id}/decision",
             post(check_review::exceptions::decide).layer(DefaultBodyLimit::max(32 * 1024)),
         )
         .route(
             "/checks/{id}/exceptions/{exception_id}/retest",
             post(check_review::exceptions::retest::link).layer(DefaultBodyLimit::max(2 * 1024)),
+        )
+        .route(
+            "/checks/{id}/exceptions/{exception_id}/covered-runs",
+            get(check_review::exceptions::coverage::list),
         )
         .route(
             "/checks/{id}/review/revisions/{digest}",
@@ -712,10 +1012,22 @@ fn app(state: AppState, web_dist: &Path) -> Router {
             post(external_findings::record_report).layer(DefaultBodyLimit::max(16 * 1024)),
         )
         .route(
+            "/external-findings/{id}/report-files",
+            post(external_findings::report_files::upload),
+        )
+        .route(
+            "/external-findings/{id}/reports/{report_id}/file",
+            get(external_findings::report_files::download),
+        )
+        .route(
             "/audit-engagements",
             get(audit_engagement::list)
                 .post(audit_engagement::create)
                 .layer(DefaultBodyLimit::max(32 * 1024)),
+        )
+        .route(
+            "/audit-engagements/period-preview",
+            post(audit_engagement::period::preview).layer(DefaultBodyLimit::max(32 * 1024)),
         )
         .route(
             "/audit-engagements/github-windows",
@@ -744,12 +1056,40 @@ fn app(state: AppState, web_dist: &Path) -> Router {
             post(audit_engagement::revoke).layer(DefaultBodyLimit::max(1024)),
         )
         .route(
+            "/audit-engagements/{id}/reviewers",
+            post(audit_engagement::team::invite).layer(DefaultBodyLimit::max(2 * 1024)),
+        )
+        .route(
+            "/audit-engagements/{id}/reviewers/{memberId}/remove",
+            post(audit_engagement::team::remove).layer(DefaultBodyLimit::max(1024)),
+        )
+        .route(
+            "/audit-engagements/{id}/release",
+            post(audit_engagement::team::release).layer(DefaultBodyLimit::max(1024)),
+        )
+        .route(
+            "/audit-engagements/{id}/access",
+            post(audit_engagement::team::extend).layer(DefaultBodyLimit::max(16 * 1024)),
+        )
+        .route(
+            "/audit-engagements/{id}/complete",
+            post(audit_engagement::team::complete).layer(DefaultBodyLimit::max(1024)),
+        )
+        .route(
+            "/audit-engagements/{id}/reopen",
+            post(audit_engagement::team::reopen).layer(DefaultBodyLimit::max(16 * 1024)),
+        )
+        .route(
             "/audit-engagements/{id}/checks/{check_id}/revisions/{digest}",
             get(audit_engagement::read_check),
         )
         .route(
             "/audit-engagements/{id}/findings/{finding_id}/reports/{report_id}",
             get(audit_engagement::read_report),
+        )
+        .route(
+            "/audit-engagements/{id}/findings/{finding_id}/reports/{report_id}/file",
+            get(audit_engagement::read_report_file),
         )
         .route(
             "/audit-engagements/{id}/controls/{control_id}/manual-evidence/{manual_evidence_id}",
@@ -770,7 +1110,7 @@ fn app(state: AppState, web_dist: &Path) -> Router {
             "/controls/{id}/revisions",
             get(control_register::revisions::list)
                 .post(control_register::revisions::append)
-                .layer(DefaultBodyLimit::max(32 * 1024)),
+                .layer(DefaultBodyLimit::max(control_register::BODY_LIMIT)),
         )
         .route(
             "/controls/{id}/evidence-links",
@@ -785,6 +1125,12 @@ fn app(state: AppState, web_dist: &Path) -> Router {
                 .layer(DefaultBodyLimit::max(2 * 1024)),
         )
         .route(
+            "/controls/{id}/evidence-periods",
+            get(control_register::evidence_schedule::periods::list)
+                .post(control_register::evidence_schedule::periods::request)
+                .layer(DefaultBodyLimit::max(2 * 1024)),
+        )
+        .route(
             "/controls/{id}/framework-references",
             get(control_register::framework_references::list)
                 .post(control_register::framework_references::attach)
@@ -794,7 +1140,41 @@ fn app(state: AppState, web_dist: &Path) -> Router {
             "/program/scope",
             get(control_register::program_scope::list)
                 .post(control_register::program_scope::create)
-                .layer(DefaultBodyLimit::max(16 * 1024)),
+                .layer(DefaultBodyLimit::max(
+                    control_register::program_scope::BODY_LIMIT,
+                )),
+        )
+        .route(
+            "/program/scope/{id}",
+            get(control_register::program_scope::detail),
+        )
+        .route(
+            "/program/scope/{id}/revisions",
+            get(control_register::program_scope::revisions::list)
+                .post(control_register::program_scope::revisions::append)
+                .layer(DefaultBodyLimit::max(
+                    control_register::program_scope::BODY_LIMIT,
+                )),
+        )
+        .route(
+            "/program/scope/{id}/retirement",
+            post(control_register::program_scope::periods::retire).layer(DefaultBodyLimit::max(
+                control_register::program_scope::BODY_LIMIT,
+            )),
+        )
+        .route(
+            "/program/scope/{id}/periods",
+            post(control_register::program_scope::periods::reenter).layer(DefaultBodyLimit::max(
+                control_register::program_scope::BODY_LIMIT,
+            )),
+        )
+        .route(
+            "/program/scope/{id}/coverage",
+            get(control_register::program_scope::periods::coverage),
+        )
+        .route(
+            "/program/scope/{id}/open-work",
+            get(control_register::program_scope::periods::open_work),
         )
         .route(
             "/controls/{id}/prowler-evidence",
@@ -862,6 +1242,15 @@ fn app(state: AppState, web_dist: &Path) -> Router {
                 .layer(DefaultBodyLimit::max(32 * 1024)),
         )
         .route(
+            "/controls/{id}/evidence-requests/{evidence_request_id}/reassign",
+            post(control_register::evidence_requests::reassign::record)
+                .layer(DefaultBodyLimit::max(16 * 1024)),
+        )
+        .route(
+            "/controls/{id}/evidence-requests/{evidence_request_id}/documents",
+            post(control_register::evidence_requests::files::upload),
+        )
+        .route(
             "/program/policies",
             get(control_register::policies::list)
                 .post(control_register::policies::create)
@@ -892,6 +1281,38 @@ fn app(state: AppState, web_dist: &Path) -> Router {
             get(control_register::policies::acknowledgements::list_for_policy)
                 .post(control_register::policies::acknowledgements::assign)
                 .layer(DefaultBodyLimit::max(2 * 1024)),
+        )
+        .route(
+            "/program/policies/review-due",
+            get(control_register::policies::governance::review_due),
+        )
+        .route(
+            "/program/policies/{id}/governance",
+            post(control_register::policies::governance::update)
+                .layer(DefaultBodyLimit::max(2 * 1024)),
+        )
+        .route(
+            "/program/policies/{id}/retire",
+            post(control_register::policies::governance::retire)
+                .layer(DefaultBodyLimit::max(2 * 1024)),
+        )
+        .route(
+            "/program/policies/{id}/periodic-reviews",
+            post(control_register::policies::governance::record_review)
+                .layer(DefaultBodyLimit::max(32 * 1024)),
+        )
+        .route(
+            "/program/policies/{id}/comparison",
+            get(control_register::policies::comparison::compare),
+        )
+        .route(
+            "/program/policies/{id}/revisions/{revision}/submit",
+            post(control_register::policies::transitions::submit)
+                .layer(DefaultBodyLimit::max(2 * 1024)),
+        )
+        .route(
+            "/program/policies/{id}/revisions/{revision}/export",
+            get(control_register::policies::comparison::export),
         )
         .route(
             "/policy-acknowledgements",
@@ -942,13 +1363,44 @@ fn app(state: AppState, web_dist: &Path) -> Router {
             post(members::routes::deactivate).layer(DefaultBodyLimit::max(1024)),
         )
         .route("/workspace/activity", get(workspace_activity::list))
+        .route("/workspace/setup-check", get(setup_check::read))
+        .route(
+            "/documents",
+            get(evidence_documents::list).post(evidence_documents::upload),
+        )
+        .route("/documents/{id}", get(evidence_documents::detail))
+        .route(
+            "/documents/{id}/versions",
+            post(evidence_documents::upload_version),
+        )
+        .route(
+            "/documents/{id}/versions/{version}/download",
+            get(evidence_documents::download),
+        )
+        .route(
+            "/documents/{id}/versions/{version}",
+            delete(evidence_documents::holders::delete_version),
+        )
+        .route(
+            "/controls/{id}/document-pins",
+            get(control_register::document_pins::list)
+                .post(control_register::document_pins::pin)
+                .layer(DefaultBodyLimit::max(2 * 1024)),
+        )
+        .route(
+            "/audit-engagements/{id}/documents/{document_id}/versions/{version}/download",
+            get(audit_engagement::document_versions::download),
+        )
+        .route(
+            "/audit-engagements/{id}/documents/{document_id}/versions/{version}/withdraw",
+            post(audit_engagement::document_versions::withdraw).layer(DefaultBodyLimit::max(1024)),
+        )
         .route(
             "/controls",
             get(control_register::list)
                 .post(control_register::create)
-                .layer(DefaultBodyLimit::max(32 * 1024)),
+                .layer(DefaultBodyLimit::max(control_register::BODY_LIMIT)),
         )
-        .route("/checks", get(list_checks))
         .route("/check-summaries", get(list_check_summaries))
         .route("/checks/{id}", get(check_detail))
         .route("/authentication", get(oidc_routes::options))
@@ -966,11 +1418,130 @@ fn app(state: AppState, web_dist: &Path) -> Router {
             post(export_bundle).layer(DefaultBodyLimit::max(1024)),
         )
         .route(
+            "/checks/{id}/connector-record",
+            post(connector_contract::routes::export).layer(DefaultBodyLimit::max(1024)),
+        )
+        .route(
             "/session",
             get(access::current_session)
                 .post(access::sign_in)
                 .delete(access::sign_out)
                 .layer(DefaultBodyLimit::max(1024)),
+        )
+        .route("/test-catalog", get(test_catalog::routes::list))
+        .route("/test-catalog/{ruleId}", get(test_catalog::routes::read))
+        .route("/framework-packs", get(framework_packs::packs::list))
+        .route(
+            "/framework-packs/imports/preview",
+            post(framework_packs::packs::preview),
+        )
+        .route(
+            "/framework-packs/imports",
+            post(framework_packs::packs::import),
+        )
+        .route(
+            "/framework-packs/{origin}/{framework}/{edition}/activation",
+            post(framework_packs::packs::set_activation).layer(DefaultBodyLimit::max(1024)),
+        )
+        .route(
+            "/framework-packs/{origin}/{framework}/{edition}/requirements",
+            get(framework_packs::gaps::requirements),
+        )
+        .route(
+            "/framework-packs/{origin}/{framework}/{edition}/mappings",
+            post(framework_packs::gaps::map).layer(DefaultBodyLimit::max(1024)),
+        )
+        .route(
+            "/framework-packs/controls/{id}/requirements",
+            get(framework_packs::gaps::for_control),
+        )
+        .route(
+            "/checks/{id}/drafts",
+            get(check_drafts::read)
+                .post(check_drafts::generate)
+                .layer(DefaultBodyLimit::max(1024)),
+        )
+        .route(
+            "/checks/{id}/drafts/{draft_id}/decisions",
+            post(check_drafts::decide).layer(DefaultBodyLimit::max(16 * 1024)),
+        )
+        .route("/my-work", get(my_work::list))
+        .route("/my-work/{group}", get(my_work::list_group))
+        .route("/notifications", get(notifications::routes::list))
+        .route(
+            "/notifications/test",
+            post(notifications::routes::send_test).layer(DefaultBodyLimit::max(1024)),
+        )
+        .merge(approval_example::switch::routes(&state.access))
+        .route(
+            "/starter-controls",
+            get(control_register::starter_controls::adoption::list),
+        )
+        .route(
+            "/starter-controls/adoptions",
+            post(control_register::starter_controls::adoption::adopt)
+                .layer(DefaultBodyLimit::max(control_register::BODY_LIMIT)),
+        )
+        .route(
+            "/starter-controls/imports",
+            post(control_register::starter_controls::import::import)
+                .layer(DefaultBodyLimit::disable())
+                .layer(axum::middleware::from_fn(
+                    control_register::starter_controls::import::limit_body,
+                )),
+        )
+        .route(
+            "/starter-controls/controls/{id}/library-update",
+            get(control_register::starter_controls::updates::read)
+                .post(control_register::starter_controls::updates::apply_update)
+                .layer(DefaultBodyLimit::max(control_register::BODY_LIMIT)),
+        )
+        .route(
+            "/vendors",
+            get(vendors::list)
+                .post(vendors::create)
+                .layer(DefaultBodyLimit::max(control_register::BODY_LIMIT)),
+        )
+        .route("/vendors/{id}", get(vendors::detail))
+        .route(
+            "/vendors/{id}/revisions",
+            get(vendors::revisions)
+                .post(vendors::edit)
+                .layer(DefaultBodyLimit::max(control_register::BODY_LIMIT)),
+        )
+        .route(
+            "/vendors/{id}/tier",
+            post(vendors::answer_tier).layer(DefaultBodyLimit::max(control_register::BODY_LIMIT)),
+        )
+        .route(
+            "/vendors/{id}/approval",
+            post(vendors::approve).layer(DefaultBodyLimit::max(control_register::BODY_LIMIT)),
+        )
+        .route(
+            "/vendors/{id}/use",
+            post(vendors::start_use).layer(DefaultBodyLimit::max(control_register::BODY_LIMIT)),
+        )
+        .route(
+            "/vendors/{id}/offboarding",
+            post(vendors::offboard).layer(DefaultBodyLimit::max(control_register::BODY_LIMIT)),
+        )
+        .route(
+            "/vendors/{id}/reviews",
+            post(vendors::reviews::record)
+                .layer(DefaultBodyLimit::max(control_register::BODY_LIMIT)),
+        )
+        .route(
+            "/program/risks/{id}/vendor-findings",
+            get(vendors::reviews::for_risk),
+        )
+        .route(
+            "/audit-engagements/{id}/exports",
+            get(audit_engagement::handoff_history::list),
+        )
+        .route("/handoff-signing-keys", get(handoff_package::routes::list))
+        .route(
+            "/handoff-signing-keys/rotate",
+            post(handoff_package::routes::rotate).layer(DefaultBodyLimit::max(1024)),
         )
         .fallback(api_not_found)
         .layer(SetResponseHeaderLayer::overriding(
@@ -1031,48 +1602,25 @@ async fn workspace_overview(
     Ok(Json(overview))
 }
 
-#[utoipa::path(
-    get,
-    path = "/api/checks",
-    operation_id = "listChecks",
-    responses(
-        (status = 200, description = "Checks with their recorded observations", body = Checks),
-        (status = 401, description = "A session is required", body = ApiError),
-        (status = 500, description = "Checks could not be read", body = ApiError)
-    )
-)]
-async fn list_checks(
-    State(state): State<AppState>,
-    headers: HeaderMap,
-) -> Result<Json<Checks>, ApiFailure> {
-    let (mut tx, member) = begin_checks_read(&state, &headers).await?;
-    let checks = checks::read(&mut tx, member.as_ref(), None)
-        .await
-        .map_err(access::unavailable)?;
-    finish_checks_read(tx, member.as_ref(), None).await?;
-    Ok(Json(Checks {
-        checks,
-        access: member,
-    }))
-}
-
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct CheckSummaryQuery {
     limit: Option<u16>,
     after_checked_at: Option<DateTime<Utc>>,
     after_id: Option<String>,
+    search: Option<String>,
 }
 
 #[utoipa::path(
     get, path = "/api/check-summaries", operation_id = "listCheckSummaries",
     params(
         ("limit" = Option<u16>, Query, description = "Page size from 1 to 100. Defaults to 25."),
+        ("search" = Option<String>, Query, description = "Text the check title or repository contains, ignoring case and surrounding whitespace"),
         ("afterCheckedAt" = Option<DateTime<Utc>>, Query, description = "Copy checkedAt verbatim from nextCursor. Requires afterId."),
         ("afterId" = Option<String>, Query, description = "Copy id from nextCursor. Requires afterCheckedAt.")
     ),
     responses(
-        (status = 200, description = "Authorized check summaries ordered by checkedAt descending and ID ascending", body = CheckSummaries),
+        (status = 200, description = "Authorized check summaries ordered by checkedAt descending and ID ascending. Only the first page of an unfiltered list is recorded as an Evidence viewed activity event", body = CheckSummaries),
         (status = 400, description = "Invalid page size or exclusive cursor", body = ApiError),
         (status = 401, description = "A session is required", body = ApiError),
         (status = 500, description = "Check summaries could not be read", body = ApiError)
@@ -1086,8 +1634,16 @@ async fn list_check_summaries(
     let (mut tx, member) = begin_checks_read(&state, &headers).await?;
     let invalid = || api_error(StatusCode::BAD_REQUEST, "invalid_request");
     let Query(query) = query.map_err(|_| invalid())?;
-    let limit = query.limit.unwrap_or(25);
-    if !(1..=100).contains(&limit) {
+    let limit = query.limit.unwrap_or(checks::DEFAULT_PAGE_SIZE);
+    if !(1..=checks::MAX_PAGE_SIZE).contains(&limit) {
+        return Err(invalid());
+    }
+    let search = query
+        .search
+        .as_deref()
+        .map(str::trim)
+        .filter(|search| !search.is_empty());
+    if search.is_some_and(|search| search.contains('\0')) {
         return Err(invalid());
     }
     let cursor = match (query.after_checked_at, query.after_id) {
@@ -1099,10 +1655,16 @@ async fn list_check_summaries(
         }
         _ => return Err(invalid()),
     };
-    let mut summaries = checks::summaries(&mut tx, member.as_ref(), limit, cursor)
+    // Later pages and searches are reads inside one visit; only opening the list leaves an event.
+    let opens_list = cursor.is_none() && search.is_none();
+    let mut summaries = checks::summaries(&mut tx, member.as_ref(), limit, cursor, search)
         .await
         .map_err(access::unavailable)?;
-    finish_checks_read(tx, member.as_ref(), None).await?;
+    if opens_list {
+        finish_checks_read(tx, member.as_ref(), None).await?;
+    } else {
+        tx.commit().await.map_err(access::unavailable)?;
+    }
     summaries.access = member;
     Ok(Json(summaries))
 }
@@ -1127,7 +1689,7 @@ async fn check_detail(
     if id.contains('\0') {
         return Err(not_found());
     }
-    let check = checks::read(&mut tx, member.as_ref(), Some(&id))
+    let check = checks::read(&mut tx, member.as_ref(), &id)
         .await
         .map_err(access::unavailable)?
         .pop()
@@ -1248,7 +1810,7 @@ async fn export_bundle(
              SELECT window_from, window_until, failure IS NULL AS window_complete
              FROM github_collection_runs
              WHERE workspace_id = capture.workspace_id AND capture.check_id = ANY(check_ids)
-             ORDER BY id LIMIT 1
+             ORDER BY id DESC LIMIT 1
          ) linked ON TRUE
          WHERE capture.workspace_id = $1 AND capture.check_id = $2",
     )
@@ -1304,12 +1866,13 @@ async fn scoped_export(
     let member = access::member(&mut tx, &state.access, headers)
         .await?
         .ok_or_else(|| api_error(StatusCode::UNAUTHORIZED, "sign_in_required"))?;
+    access::require_current_sign_in(&mut tx, &state.access).await?;
     let Json(payload) =
         payload.map_err(|_| api_error(StatusCode::BAD_REQUEST, "invalid_request"))?;
     if payload.workspace_id != member.workspace_id {
         return Err(api_error(StatusCode::NOT_FOUND, "not_found"));
     }
-    let check = checks::read(&mut tx, Some(&member), Some(id))
+    let check = checks::read(&mut tx, Some(&member), id)
         .await
         .map_err(access::unavailable)?
         .pop()

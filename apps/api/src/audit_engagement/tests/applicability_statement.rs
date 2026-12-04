@@ -1,4 +1,5 @@
 use super::*;
+use crate::control_register::applicability_statements::export::exported_header;
 
 const STATEMENTS: &str = "/api/program/applicability-statements";
 
@@ -13,7 +14,7 @@ async fn audit_statement_is_explicitly_granted_retained_and_exported() {
     sqlx::migrate!().run(&pool).await.unwrap();
     let workspace = access::random_token().unwrap();
     let foreign_workspace = access::random_token().unwrap();
-    let app = crate::app(
+    let app = crate::handoff_package::tests::signed_app(
         AppState {
             pool: pool.clone(),
             evidence_store: None,
@@ -107,7 +108,7 @@ async fn audit_statement_is_explicitly_granted_retained_and_exported() {
     assert_eq!(status, StatusCode::CREATED, "{beta_statement}");
 
     let engagement_input = json!({"workspaceId":workspace,"memberId":"operator","requestId":"config-engagement",
-        "title":"Design scope review","reviewerMemberId":"reviewer","periodFrom":"2026-01-01","periodUntil":"2026-02-01",
+        "title":"Design scope review","reviewerMemberId":"reviewer","periodFrom":"2026-01-01","accessStartsOn":"2026-01-01", "accessEndsOn":"2999-12-31", "periodUntil":"2026-02-01",
         "selections":[],"applicabilityStatementId":statement_id});
     let hidden = (StatusCode::NOT_FOUND, json!({"error":"not_found"}));
     let mut foreign_selection = engagement_input.clone();
@@ -136,6 +137,7 @@ async fn audit_statement_is_explicitly_granted_retained_and_exported() {
         call(&app, ENGAGEMENTS, &operator, Some(changed)).await,
         (StatusCode::CONFLICT, json!({"error":"request_id_reused"}))
     );
+    release(&app, &operator, &engagement).await;
     assert_eq!(
         call(
             &app,
@@ -150,17 +152,21 @@ async fn audit_statement_is_explicitly_granted_retained_and_exported() {
         assert_eq!(call(&app, &read, denied, None).await, hidden);
     }
     let (_, detail) = call(&app, &root, &reviewer, None).await;
-    assert_eq!(&detail["applicabilityStatement"], statement);
+    assert_eq!(
+        detail["applicabilityStatement"],
+        crate::people::without_status(statement)
+    );
     assert_eq!(detail["selections"], json!([]));
 
     let check_id = capture(&pool, &workspace, 14, Some("2026-01-08T12:00:00Z")).await;
     let selection = check_selection(&app, &operator, &check_id).await;
     let legacy = json!({"workspaceId":workspace,"memberId":"operator","requestId":"legacy",
-        "title":"Existing check review","reviewerMemberId":"reviewer","periodFrom":"2026-01-01","periodUntil":"2026-02-01",
+        "title":"Existing check review","reviewerMemberId":"reviewer","periodFrom":"2026-01-01","accessStartsOn":"2026-01-01", "accessEndsOn":"2999-12-31", "periodUntil":"2026-02-01",
         "selections":[selection]});
     let (status, legacy_engagement) =
         call(&app, ENGAGEMENTS, &operator, Some(legacy.clone())).await;
     assert_eq!(status, StatusCode::CREATED, "{legacy_engagement}");
+    let legacy_engagement = release(&app, &operator, &legacy_engagement).await;
     let legacy_root = format!(
         "{ENGAGEMENTS}/{}",
         legacy_engagement["id"].as_str().unwrap()
@@ -221,7 +227,7 @@ async fn audit_statement_is_explicitly_granted_retained_and_exported() {
     assert_eq!(status, StatusCode::OK, "{exported}");
     assert_eq!(
         exported["applicabilityStatement"],
-        json!({"formatVersion":1,"statement":statement,"entries":rows})
+        json!({"formatVersion":1,"statement":exported_header(statement),"entries":rows})
     );
     assert_eq!(exported["checks"], json!([]));
     assert_eq!(exported["reports"], json!([]));

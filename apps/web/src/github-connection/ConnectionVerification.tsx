@@ -5,9 +5,12 @@ import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList"
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useId, useRef, useState } from "react";
+import { useActionToast } from "../ui/feedback";
+import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import {
   collectionFailureMessage,
+  VERIFICATION_TIMEOUT_MS,
   verificationFailureMessage,
   verifyConnection,
   type VerificationResult,
@@ -23,6 +26,9 @@ function RecordedCoverage({ coverage }: { coverage: VerificationResult["coverage
   const { checkpoint, lastWindow } = coverage;
   return (
     <MetadataList label={{ position: "top" }}>
+      <MetadataListItem label="Connection">
+        <ConnectorHealthText state="verified" reason="Repository reachable" />
+      </MetadataListItem>
       <MetadataListItem label="Last complete checkpoint">
         {checkpoint ? <CheckTimestamp value={checkpoint} /> : "No complete checkpoint recorded."}
       </MetadataListItem>
@@ -51,6 +57,7 @@ export default function ConnectionVerification({
 }) {
   const headingId = useId();
   const [state, setState] = useState<State>({ kind: "idle" });
+  const toast = useActionToast();
   const pending = useRef(false);
 
   async function verify() {
@@ -58,8 +65,11 @@ export default function ConnectionVerification({
     pending.current = true;
     setState({ kind: "checking" });
     try {
-      const result = await verifyConnection(scope, AbortSignal.any([signal, AbortSignal.timeout(35_000)]));
-      if (!signal.aborted) setState({ kind: "ready", result });
+      const result = await verifyConnection(scope, AbortSignal.any([signal, AbortSignal.timeout(VERIFICATION_TIMEOUT_MS)]));
+      if (!signal.aborted) {
+        setState({ kind: "ready", result });
+        toast.done("Connection verified.");
+      }
     } catch (failure) {
       if (!signal.aborted && !onAccessFailure(failure)) {
         setState({ kind: "error", message: verificationFailureMessage(failure) });
@@ -82,10 +92,7 @@ export default function ConnectionVerification({
         />
       )}
       {state.kind === "ready" && (
-        <VStack gap={3}>
-          <Text as="p" role="status" weight="semibold">GitHub repository is reachable.</Text>
-          <RecordedCoverage coverage={state.result.coverage} />
-        </VStack>
+        <RecordedCoverage coverage={state.result.coverage} />
       )}
     </VStack>
   );

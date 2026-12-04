@@ -1,4 +1,3 @@
-import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { Control } from "../src/controls/transport";
@@ -8,9 +7,11 @@ import type {
   ScopeEvidenceControl,
   ScopeEvidenceCounts,
 } from "../src/scoped-control-evidence/transport";
+import { scanAccessibility } from "./support/accessibility";
+import { person } from "./support/people";
 
 type ScopeEntry = components["schemas"]["ScopeEntry"];
-type EvidenceRequest = components["schemas"]["EvidenceRequest"];
+type EvidenceRequest = import("../src/controls/evidenceRequestTransport").EvidenceRequest;
 
 const actor = { workspaceId: "scope-readiness-fixture", memberId: "fixture-operator", role: "operator" } satisfies WorkspaceAccess;
 
@@ -237,17 +238,16 @@ test("picks an exact saved scope including duplicate names and distinguishes evi
   await page.goto("/");
   const section = panel(page);
   await expect(section).toContainText("Check results and review decisions are recorded separately.");
-  await expect(section).toContainText(`${primaryScope.name} · System · Scope ${primaryScope.id}`);
+  await expect(section).toContainText(`${primaryScope.name} · System`);
   await expect(section.locator(`time[datetime="${asOf}"]`)).toBeVisible();
 
   const rows = section.getByRole("list", { name: "Scoped controls", exact: true }).getByRole("listitem");
   await expect(rows).toHaveCount(3);
-  await expect(rows.nth(0)).toContainText("Current revision evidence");
   await expect(rows.nth(0)).toContainText("Manual custody and linked check evidence on revision 2");
-  await expect(rows.nth(1)).toContainText("Earlier-revision evidence only");
   await expect(rows.nth(1)).toContainText("No evidence on current revision 3; recorded evidence exists only on an earlier scoped revision");
-  await expect(rows.nth(1)).toContainText(`${controlEarlierOnly.ownerMemberId} (inactive)`);
-  await expect(rows.nth(2)).toContainText("Missing evidence");
+  await expect(rows.nth(1)).toContainText(controlEarlierOnly.ownerMemberId);
+  await expect(rows.nth(1)).toContainText("Owner · Revision 3 · No longer an operator");
+  await expect(rows.nth(1)).not.toContainText("Left the workspace");
   await expect(rows.nth(2)).toContainText("No manual custody or linked check evidence recorded on revision 1 or earlier scoped revisions");
 
   const loadOlderScopes = section.getByRole("button", { name: "Load older scope entries", exact: true });
@@ -258,9 +258,9 @@ test("picks an exact saved scope including duplicate names and distinguishes evi
   await expect(combobox).toBeFocused();
 
   await combobox.click();
-  await page.getByRole("option", { name: new RegExp(`Scope ${duplicateScope.id}`) }).click();
+  await page.getByRole("option", { name: /Environment/ }).click();
 
-  await expect(section).toContainText(`${duplicateScope.name} · Environment · Scope ${duplicateScope.id}`);
+  await expect(section).toContainText(`${duplicateScope.name} · Environment`);
   await expect(section).toContainText(
     "No current applicable control revisions are assigned to this scope. 2 applicable controls have scope links only on earlier revisions.",
   );
@@ -269,6 +269,42 @@ test("picks an exact saved scope including duplicate names and distinguishes evi
     { scopeEntryId: primaryScope.id, before: null },
     { scopeEntryId: duplicateScope.id, before: null },
   ]);
+});
+
+test("names each scoped control's owner and says why they can no longer own it", async ({ page }) => {
+  await mockOverviewShell(page);
+  const stillMember: ScopeEvidenceControl = {
+    ...controlEarlierOnly, ownerMemberId: "marco-alvarez", ownerActive: false, owner: person("marco-alvarez", "Marco Alvarez"),
+  };
+  const left: ScopeEvidenceControl = {
+    ...controlMissing, ownerMemberId: "sam-okafor", ownerActive: false, owner: person("sam-okafor", "Sam Okafor", false),
+  };
+  const operator: ScopeEvidenceControl = { ...controlCurrent, owner: person(actor.memberId, "Priya Shah") };
+  await page.route(scopeCatalogPath, (route) =>
+    route.fulfill({ json: { access: actor, entries: [primaryScope], nextBefore: null } }),
+  );
+  await page.route(readinessPath, (route) =>
+    route.fulfill({
+      json: readinessPayload(
+        primaryScope,
+        { currentEvidence: 1, earlierEvidenceOnly: 1, noEvidence: 1, earlierScopeOnly: 0 },
+        [operator, stillMember, left],
+      ),
+    }),
+  );
+
+  await page.goto("/");
+  const rows = panel(page).getByRole("list", { name: "Scoped controls", exact: true }).getByRole("listitem");
+  await expect(rows).toHaveCount(3);
+  await expect(rows.nth(0)).toContainText("Priya Shah");
+  await expect(rows.nth(0)).not.toContainText(/No longer an operator|Left the workspace/);
+  await expect(rows.nth(1)).toContainText("Marco Alvarez");
+  await expect(rows.nth(1)).toContainText("No longer an operator");
+  await expect(rows.nth(1)).not.toContainText("Left the workspace");
+  await expect(rows.nth(2)).toContainText("Sam Okafor");
+  await expect(rows.nth(2)).toContainText("Left the workspace");
+  await expect(rows.nth(2)).not.toContainText("No longer an operator");
+  await expect(panel(page)).not.toContainText("marco-alvarez");
 });
 
 test("opens authorized control detail by keyboard, flags a changed revision, and preserves the evidence-request route", async ({ page }) => {
@@ -477,7 +513,7 @@ test("paginates scoped controls, resets on snapshot changes, and preserves keybo
   await expect(section.getByRole("link", { name: "Program scope", exact: true })).toBeFocused();
 
   await section.getByRole("combobox", { name: /^Program scope/ }).click();
-  await page.getByRole("option", { name: new RegExp(`Scope ${duplicateScope.id}`) }).click();
+  await page.getByRole("option", { name: /Environment/ }).click();
   await expect(scopedLinks).toHaveText([controlCurrent.title]);
 
   await section.getByRole("button", { name: "Load more scoped controls", exact: true }).press("Enter");
@@ -494,7 +530,7 @@ test("paginates scoped controls, resets on snapshot changes, and preserves keybo
     await section.getByRole("button", { name: "Refresh scoped evidence", exact: true }).press("Enter");
     await heldRefresh;
     await section.getByRole("combobox", { name: /^Program scope/ }).click();
-    await page.getByRole("option", { name: new RegExp(`Scope ${primaryScope.id}`) }).click();
+    await page.getByRole("option", { name: /System/ }).click();
     await expect(scopedLinks).toHaveText([controlCurrent.title, controlEarlierOnly.title]);
   } finally {
     heldSwitch.resolve();
@@ -599,18 +635,16 @@ test("wraps long names without overflow and passes WCAG 2.2 AA in light and dark
   await expect(section.getByRole("link", { name: longControl.title, exact: true })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
 
-  const lightScan = await new AxeBuilder({ page })
-    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22a", "wcag22aa"])
-    .analyze();
+  const lightScan = await scanAccessibility(page, (axe) =>
+    axe.withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22a", "wcag22aa"]));
   expect(lightScan.violations.map(({ id, nodes }) => ({ id, targets: nodes.map(({ target }) => target) }))).toEqual([]);
 
   await switchAppearance(page, "Dark");
   await expect.poll(() => page.evaluate(() => localStorage.getItem("open-compliance.appearance"))).toContain('"mode":"dark"');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
 
-  const darkScan = await new AxeBuilder({ page })
-    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22a", "wcag22aa"])
-    .analyze();
+  const darkScan = await scanAccessibility(page, (axe) =>
+    axe.withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22a", "wcag22aa"]));
   expect(darkScan.violations.map(({ id, nodes }) => ({ id, targets: nodes.map(({ target }) => target) }))).toEqual([]);
 });
 
@@ -687,7 +721,7 @@ test("restores selected scope, requested page depth, and exact opening row focus
   await expect(section.getByRole("link", { name: controlCurrent.title, exact: true })).toBeVisible();
 
   await section.getByRole("combobox", { name: /^Program scope/ }).click();
-  await page.getByRole("option", { name: new RegExp(`Scope ${duplicateScope.id}`) }).click();
+  await page.getByRole("option", { name: /Environment/ }).click();
 
   const scopedLinks = section.getByRole("list", { name: "Scoped controls", exact: true }).getByRole("link");
   await expect(scopedLinks).toHaveCount(30);
@@ -701,7 +735,7 @@ test("restores selected scope, requested page depth, and exact opening row focus
   await expect(page.getByRole("heading", { level: 2, name: control32.title, exact: true })).toBeFocused();
 
   await page.goBack();
-  await expect(section).toContainText(`${duplicateScope.name} · Environment · Scope ${duplicateScope.id}`);
+  await expect(section).toContainText(`${duplicateScope.name} · Environment`);
   await expect(scopedLinks).toHaveCount(32);
   await expect(link32).toBeFocused();
   expect(trackedReads).toEqual([

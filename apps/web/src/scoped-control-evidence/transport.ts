@@ -3,14 +3,21 @@ import { isValidMemberId } from "../assignment-members/transport";
 import { ControlScopeError, requestControlResponse } from "../controls/transport";
 import type { components, paths } from "../generated/schema";
 import { decodeScopeEntrySummary, isProgramRecordId, trimProgramText } from "../program-scope/transport";
+import type { PersonRecord } from "../ui/Person";
 import { workspaceHref } from "../routes/paths";
 
 type WithOptionalCheckOutcomes<T> = Omit<T, "currentCheckOutcomes"> & {
   currentCheckOutcomes?: ScopeCheckOutcomes;
 };
+// Older self-hosted releases return no freshness; the view then shows evidence presence only.
+type WithOptionalFreshness<T, K extends keyof T> = Omit<T, K> & Partial<Pick<T, K>>;
 export type ScopeCheckOutcomes = components["schemas"]["ScopeCheckOutcomes"];
-export type ScopeEvidenceControl = WithOptionalCheckOutcomes<components["schemas"]["ScopeEvidenceControl"]>;
-export type ScopeEvidenceCounts = WithOptionalCheckOutcomes<components["schemas"]["ScopeEvidenceCounts"]>;
+export type Freshness = components["schemas"]["Freshness"];
+export type FreshnessCounts = components["schemas"]["FreshnessCounts"];
+export type ScopeEvidenceControl = WithOptionalFreshness<
+  WithOptionalCheckOutcomes<components["schemas"]["ScopeEvidenceControl"]>, "freshness" | "evidenced" | "owner">;
+export type ScopeEvidenceCounts = WithOptionalFreshness<
+  WithOptionalCheckOutcomes<components["schemas"]["ScopeEvidenceCounts"]>, "freshness" | "staleEvidence">;
 export type ControlEvidenceReadiness = Omit<components["schemas"]["ControlEvidenceReadiness"], "controls" | "counts"> & {
   controls: ScopeEvidenceControl[];
   counts: ScopeEvidenceCounts;
@@ -20,7 +27,7 @@ type Query = paths["/api/workspace/readiness/control-evidence"]["get"]["paramete
 
 const readinessPath = "/api/workspace/readiness/control-evidence";
 const isoTimestampPattern = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|[+-]\d{2}:\d{2})$/;
-const validEvidenceStatuses = new Set<RecordedEvidenceStatus>(["current", "earlier_only", "none"]);
+const validEvidenceStatuses = new Set<RecordedEvidenceStatus>(["current", "stale", "earlier_only", "none"]);
 
 function record(value: unknown): Record<string, unknown> {
   if (typeof value !== "object" || value === null || Array.isArray(value)) {
@@ -68,25 +75,69 @@ function decodeCheckOutcomes(value: unknown): ScopeCheckOutcomes | undefined {
   return { passed, failed, insufficientEvidence };
 }
 
+const freshnessStates = new Set<Freshness["state"]>(["current", "due_soon", "stale", "never_provided"]);
+
+function decodeFreshness(value: unknown): Freshness | undefined {
+  if (value === undefined) return undefined;
+  const { state, date } = record(value);
+  if (!freshnessStates.has(state as Freshness["state"])
+    || !(date === null || (typeof date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(date)))
+    || (state === "never_provided") !== (date === null)) {
+    throw new ControlScopeError();
+  }
+  return { state: state as Freshness["state"], date };
+}
+
+function decodeFreshnessCounts(value: unknown): FreshnessCounts | undefined {
+  if (value === undefined) return undefined;
+  const counts = record(value);
+  const keys = ["current", "dueSoon", "stale", "neverProvided", "evidenced", "checkNotPassing"] as const;
+  if (!keys.every((key) => isNonNegativeSafeInteger(counts[key]))) throw new ControlScopeError();
+  return Object.fromEntries(keys.map((key) => [key, counts[key]])) as FreshnessCounts;
+}
+
+/** Every current applicable control in the scope, whatever its evidence. */
+export function scopedTotal(counts: ScopeEvidenceCounts): number {
+  return counts.currentEvidence + (counts.staleEvidence ?? 0) + counts.earlierEvidenceOnly + counts.noEvidence;
+}
+
 function decodeCounts(value: unknown): ScopeEvidenceCounts {
-  const { currentEvidence, earlierEvidenceOnly, noEvidence, earlierScopeOnly, currentCheckOutcomes: rawOutcomes } = record(value);
+  const {
+    currentEvidence, staleEvidence: rawStale, earlierEvidenceOnly, noEvidence, earlierScopeOnly,
+    currentCheckOutcomes: rawOutcomes, freshness: rawFreshness,
+  } = record(value);
+  // Older self-hosted releases do not separate stale evidence.
+  const staleEvidence = rawStale === undefined ? 0 : rawStale;
   if (
-    !isNonNegativeSafeInteger(currentEvidence)
+    !isNonNegativeSafeInteger(staleEvidence)
+    || !isNonNegativeSafeInteger(currentEvidence)
     || !isNonNegativeSafeInteger(earlierEvidenceOnly)
     || !isNonNegativeSafeInteger(noEvidence)
     || !isNonNegativeSafeInteger(earlierScopeOnly)
   ) {
     throw new ControlScopeError();
   }
-  const totalScoped = currentEvidence + earlierEvidenceOnly + noEvidence;
+  const totalScoped = currentEvidence + staleEvidence + earlierEvidenceOnly + noEvidence;
   if (!Number.isSafeInteger(totalScoped)) {
     throw new ControlScopeError();
   }
   const currentCheckOutcomes = decodeCheckOutcomes(rawOutcomes);
-  if (currentCheckOutcomes && currentEvidence === 0 && Object.values(currentCheckOutcomes).some((count) => count > 0)) {
+  if (currentCheckOutcomes && currentEvidence + staleEvidence === 0
+    && Object.values(currentCheckOutcomes).some((count) => count > 0)) {
     throw new ControlScopeError();
   }
-  return { currentEvidence, earlierEvidenceOnly, noEvidence, earlierScopeOnly, currentCheckOutcomes };
+  const freshness = decodeFreshnessCounts(rawFreshness);
+  return {
+    currentEvidence, staleEvidence, earlierEvidenceOnly, noEvidence, earlierScopeOnly, currentCheckOutcomes, freshness,
+  };
+}
+
+function decodeOwner(value: unknown, ownerMemberId: unknown): PersonRecord {
+  const { id, displayName, active } = record(value);
+  if (typeof id !== "string" || id !== ownerMemberId || typeof displayName !== "string" || typeof active !== "boolean") {
+    throw new ControlScopeError();
+  }
+  return { id, displayName, active };
 }
 
 function decodeControl(value: unknown): ScopeEvidenceControl {
@@ -96,11 +147,15 @@ function decodeControl(value: unknown): ScopeEvidenceControl {
     revision,
     ownerMemberId,
     ownerActive,
+    owner: rawOwner,
     evidenceStatus,
     hasCurrentManualEvidence,
     hasCurrentCheckEvidence,
     currentCheckOutcomes: rawOutcomes,
+    freshness: rawFreshness,
+    evidenced,
   } = record(value);
+  const owner = rawOwner === undefined ? undefined : decodeOwner(rawOwner, ownerMemberId);
 
   if (
     !isProgramRecordId(id)
@@ -115,10 +170,8 @@ function decodeControl(value: unknown): ScopeEvidenceControl {
     throw new ControlScopeError();
   }
 
-  if (evidenceStatus === "current" && !hasCurrentManualEvidence && !hasCurrentCheckEvidence) {
-    throw new ControlScopeError();
-  }
-  if (evidenceStatus !== "current" && (hasCurrentManualEvidence || hasCurrentCheckEvidence)) {
+  const onCurrentRevision = evidenceStatus === "current" || evidenceStatus === "stale";
+  if (onCurrentRevision !== (hasCurrentManualEvidence || hasCurrentCheckEvidence)) {
     throw new ControlScopeError();
   }
   if (evidenceStatus === "earlier_only" && revision < 2) {
@@ -136,24 +189,29 @@ function decodeControl(value: unknown): ScopeEvidenceControl {
     revision,
     ownerMemberId,
     ownerActive,
+    owner,
     evidenceStatus,
     hasCurrentManualEvidence,
     hasCurrentCheckEvidence,
     currentCheckOutcomes,
+    freshness: decodeFreshness(rawFreshness),
+    evidenced: typeof evidenced === "boolean" ? evidenced : undefined,
   };
 }
 
 /** Counts controls on a page grouped by `RecordedEvidenceStatus`. */
 export function countEvidenceStatuses(controls: readonly ScopeEvidenceControl[]) {
   let current = 0;
+  let stale = 0;
   let earlierOnly = 0;
   let none = 0;
   for (const control of controls) {
     if (control.evidenceStatus === "current") current += 1;
+    else if (control.evidenceStatus === "stale") stale += 1;
     else if (control.evidenceStatus === "earlier_only") earlierOnly += 1;
     else none += 1;
   }
-  return { current, earlierOnly, none };
+  return { current, stale, earlierOnly, none };
 }
 
 /** Compare the loaded rows with the scope totals, including after pagination. */
@@ -217,7 +275,7 @@ export async function listScopedControlEvidence(
   }
 
   const counts = decodeCounts(rawCounts);
-  const totalScoped = counts.currentEvidence + counts.earlierEvidenceOnly + counts.noEvidence;
+  const totalScoped = scopedTotal(counts);
   const rows = rawControls.map(decodeControl);
 
   let bound = before === null ? null : BigInt(before);
@@ -239,6 +297,7 @@ export async function listScopedControlEvidence(
   const pageCounts = countEvidenceStatuses(rows);
   if (
     pageCounts.current > counts.currentEvidence
+    || pageCounts.stale > (counts.staleEvidence ?? 0)
     || pageCounts.earlierOnly > counts.earlierEvidenceOnly
     || pageCounts.none > counts.noEvidence
   ) {
@@ -254,6 +313,7 @@ export async function listScopedControlEvidence(
       && (
         rows.length !== totalScoped
         || pageCounts.current !== counts.currentEvidence
+        || pageCounts.stale !== (counts.staleEvidence ?? 0)
         || pageCounts.earlierOnly !== counts.earlierEvidenceOnly
         || pageCounts.none !== counts.noEvidence
       )

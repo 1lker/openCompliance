@@ -16,13 +16,12 @@ import { CheckTimestamp } from "../WorkspaceOverview";
 import { DispositionSection } from "./DispositionSection";
 import { FollowUpComposer } from "./FollowUpComposer";
 import { FollowUpThreadList } from "./FollowUpThreadList";
-import { FollowUpStatusBadge, ReviewDispositionBadge } from "./ReviewBadges";
+import { DispositionText } from "../ui/status/DispositionText";
 import { RevisionHistorySection } from "./RevisionHistorySection";
 import type { ConfirmedReview404, ReviewNotFoundScope } from "./types";
 import { useAuditorReview } from "./useAuditorReview";
 import "./auditor-review.css";
 
-export { FollowUpStatusBadge, ReviewDispositionBadge };
 export type { ConfirmedReview404, ReviewNotFoundScope };
 
 export default function AuditorReview({
@@ -36,7 +35,8 @@ export default function AuditorReview({
   checkId: string;
   access: WorkspaceAccess;
   confirmed404?: ConfirmedReview404;
-  onEvidenceSynced: (evidence: Check) => void;
+  /** Receives the evidence now on screen and its revision. */
+  onEvidenceSynced: (evidence: Check, evidenceRevisionDigest: string) => void;
   onReviewNotFound: (checkId: string, scope: ReviewNotFoundScope) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
@@ -92,7 +92,7 @@ export default function AuditorReview({
               </Text>
             </VStack>
             {state.kind === "ready" && (
-              <ReviewDispositionBadge disposition={state.review.disposition} />
+              <DispositionText disposition={state.review.disposition} />
             )}
           </HStack>
         </div>
@@ -104,7 +104,7 @@ export default function AuditorReview({
 
           {state.kind === "unavailable" && (
             <Banner
-              status="info"
+              status="warning"
               title="Independent review unavailable"
               description="Independent review records are not available for this check in the current scope. Check observations and evidence export remain available."
               endContent={<Button label="Retry" variant="secondary" size="sm" onClick={() => reloadReview(false)} />}
@@ -185,17 +185,10 @@ export default function AuditorReview({
               {feedback?.kind === "info" && (
                 <Banner
                   status="info"
+                  isDismissable
                   role="status"
                   title="Current evidence revision reloaded"
                   description={feedback.message}
-                />
-              )}
-
-              {feedback?.kind === "success" && (
-                <Banner
-                  status="success"
-                  role="status"
-                  title={feedback.message}
                 />
               )}
 
@@ -214,7 +207,7 @@ export default function AuditorReview({
                 history={state.review.dispositionHistory}
                 snapshot={snapshot}
                 snapshotSupplement={historicalFailure && (missingHistoricalException === historicalFailure ? (
-                  <Banner status="info" title="Historical exception unavailable"
+                  <Banner status="warning" title="Historical exception unavailable"
                     endContent={<Button label="Retry historical exception" variant="secondary" size="sm"
                       onClick={() => setMissingHistoricalException(undefined)} />} />
                 ) : (

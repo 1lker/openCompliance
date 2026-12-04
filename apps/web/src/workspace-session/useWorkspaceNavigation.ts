@@ -1,8 +1,8 @@
 import { useRouter } from "@tanstack/react-router";
 import { useCallback, useEffect, useRef, useState, type MouseEvent } from "react";
-import type { Check } from "../api";
+import type { CheckSummary } from "../api";
+import { openCheckSearch } from "../evidence/route";
 import { hrefForViewSearch, viewSearchForLocation } from "../routes/paths";
-import { evidenceHref } from "../WorkspaceOverview";
 import {
   isCheckView,
   isProtectedView,
@@ -90,10 +90,8 @@ export function useWorkspaceNavigation(
     visit(target.href, false);
   }, [visit]);
 
-  const selectCheck = useCallback((selectedCheck: Check) => {
-    const href = evidenceHref(selectedCheck.id);
-    const destination = new URL(href, window.location.origin);
-    const nextSearch = viewSearchForLocation(destination.pathname, destination.search);
+  const selectCheck = useCallback((selectedCheck: Pick<CheckSummary, "id">) => {
+    const nextSearch = openCheckSearch(searchRef.current, selectedCheck);
     if (nextSearch === searchRef.current) {
       if (hasProtectedScopeRef.current) {
         setRestoreSelectionFocus(true);
@@ -102,7 +100,7 @@ export function useWorkspaceNavigation(
       return;
     }
     setRestoreSelectionFocus(true);
-    visit(href, true);
+    visit(hrefForViewSearch(nextSearch), true);
   }, [bumpNavRevision, visit]);
 
   return {

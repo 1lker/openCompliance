@@ -117,14 +117,17 @@ check_digest() {
 capture_digests() {
     docker exec -i --user postgres "$database_container" sh -ec '
         set -o pipefail
-        pg_restore --format=custom --data-only --table=github_change_captures --file=- | awk -F "\t" "$1"
+        pg_restore --format=custom --data-only --table=github_change_captures \
+            --table=evidence_document_versions --table=external_finding_report_files \
+            --file=- | awk -F "\t" "$1"
     ' sh '
-        /^COPY public\.github_change_captures \(/ {
+        /^COPY public\.(github_change_captures|evidence_document_versions|external_finding_report_files) \(/ {
+            wanted = ($0 ~ /^COPY public\.github_change_captures /) ? "artifact_digest" : "content_digest"
             column_list = $0
             sub(/^.*\(/, "", column_list)
             sub(/\).*$/, "", column_list)
             count = split(column_list, columns, ", ")
-            for (i = 1; i <= count; i++) if (columns[i] == "artifact_digest") field = i
+            for (i = 1; i <= count; i++) if (columns[i] == wanted) field = i
             next
         }
         $0 == "\\." { field = 0 }

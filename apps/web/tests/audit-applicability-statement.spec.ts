@@ -1,19 +1,22 @@
-import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { CreateAuditEngagement } from "../src/audit-engagements/types";
 import type { components } from "../src/generated/schema";
+import { scanAccessibility } from "./support/accessibility";
+import { releasedTeam } from "./support/auditTeam";
+import { routeChecks } from "./support/checkRoutes";
+import { person } from "./support/people";
 
 const operator = { workspaceId: "audit-scope", memberId: "operator", role: "operator" } satisfies WorkspaceAccess;
 const reviewer = { ...operator, memberId: "reviewer", role: "reviewer" } satisfies WorkspaceAccess;
 const engagement = {
   id: "audit-statement-1", workspaceId: operator.workspaceId, title: "Review the saved program statement",
-  reviewerMemberId: reviewer.memberId, createdByMemberId: operator.memberId,
-  periodFrom: "2026-10-01", periodUntil: "2026-11-01", createdAt: "2026-12-01T12:30:00Z",
+  ...releasedTeam, createdByMemberId: operator.memberId, createdBy: person(operator.memberId, "Priya Shah"),
+  periodFrom: "2026-10-01", periodUntil: "2026-11-01", periodState: "ended", createdAt: "2026-12-01T12:30:00Z",
 } satisfies components["schemas"]["AuditEngagement"];
 const statement = {
   id: "16", title: "Saved program statement", createdAt: "2026-12-02T11:12:13.123456Z",
-  createdByMemberId: operator.memberId, entryCount: 31,
+  createdByMemberId: operator.memberId, createdBy: person(operator.memberId, "Priya Shah"), entryCount: 31,
 } satisfies components["schemas"]["StatementHeader"];
 const entry = {
   controlId: "31", controlRevision: 1, controlTitle: "Historical release review", controlScope: "Old private scope.",
@@ -29,7 +32,7 @@ const cataloguePath = /\/api\/program\/applicability-statements(?:\/|\?|$)/;
 
 async function mockWorkspace(page: Page, access: WorkspaceAccess) {
   await page.route("**/api/session", (route) => route.fulfill({ json: access }));
-  await page.route("**/api/checks", (route) => route.fulfill({ json: { access, checks: [] } }));
+  await routeChecks(page, (route) => route.fulfill({ json: { access, checks: [] } }));
   await page.route("**/api/external-findings", (route) => route.fulfill({ json: { access, findings: [], nextAfter: null } }));
   await page.route("**/api/workspace/members?*", (route) =>
     route.fulfill({ json: { access, memberIds: [reviewer.memberId], nextAfter: null } }));
@@ -66,13 +69,13 @@ test("pins a single saved statement explicitly and retries the exact statement-o
   });
 
   await page.goto("/?view=engagements");
-  await page.getByRole("button", { name: "New engagement" }).click();
-  const form = page.getByRole("region", { name: "Create audit engagement" });
+  await page.getByRole("button", { name: "Create engagement", exact: true }).click();
+  const form = page.getByRole("dialog", { name: "Create audit engagement" });
   await form.getByLabel("Engagement title").fill(engagement.title);
-  await form.getByRole("combobox", { name: "Reviewer member ID" }).click();
-  await page.getByRole("option", { name: reviewer.memberId, exact: true }).click();
-  await form.getByLabel("Period start (UTC, inclusive)").fill(engagement.periodFrom);
-  await form.getByLabel("Period end (UTC, exclusive)").fill(engagement.periodUntil);
+  await form.getByLabel("Audit period start").fill(engagement.periodFrom);
+  await form.getByLabel("Audit period end").fill(engagement.periodUntil);
+  await form.getByLabel("Access starts").fill("2026-12-01");
+  await form.getByLabel("Access ends").fill("2027-12-31");
   const submit = form.getByRole("button", { name: "Create engagement", exact: true });
   await expect(submit).toBeDisabled();
   expect(cursors).toEqual([]);
@@ -96,7 +99,7 @@ test("pins a single saved statement explicitly and retries the exact statement-o
   expect(writes[1]).toEqual(writes[0]);
   expect(writes[0]).toEqual({
     workspaceId: operator.workspaceId, memberId: operator.memberId, requestId: expect.stringMatching(/^eng-/),
-    title: engagement.title, reviewerMemberId: reviewer.memberId, periodFrom: engagement.periodFrom, periodUntil: engagement.periodUntil,
+    title: engagement.title, accessStartsOn: "2026-12-01", accessEndsOn: "2027-12-31", periodFrom: engagement.periodFrom, periodUntil: engagement.periodUntil,
     selections: [], applicabilityStatementId: statement.id,
   });
   expect(cursors.filter((cursor) => cursor !== null)).toEqual(["17"]);
@@ -141,7 +144,7 @@ test("assigned reviewer reads only the pinned statement and loses it on a later 
   await expect(details).toContainText("Not implemented");
   await expect(pinned.getByRole("button", { name: "Export statement" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Open follow-up" })).toHaveCount(0);
-  const scan = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
+  const scan = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
   expect(scan.violations.map(({ id }) => id)).toEqual([]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
   await details.getByRole("button", { name: "Load older statement controls" }).click();

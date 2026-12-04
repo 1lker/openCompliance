@@ -99,7 +99,7 @@ function CoverageFacts({ result, refreshing }: { result: RecordedCoverage; refre
           )}
         </>
       )}
-      <MetadataListItem label="As of (UTC)">
+      <MetadataListItem label="As of">
         <CheckTimestamp value={asOf} />
       </MetadataListItem>
     </MetadataList>

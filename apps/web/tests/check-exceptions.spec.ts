@@ -1,9 +1,12 @@
-import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import type { Check, WorkspaceAccess } from "../src/api";
 import type { ReviewResponse } from "../src/auditor-review/types";
 import type { CheckException } from "../src/check-exceptions/transport";
 import type { Control } from "../src/controls/transport";
+import { scanAccessibility } from "./support/accessibility";
+import { routeChecks } from "./support/checkRoutes";
+import { fieldError } from "./support/fields";
+import { notifications } from "./support/toast";
 
 const operator = { workspaceId: "exceptions-fixture", memberId: "operator-primary", role: "operator" } satisfies WorkspaceAccess;
 const reviewer = { ...operator, memberId: "external-auditor", role: "reviewer" } satisfies WorkspaceAccess;
@@ -37,13 +40,22 @@ const historical = { ...compensating, revision: 1, title: "Original release revi
   scope: `Legacy production scope.\n${"a".repeat(320)}`, revisedAt: check.checkedAt };
 const pinnedControl = { controlId: historical.id, controlRevision: historical.revision, controlTitle: historical.title };
 
-function envelope(access: WorkspaceAccess, exception: CheckException | null, revision = digest, eligible = true) {
-  return { access, checkId: check.id, evidenceRevisionDigest: revision, eligible, exception };
+const ownerName = "Mara Quinn";
+const acceptedRisk = {
+  id: "29", title: "Restore job can miss its window", riskStatement: "A stalled job can delay data recovery.",
+  ownerMemberId: "risk-owner", ownerActive: true, scopeEntries: [], likelihood: null, impact: null, treatment: null,
+  createdAt: "2026-12-01T10:11:12Z", createdByMemberId: operator.memberId,
+  revision: 1, revisedAt: "2026-12-01T10:11:12Z", revisedByMemberId: operator.memberId, exceptions: [],
+};
+
+function envelope(access: WorkspaceAccess, exception: CheckException | null, revision = digest, eligible = true,
+  earlier: CheckException[] = []) {
+  return { access, checkId: check.id, evidenceRevisionDigest: revision, eligible, exception, earlier };
 }
 
 async function mockWorkspace(page: Page, active: () => WorkspaceAccess, revision = () => digest, legacy = false) {
   await page.route("**/api/session", (request) => request.fulfill({ json: active() }));
-  await page.route("**/api/checks", (request) => request.fulfill({ json: { access: active(), checks: [check] } }));
+  await routeChecks(page, (request) => request.fulfill({ json: { access: active(), checks: [check] } }));
   await page.route("**/api/checks/check-42/review", (request) => {
     const access = active();
     const currentDisposition = legacy ? {
@@ -64,8 +76,11 @@ async function mockWorkspace(page: Page, active: () => WorkspaceAccess, revision
     expect(params.get("role")).toBe("operator");
     expect(params.get("workspaceId")).toBe(active().workspaceId);
     expect(params.get("memberId")).toBe(active().memberId);
-    return request.fulfill({ json: { access: active(), memberIds: [proposal.ownerMemberId], nextAfter: null } });
+    return request.fulfill({ json: { access: active(), memberIds: [proposal.ownerMemberId],
+      members: [{ memberId: proposal.ownerMemberId, displayName: ownerName }], nextAfter: null } });
   });
+  await page.route(/\/api\/program\/risks(?:\?|$)/, (request) =>
+    request.fulfill({ json: { access: active(), risks: [acceptedRisk], nextBefore: null } }));
 }
 
 function governance(page: Page) {
@@ -81,7 +96,7 @@ async function enterProposal(page: Page) {
   const form = governance(page).getByRole("region", { name: "Propose exception", exact: true });
   await expect(form.getByRole("heading", { name: "Propose exception" })).toBeFocused();
   await form.getByRole("combobox", { name: /^Exception owner/ }).click();
-  await page.getByRole("option", { name: proposal.ownerMemberId, exact: true }).click();
+  await page.getByRole("option", { name: `${ownerName} · Operator`, exact: true }).click();
   await form.getByRole("textbox", { name: /^Proposal rationale/ }).fill(` ${proposal.reason} `);
   await form.getByLabel("Expires at (UTC)").fill("2037-12-04T13:15");
   return form;
@@ -116,8 +131,8 @@ test("an operator records an owned UTC proposal with a stable canonical retry", 
   await form.getByRole("textbox", { name: /^Proposal rationale/ }).fill(proposal.reason);
   await submit.click();
   const section = governance(page);
-  await expect(section.getByRole("status").filter({ hasText: "Exception proposal recorded." })).toBeVisible();
-  await expect(section.getByText("Pending decision", { exact: true })).toBeVisible();
+  await expect(notifications(page).getByText("Exception proposal recorded.")).toBeVisible();
+  await expect(section.locator(`time[datetime="${proposal.proposedAt}"]`).first()).toBeVisible();
   await expect(section).toContainText(proposal.ownerMemberId);
   await expect(section).toContainText(proposal.proposedByMemberId);
   await expect(section.locator(`time[datetime="${proposal.expiresAt}"]`)).toBeVisible();
@@ -131,7 +146,7 @@ test("an operator records an owned UTC proposal with a stable canonical retry", 
     reason: proposal.reason, expiresAt: "2037-12-04T13:15:00.000Z",
   });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
-  const scan = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
+  const scan = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
   expect(scan.violations.map(({ id }) => id)).toEqual([]);
 });
 
@@ -159,7 +174,7 @@ test("lets the server check proposal expiry when the operator clock is ahead", a
   const submit = form.getByRole("button", { name: "Submit exception proposal" });
   await expiry.fill("");
   await submit.click();
-  await expect(form.getByRole("alert").filter({ hasText: "Enter a valid UTC date and time." })).toBeVisible();
+  await expect(fieldError(form, "Enter a valid UTC date and time.")).toBeVisible();
   expect(writes).toHaveLength(0);
   await expiry.fill("2037-12-02T13:15");
   await submit.click();
@@ -167,8 +182,8 @@ test("lets the server check proposal expiry when the operator clock is ahead", a
   await expect(form.getByRole("alert").filter({ hasText: "Enter a future UTC expiry." })).toBeVisible();
   await expiry.fill("2037-12-04T13:15");
   await submit.click();
-  await expect(governance(page).getByText("Pending decision", { exact: true })).toBeVisible();
-  await expect(governance(page).getByRole("status").filter({ hasText: "Exception proposal recorded." })).toBeVisible();
+  await expect(governance(page).getByText(/^Waiting since /)).toBeVisible();
+  await expect(notifications(page).getByText("Exception proposal recorded.")).toBeVisible();
   expect(writes).toEqual(["2037-12-02T13:15:00.000Z", "2037-12-04T13:15:00.000Z"]);
 });
 
@@ -202,7 +217,7 @@ test("a reviewer decides independently while Failed and the legacy disposition r
     release();
   }
   const section = governance(page);
-  await expect(section.getByRole("status").filter({ hasText: "Exception decision recorded." })).toBeVisible();
+  await expect(notifications(page).getByText("Exception decision recorded.")).toBeVisible();
   await expect(section).toContainText(approval.reason);
   await expect(section).toContainText(reviewer.memberId);
   await expect(section).toContainText(proposal.ownerMemberId);
@@ -280,7 +295,7 @@ test("pins the exact older compensating control explicitly, removes it and retri
   await submit.click();
   await expect(form.getByRole("alert").filter({ hasText: "Could not save the exception update." })).toBeVisible();
   await submit.click();
-  await expect(governance(page).getByRole("status").filter({ hasText: "Exception proposal recorded." })).toBeVisible();
+  await expect(notifications(page).getByText("Exception proposal recorded.")).toBeVisible();
   await expect(governance(page)).toContainText(historical.title);
   await expect(governance(page)).toContainText("Control revision 1");
   await expect(governance(page).getByRole("button", { name: "Remove compensating control" })).toHaveCount(0);
@@ -420,7 +435,7 @@ test("a rejected catalogue cancels a held proposal without losing its exact retr
   await governance(page).getByRole("button", { name: "Retry exception" }).click();
   const retried = await enterProposal(page);
   await retried.getByRole("button", { name: "Submit exception proposal" }).click();
-  await expect(governance(page).getByText("Exception proposal recorded.", { exact: true })).toBeVisible();
+  await expect(notifications(page).getByText("Exception proposal recorded.", { exact: true })).toBeVisible();
   expect(writes).toHaveLength(2);
   expect(writes[1]).toEqual(writes[0]);
 });
@@ -443,7 +458,7 @@ test("reads the server state at UTC expiry and still allows explicit retry", asy
   await expect(section.getByRole("alert").filter({ hasText: "Could not load exception governance" })).toBeVisible();
   expect(reads).toBe(2);
   await section.getByRole("button", { name: "Retry exception" }).click();
-  await expect(section.getByText("Expired", { exact: true })).toBeVisible();
+  await expect(section.getByText(/^Expired /)).toBeVisible();
   await expect(section).toContainText(approval.reason);
   await expect(section.getByText("Approved", { exact: true })).toBeVisible();
   await expect(currentResult(page)).toBeVisible();
@@ -467,7 +482,7 @@ test("keeps the backend decision available after an early expiry read and checks
   await expect.poll(() => reads).toBe(2);
   await expect(section.getByRole("button", { name: "Record exception decision" })).toBeVisible();
   await page.clock.fastForward(5_000);
-  await expect(section.getByText("Expired", { exact: true })).toBeVisible();
+  await expect(section.getByText(/^Expired /)).toBeVisible();
   await expect(section.getByRole("button", { name: "Record exception decision" })).toHaveCount(0);
   expect(reads).toBe(3);
 });
@@ -605,7 +620,7 @@ test("ignores a held decision after the active actor switches and clears a refus
 test("rechecks the workspace when the explicit check grant is revoked before a decision", async ({ page }) => {
   await mockWorkspace(page, () => reviewer);
   let revoked = false;
-  await page.route("**/api/checks", (request) =>
+  await routeChecks(page, (request) =>
     request.fulfill({ json: { access: reviewer, checks: revoked ? [] : [check] } }));
   await page.route(readPath, (request) => request.fulfill({ json: envelope(reviewer, proposal) }));
   await page.route(decisionPath, (request) => {
@@ -636,8 +651,57 @@ test("shows check exception activity alongside the original recorded review even
   const list = page.getByRole("list", { name: "Activity events" });
   const approved = list.getByRole("listitem").filter({ hasText: "Check exception approved" });
   await expect(approved).toContainText("Check: check-42");
-  await expect(approved).toContainText(`Member: ${reviewer.memberId}`);
+  await expect(approved).toContainText(reviewer.memberId);
   await expect(list).toContainText("Check exception proposed");
   await expect(list).toContainText("Review disposition recorded");
   await expect(list.getByRole("listitem").filter({ hasText: "Verified exception retest linked" })).toContainText("Check: check-42");
+});
+
+test("an operator renews an expired exception from the Needs attention link, naming the accepted risk", async ({ page }) => {
+  await mockWorkspace(page, () => operator);
+  const expired: CheckException = { ...proposal, state: "expired", decision: approval, expiresAt: "2026-12-03T13:14:00Z" };
+  const renewal: CheckException = { ...proposal, id: "13", proposedAt: "2026-12-03T13:20:00Z", riskTitle: acceptedRisk.title };
+  const writes: Record<string, unknown>[] = [];
+  await page.route(readPath, (request) => {
+    if (request.request().method() === "GET") return request.fulfill({ json: envelope(operator, expired) });
+    writes.push(request.request().postDataJSON());
+    return request.fulfill({ status: 201, json: envelope(operator, renewal, digest, true, [expired]) });
+  });
+
+  await page.goto(`${route}&renew=${expired.id}`);
+  const section = governance(page);
+  const form = section.getByRole("region", { name: "Renew exception", exact: true });
+  await expect(form.getByRole("heading", { name: "Renew exception" })).toBeFocused();
+  await form.getByRole("combobox", { name: /^Exception owner/ }).click();
+  await page.getByRole("option", { name: `${ownerName} · Operator`, exact: true }).click();
+  await form.getByRole("textbox", { name: /^Proposal rationale/ }).fill(proposal.reason);
+  await form.getByLabel("Expires at (UTC)").fill("2037-12-04T13:15");
+  await form.getByRole("combobox", { name: /^Accepted risk/ }).click();
+  await page.getByRole("option", { name: acceptedRisk.title, exact: true }).click();
+  const scan = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
+  expect(scan.violations.map(({ id }) => id)).toEqual([]);
+  await form.getByRole("button", { name: "Submit renewal proposal" }).click();
+
+  await expect(form).toHaveCount(0);
+  expect(writes).toEqual([expect.objectContaining({ ownerMemberId: proposal.ownerMemberId, renewsExceptionId: expired.id,
+    riskId: acceptedRisk.id, expiresAt: "2037-12-04T13:15:00.000Z" })]);
+  await expect(section).toContainText(acceptedRisk.title);
+  const chain = section.getByRole("region", { name: "Earlier exceptions" });
+  await expect(chain.getByRole("listitem")).toHaveCount(1);
+  await expect(chain.locator(`time[datetime="${expired.expiresAt}"]`)).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
+});
+
+test("a decided exception offers renewal; a pending one does not", async ({ page }) => {
+  await mockWorkspace(page, () => operator);
+  let current: CheckException = proposal;
+  await page.route(readPath, (request) => request.fulfill({ json: envelope(operator, current) }));
+  await page.goto(route);
+  const section = governance(page);
+  await expect(section.locator(`time[datetime="${proposal.proposedAt}"]`).first()).toBeVisible();
+  await expect(section.getByRole("button", { name: "Renew exception" })).toHaveCount(0);
+  current = { ...proposal, state: "rejected", decision: { ...approval, decision: "rejected" } };
+  await page.reload();
+  await expect(section.getByRole("button", { name: "Renew exception" })).toBeVisible();
+  await expect(section.getByRole("button", { name: "Propose exception" })).toHaveCount(0);
 });

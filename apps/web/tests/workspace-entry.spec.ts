@@ -55,7 +55,7 @@ test("keeps evidence private until sign-in and opens the real workspace sidebar"
   await expect(navigationToggle).toHaveCount(0);
   await expect(checks).toHaveCount(0);
   await expect(page.getByText(repository, { exact: true })).toHaveCount(0);
-  expect((await page.request.get("/api/checks")).status()).toBe(401);
+  expect((await page.request.get("/api/check-summaries")).status()).toBe(401);
   await expectNoHorizontalOverflow(page);
 
   await expect(accessCode).toBeVisible();
@@ -94,7 +94,7 @@ test("keeps evidence private until sign-in and opens the real workspace sidebar"
     return sidebar;
   };
   const overviewNavigation = await navigation();
-  for (const name of ["Overview", "Evidence", "Roadmap", "GitHub connection"]) {
+  for (const name of ["Overview", "Evidence", "Roadmap", "GitHub connection", "Google Workspace"]) {
     await expect(overviewNavigation.getByRole("link", { name, exact: true })).toBeVisible();
   }
   await expect(overviewNavigation.getByText(workspace, { exact: true })).toBeVisible();
@@ -122,6 +122,6 @@ test("keeps evidence private until sign-in and opens the real workspace sidebar"
   await expect(sidebar).toHaveCount(0);
   await expect(navigationToggle).toHaveCount(0);
   await expect(page.getByText(repository, { exact: true })).toHaveCount(0);
-  expect((await page.request.get("/api/checks")).status()).toBe(401);
+  expect((await page.request.get("/api/check-summaries")).status()).toBe(401);
   await expectNoHorizontalOverflow(page);
 });

@@ -1,7 +1,5 @@
-import { Badge } from "@astryxdesign/core/Badge";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { Code } from "@astryxdesign/core/Code";
 import { Heading } from "@astryxdesign/core/Heading";
 import { HStack } from "@astryxdesign/core/HStack";
 import { List, ListItem } from "@astryxdesign/core/List";
@@ -9,7 +7,10 @@ import { Spinner } from "@astryxdesign/core/Spinner";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { CheckTimestamp } from "../WorkspaceOverview";
-import { DispositionBadge, FeedbackKindBadge } from "./EngagementBadges";
+import { Identifier } from "../ui/Identifier";
+import { Person, type PersonRecord } from "../ui/Person";
+import { DispositionText } from "../ui/status/DispositionText";
+import { FeedbackKindText } from "./FeedbackKindText";
 import { formatSelectionLabel, roleLabel } from "./helpers";
 import type { AuditFeedbackEvent, FeedbackSelection } from "./types";
 
@@ -58,12 +59,10 @@ export function EngagementFeedbackSection({
                 key={entry.id}
                 label={
                   <HStack gap={2} wrap="wrap" vAlign="center">
-                    <FeedbackKindBadge kind={entry.kind} />
-                    {entry.disposition && <DispositionBadge disposition={entry.disposition} />}
-                    <Code color="secondary" className="engagements-code">
-                      <bdi>{entry.authorMemberId}</bdi>
-                    </Code>
-                    <Badge variant="neutral" label={roleLabel(entry.authorRole)} />
+                    <FeedbackKindText kind={entry.kind} />
+                    {entry.disposition && <DispositionText disposition={entry.disposition} />}
+                    <FeedbackAuthor memberId={entry.authorMemberId} person={entry.author} displayName={entry.authorDisplayName} />
+                    <Text type="body" color="secondary">{roleLabel(entry.authorRole)}</Text>
                   </HStack>
                 }
                 description={
@@ -107,4 +106,15 @@ export function EngagementFeedbackSection({
       )}
     </VStack>
   );
+}
+
+/** Who recorded a feedback entry: their name, or the member ID when the API has no name for them. */
+export function FeedbackAuthor({ memberId, person, displayName }: {
+  memberId: string; person?: PersonRecord | null; displayName?: string | null;
+}) {
+  if (person) return <Person person={person} />;
+  const name = displayName?.trim();
+  return name
+    ? <Person person={{ id: memberId, displayName: name, active: true }} />
+    : <Identifier value={memberId} label="member ID" />;
 }

@@ -15,17 +15,25 @@ use utoipa::ToSchema;
 use super::{
     AccessMode, AuditEngagement, AuditSelection, AuditTarget, EngagementActor, PAGE_SIZE, actor,
     conflict, engagement_in_scope, event, invalid, not_found, selected_check, selected_report,
+    team,
 };
 use crate::{
     ApiError, ApiFailure, AppState,
     access::{self, Member, Role},
     check_review_store::Disposition,
+    people::{self, NamesPeople, PersonRef, person_sql},
     valid_id,
 };
 
-const EVENT_FIELDS: &str = "
+/// The columns of a feedback event, without its author by name.
+macro_rules! event_columns {
+    () => {
+        "
     id::text AS id, follow_up_id::text AS follow_up_id, kind, disposition, message,
     author_member_id, author_role, recorded_at,
+    (SELECT p.display_name FROM workspace_member_profiles p
+     WHERE p.workspace_id = audit_engagement_feedback.workspace_id
+       AND p.member_id = audit_engagement_feedback.author_member_id) AS author_display_name,
     CASE WHEN check_id IS NOT NULL THEN
         jsonb_build_object('kind', 'check', 'checkId', check_id, 'evidenceRevisionDigest', evidence_revision_digest)
     WHEN finding_id IS NOT NULL THEN
@@ -33,7 +41,20 @@ const EVENT_FIELDS: &str = "
     ELSE
         jsonb_build_object('kind','manual_evidence','controlId',control_id::text,'manualEvidenceId',manual_evidence_id::text,
             'controlRevision',manual_control_revision,'documentDigest',manual_document_digest)
-    END AS selection";
+    END AS selection"
+    };
+}
+const EVENT_FIELDS: &str = concat!(
+    event_columns!(),
+    ", ",
+    person_sql!(
+        "audit_engagement_feedback.workspace_id",
+        "audit_engagement_feedback.author_member_id"
+    ),
+    " AS author"
+);
+/// The handoff keeps its format and names authors by member ID only.
+const HANDOFF_EVENT_FIELDS: &str = concat!(event_columns!(), ", NULL::jsonb AS author");
 
 #[derive(Clone, Copy, PartialEq, Serialize, sqlx::Type, ToSchema)]
 #[serde(rename_all = "snake_case")]
@@ -171,8 +192,21 @@ pub(crate) struct AuditFeedbackEvent {
     disposition: Option<Disposition>,
     message: Option<String>,
     author_member_id: String,
+    /// Display name of the member who recorded the entry, when their profile has one.
+    #[schema(required = true)]
+    author_display_name: Option<String>,
     author_role: Role,
     recorded_at: DateTime<Utc>,
+    /// The author by display name; left out of the handoff export, which keeps its format.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[sqlx(json(nullable))]
+    author: Option<PersonRef>,
+}
+
+impl NamesPeople for AuditFeedbackEvent {
+    fn people(&mut self) -> Vec<&mut PersonRef> {
+        self.author.iter_mut().collect()
+    }
 }
 
 #[derive(Deserialize)]
@@ -216,7 +250,7 @@ pub(crate) async fn list(
     let (mut tx, member) = actor(&state, &headers, AccessMode::Read).await?;
     engagement_in_scope(&mut tx, &member, &id, false).await?;
     let before = parse_cursor(cursor)?;
-    let (entries, next_before) = page(&mut tx, &member, &id, before, None).await?;
+    let (mut entries, next_before) = page(&mut tx, &member, &id, before, None).await?;
     event(
         &mut tx,
         &member,
@@ -225,6 +259,7 @@ pub(crate) async fn list(
     )
     .await?;
     tx.commit().await.map_err(access::unavailable)?;
+    people::as_seen_by(member.role, &mut entries);
     Ok(Json(AuditFeedbackPage {
         access: member,
         entries,
@@ -251,9 +286,9 @@ pub(crate) async fn thread(
     let (mut tx, member) = actor(&state, &headers, AccessMode::Read).await?;
     engagement_in_scope(&mut tx, &member, &id, false).await?;
     let parent = positive_id(&follow_up_id).map_err(|_| not_found())?;
-    let follow_up = load_follow_up(&mut tx, &member, &id, parent).await?;
+    let mut follow_up = load_follow_up(&mut tx, &member, &id, parent).await?;
     let resolved = is_resolved(&mut tx, &member, &id, parent).await?;
-    let (entries, next_before) =
+    let (mut entries, next_before) =
         page(&mut tx, &member, &id, parse_cursor(cursor)?, Some(parent)).await?;
     event(
         &mut tx,
@@ -263,6 +298,8 @@ pub(crate) async fn thread(
     )
     .await?;
     tx.commit().await.map_err(access::unavailable)?;
+    people::as_seen_by(member.role, &mut entries);
+    people::as_seen_by(member.role, [&mut follow_up]);
     Ok(Json(AuditFeedbackThread {
         page: AuditFeedbackPage {
             access: member,
@@ -285,7 +322,7 @@ pub(crate) async fn thread(
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Origin or actor binding refused", body = ApiError),
         (status = 404, description = "Engagement, selection, or follow-up unavailable in this scope", body = ApiError),
-        (status = 409, description = "Request ID conflict or follow-up already resolved", body = ApiError)
+        (status = 409, description = "Request ID conflict, follow-up already resolved, or the engagement is completed", body = ApiError)
     )
 )]
 pub(crate) async fn record(
@@ -308,6 +345,7 @@ pub(crate) async fn record(
     if engagement.revoked_at.is_some() {
         return Err(not_found());
     }
+    team::require_not_completed(&engagement)?;
     let encoded = serde_json::to_vec(&input.action).map_err(|_| invalid())?;
     let digest: [u8; 32] = Sha256::digest(encoded).into();
     let prior = sqlx::query_as::<_, (i64, Vec<u8>)>(
@@ -325,8 +363,9 @@ pub(crate) async fn record(
         if prior_digest.as_slice() != digest {
             return Err(conflict("request_id_reused"));
         }
-        let previous = load_event(&mut tx, &member, &id, prior_id).await?;
+        let mut previous = load_event(&mut tx, &member, &id, prior_id).await?;
         tx.commit().await.map_err(access::unavailable)?;
+        people::as_seen_by(member.role, [&mut previous]);
         return Ok((StatusCode::OK, Json(previous)));
     }
     let (selection, follow_up_id, kind, disposition, message) = match input.action {
@@ -381,7 +420,7 @@ pub(crate) async fn record(
                   "controlId" bigint, "manualEvidenceId" bigint, "controlRevision" integer, "documentDigest" text)
            RETURNING {EVENT_FIELDS}"#
     );
-    let stored: AuditFeedbackEvent = sqlx::query_as(&query)
+    let mut stored: AuditFeedbackEvent = sqlx::query_as(&query)
         .bind(&member.workspace_id)
         .bind(&id)
         .bind(sqlx::types::Json(&selection))
@@ -404,6 +443,7 @@ pub(crate) async fn record(
     )
     .await?;
     tx.commit().await.map_err(access::unavailable)?;
+    people::as_seen_by(member.role, [&mut stored]);
     Ok((StatusCode::CREATED, Json(stored)))
 }
 
@@ -414,7 +454,7 @@ pub(super) async fn handoff_history(
     limit: i64,
 ) -> Result<Vec<AuditFeedbackEvent>, ApiFailure> {
     let query = format!(
-        "SELECT {EVENT_FIELDS} FROM audit_engagement_feedback
+        "SELECT {HANDOFF_EVENT_FIELDS} FROM audit_engagement_feedback
          WHERE workspace_id = $1 AND engagement_id = $2
          ORDER BY audit_engagement_feedback.id LIMIT $3"
     );

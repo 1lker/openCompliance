@@ -2,24 +2,45 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Heading } from "@astryxdesign/core/Heading";
+import { LayerProvider } from "@astryxdesign/core/Layer";
+import { Link } from "@astryxdesign/core/Link";
 import { Theme } from "@astryxdesign/core/theme";
 import { VStack } from "@astryxdesign/core/VStack";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { RouterProvider } from "@tanstack/react-router";
 import { useState, type ReactNode } from "react";
 import { AppearanceMenu, useAppearance } from "./appearance";
+import { CREATE_ENGAGEMENT_BUTTON_ID } from "./AuditEngagements";
+import { NEW_CONTROL_BUTTON_ID } from "./controls/ControlRegister";
+import { parseControlsRoute } from "./controls/FocusedControl";
 import { createWorkspaceQueryClient, useQuerySessionScope } from "./data/queryClient";
+import { EvidenceSections, UploadDocumentAction } from "./evidence-documents/EvidenceSections";
+import { documentsSearch } from "./evidence-documents/route";
 import { EvidenceExportAction, WorkspaceSignOut } from "./EvidenceAccess";
 import { ADD_MEMBER_BUTTON_ID } from "./members/MembersView";
+import { VALIDATE_CONNECTORS_BUTTON_ID } from "./connectors/ConnectorInventory";
+import ExampleRoleMenu from "./example-roles/ExampleRoleMenu";
+import ExampleRoleNotice from "./example-roles/ExampleRoleNotice";
+import { MY_WORK_DESCRIPTION } from "./my-work/MyWork";
+import { frameworkHeaderAction } from "./framework-packs/PackImportAction";
 import ParticipantShell from "./policy-acknowledgements/ParticipantShell";
+import { SetupCheckAction } from "./setup-check/SetupCheck";
+import { useSetupCheck } from "./setup-check/useSetupCheck";
+import { NOTIFICATIONS_DESCRIPTION, NotificationsAction } from "./notifications/NotificationsView";
+import { useNotifications } from "./notifications/useNotifications";
 import { createWorkspaceRouter, useRouteSessionAccess } from "./routes/router";
 import { ViewUnavailable, WorkspaceRouteOutlet } from "./routes/WorkspaceRouteOutlet";
-import { MemberAddRequestContext, useWorkspaceRoute, WorkspaceSessionProvider } from "./routes/workspaceRouteContext";
+import { ShellActionsContext, useWorkspaceRoute, WorkspaceSessionProvider } from "./routes/workspaceRouteContext";
 import { isProtectedView, isReadyWorkspaceState } from "./workspace-session/selectors";
 import { WorkspaceEntryPending, WorkspacePending } from "./WorkspaceFeedback";
 import { CheckTimestamp } from "./WorkspaceOverview";
-import WorkspaceShell from "./WorkspaceShell";
+import WorkspaceShell, { views } from "./WorkspaceShell";
 import WorkspaceSignIn from "./WorkspaceSignIn";
+
+const accessGuidance =
+  "Ask an operator of this workspace for access. Operators issue sign-in codes on the server that runs Open Compliance.";
+const demoAccessGuidance =
+  "This public demo has no sign-in, so these views stay closed here. Run your own copy of Open Compliance to use them.";
 
 function WorkspaceApp({
   appearanceMenu,
@@ -34,6 +55,8 @@ function WorkspaceApp({
   const {
     search,
     view,
+    focusedException,
+    evidenceDocuments,
     shellView,
     checkView,
     protectedView,
@@ -46,39 +69,82 @@ function WorkspaceApp({
     signOutState,
     verifyingNavigation,
     hideProtectedContent,
-    focusedException,
     selected,
     refresh,
+    signedIn,
     endSession,
     navigate,
+    onNavigateSearch,
+    onAccessChange,
   } = session;
   useRouteSessionAccess(access);
-  useQuerySessionScope(sessionKey, session.onAccessChange);
+  useQuerySessionScope(sessionKey, onAccessChange);
   const [memberAddRequest, setMemberAddRequest] = useState(0);
+  const [controlCreateRequest, setControlCreateRequest] = useState(0);
+  const [engagementCreateRequest, setEngagementCreateRequest] = useState(0);
+  const [connectorValidateRequest, setConnectorValidateRequest] = useState(0);
+  const roleSwitch = (layout: "rail" | "collapsed" | "topbar") => access && <ExampleRoleMenu access={access} layout={layout} />;
+  const [googleHeaderAction, setGoogleHeaderAction] = useState<ReactNode>(null);
+
+  const setupCheck = useSetupCheck(
+    view === "setup-check" && access?.role === "operator" ? access : undefined,
+    sessionKey,
+    onAccessChange,
+  );
+  const notifications = useNotifications(
+    view === "notifications" && access?.role === "operator" ? access : undefined,
+    sessionKey,
+    onAccessChange,
+  );
+  const shellActions = {
+    memberAddRequest,
+    controlCreateRequest,
+    engagementCreateRequest,
+    connectorValidateRequest,
+    setupCheck,
+    notifications,
+    onGoogleHeaderAction: setGoogleHeaderAction,
+  };
 
   if ((!sessionResolved || (protectedView && state.kind === "loading")) && !access) {
     return <WorkspaceEntryPending appearanceMenu={appearanceMenu} />;
   }
   if (isProtectedView(view) && state.kind === "sign_in") {
-    return <WorkspaceSignIn view={view} onSuccess={refresh} appearanceMenu={appearanceMenu} />;
+    return <WorkspaceSignIn view={view} onSuccess={signedIn} appearanceMenu={appearanceMenu} />;
   }
   if (access?.role === "participant") {
     return (
-      <ParticipantShell workspaceId={access.workspaceId} appearanceMenu={appearanceMenu}
+      <ParticipantShell access={access} appearanceMenu={appearanceMenu} roleSwitchMenu={roleSwitch("topbar")}
+        view={view === "my-work" ? "my-work" : "assigned-policies"}
+        description={view === "my-work" ? MY_WORK_DESCRIPTION : undefined} onNavigate={navigate}
         signOutControl={<WorkspaceSignOut busy={signOutState.busy} onSignOut={() => void signOutState.signOut()} />}>
         {signOutState.error && <Banner status="error" role="alert" title={signOutState.error} />}
-        {roleRestricted ? <EmptyState title="Assigned policies unavailable" headingLevel={2} />
-          : search !== "?view=assigned-policies" || verifyingNavigation || hideProtectedContent || state.kind === "loading"
-            ? <WorkspacePending view="assigned-policies" />
+        <ExampleRoleNotice />
+        {view === "google-workspace" ? (
+          <EmptyState
+            title="View unavailable"
+            description="This view is not available for your current workspace role."
+            headingLevel={2}
+            actions={
+              <Link href={views["assigned-policies"].href} hasUnderline onClick={navigate}>
+                Go to assigned policies
+              </Link>
+            }
+          />
+        ) : roleRestricted ? <EmptyState title={view === "my-work" ? "My work unavailable" : "Assigned policies unavailable"} headingLevel={2} />
+          : search !== `?view=${view}` || verifyingNavigation || hideProtectedContent || state.kind === "loading"
+            ? <WorkspacePending view={view} />
             : state.kind === "session_ready"
-              ? <WorkspaceRouteOutlet view="assigned-policies" />
+              ? <WorkspaceRouteOutlet view={view} />
               : <Banner status="error" role="alert" title="Could not verify workspace session."
                 endContent={<Button label="Retry" onClick={refresh} />} />}
       </ParticipantShell>
     );
   }
 
+  const documentsAvailable = access?.role === "operator" && access.workspaceId !== "demo";
   let content: ReactNode;
+  let vendorHeader = false;
   if (view === "roadmap") {
     content = <WorkspaceRouteOutlet view="roadmap" />;
   } else if (needsTesterHomeRedirect) {
@@ -91,14 +157,20 @@ function WorkspaceApp({
         status="warning"
         role="alert"
         title={<Heading level={2}>{checkView ? "Evidence access unavailable" : "Workspace access unavailable"}</Heading>}
-        description={checkView
-          ? "You do not have permission to view these checks."
-          : "You do not have permission to view this workspace area."}
+        description={(
+          <>
+            {checkView
+              ? "You do not have permission to view these checks."
+              : "You do not have permission to view this workspace area."} {state.publicDemo ? demoAccessGuidance : accessGuidance}
+            {view !== "overview" && <> <Link href={views.overview.href} hasUnderline>Back to overview</Link></>}
+          </>
+        )}
       />
     );
   } else if (protectedView && state.kind === "error") {
     content = (
       <VStack as="section" gap={0} aria-labelledby="workspace-error-heading">
+        {view === "evidence" && documentsAvailable && <EvidenceSections current="checks" />}
         <Banner
           status="error"
           role="alert"
@@ -118,6 +190,8 @@ function WorkspaceApp({
     content = <ViewUnavailable access={access} />;
   } else {
     content = <WorkspaceRouteOutlet view={view} />;
+    vendorHeader = view === "vendors" && !verifyingNavigation
+      && (access?.role === "operator" || access?.role === "reviewer") && access.workspaceId !== "demo";
   }
 
   return (
@@ -134,10 +208,37 @@ function WorkspaceApp({
         collapsedSignOutControl={access && (
           <WorkspaceSignOut busy={signOutState.busy} onSignOut={() => void signOutState.signOut()} isCompact />
         )}
+        roleSwitchMenu={roleSwitch("rail")}
+        collapsedRoleSwitchMenu={roleSwitch("collapsed")}
         onNavigate={navigate}
-        actions={access?.role === "operator" && view === "members" && !roleRestricted && !verifyingNavigation ? (
+        description={view === "my-work" && !roleRestricted ? MY_WORK_DESCRIPTION
+          : view === "notifications" && !roleRestricted ? NOTIFICATIONS_DESCRIPTION : undefined}
+        hasOwnHeader={vendorHeader}
+        actions={access?.role === "operator" && view === "google-workspace" && !roleRestricted && !verifyingNavigation ? (
+          googleHeaderAction
+        ) : view === "my-work" && (access?.role === "operator" || access?.role === "reviewer") && !roleRestricted ? (
+          <Button label="Program overview" href={views.overview.href} variant="secondary" />
+        ) : access?.role === "operator" && view === "controls" && parseControlsRoute(search).kind === "catalogue"
+          && !roleRestricted && !verifyingNavigation ? (
+          <Button id={NEW_CONTROL_BUTTON_ID} label="New control" variant="primary"
+            onClick={() => setControlCreateRequest((count) => count + 1)} />
+        ) : access?.role === "operator" && view === "members" && !roleRestricted && !verifyingNavigation ? (
           <Button id={ADD_MEMBER_BUTTON_ID} label="Add member" variant="primary" onClick={() => setMemberAddRequest((count) => count + 1)} />
-        ) : access && view === "evidence" && !focusedException && selected && !hideProtectedContent && access.role !== "tester" ? (
+        ) : access?.role === "operator" && view === "engagements" && !roleRestricted && !verifyingNavigation ? (
+          <Button id={CREATE_ENGAGEMENT_BUTTON_ID} label="Create engagement" variant="primary"
+            onClick={() => setEngagementCreateRequest((count) => count + 1)} />
+        ) : access?.role === "operator" && view === "connectors" && !roleRestricted && !verifyingNavigation ? (
+          <Button id={VALIDATE_CONNECTORS_BUTTON_ID} label="Validate GitHub" variant="primary"
+            onClick={() => setConnectorValidateRequest((count) => count + 1)} />
+        ) : access?.role === "operator" && view === "notifications" && !verifyingNavigation && !roleRestricted ? (
+          <NotificationsAction controller={notifications} />
+        ) : access?.role === "operator" && view === "setup-check" && !verifyingNavigation && !roleRestricted ? (
+          <SetupCheckAction state={setupCheck.state} onRerun={setupCheck.rerun} />
+        ) : evidenceDocuments && access?.role === "operator" && !hideProtectedContent ? (
+          <UploadDocumentAction />
+        ) : view === "evidence" && documentsAvailable && !focusedException && !selected && state.kind !== "loading" && !hideProtectedContent ? (
+          <UploadDocumentAction onOpenDocuments={() => onNavigateSearch(documentsSearch)} />
+        ) : access && view === "evidence" && !focusedException && !evidenceDocuments && selected && !hideProtectedContent && access.role !== "tester" ? (
           <EvidenceExportAction
             key={`${sessionKey}:${selected.id}`}
             access={access}
@@ -145,11 +246,14 @@ function WorkspaceApp({
             bundleAvailable={selected.bundleAvailable === true}
             onEnd={endSession}
           />
-        ) : undefined}
+        ) : access?.role === "operator" && view === "frameworks" && !verifyingNavigation && !hideProtectedContent
+          ? frameworkHeaderAction(search, { access, onNavigateSearch, onAccessChange })
+          : undefined}
       >
         {signOutState.error && (
           <Banner status="error" role="alert" title={signOutState.error} />
         )}
+        <ExampleRoleNotice />
         {protectedView && isReadyWorkspaceState(state) && state.stale && !verifyingNavigation && !hideProtectedContent && (
           <VStack as="section" gap={0} aria-label="Workspace refresh status">
             <Banner
@@ -161,7 +265,7 @@ function WorkspaceApp({
             />
           </VStack>
         )}
-        <MemberAddRequestContext.Provider value={memberAddRequest}>{content}</MemberAddRequestContext.Provider>
+        <ShellActionsContext.Provider value={shellActions}>{content}</ShellActionsContext.Provider>
       </WorkspaceShell>
     </div>
   );
@@ -171,31 +275,33 @@ function WorkspaceRoot() {
   const { appearance, setAppearance, theme } = useAppearance();
   return (
     <Theme theme={theme} mode={appearance.mode}>
-      <WorkspaceSessionProvider>
-        <WorkspaceApp
-          appearanceMenu={<AppearanceMenu appearance={appearance} onChange={setAppearance} />}
-          railAppearanceMenu={
-            <AppearanceMenu
-              appearance={appearance}
-              onChange={setAppearance}
-              alignment="start"
-              placement="above"
-              showIcon
-              className="workspace-rail-utility-button"
-            />
-          }
-          collapsedAppearanceMenu={
-            <AppearanceMenu
-              appearance={appearance}
-              onChange={setAppearance}
-              alignment="start"
-              placement="end"
-              className="workspace-rail-icon-button"
-              isIconOnly
-            />
-          }
-        />
-      </WorkspaceSessionProvider>
+      <LayerProvider>
+        <WorkspaceSessionProvider>
+          <WorkspaceApp
+            appearanceMenu={<AppearanceMenu appearance={appearance} onChange={setAppearance} />}
+            railAppearanceMenu={
+              <AppearanceMenu
+                appearance={appearance}
+                onChange={setAppearance}
+                alignment="start"
+                placement="above"
+                showIcon
+                className="workspace-rail-utility-button"
+              />
+            }
+            collapsedAppearanceMenu={
+              <AppearanceMenu
+                appearance={appearance}
+                onChange={setAppearance}
+                alignment="start"
+                placement="end"
+                className="workspace-rail-icon-button"
+                isIconOnly
+              />
+            }
+          />
+        </WorkspaceSessionProvider>
+      </LayerProvider>
     </Theme>
   );
 }

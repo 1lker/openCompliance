@@ -28,7 +28,6 @@ pub(crate) struct HistoryQuery {
 pub(crate) struct RemediationResponse {
     workspace_id: String,
     member_id: String,
-    owners: Vec<String>,
     tasks: Vec<Task>,
     next_before: Option<String>,
 }
@@ -59,7 +58,7 @@ pub(crate) struct VerifyRequest {
     operation_id = "remediationHistory",
     params(("before" = Option<String>, Query, description = "Return tasks before this workspace task ID")),
     responses(
-        (status = 200, description = "Workspace remediation tasks and eligible owners", body = RemediationResponse),
+        (status = 200, description = "Workspace remediation tasks", body = RemediationResponse),
         (status = 400, description = "Invalid history cursor", body = ApiError),
         (status = 401, description = "A session is required", body = ApiError),
         (status = 403, description = "Operator access is required", body = ApiError),
@@ -84,7 +83,6 @@ pub(crate) async fn history(
     Ok(Json(RemediationResponse {
         workspace_id: member.workspace_id,
         member_id: member.member_id,
-        owners: page.owners,
         tasks: page.tasks,
         next_before: page.next_before,
     }))
@@ -197,7 +195,8 @@ async fn mutation(
         return Err(github_routes::denied());
     }
     let mut tx = state.pool.begin().await.map_err(access::unavailable)?;
-    github_routes::require_same_operator(&mut tx, &state.access, headers, &member).await?;
+    github_routes::require_same_operator_for_write(&mut tx, &state.access, headers, &member)
+        .await?;
     Ok((tx, member))
 }
 

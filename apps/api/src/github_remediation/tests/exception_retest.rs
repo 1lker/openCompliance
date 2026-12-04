@@ -248,8 +248,16 @@ async fn verified_retest_pins_archived_failure_and_passing_proof_without_grantin
     assert_eq!(listed[0]["pinnedCheckResult"], "failed");
     assert_eq!(listed[0]["state"], "approved");
     assert!(!readiness.to_string().contains(&passed));
+    // The reviewer approved and the operator linked, so each response names the decider as its own viewer sees
+    // people: only an operator sees whether the decider is still active.
+    let mut decision_as_operator_sees_it = linked["exception"]["decision"].clone();
+    assert_eq!(decision_as_operator_sees_it["decidedBy"]["active"], true);
+    decision_as_operator_sees_it["decidedBy"]
+        .as_object_mut()
+        .unwrap()
+        .remove("active");
     assert_eq!(
-        linked["exception"]["decision"],
+        decision_as_operator_sees_it,
         approved["exception"]["decision"]
     );
     assert_eq!(

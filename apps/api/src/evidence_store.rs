@@ -8,7 +8,8 @@ use std::{
 
 use sha2::{Digest, Sha256};
 
-const MAX_OBJECT_BYTES: usize = 8 * 1024 * 1024;
+/// Largest object the private evidence store accepts, archives or restores.
+pub(crate) const MAX_OBJECT_BYTES: usize = 8 * 1024 * 1024;
 const TAR_BLOCK: usize = 512;
 
 #[derive(Clone)]
@@ -22,6 +23,16 @@ impl EvidenceStore {
         let store = Self { root };
         let _ = store.objects()?;
         Ok(store)
+    }
+
+    /// Opens the store at `root`, first creating the directory and any missing parents
+    /// owner-only.
+    pub(crate) fn create(root: PathBuf) -> io::Result<Self> {
+        DirBuilder::new()
+            .recursive(true)
+            .mode(0o700)
+            .create(&root)?;
+        Self::open(root)
     }
 
     pub(crate) async fn write(&self, bytes: Vec<u8>) -> io::Result<String> {
@@ -41,6 +52,24 @@ impl EvidenceStore {
         tokio::task::spawn_blocking(move || {
             let objects = store.required_objects()?;
             read_object(&objects, &digest)
+        })
+        .await
+        .map_err(io::Error::other)?
+    }
+
+    /// Deletes one object. The caller must have checked that nothing references it. A missing
+    /// object is not an error.
+    pub(crate) async fn remove(&self, digest: &str) -> io::Result<()> {
+        validate_digest(digest)?;
+        let store = self.clone();
+        let digest = digest.to_owned();
+        tokio::task::spawn_blocking(move || {
+            let objects = store.required_objects()?;
+            match fs::remove_file(objects.join(digest)) {
+                Ok(()) => sync_directory(&objects),
+                Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
+                Err(error) => Err(error),
+            }
         })
         .await
         .map_err(io::Error::other)?
@@ -209,7 +238,7 @@ pub(crate) fn validate_digest(digest: &str) -> io::Result<()> {
     Ok(())
 }
 
-fn sha256(bytes: &[u8]) -> String {
+pub(crate) fn sha256(bytes: &[u8]) -> String {
     format!("{:x}", Sha256::digest(bytes))
 }
 
@@ -413,6 +442,25 @@ mod tests {
         archive.into_inner().unwrap()
     }
 
+    #[test]
+    fn create_makes_the_directory_and_the_parents_it_creates_owner_only() {
+        let root = tempfile::tempdir().unwrap();
+        let parent = root.path().join("open-compliance");
+        let directory = parent.join("evidence");
+        EvidenceStore::create(directory.clone()).unwrap();
+        for created in [&parent, &directory] {
+            assert_eq!(
+                fs::metadata(created).unwrap().permissions().mode() & 0o777,
+                0o700,
+                "{created:?}"
+            );
+        }
+        EvidenceStore::create(directory.clone()).unwrap();
+
+        fs::set_permissions(&directory, fs::Permissions::from_mode(0o755)).unwrap();
+        assert!(EvidenceStore::create(directory).is_err());
+    }
+
     #[tokio::test]
     async fn writes_are_immutable_bounded_and_safe_to_repeat_concurrently() {
         let (_root, store) = store();
@@ -468,6 +516,18 @@ mod tests {
         assert!(target.restore(archive.as_slice(), &digest).is_err());
         assert_eq!(target.read(&additional).await.unwrap(), b"new evidence");
         assert_eq!(fs::metadata(path).unwrap().ino(), inode);
+    }
+
+    #[tokio::test]
+    async fn removing_an_object_deletes_only_that_object_and_tolerates_a_missing_one() {
+        let (_root, store) = store();
+        let kept = store.write(b"kept evidence".to_vec()).await.unwrap();
+        let removed = store.write(b"removed evidence".to_vec()).await.unwrap();
+        store.remove(&removed).await.unwrap();
+        assert!(store.read(&removed).await.is_err());
+        assert_eq!(store.read(&kept).await.unwrap(), b"kept evidence");
+        store.remove(&removed).await.unwrap();
+        assert!(store.remove("not-a-digest").await.is_err());
     }
 
     #[tokio::test]

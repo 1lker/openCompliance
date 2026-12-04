@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { reportOf, routeRepositories } from "./support/githubRepositories";
 
 const connectionPath = "**/api/connectors/github";
 const windowPath = `${connectionPath}/window`;
@@ -13,6 +14,11 @@ const untilDay = "2026-11-25";
 const from = `${fromDay}T00:00:00Z`;
 const until = `${untilDay}T00:00:00Z`;
 const today = new Date("2026-12-02T12:00:00Z");
+
+// These specs cover the window form; the repositories have their own spec.
+test.beforeEach(async ({ page }) => {
+  await routeRepositories(page, () => reportOf([]));
+});
 
 test("collects a scoped UTC window and distinguishes source coverage from check outcomes", async ({ page }) => {
   await page.clock.setFixedTime(today);
@@ -46,7 +52,7 @@ test("collects a scoped UTC window and distinguishes source coverage from check 
   await collect.click();
   await expect(page.getByText("Collection incomplete", { exact: true })).toBeVisible();
   await expect(page.getByText("2 pull requests captured.", { exact: true })).toBeVisible();
-  await expect(page.getByText(`Checkpoint stays at ${from}.`, { exact: true })).toBeVisible();
+  await expect(page.getByText("Checkpoint stays at 24 Nov 2026, 00:00 UTC.", { exact: true })).toBeVisible();
   await expect(page.getByText("Collection status describes source coverage. Check outcomes are evaluated separately.")).toBeVisible();
   await expect(page.getByText("This window exceeded the pull request limit. Choose a shorter period.")).toBeVisible();
 
@@ -58,7 +64,7 @@ test("collects a scoped UTC window and distinguishes source coverage from check 
   await collect.click();
   await expect(page.getByText("Collection complete", { exact: true })).toBeVisible();
   await expect(page.getByText("3 pull requests captured.", { exact: true })).toBeVisible();
-  await expect(page.getByText(`Checkpoint is at ${until}.`, { exact: true })).toBeVisible();
+  await expect(page.getByText("Checkpoint is at 25 Nov 2026, 00:00 UTC.", { exact: true })).toBeVisible();
   const width = await page.evaluate(() => ({
     rendered: document.documentElement.scrollWidth,
     available: document.documentElement.clientWidth,
@@ -101,7 +107,7 @@ test("uses the exact checkpoint reported by a conflict on a fresh page", async (
   const collect = page.getByRole("button", { name: "Collect date window" });
   await collect.click();
   await expect(page.getByText("Start the next window at the checkpoint.", { exact: true })).toBeVisible();
-  await expect(page.locator(`time[datetime="${checkpoint}"]`)).toHaveText(checkpoint);
+  await expect(page.locator(`time[datetime="${checkpoint}"]`)).toHaveText("24 Nov 2026, 08:20 UTC");
   await page.getByRole("button", { name: "Use checkpoint as start" }).click();
   await expect(page.getByText("From checkpoint (UTC, inclusive)")).toBeVisible();
   await expect(page.getByLabel("Until date (UTC, exclusive)")).toBeFocused();
@@ -177,4 +183,29 @@ test("omits backfillRunId on manual windows and keeps non-checkpoint 409 errors 
   await expect(page.getByRole("alert").filter({ hasText: "Could not collect this window. Try again." })).toBeVisible();
   await expect(page.getByText("Start the next window at the checkpoint.")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Use checkpoint as start" })).toHaveCount(0);
+});
+
+test("explains each refusal to collect a window instead of the generic failure", async ({ page }) => {
+  await page.clock.setFixedTime(today);
+  await page.route(connectionPath, (route) => route.fulfill({ json: connection }));
+  const responses = [
+    { status: 409, json: { error: "connector_disconnected" } },
+    { status: 409, json: { error: "connector_repository_not_selected" } },
+    { status: 500, json: { error: "source_unavailable" } },
+  ];
+  await page.route(windowPath, (route) => route.fulfill(responses.shift()));
+  await page.goto("/?view=github");
+  await page.getByLabel("From date (UTC, inclusive)").fill(fromDay);
+  await page.getByLabel("Until date (UTC, exclusive)").fill(untilDay);
+  const messages: string[] = [];
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    await Promise.all([
+      page.waitForResponse(windowPath),
+      page.getByRole("button", { name: "Collect date window" }).click(),
+    ]);
+    const alert = page.getByRole("alert").filter({ hasText: /\S/ });
+    await expect(alert).toHaveCount(1);
+    messages.push(await alert.innerText());
+  }
+  expect(new Set(messages).size).toBe(3);
 });

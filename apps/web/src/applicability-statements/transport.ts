@@ -4,12 +4,17 @@ import { normalizeFrameworkCitation } from "../controls/frameworkReferenceTransp
 import { isRevisionNumber } from "../controls/controlChoices";
 import { ControlScopeError, requestControlResponse, type Control } from "../controls/transport";
 import type { paths } from "../generated/schema";
+import type { FieldProblem } from "../ui/feedback";
+import { peopleOf, type OptionalPeople } from "../people/personRecord";
 import { isProgramRecordId, listProgramRecords, trimProgramText } from "../program-scope/transport";
 
 type Collection = paths["/api/program/applicability-statements"];
 type Detail = paths["/api/program/applicability-statements/{id}"];
 type Create = Collection["post"]["requestBody"]["content"]["application/json"];
-export type Statement = Collection["get"]["responses"][200]["content"]["application/json"]["statements"][number];
+export type Statement = OptionalPeople<
+  Collection["get"]["responses"][200]["content"]["application/json"]["statements"][number],
+  "createdBy"
+>;
 export type StatementEntry = Detail["get"]["responses"][200]["content"]["application/json"]["entries"][number];
 export type StatementInput = Pick<Create, "title" | "entries">;
 type Implementation = NonNullable<StatementEntry["implementationStatus"]>;
@@ -38,13 +43,16 @@ function record(value: unknown): Record<string, unknown> {
 }
 
 export function decodeStatement(value: unknown): Statement {
-  const { id, title, createdAt, createdByMemberId, entryCount } = record(value);
+  const raw = record(value);
+  const { id, title, createdAt, createdByMemberId, entryCount } = raw;
+  const people = peopleOf(raw, { createdBy: "createdByMemberId" });
   if (!isProgramRecordId(id) || !validText(title, 160) || !isValidMemberId(createdByMemberId)
     || typeof createdAt !== "string" || !Number.isFinite(Date.parse(createdAt))
     || typeof entryCount !== "number" || !Number.isInteger(entryCount) || entryCount < 1 || entryCount > statementLimit) {
     throw new ControlScopeError();
   }
-  return { id, title, createdAt, createdByMemberId, entryCount };
+  if (!people) throw new ControlScopeError();
+  return { ...people, id, title, createdAt, createdByMemberId, entryCount };
 }
 
 function decodeCitations(value: unknown) {
@@ -128,15 +136,23 @@ export function verifyStatementExport(text: string, selected: Statement, known: 
   if (fieldCount !== expectedFieldCount || remaining.size > 0) throw new ControlScopeError();
 }
 
-export function normalizeStatement(rawTitle: string, selected: readonly DraftEntry[]): { value: StatementInput } | { error: string } {
+/** The statement form's fields that a check can name; a rationale is named by its control. */
+export type StatementField = "title" | "entries" | `rationale:${string}`;
+
+export function normalizeStatement(
+  rawTitle: string, selected: readonly DraftEntry[],
+): { value: StatementInput } | { error: FieldProblem<StatementField> } {
   const title = trimProgramText(rawTitle);
-  if (!validText(title, 160)) return { error: "Enter a title of up to 160 characters." };
-  if (!selected.length || selected.length > statementLimit) return { error: "Select between 1 and 250 control revisions." };
+  if (!validText(title, 160)) return { error: { field: "title", message: "Enter a title of up to 160 characters." } };
+  if (!selected.length || selected.length > statementLimit) {
+    return { error: { field: "entries", message: "Select between 1 and 250 control revisions." } };
+  }
   const entries = selected.map(({ control, rationale, implementationStatus }) => ({
     controlId: control.id, controlRevision: control.revision, rationale: trimProgramText(rationale) || null, implementationStatus,
   }));
-  if (entries.some(({ rationale }) => rationale !== null && !validText(rationale, 1000))) {
-    return { error: "Keep each statement rationale to 1,000 characters or fewer." };
+  const tooLong = entries.find(({ rationale }) => rationale !== null && !validText(rationale, 1000));
+  if (tooLong) {
+    return { error: { field: `rationale:${tooLong.controlId}`, message: "Keep each statement rationale to 1,000 characters or fewer." } };
   }
   entries.sort((left, right) => Number(BigInt(left.controlId) - BigInt(right.controlId)));
   return { value: { title, entries } };

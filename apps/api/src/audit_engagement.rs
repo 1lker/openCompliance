@@ -1,7 +1,11 @@
 use axum::{
-    Json,
-    extract::{Path, Query, State, rejection::JsonRejection},
+    Extension, Json,
+    extract::{
+        Path, Query, State,
+        rejection::{JsonRejection, QueryRejection},
+    },
     http::{HeaderMap, StatusCode},
+    response::Response,
 };
 use chrono::{DateTime, Datelike, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
@@ -9,30 +13,115 @@ use sha2::{Digest, Sha256};
 use sqlx::{PgConnection, Postgres, Transaction};
 use utoipa::ToSchema;
 
+use period::{
+    CreateFailure, Governing, GoverningDateKind, PERIOD_STATE_SQL, PeriodRecord, PeriodState,
+};
+
 use crate::{
     ApiError, ApiFailure, AppState,
     access::{self, Member, Role},
     api_error, check_review,
     check_review_store::{self as reviews, Receipt},
     control_register::{applicability_statements::StatementHeader, positive_id},
-    external_findings::Report,
+    external_findings::{RECORDED_BY, REPORT_COLUMNS, Report, report_files},
     github_store::{self, ReviewCapture},
-    oidc_store, valid_id,
+    page_cursor::{AfterQuery, after_cursor},
+    people::{self, NamesPeople, PersonRef, person_sql},
+    valid_id, vendors,
 };
 
+/// SQL condition under which the audit team may work in the engagement aliased `$e`: the
+/// operator released it, it is neither revoked nor completed, and the database's UTC date is
+/// inside its access window. Engagements recorded before access windows existed have none.
+macro_rules! team_open {
+    ($e:ident) => {
+        concat!(
+            "(",
+            stringify!($e),
+            ".revoked_at IS NULL AND ",
+            stringify!($e),
+            ".completed_at IS NULL AND ",
+            stringify!($e),
+            ".released_at IS NOT NULL AND (",
+            stringify!($e),
+            ".access_starts_on IS NULL OR ",
+            "(now() AT TIME ZONE 'UTC')::date BETWEEN ",
+            stringify!($e),
+            ".access_starts_on AND ",
+            stringify!($e),
+            ".access_ends_on))"
+        )
+    };
+}
+pub(crate) use team_open;
+
 pub(crate) mod applicability_statement;
+pub(crate) mod document_versions;
 pub(crate) mod feedback;
 pub(crate) mod github_window_sample;
 pub(crate) mod handoff;
+pub(crate) mod handoff_history;
 pub(crate) mod manual_evidence;
+pub(crate) mod period;
 mod prowler;
+pub(crate) mod team;
 
 const PAGE_SIZE: usize = 50;
 const MAX_SELECTIONS: usize = 50;
-const SCOPE: &str = "e.workspace_id = $1 AND ($2 OR (e.revoked_at IS NULL AND EXISTS (
+const SCOPE: &str = concat!(
+    "e.workspace_id = $1 AND ($2 OR (",
+    team_open!(e),
+    " AND EXISTS (
     SELECT 1 FROM audit_engagement_reviewers r
     WHERE r.workspace_id = e.workspace_id AND r.engagement_id = e.id AND r.member_id = $3
-)))";
+      AND r.removed_at IS NULL
+)))"
+);
+/// Columns every engagement read selects next to `e.*`, with `$3` bound to the current member.
+const ENGAGEMENT_FIELDS: &str = "
+    (SELECT count(*) FROM audit_engagement_reviewers r
+     WHERE r.workspace_id = e.workspace_id AND r.engagement_id = e.id AND r.removed_at IS NULL) AS active_reviewers,
+    (SELECT count(*) FROM audit_engagement_reviewers r
+     WHERE r.workspace_id = e.workspace_id AND r.engagement_id = e.id AND r.removed_at IS NOT NULL) AS removed_reviewers,
+    (SELECT count(*) FROM audit_engagement_checks c
+     WHERE c.workspace_id = e.workspace_id AND c.engagement_id = e.id)
+    + (SELECT count(*) FROM audit_engagement_reports c
+       WHERE c.workspace_id = e.workspace_id AND c.engagement_id = e.id) AS review_items,
+    (SELECT count(*) FROM audit_engagement_checks c
+     WHERE c.workspace_id = e.workspace_id AND c.engagement_id = e.id AND NOT EXISTS (
+         SELECT 1 FROM audit_engagement_feedback f
+         WHERE f.workspace_id = c.workspace_id AND f.engagement_id = c.engagement_id AND f.kind = 'disposition'
+           AND f.check_id = c.check_id AND f.evidence_revision_digest = c.evidence_revision_digest))
+    + (SELECT count(*) FROM audit_engagement_reports c
+       WHERE c.workspace_id = e.workspace_id AND c.engagement_id = e.id AND NOT EXISTS (
+           SELECT 1 FROM audit_engagement_feedback f
+           WHERE f.workspace_id = c.workspace_id AND f.engagement_id = c.engagement_id AND f.kind = 'disposition'
+             AND f.finding_id = c.finding_id AND f.report_id = c.report_id)) AS items_to_review,
+    (SELECT p.display_name FROM audit_engagement_reviewers r
+     JOIN workspace_member_profiles p ON (p.workspace_id, p.member_id) = (r.workspace_id, r.invited_by_member_id)
+     WHERE r.workspace_id = e.workspace_id AND r.engagement_id = e.id AND r.member_id = $3) AS invited_by_display_name,
+    (SELECT p.display_name FROM workspace_member_profiles p
+     WHERE p.workspace_id = e.workspace_id AND p.member_id = e.created_by_member_id) AS created_by_display_name,
+    (SELECT p.display_name FROM workspace_member_profiles p
+     WHERE p.workspace_id = e.workspace_id AND p.member_id = e.revoked_by_member_id) AS revoked_by_display_name,
+    CASE
+        WHEN e.completed_at IS NOT NULL THEN 'completed'
+        WHEN e.revoked_at IS NOT NULL OR e.access_ends_on < (now() AT TIME ZONE 'UTC')::date THEN 'access_ended'
+        WHEN NOT EXISTS (
+            SELECT 1 FROM audit_engagement_reviewers r
+            WHERE r.workspace_id = e.workspace_id AND r.engagement_id = e.id AND r.removed_at IS NULL
+        ) AND EXISTS (
+            SELECT 1 FROM audit_engagement_reviewers r
+            WHERE r.workspace_id = e.workspace_id AND r.engagement_id = e.id
+        ) THEN 'reviewer_removed'
+        WHEN e.released_at IS NULL THEN 'draft'
+        WHEN e.access_starts_on > (now() AT TIME ZONE 'UTC')::date THEN 'access_scheduled'
+        WHEN EXISTS (
+            SELECT 1 FROM audit_engagement_feedback f
+            WHERE f.workspace_id = e.workspace_id AND f.engagement_id = e.id
+        ) THEN 'in_review'
+        ELSE 'released'
+    END AS state";
 
 #[derive(Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
@@ -77,11 +166,17 @@ pub(crate) struct CreateAuditEngagement {
     actor: EngagementActor,
     request_id: String,
     title: String,
-    reviewer_member_id: String,
+    /// Optional lead reviewer, an existing reviewer member. More reviewers are invited from the engagement.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    reviewer_member_id: Option<String>,
     /// First included UTC date.
     period_from: NaiveDate,
     /// First excluded UTC date.
     period_until: NaiveDate,
+    /// First UTC date the audit team may sign in to the engagement.
+    access_starts_on: NaiveDate,
+    /// Last UTC date the audit team may sign in to the engagement.
+    access_ends_on: NaiveDate,
     /// Selected check revisions and external reports.
     selections: Vec<AuditSelection>,
     /// Manual metadata selections share the 50-item limit with selections.
@@ -95,6 +190,12 @@ pub(crate) struct CreateAuditEngagement {
     applicability_statement_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     github_window_sample: Option<github_window_sample::PinGitHubWindowSample>,
+    /// Vendors the reviewer may read, included in the shared 50-item limit.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    vendor_ids: Vec<String>,
+    /// Document versions pinned to controls, frozen with their digest and included in the shared 50-item limit.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    document_version_selections: Vec<document_versions::DocumentVersionSelection>,
 }
 
 #[derive(Serialize, sqlx::FromRow, ToSchema)]
@@ -103,19 +204,71 @@ pub(crate) struct AuditEngagement {
     id: String,
     workspace_id: String,
     title: String,
-    reviewer_member_id: String,
     period_from: NaiveDate,
     period_until: NaiveDate,
+    /// Whether the period has not started, is in progress or has ended, judged on the server's UTC date. Independent of revocation.
+    #[sqlx(try_from = "String")]
+    period_state: PeriodState,
+    /// Where the engagement stands for the audit team, judged on the server's UTC date.
+    #[sqlx(try_from = "String")]
+    state: team::EngagementState,
+    /// First UTC date of audit team access. Engagements recorded before access windows have none.
+    #[schema(required = true)]
+    access_starts_on: Option<NaiveDate>,
+    /// Last UTC date of audit team access.
+    #[schema(required = true)]
+    access_ends_on: Option<NaiveDate>,
+    #[schema(required = true)]
+    released_at: Option<DateTime<Utc>>,
+    #[schema(required = true)]
+    completed_at: Option<DateTime<Utc>>,
+    #[schema(required = true)]
+    completed_by_member_id: Option<String>,
+    /// Reviewers who currently have the engagement.
+    active_reviewers: i64,
+    /// Reviewers the operator removed.
+    removed_reviewers: i64,
+    /// Selected checks and reports that take a reviewer disposition.
+    review_items: i64,
+    /// Selected checks and reports with no disposition yet.
+    items_to_review: i64,
+    /// Who invited the current member, when the current member is on the audit team.
+    #[schema(required = true)]
+    invited_by_display_name: Option<String>,
     created_by_member_id: String,
+    #[schema(required = true)]
+    created_by_display_name: Option<String>,
     created_at: DateTime<Utc>,
     revoked_by_member_id: Option<String>,
+    #[schema(required = true)]
+    revoked_by_display_name: Option<String>,
     revoked_at: Option<DateTime<Utc>>,
+    /// The creator by display name. People by name are left out of the handoff export, which
+    /// keeps its format.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[sqlx(json(nullable))]
+    created_by: Option<PersonRef>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[sqlx(json(nullable))]
+    revoked_by: Option<PersonRef>,
 }
 
-#[derive(Deserialize)]
-pub(crate) struct AuditEngagementCursor {
-    after: Option<String>,
+impl NamesPeople for AuditEngagement {
+    fn people(&mut self) -> Vec<&mut PersonRef> {
+        [&mut self.created_by, &mut self.revoked_by]
+            .into_iter()
+            .flatten()
+            .collect()
+    }
 }
+
+/// The engagement's people by display name, selected next to the columns of `audit_engagements e`.
+const PEOPLE_SQL: &str = concat!(
+    person_sql!("e.workspace_id", "e.created_by_member_id"),
+    " AS created_by, ",
+    person_sql!("e.workspace_id", "e.revoked_by_member_id"),
+    " AS revoked_by"
+);
 
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
@@ -130,6 +283,8 @@ pub(crate) struct AuditEngagementPage {
 pub(crate) struct AuditEngagementDetail {
     access: Member,
     engagement: AuditEngagement,
+    /// The audit team. Reviewers see the current team; operators also see removed reviewers.
+    reviewers: Vec<team::EngagementReviewer>,
     selections: Vec<AuditSelection>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     manual_evidence_selections: Vec<manual_evidence::ManualEvidenceSelection>,
@@ -139,6 +294,10 @@ pub(crate) struct AuditEngagementDetail {
     applicability_statement: Option<StatementHeader>,
     #[serde(skip_serializing_if = "Option::is_none")]
     github_window_sample: Option<github_window_sample::GitHubWindowSample>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    document_versions: Vec<document_versions::SelectedDocumentVersion>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    vendor_ids: Vec<String>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -159,25 +318,27 @@ pub(crate) struct AuditReportEvidence {
     params(("after" = Option<String>, Query, description = "Use nextAfter from the preceding page")),
     responses(
         (status = 200, description = "Engagements visible to the current member", body = AuditEngagementPage),
+        (status = 400, description = "Invalid cursor", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 404, description = "Audit engagements unavailable in this scope", body = ApiError)
     )
 )]
 pub(crate) async fn list(
     State(state): State<AppState>,
-    Query(cursor): Query<AuditEngagementCursor>,
+    cursor: Result<Query<AfterQuery>, QueryRejection>,
     headers: HeaderMap,
 ) -> Result<Json<AuditEngagementPage>, ApiFailure> {
     let (mut tx, member) = actor(&state, &headers, AccessMode::Read).await?;
+    let after = after_cursor(cursor)?;
     let query = format!(
-        "SELECT e.* FROM audit_engagements e WHERE {SCOPE}
+        "SELECT e.*, {PERIOD_STATE_SQL}, {ENGAGEMENT_FIELDS}, {PEOPLE_SQL} FROM audit_engagements e WHERE {SCOPE}
          AND ($4::text IS NULL OR e.id > $4) ORDER BY e.id LIMIT $5 FOR SHARE OF e"
     );
     let mut engagements = sqlx::query_as::<_, AuditEngagement>(&query)
         .bind(&member.workspace_id)
         .bind(member.role == Role::Operator)
         .bind(&member.member_id)
-        .bind(cursor.after)
+        .bind(after)
         .bind(PAGE_SIZE as i64 + 1)
         .fetch_all(&mut *tx)
         .await
@@ -190,6 +351,7 @@ pub(crate) async fn list(
     };
     event(&mut tx, &member, "audit_engagement_read", AuditTarget::List).await?;
     tx.commit().await.map_err(access::unavailable)?;
+    people::as_seen_by(member.role, &mut engagements);
     Ok(Json(AuditEngagementPage {
         access: member,
         engagements,
@@ -206,17 +368,18 @@ pub(crate) async fn list(
         (status = 400, description = "Invalid input", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Origin or actor binding refused", body = ApiError),
-        (status = 404, description = "Reviewer or selected evidence unavailable in this workspace", body = ApiError),
-        (status = 409, description = "Selection outside the period or unavailable, or the request ID conflicts", body = ApiError),
+        (status = 404, description = "The caller cannot create engagements here, or the reviewer, saved statement or collection window is unavailable in this workspace", body = ApiError),
+        (status = 409, description = "Selected records outside the period or unavailable (listed in refused), or the request ID conflicts", body = period::CreateConflict),
         (status = 422, description = "The selected statement exceeds 250 entries", body = ApiError),
-        (status = 500, description = "Engagement or selected statement could not be recorded", body = ApiError)
+        (status = 500, description = "Engagement could not be recorded, or selected evidence could not be read", body = ApiError)
     )
 )]
 pub(crate) async fn create(
     State(state): State<AppState>,
+    maximum: Option<Extension<team::MaxAccessWindow>>,
     headers: HeaderMap,
     payload: Result<Json<CreateAuditEngagement>, JsonRejection>,
-) -> Result<(StatusCode, Json<AuditEngagement>), ApiFailure> {
+) -> Result<(StatusCode, Json<AuditEngagement>), CreateFailure> {
     let (mut tx, member) = actor(&state, &headers, AccessMode::Manage).await?;
     let Json(mut input) = payload.map_err(|_| invalid())?;
     input.actor.validate(&member)?;
@@ -228,11 +391,13 @@ pub(crate) async fn create(
         .transpose()?;
     let bytes = serde_json::to_vec(&input).map_err(|_| invalid())?;
     let digest: [u8; 32] = Sha256::digest(bytes).into();
-    let engagement = sqlx::query_as::<_, AuditEngagement>(
+    let created = sqlx::query_scalar::<_, String>(
         "INSERT INTO audit_engagements
-             (workspace_id, title, period_from, period_until, reviewer_member_id, created_by_member_id, request_id, request_digest)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-         ON CONFLICT (workspace_id, created_by_member_id, request_id) DO NOTHING RETURNING *",
+             (workspace_id, title, period_from, period_until, reviewer_member_id, created_by_member_id,
+              request_id, request_digest, access_starts_on, access_ends_on)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+         ON CONFLICT (workspace_id, created_by_member_id, request_id) DO NOTHING
+         RETURNING id",
     )
     .bind(&member.workspace_id)
     .bind(&input.title)
@@ -242,10 +407,12 @@ pub(crate) async fn create(
     .bind(&member.member_id)
     .bind(&input.request_id)
     .bind(digest.as_slice())
+    .bind(input.access_starts_on)
+    .bind(input.access_ends_on)
     .fetch_optional(&mut *tx)
     .await
     .map_err(access::unavailable)?;
-    let Some(engagement) = engagement else {
+    let Some(created) = created else {
         let previous_id = sqlx::query_scalar::<_, String>(
             "SELECT id FROM audit_engagements
              WHERE workspace_id = $1 AND created_by_member_id = $2 AND request_id = $3 AND request_digest = $4",
@@ -262,15 +429,50 @@ pub(crate) async fn create(
         tx.commit().await.map_err(access::unavailable)?;
         return Ok((StatusCode::OK, Json(existing)));
     };
-    sqlx::query_scalar::<_, bool>(
-        "SELECT true FROM workspace_members WHERE workspace_id = $1 AND member_id = $2 AND role = 'reviewer' FOR SHARE",
+    // Only a new engagement is held to today's date: a retry returns the one already saved.
+    team::check_window(
+        &mut tx,
+        input.access_starts_on,
+        input.access_ends_on,
+        maximum.map(|Extension(window)| window),
     )
-    .bind(&member.workspace_id)
-    .bind(&input.reviewer_member_id)
-    .fetch_optional(&mut *tx)
-    .await
-    .map_err(access::unavailable)?
-    .ok_or_else(not_found)?;
+    .await?;
+    let engagement = engagement_in_scope(&mut tx, &member, &created, true).await?;
+    if let Some(reviewer) = &input.reviewer_member_id {
+        team::require_reviewer_member(&mut tx, &member.workspace_id, reviewer).await?;
+    }
+    let records = input
+        .selections
+        .iter()
+        .map(PeriodRecord::from)
+        .chain(
+            input
+                .manual_evidence_selections
+                .iter()
+                .map(PeriodRecord::from),
+        )
+        .chain(
+            input
+                .prowler_evidence_selections
+                .iter()
+                .map(PeriodRecord::from),
+        )
+        .chain(
+            input
+                .document_version_selections
+                .iter()
+                .map(PeriodRecord::from),
+        )
+        .collect();
+    period::refusals(
+        &state,
+        &mut tx,
+        &member,
+        records,
+        engagement.period_from,
+        engagement.period_until,
+    )
+    .await?;
     for selection in &input.selections {
         attach(&state, &mut tx, &member, &engagement, selection).await?;
     }
@@ -280,22 +482,25 @@ pub(crate) async fn create(
     for selection in &input.prowler_evidence_selections {
         prowler::attach(&mut tx, &engagement, selection).await?;
     }
+    for selection in &input.document_version_selections {
+        document_versions::attach(&mut tx, &engagement, selection).await?;
+    }
     if let Some(statement_id) = statement_id {
         applicability_statement::attach(&mut tx, &member, &engagement, statement_id).await?;
     }
     if let Some(selection) = input.github_window_sample {
         github_window_sample::pin(&state, &mut tx, &member, &engagement, selection).await?;
     }
-    sqlx::query(
-        "INSERT INTO audit_engagement_reviewers (workspace_id, engagement_id, member_id)
-         VALUES ($1, $2, $3)",
+    if !vendors::selection::attach(
+        &mut tx,
+        &member.workspace_id,
+        &engagement.id,
+        &input.vendor_ids,
     )
-    .bind(&member.workspace_id)
-    .bind(&engagement.id)
-    .bind(&input.reviewer_member_id)
-    .execute(&mut *tx)
-    .await
-    .map_err(access::unavailable)?;
+    .await?
+    {
+        return Err(selection_unavailable().into());
+    }
     event(
         &mut tx,
         &member,
@@ -303,6 +508,10 @@ pub(crate) async fn create(
         AuditTarget::Engagement(&engagement.id),
     )
     .await?;
+    if let Some(reviewer) = &input.reviewer_member_id {
+        team::add_reviewer(&mut tx, &member, &engagement.id, reviewer, true).await?;
+    }
+    let engagement = engagement_in_scope(&mut tx, &member, &engagement.id, false).await?;
     tx.commit().await.map_err(access::unavailable)?;
     Ok((StatusCode::CREATED, Json(engagement)))
 }
@@ -324,7 +533,7 @@ pub(crate) async fn read(
     headers: HeaderMap,
 ) -> Result<Json<AuditEngagementDetail>, ApiFailure> {
     let (mut tx, member) = actor(&state, &headers, AccessMode::Read).await?;
-    let engagement = engagement_in_scope(&mut tx, &member, &id, false).await?;
+    let mut engagement = engagement_in_scope(&mut tx, &member, &id, false).await?;
     let selections = selections(
         &mut tx,
         &member.workspace_id,
@@ -334,14 +543,25 @@ pub(crate) async fn read(
     .await?;
     let manual_evidence_selections = manual_evidence::selections(&mut tx, &engagement).await?;
     let prowler_evidence = prowler::selected(&mut tx, &engagement).await?;
-    let applicability_statement =
+    let mut applicability_statement =
         applicability_statement::header(&mut tx, &member, &engagement).await?;
     let github_window_sample = github_window_sample::read(&mut tx, &engagement).await?;
+    let vendor_ids = vendors::selection::selected(
+        &mut tx,
+        &member.workspace_id,
+        &id,
+        (MAX_SELECTIONS + 1) as i64,
+    )
+    .await?;
+    let document_versions = document_versions::selections(&mut tx, &engagement).await?;
+    let reviewers = team::reviewers(&mut tx, &member, &engagement.id).await?;
     if selections.len()
+        + vendor_ids.len()
         + manual_evidence_selections.len()
         + prowler_evidence.len()
         + usize::from(applicability_statement.is_some())
         + usize::from(github_window_sample.is_some())
+        + document_versions.len()
         > MAX_SELECTIONS
     {
         return Err(handoff::too_large());
@@ -354,14 +574,19 @@ pub(crate) async fn read(
     )
     .await?;
     tx.commit().await.map_err(access::unavailable)?;
+    people::as_seen_by(member.role, [&mut engagement]);
+    people::as_seen_by(member.role, &mut applicability_statement);
     Ok(Json(AuditEngagementDetail {
         access: member,
         engagement,
+        reviewers,
         selections,
         manual_evidence_selections,
         prowler_evidence,
         applicability_statement,
         github_window_sample,
+        vendor_ids,
+        document_versions,
     }))
 }
 
@@ -433,14 +658,14 @@ pub(crate) async fn revoke(
     binding.validate(&member)?;
     let mut engagement = engagement_in_scope(&mut tx, &member, &id, true).await?;
     if engagement.revoked_at.is_none() {
-        engagement = sqlx::query_as(
+        sqlx::query(
             "UPDATE audit_engagements SET revoked_at = statement_timestamp(), revoked_by_member_id = $3
-             WHERE workspace_id = $1 AND id = $2 RETURNING *",
+             WHERE workspace_id = $1 AND id = $2",
         )
         .bind(&member.workspace_id)
         .bind(&id)
         .bind(&member.member_id)
-        .fetch_one(&mut *tx)
+        .execute(&mut *tx)
         .await
         .map_err(access::unavailable)?;
         event(
@@ -450,6 +675,8 @@ pub(crate) async fn revoke(
             AuditTarget::Engagement(&id),
         )
         .await?;
+        team::end_closed_sessions(&mut tx, &member.workspace_id, &id).await?;
+        engagement = engagement_in_scope(&mut tx, &member, &id, false).await?;
     }
     tx.commit().await.map_err(access::unavailable)?;
     Ok(Json(engagement))
@@ -529,7 +756,8 @@ pub(crate) async fn read_report(
 ) -> Result<Json<AuditReportEvidence>, ApiFailure> {
     let (mut tx, member) = actor(&state, &headers, AccessMode::Read).await?;
     let engagement = engagement_in_scope(&mut tx, &member, &id, false).await?;
-    let report = selected_report(&mut tx, &member, &engagement, &finding_id, &report_id).await?;
+    let mut report =
+        selected_report(&mut tx, &member, &engagement, &finding_id, &report_id).await?;
     event(
         &mut tx,
         &member,
@@ -538,10 +766,43 @@ pub(crate) async fn read_report(
     )
     .await?;
     tx.commit().await.map_err(access::unavailable)?;
+    people::as_seen_by(member.role, [&mut report]);
     Ok(Json(AuditReportEvidence {
         access: member,
         report,
     }))
+}
+
+#[utoipa::path(
+    get, path = "/api/audit-engagements/{id}/findings/{finding_id}/reports/{report_id}/file", operation_id = "downloadAuditExternalReportFile",
+    params(("id" = String, Path, description = "Audit engagement ID"), ("finding_id" = String, Path, description = "External finding ID"), ("report_id" = String, Path, description = "Selected report ID")),
+    responses(
+        (status = 200, description = "The selected report's stored file as an attachment, never rendered inline", content_type = "application/octet-stream", body = Vec<u8>),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 404, description = "Report or its stored file unavailable in this scope", body = ApiError),
+        (status = 500, description = "Stored bytes are missing or no longer match their hash", body = ApiError),
+        (status = 503, description = "Private document storage is not configured", body = ApiError)
+    )
+)]
+pub(crate) async fn read_report_file(
+    State(state): State<AppState>,
+    Path((id, finding_id, report_id)): Path<(String, String, String)>,
+    headers: HeaderMap,
+) -> Result<Response, ApiFailure> {
+    let (mut tx, member) = actor(&state, &headers, AccessMode::Read).await?;
+    let engagement = engagement_in_scope(&mut tx, &member, &id, false).await?;
+    selected_report(&mut tx, &member, &engagement, &finding_id, &report_id).await?;
+    let file = report_files::stored(
+        &state,
+        &mut tx,
+        &member,
+        Some(&engagement.id),
+        &finding_id,
+        &report_id,
+    )
+    .await?;
+    tx.commit().await.map_err(access::unavailable)?;
+    Ok(file)
 }
 
 async fn selected_report(
@@ -551,14 +812,14 @@ async fn selected_report(
     finding_id: &str,
     report_id: &str,
 ) -> Result<Report, ApiFailure> {
-    sqlx::query_as(
-        "SELECT r.* FROM audit_engagement_reports selection
+    sqlx::query_as(&format!(
+        "SELECT {REPORT_COLUMNS}, {RECORDED_BY} FROM audit_engagement_reports selection
          JOIN external_finding_reports r ON (r.workspace_id, r.finding_id, r.id) =
              (selection.workspace_id, selection.finding_id, selection.report_id)
          WHERE selection.workspace_id = $1 AND selection.engagement_id = $2
            AND selection.finding_id = $3 AND selection.report_id = $4
-           AND r.assessed_on >= $5 AND r.assessed_on < $6",
-    )
+           AND r.assessed_on >= $5 AND r.assessed_on < $6"
+    ))
     .bind(&member.workspace_id)
     .bind(&engagement.id)
     .bind(finding_id)
@@ -580,10 +841,11 @@ async fn attach(
 ) -> Result<(), ApiFailure> {
     let inserted = match selection {
         AuditSelection::Check { check_id, evidence_revision_digest } => {
-            let effective_on = pin_check(state, tx, actor, check_id, evidence_revision_digest).await?;
-            if effective_on < engagement.period_from || effective_on >= engagement.period_until {
+            let governing = pin_check(state, tx, actor, check_id, evidence_revision_digest).await?;
+            if !governing.inside(engagement.period_from, engagement.period_until) {
                 return Err(selection_unavailable());
             }
+            let effective_on = governing.date;
             sqlx::query(
                 "INSERT INTO audit_engagement_checks (workspace_id, engagement_id, check_id, evidence_revision_digest, effective_on)
                  VALUES ($1, $2, $3, $4, $5)",
@@ -623,7 +885,7 @@ async fn pin_check(
     member: &Member,
     check_id: &str,
     digest: &str,
-) -> Result<NaiveDate, ApiFailure> {
+) -> Result<Governing, ApiFailure> {
     sqlx::query_scalar::<_, bool>(
         "SELECT true FROM checks WHERE workspace_id = $1 AND id = $2 FOR SHARE",
     )
@@ -681,17 +943,35 @@ async fn pin_check(
     }
 }
 
+/// Governing date of a check: the pull request merge date of its GitHub capture, otherwise the date it was checked.
 fn effective_date(
     evidence: &serde_json::Value,
     capture: Option<&ReviewCapture>,
-) -> Option<NaiveDate> {
+) -> Option<Governing> {
     match capture {
-        Some(capture) => capture.merged_on,
+        Some(capture) => capture.merged_on.map(|date| Governing {
+            date,
+            kind: GoverningDateKind::PullRequestMerged,
+        }),
         None => evidence
             .get("checkedAt")
             .and_then(serde_json::Value::as_str)
             .and_then(|time| DateTime::parse_from_rfc3339(time).ok())
-            .map(|time| time.with_timezone(&Utc).date_naive()),
+            .map(|time| Governing::checked_at(time.with_timezone(&Utc))),
+    }
+}
+
+/// Current evidence revision digest of a check the member can read. A check that does not exist for the member has none; a failure to read it stays a failure.
+async fn check_digest(
+    state: &AppState,
+    tx: &mut Transaction<'_, Postgres>,
+    member: &Member,
+    check_id: &str,
+) -> Result<Option<String>, ApiFailure> {
+    match check_review::evidence_revision(state, tx, member, check_id).await {
+        Ok(revision) => Ok(Some(revision.digest)),
+        Err(failure) if failure.is_not_found() => Ok(None),
+        Err(_) => Err(evidence_unavailable()),
     }
 }
 
@@ -702,8 +982,10 @@ async fn engagement_in_scope(
     write: bool,
 ) -> Result<AuditEngagement, ApiFailure> {
     let lock = if write { "UPDATE" } else { "SHARE" };
-    let query =
-        format!("SELECT e.* FROM audit_engagements e WHERE {SCOPE} AND e.id = $4 FOR {lock} OF e");
+    let query = format!(
+        "SELECT e.*, {PERIOD_STATE_SQL}, {ENGAGEMENT_FIELDS}, {PEOPLE_SQL} FROM audit_engagements e
+         WHERE {SCOPE} AND e.id = $4 FOR {lock} OF e"
+    );
     sqlx::query_as(&query)
         .bind(&member.workspace_id)
         .bind(member.role == Role::Operator)
@@ -743,14 +1025,7 @@ async fn actor(
         return Err(not_found());
     }
     if write {
-        let current = match &state.access.oidc {
-            Some(config) => oidc_store::require_current_policy(&mut tx, config.generation).await,
-            None => oidc_store::require_preview_policy(&mut tx).await,
-        }
-        .map_err(access::unavailable)?;
-        if !current {
-            return Err(sign_in_required());
-        }
+        access::require_current_sign_in(&mut tx, &state.access).await?;
     }
     Ok((tx, member))
 }
@@ -763,6 +1038,8 @@ enum AuditTarget<'a> {
     Feedback(&'a str, &'a str),
     ManualEvidence(&'a str, &'a str),
     ApplicabilityStatement(&'a str, i64),
+    /// A member of the audit team or a logged change to the access window, by its ID.
+    TeamRecord(&'a str, &'a str),
 }
 
 async fn event(
@@ -779,7 +1056,9 @@ async fn event(
             (Some(id), None, Some(finding), Some(report), None)
         }
         AuditTarget::Feedback(id, feedback) => (Some(id), None, None, Some(feedback), None),
-        AuditTarget::ManualEvidence(id, evidence) => (Some(id), None, None, Some(evidence), None),
+        AuditTarget::ManualEvidence(id, evidence) | AuditTarget::TeamRecord(id, evidence) => {
+            (Some(id), None, None, Some(evidence), None)
+        }
         AuditTarget::ApplicabilityStatement(id, statement) => {
             (Some(id), None, None, None, Some(statement))
         }
@@ -826,13 +1105,17 @@ fn validate(input: &mut CreateAuditEngagement) -> Result<(), ApiFailure> {
         + input.manual_evidence_selections.len()
         + input.prowler_evidence_selections.len()
         + usize::from(input.applicability_statement_id.is_some())
-        + usize::from(input.github_window_sample.is_some());
+        + usize::from(input.github_window_sample.is_some())
+        + input.vendor_ids.len()
+        + input.document_version_selections.len();
     if input.title.is_empty()
         || input.title.chars().count() > 160
         || input.title.chars().any(char::is_control)
         || !valid_id(&input.request_id)
-        || !valid_id(&input.reviewer_member_id)
-        || input.actor.member_id == input.reviewer_member_id
+        || input
+            .reviewer_member_id
+            .as_deref()
+            .is_some_and(|reviewer| !valid_id(reviewer) || reviewer == input.actor.member_id)
         || input.period_from >= input.period_until
         || input.period_from.year() < 1
         || input.period_until.year() > 9999
@@ -841,6 +1124,7 @@ fn validate(input: &mut CreateAuditEngagement) -> Result<(), ApiFailure> {
     {
         return Err(invalid());
     }
+    team::require_ordered_window(input.access_starts_on, input.access_ends_on)?;
     if input.selections.iter().any(|selection| !selection.valid())
         || input
             .prowler_evidence_selections
@@ -848,6 +1132,11 @@ fn validate(input: &mut CreateAuditEngagement) -> Result<(), ApiFailure> {
             .any(|selection| !selection.valid())
         || input
             .manual_evidence_selections
+            .iter()
+            .any(|selection| !selection.valid())
+        || !vendors::selection::valid(&input.vendor_ids)
+        || input
+            .document_version_selections
             .iter()
             .any(|selection| !selection.valid())
     {
@@ -859,13 +1148,20 @@ fn validate(input: &mut CreateAuditEngagement) -> Result<(), ApiFailure> {
     input.selections.sort();
     input.manual_evidence_selections.sort();
     input.prowler_evidence_selections.sort();
+    input.vendor_ids.sort();
+    input.document_version_selections.sort();
     if input.selections.windows(2).any(|pair| pair[0] == pair[1])
+        || input.vendor_ids.windows(2).any(|pair| pair[0] == pair[1])
         || input
             .prowler_evidence_selections
             .windows(2)
             .any(|pair| pair[0] == pair[1])
         || input
             .manual_evidence_selections
+            .windows(2)
+            .any(|pair| pair[0] == pair[1])
+        || input
+            .document_version_selections
             .windows(2)
             .any(|pair| pair[0] == pair[1])
     {

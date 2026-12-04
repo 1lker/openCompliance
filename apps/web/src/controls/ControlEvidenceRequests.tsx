@@ -15,12 +15,15 @@ import ControlEvidenceSubmission from "./ControlEvidenceSubmission";
 import EvidenceRequestFacts from "./EvidenceRequestFacts";
 import EvidenceRequestForm from "./EvidenceRequestForm";
 import EvidenceRequestReviewForm from "./EvidenceRequestReviewForm";
-import { createEvidenceRequest, listEvidenceRequests, readEvidenceRequest, readRelatedRequest, readReviewSubject, reviewEvidenceRequest,
-  submitEvidenceRequest, type EvidenceChoice, type EvidenceRequest, type RequestDraft, type RequestRelation,
-  type ReviewDraft } from "./evidenceRequestTransport";
+import { awaitsSubmission, createEvidenceRequest, listEvidenceRequests, readEvidenceRequest, readRelatedRequest, readReviewSubject,
+  reassignEvidenceRequest, reviewEvidenceRequest, submissionIds, submitEvidenceRequest, type EvidenceChoice, type EvidenceRequest,
+  type RequestDraft, type RequestRelation, type ReviewDraft, type SubmissionIds } from "./evidenceRequestTransport";
+import ReassignEvidenceRequestDialog from "./ReassignEvidenceRequestDialog";
+import { submissionFailure } from "./RequestSubmissionDrawer";
 import { ControlApiError, ControlScopeError, type Control } from "./transport";
+import { useActionToast } from "../ui/feedback";
 
-type Action = { kind: "create" } | { kind: "submit"; id: string } | { kind: "review"; id: string; source: EvidenceRequest };
+type Action = { kind: "create" } | { kind: "submit" | "reassign"; id: string } | { kind: "review"; id: string; source: EvidenceRequest };
 type LinkTarget = { source: EvidenceRequest; relation: RequestRelation };
 type LinkedView = { target: LinkTarget } & ({ kind: "loading" | "error" } | { kind: "ready"; request: EvidenceRequest });
 
@@ -44,13 +47,14 @@ export default function ControlEvidenceRequests({ access, control, requestId, ne
   const [action, setAction] = useState<Action>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
+  const toast = useActionToast();
   const [stalePage, setStalePage] = useState<ScopePage<EvidenceRequest>>();
   const [reviewSubject, setReviewSubject] = useState<EvidenceRequest>();
   const [reviewNeedsRefresh, setReviewNeedsRefresh] = useState(false);
   const [linked, setLinked] = useState<LinkedView>();
   const mutation = useRef<AbortController | null>(null);
   const requestKey = useRef<{ key: string; id: string } | undefined>(undefined);
+  const submissionKeys = useRef<SubmissionIds | undefined>(undefined);
   const heading = useRef<HTMLHeadingElement>(null);
   const createButton = useRef<HTMLButtonElement>(null);
   const reloadButton = useRef<HTMLButtonElement>(null);
@@ -64,7 +68,6 @@ export default function ControlEvidenceRequests({ access, control, requestId, ne
     mutation.current?.abort();
     mutation.current = null;
     setBusy(false);
-    setNotice("");
     setAction(undefined);
     setReviewSubject(undefined);
     setLinked(undefined);
@@ -118,7 +121,7 @@ export default function ControlEvidenceRequests({ access, control, requestId, ne
   function open(next: Action) {
     if (!canAct || mutation.current || action) return false;
     setError("");
-    setNotice("");
+    toast.clearFailures();
     setAction(next);
     return true;
   }
@@ -133,7 +136,7 @@ export default function ControlEvidenceRequests({ access, control, requestId, ne
   function refreshRequests(message: string) {
     setAction(undefined);
     setLinked(undefined);
-    setNotice(message);
+    toast.failed(message);
     setStalePage(records.page);
     void records.load();
   }
@@ -157,21 +160,23 @@ export default function ControlEvidenceRequests({ access, control, requestId, ne
   function save(draft: RequestDraft | { request: EvidenceRequest; choice: EvidenceChoice }) {
     if (!canAct || mutation.current) return;
     const submitting = "request" in draft;
-    if (submitting ? action?.kind !== "submit" || action.id !== draft.request.id || draft.request.status !== "open"
+    if (submitting ? action?.kind !== "submit" || action.id !== draft.request.id || !awaitsSubmission(draft.request)
       || !draft.request.assigneeActive || draft.request.assigneeMemberId !== access.memberId : action?.kind !== "create" || needsReload || requestId) return;
-    const key = submitting
-      ? JSON.stringify({ id: draft.request.id, choice: draft.choice.kind === "existing" ? draft.choice.evidence.id : draft.choice })
-      : JSON.stringify({ revision: control.revision, draft });
+    const ids = submitting ? submissionIds(submissionKeys.current, draft.request, draft.choice) : undefined;
+    submissionKeys.current = ids;
+    const key = JSON.stringify({ revision: control.revision, draft });
     if (requestKey.current?.key !== key) requestKey.current = { key, id: crypto.randomUUID() };
     const { id } = requestKey.current;
     void run(async (signal) => {
-      const saved = submitting ? await submitEvidenceRequest(access, draft.request, draft.choice, id, signal)
-        : await createEvidenceRequest(access, control, draft, id, signal);
+      const saved = submitting && ids ? await submitEvidenceRequest(access, draft.request, draft.choice, ids, signal)
+        : !submitting ? await createEvidenceRequest(access, control, draft, id, signal) : undefined;
+      if (!saved) return;
       if (signal.aborted) return;
       requestKey.current = undefined;
+      submissionKeys.current = undefined;
       rememberRequest(saved, !submitting);
       setAction(undefined);
-      setNotice(submitting ? "Evidence submitted." : "Evidence request sent.");
+      toast.done(submitting ? "Evidence submitted." : "Evidence request sent.");
     }, (failure) => {
       const code = failure instanceof ControlApiError ? failure.code : undefined;
       if (code === "evidence_request_assignee_required" || code === "evidence_request_already_submitted") {
@@ -186,8 +191,13 @@ export default function ControlEvidenceRequests({ access, control, requestId, ne
         setAction(undefined);
       } else if (!submitting && code === "invalid_due_date") {
         setError("Choose today or a later UTC date.");
+      } else if (submitting && (code === "evidence_date_after_upload" || code === "evidence_date_outside_period")) {
+        setError(submissionFailure(code));
+      } else if (!submitting && code === "evidence_request_assignee_role_not_allowed") {
+        setError("Only an operator or a participant can be asked for evidence.");
       } else if (code === "request_id_reused") {
         requestKey.current = undefined;
+        submissionKeys.current = undefined;
         setError("This request conflicts with a saved operation. Review the details before retrying.");
       } else {
         setError(submitting ? "Could not submit evidence. Try again." : "Could not send the evidence request. Try again.");
@@ -203,7 +213,7 @@ export default function ControlEvidenceRequests({ access, control, requestId, ne
       if (request.review || refreshing) {
         setAction(undefined);
         setReviewSubject(undefined);
-        setNotice(request.review ? "A review is already recorded." : "Submission refreshed. Review it again before recording a decision.");
+        toast.failed(request.review ? "A review is already recorded." : "Submission refreshed. Review it again before recording a decision.");
       } else {
         setReviewSubject(request);
       }
@@ -222,7 +232,7 @@ export default function ControlEvidenceRequests({ access, control, requestId, ne
   function saveReview(draft: ReviewDraft) {
     const request = reviewSubject;
     if (!canAct || mutation.current || action?.kind !== "review" || !request?.submission || request.review || request.id !== action.id) return;
-    const key = JSON.stringify({ review: draft, id: request.id, custodyId: request.submission.evidence.id });
+    const key = JSON.stringify({ review: draft, id: request.id, attempt: request.submission.attempt });
     if (requestKey.current?.key !== key) requestKey.current = { key, id: crypto.randomUUID() };
     const { id } = requestKey.current;
     void run(async (signal) => {
@@ -246,7 +256,7 @@ export default function ControlEvidenceRequests({ access, control, requestId, ne
         if (stale || current.review) {
           setReviewSubject(undefined);
           setAction(undefined);
-          setNotice(current.review ? "A review is already recorded." : "Submission refreshed. Review it again before recording a decision.");
+          toast.failed(current.review ? "A review is already recorded." : "Submission refreshed. Review it again before recording a decision.");
         } else {
           setError("The follow-up assignee is unavailable.");
         }
@@ -257,15 +267,45 @@ export default function ControlEvidenceRequests({ access, control, requestId, ne
       rememberRequest(saved);
       setReviewSubject(undefined);
       setAction(undefined);
-      setNotice(draft.kind === "accepted" ? "Evidence acceptance recorded." : "Follow-up request sent.");
+      toast.done({ accepted: "Evidence acceptance recorded.", follow_up_requested: "Follow-up request sent.",
+        returned: "Evidence returned to the assignee.", rejected: "Evidence rejected." }[draft.kind]);
     }, (failure) => {
-      if (records.rejectScope(failure)) return;
       const code = failure instanceof ControlApiError ? failure.code : undefined;
+      if (code === "evidence_review_not_independent") {
+        setError("You submitted this evidence. Another active operator must review it.");
+        return;
+      }
+      if (records.rejectScope(failure)) return;
       if (code === "invalid_due_date") setError("Choose today or a later UTC date.");
       else if (code === "request_id_reused") {
         requestKey.current = undefined;
         setError("This request conflicts with a saved operation. Review the details before retrying.");
       } else setError("Could not record the review. Try again.");
+    });
+  }
+
+  function saveReassignment(request: EvidenceRequest, input: { assigneeMemberId: string; reason: string }) {
+    if (!canAct || mutation.current || action?.kind !== "reassign" || action.id !== request.id) return;
+    const key = JSON.stringify({ reassign: request.id, input });
+    if (requestKey.current?.key !== key) requestKey.current = { key, id: crypto.randomUUID() };
+    const { id } = requestKey.current;
+    void run(async (signal) => {
+      const saved = await reassignEvidenceRequest(access, request, input.assigneeMemberId, input.reason, id, signal);
+      if (signal.aborted) return;
+      requestKey.current = undefined;
+      rememberRequest(saved);
+      setAction(undefined);
+      toast.done("Evidence request reassigned.");
+    }, (failure) => {
+      const code = failure instanceof ControlApiError ? failure.code : undefined;
+      if (code === "evidence_request_not_open") refreshRequests("Evidence is already submitted.");
+      else if (records.rejectScope(failure)) return;
+      else if (code === "evidence_request_assignee_role_not_allowed") setError("Only an operator or a participant can be asked for evidence.");
+      else if (failure instanceof ApiError && failure.status === 404) setError("The new assignee is unavailable.");
+      else if (code === "request_id_reused") {
+        requestKey.current = undefined;
+        setError("This request conflicts with a saved operation. Review the details before retrying.");
+      } else setError("Could not reassign the request. Try again.");
     });
   }
 
@@ -282,7 +322,6 @@ export default function ControlEvidenceRequests({ access, control, requestId, ne
   function openLinked(source: EvidenceRequest, relation: RequestRelation) {
     if (!canAct || action || mutation.current) return;
     if (!linked) returnToLink.current = `${relation}:${source.id}`;
-    setNotice("");
     loadLinked({ source, relation });
   }
 
@@ -303,23 +342,35 @@ export default function ControlEvidenceRequests({ access, control, requestId, ne
 
   function renderRequest(request: EvidenceRequest) {
     const selected = action?.kind !== "create" && action?.id === request.id ? action : undefined;
-    const canSubmit = request.status === "open" && request.assigneeActive && request.assigneeMemberId === access.memberId;
-    const evidence = selected?.kind === "review" ? reviewSubject?.submission?.evidence : undefined;
+    const waiting = awaitsSubmission(request);
+    const canSubmit = waiting && request.assigneeActive && request.assigneeMemberId === access.memberId;
+    const canReassign = waiting && access.role === "operator";
+    const subject = selected?.kind === "review" && reviewSubject?.id === request.id ? reviewSubject : undefined;
     const caption = `evidence-request-${request.id}`;
+    const onAuthFailure = (failure?: ApiError) => void records.rejectScope(failure ?? new ControlScopeError());
     return (
       <VStack gap={2} hAlign="start">
-        <EvidenceRequestFacts request={request} hideSubmission={evidence !== undefined} />
-        {canSubmit && (selected?.kind === "submit" ? (
+        <EvidenceRequestFacts request={request} hideSubmission={false} canDownload={access.role === "operator"} />
+        {(canSubmit || canReassign) && (
+          <HStack gap={2} wrap="wrap">
+            {canSubmit && <Button label="Submit evidence" aria-describedby={caption} ref={buttonRef(`submit:${request.id}`)}
+              isDisabled={!canAct || Boolean(action) || busy} onClick={() => open({ kind: "submit", id: request.id })} />}
+            {canReassign && <Button label="Reassign" aria-describedby={caption} ref={buttonRef(`reassign:${request.id}`)} variant="secondary"
+              isDisabled={!canAct || Boolean(action) || busy} onClick={() => open({ kind: "reassign", id: request.id })} />}
+          </HStack>
+        )}
+        {canSubmit && selected?.kind === "submit" && (
           <ControlEvidenceSubmission access={access} request={request} busy={busy} error={error} onCancel={close}
             onConfirm={(choice) => save({ request, choice })} onScopeError={rejectScope} />
-        ) : (
-          <Button label="Submit evidence" aria-describedby={caption} ref={buttonRef(`submit:${request.id}`)}
-            isDisabled={!canAct || Boolean(action) || busy} onClick={() => open({ kind: "submit", id: request.id })} />
-        ))}
+        )}
+        {canReassign && selected?.kind === "reassign" && (
+          <ReassignEvidenceRequestDialog access={access} request={request} busy={busy} error={error} onCancel={close}
+            onConfirm={(input) => saveReassignment(request, input)} onAuthFailure={onAuthFailure} />
+        )}
         {request.submission && !request.review && (selected?.kind === "review" ? (
-          evidence ? (
-            <EvidenceRequestReviewForm access={access} evidence={evidence} busy={busy} error={error} onCancel={close}
-              onConfirm={saveReview} onAuthFailure={(failure) => void records.rejectScope(failure ?? new ControlScopeError())} />
+          subject ? (
+            <EvidenceRequestReviewForm access={access} request={subject} busy={busy} error={error} onCancel={close}
+              onConfirm={saveReview} onAuthFailure={onAuthFailure} />
           ) : (
             <VStack gap={2}>
               {busy && <Spinner label="Loading submitted evidence" />}
@@ -357,13 +408,12 @@ export default function ControlEvidenceRequests({ access, control, requestId, ne
       </HStack>
       {requestId && records.page && <Text as="p" type="supporting">Current control · {control.title} · Revision {control.revision}</Text>}
       {requestId && records.status === "unavailable" && <Banner role="alert" status="warning" title="Evidence request unavailable." />}
-      {notice && <Text as="p" role="status">{notice}</Text>}
       {!linked && needsReload && onReloadControl && (
         <Banner status="warning" role="alert" title="The control revision changed."
           description="Reload the current revision before requesting evidence."
           endContent={<Button ref={reloadButton} label="Reload control revision" variant="secondary" isLoading={busy}
             isDisabled={Boolean(action)} onClick={() => void run(async (signal) => { await onReloadControl(signal); }, (failure) => {
-              if (!records.rejectScope(failure)) setNotice("Could not load the current control revision.");
+              if (!records.rejectScope(failure)) toast.failed("Could not load the current control revision.");
             })} />} />
       )}
       {action?.kind === "create" && (

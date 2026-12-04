@@ -1,6 +1,6 @@
-use std::{collections::BTreeMap, fmt, num::NonZeroU64, time::Duration};
+use std::{collections::BTreeMap, fmt, num::NonZeroU64, sync::Mutex, time::Duration};
 
-use chrono::Utc;
+use chrono::{DateTime, Utc};
 use jsonwebtoken::{Algorithm, EncodingKey, Header, encode};
 use reqwest::{Client, Response, StatusCode, header, redirect::Policy};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
@@ -11,13 +11,24 @@ use crate::{
     github_source::{self, Collected, IssueEvent, PullRequest, PullRequestReview},
 };
 
+#[cfg(test)]
+pub(crate) mod fake_listing;
 mod window;
 
 const API: &str = "https://api.github.com/";
 const API_VERSION: &str = "2022-11-28";
+/// GitHub's GraphQL endpoint, the same for every query, relative to the API root:
+/// https://docs.github.com/en/graphql/guides/forming-calls-with-graphql#the-graphql-endpoint
+const GRAPHQL_PATH: &str = "graphql";
+/// Records per page: the most a REST page or a GraphQL connection returns (`first` is 1
+/// to 100): https://docs.github.com/en/graphql/overview/rate-limits-and-query-limits-for-the-graphql-api
 const PAGE_SIZE: usize = 100;
-const MAX_PAGES: usize = 20;
 const MAX_BODY: usize = 8 * 1024 * 1024;
+/// GitHub asks clients to wait at least one minute when a rate-limited response
+/// names no wait: https://docs.github.com/en/rest/using-the-rest-api/best-practices-for-using-the-rest-api#handle-rate-limit-errors-appropriately
+pub(crate) const RATE_LIMIT_FALLBACK_WAIT: Duration = Duration::from_secs(60);
+/// GitHub reports merge times in whole seconds, so a shorter window cannot separate merges.
+pub(crate) const SOURCE_TIME_RESOLUTION: Duration = Duration::from_secs(1);
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -87,6 +98,10 @@ impl AppCredentials {
         })
     }
 
+    pub(crate) fn app_id(&self) -> NonZeroU64 {
+        self.app_id
+    }
+
     pub(crate) fn installation_id(&self) -> NonZeroU64 {
         self.installation_id
     }
@@ -125,15 +140,51 @@ pub(crate) struct WindowSource {
     token: String,
 }
 
+impl WindowSource {
+    /// The repository's current `owner/name`, as GitHub reported it for its ID.
+    pub(crate) fn full_name(&self) -> &str {
+        &self.repository_name
+    }
+
+    pub(crate) fn repository(&self) -> Option<Repository<'_>> {
+        let (owner, name) = self.repository_name.split_once('/')?;
+        let repository = Repository { owner, name };
+        repository.valid().then_some(repository)
+    }
+}
+
+/// Which repositories an installation token reaches.
+pub(crate) enum TokenScope<'a> {
+    /// One repository by its `name`: the bootstrap's configured repository before its ID is
+    /// known.
+    Name(&'a str),
+    /// Repositories by their immutable IDs: always and only selected ones.
+    Ids(&'a [NonZeroU64]),
+    /// Every repository of the installation, with metadata permission only, to list them.
+    Listing,
+}
+
+/// A repository the installation reaches, as GitHub lists it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct InstalledRepository {
+    pub(crate) id: NonZeroU64,
+    pub(crate) full_name: String,
+    pub(crate) archived: bool,
+}
+
 pub(crate) struct WindowCaptures {
     pub(crate) repository_id: NonZeroU64,
     pub(crate) captures: Vec<(NonZeroU64, Capture)>,
     pub(crate) failure: Option<SourceError>,
+    /// With [`SourceError::WindowLimit`]: the merge time of the first merged pull request
+    /// past the limit, counted from the window's start. The window ending there fits.
+    pub(crate) fits_before: Option<DateTime<Utc>>,
 }
 
 pub(crate) struct GitHubTransport {
     client: Client,
     api: Url,
+    rate_limit_wait: Mutex<Option<Duration>>,
 }
 
 #[derive(Deserialize)]
@@ -149,13 +200,37 @@ impl GitHubTransport {
     }
 
     pub(crate) fn with_api(api: Url) -> Result<Self, SourceError> {
+        // Ask for compressed responses; `decode` limits the decompressed body.
         let client = Client::builder()
+            .gzip(true)
             .redirect(Policy::none())
             .timeout(Duration::from_secs(10))
             .user_agent("Open Compliance")
             .build()
             .map_err(|_| SourceError::Configuration)?;
-        Ok(Self { client, api })
+        Ok(Self {
+            client,
+            api,
+            rate_limit_wait: Mutex::new(None),
+        })
+    }
+
+    /// The longest wait GitHub asked for since the last call, read from the
+    /// `retry-after` or `x-ratelimit-reset` header of a rate-limited response.
+    pub(crate) fn take_rate_limit_wait(&self) -> Option<Duration> {
+        self.rate_limit_wait
+            .lock()
+            .ok()
+            .and_then(|mut wait| wait.take())
+    }
+
+    fn note_rate_limit(&self, headers: &header::HeaderMap) {
+        let Some(wait) = rate_limit_wait(headers) else {
+            return;
+        };
+        if let Ok(mut noted) = self.rate_limit_wait.lock() {
+            *noted = Some(noted.map_or(wait, |previous| previous.max(wait)));
+        }
     }
 
     pub(crate) async fn capture(
@@ -168,43 +243,81 @@ impl GitHubTransport {
             return Err(SourceError::Configuration);
         }
         let token = self
-            .installation_token(credentials, repository.name, false)
+            .installation_token(credentials, TokenScope::Name(repository.name), false)
             .await?;
         self.read_snapshot(&token.token, &repository, number, None)
+            .await
+    }
+
+    /// Captures one pull request of a repository a window source was prepared for.
+    pub(crate) async fn capture_from(
+        &self,
+        source: &WindowSource,
+        number: NonZeroU64,
+    ) -> Result<Capture, SourceError> {
+        let repository = source.repository().ok_or(SourceError::InvalidResponse)?;
+        self.read_snapshot(&source.token, &repository, number, None)
             .await
     }
 
     async fn installation_token(
         &self,
         credentials: &AppCredentials,
-        repository: &str,
+        scope: TokenScope<'_>,
         needs_metadata: bool,
     ) -> Result<InstallationToken, SourceError> {
         #[derive(Serialize)]
         struct Restrictions<'a> {
-            repositories: [&'a str; 1],
+            #[serde(skip_serializing_if = "Option::is_none")]
+            repositories: Option<[&'a str; 1]>,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            repository_ids: Option<Vec<u64>>,
             permissions: Permissions,
         }
         #[derive(Serialize)]
         struct Permissions {
-            pull_requests: &'static str,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            pull_requests: Option<&'static str>,
             #[serde(skip_serializing_if = "Option::is_none")]
             metadata: Option<&'static str>,
         }
+        let restrictions = match scope {
+            TokenScope::Name(name) => Restrictions {
+                repositories: Some([name]),
+                repository_ids: None,
+                permissions: Permissions {
+                    pull_requests: Some("read"),
+                    metadata: needs_metadata.then_some("read"),
+                },
+            },
+            TokenScope::Ids(ids) if !ids.is_empty() => Restrictions {
+                repositories: None,
+                repository_ids: Some(ids.iter().map(|id| id.get()).collect()),
+                permissions: Permissions {
+                    pull_requests: Some("read"),
+                    metadata: needs_metadata.then_some("read"),
+                },
+            },
+            TokenScope::Ids(_) => return Err(SourceError::Configuration),
+            // Listing what the installation reaches needs metadata only, and reads no
+            // pull request.
+            TokenScope::Listing => Restrictions {
+                repositories: None,
+                repository_ids: None,
+                permissions: Permissions {
+                    pull_requests: None,
+                    metadata: Some("read"),
+                },
+            },
+        };
         let installation = credentials.installation_id().to_string();
         let endpoint = self.url(&["app", "installations", &installation, "access_tokens"]);
         let request = self
             .client
             .post(endpoint)
             .bearer_auth(credentials.assertion()?)
-            .json(&Restrictions {
-                repositories: [repository],
-                permissions: Permissions {
-                    pull_requests: "read",
-                    metadata: needs_metadata.then_some("read"),
-                },
-            });
-        let response = Self::send(request, false).await?;
+            .json(&restrictions);
+        let response = self.send(request, false).await?;
         let result: InstallationToken = decode(response).await?;
         if result.token.is_empty() {
             return Err(SourceError::InvalidResponse);
@@ -245,7 +358,7 @@ impl GitHubTransport {
             "events",
         ];
         let detail: PullDetail = decode(
-            Self::send(
+            self.send(
                 self.client.get(self.url(&pull_scope)).bearer_auth(token),
                 true,
             )
@@ -273,6 +386,9 @@ impl GitHubTransport {
         })
     }
 
+    /// Reads every page of a REST listing, until GitHub names no next page. GitHub
+    /// documents no page limit; the caller's timeout and the rate-limit handling bound it.
+    /// https://docs.github.com/en/rest/using-the-rest-api/using-pagination-in-the-rest-api
     async fn pages<T: DeserializeOwned>(
         &self,
         token: &str,
@@ -281,33 +397,27 @@ impl GitHubTransport {
         let endpoint = self.url(scope);
         let mut records = Vec::new();
         let mut last_page = None;
-        let mut failure = SourceError::PageLimit;
-        for page in 1..=MAX_PAGES {
+        let mut page = 0;
+        let failure = loop {
+            page += 1;
             let request = self
                 .client
                 .get(endpoint.clone())
                 .bearer_auth(token)
                 .query(&[("per_page", PAGE_SIZE), ("page", page)]);
-            let response = match Self::send(request, true).await {
+            let response = match self.send(request, true).await {
                 Ok(response) => response,
-                Err(error) => {
-                    failure = error;
-                    break;
-                }
+                Err(error) => break error,
             };
             let next = next_page(response.headers(), &endpoint, page, &mut last_page);
             let batch: Vec<T> = match decode(response).await {
                 Ok(batch) => batch,
-                Err(error) => {
-                    failure = error;
-                    break;
-                }
+                Err(error) => break error,
             };
             let oversized_page = batch.len() > PAGE_SIZE;
             records.extend(batch);
             if oversized_page || next.is_err() {
-                failure = SourceError::InvalidResponse;
-                break;
+                break SourceError::InvalidResponse;
             }
             if next == Ok(false) {
                 return (
@@ -318,7 +428,7 @@ impl GitHubTransport {
                     None,
                 );
             }
-        }
+        };
         (
             Collected {
                 records,
@@ -338,6 +448,7 @@ impl GitHubTransport {
     }
 
     async fn send(
+        &self,
         request: reqwest::RequestBuilder,
         retry_read: bool,
     ) -> Result<Response, SourceError> {
@@ -371,6 +482,11 @@ impl GitHubTransport {
         } else {
             StatusCode::CREATED
         };
+        if response.status() == StatusCode::TOO_MANY_REQUESTS
+            || (response.status() == StatusCode::FORBIDDEN && rate_limited)
+        {
+            self.note_rate_limit(response.headers());
+        }
         match response.status() {
             status if status == expected => Ok(response),
             status if status.is_success() => Err(SourceError::InvalidResponse),
@@ -378,9 +494,27 @@ impl GitHubTransport {
             StatusCode::TOO_MANY_REQUESTS => Err(SourceError::RateLimited),
             StatusCode::FORBIDDEN if rate_limited => Err(SourceError::RateLimited),
             StatusCode::FORBIDDEN | StatusCode::NOT_FOUND => Err(SourceError::ScopeDenied),
+            // GitHub refuses a token request for a repository outside the installation with 422.
+            StatusCode::UNPROCESSABLE_ENTITY if !retry_read => Err(SourceError::ScopeDenied),
             _ => Err(SourceError::Unavailable),
         }
     }
+}
+
+fn rate_limit_wait(headers: &header::HeaderMap) -> Option<Duration> {
+    let number = |name: &str| {
+        headers
+            .get(name)
+            .and_then(|value| value.to_str().ok())
+            .and_then(|value| value.parse::<u64>().ok())
+    };
+    if let Some(seconds) = number(header::RETRY_AFTER.as_str()) {
+        return Some(Duration::from_secs(seconds));
+    }
+    let reset = number("x-ratelimit-reset")?;
+    let now = u64::try_from(Utc::now().timestamp()).ok()?;
+    (number("x-ratelimit-remaining") == Some(0))
+        .then(|| Duration::from_secs(reset.saturating_sub(now)))
 }
 
 fn next_page(
@@ -652,6 +786,88 @@ mod tests {
                 }
             );
         }
+    }
+
+    /// Pages of one review or dismissal-event listing: more than twenty, one record each.
+    const LONG_LISTING_PAGES: usize = 25;
+
+    #[derive(Deserialize)]
+    struct PageNumber {
+        page: usize,
+    }
+
+    async fn long_listing(
+        Query(page): Query<PageNumber>,
+        uri: axum::http::Uri,
+        headers: header::HeaderMap,
+    ) -> axum::response::Response {
+        let record = if uri.path().ends_with("/reviews") {
+            json!({
+                "id": page.page,
+                "commit_id": "abcdef0123abcdef0123abcdef0123abcdef0123",
+                "user": {"id": 2},
+                "submitted_at": "2026-01-01T00:01:00Z",
+                "state": "APPROVED"
+            })
+        } else {
+            json!({"id": page.page, "event": "labeled", "created_at": "2026-01-01T00:01:00Z"})
+        };
+        let mut response = Json(vec![record]).into_response();
+        if page.page < LONG_LISTING_PAGES {
+            let host = headers[header::HOST].to_str().unwrap();
+            let link = format!(
+                "<http://{host}{}?page={}>; rel=\"next\"",
+                uri.path(),
+                page.page + 1
+            );
+            response
+                .headers_mut()
+                .insert(header::LINK, link.parse().unwrap());
+        }
+        response
+    }
+
+    #[tokio::test]
+    async fn reads_reviews_and_dismissal_events_past_twenty_pages_to_the_end() {
+        let app = Router::new()
+            .route(
+                "/repos/example/app/pulls/10",
+                get(|| async {
+                    Json(json!({
+                        "number": 10,
+                        "base": {"repo": {"full_name": "example/app"}},
+                        "head": {"sha": "abcdef0123abcdef0123abcdef0123abcdef0123"},
+                        "user": {"id": 1},
+                        "merged": true,
+                        "merged_at": "2026-01-01T00:03:00Z"
+                    }))
+                }),
+            )
+            .route("/repos/example/app/pulls/10/reviews", get(long_listing))
+            .route("/repos/example/app/issues/10/events", get(long_listing));
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = Url::parse(&format!("http://{}/", listener.local_addr().unwrap())).unwrap();
+        let server = tokio::spawn(axum::serve(listener, app).into_future());
+        let capture = GitHubTransport::with_api(base)
+            .unwrap()
+            .read_snapshot(
+                "synthetic-token",
+                &Repository {
+                    owner: "example",
+                    name: "app",
+                },
+                NonZeroU64::new(10).unwrap(),
+                None,
+            )
+            .await
+            .unwrap();
+        server.abort();
+        assert_eq!(
+            (capture.review_failure, capture.dismissal_failure),
+            (None, None)
+        );
+        assert!(capture.snapshot.reviews_complete && capture.snapshot.dismissal_history_complete);
+        assert_eq!(evaluate(&capture.snapshot).outcome, Outcome::Passed);
     }
 
     #[tokio::test]

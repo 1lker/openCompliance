@@ -22,6 +22,7 @@ use url::Url;
 
 use super::*;
 use crate::evidence_store::EvidenceStore;
+use crate::github_transport::fake_listing;
 
 const ORIGIN: &str = "http://127.0.0.1:3000";
 
@@ -154,10 +155,10 @@ async fn seed_limit_run(
 }
 
 #[tokio::test]
-#[ignore = "requires openssl and OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for a disposable PostgreSQL DB"]
+#[ignore = "requires openssl and OPEN_COMPLIANCE_CAPTURE_POLICY_TEST_DATABASE_URL for a disposable PostgreSQL DB"]
 async fn operator_captures_scoped_evidence_and_advances_only_complete_contiguous_windows() {
     let pool = sqlx::PgPool::connect(
-        &std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap(),
+        &std::env::var("OPEN_COMPLIANCE_CAPTURE_POLICY_TEST_DATABASE_URL").unwrap(),
     )
     .await
     .unwrap();
@@ -179,7 +180,14 @@ async fn operator_captures_scoped_evidence_and_advances_only_complete_contiguous
                 |headers: HeaderMap, Json(restrictions): Json<Value>| async move {
                     let assertion = headers[header::AUTHORIZATION].to_str().unwrap();
                     assert!(assertion.starts_with("Bearer ") && assertion.split('.').count() == 3);
-                    assert_eq!(restrictions["repositories"], json!(["app"]));
+                    // By name before the repository is selected, by its ID once it is.
+                    assert!(
+                        (restrictions["repositories"] == json!(["app"])
+                            && restrictions.get("repository_ids").is_none())
+                            || (restrictions["repository_ids"] == json!([987])
+                                && restrictions.get("repositories").is_none()),
+                        "{restrictions}"
+                    );
                     let permissions = &restrictions["permissions"];
                     assert!(
                         permissions == &json!({"pull_requests": "read"})
@@ -203,20 +211,19 @@ async fn operator_captures_scoped_evidence_and_advances_only_complete_contiguous
             }),
         )
         .route(
-            "/repos/example/app/pulls",
-            get(move || async move {
+            "/graphql",
+            post(move || async move {
                 fixture_lists.fetch_add(1, Ordering::Relaxed);
                 if revoke_worker.swap(false, Ordering::Relaxed) {
                     crate::oidc_store::activate_policy(&policy_database, None, true).await.unwrap();
                 }
-                Json(json!([{
-                    "id": 746,
-                    "number": 10,
-                    "state": "closed",
-                    "base": {"repo": {"id": 987, "full_name": "example/app"}},
-                    "updated_at": "2026-01-01T00:04:00Z",
-                    "merged_at": "2026-01-01T00:03:00Z"
-                }]))
+                Json(fake_listing::page(1, vec![fake_listing::pull(
+                    746,
+                    10,
+                    (987, "example/app"),
+                    "2026-01-01T00:04:00Z",
+                    Some("2026-01-01T00:03:00Z"),
+                )], false))
             }),
         )
         .route(
@@ -282,18 +289,16 @@ async fn operator_captures_scoped_evidence_and_advances_only_complete_contiguous
     std::fs::set_permissions(directory.path(), std::fs::Permissions::from_mode(0o700)).unwrap();
     let evidence_store = EvidenceStore::open(directory.path().to_path_buf()).unwrap();
     let connection = |workspace: String, installation: u64| {
-        Arc::new(Connection {
+        Arc::new(Connection::fixture(
             workspace,
-            owner: "example".into(),
-            name: "app".into(),
-            credentials: AppCredentials::new(
+            AppCredentials::new(
                 NonZeroU64::new(1).unwrap(),
                 NonZeroU64::new(installation).unwrap(),
                 &key.stdout,
             )
             .unwrap(),
-            transport: GitHubTransport::with_api(api.clone()).unwrap(),
-        })
+            GitHubTransport::with_api(api.clone()).unwrap(),
+        ))
     };
     let state = AppState {
         pool: pool.clone(),
@@ -671,9 +676,10 @@ async fn operator_captures_scoped_evidence_and_advances_only_complete_contiguous
     sqlx::query("UPDATE github_check_schedules SET start_at = $2::text::timestamptz, next_due_at = $3::text::timestamptz WHERE workspace_id = $1")
         .bind(&scheduled_workspace).bind(from).bind(until).execute(&pool).await.unwrap();
 
+    let catch_up = crate::github_schedule::settings().unwrap();
     let (first_delivery, repeat_delivery) = tokio::join!(
-        crate::github_schedule::run_once(&state),
-        crate::github_schedule::run_once(&state)
+        crate::github_schedule::run_once(&state, &catch_up),
+        crate::github_schedule::run_once(&state, &catch_up)
     );
     assert_ne!(first_delivery.unwrap(), repeat_delivery.unwrap());
     let (status, complete) = schedule_history(&scheduled_router, &scheduled_cookie, path).await;
@@ -707,7 +713,11 @@ async fn operator_captures_scoped_evidence_and_advances_only_complete_contiguous
     assert_eq!(other_history["runs"], json!([]));
 
     source_unavailable.store(true, Ordering::Relaxed);
-    assert!(crate::github_schedule::run_once(&state).await.unwrap());
+    assert!(
+        crate::github_schedule::run_once(&state, &catch_up)
+            .await
+            .unwrap()
+    );
     let (_, unavailable) = schedule_history(&scheduled_router, &scheduled_cookie, path).await;
     assert_eq!(unavailable["runs"].as_array().unwrap().len(), 2);
     assert_eq!(unavailable["runs"][0]["result"], "insufficient_evidence");
@@ -786,7 +796,11 @@ async fn operator_captures_scoped_evidence_and_advances_only_complete_contiguous
     .await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(backfill["checkpoint"], backfill_end);
-    assert!(crate::github_schedule::run_once(&state).await.unwrap());
+    assert!(
+        crate::github_schedule::run_once(&state, &catch_up)
+            .await
+            .unwrap()
+    );
     let (_, caught_up) = schedule_history(&scheduled_router, &scheduled_cookie, path).await;
     let runs = caught_up["runs"].as_array().unwrap();
     assert_eq!(runs.len(), 6);
@@ -805,7 +819,11 @@ async fn operator_captures_scoped_evidence_and_advances_only_complete_contiguous
         post_fixture(&scheduled_router, &scheduled_cookie, path, settings(false)).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(paused["schedule"]["enabled"], false);
-    assert!(!crate::github_schedule::run_once(&state).await.unwrap());
+    assert!(
+        !crate::github_schedule::run_once(&state, &catch_up)
+            .await
+            .unwrap()
+    );
     assert_eq!(paused["runs"], caught_up["runs"]);
 
     source_unavailable.store(false, Ordering::Relaxed);
@@ -819,11 +837,19 @@ async fn operator_captures_scoped_evidence_and_advances_only_complete_contiguous
         .bind(&scheduled_workspace).execute(&pool).await.unwrap();
     let list_count = list_reads.load(Ordering::Relaxed);
     switch_policy.store(true, Ordering::Relaxed);
-    assert!(!crate::github_schedule::run_once(&state).await.unwrap());
+    assert!(
+        !crate::github_schedule::run_once(&state, &catch_up)
+            .await
+            .unwrap()
+    );
     assert!(!switch_policy.load(Ordering::Relaxed));
     let after_revocation = list_reads.load(Ordering::Relaxed);
     assert!(after_revocation > list_count);
-    assert!(!crate::github_schedule::run_once(&state).await.unwrap());
+    assert!(
+        !crate::github_schedule::run_once(&state, &catch_up)
+            .await
+            .unwrap()
+    );
     assert_eq!(list_reads.load(Ordering::Relaxed), after_revocation);
     let run_count: i64 = sqlx::query_scalar(
         "SELECT count(*) FROM github_scheduled_check_runs WHERE workspace_id = $1",
@@ -849,4 +875,9 @@ async fn operator_captures_scoped_evidence_and_advances_only_complete_contiguous
     listener_task.abort();
 }
 
+mod bundle_window;
+pub(crate) mod harness;
 mod verify;
+mod window_clock;
+mod window_member_binding;
+mod writer_policy_lock;

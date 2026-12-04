@@ -72,6 +72,7 @@ async fn assigned_policy_participant_has_no_existing_resource_access_or_inherite
             || template == "/api/authentication"
             || template.starts_with("/api/oidc/")
             || template.starts_with(MINE)
+            || template == "/api/my-work"
         {
             continue;
         }
@@ -103,6 +104,21 @@ async fn assigned_policy_participant_has_no_existing_resource_access_or_inherite
         }
     }
 
+    let (status, queue) = call(&app, "/api/my-work", Some(&participant), None).await;
+    assert_eq!(status, StatusCode::OK, "{queue}");
+    assert!(
+        ["overdue", "dueSoon", "upcoming", "noDate"]
+            .into_iter()
+            .all(|group| {
+                queue["groups"][group]["items"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .all(|item| item["kind"] == "policy_acknowledgement")
+            }),
+        "{queue}"
+    );
+
     let global = json!({"workspaceId":workspace,"memberId":"operator","requestId":"policy"});
     let mut creation = global.clone();
     creation["title"] = json!("Assigned workspace policy");
@@ -124,6 +140,7 @@ async fn assigned_policy_participant_has_no_existing_resource_access_or_inherite
     review["requestId"] = json!("review");
     review["decision"] = json!("approved");
     review["reason"] = json!("Ready for the workspace.");
+    review["singleOperator"] = json!(true);
     assert_eq!(
         call(
             &app,
@@ -180,13 +197,16 @@ async fn assigned_policy_participant_has_no_existing_resource_access_or_inherite
     assert_eq!(call(&app, &policy, Some(&participant), None).await, hidden);
     let (status, detail) = call(&app, &detail_path, Some(&participant), None).await;
     assert_eq!(status, StatusCode::OK, "{detail}");
-    assert_eq!(detail["assignment"], *assigned);
+    assert_eq!(
+        detail["assignment"],
+        crate::people::without_status(assigned)
+    );
     assert_eq!(detail["policy"]["content"], created["revision"]["content"]);
     assert_eq!(detail["policy"]["revision"], 1);
     assert!(detail["policy"].get("review").is_none());
     let revision_digest = detail["policy"]["revisionDigest"].as_str().unwrap();
     let next = json!({"workspaceId":workspace,"memberId":"operator","requestId":"draft-two","expectedRevision":1,
-                   "title":"Later policy","content":"Later content"});
+                   "title":"Later policy","content":"Later content","changeClass":"material"});
     assert_eq!(
         call(&app, &revisions, Some(&operator), Some(next)).await.0,
         StatusCode::CREATED
@@ -207,6 +227,12 @@ async fn assigned_policy_participant_has_no_existing_resource_access_or_inherite
     );
     review["requestId"] = json!("review-two");
     publication["requestId"] = json!("publish-two");
+    let next_month: String =
+        sqlx::query_scalar("SELECT ((statement_timestamp() AT TIME ZONE 'UTC')::date + 30)::text")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    publication["effectiveFrom"] = json!(next_month);
     assert_eq!(
         call(
             &app,
@@ -232,7 +258,10 @@ async fn assigned_policy_participant_has_no_existing_resource_access_or_inherite
     let (status, other) = call(&app, &second_issuance, Some(&operator), Some(other_grant)).await;
     assert_eq!(status, StatusCode::CREATED, "{other}");
     let (_, mine) = call(&app, MINE, Some(&participant), None).await;
-    assert_eq!(mine["assignments"], json!([assigned]));
+    assert_eq!(
+        mine["assignments"],
+        crate::people::without_status(&json!([assigned]))
+    );
     assert_eq!(
         call(
             &app,
@@ -404,13 +433,12 @@ fn participant_provisioning_never_accepts_a_check_grant_argument() {
 }
 
 #[tokio::test]
-#[ignore = "requires a dedicated disposable PostgreSQL DB for the signed OIDC policy"]
+#[ignore = "requires OPEN_COMPLIANCE_SIGNED_POLICY_TEST_DATABASE_URL for a dedicated disposable PostgreSQL DB"]
 async fn signed_policy_participant_uses_provisioned_identity_and_current_oidc_policy() {
-    let pool = PgPool::connect(
-        &std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap(),
-    )
-    .await
-    .unwrap();
+    let pool =
+        PgPool::connect(&std::env::var("OPEN_COMPLIANCE_SIGNED_POLICY_TEST_DATABASE_URL").unwrap())
+            .await
+            .unwrap();
     sqlx::migrate!().run(&pool).await.unwrap();
     let workspace = access::random_token().unwrap();
     let issuer = "https://fixture.invalid/realms/workspace";
@@ -472,7 +500,7 @@ async fn signed_policy_participant_uses_provisioned_identity_and_current_oidc_po
             &format!("{revision}/review"),
             Some(&operator),
             Some(json!({"workspaceId":workspace,"memberId":"operator",
-        "requestId":"review","decision":"approved","reason":"Prepared for staff."}))
+        "requestId":"review","decision":"approved","reason":"Prepared for staff.","singleOperator":true}))
         )
         .await
         .0,

@@ -2,6 +2,7 @@ import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { attachFrameworkReference, listFrameworkReferences, type FrameworkCitation, type FrameworkReference } from "./frameworkReferenceTransport";
 import { ControlApiError, type Control } from "./transport";
+import { useActionToast } from "../ui/feedback";
 
 const bounded = (signal: AbortSignal) => AbortSignal.any([signal, AbortSignal.timeout(10_000)]);
 
@@ -23,7 +24,7 @@ export function useControlFrameworkReferences(
   const [formOpen, setFormOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [confirmation, setConfirmation] = useState("");
+  const toast = useActionToast();
   const lifetime = useRef<AbortController | null>(null);
   const reading = useRef(false);
   const acting = useRef(false);
@@ -91,7 +92,7 @@ export function useControlFrameworkReferences(
         ...previous, references: mergeReferences(previous.references, [result.reference]),
       });
       setFormOpen(false);
-      setConfirmation(result.status === 201 ? "Framework reference saved." : "Framework reference already recorded.");
+      toast.done(result.status === 201 ? "Framework reference saved." : "Framework reference already recorded.");
     }, (failure) => {
       if (failure instanceof ControlApiError && failure.status === 409 && failure.code === "revision_changed") {
         onStaleControl();
@@ -103,11 +104,10 @@ export function useControlFrameworkReferences(
   }
 
   return {
-    page, listStatus, formOpen, busy, error, confirmation, load, save,
+    page, listStatus, formOpen, busy, error, load, save,
     openForm: () => {
       if (needsReload || !page || reading.current || acting.current) return;
       setError("");
-      setConfirmation("");
       setFormOpen(true);
     },
     closeForm: () => { if (!acting.current) setFormOpen(false); },

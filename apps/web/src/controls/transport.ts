@@ -1,22 +1,29 @@
 import { ApiError, type WorkspaceAccess } from "../api";
 import { isValidMemberId } from "../assignment-members/transport";
 import type { components, paths } from "../generated/schema";
+import { isPersonOf, type OptionalPeople } from "../people/personRecord";
+import { isEvidenceType, type EvidenceTypeFilter } from "./evidenceType";
 
 type ControlsEndpoint = paths["/api/controls"];
 type RevisionsEndpoint = paths["/api/controls/{id}/revisions"];
-export type Control = components["schemas"]["Control"];
-export type ControlPage = ControlsEndpoint["get"]["responses"][200]["content"]["application/json"];
+/** `owner` and `revisedBy` are absent from older releases, which send only the member IDs. */
+export type Control = OptionalPeople<components["schemas"]["Control"], "owner" | "revisedBy">;
+export type ControlPage = Omit<ControlsEndpoint["get"]["responses"][200]["content"]["application/json"], "controls">
+  & { controls: Control[] };
 export type ControlDefinition = components["schemas"]["ControlDefinition"];
 export type ControlWriteResult = { status: 200 | 201; control: Control };
 type CreateControl = ControlsEndpoint["post"]["requestBody"]["content"]["application/json"];
 type ReviseControl = RevisionsEndpoint["post"]["requestBody"]["content"]["application/json"];
-type ControlHistoryPage = RevisionsEndpoint["get"]["responses"][200]["content"]["application/json"];
+type ControlHistoryPage = Omit<RevisionsEndpoint["get"]["responses"][200]["content"]["application/json"], "revisions">
+  & { revisions: Control[] };
 const controlsPath = "/api/controls";
+/** Upper bound for one control request, matching the control views' existing bound. */
+export const CONTROL_REQUEST_TIMEOUT_MS = 10_000;
 
 export class ControlScopeError extends Error {}
 
 export class ControlApiError extends ApiError {
-  constructor(status: number, readonly code?: string) {
+  constructor(status: number, readonly code?: string, readonly payload?: unknown) {
     super(status);
   }
 }
@@ -61,7 +68,12 @@ function isControl(value: unknown): value is Control {
     && typeof value.createdAt === "string" && Number.isFinite(Date.parse(value.createdAt))
     && typeof value.revision === "number" && Number.isSafeInteger(value.revision) && value.revision > 0
     && typeof value.revisedAt === "string" && Number.isFinite(Date.parse(value.revisedAt))
-    && isValidMemberId(value.revisedByMemberId);
+    && isValidMemberId(value.revisedByMemberId)
+    && (value.revisedBy === undefined || isPersonOf(value.revisedBy, value.revisedByMemberId))
+    && (value.evidenceAssignee == null
+      || isPersonOf(value.evidenceAssignee, typeof value.evidenceAssigneeMemberId === "string" ? value.evidenceAssigneeMemberId : null))
+    && (value.evidenceCadence == null || isEvidenceType(value.evidenceCadence))
+    && (value.automatedRule == null || typeof value.automatedRule === "string");
 }
 
 function requireScope(payload: unknown, access: WorkspaceAccess, role: "operator" | "participant" = "operator"): asserts payload is Record<string, unknown> {
@@ -76,13 +88,21 @@ async function request(path: string, options: RequestInit): Promise<{ payload: u
   const response = await fetch(path, { ...options, cache: "no-store" });
   const payload: unknown = await response.json().catch(() => undefined);
   if (!response.ok) {
-    throw new ControlApiError(response.status, isRecord(payload) && typeof payload.error === "string" ? payload.error : undefined);
+    throw new ControlApiError(response.status, isRecord(payload) && typeof payload.error === "string" ? payload.error : undefined, payload);
   }
   return { payload, status: response.status };
 }
 
-export async function listControls(access: WorkspaceAccess, before: string | null, signal: AbortSignal): Promise<ControlPage> {
-  const path = before ? `${controlsPath}?${new URLSearchParams({ before })}` : controlsPath;
+export async function listControls(
+  access: WorkspaceAccess,
+  before: string | null,
+  signal: AbortSignal,
+  evidenceType?: EvidenceTypeFilter,
+): Promise<ControlPage> {
+  const query = new URLSearchParams();
+  if (before) query.set("before", before);
+  if (evidenceType) query.set("evidenceCadence", evidenceType);
+  const path = query.size ? `${controlsPath}?${query}` : controlsPath;
   const { payload } = await request(path, { signal });
   requireScope(payload, access);
   const { controls, nextBefore } = payload;

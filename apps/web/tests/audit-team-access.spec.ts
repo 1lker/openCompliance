@@ -1,0 +1,275 @@
+import { expect, test, type Locator, type Page } from "@playwright/test";
+import { scanAccessibility } from "./support/accessibility";
+import {
+  mockOperatorWorld, mockReviewerWorld, northwindWorld, operator, priya, reviewerEngagements,
+} from "./support/auditTeamMocks";
+import { routeChecks } from "./support/checkRoutes";
+import { viewPaths } from "../src/routes/paths";
+
+/** The fill of a button, which tells a primary action from a destructive one without reading its label. */
+const fillOf = (button: Locator) => button.evaluate((element) => getComputedStyle(element).backgroundColor);
+
+async function expectAccessible(page: Page) {
+  const results = await scanAccessibility(page, (axe) =>
+    axe.withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22a", "wcag22aa"]));
+  expect(results.violations.map(({ id, nodes }) => ({ id, targets: nodes.map(({ target }) => target) }))).toEqual([]);
+}
+
+test("operator creates an engagement in a drawer with an access window and a lead chosen by name", async ({ page }) => {
+  const world = northwindWorld();
+  await mockOperatorWorld(page, world);
+  await page.goto("/?view=engagements");
+
+  const list = page.getByRole("table", { name: "Engagements" });
+  await expect(list.getByText("2 reviewers")).toBeVisible();
+  await expect(list.getByText("1 reviewer · 1 removed")).toBeVisible();
+
+  const create = page.getByRole("button", { name: "Create engagement" });
+  await create.click();
+  const drawer = page.getByRole("dialog", { name: "Create audit engagement" });
+  await expect(drawer).toBeVisible();
+  await expectAccessible(page);
+
+  await drawer.getByLabel("Engagement title").fill("FY2027 SOC 2 Type I");
+  await drawer.getByLabel("Audit period start").fill("2026-11-01");
+  await drawer.getByLabel("Audit period end").fill("2026-12-01");
+  await drawer.getByLabel("Access starts").fill("2027-01-04");
+  await drawer.getByLabel("Access ends").fill("2027-03-31");
+  await drawer.getByRole("combobox", { name: /Lead reviewer/ }).click();
+  await page.getByRole("option", { name: /Priya Shah/ }).click();
+  await drawer.getByRole("button", { name: "Select Production change approval" }).click();
+  await drawer.getByRole("button", { name: "Create engagement" }).click();
+
+  await expect(drawer).toHaveCount(0);
+  const created = world.writes.find(({ path }) => path === "/api/audit-engagements")!.body;
+  expect(created).toMatchObject({
+    workspaceId: operator.workspaceId, memberId: operator.memberId, title: "FY2027 SOC 2 Type I",
+    periodFrom: "2026-11-01", periodUntil: "2026-12-01", accessStartsOn: "2027-01-04", accessEndsOn: "2027-03-31",
+    reviewerMemberId: "priya-shah",
+  });
+  await expect(page.getByRole("heading", { name: "FY2027 SOC 2 Type I" })).toBeVisible();
+});
+
+test("operator releases, invites with a one-time code shown once, removes a reviewer, extends with a reason and completes", async ({ page }) => {
+  const world = northwindWorld();
+  await mockOperatorWorld(page, world);
+  await page.goto("/?view=engagements&engagement=eng-1");
+  const detail = page.locator("#engagement-detail");
+  await expect(detail.getByRole("heading", { name: "FY2026 SOC 2 Type II" })).toBeVisible();
+  await expect(detail.getByRole("button", { name: "Revoke engagement" })).toHaveCount(0);
+
+  await detail.getByRole("button", { name: "Release to audit team" }).click();
+  const release = page.getByRole("alertdialog", { name: "Release FY2026 SOC 2 Type II to the audit team?" });
+  await expect(release).toContainText("from 4 Jan 2027 to 31 Mar 2027");
+  await expect(release).toContainText("cannot be undone");
+  await expect(release.getByRole("button", { name: "Cancel" })).toBeFocused();
+  const primaryFill = await fillOf(release.getByRole("button", { name: "Release" }));
+  await release.getByRole("button", { name: "Cancel" }).click();
+  expect(world.writes.map(({ path }) => path)).not.toContain("/api/audit-engagements/eng-1/release");
+  await detail.getByRole("button", { name: "Release to audit team" }).click();
+  await release.getByRole("button", { name: "Release" }).click();
+  await expect(detail.getByRole("button", { name: "Release to audit team" })).toHaveCount(0);
+  expect(world.writes.map(({ path }) => path)).toContain("/api/audit-engagements/eng-1/release");
+  // Access starts on 4 Jan 2027, so the released engagement says when the team can open it.
+  await expect(detail.getByText("Released · access from 4 Jan 2027")).toBeVisible();
+
+  await detail.getByRole("button", { name: "Invite reviewer" }).click();
+  const invite = page.getByRole("dialog", { name: "Invite reviewer" });
+  await invite.getByRole("radio", { name: "New person" }).check();
+  await invite.getByLabel("Name").fill("Daniel Okafor");
+  await invite.getByLabel(/Email/).fill("daniel.okafor@halden.example");
+  await invite.getByRole("button", { name: "Invite reviewer" }).click();
+  const inviteBody = world.writes.find(({ path }) => path.endsWith("/reviewers"))!.body;
+  expect(inviteBody).toMatchObject({ lead: false, person: { kind: "new", displayName: "Daniel Okafor" } });
+  expect(String((inviteBody.person as Record<string, string>).newMemberId)).toMatch(/^[a-z0-9_-]{1,64}$/);
+
+  const codeDialog = page.getByRole("alertdialog", { name: "Sign-in code for Daniel Okafor" });
+  await expect(codeDialog.getByText("ab".repeat(32))).toBeVisible();
+  await expect(codeDialog.getByRole("button", { name: "Done" })).toBeDisabled();
+  await codeDialog.getByLabel("I stored this sign-in code").check();
+  await codeDialog.getByRole("button", { name: "Done" }).click();
+  await expect(page.getByText("ab".repeat(32))).toHaveCount(0);
+  expect(page.url()).not.toContain("ab".repeat(32));
+
+  await detail.getByRole("button", { name: "Actions for Mina Kaya" }).click();
+  await page.getByRole("menuitem", { name: "Remove reviewer" }).click();
+  const remove = page.getByRole("alertdialog");
+  await expect(remove.getByRole("button", { name: "Cancel" })).toBeFocused();
+  await remove.getByRole("button", { name: "Remove reviewer" }).click();
+  await expect(remove).toHaveCount(0);
+  expect(world.writes.map(({ path }) => path)).toContain("/api/audit-engagements/eng-1/reviewers/mina-kaya/remove");
+  await expect(detail.getByText(/Removed on 4 Dec 2026 by Ilker Yoru/)).toBeVisible();
+
+  await detail.getByRole("button", { name: "More engagement actions" }).click();
+  await page.getByRole("menuitem", { name: "Extend access" }).click();
+  const extend = page.getByRole("dialog", { name: "Extend access" });
+  await extend.getByLabel("New last day of access").fill("2027-04-30");
+  await extend.getByRole("button", { name: "Extend access" }).click();
+  await expect(extend).toBeVisible();
+  expect(world.writes.some(({ path }) => path.endsWith("/access"))).toBe(false);
+  await extend.getByLabel("Reason").fill("Fieldwork moved by two weeks at the auditor's request.");
+  await extend.getByRole("button", { name: "Extend access" }).click();
+  await expect(extend).toHaveCount(0);
+  expect(world.writes.find(({ path }) => path.endsWith("/access"))!.body).toMatchObject({
+    accessEndsOn: "2027-04-30", reason: "Fieldwork moved by two weeks at the auditor's request.",
+  });
+
+  await detail.getByRole("button", { name: "More engagement actions" }).click();
+  await page.getByRole("menuitem", { name: "Complete engagement" }).click();
+  const complete = page.getByRole("alertdialog").getByRole("button", { name: "Complete engagement" });
+  // Completion can be reopened, so it confirms with the primary action; red is for what cannot be undone.
+  expect(await fillOf(complete)).toBe(primaryFill);
+  await complete.click();
+  await expect(detail.getByText("Engagement completed")).toBeVisible();
+  await expect(detail.getByRole("button", { name: "Invite reviewer" })).toHaveCount(0);
+  await expect(detail.getByRole("button", { name: /Actions for/ })).toHaveCount(0);
+  // Focus went back to the menu button, whose tooltip fades in after a delay; scan the settled page.
+  await detail.getByRole("heading", { name: "FY2026 SOC 2 Type II" }).click();
+  await expect(page.getByRole("tooltip")).toHaveCount(0);
+  await expectAccessible(page);
+});
+
+test("a reviewer with one engagement lands on it, with several on a list that counts what needs them", async ({ page }) => {
+  await mockReviewerWorld(page, reviewerEngagements(1));
+  await page.goto("/?view=engagements");
+  await expect(page.getByRole("heading", { name: "FY2026 SOC 2 Type II" })).toBeVisible();
+
+  const several = await page.context().newPage();
+  await mockReviewerWorld(several, reviewerEngagements(2));
+  await several.goto("/?view=engagements");
+  const start = several.getByRole("region", { name: "Your engagements" });
+  await expect(start.getByText("12 items to review")).toBeVisible();
+  await expect(start.getByText("3 items to review")).toBeVisible();
+  await expect(start.getByText("Invited by Ilker Yoru").first()).toBeVisible();
+  await expectAccessible(several);
+  await start.getByRole("button", { name: "PCI DSS readiness review" }).click();
+  await expect(several).toHaveURL(/engagement=eng-3/);
+  await expect(several.getByRole("heading", { name: "PCI DSS readiness review" })).toBeVisible();
+});
+
+/** Signs a reviewer in with a one-time code at `start`, counting what the browser reads once the code is accepted. */
+async function signInWithCode(page: Page, start: string) {
+  await mockReviewerWorld(page, reviewerEngagements(1));
+  let signedIn = false;
+  const reads = { session: 0, overview: 0 };
+  const refused = { status: 401, json: { error: "sign_in_required" } };
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+  await page.route("**/api/session", (route) => {
+    if (route.request().method() === "POST") {
+      signedIn = true;
+      return route.fulfill({ status: 204 });
+    }
+    return signedIn ? route.fulfill({ json: priya }) : route.fulfill(refused);
+  });
+  await page.route("**/api/overview", (route) => signedIn ? route.fallback() : route.fulfill(refused));
+  await routeChecks(page, (route) => signedIn ? route.fallback() : route.fulfill(refused));
+  page.on("request", (request) => {
+    if (!signedIn || request.method() !== "GET") return;
+    const { pathname } = new URL(request.url());
+    if (pathname === "/api/session") reads.session += 1;
+    if (pathname === "/api/overview") reads.overview += 1;
+  });
+
+  await page.goto(start);
+  await page.getByLabel("Access code").fill("one-time-code-for-priya");
+  await page.getByRole("button", { name: "Sign in" }).click();
+  return reads;
+}
+
+/** Long enough for a second read, if the page were going to make one, to show up. */
+const READS_SETTLE_MS = 750;
+
+for (const { start, view, lands } of [
+  { start: "/", view: "engagements", lands: "the start page" },
+  { start: "/?view=engagements", view: "engagements", lands: "the engagements page" },
+  { start: "/?view=evidence", view: "evidence", lands: "a link to Evidence" },
+] as const) {
+  test(`a reviewer who signs in with a code at ${lands} reads the session once, never loads Overview and ends on ${view}`, async ({ page }) => {
+    const reads = await signInWithCode(page, start);
+
+    await expect(page).toHaveURL(new RegExp(`${viewPaths[view]}(\\?|$)`));
+    if (view === "engagements") {
+      await expect(page.getByRole("heading", { name: "FY2026 SOC 2 Type II" })).toBeVisible();
+      await expect(page.getByText("No checks yet")).toHaveCount(0);
+    }
+    await page.waitForTimeout(READS_SETTLE_MS);
+    expect(reads).toEqual({ session: 1, overview: 0 });
+  });
+}
+
+test("activity names the engagement, the reviewer and the recorded reason", async ({ page }) => {
+  await mockOperatorWorld(page, northwindWorld());
+  const event = {
+    memberId: operator.memberId, checkId: null, externalFindingId: null, auditEngagementId: "eng-1",
+    controlId: null, controlRevision: null, auditEngagementTitle: "FY2026 SOC 2 Type II",
+  };
+  await page.route("**/api/workspace/activity", (route) => route.fulfill({
+    json: {
+      access: operator, nextBefore: null,
+      events: [
+        {
+          ...event, id: "43", kind: "audit_access_extended", recordedAt: "2026-12-04T10:00:00Z", auditItemId: "7",
+          accessChangeReason: "Fieldwork moved by two weeks at the auditor's request.", accessEndsOn: "2027-04-30",
+        },
+        {
+          ...event, id: "42", kind: "audit_reviewer_invited", recordedAt: "2026-12-04T09:00:00Z", auditItemId: "mina-kaya",
+          reviewerDisplayName: "Mina Kaya",
+        },
+        {
+          ...event, id: "41", kind: "audit_reviewer_removed", recordedAt: "2026-12-04T08:00:00Z", auditItemId: "long-name",
+          auditEngagementTitle: `FY2026-${"SOC2".repeat(30)}`, reviewerDisplayName: `Reviewer${"Name".repeat(30)}`,
+        },
+      ],
+    },
+  }));
+  await page.goto("/?view=activity");
+
+  const events = page.getByRole("list", { name: "Activity events" });
+  const extended = events.getByRole("listitem").filter({ hasText: "Audit team access extended" });
+  await expect(extended).toContainText("Audit engagement: FY2026 SOC 2 Type II");
+  await expect(extended).toContainText("Access until 30 Apr 2027");
+  await expect(extended).toContainText("Reason: Fieldwork moved by two weeks at the auditor's request.");
+  const invited = events.getByRole("listitem").filter({ hasText: "Reviewer invited to an audit engagement" });
+  await expect(invited).toContainText("Reviewer: Mina Kaya");
+  await expect(events).not.toContainText("Audit item");
+  await expect(events).not.toContainText("eng-1");
+  // A long unbroken title or name wraps inside the line instead of running past it.
+  const listRight = await events.evaluate((list) => list.getBoundingClientRect().right);
+  for (const text of [/^Audit engagement: FY2026-SOC2/, /^Reviewer: ReviewerName/]) {
+    const right = await events.getByText(text).evaluate((line) => line.getBoundingClientRect().right);
+    expect(right).toBeLessThanOrEqual(listRight);
+  }
+  await expectAccessible(page);
+});
+
+test("a reviewer whose access ended is told why at sign-in", async ({ page }) => {
+  await page.route("**/api/session", (route) => route.fulfill({
+    status: 401,
+    json: {
+      error: "access_ended",
+      accessEnded: { engagementTitle: "FY2026 SOC 2 Type II", endedOn: "2027-03-31", reason: "ended", invitedByDisplayName: "Ilker Yoru" },
+    },
+  }));
+  await page.goto("/");
+  const banner = page.getByRole("alert").filter({ hasText: "FY2026 SOC 2 Type II" });
+  await expect(banner).toContainText("31 Mar 2027");
+  await expect(banner).toContainText("Ilker Yoru");
+  await expectAccessible(page);
+
+  const removed = await page.context().newPage();
+  await removed.route("**/api/session", (route) => route.fulfill({
+    status: 401,
+    json: {
+      error: "access_ended",
+      accessEnded: { engagementTitle: null, endedOn: "2026-12-04", reason: "removed", invitedByDisplayName: "Ilker Yoru" },
+    },
+  }));
+  await removed.goto("/");
+  const neutral = removed.getByRole("alert").filter({ hasText: "Your audit access has ended" });
+  await expect(neutral).toContainText("You were removed from this audit's team and your access ended on 4 Dec 2026");
+
+  const redirected = await page.context().newPage();
+  await redirected.route("**/api/session", (route) => route.fulfill({ status: 401, json: { error: "unauthenticated" } }));
+  await redirected.goto("/?signIn=access_ended");
+  await expect(redirected.getByRole("alert").filter({ hasText: "audit access has ended" })).toBeVisible();
+});

@@ -1,7 +1,8 @@
-import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
+import { scanAccessibility } from "./support/accessibility";
+import { notifications } from "./support/toast";
 
 type Row = components["schemas"]["MemberRow"];
 type Add = components["schemas"]["AddMember"];
@@ -10,6 +11,7 @@ const operator = { workspaceId: "members-fixture", memberId: "owner", role: "ope
 const owner: Row = {
   memberId: "owner", displayName: "Olivia Operator", contactEmail: "olivia@example.test", role: "operator",
   deactivatedAt: null, identityLinked: false, codeExpiresAt: null, lastSignedInAt: "2026-12-02T09:15:00Z",
+  exampleRoster: false,
 };
 const tester: Row = {
   ...owner, memberId: "tess", displayName: "Tess Tester", contactEmail: null, role: "tester", lastSignedInAt: null,
@@ -82,9 +84,10 @@ test("operators add a member and see the one-time code once", async ({ page }) =
   await expect(page.getByRole("heading", { name: "Members", exact: true, level: 1 })).toBeVisible();
   const table = page.getByRole("table", { name: "Workspace members" });
   await expect(table.getByText("Olivia Operator · You")).toBeVisible();
-  await expect(table.getByText("Ended", { exact: true })).toBeVisible();
-  await expect((await new AxeBuilder({ page }).include("#astryx-app-shell-main")
-    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze()).violations).toEqual([]);
+  await expect(table.locator('[data-status-form="plain"]').filter({ hasText: /^Ended/ }).first()).toBeVisible();
+  const scan = await scanAccessibility(page, (axe) =>
+    axe.include("#astryx-app-shell-main").withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]));
+  expect(scan.violations).toEqual([]);
 
   const addButton = page.getByRole("button", { name: "Add member", exact: true });
   await addButton.click();
@@ -220,7 +223,7 @@ test("deactivation confirms with focus on Cancel and stays open after a failure"
   await expect(page.getByRole("button", { name: "Actions for Tess Tester" })).toBeFocused();
 });
 
-test("a member another operator already changed reloads the list and says so", async ({ page }) => {
+test("a member another operator already changed reloads the list and says so in an error toast with no Retry", async ({ page }) => {
   await mockSession(page);
   const writes: Array<{ path: string; body: unknown }> = [];
   const quinn: Row = { ...tester, memberId: "quinn", displayName: "Quinn Participant", role: "participant" };
@@ -246,6 +249,11 @@ test("a member another operator already changed reloads the list and says so", a
   await expect(table.getByRole("row").filter({ hasText: "Quinn Participant" }).getByText("Ended")).toBeVisible();
   await expect(table.getByText("Tess Tester")).toBeVisible();
   expect(reads).toBe(readsBefore + 1);
+  // The toast comes from the app's one viewport, not Astryx's fallback.
+  await expect(page.locator("[data-astryx-toast-fallback]")).toHaveCount(0);
+
+  // The member is gone, so the same request can only fail again.
+  await expect(notifications(page).getByRole("button", { name: "Retry" })).toHaveCount(0);
 });
 
 test("a member list that cannot be found keeps the Members view unavailable", async ({ page }) => {
@@ -268,6 +276,20 @@ test("the member list fits narrow screens with a 44 px action target", async ({ 
   if (page.viewportSize()!.width < 768) {
     await expect(page.getByRole("columnheader")).toHaveCount(2);
   }
+});
+
+test("example roster members show why they have no actions while added members keep theirs", async ({ page }) => {
+  await mockSession(page);
+  const priya: Row = { ...owner, memberId: "example-operator", displayName: "Priya Shah", contactEmail: null, exampleRoster: true };
+  const daniel: Row = { ...tester, memberId: "example-reviewer", displayName: "Daniel Okafor", role: "reviewer", exampleRoster: true };
+  await mockDirectory(page, [priya, daniel, tester]);
+  await page.goto("/?view=members");
+  await expect(page.getByRole("button", { name: "Actions for Tess Tester" })).toBeVisible();
+  for (const member of [priya, daniel]) {
+    await expect(page.getByRole("button", { name: `Actions for ${member.displayName}` })).toHaveCount(0);
+    await expect(page.locator(`[data-example-roster="${member.memberId}"]`)).toBeVisible();
+  }
+  await expect(page.locator(`[data-example-roster="${tester.memberId}"]`)).toHaveCount(0);
 });
 
 for (const role of ["reviewer", "tester", "participant"] as const) {

@@ -1,4 +1,4 @@
-use std::{fmt, num::NonZeroU64};
+use std::{collections::HashMap, fmt, num::NonZeroU64};
 
 use chrono::{DateTime, NaiveDate, Utc};
 use serde::Serialize;
@@ -7,6 +7,7 @@ use sqlx::{Acquire, PgConnection, Postgres, Transaction, types::Json};
 
 use crate::{
     access::DEMO_WORKSPACE,
+    connector_contract,
     evidence_store::EvidenceStore,
     github_approval::{self, ApprovalSnapshot, Evaluation, Outcome, ReviewDecision, ReviewState},
     github_transport::{Capture, Repository, SourceError},
@@ -94,6 +95,54 @@ pub(crate) async fn review_capture(
     .bind(check_id)
     .fetch_optional(connection)
     .await?;
+    capture_at(location, evidence_store, check_id, repository).await
+}
+
+/// The review captures of several checks of a workspace, each a check ID and its repository, in
+/// their order, from one query. A capture that cannot be read fails only its own check.
+pub(crate) async fn review_captures(
+    connection: &mut PgConnection,
+    evidence_store: Option<&EvidenceStore>,
+    workspace: &str,
+    checks: &[(&str, &str)],
+) -> Result<Vec<Result<Option<ReviewCapture>, StoreError>>, StoreError> {
+    let ids: Vec<&str> = checks.iter().map(|(check_id, _)| *check_id).collect();
+    let mut locations: HashMap<String, CaptureLocation> = sqlx::query_as::<
+        _,
+        (String, Option<Json<serde_json::Value>>, Option<String>),
+    >(
+        "SELECT check_id, record, artifact_digest FROM github_change_captures WHERE workspace_id = $1 AND check_id = ANY($2)",
+    )
+    .bind(workspace)
+    .bind(&ids)
+    .fetch_all(connection)
+    .await?
+    .into_iter()
+    .map(|(check_id, record, artifact_digest)| {
+        (
+            check_id,
+            CaptureLocation {
+                record,
+                artifact_digest,
+            },
+        )
+    })
+    .collect();
+    let mut captures = Vec::with_capacity(checks.len());
+    for (check_id, repository) in checks {
+        let location = locations.remove(*check_id);
+        captures.push(capture_at(location, evidence_store, check_id, repository).await);
+    }
+    Ok(captures)
+}
+
+/// The review capture of a check from its stored location, if it has one.
+async fn capture_at(
+    location: Option<CaptureLocation>,
+    evidence_store: Option<&EvidenceStore>,
+    check_id: &str,
+    repository: &str,
+) -> Result<Option<ReviewCapture>, StoreError> {
     let Some(location) = location else {
         return if check_id.starts_with("github-approval-") {
             Err(StoreError::Artifact)
@@ -163,6 +212,18 @@ struct Observation {
     detail: String,
     recorded_at: DateTime<Utc>,
     source: &'static str,
+}
+
+impl Observation {
+    fn into_contract(self) -> connector_contract::Observation {
+        connector_contract::Observation {
+            key: self.id,
+            label: self.label.to_owned(),
+            detail: self.detail,
+            source: self.source.to_owned(),
+            observed_at: self.recorded_at,
+        }
+    }
 }
 
 /// Save a capture in the workspace already authorized by the caller.
@@ -253,11 +314,12 @@ async fn store(
     let encoded = serde_json::to_string(&document).map_err(|_| StoreError::Serialization)?;
     let (check_id, identity) = capture_identity(document)?;
     let outcome = record.evaluation.outcome;
-    let status = match outcome {
-        Outcome::Passed => "passed",
-        Outcome::Failed => "failed",
-        Outcome::InsufficientEvidence => "insufficient_evidence",
-    };
+    let coverage = connector_contract::github::coverage(
+        &record.snapshot,
+        record.review_failure,
+        record.dismissal_failure,
+    );
+    let status = connector_contract::github::outcome(&coverage, outcome).as_str();
     let (title, description) = if source.is_some() {
         (
             format!("Synthetic change approval #{number}"),
@@ -309,6 +371,7 @@ async fn store(
         .execute(&mut *write)
         .await?;
 
+        let facts = observations(&record, recorded_at);
         sqlx::query(
             "INSERT INTO observations (workspace_id, id, check_id, label, detail, recorded_at, source)
              SELECT $1, $2 || ':' || facts.id, $2, facts.label, facts.detail, facts.recorded_at, facts.source
@@ -317,9 +380,24 @@ async fn store(
         )
         .bind(workspace)
         .bind(&check_id)
-        .bind(Json(observations(&record, recorded_at)))
+        .bind(Json(&facts))
         .execute(&mut *write)
         .await?;
+
+        let result = connector_contract::github::result(
+            connector_contract::github::collection(
+                record.repository_id,
+                &record.repository,
+                number,
+                coverage,
+                recorded_at,
+            ),
+            outcome,
+            facts.into_iter().map(Observation::into_contract).collect(),
+        );
+        connector_contract::store::record_capture(&mut write, workspace, &check_id, &result)
+            .await
+            .map_err(|_| StoreError::Database)?;
     } else {
         let existing: CaptureLocation = sqlx::query_as(
             "SELECT record, artifact_digest FROM github_change_captures
@@ -634,7 +712,7 @@ mod tests {
             64
         );
         let original = serde_json::to_value(
-            checks::read(&mut tx, Some(&operator_a), Some(&first.check_id))
+            checks::read(&mut tx, Some(&operator_a), &first.check_id)
                 .await
                 .unwrap(),
         )
@@ -687,14 +765,14 @@ mod tests {
             assert_eq!(first.check_id, repeat.check_id);
         }
         let revisited = serde_json::to_value(
-            checks::read(&mut tx, Some(&operator_a), Some(&first.check_id))
+            checks::read(&mut tx, Some(&operator_a), &first.check_id)
                 .await
                 .unwrap(),
         )
         .unwrap();
         assert_eq!(revisited, original);
         assert!(
-            checks::read(&mut tx, Some(&operator_b), Some(&first.check_id))
+            checks::read(&mut tx, Some(&operator_b), &first.check_id)
                 .await
                 .unwrap()
                 .is_empty()
@@ -728,7 +806,7 @@ mod tests {
         assert_eq!(partial_record.0["reviewFailure"], "rate_limited");
         assert_eq!(partial_record.0["dismissalFailure"], "scope_denied");
         let partial_check = serde_json::to_value(
-            checks::read(&mut tx, Some(&operator_a), Some(&changed.check_id))
+            checks::read(&mut tx, Some(&operator_a), &changed.check_id)
                 .await
                 .unwrap(),
         )
@@ -756,6 +834,7 @@ mod tests {
             "insufficient_evidence"
         );
 
+        let demo_checks_before = check_count(&mut tx, DEMO_WORKSPACE).await;
         let forbidden = store_capture(
             &mut tx,
             None,
@@ -766,7 +845,10 @@ mod tests {
         )
         .await;
         assert!(matches!(forbidden, Err(StoreError::DemoWorkspace)));
-        assert_eq!(check_count(&mut tx, DEMO_WORKSPACE).await, 0);
+        assert_eq!(
+            check_count(&mut tx, DEMO_WORKSPACE).await,
+            demo_checks_before
+        );
 
         sqlx::query("DELETE FROM github_change_captures WHERE workspace_id = 'capture-b'")
             .execute(&mut *tx)

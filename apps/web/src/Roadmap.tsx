@@ -1,4 +1,3 @@
-import { Badge } from "@astryxdesign/core/Badge";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Divider } from "@astryxdesign/core/Divider";
@@ -11,6 +10,8 @@ import { ProgressBar } from "@astryxdesign/core/ProgressBar";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useEffect, useMemo, useState } from "react";
+import { DateText } from "./ui/DateText";
+import { LifecycleText } from "./ui/status/LifecycleText";
 import { WorkspacePending } from "./WorkspaceFeedback";
 
 const refreshInterval = 45_000;
@@ -60,12 +61,6 @@ type CatalogState =
   | { phase: "loading" }
   | { phase: "error" }
   | { phase: "ready"; catalog: Catalog };
-
-const syncDate = new Intl.DateTimeFormat("en-GB", {
-  dateStyle: "medium",
-  timeStyle: "long",
-  timeZone: "UTC",
-});
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -248,7 +243,7 @@ function RoadmapPlan({ milestones, repository }: Catalog) {
         {sync.snapshot && (
           <Text as="p" type="supporting" color="secondary">
             Last successful GitHub sync{" "}
-            <time dateTime={sync.snapshot.syncedAt}>{syncDate.format(new Date(sync.snapshot.syncedAt))}</time>
+            <DateText value={sync.snapshot.syncedAt} withTime />
           </Text>
         )}
         {sync.snapshot && (
@@ -301,7 +296,7 @@ function RoadmapPlan({ milestones, repository }: Catalog) {
                       })}
                     </VStack>
                   }
-                  endContent={<Badge label={statusLabels[item.status]} />}
+                  endContent={<LifecycleText kind="roadmap" state={item.status} />}
                 />
               ))}
             </List>

@@ -1,41 +1,64 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
+import { HStack } from "@astryxdesign/core/HStack";
 import { Code } from "@astryxdesign/core/Code";
 import { Divider } from "@astryxdesign/core/Divider";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Heading } from "@astryxdesign/core/Heading";
 import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
-import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { VStack } from "@astryxdesign/core/VStack";
-import { useEffect, useRef, useState, type FormEvent } from "react";
-import { ApiError } from "./api";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { ApiError, type WorkspaceAccess } from "./api";
+import { collectionBlock, CollectionNotice, collectionRefusals } from "./connectors/CollectionNotice";
+import { loadInventory, type Connector } from "./connectors/transport";
+import { ControlApiError } from "./controls/transport";
 import { EvidenceSignIn } from "./EvidenceAccess";
 import ConnectionVerification from "./github-connection/ConnectionVerification";
+import GitHubRepositories from "./github-connection/GitHubRepositories";
+import { connectorRequest } from "./github-connection/request";
+import {
+  repositoryTarget,
+  RepositorySelect,
+  selectedRepositories,
+  type SelectedRepository,
+} from "./github-connection/RepositorySelect";
+import { useRepositories } from "./github-connection/useRepositories";
 import GitHubWindow from "./GitHubWindow";
 import { evidenceHref } from "./WorkspaceOverview";
 import { WorkspacePending } from "./WorkspaceFeedback";
+import { views } from "./workspace-nav";
 
 const connectorPath = "/api/connectors/github";
 const maxPullRequestNumber = 4_294_967_295;
 
 type ConnectionScope = { workspaceId: string; memberId: string };
-type ConfiguredConnection = ConnectionScope & { configured: true; repository: string };
+/** `repository` is the deployment's own repository; a deployment that names none leaves it out. */
+type ConfiguredConnection = ConnectionScope & { configured: true; repository?: string };
 type Connection = ConfiguredConnection | (ConnectionScope & { configured: false });
 type AccessFailure = "sign_in" | "denied";
 type State =
   | { kind: "loading" | "error" | AccessFailure }
-  | { kind: "ready"; connection: Connection; signal: AbortSignal };
+  | { kind: "ready"; connection: Connection; connector: Connector | undefined; signal: AbortSignal };
 
 function accessFailure(error: unknown): AccessFailure | undefined {
   if (error instanceof ApiError && error.status === 401) return "sign_in";
   if (error instanceof ApiError && error.status === 403) return "denied";
 }
 
-async function connectorRequest(path: string, options: RequestInit): Promise<unknown> {
-  const response = await fetch(path, { ...options, cache: "no-store" });
-  if (!response.ok) throw new ApiError(response.status);
-  return response.json();
+/** When the inventory cannot be read, the last known state stays and the server still refuses what it must. */
+async function loadGitHubConnector(
+  scope: ConnectionScope,
+  signal: AbortSignal,
+  lastKnown: Connector | undefined,
+): Promise<Connector | undefined> {
+  const access: WorkspaceAccess = { ...scope, role: "operator" };
+  try {
+    return (await loadInventory(access, signal)).find((item) => item.provider === "github");
+  } catch (error) {
+    if (accessFailure(error)) throw error;
+    return lastKnown;
+  }
 }
 
 async function loadConnection(signal: AbortSignal): Promise<Connection> {
@@ -48,11 +71,18 @@ async function loadConnection(signal: AbortSignal): Promise<Connection> {
   }
   const scope = { workspaceId: payload.workspaceId, memberId: payload.memberId };
   if (!payload.configured) return { ...scope, configured: false };
-  if (!("repository" in payload) || typeof payload.repository !== "string"
-    || !/^[\w.-]+\/[\w.-]+$/.test(payload.repository)) {
+  const repository = "repository" in payload ? payload.repository : undefined;
+  if (repository === undefined || repository === null) return { ...scope, configured: true };
+  if (typeof repository !== "string" || !/^[\w.-]+\/[\w.-]+$/.test(repository)) {
     throw new Error("Invalid configured repository");
   }
-  return { ...scope, configured: true, repository: payload.repository };
+  return { ...scope, configured: true, repository };
+}
+
+function sameConnector(previous: Connector | undefined, next: Connector | undefined) {
+  const facts = (connector: Connector | undefined) =>
+    JSON.stringify([connector?.collection, connector?.disconnected, connector?.collectedResource]);
+  return facts(previous) === facts(next);
 }
 
 function sameConnection(previous: Connection | undefined, next: Connection) {
@@ -61,26 +91,38 @@ function sameConnection(previous: Connection | undefined, next: Connection) {
     && (!previous.configured || (next.configured && previous.repository === next.repository));
 }
 
+function captureError(failure: unknown) {
+  const code = failure instanceof ControlApiError ? failure.code : undefined;
+  return (code && collectionRefusals.get(code)) || "Could not record this pull request. Try again.";
+}
+
 function CapturePullRequest({
   connection,
   signal,
+  blocked,
+  selected,
   onAccessFailure,
 }: {
   connection: ConfiguredConnection;
   signal: AbortSignal;
+  blocked: boolean;
+  selected: SelectedRepository[];
   onAccessFailure: (error: unknown) => boolean;
 }) {
   const [number, setNumber] = useState("");
+  const [chosen, setChosen] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const submitting = useRef(false);
   const value = number.trim();
   const pullRequest = Number(value);
-  const valid = /^[0-9]+$/.test(value) && pullRequest > 0 && pullRequest <= maxPullRequestNumber;
+  const repositoryId = repositoryTarget(selected, chosen);
+  const valid = /^[0-9]+$/.test(value) && pullRequest > 0 && pullRequest <= maxPullRequestNumber
+    && (selected.length < 2 || repositoryId !== undefined);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (signal.aborted || submitting.current || !valid) return;
+    if (signal.aborted || submitting.current || !valid || blocked) return;
     submitting.current = true;
     setBusy(true);
     setError("");
@@ -88,7 +130,11 @@ function CapturePullRequest({
       const payload = await connectorRequest(`${connectorPath}/capture`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ workspaceId: connection.workspaceId, pullRequest }),
+        body: JSON.stringify({
+          workspaceId: connection.workspaceId,
+          pullRequest,
+          ...(repositoryId !== undefined ? { repositoryId } : {}),
+        }),
         signal,
       });
       if (signal.aborted) return;
@@ -99,7 +145,7 @@ function CapturePullRequest({
       window.location.assign(evidenceHref(payload.checkId));
     } catch (failure) {
       if (signal.aborted) return;
-      if (!onAccessFailure(failure)) setError("Could not record this pull request. Try again.");
+      if (!onAccessFailure(failure)) setError(captureError(failure));
       submitting.current = false;
       setBusy(false);
     }
@@ -109,6 +155,7 @@ function CapturePullRequest({
     <form onSubmit={(event) => void submit(event)}>
       <VStack gap={4}>
         <Heading level={2}>Single pull request</Heading>
+        <RepositorySelect selected={selected} value={chosen} onChange={setChosen} isDisabled={busy} />
         <TextInput
           label="Pull request number"
           type="text"
@@ -119,10 +166,65 @@ function CapturePullRequest({
           value={number}
           onChange={setNumber}
         />
-        {error && <Text as="p" role="alert">{error}</Text>}
-        <Button type="submit" label="Record pull request" isLoading={busy} isDisabled={!valid} />
+        {error && <Banner status="error" role="alert" title={error} />}
+        <Button type="submit" label="Record pull request" isLoading={busy} isDisabled={!valid || blocked} />
       </VStack>
     </form>
+  );
+}
+
+function ConfiguredView({
+  connection,
+  connector,
+  signal,
+  onAccessFailure,
+}: {
+  connection: ConfiguredConnection;
+  connector: Connector | undefined;
+  signal: AbortSignal;
+  onAccessFailure: (error: unknown) => boolean;
+}) {
+  const repositories = useRepositories(connection, signal, onAccessFailure);
+  const selected = selectedRepositories(repositories.state);
+  // The deployment's configured repository is read only until a repository is decided.
+  const bootstrapRead = repositories.state.kind === "ready"
+    && repositories.state.report.repositories.every((repository) => repository.decision === null);
+  const blocked = collectionBlock(connector) !== undefined;
+  return (
+    <VStack gap={6} style={{ overflowWrap: "anywhere" }}>
+      <VStack gap={6} maxWidth="26rem">
+        {connector && <CollectionNotice connector={connector} />}
+        {connection.repository && bootstrapRead && (
+          <MetadataList label={{ position: "top" }}>
+            <MetadataListItem label="Repository">
+              <Code>{connection.repository}</Code>
+            </MetadataListItem>
+          </MetadataList>
+        )}
+        <HStack><Button label="Manage connectors" variant="secondary" href={views.connectors.href} /></HStack>
+      </VStack>
+      <GitHubRepositories scope={connection} repositories={repositories} onAccessFailure={onAccessFailure} />
+      <VStack gap={6} maxWidth="26rem">
+        <ConnectionVerification scope={connection} signal={signal} onAccessFailure={onAccessFailure} />
+        <Divider />
+        <CapturePullRequest
+          connection={connection}
+          signal={signal}
+          blocked={blocked}
+          selected={selected}
+          onAccessFailure={onAccessFailure}
+        />
+        <Divider />
+        <GitHubWindow
+          workspaceId={connection.workspaceId}
+          memberId={connection.memberId}
+          signal={signal}
+          blocked={blocked}
+          repositories={selected}
+          onAccessFailure={onAccessFailure}
+        />
+      </VStack>
+    </VStack>
   );
 }
 
@@ -137,18 +239,19 @@ export default function GitHubConnection() {
     setAttempt((value) => value + 1);
   }
 
-  function handleAccessFailure(error: unknown) {
+  const handleAccessFailure = useCallback((error: unknown) => {
     const kind = accessFailure(error);
     if (!kind) return false;
     lifetime.current?.abort();
     setState({ kind });
     return true;
-  }
+  }, []);
 
   useEffect(() => {
     const controller = new AbortController();
     lifetime.current = controller;
     let current: Connection | undefined;
+    let currentConnector: Connector | undefined;
     let capture: AbortController | undefined;
     let checking = false;
 
@@ -159,13 +262,28 @@ export default function GitHubConnection() {
         const connection = await loadConnection(
           AbortSignal.any([controller.signal, AbortSignal.timeout(5_000)]),
         );
-        if (controller.signal.aborted || sameConnection(current, connection)) return;
+        const unchanged = sameConnection(current, connection);
+        const connector = connection.configured
+          ? await loadGitHubConnector(
+            connection,
+            AbortSignal.any([controller.signal, AbortSignal.timeout(5_000)]),
+            unchanged ? currentConnector : undefined,
+          )
+          : undefined;
+        if (controller.signal.aborted) return;
+        if (unchanged && sameConnector(currentConnector, connector)) return;
+        currentConnector = connector;
+        if (unchanged) {
+          setState((state) => (state.kind === "ready" ? { ...state, connector } : state));
+          return;
+        }
         capture?.abort();
         capture = new AbortController();
         current = connection;
         setState({
           kind: "ready",
           connection,
+          connector,
           signal: AbortSignal.any([controller.signal, capture.signal]),
         });
       } catch (error) {
@@ -219,36 +337,13 @@ export default function GitHubConnection() {
     case "ready":
       return state.connection.configured
         ? (
-          <VStack
-            key={JSON.stringify([state.connection.workspaceId, state.connection.memberId, state.connection.repository])}
-            gap={6}
-            maxWidth="26rem"
-            style={{ overflowWrap: "anywhere" }}
-          >
-            <MetadataList label={{ position: "top" }}>
-              <MetadataListItem label="Repository">
-                <Code>{state.connection.repository}</Code>
-              </MetadataListItem>
-            </MetadataList>
-            <ConnectionVerification
-              scope={state.connection}
-              signal={state.signal}
-              onAccessFailure={handleAccessFailure}
-            />
-            <Divider />
-            <CapturePullRequest
-              connection={state.connection}
-              signal={state.signal}
-              onAccessFailure={handleAccessFailure}
-            />
-            <Divider />
-            <GitHubWindow
-              workspaceId={state.connection.workspaceId}
-              memberId={state.connection.memberId}
-              signal={state.signal}
-              onAccessFailure={handleAccessFailure}
-            />
-          </VStack>
+          <ConfiguredView
+            key={JSON.stringify([state.connection.workspaceId, state.connection.memberId, state.connection.repository ?? null])}
+            connection={state.connection}
+            connector={state.connector}
+            signal={state.signal}
+            onAccessFailure={handleAccessFailure}
+          />
         )
         : (
           <EmptyState

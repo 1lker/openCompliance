@@ -1,11 +1,13 @@
-import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { Control } from "../src/controls/transport";
 import type { components } from "../src/generated/schema";
+import { scanAccessibility } from "./support/accessibility";
+import { notifications } from "./support/toast";
 
 type Attach = components["schemas"]["AttachFrameworkReference"];
 type Reference = components["schemas"]["FrameworkReference"];
+type Requirement = components["schemas"]["ControlRequirement"];
 const operator = { workspaceId: "framework-fixture", memberId: "fixture-operator", role: "operator" } satisfies WorkspaceAccess;
 const control: Control = {
   id: "12", title: "Review production changes", objective: "Review changes before release.", scope: "Production",
@@ -15,6 +17,19 @@ const control: Control = {
 };
 const other = { ...control, id: "13", title: "Verify temporary access" };
 const referencesPath = /\/api\/controls\/12\/framework-references(?:\?|$)/;
+const requirementsPath = /\/api\/framework-packs\/controls\/12\/requirements(?:\?|$)/;
+function mapping(fields: Partial<Requirement> & Pick<Requirement, "framework" | "packName" | "edition" | "requirementIdentifier" | "requirementTitle">): Requirement {
+  return {
+    origin: "shipped", packActive: true, legacyFramework: null, controlRevision: 1,
+    mappedByMemberId: "prior-operator", mappedAt: "2026-12-03T20:23:13Z", ...fields,
+  };
+}
+const soc2 = mapping({ framework: "aicpa-soc2-security", packName: "SOC 2 Security (Common Criteria)", edition: "2017",
+  legacyFramework: "soc2", requirementIdentifier: "CC6.1", requirementTitle: "Logical access security" });
+const iso = mapping({ framework: "iso-iec-27001", packName: "ISO/IEC 27001", edition: "2022",
+  legacyFramework: "iso27001", requirementIdentifier: "A.5.17", requirementTitle: "Authentication information" });
+const gdpr = mapping({ framework: "eu-gdpr", packName: "GDPR", edition: "2016-679",
+  requirementIdentifier: "ART-32", requirementTitle: "Security of processing" });
 const historical: Reference = {
   id: "20", framework: "iso27001", edition: "2022", referenceCode: "A.8.32",
   controlRevision: 1, mappedByMemberId: "prior-operator", mappedAt: "2026-12-01T10:11:12Z",
@@ -26,6 +41,7 @@ const replay: Reference = {
 
 async function mockWorkspace(page: Page, current = () => control, access: () => WorkspaceAccess = () => operator) {
   await page.route("**/api/session", (route) => route.fulfill({ json: access() }));
+  await page.route(requirementsPath, (route) => route.fulfill({ json: { access: access(), requirements: [], nextBefore: null } }));
   await page.route("**/api/controls", (route) => route.fulfill({ json: { access: access(), controls: [current(), other], nextBefore: null } }));
 }
 
@@ -85,27 +101,30 @@ test("loads citations lazily, retries canonical input and keeps the original map
   const form = await addCitation(page, section, "NIST CSF", " 2.0 ", "https://fixture.invalid/citation");
   const submit = form.getByRole("button", { name: "Save framework reference" });
   await submit.click();
-  await expect(form.getByRole("alert")).toContainText("Enter an edition");
+  // The check belongs to the reference code, so it shows on that field and not in the form's error banner.
+  await expect(form.getByRole("textbox", { name: /^Reference code/ })).toHaveAttribute("aria-invalid", "true");
+  await expect(form.getByRole("textbox", { name: /^Edition/ })).not.toHaveAttribute("aria-invalid", "true");
+  await expect(form.getByRole("alert")).toHaveCount(0);
   expect(writes).toHaveLength(0);
   await form.getByRole("textbox", { name: /^Reference code/ }).fill(" gv.oc-01 ");
   await submit.click();
   await expect(form.getByRole("alert")).toContainText("Could not save the framework reference.");
   await form.getByRole("textbox", { name: /^Reference code/ }).fill("GV.OC-01");
   await submit.click();
-  await expect(section.getByRole("status").filter({ hasText: "Framework reference already recorded." })).toBeVisible();
+  await expect(notifications(page).getByText("Framework reference already recorded.")).toBeVisible();
   expect(writes).toEqual(Array.from({ length: 2 }, () => ({
     workspaceId: operator.workspaceId, memberId: operator.memberId, expectedRevision: 2,
     framework: "nist_csf", edition: "2.0", referenceCode: "GV.OC-01",
   })));
   const current = list.getByRole("listitem").filter({ hasText: "NIST CSF" });
   await expect(current).toContainText("Control revision 2");
-  await expect(current).toContainText("Mapped by another-operator");
+  await expect(list.getByText("another-operator")).toHaveCount(0);
   await expect(current.locator(`time[datetime="${replay.mappedAt}"]`)).toBeVisible();
   await expect(list.getByRole("listitem")).toHaveCount(2);
   await expect(list.getByRole("link")).toHaveCount(0);
   await expect(list).not.toContainText(privateFields.sourceUrl);
   await expect(list).not.toContainText(privateFields.standardText);
-  const accessibility = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
+  const accessibility = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
   expect(accessibility.violations.map(({ id }) => id)).toEqual([]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
 });
@@ -151,7 +170,7 @@ test("requires explicit reload and re-entry on a changed revision and preserves 
   await form.getByRole("textbox", { name: /^Edition/ }).fill("V8-1");
   await form.getByRole("textbox", { name: /^Reference code/ }).fill("4.1");
   await form.getByRole("button", { name: "Save framework reference" }).click();
-  await expect(section.getByRole("status").filter({ hasText: "Framework reference saved." })).toBeVisible();
+  await expect(notifications(page).getByText("Framework reference saved.")).toBeVisible();
   const list = section.getByRole("list", { name: "Control framework references", exact: true });
   const current = list.getByRole("listitem").filter({ hasText: "CIS Controls" });
   await expect(current).toContainText("Control revision 3");
@@ -227,4 +246,88 @@ test("aborts a held control-specific read on selection change and blocks reviewe
   await expect(page.getByRole("heading", { name: "View unavailable" })).toBeVisible();
   await expect(page.getByRole("button", { name: "View framework references" })).toHaveCount(0);
   expect(reads).toBe(operatorReads);
+});
+
+test("lists a control mapped only to GDPR, which has no recorded citation", async ({ page }) => {
+  await mockWorkspace(page);
+  await page.route(requirementsPath, (route) => route.fulfill({ json: { access: operator, requirements: [gdpr], nextBefore: null } }));
+  await page.route(referencesPath, (route) => route.fulfill({ json: { access: operator, references: [], nextBefore: null } }));
+
+  await page.goto("/?view=controls");
+  const section = await openReferences(page);
+  const list = section.getByRole("list", { name: "Control framework references", exact: true });
+  await expect(list.getByRole("listitem")).toHaveCount(1);
+  const row = list.getByRole("listitem").filter({ hasText: "GDPR" });
+  await expect(row).toContainText("ART-32");
+  await expect(row).toContainText("Security of processing");
+  await expect(row).toContainText("Edition 2016-679");
+  await expect(row.locator('time[datetime="2026-12-03T20:23:13Z"]')).toBeVisible();
+  await expect(section.getByText("No framework references recorded.")).toHaveCount(0);
+});
+
+test("lists every pack requirement across pages with its framework and shows a recorded citation only once", async ({ page }) => {
+  await mockWorkspace(page);
+  const custom = mapping({ origin: "custom", framework: "internal-ops", packName: "Internal operations", edition: "2026",
+    requirementIdentifier: "OPS-7", requirementTitle: "Operational access review" });
+  const retired = mapping({ framework: "iso-iec-27001", packName: "ISO/IEC 27001", edition: "2013", packActive: false,
+    legacyFramework: "iso27001", requirementIdentifier: "A.9.4.2", requirementTitle: "Secure log-on procedures" });
+  const cursors: Array<string | null> = [];
+  await page.route(requirementsPath, (route) => {
+    const before = new URL(route.request().url()).searchParams.get("before");
+    cursors.push(before);
+    return route.fulfill({ json: before === null
+      ? { access: operator, requirements: [gdpr, soc2, iso], nextBefore: "40" }
+      : { access: operator, requirements: [custom, retired], nextBefore: null } });
+  });
+  // The ISO citation duplicates a mapped requirement; the NIST citation matches no pack.
+  const coveredCitation: Reference = { ...historical, id: "21", referenceCode: "A.5.17" };
+  await page.route(referencesPath, (route) => route.fulfill({
+    json: { access: operator, references: [replay, coveredCitation], nextBefore: null },
+  }));
+
+  await page.goto("/?view=controls");
+  const section = await openReferences(page);
+  const list = section.getByRole("list", { name: "Control framework references", exact: true });
+  await expect(list.getByRole("listitem")).toHaveCount(6);
+  expect(cursors).toEqual([null, "40"]);
+  for (const code of ["ART-32", "CC6.1", "A.5.17", "OPS-7", "A.9.4.2", "GV.OC-01"]) {
+    await expect(list.getByText(code, { exact: true })).toHaveCount(1);
+  }
+  await expect(list.getByRole("listitem").filter({ hasText: "SOC 2 Security (Common Criteria)" })).toContainText("Edition 2017");
+  await expect(list.getByRole("listitem").filter({ hasText: "NIST CSF" })).toContainText("GV.OC-01");
+
+  const custom_ = list.getByRole("listitem").filter({ hasText: "Internal operations" });
+  await expect(custom_).toContainText("Custom pack");
+  await expect(list.getByRole("listitem").filter({ hasText: "GDPR" })).not.toContainText("Custom pack");
+
+  // A requirement of an active pack opens in the Frameworks view; one of an inactive pack says so and has no link.
+  const link = list.getByRole("link", { name: /ART-32/ });
+  await expect(link).toHaveAttribute("href", /^\/frameworks\?pack=shipped%2Feu-gdpr%2F2016-679&requirement=ART-32$/);
+  const inactive = list.getByRole("listitem").filter({ hasText: "A.9.4.2" });
+  await expect(inactive).toContainText("Pack not active");
+  await expect(inactive.getByRole("link")).toHaveCount(0);
+  await expect(list.getByText("prior-operator")).toHaveCount(0);
+  const accessibility = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
+  expect(accessibility.violations.map(({ id }) => id)).toEqual([]);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
+});
+
+test("keeps recorded citations when the requirements cannot be read, and retries", async ({ page }) => {
+  await mockWorkspace(page);
+  let failing = true;
+  await page.route(requirementsPath, (route) => failing
+    ? route.fulfill({ status: 500, json: { error: "unavailable" } })
+    : route.fulfill({ json: { access: operator, requirements: [gdpr], nextBefore: null } }));
+  await page.route(referencesPath, (route) => route.fulfill({ json: { access: operator, references: [replay], nextBefore: null } }));
+
+  await page.goto("/?view=controls");
+  const section = await openReferences(page);
+  const list = section.getByRole("list", { name: "Control framework references", exact: true });
+  await expect(section.getByRole("alert").filter({ hasText: "Could not load framework requirements." })).toBeVisible();
+  await expect(list.getByRole("listitem")).toHaveCount(1);
+  await expect(list).toContainText("GV.OC-01");
+  failing = false;
+  await section.getByRole("button", { name: "Retry loading framework requirements" }).click();
+  await expect(list.getByRole("listitem")).toHaveCount(2);
+  await expect(section.getByRole("alert")).toHaveCount(0);
 });

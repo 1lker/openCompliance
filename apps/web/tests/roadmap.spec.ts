@@ -1,5 +1,5 @@
-import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
+import { scanAccessibility } from "./support/accessibility";
 
 const planPath = "**/roadmap.json";
 const progressPath = "**/roadmap-live/progress.json";
@@ -95,9 +95,8 @@ test("shows the roadmap plan when the live feed is unavailable", async ({ page, 
 
   const horizontalOverflow = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
   expect(horizontalOverflow).toBe(false);
-  const results = await new AxeBuilder({ page })
-    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22a", "wcag22aa"])
-    .analyze();
+  const results = await scanAccessibility(page, (axe) =>
+    axe.withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22a", "wcag22aa"]));
   expect(results.violations.map(({ id, nodes }) => ({ id, targets: nodes.map(({ target }) => target) }))).toEqual([]);
 });
 
@@ -133,6 +132,7 @@ test("refreshes GitHub coverage without counting a merge as roadmap completion",
   await expect(completion).toHaveAttribute("aria-valuetext", "1 of 3 complete");
   await expect(page.getByText("GitHub status covers 1 of 2 tracked pull requests.", { exact: true })).toBeVisible();
   await expect(page.getByText("GitHub status is current.", { exact: true })).toHaveCount(0);
+  await expect(page.getByText("Last successful GitHub sync 28 Nov 2026, 12:00 UTC", { exact: true })).toBeVisible();
 
   state = "MERGED";
   syncedAt = new Date(now.getTime() + 45_000).toISOString();

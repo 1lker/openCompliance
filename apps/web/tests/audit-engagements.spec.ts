@@ -1,5 +1,9 @@
-import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
+import { mockPeriodPreview } from "./periodPreviewMock";
+import { scanAccessibility } from "./support/accessibility";
+import { releasedTeam } from "./support/auditTeam";
+import { routeChecks } from "./support/checkRoutes";
+import { notifications } from "./support/toast";
 
 const scope = { workspaceId: "alpha", memberId: "operator" };
 const reviewerScope = { workspaceId: "alpha", memberId: "auditor", role: "reviewer" as const };
@@ -7,6 +11,7 @@ const operatorAccess = { ...scope, role: "operator" as const };
 const digestA = `sha256:${"a".repeat(64)}`;
 const digestB = `sha256:${"b".repeat(64)}`;
 const docDigest = `sha256:${"c".repeat(64)}`;
+const captureDigest = `sha256:${"d".repeat(64)}`;
 
 const sampleCheck = {
   id: "check-1",
@@ -71,9 +76,8 @@ const outOfPeriodReport = {
 } as const;
 
 async function expectAccessible(page: Page) {
-  const results = await new AxeBuilder({ page })
-    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22a", "wcag22aa"])
-    .analyze();
+  const results = await scanAccessibility(page, (axe) =>
+    axe.withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22a", "wcag22aa"]));
   const violations = results.violations.map(({ id, nodes }) => ({
     id,
     nodes: nodes.map(({ target, failureSummary }) => ({ target, failureSummary })),
@@ -95,11 +99,12 @@ test("operator creates engagement with period checks, stable requestId retry, im
       id: "eng-older",
       workspaceId: "alpha",
       title: "Prior Q4 engagement",
-      reviewerMemberId: "auditor",
+      ...releasedTeam,
       periodFrom: "2025-10-01",
       periodUntil: "2025-12-31",
       createdByMemberId: "operator",
       createdAt: "2025-12-15T08:00:00Z",
+      periodState: "ended",
       revokedAt: null,
       revokedByMemberId: null,
     },
@@ -109,6 +114,12 @@ test("operator creates engagement with period checks, stable requestId retry, im
   let failRefreshAfterCreate = true;
   let listCalls = 0;
 
+  await mockPeriodPreview(page, {
+    "check-1": { date: "2026-01-12", kind: "checked" },
+    "check-outside": { date: "2026-01-25", kind: "checked" },
+    "report-1": { date: "2026-01-14", kind: "assessed" },
+    "report-2": { date: "2026-01-24", kind: "assessed" },
+  });
   await page.route("**/api/session", (route) => route.fulfill({ json: operatorAccess }));
   await page.route("**/api/workspace/members*", (route) => {
     const role = new URL(route.request().url()).searchParams.get("role");
@@ -120,7 +131,7 @@ test("operator creates engagement with period checks, stable requestId retry, im
       },
     });
   });
-  await page.route("**/api/checks", (route) => route.fulfill({
+  await routeChecks(page, (route) => route.fulfill({
     json: { checks: [sampleCheck, outsideCheck], access: operatorAccess },
   }));
   await page.route("**/api/checks/check-1/review", (route) => route.fulfill({
@@ -175,11 +186,12 @@ test("operator creates engagement with period checks, stable requestId retry, im
         id: "eng-new",
         workspaceId: "alpha",
         title: body.title,
-        reviewerMemberId: body.reviewerMemberId,
+        ...releasedTeam, accessStartsOn: body.accessStartsOn, accessEndsOn: body.accessEndsOn,
         periodFrom: body.periodFrom,
         periodUntil: body.periodUntil,
         createdByMemberId: "operator",
         createdAt: "2026-01-16T09:00:00Z",
+        periodState: "in_progress",
         revokedAt: null,
         revokedByMemberId: null,
       };
@@ -239,33 +251,52 @@ test("operator creates engagement with period checks, stable requestId retry, im
     target.revokedByMemberId = "operator";
     return route.fulfill({ json: target });
   });
+  const fingerprint = "9f86 d081 884c 7d65 9a2f eaa0 c55a d015 a3bf 4f1b 2b0b 822c d15d 6c15 b0f0 0a08";
+  const exported: Array<Record<string, unknown>> = [];
+  await page.route("**/api/audit-engagements/eng-new/exports", (route) => route.fulfill({
+    json: {
+      access: operatorAccess,
+      signingConfigured: true,
+      signingFingerprint: exported.length ? fingerprint : null,
+      exports: exported,
+      nextAfter: null,
+    },
+  }));
   await page.route("**/api/audit-engagements/eng-new/export", (route) => {
     expect(route.request().postDataJSON()).toEqual(scope);
+    exported.unshift({
+      id: "1",
+      exportedAt: "2026-01-17T09:30:00Z",
+      exportedBy: { id: "operator", displayName: "Priya Shah" },
+      packageDigest: digestB,
+      packageSize: 4_096,
+      keyFingerprint: fingerprint,
+      engagementState: "open",
+    });
     return route.fulfill({
       status: 200,
-      contentType: "application/json",
-      body: JSON.stringify({ formatVersion: 1, engagement: engagements[0] }),
+      contentType: "application/zip",
+      headers: { "x-package-digest": digestB },
+      body: Buffer.from("PK\u0005\u0006"),
     });
   });
 
   await page.goto("/?view=engagements");
-  await expect(page.getByRole("button", { name: "New engagement" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Create engagement", exact: true })).toBeVisible();
   await expectNoHorizontalOverflow(page);
 
-  await page.getByRole("button", { name: "New engagement" }).click();
-  await expect(page.getByRole("heading", { name: "Create audit engagement" })).toBeFocused();
+  await page.getByRole("button", { name: "Create engagement", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: "Create audit engagement" })).toBeVisible();
 
   await page.getByLabel("Engagement title").fill("January sample");
-  const reviewerSelector = page.getByRole("combobox", { name: /Reviewer member ID/ });
-  await reviewerSelector.click();
-  await page.getByRole("option", { name: "auditor", exact: true }).click();
-  await expect(reviewerSelector).toContainText("auditor");
-  await page.getByLabel("Period start (UTC, inclusive)").fill("2026-01-10");
-  await page.getByLabel("Period end (UTC, exclusive)").fill("2026-01-20");
+  await page.getByLabel("Audit period start").fill("2026-01-10");
+  await page.getByLabel("Audit period end").fill("2026-01-20");
+  await page.getByLabel("Access starts").fill("2026-12-01");
+  await page.getByLabel("Access ends").fill("2027-12-31");
 
   // Checks picker indicates period coverage and resolves exact digest from /api/checks/{id}/review
-  await expect(page.getByText("In period", { exact: true })).toBeVisible();
-  await expect(page.getByText("Outside period", { exact: true })).toBeVisible();
+  await expect(page.getByText("Checked 12 Jan 2026 · in period")).toBeVisible();
+  await expect(page.getByText("Checked 25 Jan 2026 · outside period")).toBeVisible();
   await page.getByRole("button", { name: "Select Production change approval" }).click();
   await expect(page.getByLabel("Selected evidence items").getByText(digestA)).toBeVisible();
 
@@ -273,28 +304,29 @@ test("operator creates engagement with period checks, stable requestId retry, im
   await page.getByRole("radio", { name: "External reports" }).click();
   await page.getByRole("button", { name: "Load reports for External API penetration test" }).click();
   await expect(page.getByText("pentest-jan-2026.pdf · Finding confirmed")).toBeVisible();
-  await page.getByRole("checkbox", { name: /Revision 1 · 2026-01-14/ }).check();
+  await page.getByRole("checkbox", { name: /Revision 1 · 14 Jan 2026/ }).check();
 
   // Manual exact-selection input also adds & deduplicates
   await page.getByRole("radio", { name: "Manual input" }).click();
-  await page.getByLabel("Check ID").fill("check-manual");
-  await page.getByLabel("Evidence revision digest").fill(digestB);
+  const drawer = page.getByRole("dialog", { name: "Create audit engagement" });
+  await drawer.getByLabel("Check ID").fill("check-manual");
+  await drawer.getByLabel("Evidence revision digest").fill(digestB);
   await page.getByRole("button", { name: "Add exact selection" }).click();
   await expect(page.getByText("Pin evidence selections (3 / 50)")).toBeVisible();
   await page.getByRole("button", { name: "Remove Check check-manual" }).click();
   await expect(page.getByText("Pin evidence selections (2 / 50)")).toBeVisible();
 
   // First attempt fails -> retry sends identical requestId
-  await page.getByRole("button", { name: "Create engagement" }).click();
+  await page.getByRole("dialog", { name: "Create audit engagement" }).getByRole("button", { name: "Create engagement" }).click();
   await expect(page.getByText("Could not create the audit engagement. Try again.")).toBeVisible();
-  await page.getByRole("button", { name: "Create engagement" }).click();
+  await page.getByRole("dialog", { name: "Create audit engagement" }).getByRole("button", { name: "Create engagement" }).click();
 
   expect(createdRequests).toHaveLength(2);
   expect(createdRequests[0]?.requestId).toBe(createdRequests[1]?.requestId);
   expect(String(createdRequests[0]?.requestId)).toMatch(/^[a-z0-9_-]{1,64}$/);
 
   // Create form retires immediately even when the subsequent list GET refresh fails
-  await expect(page.getByRole("heading", { name: "Create audit engagement" })).toHaveCount(0);
+  await expect(page.getByRole("dialog", { name: "Create audit engagement" })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "January sample" })).toBeVisible();
   await expect(page.getByText("Engagements list could not be refreshed")).toBeVisible();
 
@@ -303,15 +335,32 @@ test("operator creates engagement with period checks, stable requestId retry, im
   await page.getByRole("button", { name: "Load more engagements" }).click();
   await expect(page.getByRole("button", { name: /Prior Q4 engagement/ })).toBeVisible();
 
-  // Export handoff & revoke engagement while retaining operator read-only inspection
-  await page.getByRole("button", { name: "Export handoff" }).click();
-  await page.getByRole("button", { name: "Revoke engagement" }).click();
-  const dialog = page.getByRole("alertdialog", { name: "Revoke engagement access?" });
+  // Export a signed handoff package from its panel, then revoke while retaining operator read-only inspection
+  await page.getByRole("button", { name: "Export handoff" }).focus();
+  await page.keyboard.press("Enter");
+  const panel = page.getByRole("dialog", { name: "Export handoff package" });
+  await expect(panel.getByRole("heading", { name: "No package exported yet" })).toBeVisible();
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    panel.getByRole("button", { name: "Export package" }).click(),
+  ]);
+  expect(download.suggestedFilename()).toBe("open-compliance-audit-handoff.zip");
+  await expect(page.getByLabel("Notifications").getByText("Package exported")).toBeVisible();
+  await expect(panel.getByRole("list", { name: "Past exports" }).getByText("Priya Shah")).toBeVisible();
+  await expect(panel.getByRole("button", { name: "Copy signing key fingerprint" })).toBeVisible();
+  await expectAccessible(page);
+  await page.keyboard.press("Escape");
+  await expect(panel).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Export handoff" })).toBeFocused();
+  await page.getByRole("button", { name: "More engagement actions" }).click();
+  await page.getByRole("menuitem", { name: "Revoke engagement" }).click();
+  const dialog = page.getByRole("alertdialog", { name: "Revoke January sample?" });
   await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Cancel" })).toBeFocused();
   await dialog.getByRole("button", { name: "Revoke engagement" }).click();
 
   await expect(page.getByText("Engagement revoked")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Revoke engagement" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "More engagement actions" })).toHaveCount(0);
   await expectAccessible(page);
   await expectNoHorizontalOverflow(page);
 });
@@ -394,11 +443,12 @@ test("reviewer inspects pinned evidence strictly via engagement routes, handles 
               id: "eng-1",
               workspaceId: "alpha",
               title: "January audit",
-              reviewerMemberId: "auditor",
+              ...releasedTeam,
               periodFrom: "2026-01-10",
               periodUntil: "2026-01-20",
               createdByMemberId: "operator",
               createdAt: "2026-01-15T08:00:00Z",
+              periodState: "in_progress",
               revokedAt: null,
               revokedByMemberId: null,
             },
@@ -415,11 +465,12 @@ test("reviewer inspects pinned evidence strictly via engagement routes, handles 
           id: "eng-1",
           workspaceId: "alpha",
           title: "January audit",
-          reviewerMemberId: "auditor",
+          ...releasedTeam,
           periodFrom: "2026-01-10",
           periodUntil: "2026-01-20",
           createdByMemberId: "operator",
           createdAt: "2026-01-15T08:00:00Z",
+          periodState: "in_progress",
           revokedAt: null,
           revokedByMemberId: null,
         },
@@ -436,7 +487,7 @@ test("reviewer inspects pinned evidence strictly via engagement routes, handles 
       json: {
         access: reviewerScope,
         evidenceRevisionDigest: digestA,
-        captureDigest: null,
+        captureDigest,
         evidence: sampleCheck,
       },
     });
@@ -530,14 +581,20 @@ test("reviewer inspects pinned evidence strictly via engagement routes, handles 
   });
 
   await page.goto("/?view=engagements");
-  await expect(page.getByRole("button", { name: "New engagement" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Create engagement", exact: true })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Production change approval" })).toBeVisible();
   expect(forbiddenCalls).toBe(0);
+  // The receipt shows its digest the way the report panel does: shortened, with a copy button.
+  await expect(page.getByText("sha256:aaaaaa…aaaa", { exact: true })).toBeVisible();
+  await expect(page.getByText("sha256:dddddd…dddd", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Copy evidence revision digest" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Copy capture digest" })).toBeVisible();
+  for (const digest of [digestA, captureDigest]) await expect(page.getByText(digest, { exact: true })).toHaveCount(0);
 
   // Switch to pinned external report and verify report metadata
   await page.getByRole("button", { name: "Finding finding-1 / Report report-1 finding-1/report-1", exact: true }).click();
   await expect(page.getByRole("heading", { name: /External report · Revision 1/ })).toBeVisible();
-  await expect(page.getByText(docDigest)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Copy document digest" })).toBeVisible();
   await expect(page).toHaveURL((url) => url.searchParams.get("item") === "report");
 
   // Disposition retry keeps same requestId, rotates on input change, and retires form immediately before refresh
@@ -550,7 +607,8 @@ test("reviewer inspects pinned evidence strictly via engagement routes, handles 
   expect(feedbackPosts[0]?.requestId).not.toBe(feedbackPosts[1]?.requestId);
 
   // Committed disposition form is immediately retired even though GET /feedback refresh failed
-  await expect(page.getByRole("heading", { name: "Disposition recorded" })).toBeVisible();
+  await expect(notifications(page).getByText("Disposition recorded.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Record another disposition" })).toBeVisible();
   await expect(page.getByText("Could not load feedback ledger.")).toBeVisible();
   await page.getByRole("button", { name: "Retry" }).click();
 
@@ -601,11 +659,12 @@ test("clears stale engagement state on access mismatch, handles direct URL 404, 
           id: "eng-foreign",
           workspaceId: "beta",
           title: "Foreign engagement",
-          reviewerMemberId: "other-auditor",
+          ...releasedTeam,
           periodFrom: "2026-01-01",
           periodUntil: "2026-01-31",
           createdByMemberId: "operator",
           createdAt: "2026-01-05T08:00:00Z",
+          periodState: "in_progress",
           revokedAt: null,
           revokedByMemberId: null,
         },
@@ -641,16 +700,31 @@ test("clears stale engagement state on access mismatch, handles direct URL 404, 
   await expectNoHorizontalOverflow(page);
 });
 
+test("shows a reviewer with nothing assigned one empty state and no empty list", async ({ page }) => {
+  await page.route("**/api/session", (route) => route.fulfill({ json: reviewerScope }));
+  await page.route("**/api/audit-engagements", (route) => route.fulfill({
+    json: { access: reviewerScope, engagements: [], nextAfter: null },
+  }));
+
+  await page.goto("/?view=engagements");
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 2 })).toHaveCount(1);
+  await expect(page.getByRole("region", { name: "Engagements", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Create engagement" })).toHaveCount(0);
+  await expectAccessible(page);
+});
+
 test("withholds cached engagements until the new same-session scope is loaded", async ({ page }) => {
   const permitted = {
     id: "eng-permitted",
     workspaceId: reviewerScope.workspaceId,
     title: "Permitted engagement",
-    reviewerMemberId: reviewerScope.memberId,
+    ...releasedTeam,
     periodFrom: "2026-01-01",
     periodUntil: "2026-01-31",
     createdByMemberId: "operator",
     createdAt: "2026-01-05T08:00:00Z",
+    periodState: "in_progress",
     revokedAt: null,
     revokedByMemberId: null,
   };
@@ -698,11 +772,12 @@ test("displays pinned evidence 404 error without infinite refetch loop when enga
     id: "eng-404-evidence",
     workspaceId: "alpha",
     title: "Evidence 404 probe",
-    reviewerMemberId: "auditor",
+    ...releasedTeam,
     periodFrom: "2026-01-10",
     periodUntil: "2026-01-20",
     createdByMemberId: "operator",
     createdAt: "2026-01-15T08:00:00Z",
+    periodState: "in_progress",
     revokedAt: null,
     revokedByMemberId: null,
   };

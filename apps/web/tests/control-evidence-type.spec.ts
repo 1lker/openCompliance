@@ -1,0 +1,365 @@
+import { expect, test, type Page } from "@playwright/test";
+import type { WorkspaceAccess } from "../src/api";
+import type { Control } from "../src/controls/transport";
+import type { components } from "../src/generated/schema";
+import { scanAccessibility } from "./support/accessibility";
+import { fieldError } from "./support/fields";
+import { expectToastsClearedByForm, notifications } from "./support/toast";
+
+type Catalog = components["schemas"]["TestCatalog"];
+type Entry = components["schemas"]["TestCatalogEntry"];
+
+const controlsPath = /\/api\/controls(?:\?|$)/;
+const operator: WorkspaceAccess = { workspaceId: "northwind", memberId: "priya-shah", role: "operator" };
+
+const GITHUB_RULE = "github.change-approval@1";
+const GOOGLE_RULE = "google-workspace.selected-super-admin-2sv@1";
+
+const base: Control = {
+  id: "1",
+  title: "",
+  objective: "Keep the evidence this control needs.",
+  scope: "Production systems",
+  ownerMemberId: operator.memberId,
+  ownerActive: true,
+  applicability: "applicable",
+  applicabilityRationale: null,
+  nextReviewOn: "2027-03-01",
+  createdByMemberId: operator.memberId,
+  createdAt: "2026-12-02T12:00:00Z",
+  revision: 1,
+  revisedByMemberId: operator.memberId,
+  revisedAt: "2026-12-02T12:00:00Z",
+};
+const twoStep: Control = {
+  ...base, id: "5", title: "Two-step verification for administrators",
+  evidenceCadence: "continuous_automated", automatedRule: GOOGLE_RULE,
+};
+const approval: Control = {
+  ...base, id: "4", title: "Independent approval of production changes",
+  evidenceCadence: "continuous_automated", automatedRule: GITHUB_RULE,
+};
+const recurring: Control = {
+  ...base, id: "3", title: "Quarterly access review",
+  evidenceCadence: "periodic_manual", evidenceInterval: "quarterly", evidenceGraceDays: 10,
+};
+const policy: Control = { ...base, id: "2", title: "Information security policy", evidenceCadence: "policy" };
+const record: Control = { ...base, id: "6", title: "Incident register", evidenceCadence: "event_driven" };
+const design: Control = { ...base, id: "7", title: "Network segmentation design", evidenceCadence: "one_time_design" };
+const handWritten: Control = { ...base, id: "1", title: "Vendor onboarding checklist" };
+const all = [design, twoStep, approval, recurring, policy, record, handWritten];
+
+function entry(provider: "github" | "google_workspace", health: Entry["connectorHealth"]): Entry {
+  const github = provider === "github";
+  const version = github ? GITHUB_RULE : GOOGLE_RULE;
+  return {
+    ruleId: version.slice(0, version.lastIndexOf("@")), title: github ? "Change approval" : "Super admin 2-Step Verification", provider, version,
+    permissions: [], resourceScope: github ? "Merged pull requests." : "The selected super admin accounts.",
+    cadence: github ? { kind: "scheduled", intervalHours: 24 } : { kind: "on_request" },
+    requirements: [], howToFix: "Connect the source and run the test.",
+    versions: [{ version, checks: "It checks.", passesWhen: "It passes.", failsWhen: "It fails.", insufficientWhen: "It cannot read." }],
+    connectorHealth: health, state: health === "not_configured" ? "disabled" : "never_run", scopes: [],
+  };
+}
+
+const catalog: Catalog = {
+  access: operator,
+  entries: [entry("github", "configured"), entry("google_workspace", "not_configured")],
+  unknown: [],
+};
+
+async function mockSession(page: Page) {
+  await page.route("**/api/session", (route) => route.fulfill({ json: operator }));
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+  await page.route("**/api/test-catalog", (route) => route.fulfill({ json: catalog }));
+}
+
+/** The register as the API serves it: the evidence type filter is applied by the server. */
+async function mockRegister(page: Page, requests: (string | null)[] = []) {
+  await page.route(controlsPath, (route) => {
+    if (route.request().method() !== "GET") return route.fallback();
+    const evidence = new URL(route.request().url()).searchParams.get("evidenceCadence");
+    requests.push(evidence);
+    const controls = evidence ? all.filter((control) => (control.evidenceCadence ?? "not_set") === evidence) : all;
+    return route.fulfill({ json: { access: operator, controls, nextBefore: null } });
+  });
+}
+
+test("shows the evidence type of every control and, for an automated one, its test and connection", async ({ page }) => {
+  await mockSession(page);
+  await mockRegister(page);
+  await page.goto("/?view=controls");
+
+  const table = page.getByRole("table", { name: "Control definitions" });
+  await expect(table.getByRole("columnheader", { name: "Evidence type" })).toBeVisible();
+  const row = (title: string) => table.getByRole("row").filter({ has: page.getByRole("button", { name: title }) });
+  await expect(row(twoStep.title)).toContainText("Automated test");
+  await expect(row(recurring.title)).toContainText("Recurring evidence");
+  await expect(row(policy.title)).toContainText("Policy");
+  await expect(row(record.title)).toContainText("Record");
+  await expect(row(design.title)).toContainText("Design evidence");
+  await expect(row(handWritten.title)).toContainText("Not set");
+
+  await page.getByRole("button", { name: twoStep.title }).click();
+  const detail = page.getByRole("region", { name: twoStep.title, exact: true });
+  await expect(detail.getByText("Evidence type", { exact: true })).toHaveCount(1);
+  await expect(detail.getByText("Automated test", { exact: true }).first()).toBeVisible();
+  const test = detail.getByRole("region", { name: "Automated test" });
+  await expect(test.getByRole("link", { name: "Super admin 2-Step Verification" }))
+    .toHaveAttribute("href", `/tests?rule=${encodeURIComponent("google-workspace.selected-super-admin-2sv")}`);
+  await expect(test.getByText("Version 1", { exact: true })).toBeVisible();
+  await expect(test.getByText("Google Workspace", { exact: true })).toBeVisible();
+  await expect(test.getByText("Not connected", { exact: true })).toBeVisible();
+  await expect(test.getByRole("link", { name: "Open Google Workspace" })).toBeVisible();
+  await expect(detail.getByText(/passed|passing|compliant/i)).toHaveCount(0);
+  const accessibility = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
+  expect(accessibility.violations.map(({ id }) => id)).toEqual([]);
+
+  await page.getByRole("button", { name: approval.title }).click();
+  const connected = page.getByRole("region", { name: approval.title, exact: true }).getByRole("region", { name: "Automated test" });
+  await expect(connected.getByText("Connected", { exact: true })).toBeVisible();
+  await expect(connected.getByText("GitHub", { exact: true })).toBeVisible();
+
+  await page.getByRole("button", { name: policy.title }).click();
+  const plain = page.getByRole("region", { name: policy.title, exact: true });
+  await expect(plain.getByText("Policy", { exact: true })).toBeVisible();
+  await expect(plain.getByRole("region", { name: "Automated test" })).toHaveCount(0);
+
+  await page.getByRole("button", { name: handWritten.title }).click();
+  await expect(page.getByRole("region", { name: handWritten.title, exact: true }).getByText("Not set", { exact: true })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
+});
+
+test("filters the register by evidence type in the URL and keeps the filter on reload", async ({ page }) => {
+  await mockSession(page);
+  const requests: (string | null)[] = [];
+  await mockRegister(page, requests);
+  await page.goto("/?view=controls");
+  await expect(page.getByText(`${all.length} controls`, { exact: true })).toBeVisible();
+
+  const filter = page.getByRole("combobox", { name: "Evidence type" });
+  await filter.click();
+  for (const label of ["Automated test", "Recurring evidence", "Record", "Policy", "Design evidence", "Not set"]) {
+    await expect(page.getByRole("option", { name: label, exact: true })).toBeVisible();
+  }
+  await page.getByRole("option", { name: "Policy", exact: true }).click();
+  await expect(page).toHaveURL(/[?&]evidence=policy(?:&|$)/);
+  await expect(page.getByText("1 control", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: policy.title })).toBeVisible();
+  await expect(page.getByRole("button", { name: record.title })).toHaveCount(0);
+  expect(requests.at(-1)).toBe("policy");
+
+  await page.reload();
+  await expect(page.getByRole("button", { name: policy.title })).toBeVisible();
+  await expect(page.getByRole("button", { name: twoStep.title })).toHaveCount(0);
+  expect(requests.at(-1)).toBe("policy");
+
+  await page.goto("/?view=controls&evidence=not_set");
+  await expect(page.getByRole("button", { name: handWritten.title })).toBeVisible();
+  expect(requests.at(-1)).toBe("not_set");
+  const accessibility = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
+  expect(accessibility.violations.map(({ id }) => id)).toEqual([]);
+
+  await page.goBack();
+  await expect(page.getByRole("button", { name: policy.title })).toBeVisible();
+  await page.getByRole("button", { name: "Clear Evidence type" }).click();
+  await expect(page).not.toHaveURL(/evidence=/);
+  await expect(page.getByText(`${all.length} controls`, { exact: true })).toBeVisible();
+  expect(requests.at(-1)).toBeNull();
+});
+
+test("explains a filter that matches nothing and clears it", async ({ page }) => {
+  await mockSession(page);
+  await mockRegister(page);
+  await page.route(controlsPath, (route) => {
+    if (new URL(route.request().url()).searchParams.get("evidenceCadence") === "event_driven") {
+      return route.fulfill({ json: { access: operator, controls: [], nextBefore: null } });
+    }
+    return route.fallback();
+  });
+  await page.goto("/?view=controls&evidence=event_driven");
+  await expect(page.getByRole("heading", { name: "No controls match" })).toBeVisible();
+  const accessibility = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
+  expect(accessibility.violations.map(({ id }) => id)).toEqual([]);
+  await page.getByRole("button", { name: "Clear filters" }).click();
+  await expect(page).toHaveURL(/\/controls$/);
+  await expect(page.getByRole("button", { name: twoStep.title })).toBeVisible();
+});
+
+test("keeps a filtered register to the controls that match after a revision or a new control", async ({ page }) => {
+  await mockSession(page);
+  const acceptableUse: Control = { ...base, id: "8", title: "Acceptable use policy", evidenceCadence: "policy" };
+  const policies = [policy, acceptableUse];
+  let current: Control = policy;
+  await page.route("**/api/workspace/members?*", (route) => route.fulfill({ json: { access: operator, memberIds: [operator.memberId], nextAfter: null } }));
+  await page.route(controlsPath, (route) => {
+    if (route.request().method() === "POST") {
+      const { requestId: _requestId, workspaceId: _workspaceId, memberId: _memberId, ...definition } = route.request().postDataJSON() as components["schemas"]["CreateControl"];
+      return route.fulfill({ status: 201, json: { access: operator, control: { ...base, ...definition, id: "9" } } });
+    }
+    return route.fulfill({ json: { access: operator, controls: policies, nextBefore: null } });
+  });
+  await page.route("**/api/controls/2/revisions*", (route) => {
+    if (route.request().method() === "GET") return route.fulfill({ json: { access: operator, revisions: [current], nextBefore: null } });
+    const { requestId: _requestId, workspaceId: _workspaceId, memberId: _memberId, expectedRevision, ...definition } = route.request().postDataJSON() as components["schemas"]["ReviseControl"];
+    current = { ...base, ...definition, id: policy.id, revision: expectedRevision + 1 };
+    return route.fulfill({ status: 201, json: { access: operator, control: current } });
+  });
+  await page.goto("/?view=controls&evidence=policy");
+  const table = page.getByRole("table", { name: "Control definitions" });
+  await expect(page.getByText("2 controls", { exact: true })).toBeVisible();
+
+  const revise = async (type: RegExp) => {
+    await page.getByRole("region", { name: policy.title, exact: true }).getByRole("button", { name: "Edit control", exact: true }).click();
+    const form = page.getByRole("dialog", { name: "Edit control definition" });
+    await form.getByRole("combobox", { name: "Evidence type" }).click();
+    await page.getByRole("option", { name: type }).click();
+    await form.getByRole("button", { name: "Save revision" }).click();
+    await expect(form).toHaveCount(0);
+  };
+  // Revised to a record, the control leaves the Policy list; its detail stays open.
+  await table.getByRole("button", { name: policy.title }).click();
+  await revise(/^Record/);
+  await expect(table.getByRole("button", { name: policy.title })).toHaveCount(0);
+  await expect(page.getByText("1 control", { exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: policy.title, exact: true }).getByText("Record", { exact: true }).first()).toBeVisible();
+  const accessibility = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
+  expect(accessibility.violations.map(({ id }) => id)).toEqual([]);
+
+  // Revised back to a policy, it returns to the list.
+  await revise(/^Policy/);
+  await expect(table.getByRole("button", { name: policy.title })).toBeVisible();
+  await expect(page.getByText("2 controls", { exact: true })).toBeVisible();
+
+  // A new control without a type is saved and opened, but is not counted as a policy.
+  await page.getByRole("button", { name: "New control" }).click();
+  const form = page.getByRole("dialog", { name: "New control definition" });
+  await form.getByLabel("Title").fill(handWritten.title);
+  await form.getByLabel("Objective").fill(handWritten.objective);
+  await form.getByLabel("Scope").fill(handWritten.scope);
+  await form.getByRole("combobox", { name: "Control owner" }).click();
+  await page.getByRole("option", { name: `${operator.memberId} · Operator`, exact: true }).click();
+  await form.getByLabel("Next review date").fill(handWritten.nextReviewOn);
+  await form.getByRole("button", { name: "Save control" }).click();
+  await expect(notifications(page).getByText("Control saved.")).toBeVisible();
+  await expect(page.getByRole("region", { name: handWritten.title, exact: true })).toBeVisible();
+  await expect(table.getByRole("button", { name: handWritten.title })).toHaveCount(0);
+  await expect(page.getByText("2 controls", { exact: true })).toBeVisible();
+});
+
+/** A register of one hand-written control whose revisions are recorded as the API would. */
+async function mockRevisions(page: Page, submissions: components["schemas"]["ReviseControl"][]) {
+  await page.route("**/api/workspace/members?*", (route) => route.fulfill({ json: { access: operator, memberIds: [operator.memberId], nextAfter: null } }));
+  await page.route(controlsPath, (route) => route.fulfill({ json: { access: operator, controls: [handWritten], nextBefore: null } }));
+  await page.route("**/api/controls/1/evidence-periods*", (route) => route.fulfill({
+    json: { access: operator, asOf: "2026-12-03T09:15:00Z", revision: 1, evidenceCadence: "periodic_manual", evidenceInterval: "quarterly", periods: [], nextBefore: null },
+  }));
+  let current: Control = handWritten;
+  await page.route("**/api/controls/1/revisions*", (route) => {
+    if (route.request().method() === "GET") return route.fulfill({ json: { access: operator, revisions: [current], nextBefore: null } });
+    const { requestId: _requestId, workspaceId: _workspaceId, memberId: _memberId, expectedRevision, ...definition } = route.request().postDataJSON() as components["schemas"]["ReviseControl"];
+    submissions.push(route.request().postDataJSON());
+    current = { ...base, ...definition, revision: expectedRevision + 1 };
+    return route.fulfill({ status: 200, json: { access: operator, control: current } });
+  });
+}
+
+test("asks one evidence question whose follow-up fields belong to the chosen type", async ({ page }) => {
+  await mockSession(page);
+  const submissions: components["schemas"]["ReviseControl"][] = [];
+  await mockRevisions(page, submissions);
+  await page.goto("/?view=controls");
+  await page.getByRole("button", { name: handWritten.title }).click();
+  const detail = page.getByRole("region", { name: handWritten.title, exact: true });
+  await detail.getByRole("button", { name: "Edit control", exact: true }).click();
+  const form = page.getByRole("dialog", { name: "Edit control definition" });
+  const type = form.getByRole("combobox", { name: "Evidence type" });
+  await expect(type).toHaveCount(1);
+  await expect(form.getByRole("combobox", { name: /Evidence (category|collection)/ })).toHaveCount(0);
+  const automatedTest = form.getByRole("combobox", { name: "Automated test" });
+  const interval = form.getByRole("combobox", { name: "Collection interval" });
+  const grace = form.getByLabel("Grace window");
+  const followUps = [automatedTest, interval, grace];
+  for (const field of followUps) await expect(field).toHaveCount(0);
+
+  // An automated control may name a test, but need not.
+  await type.click();
+  await page.getByRole("option", { name: /^Automated test/ }).click();
+  await expect(automatedTest).toBeVisible();
+  await expect(interval).toHaveCount(0);
+  const save = form.getByRole("button", { name: "Save revision" });
+  await save.click();
+  await expect(notifications(page).getByText("Control revision saved.")).toBeVisible();
+  expect(submissions[0]).toMatchObject({ expectedRevision: 1, evidenceCadence: "continuous_automated" });
+  expect(submissions[0]?.automatedRule).toBeUndefined();
+  await expect(detail.getByText("Automated test", { exact: true })).toBeVisible();
+
+  await detail.getByRole("button", { name: "Edit control", exact: true }).click();
+  await expectToastsClearedByForm(page);
+  await form.getByRole("combobox", { name: "Automated test" }).click();
+  await page.getByRole("option", { name: /Super admin 2-Step Verification/ }).click();
+  const accessibility = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
+  expect(accessibility.violations.map(({ id }) => id)).toEqual([]);
+  await save.click();
+  await expect.poll(() => submissions.length).toBe(2);
+  await expect(notifications(page).getByText("Control revision saved.").last()).toBeVisible();
+  expect(submissions[1]).toMatchObject({ expectedRevision: 2, evidenceCadence: "continuous_automated", automatedRule: GOOGLE_RULE });
+  await expect(detail.getByRole("region", { name: "Automated test" })).toBeVisible();
+
+  // Switching to recurring evidence drops the test and asks for the interval.
+  await detail.getByRole("button", { name: "Edit control", exact: true }).click();
+  await type.click();
+  await page.getByRole("option", { name: /^Recurring evidence/ }).click();
+  await expect(automatedTest).toHaveCount(0);
+  await expect(interval).toBeVisible();
+  await expect(grace).toBeVisible();
+  await expect(form.getByRole("combobox", { name: "Evidence assignee" })).toBeVisible();
+  await save.click();
+  await expect(fieldError(form, "Choose how often evidence is collected.")).toBeVisible();
+  await interval.click();
+  await page.getByRole("option", { name: "Every quarter", exact: true }).click();
+  await grace.fill("10");
+  await save.click();
+  await expect.poll(() => submissions.length).toBe(3);
+  await expect(notifications(page).getByText("Control revision saved.").last()).toBeVisible();
+  expect(submissions[2]).toMatchObject({ expectedRevision: 3, evidenceCadence: "periodic_manual", evidenceInterval: "quarterly", evidenceGraceDays: 10 });
+  expect(submissions[2]?.automatedRule).toBeUndefined();
+  await expect(detail.getByText("Recurring evidence · Every quarter · 10 days of grace", { exact: true })).toBeVisible();
+
+  // Switching away clears the schedule, so it does not come back with a later switch.
+  await detail.getByRole("button", { name: "Edit control", exact: true }).click();
+  await type.click();
+  await page.getByRole("option", { name: /^Policy/ }).click();
+  for (const field of followUps) await expect(field).toHaveCount(0);
+  await type.click();
+  await page.getByRole("option", { name: /^Recurring evidence/ }).click();
+  await save.click();
+  await expect(fieldError(form, "Choose how often evidence is collected.")).toBeVisible();
+  expect(submissions).toHaveLength(3);
+  await type.click();
+  await page.getByRole("option", { name: /^Policy/ }).click();
+  await save.click();
+  await expect.poll(() => submissions.length).toBe(4);
+  await expect(notifications(page).getByText("Control revision saved.").last()).toBeVisible();
+  expect(submissions[3]).toMatchObject({ expectedRevision: 4, evidenceCadence: "policy" });
+  for (const key of ["evidenceInterval", "evidenceGraceDays", "evidenceAssigneeMemberId", "automatedRule"] as const) {
+    expect(submissions[3]?.[key]).toBeUndefined();
+  }
+  await expect(detail.getByText("Policy", { exact: true })).toBeVisible();
+});
+
+test("names the rule in the message when the release does not know it", async ({ page }) => {
+  await mockSession(page);
+  await page.route("**/api/workspace/members?*", (route) => route.fulfill({ json: { access: operator, memberIds: [operator.memberId], nextAfter: null } }));
+  await page.route(controlsPath, (route) => route.fulfill({ json: { access: operator, controls: [twoStep], nextBefore: null } }));
+  await page.route("**/api/controls/5/revisions*", (route) => {
+    if (route.request().method() === "GET") return route.fulfill({ json: { access: operator, revisions: [twoStep], nextBefore: null } });
+    return route.fulfill({ status: 400, json: { error: "automated_rule_unknown" } });
+  });
+  await page.goto("/?view=controls");
+  await page.getByRole("button", { name: twoStep.title }).click();
+  await page.getByRole("region", { name: twoStep.title, exact: true }).getByRole("button", { name: "Edit control", exact: true }).click();
+  const form = page.getByRole("dialog", { name: "Edit control definition" });
+  await form.getByRole("button", { name: "Save revision" }).click();
+  await expect(form.getByRole("alert").filter({ hasText: `This release does not run ${GOOGLE_RULE}.` })).toBeVisible();
+});

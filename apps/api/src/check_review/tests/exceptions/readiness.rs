@@ -6,29 +6,55 @@ use crate::check_review_store;
 
 const READINESS: &str = "/api/workspace/readiness/exceptions";
 
+/// Seeds exceptions on connector checks whose evidence still has the revision they were proposed
+/// on, so the ones nobody decided can still be decided. The receipts pin different evidence than
+/// the checks now show.
 async fn seed_queue(pool: &PgPool, workspace: &str, fixtures: &[(String, i64, i32, Option<&str>)]) {
-    let mut rows = Vec::new();
-    for (check_id, id, hours, decision) in fixtures {
-        let evidence =
-            json!({"id":check_id,"title":format!("Pinned {check_id}"),"status":"failed"});
-        let digest = check_review_store::revision_digest(workspace, &evidence, None).unwrap();
-        rows.push(
-            json!({"check_id":check_id,"id":id,"hours":hours,"decision":decision,
-                         "evidence":evidence,"digest":digest}),
-        );
-    }
+    let check_ids: Vec<&String> = fixtures.iter().map(|(check_id, ..)| check_id).collect();
     let mut tx = pool.begin().await.unwrap();
     sqlx::query(
         "INSERT INTO checks (workspace_id,id,title,description,repository,checked_at,status,rule)
          SELECT $1,check_id,'Mutable check title','Synthetic fixture','fixture/approval',
                 statement_timestamp(),'failed','Fixture'
-         FROM jsonb_to_recordset($2) AS records(check_id text)",
+         FROM unnest($2::text[]) AS records(check_id)",
     )
     .bind(workspace)
-    .bind(DbJson(&rows))
+    .bind(&check_ids)
     .execute(&mut *tx)
     .await
     .unwrap();
+    sqlx::query(
+        "INSERT INTO connector_check_records
+            (workspace_id,check_id,provider,rule_id,rule_version,target_id,target_name,coverage,
+             coverage_reasons,record)
+         SELECT $1,check_id,'github','rule','1',check_id,check_id,'complete','{}','{}'
+         FROM unnest($2::text[]) AS records(check_id)",
+    )
+    .bind(workspace)
+    .bind(&check_ids)
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    let mut rows = Vec::new();
+    for (check_id, id, hours, decision) in fixtures {
+        let check = crate::checks::read_for_operators(&mut tx, workspace, check_id)
+            .await
+            .unwrap()
+            .pop()
+            .unwrap();
+        let digest = check_review_store::revision_digest(
+            workspace,
+            &serde_json::to_value(check).unwrap(),
+            None,
+        )
+        .unwrap();
+        let evidence =
+            json!({"id":check_id,"title":format!("Pinned {check_id}"),"status":"failed"});
+        rows.push(
+            json!({"check_id":check_id,"id":id,"hours":hours,"decision":decision,
+                         "evidence":evidence,"digest":digest}),
+        );
+    }
     sqlx::query(
         "INSERT INTO review_evidence_receipts (workspace_id,check_id,evidence_revision_digest,evidence)
          SELECT $1,check_id,digest,evidence
@@ -161,6 +187,14 @@ async fn exception_readiness_shows_scoped_pinned_history_and_stable_pages() {
     .execute(&pool)
     .await
     .unwrap();
+    sqlx::query(
+        "INSERT INTO workspace_member_profiles (workspace_id,member_id,display_name)
+         VALUES ($1,'owner','Priya Shah'),($1,'tester','Daniel Moreau')",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
     access::revoke(&pool, &workspace, "owner").await.unwrap();
 
     let mut fixtures: Vec<_> = (1..=31)
@@ -179,6 +213,16 @@ async fn exception_readiness_shows_scoped_pinned_history_and_stable_pages() {
     )
     .await;
 
+    // A member who stays on in another role still owns the exception, but can no longer act on it.
+    sqlx::query(
+        "UPDATE check_exception_proposals SET owner_member_id='tester'
+         WHERE workspace_id=$1 AND check_id='past-rejected'",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+
     let state_expression = crate::check_review::exceptions::EXCEPTION_STATE;
     let at_boundary: String = sqlx::query_scalar(&format!(
         "SELECT ({state_expression})::text
@@ -193,7 +237,7 @@ async fn exception_readiness_shows_scoped_pinned_history_and_stable_pages() {
     let baseline = state_snapshot(&pool, &workspace).await;
     let (status, first) = call(&app, READINESS, &operator, None).await;
     assert_eq!(status, StatusCode::OK, "{first}");
-    let counts = json!({"pending":31,"approved":1,"rejected":1,"expired":2});
+    let counts = json!({"pending":31,"approved":1,"rejected":1,"expired":2,"undecidable":0});
     assert_eq!(first["counts"], counts);
     assert_eq!(first["scope"], "open");
     assert_eq!(
@@ -207,6 +251,9 @@ async fn exception_readiness_shows_scoped_pinned_history_and_stable_pages() {
         assert_eq!(row["state"], "pending");
         assert_eq!(row["recordedDecision"], Value::Null);
         assert_eq!(row["hasVerifiedRetest"], false);
+        assert_eq!(row["owner"]["id"], "operator");
+        assert_eq!(row["owner"]["active"], true);
+        assert_eq!(row["ownerActive"], true);
     }
     let cursor = &first["nextAfter"];
     assert_eq!(cursor["exceptionId"], "90030");
@@ -236,6 +283,11 @@ async fn exception_readiness_shows_scoped_pinned_history_and_stable_pages() {
     assert_eq!(closed_rows[0]["checkId"], "past-rejected");
     assert_eq!(closed_rows[0]["state"], "rejected");
     assert_eq!(closed_rows[0]["recordedDecision"], "rejected");
+    assert_eq!(
+        closed_rows[0]["owner"],
+        json!({"id":"tester","displayName":"Daniel Moreau","active":true})
+    );
+    assert_eq!(closed_rows[0]["ownerActive"], false);
     assert_eq!(closed_rows[1]["state"], "expired");
     assert_eq!(closed_rows[1]["recordedDecision"], Value::Null);
     let archived = &closed_rows[2];
@@ -245,8 +297,12 @@ async fn exception_readiness_shows_scoped_pinned_history_and_stable_pages() {
     assert_eq!(archived["recordedDecision"], "approved");
     assert_eq!(archived["pinnedCheckResult"], "failed");
     assert_eq!(archived["ownerMemberId"], "owner");
+    assert_eq!(
+        archived["owner"],
+        json!({"id":"owner","displayName":"Priya Shah","active":false})
+    );
     assert_eq!(archived["ownerActive"], false);
-    assert_eq!(archived.as_object().unwrap().len(), 11);
+    assert_eq!(archived.as_object().unwrap().len(), 12);
     assert!(
         DateTime::parse_from_rfc3339(archived["expiresAt"].as_str().unwrap()).unwrap()
             <= DateTime::parse_from_rfc3339(closed["asOf"].as_str().unwrap()).unwrap()
@@ -263,7 +319,7 @@ async fn exception_readiness_shows_scoped_pinned_history_and_stable_pages() {
     let (_, other) = call(&app, READINESS, &foreign, None).await;
     assert_eq!(
         other["counts"],
-        json!({"pending":1,"approved":0,"rejected":0,"expired":0})
+        json!({"pending":1,"approved":0,"rejected":0,"expired":0,"undecidable":0})
     );
     assert_eq!(other["exceptions"].as_array().unwrap().len(), 1);
     assert_eq!(other["access"]["workspaceId"], other_workspace);

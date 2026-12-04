@@ -1,24 +1,24 @@
-import { Badge } from "@astryxdesign/core/Badge";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Card } from "@astryxdesign/core/Card";
 import { Divider } from "@astryxdesign/core/Divider";
 import { Heading } from "@astryxdesign/core/Heading";
 import { HStack } from "@astryxdesign/core/HStack";
-import { Icon } from "@astryxdesign/core/Icon";
 import { Spinner } from "@astryxdesign/core/Spinner";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import type { ApiError, Check, WorkspaceAccess } from "../api";
+import type { RemediationCheckRef } from "./types";
 import { RemediationOwnerPanel } from "./RemediationOwnerPanel";
-import { RemediationStatusBadge, RemediationTimeline } from "./RemediationPrimitives";
+import { CoverageText } from "../ui/status/CoverageText";
+import { RemediationStatusText, RemediationTimeline } from "./RemediationPrimitives";
 import { RemediationProofPanel } from "./RemediationProofPanel";
 import { useCheckRemediation } from "./useCheckRemediation";
 import "./remediation.css";
 
 export interface EvidenceRemediationWorkflowProps {
   check: Check;
-  checks: readonly Check[];
+  checks: readonly RemediationCheckRef[];
   access: WorkspaceAccess;
   onAccessChange: (error?: ApiError) => void;
 }
@@ -71,23 +71,13 @@ export function EvidenceRemediationWorkflow({
           <Heading level={3} id="remediation-heading">Remediation</Heading>
           <HStack gap={2} wrap="wrap" vAlign="center">
             {isOperator && isRemediationIncomplete && (
-              <Badge
-                className="remediation-badge"
-                variant="warning"
-                icon={<Icon icon="warning" />}
-                label={<span className="remediation-badge-label">History scan incomplete</span>}
-              />
+              <CoverageText coverage="history_incomplete" />
             )}
             {isOperator && isFailureRunLookupIncomplete && (
-              <Badge
-                className="remediation-badge"
-                variant="warning"
-                icon={<Icon icon="warning" />}
-                label={<span className="remediation-badge-label">Run lookup incomplete</span>}
-              />
+              <CoverageText coverage="lookup_incomplete" />
             )}
             {isOperator && canRenderPanels && (
-              <RemediationStatusBadge status={task ? (task.proof ? "verified" : "open") : "unassigned"} />
+              <RemediationStatusText status={task ? (task.proof ? "verified" : "open") : "unassigned"} />
             )}
             {isOperator && state.kind !== "unavailable" && (
               <Button
@@ -100,7 +90,7 @@ export function EvidenceRemediationWorkflow({
                 onClick={reload}
               />
             )}
-            {!isOperator && <Badge variant="neutral" label="Read-only" />}
+            {!isOperator && <Text type="supporting" color="secondary">Read-only</Text>}
           </HStack>
         </HStack>
         <Text as="p" type="supporting" color="secondary">
@@ -230,13 +220,14 @@ export function EvidenceRemediationWorkflow({
             <VStack gap={4}>
               <RemediationOwnerPanel
                 task={task}
-                owners={ready.owners}
+                access={access}
                 canAssign={Boolean(failureRunId) && !reloading}
                 editing={editing}
                 busy={busyMutation === "assign"}
                 onStartEdit={startEditing}
                 onCancelEdit={cancelEditing}
                 onAssign={(ownerMemberId) => void submitOwner(ownerMemberId)}
+                onAuthFailure={onAccessChange}
               />
 
               <RemediationProofPanel

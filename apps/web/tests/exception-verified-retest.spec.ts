@@ -1,9 +1,11 @@
-import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page, type Request } from "@playwright/test";
 import type { Check, WorkspaceAccess } from "../src/api";
 import type { ReviewResponse } from "../src/auditor-review/types";
 import type { CheckException, VerifiedRetest } from "../src/check-exceptions/transport";
 import type { RemediationTask } from "../src/remediation/types";
+import { truncateMiddle } from "../src/ui/truncate";
+import { scanAccessibility } from "./support/accessibility";
+import { routeChecks } from "./support/checkRoutes";
 
 const operator = { workspaceId: "retest-fixture", memberId: "operator-primary", role: "operator" } satisfies WorkspaceAccess;
 const reviewer = { ...operator, memberId: "auditor-external", role: "reviewer" } satisfies WorkspaceAccess;
@@ -56,7 +58,7 @@ async function mockReview(page: Page, access: WorkspaceAccess, archived = false)
     disposition: "pending_review", currentDisposition: earlier, dispositionHistory: earlier ? [earlier] : [], followUps: [],
   };
   await page.route("**/api/session", (route) => route.fulfill({ json: access }));
-  await page.route("**/api/checks", (route) => route.fulfill({ json: { access, checks: [evidence] } }));
+  await routeChecks(page, (route) => route.fulfill({ json: { access, checks: [evidence] } }));
   await page.route("**/api/checks/check-42/review", (route) => route.fulfill({ json: response }));
   await page.route("**/api/checks/check-42/review/revisions/*", (route) =>
     route.fulfill({ json: { evidenceRevisionDigest: failedDigest, evidence: failed } }));
@@ -76,7 +78,7 @@ test("links the same verified scheduled retest to the expired historical excepti
     cursors.push(cursor);
     const found = cursor === "95";
     return route.fulfill({ json: {
-      workspaceId: operator.workspaceId, memberId: operator.memberId, owners: [],
+      workspaceId: operator.workspaceId, memberId: operator.memberId,
       tasks: found ? [task] : [{ ...task, id: cursor ?? "100", failureCheckId: "unrelated-check" }],
       nextBefore: found ? null : String(Number(cursor ?? 100) - 1),
     } });
@@ -103,6 +105,8 @@ test("links the same verified scheduled retest to the expired historical excepti
   const picker = governance.getByRole("region", { name: "Choose verified retest" });
   await expect(picker.getByRole("heading", { name: "Choose verified retest" })).toBeFocused();
   await expect(picker).toContainText("Remediation lookup incomplete");
+  // The banner holds the picker's only way forward, so it cannot be dismissed.
+  await expect(picker.getByRole("button", { name: /^Dismiss/ })).toHaveCount(0);
   expect(cursors).toEqual([null, "99", "98", "97", "96"]);
   const submit = picker.getByRole("button", { name: "Link verified retest" });
   await expect(submit).toBeDisabled();
@@ -114,10 +118,10 @@ test("links the same verified scheduled retest to the expired historical excepti
   await expect(picker.getByRole("alert").filter({ hasText: "Could not link the verified retest." })).toBeVisible();
   await submit.press("Enter");
   const saved = governance.getByRole("region", { name: "Verified retest", exact: true });
-  await expect(saved).toContainText(link.proofEvidenceRevisionDigest);
-  await expect(saved).toContainText(link.proofCheckId);
-  await expect(saved).toContainText(link.verifiedByMemberId);
-  await expect(saved).toContainText(link.linkedByMemberId);
+  await expect(saved).toContainText(truncateMiddle(link.proofEvidenceRevisionDigest));
+  await expect(saved).toContainText(truncateMiddle(link.proofCheckId));
+  await expect(saved).toContainText(truncateMiddle(link.verifiedByMemberId));
+  await expect(saved).toContainText(truncateMiddle(link.linkedByMemberId));
   await expect(saved.getByRole("link")).toHaveCount(0);
   await expect(governance).toContainText("Expired");
   await expect(governance).toContainText(fixture.decision!.reason);
@@ -129,8 +133,31 @@ test("links the same verified scheduled retest to the expired historical excepti
     workspaceId: operator.workspaceId, memberId: operator.memberId, requestId: expect.stringMatching(/^[a-z0-9_-]+$/),
     evidenceRevisionDigest: failedDigest, remediationId: task.id,
   });
-  const scan = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
+  const scan = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
   expect(scan.violations.map(({ id }) => id)).toEqual([]);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
+});
+
+test("the action of an incomplete retest lookup shows its whole label on a narrow screen", async ({ page }) => {
+  await mockReview(page, operator, true);
+  await page.route(tasksPath, (route) => route.fulfill({ json: {
+    workspaceId: operator.workspaceId, memberId: operator.memberId,
+    tasks: [{ ...task, id: "100", failureCheckId: "unrelated-check" }], nextBefore: "99",
+  } }));
+  await page.route(exceptionPath, (route) => route.fulfill({ json: envelope(operator, fixture) }));
+  await page.goto(evidenceUrl);
+  const governance = await openHistoricalException(page);
+  await governance.getByRole("button", { name: "Choose verified retest" }).press("Enter");
+  const picker = governance.getByRole("region", { name: "Choose verified retest" });
+  const action = picker.getByRole("button", { name: "Search older remediations" });
+  await expect(action).toBeVisible();
+  // Neither the action nor anything inside it holds more than it shows.
+  const clipped = await action.evaluate((button) => [button, ...button.querySelectorAll("*")]
+    .filter((node) => node.scrollWidth > node.clientWidth).length);
+  expect(clipped).toBe(0);
+  const box = (await action.boundingBox())!;
+  expect(box.x).toBeGreaterThanOrEqual(0);
+  expect(box.x + box.width).toBeLessThanOrEqual(page.viewportSize()!.width);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
 });
 
@@ -145,8 +172,8 @@ test("a reviewer sees the saved retest without catalogues or access to the proof
   await page.goto(evidenceUrl);
   const governance = page.getByRole("region", { name: "Exception governance", exact: true });
   const saved = governance.getByRole("region", { name: "Verified retest", exact: true });
-  await expect(saved).toContainText(link.proofCheckId);
-  await expect(saved).toContainText(link.proofEvidenceRevisionDigest);
+  await expect(saved).toContainText(truncateMiddle(link.proofCheckId));
+  await expect(saved).toContainText(truncateMiddle(link.proofEvidenceRevisionDigest));
   await expect(saved.getByRole("link")).toHaveCount(0);
   await expect(governance.getByRole("button", { name: "Choose verified retest" })).toHaveCount(0);
   await expect(page.getByRole("article", { name: failed.title }).locator(":scope > header").getByText("Failed", { exact: true })).toBeVisible();
@@ -157,7 +184,7 @@ test("a reviewer sees the saved retest without catalogues or access to the proof
 test("rejects a changed retest echo and preserves the recorded failure", async ({ page }) => {
   await mockReview(page, operator);
   await page.route(tasksPath, (route) =>
-    route.fulfill({ json: { workspaceId: operator.workspaceId, memberId: operator.memberId, owners: [], tasks: [task], nextBefore: null } }));
+    route.fulfill({ json: { workspaceId: operator.workspaceId, memberId: operator.memberId, tasks: [task], nextBefore: null } }));
   await page.route(exceptionPath, (route) => route.fulfill({ json: envelope(operator, fixture) }));
   await page.route(retestPath, (route) =>
     route.fulfill({ status: 201, json: envelope(operator, { ...fixture, verifiedRetest: { ...link, proofRunId: "199" } }) }));
@@ -225,6 +252,7 @@ test("rechecks the historical receipt once when its exception is unavailable", a
   await page.getByRole("button", { name: "Inspect prior snapshot" }).click();
   const history = page.getByRole("region", { name: "Historical evidence snapshot" });
   await expect(history.getByText("Historical exception unavailable", { exact: true })).toBeVisible();
+  await expect(history.getByRole("button", { name: /^Dismiss/ })).toHaveCount(0);
   await expect(history.getByText("Failed", { exact: true })).toBeVisible();
   expect(receiptReads).toBe(2);
   expect(exceptionReads).toBe(1);

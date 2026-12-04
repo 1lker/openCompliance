@@ -1,17 +1,21 @@
-import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { Check, WorkspaceAccess } from "../src/api";
 import type { ReviewResponse } from "../src/auditor-review/types";
 import type { CollectionWindow, SampleCheck, WindowSample } from "../src/audit-engagements/githubWindowTransport";
 import type { CreateAuditEngagement } from "../src/audit-engagements/types";
 import type { components } from "../src/generated/schema";
+import { scanAccessibility } from "./support/accessibility";
+import { releasedTeam } from "./support/auditTeam";
+import { routeChecks } from "./support/checkRoutes";
+import { person } from "./support/people";
+import { notifications } from "./support/toast";
 
 const operator = { workspaceId: "sample-fixture", memberId: "operator", role: "operator" } satisfies WorkspaceAccess;
 const reviewer = { ...operator, memberId: "reviewer", role: "reviewer" } satisfies WorkspaceAccess;
 const engagement: components["schemas"]["AuditEngagement"] = {
   id: "window-audit", title: "Review the sampled changes", workspaceId: operator.workspaceId,
-  reviewerMemberId: reviewer.memberId, createdByMemberId: operator.memberId,
-  periodFrom: "2026-10-01", periodUntil: "2026-11-01", createdAt: "2026-11-02T12:30:00Z",
+  ...releasedTeam, createdByMemberId: operator.memberId, createdBy: person(operator.memberId, "Priya Shah"),
+  periodFrom: "2026-10-01", periodUntil: "2026-11-01", periodState: "ended", createdAt: "2026-11-02T12:30:00Z",
 };
 const check: Check = {
   id: "check-41", title: "Production check 41", repository: "fixture/production", status: "failed",
@@ -40,7 +44,7 @@ const attachPath = "**/api/audit-engagements/window-audit/github-window-sample";
 
 async function mockWorkspace(page: Page, access: WorkspaceAccess, checks: Check[] = [check, second]) {
   await page.route("**/api/session", (route) => route.fulfill({ json: access }));
-  await page.route("**/api/checks", (route) => route.fulfill({ json: { access, checks } }));
+  await routeChecks(page, (route) => route.fulfill({ json: { access, checks } }));
   await page.route("**/api/external-findings", (route) => route.fulfill({ json: { access, findings: [], nextAfter: null } }));
   await page.route("**/api/workspace/members?*", (route) => route.fulfill({ json: { access, memberIds: [reviewer.memberId], nextAfter: null } }));
   await page.route("**/api/audit-engagements/window-audit/feedback*", (route) =>
@@ -49,13 +53,13 @@ async function mockWorkspace(page: Page, access: WorkspaceAccess, checks: Check[
 
 async function formFor(page: Page) {
   await page.goto("/?view=engagements");
-  await page.getByRole("button", { name: "New engagement" }).click();
-  const form = page.getByRole("region", { name: "Create audit engagement" });
+  await page.getByRole("button", { name: "Create engagement", exact: true }).click();
+  const form = page.getByRole("dialog", { name: "Create audit engagement" });
   await form.getByLabel("Engagement title").fill(engagement.title);
-  await form.getByRole("combobox", { name: "Reviewer member ID" }).click();
-  await page.getByRole("option", { name: reviewer.memberId, exact: true }).click();
-  await form.getByLabel("Period start (UTC, inclusive)").fill(engagement.periodFrom);
-  await form.getByLabel("Period end (UTC, exclusive)").fill(engagement.periodUntil);
+  await form.getByLabel("Audit period start").fill(engagement.periodFrom);
+  await form.getByLabel("Audit period end").fill(engagement.periodUntil);
+  await form.getByLabel("Access starts").fill("2026-12-01");
+  await form.getByLabel("Access ends").fill("2027-12-31");
   return form;
 }
 
@@ -165,6 +169,7 @@ test("a completed zero-population window can stand alone", async ({ page }) => {
   const picker = form.getByRole("region", { name: "GitHub collection window", exact: true });
   await picker.getByRole("button", { name: "Choose collection window" }).click();
   const preview = await reviewWindow(picker, "17");
+  await expect(preview).toBeVisible();
   await expect(preview.getByRole("list", { name: "Window sample candidates" })).toHaveCount(0);
   await preview.getByRole("button", { name: "Pin window sample" }).click();
   await form.getByRole("button", { name: "Create engagement" }).click();
@@ -203,7 +208,8 @@ test("an operator attaches only an already-pinned exact receipt and can retry a 
   await expect(picker.getByRole("alert").filter({ hasText: "Could not attach the window sample" })).toBeVisible();
   await attach.click();
   const pinned = page.getByRole("region", { name: "Pinned GitHub collection window" });
-  await expect(pinned.getByRole("status").filter({ hasText: "Collection window sample attached." })).toBeVisible();
+  await expect(notifications(page).getByText("Collection window sample attached.")).toBeVisible();
+  await expect(pinned.getByText("Collection window sample attached.")).toHaveCount(0);
   expect(reviewReads).toBe(0);
   expect(writes).toEqual(Array.from({ length: 2 }, () => ({
     workspaceId: operator.workspaceId, memberId: operator.memberId, collectionRunId: window.collectionRunId,
@@ -226,7 +232,7 @@ test("reviewer sees only saved population metadata and the selected exact eviden
   await page.goto("/?view=engagements&engagement=window-audit");
   const pinned = page.getByRole("region", { name: "Pinned GitHub collection window" });
   await expect(pinned).toContainText("Complete");
-  await expect(pinned).toContainText("Window end (UTC, exclusive)");
+  await expect(pinned).toContainText("Window end (exclusive)");
   await expect(pinned.getByText(`PR #${maxGitHubId}`, { exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Attach collection window" })).toHaveCount(0);
   await pinned.getByRole("button", { name: `Inspect sample ${check.id} ${digest}` }).press("Enter");
@@ -241,7 +247,7 @@ test("reviewer sees only saved population metadata and the selected exact eviden
   expect(exactReceipts.length).toBeGreaterThan(0);
   expect(exactReceipts.every((actual) => actual === digest)).toBe(true);
   expect(catalogueCalls).toBe(0);
-  const scan = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
+  const scan = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
   expect(scan.violations.map(({ id }) => id)).toEqual([]);
 });
 

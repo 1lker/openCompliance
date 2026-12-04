@@ -7,16 +7,30 @@ import { List, ListItem } from "@astryxdesign/core/List";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import type { ApiError, WorkspaceAccess } from "../api";
+import { DateText } from "../ui/DateText";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import { controlEventLabels } from "./controlEventLabels";
-import { auditStatementRead, checkExceptionEventLabels, policyEventLabels, statementExported, type ActivityEvent } from "./transport";
+import {
+  auditStatementRead,
+  checkExceptionEventLabels,
+  documentEventLabels,
+  exampleRoleSwitched,
+  policyEventLabels,
+  reportFileDownloaded,
+  statementExported,
+  type ActivityEvent,
+} from "./transport";
+import { useMemberPeople } from "../people/useMemberPeople";
 import { useWorkspaceActivity } from "./useWorkspaceActivity";
+import { vendorReadEventLabels } from "./vendorEventLabels";
 
 const labels = new Map([
   ...controlEventLabels,
   ...checkExceptionEventLabels,
   ...policyEventLabels,
+  ...documentEventLabels,
+  ...vendorReadEventLabels,
   ["access_issued", "Access granted"],
   ["access_revoked", "Access revoked"],
   ["member_added", "Member added"],
@@ -28,9 +42,17 @@ const labels = new Map([
   ["audit_engagement_created", "Audit engagement created"],
   ["audit_engagement_read", "Audit engagement viewed"],
   ["audit_engagement_revoked", "Audit engagement revoked"],
+  ["audit_reviewer_invited", "Reviewer invited to an audit engagement"],
+  ["audit_reviewer_removed", "Reviewer removed from an audit engagement"],
+  ["audit_engagement_released", "Audit engagement released to the audit team"],
+  ["audit_access_extended", "Audit team access extended"],
+  ["audit_engagement_completed", "Audit engagement completed"],
+  ["audit_engagement_reopened", "Audit engagement reopened"],
   ["audit_feedback_read", "Audit feedback viewed"],
   ["audit_feedback_recorded", "Audit feedback recorded"],
   ["audit_handoff_exported", "Audit handoff exported"],
+  ["handoff_signing_key_created", "Handoff signing key created"],
+  ["handoff_signing_key_rotated", "Handoff signing key rotated"],
   ["audit_manual_evidence_read", "Pinned manual evidence viewed"],
   ["audit_report_read", "Pinned external report viewed"],
   ["evidence_exported", "Evidence exported"],
@@ -38,9 +60,12 @@ const labels = new Map([
   ["external_finding_created", "External finding created"],
   ["external_finding_read", "External finding viewed"],
   ["external_report_recorded", "External report recorded"],
+  [reportFileDownloaded, "External report file downloaded"],
   ["github_evidence_captured", "GitHub evidence captured"],
   ["github_remediation_assigned", "GitHub remediation assigned"],
   ["github_remediation_verified", "GitHub remediation verified"],
+  ["github_repository_out_of_scope", "GitHub repository marked out of scope"],
+  ["github_repository_selected", "GitHub repository selected"],
   ["github_schedule_configured", "GitHub schedule updated"],
   ["github_window_collected", "GitHub collection window recorded"],
   ["oidc_identity_linked", "Identity linked"],
@@ -51,6 +76,7 @@ const labels = new Map([
   ["review_read", "Check review viewed"],
   ["signed_in", "Signed in"],
   ["signed_out", "Signed out"],
+  [exampleRoleSwitched, "Example role switched"],
 ]);
 
 const targets = [
@@ -63,6 +89,9 @@ const targets = [
   ["Statement", "applicabilityStatementId"],
   ["Policy", "policyId"],
   ["Revision", "policyRevision"],
+  ["Document", "documentId"],
+  ["Version", "documentVersion"],
+  ["Report file", "reportFileId"],
 ] as const;
 
 function ActivityId({ label, value }: { label: string; value: string }) {
@@ -73,21 +102,94 @@ function ActivityId({ label, value }: { label: string; value: string }) {
   );
 }
 
-function ActivityRow({ event }: { event: ActivityEvent }) {
+/** Audit team events whose item is the reviewer, access changes whose item is the recorded change, and vendor reads whose item is the vendor. */
+const reviewerEvents: ReadonlySet<string> = new Set(["audit_reviewer_invited", "audit_reviewer_removed"]);
+const accessChangeEvents: ReadonlySet<string> = new Set(["audit_access_extended", "audit_engagement_reopened"]);
+
+/** A line of recorded text, on its own line so a long name or reason wraps. */
+function ActivityText({ label, value }: { label: string; value: string }) {
+  return <Text type="supporting">{label}: <bdi>{value}</bdi></Text>;
+}
+
+/** The engagement by its title, the reviewer by name and the vendor by name, where the server sent them. */
+function namedTargets(event: ActivityEvent) {
+  const named: Array<{ label: string; value: string }> = [];
+  if (event.auditEngagementId !== null && event.auditEngagementTitle !== null) {
+    named.push({ label: "Audit engagement", value: event.auditEngagementTitle });
+  }
+  if (reviewerEvents.has(event.kind) && event.reviewerDisplayName !== null) {
+    named.push({ label: "Reviewer", value: event.reviewerDisplayName });
+  }
+  if (vendorReadEventLabels.has(event.kind) && event.vendorName !== null) {
+    named.push({ label: "Vendor", value: event.vendorName });
+  }
+  return named;
+}
+
+/** Targets still shown by ID: those without a name, leaving out the internal ID of a recorded access change and the ID of a vendor, which is shown by name. */
+function idTargets(event: ActivityEvent) {
+  return targets.flatMap(([label, field]): Array<{ field: string; label: string; value: string }> => {
+    const value = event[field];
+    if (value === null) return [];
+    if (field === "auditEngagementId" && event.auditEngagementTitle !== null) return [];
+    if (field === "auditItemId" && accessChangeEvents.has(event.kind)) return [];
+    if (field === "auditItemId" && reviewerEvents.has(event.kind)) {
+      return event.reviewerDisplayName !== null ? [] : [{ field, label: "Reviewer", value: String(value) }];
+    }
+    if (field === "auditItemId" && vendorReadEventLabels.has(event.kind)) return [];
+    return [{ field, label, value: String(value) }];
+  });
+}
+
+
+/** The person an event names: by name when the server sent one, else by member ID. */
+function eventPerson(person: ActivityEvent["member"], memberId: string) {
+  return person ?? memberId;
+}
+
+/**
+ * One event as a sentence that starts with who did it: the operator who changed a membership,
+ * otherwise the recorded member. A membership change also names the member it changed, and an
+ * example role switch names the member whose session it ended.
+ */
+function ActivityRow({ event, people }: { event: ActivityEvent; people: ReturnType<typeof useMemberPeople> }) {
+  const actor = event.actorMemberId !== null
+    ? eventPerson(event.actor, event.actorMemberId)
+    : eventPerson(event.member, event.memberId);
+  const ids = idTargets(event);
   return (
     <ListItem
-      label={<Text weight="semibold">{labels.get(event.kind) ?? "Recorded activity"}</Text>}
+      label={(
+        <HStack gap={2} wrap="wrap" vAlign="center">
+          {people(actor)}
+          <Text weight="semibold">{labels.get(event.kind) ?? "Recorded activity"}</Text>
+        </HStack>
+      )}
       description={(
         <VStack gap={1}>
-          <HStack gap={3} wrap="wrap">
+          <HStack gap={3} wrap="wrap" vAlign="center">
             <Text type="supporting"><CheckTimestamp value={event.recordedAt} /></Text>
-            <ActivityId label="Member" value={event.memberId} />
+            {event.actorMemberId !== null && (
+              <HStack gap={1} vAlign="center"><Text type="supporting">Member</Text>{people(eventPerson(event.member, event.memberId))}</HStack>
+            )}
+            {event.previousMemberId !== null && (
+              <HStack gap={1} vAlign="center">
+                <Text type="supporting">Switched from</Text>
+                {people(eventPerson(event.previousMember, event.previousMemberId))}
+              </HStack>
+            )}
           </HStack>
-          {targets.some(([, field]) => event[field] !== null) && (
+          {namedTargets(event).map(({ label, value }) => <ActivityText key={label} label={label} value={value} />)}
+          {event.githubRepositoryName !== null && <ActivityId label="Repository" value={event.githubRepositoryName} />}
+          {ids.length > 0 && (
             <HStack gap={3} wrap="wrap">
-              {targets.map(([label, field]) => event[field] !== null && <ActivityId key={field} label={label} value={String(event[field])} />)}
+              {ids.map(({ field, label, value }) => <ActivityId key={field} label={label} value={value} />)}
             </HStack>
           )}
+          {event.accessEndsOn !== null && (
+            <Text type="supporting">Access until <DateText value={event.accessEndsOn} /></Text>
+          )}
+          {event.accessChangeReason !== null && <ActivityText label="Reason" value={event.accessChangeReason} />}
         </VStack>
       )}
     />
@@ -99,6 +201,7 @@ export default function WorkspaceActivity({ access, onAccessChange }: {
   onAccessChange: (error?: ApiError) => void;
 }) {
   const { state, loadOlder, retry } = useWorkspaceActivity(access, onAccessChange);
+  const people = useMemberPeople(access);
   if (state.kind === "loading") return <WorkspacePending view="activity" />;
   if (state.kind === "unavailable") {
     return (
@@ -121,9 +224,9 @@ export default function WorkspaceActivity({ access, onAccessChange }: {
   return (
     <VStack as="section" aria-label="Recorded workspace activity" gap={3}>
       <List aria-label="Activity events" hasDividers>
-        {state.events.map((event) => <ActivityRow key={event.id} event={event} />)}
+        {state.events.map((event) => <ActivityRow key={event.id} event={event} people={people} />)}
       </List>
-      {state.paging === "error" && <Text as="p" role="alert">Could not load older activity.</Text>}
+      {state.paging === "error" && <Banner status="error" role="alert" title="Could not load older activity." />}
       {state.nextBefore !== null && (
         <VStack hAlign="start">
           <Button

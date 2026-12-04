@@ -1,8 +1,11 @@
-import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { Control } from "../src/controls/transport";
 import type { components } from "../src/generated/schema";
+import { scanAccessibility } from "./support/accessibility";
+import { fieldError } from "./support/fields";
+import { person } from "./support/people";
+import { expectOneToastOnly, notifications } from "./support/toast";
 
 const controlsPath = /\/api\/controls(?:\?|$)/;
 const operator: WorkspaceAccess = { workspaceId: "alpha", memberId: "alpha-operator", role: "operator" };
@@ -13,6 +16,7 @@ const first: Control = {
   scope: "Production repositories",
   ownerMemberId: "former-owner",
   ownerActive: false,
+  owner: person("former-owner", "Marco Alvarez", false),
   applicability: "excluded",
   applicabilityRationale: "Production releases are managed by the hosting partner.",
   nextReviewOn: "2027-02-12",
@@ -80,7 +84,7 @@ test("browses controls by keyboard, shows inactive owners and retries older page
   const details = page.getByRole("region", { name: first.title });
   await expect(details.getByText(first.objective)).toBeVisible();
   await expect(details.getByText(first.applicabilityRationale!)).toBeVisible();
-  await expect(details.getByText(/inactive/)).toBeVisible();
+  await expect(details.getByText("Left the workspace")).toBeVisible();
   await expect(details.locator(`time[datetime="${first.nextReviewOn}"]`)).toBeVisible();
   await page.getByRole("button", { name: "Load older controls" }).click();
   await expect(page.getByRole("alert").filter({ hasText: "Could not load older controls." })).toBeVisible();
@@ -88,7 +92,7 @@ test("browses controls by keyboard, shows inactive owners and retries older page
   await page.getByRole("button", { name: "Retry loading older controls" }).click();
   await expect(page.getByRole("button", { name: older.title })).toBeVisible();
   await expect(page.getByRole("button", { name: "Load older controls" })).toHaveCount(0);
-  const accessibility = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
+  const accessibility = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
   expect(accessibility.violations.map(({ id }) => id)).toEqual([]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
 });
@@ -115,12 +119,12 @@ test("creates a definition with an active operator owner and retries the exact r
   await page.goto("/?view=controls");
   await expect(page.getByRole("heading", { name: "No controls yet" })).toBeVisible();
   await page.getByRole("button", { name: "New control" }).click();
-  const form = page.getByRole("region", { name: "New control definition" });
+  const form = page.getByRole("dialog", { name: "New control definition" });
   await form.getByLabel("Title").fill(first.title);
   await form.getByLabel("Objective").fill(first.objective);
   await form.getByLabel("Scope").fill(first.scope);
   await form.getByRole("combobox", { name: "Control owner" }).click();
-  const search = page.getByLabel("Filter operator member IDs");
+  const search = page.getByLabel("Filter operator members");
   await expect(page.getByRole("option", { name: "alpha-operator" })).toBeVisible();
   await search.press("ArrowDown");
   await expect(page.getByRole("option", { name: "alpha-operator" })).toBeFocused();
@@ -129,15 +133,16 @@ test("creates a definition with an active operator owner and retries the exact r
   await form.getByLabel("Next review date").fill(first.nextReviewOn);
   const save = form.getByRole("button", { name: "Save control" });
   await save.click();
-  await expect(form.getByRole("alert").filter({ hasText: "Enter a rationale for excluding this control." })).toBeVisible();
+  await expect(fieldError(form, "Enter a rationale for excluding this control.")).toBeVisible();
   expect(submitted).toHaveLength(0);
 
   await form.getByLabel("Applicability rationale").fill(first.applicabilityRationale!);
   await save.click();
   await expect(form.getByRole("alert").filter({ hasText: "Could not save this control. Try again." })).toBeVisible();
   await save.click();
-  await expect(page.getByRole("status").filter({ hasText: "Control saved." })).toBeVisible();
+  await expect(notifications(page).getByText("Control saved.")).toBeVisible();
   await expect(form).toHaveCount(0);
+  await expectOneToastOnly(page);
   expect(submitted).toHaveLength(2);
   expect(submitted[0]).toEqual({
     workspaceId: operator.workspaceId,
@@ -269,7 +274,7 @@ test("reloads an outdated definition explicitly, retries a revision and browses 
   expect(historyReads).toBe(0);
 
   await detail.getByRole("button", { name: "Edit control", exact: true }).click();
-  const form = page.getByRole("region", { name: "Edit control definition" });
+  const form = page.getByRole("dialog", { name: "Edit control definition" });
   const objective = form.getByLabel("Objective");
   const save = form.getByRole("button", { name: "Save revision" });
   await expect(objective).toHaveValue(original.objective);
@@ -292,7 +297,7 @@ test("reloads an outdated definition explicitly, retries a revision and browses 
   await save.click();
   await expect(form.getByRole("alert").filter({ hasText: "Could not save this control" })).toBeVisible();
   await save.click();
-  await expect(page.getByRole("status").filter({ hasText: "Control revision saved." })).toBeVisible();
+  await expect(notifications(page).getByText("Control revision saved.")).toBeVisible();
   await expect(detail.getByText("Revision 3", { exact: true })).toBeVisible();
   await expect(detail.getByText(saved.objective, { exact: true })).toBeVisible();
   expect(submissions.map(({ expectedRevision }) => expectedRevision)).toEqual([1, 2, 2, 2]);
@@ -344,7 +349,7 @@ test("confirms a replayed revision and only reopens editing after loading the cu
     await page.goto("/?view=controls");
     await page.getByRole("button", { name: original.title }).click();
     await page.getByRole("button", { name: "Edit control" }).click();
-    const form = page.getByRole("region", { name: "Edit control definition" });
+    const form = page.getByRole("dialog", { name: "Edit control definition" });
     const save = form.getByRole("button", { name: "Save revision" });
     await form.getByLabel("Objective").fill(receipt.objective);
     await save.click();
@@ -403,12 +408,12 @@ test("loads the actual latest revision after a replayed creation", async ({ page
 
   await page.goto("/?view=controls");
   await page.getByRole("button", { name: "New control" }).click();
-  const form = page.getByRole("region", { name: "New control definition" });
+  const form = page.getByRole("dialog", { name: "New control definition" });
   await form.getByLabel("Title").fill(receipt.title);
   await form.getByLabel("Objective").fill(receipt.objective);
   await form.getByLabel("Scope").fill(receipt.scope);
   await form.getByRole("combobox", { name: "Control owner" }).click();
-  await page.getByRole("option", { name: operator.memberId, exact: true }).click();
+  await page.getByRole("option", { name: `${operator.memberId} · Operator`, exact: true }).click();
   await form.getByLabel("Next review date").fill(receipt.nextReviewOn);
   const save = form.getByRole("button", { name: "Save control" });
   await save.click();
@@ -441,7 +446,7 @@ test("distinguishes an unavailable owner from lost control scope after a write 4
   await page.goto("/?view=controls");
   await page.getByRole("button", { name: control.title }).click();
   await page.getByRole("button", { name: "Edit control" }).click();
-  const form = page.getByRole("region", { name: "Edit control definition" });
+  const form = page.getByRole("dialog", { name: "Edit control definition" });
   const save = form.getByRole("button", { name: "Save revision" });
   await save.click();
   await expect(form.getByRole("alert").filter({ hasText: "The selected owner is unavailable" })).toBeVisible();
@@ -456,10 +461,10 @@ test("distinguishes an unavailable owner from lost control scope after a write 4
   await expect(page.getByText("The selected owner is unavailable.", { exact: false })).toHaveCount(0);
 });
 
-test("discards held history and edit responses when another control is selected", async ({ page }) => {
+test("discards held history when another control is selected and keeps the edit drawer open until a held save finishes", async ({ page }) => {
   await mockSession(page, () => operator);
   const original: Control = { ...first, ownerMemberId: operator.memberId, ownerActive: true };
-  const late: Control = { ...original, title: "Stale saved edit", revision: 2 };
+  const late: Control = { ...original, title: "Saved edit", revision: 2 };
   let releaseHistory!: () => void;
   let releaseRevision!: () => void;
   const heldHistory = new Promise<void>((resolve) => { releaseHistory = resolve; });
@@ -495,19 +500,17 @@ test("discards held history and edit responses when another control is selected"
 
     await firstButton.click();
     await page.getByRole("button", { name: "Edit control" }).click();
-    const form = page.getByRole("region", { name: "Edit control definition" });
+    const form = page.getByRole("dialog", { name: "Edit control definition" });
     await form.getByLabel("Title").fill(late.title);
     const revisionRequest = page.waitForRequest((request) => request.method() === "POST" && request.url().endsWith("/12/revisions"));
     await form.getByRole("button", { name: "Save revision" }).click();
     await revisionRequest;
-    const canceledRevision = page.waitForEvent("requestfailed", (request) =>
-      request.method() === "POST" && request.url().endsWith("/12/revisions"));
-    await otherButton.click();
-    await canceledRevision;
+    await page.keyboard.press("Escape");
+    await expect(form).toBeVisible();
+    await expect(form.getByRole("button", { name: "Cancel" })).toBeDisabled();
     releaseRevision();
-    await expect(otherHeading).toBeVisible();
     await expect(form).toHaveCount(0);
-    await expect(page.getByText(late.title)).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: late.title, exact: true })).toBeVisible();
   } finally {
     releaseHistory();
     releaseRevision();

@@ -1,11 +1,12 @@
-import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { Check, Overview, WorkspaceAccess } from "../src/api";
 import type { Control } from "../src/controls/transport";
 import type { components } from "../src/generated/schema";
+import { scanAccessibility } from "./support/accessibility";
+import { checkSummaryPage } from "./support/checkRoutes";
 
 type ScopeEntry = components["schemas"]["ScopeEntry"];
-type ScopeEvidenceControl = components["schemas"]["ScopeEvidenceControl"];
+type ScopeEvidenceControl = import("../src/scoped-control-evidence/transport").ScopeEvidenceControl;
 
 const checkedAt = "2026-10-15T14:20:32.654321Z";
 const recordedAt = "2026-10-15T14:20:17.123456Z";
@@ -104,6 +105,8 @@ const sampleScopedControl: ScopeEvidenceControl = {
   hasCurrentManualEvidence: true,
   hasCurrentCheckEvidence: true,
   currentCheckOutcomes: { passed: 1, failed: 0, insufficientEvidence: 0 },
+  freshness: { state: "current", date: "2026-10-12" },
+  evidenced: true,
 };
 
 const sampleCompensatingControl: Control = {
@@ -153,9 +156,8 @@ const themeModes = [
 ] as const;
 
 async function expectAccessible(page: Page) {
-  const results = await new AxeBuilder({ page })
-    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22a", "wcag22aa"])
-    .analyze();
+  const results = await scanAccessibility(page, (axe) =>
+    axe.withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22a", "wcag22aa"]));
   const violations = results.violations.map(({ id, nodes }) => ({
     id,
     nodes: nodes.map(({ target, failureSummary }) => ({ target, failureSummary })),
@@ -383,7 +385,7 @@ async function mockSignedInWorkspace(
       passed: 1,
       failed: 1,
       insufficientEvidence: 1,
-      repositoryCount: 2,
+      tenantCount: 0, repositoryCount: 2,
       latestCheckedAt: checkedAt,
       recentChecks: sampleChecks.map(({ id, title, repository, checkedAt: ts, status }) => ({
         id,
@@ -397,7 +399,14 @@ async function mockSignedInWorkspace(
     if (pathname === "/api/session") return route.fulfill({ json: access });
     if (pathname === "/api/authentication") return route.fulfill({ json: { oidc: false } });
     if (pathname === "/api/overview") return route.fulfill({ json: overviewPayload });
-    if (pathname === "/api/checks") return route.fulfill({ json: { access, checks: sampleChecks } });
+    if (pathname === "/api/check-summaries") {
+      return route.fulfill({ json: checkSummaryPage({ access, checks: sampleChecks }, route.request().url()) });
+    }
+    const detail = pathname.match(/^\/api\/checks\/([^/]+)$/);
+    if (detail) {
+      const check = sampleChecks.find(({ id }) => id === decodeURIComponent(detail[1]!));
+      return check ? route.fulfill({ json: { access, check } }) : route.fulfill({ status: 404, json: { error: "not_found" } });
+    }
     if (pathname === "/api/program/scope") {
       return route.fulfill({ json: { access, entries: [primaryScope], nextBefore: null } });
     }
@@ -559,6 +568,17 @@ async function focusInKeyboardModality(page: Page, target: Locator, browserName?
   await page.keyboard.press(tabKey);
   await target.focus();
   await settleAnimations(page);
+}
+
+// Astryx lands focus on the first row of a keyboard-opened menu one frame after the menu is visible, and that
+// landing replaces any focus an earlier ArrowDown already set. Wait for the landing, then step down with real
+// key presses until the row has focus.
+async function arrowDownToMenuItem(page: Page, menu: Locator, item: Locator) {
+  await expect(menu.getByRole("menuitemradio").first()).toBeFocused();
+  for (let step = 0; step < 12; step += 1) {
+    if (await item.evaluate((el) => document.activeElement === el)) break;
+    await page.keyboard.press("ArrowDown");
+  }
 }
 
 async function measureControlStates(
@@ -768,7 +788,7 @@ test("keeps Appearance popover strictly within short viewports and keeps Amber k
           passed: 1,
           failed: 1,
           insufficientEvidence: 1,
-          repositoryCount: 2,
+          tenantCount: 0, repositoryCount: 2,
           latestCheckedAt: checkedAt,
           recentChecks: sampleChecks,
         },
@@ -782,6 +802,10 @@ test("keeps Appearance popover strictly within short viewports and keeps Amber k
   });
 
   async function verifyTriggerOnShortViewport(trigger: Locator, contextLabel: string) {
+    // Astryx moves focus to the row under the mouse on pointermove, and WebKit repeats pointermove at the
+    // resting position whenever the menu scrolls. This check is keyboard-only, so park the pointer outside the
+    // menu instead of wherever the previous click left it.
+    await page.mouse.move(1, 1);
     await expect(trigger, `${contextLabel} trigger visible`).toBeVisible();
     await focusInKeyboardModality(page, trigger, browserName);
     await page.keyboard.press("Enter");
@@ -814,10 +838,7 @@ test("keeps Appearance popover strictly within short viewports and keeps Amber k
 
     // Step through every item down to Amber with real ArrowDown
     const amber = menu.getByRole("menuitemradio", { name: "Amber", exact: true });
-    for (let step = 0; step < 12; step += 1) {
-      if (await amber.evaluate((el) => document.activeElement === el)) break;
-      await page.keyboard.press("ArrowDown");
-    }
+    await arrowDownToMenuItem(page, menu, amber);
     await expect(amber, `${contextLabel} Amber focused via ArrowDown`).toBeFocused();
 
     const amberVisibility = await amber.evaluate((item) => {
@@ -1101,15 +1122,19 @@ test("maintains >= 3:1 field and control border contrast at rest, hover, and foc
   await expect(page.getByRole("heading", { name: "Overview", exact: true, level: 1 })).toBeVisible();
   const scopeSelector = page.getByRole("combobox", { name: "Program scope" });
   await expect(scopeSelector).toBeVisible();
-  const intervalInput = page.getByLabel("Interval (hours)");
-  await expect(intervalInput).toBeVisible();
-  const intervalBox = intervalInput.locator("xpath=ancestor::div[1]");
-
   for (const mode of ["light", "dark"] as const) {
     await applyThemeChoice(page, mode, mode, "teal");
     await expectBorderedFieldAA(scopeSelector, scopeSelector, `Overview Program scope Selector (${mode})`);
+  }
+  await page.getByRole("region", { name: "GitHub schedule" }).getByRole("button", { name: "Edit schedule" }).click();
+  const intervalInput = page.getByRole("dialog", { name: "Edit schedule" }).getByLabel("Interval (hours)");
+  await expect(intervalInput).toBeVisible();
+  const intervalBox = intervalInput.locator("xpath=ancestor::div[1]");
+  for (const mode of ["light", "dark"] as const) {
+    await applyThemeChoice(page, mode, mode, "teal");
     await expectBorderedFieldAA(intervalBox, intervalInput, `Overview Interval TextInput (${mode})`);
   }
+  await page.keyboard.press("Escape");
 
   // 3. Evidence + Check Exceptions: Exception owner Selector, Proposal rationale TextArea, and .exception-expiry-input
   await page.goto("/?view=evidence&check=check-44");
@@ -1179,23 +1204,23 @@ test("maintains >= 3:1 field and control border contrast at rest, hover, and foc
   }
 });
 
-test("exercises real hover, real press, and real keyboard focus on Appearance and GitHub connector controls across all 4 modes and 8 accents", async ({ page, browserName }) => {
-  test.setTimeout(120_000);
-  await installContrastHelpers(page);
+for (const { mode, colorScheme, label: modeLabel } of themeModes) {
+  test(`exercises real hover, real press, and real keyboard focus on Appearance and GitHub connector controls across 8 accents in ${modeLabel} mode`, async ({ page, browserName }) => {
+    test.setTimeout(120_000);
+    await installContrastHelpers(page);
 
-  let signedIn = false;
-  await mockSignedInWorkspace(page);
-  await page.route("**/api/session", async (route) => {
-    if (!signedIn) return route.fulfill({ status: 401, json: { error: "sign_in_required" } });
-    return route.fulfill({ json: operatorAccess });
-  });
+    let signedIn = false;
+    await mockSignedInWorkspace(page);
+    await page.route("**/api/session", async (route) => {
+      if (!signedIn) return route.fulfill({ status: 401, json: { error: "sign_in_required" } });
+      return route.fulfill({ json: operatorAccess });
+    });
 
-  // 1. Sign-in Appearance trigger + open menu radio items, swatches, and radio circles across all 4 modes x 8 accents
-  await page.goto("/");
-  const signInAppearance = page.getByRole("button", { name: "Appearance", exact: true });
-  await expect(signInAppearance).toBeVisible();
+    // 1. Sign-in Appearance trigger + open menu radio items, swatches, and radio circles across 8 accents
+    await page.goto("/");
+    const signInAppearance = page.getByRole("button", { name: "Appearance", exact: true });
+    await expect(signInAppearance).toBeVisible();
 
-  for (const { mode, colorScheme, label: modeLabel } of themeModes) {
     for (const [index, accent] of accentKeys.entries()) {
       const accentLabel = accentNames[index];
       const themeTag = `${modeLabel}/${accent}`;
@@ -1229,10 +1254,7 @@ test("exercises real hover, real press, and real keyboard focus on Appearance an
       await settleAnimations(page);
 
       const accentItem = menu.getByRole("menuitemradio", { name: accentLabel, exact: true });
-      for (let step = 0; step < 12; step += 1) {
-        if (await accentItem.evaluate((el) => document.activeElement === el)) break;
-        await page.keyboard.press("ArrowDown");
-      }
+      await arrowDownToMenuItem(page, menu, accentItem);
       await expect(accentItem).toBeFocused();
       await settleAnimations(page);
 
@@ -1284,23 +1306,21 @@ test("exercises real hover, real press, and real keyboard focus on Appearance an
       expect(itemPressMetrics.text, `${themeTag} menu item pressed text`).toBeGreaterThanOrEqual(4.5);
       expect(itemPressMetrics.swatch, `${themeTag} swatch pressed contrast`).toBeGreaterThanOrEqual(3);
     }
-  }
 
-  // 2. GitHub connection: Link ("Back to evidence") + enabled connector buttons across all 4 modes x 8 accents
-  signedIn = true;
-  await page.goto("/?view=github");
-  await expect(page.getByRole("heading", { name: "GitHub connection", exact: true, level: 1 })).toBeVisible();
-  await page.getByLabel("Pull request number").fill("42");
-  await page.getByLabel("From date (UTC, inclusive)").fill("2026-10-14");
-  await page.getByLabel("Until date (UTC, exclusive)").fill("2026-10-15");
+    // 2. GitHub connection: Link ("Back to evidence") + enabled connector buttons across 8 accents
+    signedIn = true;
+    await page.goto("/?view=github");
+    await expect(page.getByRole("heading", { name: "GitHub connection", exact: true, level: 1 })).toBeVisible();
+    await page.getByLabel("Pull request number").fill("42");
+    await page.getByLabel("From date (UTC, inclusive)").fill("2026-10-14");
+    await page.getByLabel("Until date (UTC, exclusive)").fill("2026-10-15");
 
-  const backLink = page.getByRole("link", { name: "Back to evidence", exact: true });
-  const recordPrButton = page.getByRole("button", { name: "Record pull request", exact: true });
-  const collectWindowButton = page.getByRole("button", { name: "Collect date window", exact: true });
-  await expect(recordPrButton).toBeEnabled();
-  await expect(collectWindowButton).toBeEnabled();
+    const backLink = page.getByRole("link", { name: "Back to evidence", exact: true });
+    const recordPrButton = page.getByRole("button", { name: "Record pull request", exact: true });
+    const collectWindowButton = page.getByRole("button", { name: "Collect date window", exact: true });
+    await expect(recordPrButton).toBeEnabled();
+    await expect(collectWindowButton).toBeEnabled();
 
-  for (const { mode, colorScheme, label: modeLabel } of themeModes) {
     for (const accent of accentKeys) {
       const themeTag = `${modeLabel}/${accent}`;
       await applyThemeChoice(page, mode, colorScheme, accent);
@@ -1311,53 +1331,53 @@ test("exercises real hover, real press, and real keyboard focus on Appearance an
     }
     await expectAccessible(page);
     await expectNoHorizontalOverflow(page);
-  }
-});
+  });
+}
 
-test("exercises real hover, real press, and real keyboard focus on Evidence check triggers, buttons, and expiry input across all 4 modes and 8 accents", async ({ page, browserName }) => {
-  test.setTimeout(120_000);
-  await installContrastHelpers(page);
-  await mockSignedInWorkspace(page);
+for (const { mode, colorScheme, label: modeLabel } of themeModes) {
+  test(`exercises real hover, real press, and real keyboard focus on Evidence check triggers, buttons, and expiry input across 8 accents in ${modeLabel} mode`, async ({ page, browserName }) => {
+    test.setTimeout(120_000);
+    await installContrastHelpers(page);
+    await mockSignedInWorkspace(page);
 
-  await page.goto("/?view=evidence&check=check-44");
-  await expect(page.getByRole("heading", { name: "Evidence", exact: true, level: 1 })).toBeVisible();
+    await page.goto("/?view=evidence&check=check-44");
+    await expect(page.getByRole("heading", { name: "Evidence", exact: true, level: 1 })).toBeVisible();
 
-  await page.getByRole("button", { name: "Propose exception", exact: true }).click();
-  const ownerCombo = page.getByRole("combobox", { name: "Exception owner" });
-  await ownerCombo.click();
-  await page.getByRole("option", { name: operatorAccess.memberId }).click();
-  await page.getByLabel("Proposal rationale").fill("Temporary emergency window pending follow-up review.");
-  const expiryInput = page.getByLabel("Expires at (UTC)");
-  await expiryInput.fill("2027-01-15T12:00");
+    await page.getByRole("button", { name: "Propose exception", exact: true }).click();
+    const ownerCombo = page.getByRole("combobox", { name: "Exception owner" });
+    await ownerCombo.click();
+    await page.getByRole("option", { name: operatorAccess.memberId }).click();
+    await page.getByLabel("Proposal rationale").fill("Temporary emergency window pending follow-up review.");
+    const expiryInput = page.getByLabel("Expires at (UTC)");
+    await expiryInput.fill("2027-01-15T12:00");
 
-  const submitPrimary = page.getByRole("button", { name: "Submit exception proposal", exact: true });
-  const secondaryBtn = page.getByRole("button", { name: "Choose compensating control", exact: true });
-  const ghostBtn = page.getByRole("button", { name: "Cancel", exact: true });
-  await expect(submitPrimary).toBeEnabled();
+    const submitPrimary = page.getByRole("button", { name: "Submit exception proposal", exact: true });
+    const secondaryBtn = page.getByRole("button", { name: "Choose compensating control", exact: true });
+    const ghostBtn = page.getByRole("button", { name: "Cancel", exact: true });
+    await expect(submitPrimary).toBeEnabled();
 
-  const selectedRow = page.locator(".check-trigger[aria-current='true']").first();
-  const selectedTitle = selectedRow.getByText("Infrastructure change approval", { exact: true });
-  const selectedRepo = selectedRow.locator(".check-trigger-repo");
-  const unselectedRow = page.locator(".check-trigger:not([aria-current='true'])").first();
-  const unselectedTitle = unselectedRow.getByText("Production change approval", { exact: true });
-  const unselectedRepo = unselectedRow.locator(".check-trigger-repo");
+    const selectedRow = page.locator(".check-trigger[aria-current='true']").first();
+    const selectedTitle = selectedRow.getByText("Infrastructure change approval", { exact: true });
+    const selectedRepo = selectedRow.locator(".check-trigger-repo");
+    const unselectedRow = page.locator(".check-trigger:not([aria-current='true'])").first();
+    const unselectedTitle = unselectedRow.getByText("Production change approval", { exact: true });
+    const unselectedRepo = unselectedRow.locator(".check-trigger-repo");
 
-  const readSemanticBadges = () =>
-    page.evaluate(() => {
-      const failed = document.querySelector('[data-variant="error"]')!;
-      const warning = document.querySelector('[data-variant="warning"]')!;
-      const passed = document.querySelector(".result-badge-passed")!;
-      return {
-        failedBg: getComputedStyle(failed).backgroundColor,
-        failedFg: getComputedStyle(failed).color,
-        warningBg: getComputedStyle(warning).backgroundColor,
-        warningFg: getComputedStyle(warning).color,
-        passedBg: getComputedStyle(passed).backgroundColor,
-        passedFg: getComputedStyle(passed).color,
-      };
-    });
+    const readSemanticBadges = () =>
+      page.evaluate(() => {
+        const failed = document.querySelector('[data-variant="error"]')!;
+        const warning = document.querySelector('[data-variant="warning"]')!;
+        const passed = document.querySelector('[data-status-form="done"] [role="img"]')!;
+        return {
+          failedBg: getComputedStyle(failed).backgroundColor,
+          failedFg: getComputedStyle(failed).color,
+          warningBg: getComputedStyle(warning).backgroundColor,
+          warningFg: getComputedStyle(warning).color,
+          passedBg: getComputedStyle(passed).backgroundColor,
+          passedFg: getComputedStyle(passed).color,
+        };
+      });
 
-  for (const { mode, colorScheme, label: modeLabel } of themeModes) {
     let baselineBadges: Awaited<ReturnType<typeof readSemanticBadges>> | null = null;
     for (const accent of accentKeys) {
       const themeTag = `${modeLabel}/${accent}`;
@@ -1421,5 +1441,5 @@ test("exercises real hover, real press, and real keyboard focus on Evidence chec
       expect(expiryFocus.outline.ratio, `${themeTag} expiry input focus outline`).toBeGreaterThanOrEqual(3);
     }
     await expectAccessible(page);
-  }
-});
+  });
+}

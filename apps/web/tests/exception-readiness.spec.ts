@@ -1,31 +1,36 @@
-import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
+import { scanAccessibility } from "./support/accessibility";
+import { routeChecks } from "./support/checkRoutes";
+import { person } from "./support/people";
 
 type Row = components["schemas"]["ExceptionReadinessRow"];
 type Bucket = components["schemas"]["ExceptionReadinessScope"];
 type Counts = components["schemas"]["ExceptionReadinessCounts"];
 const actor = { workspaceId: "exceptions-fixture", memberId: "fixture-operator", role: "operator" } satisfies WorkspaceAccess;
 const path = /\/api\/workspace\/readiness\/exceptions(?:\?|$)/;
+/** A time reads to the minute in UTC: no seconds, no fraction, and the zone said once. */
+const TO_THE_MINUTE_UTC = /^\d{1,2} [A-Z][a-z]{2} \d{4}, \d{2}:\d{2} UTC$/;
 const asOf = "2026-12-03T10:00:00.123456Z";
 const later = "2026-12-03T10:00:00.123457Z";
 const digest = `sha256:${"a".repeat(64)}`;
 const pending: Row = {
   exceptionId: "9007199254740992", checkId: "example.pending-check", checkTitle: "Pinned pending deployment check",
-  evidenceRevisionDigest: digest, pinnedCheckResult: "failed", ownerMemberId: actor.memberId, ownerActive: true,
-  expiresAt: "2026-12-06T15:00:00.000001Z", state: "pending", recordedDecision: null, hasVerifiedRetest: false,
+  evidenceRevisionDigest: digest, pinnedCheckResult: "failed", ownerMemberId: actor.memberId, owner: person(actor.memberId, "Priya Shah"),
+  ownerActive: true, expiresAt: "2026-12-06T15:00:00.000001Z", state: "pending", recordedDecision: null, hasVerifiedRetest: false,
 };
 const approved: Row = { ...pending, exceptionId: "9007199254740993", checkId: "example.approved-check",
   checkTitle: "Pinned approved deployment check", state: "approved", recordedDecision: "approved", hasVerifiedRetest: true };
 const newer: Row = { ...pending, exceptionId: "1", checkId: "example.later-check", checkTitle: "One microsecond later",
   expiresAt: "2026-12-06T15:00:00.000002Z" };
 const rejected: Row = { ...pending, exceptionId: "7", checkId: "example.rejected-check", checkTitle: "Pinned rejected deployment check",
+  ownerMemberId: "sam-okafor", owner: person("sam-okafor", "Sam Okafor", false), ownerActive: false,
   expiresAt: "2026-12-01T07:00:01Z", state: "rejected", recordedDecision: "rejected" };
 const expired: Row = { ...approved, exceptionId: "9", checkId: "example.expired-check",
-  checkTitle: `Pinned expired deployment check ${"x".repeat(200)}`, ownerMemberId: "former-operator", ownerActive: false,
+  checkTitle: `Pinned expired deployment check ${"x".repeat(200)}`, ownerMemberId: "marco-alvarez", owner: person("marco-alvarez", "Marco Alvarez"), ownerActive: false,
   expiresAt: "2026-12-02T08:00:01.123456Z", state: "expired" };
-const counts = { pending: 1, approved: 1, rejected: 1, expired: 1 };
+const counts = { pending: 1, approved: 1, rejected: 1, expired: 1, undecidable: 0 };
 
 function pageBody(scope: Bucket, exceptions: Row[], totals: Counts = counts, after: Row | null = null, date = asOf) {
   return { access: actor, scope, asOf: date, counts: totals, exceptions, nextAfter: after && {
@@ -68,7 +73,7 @@ test("shows Open and Closed exception facts without fetching underlying evidence
   const extra: string[] = [];
   page.on("request", (request) => {
     const pathname = new URL(request.url()).pathname;
-    if (pathname.startsWith("/api/checks") || pathname.startsWith("/api/controls") || pathname.endsWith("/verify")) extra.push(pathname);
+    if (pathname.startsWith("/api/check") || pathname.startsWith("/api/controls") || pathname.endsWith("/verify")) extra.push(pathname);
   });
   await page.route(path, (route) => {
     const scope = new URL(route.request().url()).searchParams.get("scope");
@@ -80,6 +85,8 @@ test("shows Open and Closed exception facts without fetching underlying evidence
   await expect(readiness.getByRole("button", { name: "Open", exact: true })).toHaveAttribute("aria-pressed", "true");
   await expect(rows.getByRole("link")).toHaveText([pending.checkTitle, approved.checkTitle]);
   await expect(readiness.locator(`time[datetime="${asOf}"]`)).toHaveCount(1);
+  await expect(readiness.locator(`time[datetime="${asOf}"]`)).toHaveText(TO_THE_MINUTE_UTC);
+  await expect(readiness.getByText("As of", { exact: true })).toBeVisible();
   await readiness.getByRole("button", { name: "Closed", exact: true }).press("Enter");
   await expect(rows.getByRole("link")).toHaveText([rejected.checkTitle, expired.checkTitle]);
   const row = rows.getByRole("listitem").filter({ hasText: expired.checkTitle });
@@ -88,10 +95,47 @@ test("shows Open and Closed exception facts without fetching underlying evidence
   await expect(row).toContainText("Exception state · Expired");
   await expect(row).toContainText("Recorded decision · Approved");
   await expect(row).toContainText("Verified retest recorded");
-  await expect(row).toContainText("former-operator (inactive)");
-  await expect(row.locator(`time[datetime="${expired.expiresAt}"]`)).toHaveCount(1);
+  await expect(row).toContainText("Marco Alvarez");
+  await expect(row).toContainText("Owner · No longer an operator");
+  await expect(row).not.toContainText("marco-alvarez");
+  await expect(row).not.toContainText("Left the workspace");
+  const leaver = rows.getByRole("listitem").filter({ hasText: rejected.checkTitle });
+  await expect(leaver).toContainText("Sam Okafor");
+  await expect(leaver).toContainText("Owner · Left the workspace");
+  await expect(leaver).not.toContainText("sam-okafor");
+  await expect(leaver).not.toContainText("No longer an operator");
+  await expect(row.locator(`time[datetime="${expired.expiresAt}"]`)).toHaveText(TO_THE_MINUTE_UTC);
+  await expect(leaver.locator(`time[datetime="${rejected.expiresAt}"]`)).toHaveCount(0);
   expect(extra).toEqual([]);
-  const scan = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
+  const scan = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
+  expect(scan.violations.map(({ id }) => id)).toEqual([]);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
+});
+
+test("counts a proposal that can no longer be decided apart from pending and lists it under Closed", async ({ page }) => {
+  await workspace(page);
+  const stale: Row = { ...pending, exceptionId: "12", checkId: "example.stale-check",
+    checkTitle: "Pinned undecidable deployment check", state: "undecidable" };
+  const totals = { pending: 1, approved: 1, rejected: 1, expired: 0, undecidable: 1 };
+  await page.route(path, (route) => {
+    const scope = new URL(route.request().url()).searchParams.get("scope");
+    return route.fulfill({ json: scope === "closed"
+      ? pageBody("closed", [rejected, stale], totals) : pageBody("open", [pending, approved], totals) });
+  });
+  await page.goto("/");
+  const readiness = panel(page);
+  const rows = readiness.getByRole("list", { name: "Exceptions", exact: true });
+  await expect(rows.getByRole("link")).toHaveText([pending.checkTitle, approved.checkTitle]);
+  await expect(readiness.getByText("Can no longer be decided", { exact: true })).toHaveCount(1);
+  await readiness.getByRole("button", { name: "Closed", exact: true }).press("Enter");
+  await expect(rows.getByRole("link")).toHaveText([rejected.checkTitle, stale.checkTitle]);
+  const row = rows.getByRole("listitem").filter({ hasText: stale.checkTitle });
+  await expect(row).toContainText("Exception state · Can no longer be decided");
+  await expect(row).not.toContainText("Pending decision");
+  // Neither a proposal that can never take effect nor a rejected one has an expiry.
+  await expect(row.locator("time")).toHaveCount(0);
+  await expect(rows.getByRole("listitem").filter({ hasText: rejected.checkTitle }).locator("time")).toHaveCount(0);
+  const scan = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
   expect(scan.violations.map(({ id }) => id)).toEqual([]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
 });
@@ -127,7 +171,7 @@ test("retries the exact composite cursor and focuses the first new exception on 
 
 test("restores Closed, paging depth and focus on Back after a fresh check, with a heading fallback for vanished rows", async ({ page }) => {
   await workspace(page);
-  await page.route("**/api/checks", (route) => route.fulfill({ json: { access: actor, checks: [] } }));
+  await routeChecks(page, (route) => route.fulfill({ json: { access: actor, checks: [] } }));
   await page.route(`**/api/checks/${expired.checkId}/review/revisions/*`, (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
   await page.route(`**/api/checks/${expired.checkId}/exceptions?*`, (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
   let vanished = false;

@@ -10,6 +10,7 @@ import {
 } from "@tanstack/react-router";
 import { useEffect } from "react";
 import type { WorkspaceAccess } from "../api";
+import { isEvidenceDocumentsRoute } from "../evidence-documents/route";
 import { isFocusedExceptionRoute } from "../evidence/exceptionRoute";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { isRouteRestricted } from "../workspace-session/selectors";
@@ -23,9 +24,10 @@ export type WorkspaceRouterContext = { session: { access?: WorkspaceAccess } };
 
 function guardView(view: WorkspaceView) {
   return ({ context, location }: { context: WorkspaceRouterContext; location: ParsedLocation }) => {
-    const focusedException = view === "evidence"
-      && isFocusedExceptionRoute(viewSearchForLocation(location.pathname, location.searchStr));
-    if (isRouteRestricted(context.session.access, view, focusedException)) throw new ViewRestrictedError(view);
+    const search = viewSearchForLocation(location.pathname, location.searchStr);
+    const evidenceSessionRoute = view === "evidence"
+      && (isFocusedExceptionRoute(search) || isEvidenceDocumentsRoute(search));
+    if (isRouteRestricted(context.session.access, view, evidenceSessionRoute)) throw new ViewRestrictedError(view);
   };
 }
 
@@ -59,7 +61,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
   const homeRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: homePath,
-    validateSearch: searchParams(),
+    validateSearch: searchParams("signIn"),
     ...screenOptions("overview", loadOverview),
     beforeLoad: (options) => {
       if (isLegacyViewSearch(options.location.searchStr)) {
@@ -77,7 +79,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
   const evidenceRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths.evidence,
-    validateSearch: searchParams("check", "revision", "exception"),
+    validateSearch: searchParams("check", "revision", "exception", "afterCheckedAt", "afterId", "renew", "section", "document"),
     ...screenOptions("evidence", () => import("./screens/EvidenceScreen")),
   });
   const engagementsRoute = createRoute({
@@ -95,13 +97,13 @@ export function createWorkspaceRouter(layout: RouteComponent) {
   const controlsRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths.controls,
-    validateSearch: searchParams("control", "request", "revision"),
+    validateSearch: searchParams("control", "request", "revision", "evidence"),
     ...screenOptions("controls", () => import("./screens/ControlsScreen")),
   });
   const programScopeRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths["program-scope"],
-    validateSearch: searchParams(),
+    validateSearch: searchParams("show", "entry"),
     ...screenOptions("program-scope", () => import("./screens/ProgramScopeScreen")),
   });
   const riskRegisterRoute = createRoute({
@@ -152,6 +154,54 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     validateSearch: searchParams(),
     ...screenOptions("github", () => import("./screens/GitHubScreen")),
   });
+  const myWorkRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths["my-work"],
+    validateSearch: searchParams(),
+    ...screenOptions("my-work", () => import("./screens/MyWorkScreen")),
+  });
+  const vendorsRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.vendors,
+    validateSearch: searchParams("list", "q", "vendor", "tab", "item"),
+    ...screenOptions("vendors", () => import("./screens/VendorsScreen")),
+  });
+  const frameworksRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.frameworks,
+    validateSearch: searchParams("pack", "requirement"),
+    ...screenOptions("frameworks", () => import("./screens/FrameworksScreen")),
+  });
+  const googleWorkspaceRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths["google-workspace"],
+    validateSearch: searchParams(),
+    ...screenOptions("google-workspace", () => import("./screens/GoogleWorkspaceScreen")),
+  });
+  const setupCheckRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths["setup-check"],
+    validateSearch: searchParams(),
+    ...screenOptions("setup-check", () => import("./screens/SetupCheckScreen")),
+  });
+  const connectorsRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.connectors,
+    validateSearch: searchParams(),
+    ...screenOptions("connectors", () => import("./screens/ConnectorsScreen")),
+  });
+  const notificationsRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.notifications,
+    validateSearch: searchParams(),
+    ...screenOptions("notifications", () => import("./screens/NotificationsScreen")),
+  });
+  const testsRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.tests,
+    validateSearch: searchParams("rule"),
+    ...screenOptions("tests", () => import("./screens/TestsScreen")),
+  });
   const unknownPathRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: "$",
@@ -177,6 +227,14 @@ export function createWorkspaceRouter(layout: RouteComponent) {
       activityRoute,
       roadmapRoute,
       githubRoute,
+      myWorkRoute,
+      vendorsRoute,
+      frameworksRoute,
+      googleWorkspaceRoute,
+      setupCheckRoute,
+      connectorsRoute,
+      notificationsRoute,
+      testsRoute,
       unknownPathRoute,
     ]),
     context: { session: {} },

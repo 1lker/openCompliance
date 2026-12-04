@@ -13,6 +13,11 @@ import {
 import { getExternalFinding, listExternalFindings, type Finding } from "./transport";
 import { useFindingMutations } from "./useFindingMutations";
 
+type SessionVerdict = "scope_changed" | "confirmed_same";
+interface SessionCheck {
+  settled: Promise<SessionVerdict | "interrupted">;
+}
+
 export interface UseExternalFindingsOptions {
   access: WorkspaceAccess;
   search: string;
@@ -44,9 +49,8 @@ export function useExternalFindings({
   const [detailAttempt, setDetailAttempt] = useState(0);
   const [loadingOlderReports, setLoadingOlderReports] = useState(false);
   const [loadOlderReportsError, setLoadOlderReportsError] = useState("");
-  const [statusAnnouncement, setStatusAnnouncement] = useState("");
 
-  const revalidationRef = useRef<object | null>(null);
+  const revalidationRef = useRef<SessionCheck | null>(null);
   const scopeEpochRef = useRef(0);
   const newFindingButtonRef = useRef<HTMLButtonElement>(null);
   const listHeadingRef = useRef<HTMLHeadingElement>(null);
@@ -60,30 +64,43 @@ export function useExternalFindings({
     failure: ApiError,
     signal: AbortSignal,
     options?: { allowNotFound?: boolean },
-  ): Promise<"scope_changed" | "confirmed_same"> => {
+  ): Promise<SessionVerdict> => {
     if (signal.aborted) return "scope_changed";
-    if (revalidationRef.current !== null) {
-      return options?.allowNotFound ? "confirmed_same" : "scope_changed";
+    const running = revalidationRef.current;
+    if (running !== null) {
+      if (!options?.allowNotFound) return "scope_changed";
+      // A 404 means "unavailable" only once the session is known to be unchanged, so it
+      // waits for the check that is already running instead of assuming the outcome.
+      const verdict = await running.settled;
+      if (verdict !== "interrupted") return signal.aborted ? "scope_changed" : verdict;
+      return revalidateSession(failure, signal, options);
     }
-    const token = {};
-    revalidationRef.current = token;
     const epoch = scopeEpochRef.current;
+    const check: SessionCheck = {
+      settled: (async () => {
+        try {
+          const session = await loadSession(AbortSignal.any([signal, AbortSignal.timeout(5_000)]));
+          if (signal.aborted || epoch !== scopeEpochRef.current) return "interrupted";
+          if (!sameAccess(session, access)) {
+            onAccessChange();
+            return "scope_changed";
+          }
+          if (failure.status === 404 && options?.allowNotFound) return "confirmed_same";
+          onAccessChange(failure);
+          return "scope_changed";
+        } catch (sessionError) {
+          if (signal.aborted || epoch !== scopeEpochRef.current) return "interrupted";
+          onAccessChange(sessionError instanceof ApiError ? sessionError : failure);
+          return "scope_changed";
+        }
+      })(),
+    };
+    revalidationRef.current = check;
     try {
-      const session = await loadSession(AbortSignal.any([signal, AbortSignal.timeout(5_000)]));
-      if (signal.aborted || epoch !== scopeEpochRef.current) return "scope_changed";
-      if (!sameAccess(session, access)) {
-        onAccessChange();
-        return "scope_changed";
-      }
-      if (failure.status === 404 && options?.allowNotFound) return "confirmed_same";
-      onAccessChange(failure);
-      return "scope_changed";
-    } catch (sessionError) {
-      if (signal.aborted || epoch !== scopeEpochRef.current) return "scope_changed";
-      onAccessChange(sessionError instanceof ApiError ? sessionError : failure);
-      return "scope_changed";
+      const verdict = await check.settled;
+      return verdict === "interrupted" ? "scope_changed" : verdict;
     } finally {
-      if (revalidationRef.current === token) revalidationRef.current = null;
+      if (revalidationRef.current === check) revalidationRef.current = null;
     }
   }, [access, onAccessChange]);
 
@@ -104,7 +121,6 @@ export function useExternalFindings({
     setDetailState,
     refreshList,
     refreshDetail,
-    setStatusAnnouncement,
   });
   const { resetCreateForm, resetReportForm } = mutations;
 
@@ -117,7 +133,6 @@ export function useExternalFindings({
     setDetailState({ kind: "idle" });
     setLoadingOlderReports(false);
     setLoadOlderReportsError("");
-    setStatusAnnouncement("");
     resetCreateForm(true);
     resetReportForm();
   }, [accessKey, resetCreateForm, resetReportForm]);
@@ -131,7 +146,6 @@ export function useExternalFindings({
       setListState({ kind: "loading" });
       setLoadingMoreFindings(false);
       setLoadMoreFindingsError("");
-      setStatusAnnouncement("");
     }
     setDetailState({ kind: "idle" });
     setLoadingOlderReports(false);
@@ -354,8 +368,6 @@ export function useExternalFindings({
     loadMoreFindingsError,
     loadingOlderReports,
     loadOlderReportsError,
-    statusAnnouncement,
-    setStatusAnnouncement,
     newFindingButtonRef,
     listHeadingRef,
     detailHeadingRef,

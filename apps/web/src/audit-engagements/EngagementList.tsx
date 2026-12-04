@@ -1,13 +1,29 @@
 import { Button } from "@astryxdesign/core/Button";
-import { Code } from "@astryxdesign/core/Code";
 import { Heading } from "@astryxdesign/core/Heading";
 import { pixel, proportional, Table } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import type { RefObject } from "react";
 import type { WorkspaceAccess } from "../api";
-import { EngagementStateBadge } from "./EngagementBadges";
+import { CalendarDate } from "../WorkspaceOverview";
+import { DateText } from "../ui/DateText";
+import { formatDate } from "../ui/format";
+import { EngagementLifecycleState, engagementStateText } from "./EngagementStates";
 import type { AuditEngagement } from "./types";
+
+/** The audit team as people counts, with removals kept visible: `2 reviewers · 1 removed`. */
+export function teamSummary({ activeReviewers, removedReviewers }: AuditEngagement): string {
+  const current = activeReviewers === 0
+    ? "No reviewers"
+    : `${activeReviewers} ${activeReviewers === 1 ? "reviewer" : "reviewers"}`;
+  return removedReviewers > 0 ? `${current} · ${removedReviewers} removed` : current;
+}
+
+/** When the audit team's access ends, or that the engagement has no access window. */
+export function AccessEndText({ engagement }: { engagement: AuditEngagement }) {
+  if (!engagement.accessEndsOn) return <>No access end date</>;
+  return <>Access ends <DateText value={engagement.accessEndsOn} /></>;
+}
 
 export function EngagementList({
   access,
@@ -16,9 +32,7 @@ export function EngagementList({
   creating,
   nextAfter,
   loadingMore,
-  newButtonRef,
   selectedRowButtonRef,
-  onStartCreate,
   onSelectEngagement,
   onLoadMore,
 }: {
@@ -28,9 +42,7 @@ export function EngagementList({
   creating: boolean;
   nextAfter: string | null;
   loadingMore: boolean;
-  newButtonRef: RefObject<HTMLButtonElement | null>;
   selectedRowButtonRef: RefObject<HTMLButtonElement | null>;
-  onStartCreate: () => void;
   onSelectEngagement: (engagement: AuditEngagement) => void;
   onLoadMore: () => void;
 }) {
@@ -38,16 +50,6 @@ export function EngagementList({
     <VStack as="section" gap={0} aria-labelledby="engagements-list-heading" className="engagements-panel">
       <div className="engagements-panel-header">
         <Heading level={2} id="engagements-list-heading">Engagements</Heading>
-        {access.role === "operator" && (
-          <Button
-            ref={newButtonRef}
-            label="New engagement"
-            variant="primary"
-            size="sm"
-            className="engagements-touch-action"
-            onClick={onStartCreate}
-          />
-        )}
       </div>
 
       {engagements.length > 0 ? (
@@ -69,7 +71,12 @@ export function EngagementList({
                       ref={selected ? selectedRowButtonRef : undefined}
                       aria-current={selected ? "true" : undefined}
                       aria-controls="engagement-detail"
-                      label={`${engagement.title} ${engagement.periodFrom} to ${engagement.periodUntil} ${engagement.reviewerMemberId}`}
+                      label={[
+                        engagement.title,
+                        `${formatDate(engagement.periodFrom)} to ${formatDate(engagement.periodUntil)}`,
+                        access.role === "operator" && teamSummary(engagement),
+                        engagementStateText(engagement),
+                      ].filter(Boolean).join(", ")}
                       variant={selected ? "secondary" : "ghost"}
                       width="100%"
                       className="engagements-trigger"
@@ -85,12 +92,13 @@ export function EngagementList({
                           {engagement.title}
                         </Text>{" "}
                         <Text type="supporting" color={selected ? "primary" : "secondary"} display="block">
-                          <time dateTime={engagement.periodFrom}>{engagement.periodFrom}</time> to{" "}
-                          <time dateTime={engagement.periodUntil}>{engagement.periodUntil}</time>
+                          <CalendarDate value={engagement.periodFrom} /> to <CalendarDate value={engagement.periodUntil} />
                         </Text>{" "}
-                        <Code color={selected ? "primary" : "secondary"} className="engagements-code">
-                          <bdi>{engagement.reviewerMemberId}</bdi>
-                        </Code>
+                        {access.role === "operator" && (
+                          <Text type="supporting" color={selected ? "primary" : "secondary"} display="block">
+                            {teamSummary(engagement)}
+                          </Text>
+                        )}
                       </VStack>
                     </Button>
                   );
@@ -99,9 +107,12 @@ export function EngagementList({
               {
                 key: "status",
                 header: "Status",
-                width: pixel(112),
+                width: pixel(168),
                 renderCell: (engagement) => (
-                  <EngagementStateBadge revoked={Boolean(engagement.revokedAt)} />
+                  <VStack gap={1}>
+                    <EngagementLifecycleState engagement={engagement} />
+                    <Text type="supporting" color="secondary"><AccessEndText engagement={engagement} /></Text>
+                  </VStack>
                 ),
               },
             ]}

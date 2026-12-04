@@ -1,14 +1,26 @@
 import type { WorkspaceAccess } from "../api";
 import { isValidMemberId } from "../assignment-members/transport";
 import { ControlScopeError, requestControlResponse } from "../controls/transport";
+import { isCheckId } from "../exception-readiness/transport";
 import type { paths } from "../generated/schema";
+import type { FieldProblem } from "../ui/feedback";
+import { peopleOf, type OptionalPeople } from "../people/personRecord";
 import { decodeScopeEntrySummary, isProgramRecordId, listProgramRecords, trimProgramText } from "../program-scope/transport";
 
 type Endpoint = paths["/api/program/risks"];
 type Revisions = paths["/api/program/risks/{id}/revisions"];
 type Create = Endpoint["post"]["requestBody"]["content"]["application/json"];
 type Revise = Revisions["post"]["requestBody"]["content"]["application/json"];
-export type Risk = Endpoint["get"]["responses"][200]["content"]["application/json"]["risks"][number];
+type ListedRisk = Endpoint["get"]["responses"][200]["content"]["application/json"]["risks"][number];
+export const riskExceptionStates = ["pending", "approved", "rejected", "expired", "undecidable"] as const;
+export type RiskExceptionState = (typeof riskExceptionStates)[number];
+/** A check exception that names the risk. */
+export type RiskException = {
+  id: string; checkId: string; checkTitle: string; state: RiskExceptionState; expiresAt: string;
+};
+export type Risk = OptionalPeople<Omit<ListedRisk, "exceptions">, "owner" | "createdBy" | "revisedBy"> & {
+  exceptions: RiskException[];
+};
 export type RiskDefinition = Required<Omit<Create, "workspaceId" | "memberId" | "requestId">>;
 export type RiskScopeSelection = Risk["scopeEntries"][number] & { description?: string };
 type RiskWriteResult = { status: 200 | 201; risk: Risk };
@@ -35,29 +47,39 @@ function treatmentStrategy(value: unknown): value is TreatmentStrategy {
   return typeof value === "string" && Object.hasOwn(treatmentStrategies, value);
 }
 
+function riskExceptionState(value: unknown): value is RiskExceptionState {
+  return typeof value === "string" && (riskExceptionStates as readonly string[]).includes(value);
+}
+
 function validText(value: unknown, max: number): value is string {
   return typeof value === "string" && value === trimProgramText(value)
     && value.length > 0 && !value.includes("\0") && [...value].length <= max;
 }
 
-export function normalizeRisk(draft: RiskDraft): { value: RiskDefinition } | { error: string } {
+/** The risk form's fields that a check can name. */
+export type RiskField = "title" | "riskStatement" | "owner" | "scope" | "likelihood" | "impact" | "rationale";
+
+export function normalizeRisk(draft: RiskDraft): { value: RiskDefinition } | { error: FieldProblem<RiskField> } {
   const { ownerMemberId, likelihood, impact, strategy } = draft;
   const title = trimProgramText(draft.title);
   const riskStatement = trimProgramText(draft.riskStatement);
   const rationale = trimProgramText(draft.rationale);
-  if (!validText(title, 160)) return { error: "Enter a title of up to 160 characters." };
-  if (!validText(riskStatement, 2000)) return { error: "Enter a risk statement of up to 2,000 characters." };
-  if (!isValidMemberId(ownerMemberId)) return { error: "Choose an active operator as the risk owner." };
-  if (!riskLevel(likelihood) || !riskLevel(impact)) return { error: "Choose a qualitative likelihood or impact." };
+  if (!validText(title, 160)) return { error: { field: "title", message: "Enter a title of up to 160 characters." } };
+  if (!validText(riskStatement, 2000)) {
+    return { error: { field: "riskStatement", message: "Enter a risk statement of up to 2,000 characters." } };
+  }
+  if (!isValidMemberId(ownerMemberId)) return { error: { field: "owner", message: "Choose an active operator as the risk owner." } };
+  if (!riskLevel(likelihood)) return { error: { field: "likelihood", message: "Choose a qualitative likelihood or impact." } };
+  if (!riskLevel(impact)) return { error: { field: "impact", message: "Choose a qualitative likelihood or impact." } };
   let treatment: Risk["treatment"] = null;
   if (strategy !== null) {
     if (!treatmentStrategy(strategy) || !validText(rationale, 2000)) {
-      return { error: "Enter a rationale of up to 2,000 characters for the selected treatment." };
+      return { error: { field: "rationale", message: "Enter a rationale of up to 2,000 characters for the selected treatment." } };
     }
     treatment = { strategy, rationale };
   }
   if (draft.scopeEntryIds.length > 30 || !draft.scopeEntryIds.every(isProgramRecordId)) {
-    return { error: "Choose up to 30 scope entries." };
+    return { error: { field: "scope", message: "Choose up to 30 scope entries." } };
   }
   const scopeEntryIds = [...new Set(draft.scopeEntryIds)].sort((left, right) => Number(BigInt(left) - BigInt(right)));
   return { value: { title, riskStatement, ownerMemberId, scopeEntryIds, likelihood, impact, treatment } };
@@ -75,11 +97,29 @@ function decodeTreatment(value: unknown): Risk["treatment"] {
   return { strategy, rationale };
 }
 
+function decodeRiskException(value: unknown): RiskException {
+  const { id, checkId, checkTitle, state, expiresAt } = record(value);
+  if (!isProgramRecordId(id) || !isCheckId(checkId) || typeof checkTitle !== "string" || !checkTitle.trim()
+    || checkTitle.includes("\0") || !riskExceptionState(state)
+    || typeof expiresAt !== "string" || !Number.isFinite(Date.parse(expiresAt))) throw new ControlScopeError();
+  return { id, checkId, checkTitle, state, expiresAt };
+}
+
+/** A payload from before risks listed their exceptions has no field; that reads as none. */
+function decodeRiskExceptions(value: unknown): RiskException[] {
+  if (value === undefined) return [];
+  if (!Array.isArray(value)) throw new ControlScopeError();
+  return value.map(decodeRiskException);
+}
+
 function decodeRisk(value: unknown): Risk {
+  const raw = record(value);
   const {
     id, title, riskStatement, ownerMemberId, ownerActive, scopeEntries, likelihood, impact, treatment, createdAt, createdByMemberId,
-    revision, revisedAt, revisedByMemberId,
-  } = record(value);
+    revision, revisedAt, revisedByMemberId, exceptions,
+  } = raw;
+  const people = peopleOf(raw, { owner: "ownerMemberId", createdBy: "createdByMemberId", revisedBy: "revisedByMemberId" });
+  if (!people) throw new ControlScopeError();
   if (!isProgramRecordId(id) || !validText(title, 160) || !validText(riskStatement, 2000)
     || !isValidMemberId(ownerMemberId) || typeof ownerActive !== "boolean" || !isValidMemberId(createdByMemberId)
     || typeof createdAt !== "string" || !Number.isFinite(Date.parse(createdAt))
@@ -97,9 +137,10 @@ function decodeRisk(value: unknown): Risk {
     last = entryId;
   }
   return {
+    ...people,
     id, title, riskStatement, ownerMemberId, ownerActive, scopeEntries: entries,
     likelihood, impact, treatment: decodeTreatment(treatment), createdAt, createdByMemberId,
-    revision, revisedAt, revisedByMemberId,
+    revision, revisedAt, revisedByMemberId, exceptions: decodeRiskExceptions(exceptions),
   };
 }
 

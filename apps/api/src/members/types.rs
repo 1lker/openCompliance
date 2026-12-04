@@ -27,6 +27,7 @@ pub(crate) enum MemberError {
     IdentityTaken,
     SignInMethodUnavailable,
     RequestReused,
+    ExampleRosterMember,
     Entropy,
     Database(sqlx::Error),
 }
@@ -47,6 +48,7 @@ impl fmt::Display for MemberError {
             Self::IdentityTaken => "identity or member is already linked",
             Self::SignInMethodUnavailable => "access codes are available only in preview mode",
             Self::RequestReused => "request ID was used for a different request",
+            Self::ExampleRosterMember => "example roster members cannot be changed",
             Self::Entropy => "could not generate an access code",
             Self::Database(_) => "database operation failed",
         })
@@ -67,6 +69,9 @@ impl From<MemberError> for ApiFailure {
                 api_error(StatusCode::CONFLICT, "sign_in_method_unavailable")
             }
             MemberError::RequestReused => api_error(StatusCode::CONFLICT, "request_id_reused"),
+            MemberError::ExampleRosterMember => {
+                api_error(StatusCode::CONFLICT, "example_roster_member")
+            }
             MemberError::Entropy => {
                 api_error(StatusCode::INTERNAL_SERVER_ERROR, "access_unavailable")
             }
@@ -106,6 +111,9 @@ pub(crate) struct MemberRow {
     pub(crate) code_expires_at: Option<DateTime<Utc>>,
     #[schema(required = true)]
     pub(crate) last_signed_in_at: Option<DateTime<Utc>>,
+    /// A member of the example roster: role, sign-in code and membership cannot be changed.
+    #[sqlx(skip)]
+    pub(crate) example_roster: bool,
 }
 
 #[derive(Serialize, ToSchema)]

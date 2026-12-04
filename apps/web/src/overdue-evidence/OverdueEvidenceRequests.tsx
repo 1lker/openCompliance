@@ -1,6 +1,5 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { Code } from "@astryxdesign/core/Code";
 import { Heading } from "@astryxdesign/core/Heading";
 import { HStack } from "@astryxdesign/core/HStack";
 import { Link } from "@astryxdesign/core/Link";
@@ -13,6 +12,10 @@ import { ApiError, type WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
 import type { OverdueSnapshot } from "../overview-workflow/workflowState";
 import { bounded } from "../program-scope/useScopeRecords";
+import { personInSentence } from "../program-scope/ScopeRecords";
+import { Panel } from "../ui/Panel";
+import { FORMER_OPERATOR_LABEL } from "../ui/Person";
+import { CalendarDate } from "../WorkspaceOverview";
 import {
   evidenceRequestHref,
   listOverdueEvidence,
@@ -172,7 +175,7 @@ export default function OverdueEvidenceRequests({
 
       {shown && (
         <Text as="p" type="supporting" color="secondary" hasTabularNumbers>
-          {shown.totalOverdue} overdue · As of <time dateTime={shown.asOf}>{shown.asOf}</time> (UTC)
+          {shown.totalOverdue} overdue · As of <CalendarDate value={shown.asOf} /> (UTC)
         </Text>
       )}
       {status === "loading" && !shown && <Spinner label="Loading overdue evidence requests" />}
@@ -191,7 +194,7 @@ export default function OverdueEvidenceRequests({
       )}
       {shown &&
         (shown.requests.length ? (
-          <VStack gap={0} className="overview-surface overview-surface-list">
+          <Panel layout="flush" className="overview-panel-list">
             <List aria-label="Overdue requests" density="compact" hasDividers>
               {shown.requests.map((item) => (
                 <ListItem
@@ -213,24 +216,26 @@ export default function OverdueEvidenceRequests({
                     <VStack gap={0.5}>
                       <Text type="supporting" color="secondary">
                         {item.controlTitle} · Revision {item.controlRevision} · Due{" "}
-                        <time dateTime={item.dueOn}>{item.dueOn}</time> (UTC)
+                        <CalendarDate value={item.dueOn} /> (UTC)
                       </Text>
                       <Text type="supporting" color="secondary">
-                        Assignee <Code>{item.assigneeMemberId}</Code>
-                        {item.assigneeActive ? "" : " (inactive)"}
+                        Assignee <bdi>{item.assignee ? personInSentence(item.assignee, item.assigneeActive) : item.assigneeMemberId}</bdi>
+                        {item.assignee || item.assigneeActive ? "" : ` (${FORMER_OPERATOR_LABEL.toLowerCase()})`}
                       </Text>
                     </VStack>
                   }
                 />
               ))}
             </List>
-          </VStack>
+          </Panel>
         ) : (
-          <Text as="p" color="secondary" className="overview-quiet-empty">
-            {scope === "mine"
-              ? "No overdue evidence requests assigned to you."
-              : "No overdue evidence requests in this workspace."}
-          </Text>
+          <Panel>
+            <Text as="p" color="secondary">
+              {scope === "mine"
+                ? "No overdue evidence requests assigned to you."
+                : "No overdue evidence requests in this workspace."}
+            </Text>
+          </Panel>
         ))}
       {shown?.nextAfter && status !== "error" && (
         <VStack hAlign="start">

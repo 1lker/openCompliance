@@ -1,3 +1,4 @@
+import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Heading } from "@astryxdesign/core/Heading";
 import { HStack } from "@astryxdesign/core/HStack";
@@ -21,7 +22,7 @@ export default function TreatmentControlForm({ access, riskRevision, busy, error
       <Text as="p" color="secondary">Risk revision {riskRevision}</Text>
       <ExactControlPicker access={access} disabled={busy} onAccessError={onAccessError} actions={(selected, locked, describedBy) => (
         <>
-          {error && <Text as="p" role="alert">{error}</Text>}
+          {error && <Banner status="error" role="alert" title={error} />}
           <HStack gap={2} wrap="wrap">
             <Button label="Link treatment control" isDisabled={locked || !selected} isLoading={busy}
               aria-describedby={describedBy} onClick={() => { if (selected && !locked) save(selected); }} />

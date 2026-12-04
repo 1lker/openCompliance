@@ -9,8 +9,13 @@ use sqlx::{FromRow, types::Json as DbJson};
 use utoipa::ToSchema;
 
 use super::{
-    LATEST_CONTROL_REVISION, PAGE_SIZE, evidence_on, invalid, manual_evidence_on, not_found,
-    operator, positive_id, program_scope::ScopeKind,
+    LATEST_CONTROL_REVISION, ORIGINAL_DEFINITION, PAGE_SIZE, evidence_on,
+    evidence_schedule::{
+        Freshness, freshness_join,
+        periods::{PersonRef, person},
+    },
+    invalid, manual_evidence_on, not_found, operator, positive_id,
+    program_scope::ScopeKind,
 };
 use crate::{
     ApiError, ApiFailure, AppState,
@@ -34,7 +39,10 @@ struct ReadinessScopeEntry {
 #[derive(Deserialize, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 enum RecordedEvidenceStatus {
+    /// Fresh evidence: the control's freshness is current or due soon.
     Current,
+    /// Evidence on the current revision, none of it fresh: not counted as evidenced.
+    Stale,
     EarlierOnly,
     None,
 }
@@ -47,11 +55,17 @@ struct ScopeEvidenceControl {
     revision: i32,
     owner_member_id: String,
     owner_active: bool,
+    /// The owner by display name.
+    owner: PersonRef,
     evidence_status: RecordedEvidenceStatus,
     has_current_manual_evidence: bool,
     has_current_check_evidence: bool,
     /// Recorded outcomes of check receipts pinned to this exact control revision.
     current_check_outcomes: ScopeCheckOutcomes,
+    /// How recent the evidence on the current revision is under the control's schedule.
+    freshness: Freshness,
+    /// Fresh (current or due soon) and no pinned check on the current revision failed or lacked evidence.
+    evidenced: bool,
 }
 
 #[derive(Deserialize, Serialize, ToSchema)]
@@ -65,8 +79,10 @@ struct ScopeCheckOutcomes {
 #[derive(Deserialize, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 struct ScopeEvidenceCounts {
-    /// Current applicable controls with evidence pinned to their current revision.
+    /// Current applicable controls with fresh (current or due soon) evidence on their current revision.
     current_evidence: i64,
+    /// Current applicable controls whose evidence on the current revision is stale.
+    stale_evidence: i64,
     /// Current applicable controls linked to this scope, with evidence only on earlier revisions linked to this same scope.
     earlier_evidence_only: i64,
     /// Current applicable controls linked to this scope with no qualifying evidence on any revision.
@@ -75,6 +91,21 @@ struct ScopeEvidenceCounts {
     earlier_scope_only: i64,
     /// Outcomes of all check receipts pinned to current applicable control revisions in this scope, including controls outside the page.
     current_check_outcomes: ScopeCheckOutcomes,
+    /// Freshness of the controls counted in currentEvidence, earlierEvidenceOnly and noEvidence.
+    freshness: FreshnessCounts,
+}
+
+#[derive(Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+struct FreshnessCounts {
+    current: i64,
+    due_soon: i64,
+    stale: i64,
+    never_provided: i64,
+    /// Controls counted as evidenced: fresh, with no failed or incomplete pinned check.
+    evidenced: i64,
+    /// Fresh controls held back from evidenced by a failed or incomplete pinned check.
+    check_not_passing: i64,
 }
 
 #[derive(FromRow)]
@@ -104,7 +135,7 @@ pub(crate) struct ControlEvidenceReadiness {
         ("before" = Option<String>, Query, description = "Use nextBefore from the preceding page")
     ),
     responses(
-        (status = 200, description = "Recorded evidence presence and pinned check outcomes for up to 30 current applicable controls in the selected scope, newest ID first, with unpaged counts", body = ControlEvidenceReadiness),
+        (status = 200, description = "Evidence freshness, recorded evidence and pinned check outcomes for up to 30 current applicable controls in the selected scope, newest ID first, with unpaged counts; stale evidence never counts as current", body = ControlEvidenceReadiness),
         (status = 400, description = "Invalid scope entry ID or page cursor", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 404, description = "Scope entry unavailable in this workspace or role", body = ApiError),
@@ -122,7 +153,8 @@ pub(crate) async fn list(
     let before = query.before.as_deref().map(positive_id).transpose()?;
     let snapshot = sqlx::query_as::<_, Snapshot>(&format!(
         "WITH scope AS (
-            SELECT workspace_id,id,kind,name FROM program_scope_entries WHERE workspace_id=$1 AND id=$2
+            SELECT workspace_id,id,kind,name FROM program_scope_current_entries
+            WHERE workspace_id=$1 AND id=$2 AND program_scope_entry_active(workspace_id,id)
          ), scoped_links AS NOT MATERIALIZED (
             SELECT link.workspace_id,link.control_id,link.control_revision
             FROM control_scope_links link
@@ -139,7 +171,8 @@ pub(crate) async fn list(
             SELECT c.workspace_id,c.id,COALESCE(latest.revision,1) AS revision,
                    COALESCE(latest.revision,1)=history.last_linked_revision AS linked_current,
                    CASE WHEN latest.revision IS NULL THEN c.title ELSE latest.definition->>'title' END AS title,
-                   CASE WHEN latest.revision IS NULL THEN c.owner_member_id ELSE latest.definition->>'ownerMemberId' END AS owner_member_id
+                   CASE WHEN latest.revision IS NULL THEN c.owner_member_id ELSE latest.definition->>'ownerMemberId' END AS owner_member_id,
+                   COALESCE(latest.definition,{ORIGINAL_DEFINITION}) AS definition
             FROM scope_history history
             JOIN program_controls c ON (c.workspace_id,c.id)=(history.workspace_id,history.control_id)
             {LATEST_CONTROL_REVISION}
@@ -149,8 +182,12 @@ pub(crate) async fn list(
             SELECT control.*,
                    linked_current AND {current_manual} AS has_manual,
                    pinned.total > 0 AS has_check,
-                   pinned.passed,pinned.failed,pinned.insufficient_evidence
+                   pinned.passed,pinned.failed,pinned.insufficient_evidence,
+                   freshness.freshness,freshness.freshness_on,
+                   freshness.freshness IN ('current','due_soon')
+                       AND pinned.failed=0 AND pinned.insufficient_evidence=0 AS evidenced
             FROM applicable control
+            {freshness}
             CROSS JOIN LATERAL (
                 SELECT count(*) AS total,
                        count(*) FILTER (WHERE link.result='passed') AS passed,
@@ -164,7 +201,8 @@ pub(crate) async fn list(
             SELECT control.*,
                    CASE
                        WHEN NOT linked_current THEN 'earlier_scope_only'
-                       WHEN has_manual OR has_check THEN 'current'
+                       WHEN freshness IN ('current','due_soon') THEN 'current'
+                       WHEN has_manual OR has_check THEN 'stale'
                        WHEN EXISTS (
                            SELECT 1 FROM scoped_links earlier
                            WHERE (earlier.workspace_id,earlier.control_id)=(control.workspace_id,control.id)
@@ -182,6 +220,7 @@ pub(crate) async fn list(
                 jsonb_build_object('id',scope.id::text,'kind',scope.kind,'name',scope.name) AS scope_entry,
                 (SELECT jsonb_build_object(
                     'currentEvidence',count(*) FILTER (WHERE evidence_status='current'),
+                    'staleEvidence',count(*) FILTER (WHERE evidence_status='stale'),
                     'earlierEvidenceOnly',count(*) FILTER (WHERE evidence_status='earlier_only'),
                     'noEvidence',count(*) FILTER (WHERE evidence_status='none'),
                     'earlierScopeOnly',count(*) FILTER (WHERE evidence_status='earlier_scope_only'),
@@ -189,6 +228,16 @@ pub(crate) async fn list(
                         'passed',COALESCE(sum(passed),0),
                         'failed',COALESCE(sum(failed),0),
                         'insufficientEvidence',COALESCE(sum(insufficient_evidence),0)
+                    ),
+                    'freshness',jsonb_build_object(
+                        'current',count(*) FILTER (WHERE linked_current AND freshness='current'),
+                        'dueSoon',count(*) FILTER (WHERE linked_current AND freshness='due_soon'),
+                        'stale',count(*) FILTER (WHERE linked_current AND freshness='stale'),
+                        'neverProvided',count(*) FILTER (WHERE linked_current AND freshness='never_provided'),
+                        'evidenced',count(*) FILTER (WHERE linked_current AND evidenced),
+                        'checkNotPassing',count(*) FILTER (
+                            WHERE linked_current AND freshness IN ('current','due_soon') AND NOT evidenced
+                        )
                     )
                  ) FROM classified) AS counts,
                 COALESCE((SELECT jsonb_agg(jsonb_build_object(
@@ -197,14 +246,24 @@ pub(crate) async fn list(
                         SELECT 1 FROM workspace_members owner WHERE owner.workspace_id=page.workspace_id
                         AND owner.member_id=page.owner_member_id AND owner.role='operator'
                     ),
+                    'owner',{owner},
                     'evidenceStatus',page.evidence_status,'hasCurrentManualEvidence',page.has_manual,
                     'hasCurrentCheckEvidence',page.has_check,
                     'currentCheckOutcomes',jsonb_build_object(
                         'passed',page.passed,'failed',page.failed,'insufficientEvidence',page.insufficient_evidence
-                    )
+                    ),
+                    'freshness',jsonb_build_object('state',page.freshness,'date',page.freshness_on),
+                    'evidenced',page.evidenced
                 ) ORDER BY page.id DESC) FROM page), '[]'::jsonb) AS controls
          FROM scope",
+        owner = person("page.owner_member_id"),
         current_manual = manual_evidence_on("control.workspace_id", "control.id", "control.revision"),
+        freshness = freshness_join(
+            "control.workspace_id",
+            "control.id",
+            "control.revision",
+            "control.definition"
+        ),
         earlier_evidence = evidence_on(
             "earlier.workspace_id",
             "earlier.control_id",

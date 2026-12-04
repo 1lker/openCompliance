@@ -4,17 +4,24 @@ import { Code } from "@astryxdesign/core/Code";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Heading } from "@astryxdesign/core/Heading";
 import { HStack } from "@astryxdesign/core/HStack";
+import { Link } from "@astryxdesign/core/Link";
 import { List, ListItem } from "@astryxdesign/core/List";
 import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Spinner } from "@astryxdesign/core/Spinner";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
-import { CheckResult, CheckTimestamp } from "../WorkspaceOverview";
-import { ReportOutcomeBadge } from "./EngagementBadges";
+import { formatBytes } from "../evidence-documents/transport";
+import { type MemberViewer, useMemberPeople } from "../people/useMemberPeople";
+import { DateText } from "../ui/DateText";
+import { Identifier } from "../ui/Identifier";
+import { CheckTimestamp } from "../WorkspaceOverview";
+import { CheckResultBadge } from "../ui/status/CheckResultBadge";
+import { LifecycleText } from "../ui/status/LifecycleText";
 import { parsePinnedCheckEvidence } from "./helpers";
 import type { AuditCheckEvidence, AuditReportEvidence, AuditSelection } from "./types";
 
 export function PinnedEvidencePanel({
+  engagementId,
   selection,
   checkEvidence,
   reportEvidence,
@@ -23,7 +30,9 @@ export function PinnedEvidencePanel({
   onRetry,
   onClearInvalid,
   isInvalidItem,
+  viewer,
 }: {
+  engagementId: string;
   selection?: AuditSelection;
   checkEvidence?: AuditCheckEvidence;
   reportEvidence?: AuditReportEvidence;
@@ -32,7 +41,9 @@ export function PinnedEvidencePanel({
   onRetry: () => void;
   onClearInvalid: () => void;
   isInvalidItem: boolean;
+  viewer: MemberViewer;
 }) {
+  const people = useMemberPeople(viewer);
   if (isInvalidItem) {
     return (
       <EmptyState
@@ -75,9 +86,7 @@ export function PinnedEvidencePanel({
       return (
         <VStack gap={3} className="engagements-card-surface">
           <Heading level={4}>Pinned check receipt</Heading>
-          <Code className="engagements-code">
-            <bdi>{checkEvidence.evidenceRevisionDigest}</bdi>
-          </Code>
+          <Identifier value={checkEvidence.evidenceRevisionDigest} label="evidence revision digest" />
           <pre className="engagements-raw-receipt">
             {JSON.stringify(checkEvidence.evidence, null, 2)}
           </pre>
@@ -90,10 +99,7 @@ export function PinnedEvidencePanel({
         <VStack gap={2}>
           <Heading level={4} id="pinned-check-heading">{parsedCheck.title}</Heading>
           <HStack gap={2} wrap="wrap" vAlign="center">
-            <CheckResult status={parsedCheck.status} />
-            <Code color="secondary" className="engagements-code">
-              <bdi>{parsedCheck.id}</bdi>
-            </Code>
+            <CheckResultBadge result={parsedCheck.status} />
           </HStack>
           <Text as="p" color="secondary">{parsedCheck.description}</Text>
         </VStack>
@@ -107,11 +113,11 @@ export function PinnedEvidencePanel({
               <CheckTimestamp value={parsedCheck.checkedAt} />
             </MetadataListItem>
             <MetadataListItem label="Evidence revision">
-              <Code className="engagements-code"><bdi>{checkEvidence.evidenceRevisionDigest}</bdi></Code>
+              <Identifier value={checkEvidence.evidenceRevisionDigest} label="evidence revision digest" />
             </MetadataListItem>
             {checkEvidence.captureDigest && (
               <MetadataListItem label="Capture digest">
-                <Code className="engagements-code"><bdi>{checkEvidence.captureDigest}</bdi></Code>
+                <Identifier value={checkEvidence.captureDigest} label="capture digest" />
               </MetadataListItem>
             )}
           </MetadataList>
@@ -164,34 +170,45 @@ export function PinnedEvidencePanel({
             <Heading level={4} id="pinned-report-heading">
               External report · Revision {report.revisionNumber}
             </Heading>
-            <ReportOutcomeBadge outcome={report.outcome} />
-          </HStack>
-          <HStack gap={2} wrap="wrap">
-            <Code color="secondary" className="engagements-code">
-              <bdi>{report.findingId}</bdi>
-            </Code>
-            <Code color="secondary" className="engagements-code">
-              <bdi>{report.id}</bdi>
-            </Code>
+            <LifecycleText kind="finding" state={report.outcome} />
           </HStack>
         </VStack>
 
         <div className="evidence-metadata-panel">
           <MetadataList label={{ position: "top" }} orientation="horizontal">
             <MetadataListItem label="Assessed on (UTC)">
-              <time dateTime={report.assessedOn}>{report.assessedOn}</time>
+              <DateText value={report.assessedOn} />
             </MetadataListItem>
             <MetadataListItem label="Recorded">
-              <CheckTimestamp value={report.recordedAt} />
+              <DateText value={report.recordedAt} withTime />
             </MetadataListItem>
             <MetadataListItem label="Recorded by">
-              <Code className="engagements-code"><bdi>{report.recordedByMemberId}</bdi></Code>
+              {people(report.recordedBy ?? report.recordedByMemberId)}
             </MetadataListItem>
-            <MetadataListItem label="Document reference">
-              <Code className="engagements-code"><bdi>{report.documentReference}</bdi></Code>
-            </MetadataListItem>
-            <MetadataListItem label="Document digest">
-              <Code className="engagements-code"><bdi>{report.documentDigest}</bdi></Code>
+            {report.file ? (
+              <MetadataListItem label="Report file">
+                <VStack gap={1}>
+                  <Link
+                    href={`/api/audit-engagements/${encodeURIComponent(engagementId)}/findings/${encodeURIComponent(report.findingId)}/reports/${encodeURIComponent(report.id)}/file`}
+                    download
+                  >
+                    <bdi>{report.file.fileName}</bdi>
+                  </Link>
+                  <Text type="supporting" color="secondary" hasTabularNumbers>
+                    {formatBytes(report.file.sizeBytes)} · Uploaded <DateText value={report.file.uploadedAt} />
+                  </Text>
+                </VStack>
+              </MetadataListItem>
+            ) : (
+              <MetadataListItem label="Document reference">
+                <Code className="engagements-code"><bdi>{report.documentReference}</bdi></Code>
+              </MetadataListItem>
+            )}
+            <MetadataListItem label={report.file ? "Fingerprint" : "Document digest"}>
+              <Identifier
+                value={report.documentDigest}
+                label={report.file ? "report fingerprint" : "document digest"}
+              />
             </MetadataListItem>
           </MetadataList>
         </div>

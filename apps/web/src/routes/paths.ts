@@ -19,6 +19,14 @@ export const viewPaths = {
   activity: "/activity",
   roadmap: "/roadmap",
   github: "/github",
+  "my-work": "/my-work",
+  vendors: "/vendors",
+  frameworks: "/frameworks",
+  "google-workspace": "/google-workspace",
+  "setup-check": "/setup-check",
+  connectors: "/connectors",
+  notifications: "/notifications",
+  tests: "/tests",
 } as const satisfies Record<WorkspaceView, `/${string}`>;
 
 const viewSearchKey = "view";

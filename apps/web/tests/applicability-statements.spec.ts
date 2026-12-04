@@ -1,8 +1,10 @@
-import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { Control } from "../src/controls/transport";
 import type { components } from "../src/generated/schema";
+import { scanAccessibility } from "./support/accessibility";
+import { person } from "./support/people";
+import { dismissToasts, notifications } from "./support/toast";
 
 type Create = components["schemas"]["CreateApplicabilityStatement"];
 type Header = components["schemas"]["StatementHeader"];
@@ -26,6 +28,7 @@ const catalogue = [current, ...Array.from({ length: 92 }, (_, index) => ({
 }))];
 const header: Header = {
   id: "48", title: "2026 applicability statement", entryCount: 1, createdAt: timestamp, createdByMemberId: operator.memberId,
+  createdBy: person(operator.memberId, "Priya Shah"),
 };
 
 function entry(control: Control, authored: Create["entries"][number]): Entry {
@@ -120,7 +123,8 @@ test("pins an earlier revision and authors its notes while bulk-adding 93 contro
   await expect(form.getByRole("alert").filter({ hasText: "Could not save the statement." })).toBeVisible();
   await form.getByRole("textbox", { name: /^Title/ }).fill(header.title);
   await save.click();
-  await expect(page.getByRole("status").filter({ hasText: "Statement saved." })).toBeVisible();
+  await expect(notifications(page).getByText("Statement saved.")).toBeVisible();
+  await dismissToasts(page);
   expect(writes).toHaveLength(2);
   expect(writes[1]).toEqual(writes[0]);
   expect(writes[0]?.entries).toHaveLength(93);
@@ -139,7 +143,7 @@ test("pins an earlier revision and authors its notes while bulk-adding 93 contro
   await expect(historicRow).toContainText("Implementation status");
   await expect(historicRow).toContainText("Not implemented");
   await expect(historicRow).toContainText("Source applicability");
-  await expect(detail).toContainText("Recorded by fixture-operator");
+  await expect(detail).toContainText("Recorded by Priya Shah");
   for (const count of [60, 90, 93]) {
     await detail.getByRole("button", { name: "Load older statement controls" }).click();
     await expect(detail.getByText(`Showing ${count} of 93 controls`, { exact: true })).toBeVisible();
@@ -189,7 +193,7 @@ test("pages statement headers and aborts a previous detail response when another
     await settled;
   }
   await expect(details.getByRole("heading", { name: earlier.title })).toBeVisible();
-  const scan = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
+  const scan = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
   expect(scan.violations.map(({ id }) => id)).toEqual([]);
 });
 

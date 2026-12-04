@@ -83,17 +83,6 @@ export default function ExternalFindings({
         />
       )}
 
-      {vm.statusAnnouncement && (
-        <Banner
-          status="success"
-          role="status"
-          title={vm.statusAnnouncement}
-          isDismissable
-          dismissLabel="Dismiss notification"
-          onDismiss={() => vm.setStatusAnnouncement("")}
-        />
-      )}
-
       {vm.isOperator && (
         <HStack gap={3} wrap="wrap" justify="between" vAlign="center" className="findings-toolbar">
           <Text as="p" color="secondary">
@@ -160,6 +149,7 @@ export default function ExternalFindings({
             <FindingsList
               findings={findings}
               selectedId={vm.activeFindingId}
+              viewer={access}
               nextAfter={vm.listState.nextAfter}
               loadingMore={vm.loadingMoreFindings}
               loadMoreError={vm.loadMoreFindingsError}
@@ -180,14 +170,22 @@ export default function ExternalFindings({
           <FindingDetailSheet
             detailState={vm.detailState}
             isTester={vm.isTester}
+            viewer={access}
             detailHeadingRef={vm.detailHeadingRef}
             loadingOlderReports={vm.loadingOlderReports}
             loadOlderReportsError={vm.loadOlderReportsError}
             reportFormProps={{
+              isOpen: vm.reportForm.isOpen,
+              onOpenChange: vm.reportForm.setOpen,
               isRetest: vm.reportForm.isRetest,
               latestReport: vm.reportForm.latestReport,
               assessedOn: vm.reportForm.assessedOn,
               onAssessedOnChange: vm.reportForm.setAssessedOn,
+              fileLimits: vm.reportForm.fileLimits,
+              documentMode: vm.reportForm.documentMode,
+              onDocumentModeChange: vm.reportForm.setDocumentMode,
+              file: vm.reportForm.file,
+              onFileChange: vm.reportForm.setFile,
               documentReference: vm.reportForm.documentReference,
               onDocumentReferenceChange: vm.reportForm.setDocumentReference,
               documentDigest: vm.reportForm.documentDigest,

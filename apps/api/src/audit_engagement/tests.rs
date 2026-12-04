@@ -40,11 +40,45 @@ async fn send(
     app.clone().oneshot(request).await.unwrap()
 }
 
+/// A selection as the refusal list names its record.
+/// A feedback event as the handoff carries it: without the author by name.
+fn as_handed_off(mut event: Value) -> Value {
+    event.as_object_mut().unwrap().remove("author");
+    event
+}
+
+fn named(kind: &str, selection: &Value) -> Value {
+    let mut record = selection.clone();
+    record["kind"] = json!(kind);
+    record
+}
+
+/// The request was refused, and exactly these records are the ones named.
+fn assert_refused((status, body): (StatusCode, Value), expected: &[Value]) {
+    assert_eq!(status, StatusCode::CONFLICT, "{body}");
+    assert_eq!(body["error"], "selection_unavailable");
+    let refused: Vec<&Value> = body["refused"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|entry| &entry["record"])
+        .collect();
+    assert_eq!(refused, expected.iter().collect::<Vec<_>>(), "{body}");
+}
+
+/// The JSON response, or for a handoff package its verified handoff.json.
 async fn call(app: &Router, path: &str, cookie: &str, body: Option<Value>) -> (StatusCode, Value) {
     let response = send(app, path, Some(cookie), body).await;
     assert_eq!(response.headers()[header::CACHE_CONTROL], "no-store");
     let status = response.status();
+    let package = response
+        .headers()
+        .get(header::CONTENT_TYPE)
+        .is_some_and(|value| value == "application/zip");
     let bytes = to_bytes(response.into_body(), 128 * 1024).await.unwrap();
+    if package {
+        return (status, crate::handoff_package::tests::unpack(&bytes));
+    }
     (status, serde_json::from_slice(&bytes).unwrap())
 }
 
@@ -100,6 +134,18 @@ async fn capture(pool: &PgPool, workspace: &str, number: u64, merged_at: Option<
     captured.check_id
 }
 
+/// The operator releases the engagement's selections to its audit team.
+async fn release(app: &Router, operator: &str, engagement: &Value) -> Value {
+    let path = format!(
+        "{ENGAGEMENTS}/{}/release",
+        engagement["id"].as_str().unwrap()
+    );
+    let body = json!({"workspaceId":engagement["workspaceId"], "memberId":engagement["createdByMemberId"]});
+    let (status, released) = call(app, &path, operator, Some(body)).await;
+    assert_eq!(status, StatusCode::OK, "{released}");
+    released
+}
+
 async fn check_selection(app: &Router, operator: &str, id: &str) -> Value {
     let (status, response) = call(app, &format!("/api/checks/{id}/review"), operator, None).await;
     assert_eq!(status, StatusCode::OK, "{response}");
@@ -126,7 +172,7 @@ async fn engagement_shares_exact_evidence_and_period_with_effective_revocation()
         oidc: None,
         github: None,
     };
-    let app = crate::app(state.clone(), Path::new("unused"));
+    let app = crate::handoff_package::tests::signed_app(state.clone(), Path::new("unused"));
     let operator = sign_in(&app, &pool, &workspace, "operator", Role::Operator, None).await;
     let reviewer = sign_in(&app, &pool, &workspace, "auditor", Role::Reviewer, None).await;
     let outsider = sign_in(&app, &pool, &workspace, "outsider", Role::Reviewer, None).await;
@@ -140,7 +186,7 @@ async fn engagement_shares_exact_evidence_and_period_with_effective_revocation()
         None,
     )
     .await;
-    let public_demo = crate::app(
+    let public_demo = crate::handoff_package::tests::signed_app(
         AppState {
             access: AccessPolicy::new(ORIGIN, true, true).unwrap(),
             ..state
@@ -237,7 +283,7 @@ async fn engagement_shares_exact_evidence_and_period_with_effective_revocation()
     };
     let input = json!({
         "workspaceId":workspace, "memberId":"operator", "requestId":"audit-1", "title":"January sample",
-        "periodFrom":"2026-01-10", "periodUntil":"2026-01-20", "reviewerMemberId":"auditor",
+        "periodFrom":"2026-01-10", "accessStartsOn":"2026-01-01", "accessEndsOn":"2999-12-31", "periodUntil":"2026-01-20", "reviewerMemberId":"auditor",
         "selections":[manual, github, report_selection(0)]
     });
     let hidden = (StatusCode::NOT_FOUND, json!({"error":"not_found"}));
@@ -249,12 +295,9 @@ async fn engagement_shares_exact_evidence_and_period_with_effective_revocation()
     for bad in [earlier, excluded, undated, report_selection(2)] {
         let mut invalid = input.clone();
         invalid["selections"] = json!([manual, bad]);
-        assert_eq!(
+        assert_refused(
             call(&app, ENGAGEMENTS, &operator, Some(invalid)).await,
-            (
-                StatusCode::CONFLICT,
-                json!({"error":"selection_unavailable"})
-            )
+            std::slice::from_ref(&bad),
         );
     }
     assert_eq!(
@@ -272,6 +315,7 @@ async fn engagement_shares_exact_evidence_and_period_with_effective_revocation()
     };
     assert_eq!(new.0, StatusCode::CREATED, "{}", new.1);
     assert_eq!(retried, (StatusCode::OK, new.1.clone()));
+    release(&app, &operator, &new.1).await;
     let id = new.1["id"].as_str().unwrap();
     let detail = format!("{ENGAGEMENTS}/{id}");
     let mut reordered = input.clone();
@@ -299,7 +343,7 @@ async fn engagement_shares_exact_evidence_and_period_with_effective_revocation()
         assert_eq!(call(&app, &detail, cookie, None).await, hidden);
     }
     assert_eq!(
-        call(&app, "/api/checks", &reviewer, None).await.1["checks"],
+        call(&app, "/api/check-summaries", &reviewer, None).await.1["checks"],
         json!([])
     );
     assert_eq!(
@@ -355,7 +399,7 @@ async fn engagement_shares_exact_evidence_and_period_with_effective_revocation()
         "Pinned evidence"
     );
     assert_eq!(
-        call(&app, "/api/checks", &legacy, None).await.1["checks"][0]["title"],
+        call(&app, "/api/check-summaries", &legacy, None).await.1["checks"][0]["title"],
         "Current evidence"
     );
 
@@ -490,7 +534,10 @@ async fn engagement_shares_exact_evidence_and_period_with_effective_revocation()
     let (status, active_thread) = call(&app, &thread, &operator, None).await;
     assert_eq!(status, StatusCode::OK, "{active_thread}");
     assert_eq!(active_thread["resolved"], true);
-    assert_eq!(active_thread["followUp"], question);
+    assert_eq!(
+        crate::people::without_status(&active_thread["followUp"]),
+        crate::people::without_status(&question)
+    );
     assert_eq!(active_thread["entries"].as_array().unwrap().len(), 50);
     assert_eq!(active_thread["entries"][0]["kind"], "resolution");
     let older_thread = format!(
@@ -499,7 +546,10 @@ async fn engagement_shares_exact_evidence_and_period_with_effective_revocation()
     );
     let (_, oldest) = call(&app, &older_thread, &reviewer, None).await;
     assert_eq!(oldest["entries"].as_array().unwrap().len(), 2);
-    assert_eq!(oldest["entries"][1], created.1);
+    assert_eq!(
+        oldest["entries"][1],
+        crate::people::without_status(&created.1)
+    );
     assert!(oldest["nextBefore"].is_null());
     let (_, ledger) = call(&app, &feedback, &reviewer, None).await;
     assert_eq!(ledger["entries"].as_array().unwrap().len(), 50);
@@ -528,14 +578,14 @@ async fn engagement_shares_exact_evidence_and_period_with_effective_revocation()
     )
     .await;
     assert_eq!(exported.status(), StatusCode::OK);
-    assert_eq!(exported.headers()[header::CONTENT_TYPE], "application/json");
+    assert_eq!(exported.headers()[header::CONTENT_TYPE], "application/zip");
     assert_eq!(exported.headers()[header::CACHE_CONTROL], "no-store");
     assert_eq!(
         exported.headers()[header::CONTENT_DISPOSITION],
-        "attachment; filename=open-compliance-audit-handoff.json"
+        "attachment; filename=open-compliance-audit-handoff.zip"
     );
     let bytes = to_bytes(exported.into_body(), 128 * 1024).await.unwrap();
-    let handoff: Value = serde_json::from_slice(&bytes).unwrap();
+    let handoff = crate::handoff_package::tests::unpack(&bytes);
     assert_eq!(handoff["formatVersion"], 1);
     assert_eq!(handoff["engagement"]["id"], id);
     assert_eq!(handoff["engagement"]["periodFrom"], "2026-01-10");
@@ -564,13 +614,16 @@ async fn engagement_shares_exact_evidence_and_period_with_effective_revocation()
                 .contains(&selected_receipt)
         );
     }
-    assert_eq!(handoff["reports"], json!([reports[0]]));
+    assert_eq!(
+        crate::people::without_status(&handoff["reports"]),
+        crate::people::without_status(&json!([reports[0]]))
+    );
     assert!(handoff.get("manualEvidence").is_none());
     let entries = handoff["feedback"].as_array().unwrap();
     assert_eq!(entries.len(), 54);
-    assert_eq!(entries[0], question);
-    assert_eq!(entries[1], created.1);
-    assert_eq!(entries[52], conclusion);
+    assert_eq!(entries[0], as_handed_off(question.clone()));
+    assert_eq!(entries[1], as_handed_off(created.1.clone()));
+    assert_eq!(entries[52], as_handed_off(conclusion.clone()));
     assert_eq!(entries[53]["kind"], "resolution");
     assert_eq!(entries[53]["selection"], report_selection(0));
     assert!(entries.windows(2).all(|pair| {
@@ -585,10 +638,8 @@ async fn engagement_shares_exact_evidence_and_period_with_effective_revocation()
     )
     .await;
     assert_eq!(repeated.status(), StatusCode::OK);
-    assert_eq!(
-        to_bytes(repeated.into_body(), 128 * 1024).await.unwrap(),
-        bytes
-    );
+    let repeated = to_bytes(repeated.into_body(), 128 * 1024).await.unwrap();
+    assert_eq!(crate::handoff_package::tests::unpack(&repeated), handoff);
     for (cookie, actor) in [
         (&outsider, "outsider"),
         (&legacy, "legacy"),
@@ -669,6 +720,11 @@ async fn engagement_shares_exact_evidence_and_period_with_effective_revocation()
         )
     );
 
+    let mut second = input;
+    second["requestId"] = json!("audit-2");
+    let (status, other) = call(&app, ENGAGEMENTS, &operator, Some(second.clone())).await;
+    assert_eq!(status, StatusCode::CREATED, "{other}");
+    let other = release(&app, &operator, &other).await;
     let revocation = json!({"workspaceId":workspace,"memberId":"operator"});
     let revoke_url = format!("{detail}/revoke");
     let first = call(&app, &revoke_url, &operator, Some(revocation.clone())).await;
@@ -704,10 +760,6 @@ async fn engagement_shares_exact_evidence_and_period_with_effective_revocation()
         call(&app, &thread, &operator, None).await.1["resolved"],
         true
     );
-    let mut second = input;
-    second["requestId"] = json!("audit-2");
-    let (status, other) = call(&app, ENGAGEMENTS, &operator, Some(second.clone())).await;
-    assert_eq!(status, StatusCode::CREATED, "{other}");
     let other_detail = format!("{ENGAGEMENTS}/{}", other["id"].as_str().unwrap());
     assert_eq!(
         call(
@@ -729,6 +781,9 @@ async fn engagement_shares_exact_evidence_and_period_with_effective_revocation()
         StatusCode::UNAUTHORIZED
     );
     let renewed = sign_in(&app, &pool, &workspace, "auditor", Role::Reviewer, None).await;
+    // Ending the auditor's workspace access also took them off the audit team.
+    let mut other = other;
+    other["activeReviewers"] = json!(0);
     assert_eq!(
         call(&app, ENGAGEMENTS, &operator, Some(second)).await,
         (StatusCode::OK, other)
@@ -760,7 +815,7 @@ async fn compact_handoff_can_fit_when_postgres_receipt_text_exceeds_the_download
     .unwrap();
     sqlx::migrate!().run(&pool).await.unwrap();
     let workspace = access::random_token().unwrap();
-    let app = crate::app(
+    let app = crate::handoff_package::tests::signed_app(
         AppState {
             pool: pool.clone(),
             evidence_store: None,
@@ -807,13 +862,14 @@ async fn compact_handoff_can_fit_when_postgres_receipt_text_exceeds_the_download
         &operator,
         Some(json!({
             "workspaceId":workspace, "memberId":"operator", "requestId":"large-handoff",
-            "title":"Large sample", "periodFrom":"2026-01-10", "periodUntil":"2026-01-20",
+            "title":"Large sample", "periodFrom":"2026-01-10", "accessStartsOn":"2026-01-01", "accessEndsOn":"2999-12-31", "periodUntil":"2026-01-20",
             "reviewerMemberId":"auditor",
             "selections":[{"kind":"check","checkId":"large","evidenceRevisionDigest":digest}]
         })),
     )
     .await;
     assert_eq!(status, StatusCode::CREATED, "{engagement}");
+    release(&app, &operator, &engagement).await;
     let receipt_text_bytes: i32 = sqlx::query_scalar(
         "SELECT octet_length(evidence::text) FROM review_evidence_receipts
          WHERE workspace_id = $1 AND check_id = 'large'",
@@ -839,7 +895,7 @@ async fn compact_handoff_can_fit_when_postgres_receipt_text_exceeds_the_download
     let bytes = to_bytes(exported.into_body(), DOWNLOAD_LIMIT)
         .await
         .unwrap();
-    let handoff: Value = serde_json::from_slice(&bytes).unwrap();
+    let handoff = crate::handoff_package::tests::unpack(&bytes);
     assert_eq!(
         handoff["checks"][0]["evidence"]["observations"]
             .as_array()
@@ -862,7 +918,7 @@ async fn engagements_pin_manual_evidence_and_export_only_selected_records() {
     sqlx::migrate!().run(&pool).await.unwrap();
     let workspace = access::random_token().unwrap();
     let other_workspace = access::random_token().unwrap();
-    let app = crate::app(
+    let app = crate::handoff_package::tests::signed_app(
         AppState {
             pool: pool.clone(),
             evidence_store: None,
@@ -959,22 +1015,22 @@ async fn engagements_pin_manual_evidence_and_export_only_selected_records() {
     let selected = select(control, &in_period);
     let mut input = json!({
         "workspaceId":workspace, "memberId":"operator", "requestId":"manual-engagement",
-        "title":"Manual evidence sample", "periodFrom":"2026-01-10", "periodUntil":"2026-01-20",
+        "title":"Manual evidence sample", "periodFrom":"2026-01-10", "accessStartsOn":"2026-01-01", "accessEndsOn":"2999-12-31", "periodUntil":"2026-01-20",
         "reviewerMemberId":"auditor", "selections":[],
         "manualEvidenceSelections":[select(foreign_id, &foreign_record)]
     });
     let hidden = (StatusCode::NOT_FOUND, json!({"error":"not_found"}));
-    assert_eq!(
+    assert_refused(
         call(&app, ENGAGEMENTS, &operator, Some(input.clone())).await,
-        hidden
+        &[named(
+            "manual_evidence",
+            &select(foreign_id, &foreign_record),
+        )],
     );
     input["manualEvidenceSelections"] = json!([select(control, &end)]);
-    assert_eq!(
+    assert_refused(
         call(&app, ENGAGEMENTS, &operator, Some(input.clone())).await,
-        (
-            StatusCode::CONFLICT,
-            json!({"error":"selection_unavailable"})
-        )
+        &[named("manual_evidence", &select(control, &end))],
     );
     input["manualEvidenceSelections"] = json!([selected]);
     let (status, engagement) = call(&app, ENGAGEMENTS, &operator, Some(input.clone())).await;
@@ -983,6 +1039,7 @@ async fn engagements_pin_manual_evidence_and_export_only_selected_records() {
         call(&app, ENGAGEMENTS, &operator, Some(input)).await,
         (StatusCode::OK, engagement.clone())
     );
+    release(&app, &operator, &engagement).await;
     let base = format!("{ENGAGEMENTS}/{}", engagement["id"].as_str().unwrap());
     let (status, detail) = call(&app, &base, &auditor, None).await;
     assert_eq!(status, StatusCode::OK, "{detail}");
@@ -1127,7 +1184,10 @@ async fn engagements_pin_manual_evidence_and_export_only_selected_records() {
     let (status, thread) = call(&app, &thread_path, &auditor, None).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(thread["resolved"], true);
-    assert_eq!(thread["entries"], json!([resolved, replied]));
+    assert_eq!(
+        thread["entries"],
+        crate::people::without_status(&json!([resolved, replied]))
+    );
     assert_eq!(call(&app, &thread_path, &outsider, None).await, hidden);
     let mut late = response;
     late["requestId"] = json!("late");
@@ -1138,14 +1198,15 @@ async fn engagements_pin_manual_evidence_and_export_only_selected_records() {
     let read_handoff = async || {
         let result = send(&app, &export, Some(&auditor), Some(binding.clone())).await;
         assert_eq!(result.status(), StatusCode::OK);
-        to_bytes(result.into_body(), 128 * 1024).await.unwrap()
+        let bytes = to_bytes(result.into_body(), 128 * 1024).await.unwrap();
+        crate::handoff_package::tests::unpack(&bytes)
     };
-    let bytes = read_handoff().await;
+    let handoff = read_handoff().await;
     assert_eq!(
-        serde_json::from_slice::<Value>(&bytes).unwrap()["feedback"],
-        json!([opened, replied, resolved])
+        handoff["feedback"],
+        json!([opened.clone(), replied.clone(), resolved.clone()].map(as_handed_off))
     );
-    assert_eq!(read_handoff().await, bytes);
+    assert_eq!(read_handoff().await, handoff);
     // Manual feedback shares the existing 1,000-event handoff cap and 50-row ledger page.
     sqlx::query("INSERT INTO audit_engagement_feedback
         (workspace_id, engagement_id, control_id, manual_evidence_id, manual_control_revision, manual_document_digest,
@@ -1176,19 +1237,31 @@ async fn engagements_pin_manual_evidence_and_export_only_selected_records() {
     )
     .await;
     assert_eq!(status, StatusCode::OK);
+    // Revoking the auditor's only engagement ends their access and their session with it.
+    let signed_out = (
+        StatusCode::UNAUTHORIZED,
+        json!({"error":"sign_in_required"}),
+    );
     assert_eq!(
         call(&app, &feedback_path, &auditor, Some(ask)).await,
-        hidden
+        signed_out
     );
-    assert_eq!(call(&app, &thread_path, &auditor, None).await, hidden);
-    assert_eq!(call(&app, &item_path, &auditor, None).await, hidden);
-    assert_eq!(call(&app, &export, &auditor, Some(binding)).await, hidden);
+    assert_eq!(call(&app, &thread_path, &auditor, None).await, signed_out);
+    assert_eq!(call(&app, &item_path, &auditor, None).await, signed_out);
+    assert_eq!(
+        call(&app, &export, &auditor, Some(binding)).await,
+        signed_out
+    );
     let (_, retained) = call(&app, &item_path, &operator, None).await;
     assert_eq!(retained["evidence"], in_period["evidence"]);
 }
 
 mod applicability_statement;
+mod document_versions;
+mod handoff_package;
+mod period;
 mod prowler;
 mod statement_receipt_links;
+mod team;
 
 mod github_window_sample;

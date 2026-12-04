@@ -3,20 +3,21 @@ use serde::{Deserialize, Serialize};
 use sqlx::{PgConnection, PgPool, types::Json};
 use utoipa::ToSchema;
 
-use crate::access::{DEMO_WORKSPACE, Member, Role};
+use crate::{
+    access::{DEMO_WORKSPACE, Member, Role},
+    connector_contract::{CoverageReason, CoverageState, Provider, health::HealthState},
+};
+
+/// Summaries per page when the caller sends no `limit`.
+pub(crate) const DEFAULT_PAGE_SIZE: u16 = 25;
+/// Largest `limit` a caller may ask for.
+pub(crate) const MAX_PAGE_SIZE: u16 = 100;
 
 const CHECK_SCOPE: &str = "checks.workspace_id = $1
     AND ($2::text IS NULL OR EXISTS (
         SELECT 1 FROM review_grants
         WHERE workspace_id = checks.workspace_id AND check_id = checks.id AND member_id = $2
     ))";
-
-#[derive(Serialize, ToSchema)]
-pub(crate) struct Checks {
-    pub(crate) checks: Vec<Check>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub(crate) access: Option<Member>,
-}
 
 #[derive(Serialize, ToSchema)]
 pub(crate) struct CheckDetail {
@@ -39,9 +40,29 @@ pub(crate) struct Check {
     bundle_available: Option<bool>,
     #[schema(value_type = Vec<Observation>)]
     observations: Json<Vec<Observation>>,
+    /// Connector rule source and coverage; absent for checks recorded before the contract.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(value_type = Option<CheckSource>)]
+    source: Option<Json<CheckSource>>,
+}
+
+#[derive(Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct CheckSource {
+    provider: Provider,
+    target_name: String,
+    coverage: CoverageState,
+    coverage_reasons: Vec<CoverageReason>,
+    /// Latest recorded connection health of the provider; null when none is recorded.
+    #[schema(required = true)]
+    health: Option<HealthState>,
 }
 
 impl Check {
+    pub(crate) fn id(&self) -> &str {
+        &self.id
+    }
+
     pub(crate) fn repository(&self) -> &str {
         &self.repository
     }
@@ -54,6 +75,7 @@ pub(crate) enum CheckStatus {
     Passed,
     Failed,
     InsufficientEvidence,
+    NotApplicable,
 }
 
 #[derive(Default, Serialize, sqlx::FromRow, ToSchema)]
@@ -63,7 +85,10 @@ pub(crate) struct Overview {
     passed: i64,
     failed: i64,
     insufficient_evidence: i64,
+    /// Distinct repositories among checks whose source is not a Google Workspace tenant.
     repository_count: i64,
+    /// Distinct Google Workspace tenants among checks.
+    tenant_count: i64,
     #[schema(required = true)]
     latest_checked_at: Option<DateTime<Utc>>,
     #[sqlx(json)]
@@ -81,6 +106,10 @@ pub(crate) struct CheckSummary {
     repository: String,
     checked_at: DateTime<Utc>,
     status: CheckStatus,
+    /// Connector provider of the check's source; absent for checks recorded before the contract.
+    #[sqlx(skip)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    provider: Option<Provider>,
 }
 
 #[derive(Default, Serialize, ToSchema)]
@@ -121,14 +150,44 @@ fn scope(member: Option<&Member>) -> Option<(&str, Option<&str>)> {
     }
 }
 
+/// Reads one authorized check with all its observations; empty when the check is not in scope.
 pub(crate) async fn read(
     connection: &mut PgConnection,
     member: Option<&Member>,
-    check_id: Option<&str>,
+    check_id: &str,
 ) -> Result<Vec<Check>, sqlx::Error> {
     let Some((workspace, reviewer)) = scope(member) else {
         return Ok(Vec::new());
     };
+    read_scoped(connection, workspace, reviewer, &[check_id]).await
+}
+
+/// Reads one check of a workspace as its operators see it, for a writer that records the check's
+/// evidence revision without a signed-in member.
+pub(crate) async fn read_for_operators(
+    connection: &mut PgConnection,
+    workspace: &str,
+    check_id: &str,
+) -> Result<Vec<Check>, sqlx::Error> {
+    read_scoped(connection, workspace, None, &[check_id]).await
+}
+
+/// Reads several checks of a workspace as its operators see them, in one query and in no
+/// particular order; a check that does not exist is left out.
+pub(crate) async fn read_many_for_operators(
+    connection: &mut PgConnection,
+    workspace: &str,
+    check_ids: &[&str],
+) -> Result<Vec<Check>, sqlx::Error> {
+    read_scoped(connection, workspace, None, check_ids).await
+}
+
+async fn read_scoped(
+    connection: &mut PgConnection,
+    workspace: &str,
+    reviewer: Option<&str>,
+    check_ids: &[&str],
+) -> Result<Vec<Check>, sqlx::Error> {
     sqlx::query_as(&format!(
         r#"
         SELECT checks.*,
@@ -136,8 +195,22 @@ pub(crate) async fn read(
                    SELECT 1 FROM github_change_captures
                    WHERE workspace_id = checks.workspace_id AND check_id = checks.id
                ) THEN TRUE END AS bundle_available,
-               COALESCE(evidence.observations, '[]'::jsonb) AS observations
+               COALESCE(evidence.observations, '[]'::jsonb) AS observations,
+               CASE WHEN record.check_id IS NOT NULL THEN jsonb_build_object(
+                   'provider', record.provider,
+                   'targetName', record.target_name,
+                   'coverage', record.coverage,
+                   'coverageReasons', to_jsonb(record.coverage_reasons),
+                   'health', (
+                       SELECT health.state FROM connector_health_events health
+                       WHERE health.workspace_id = checks.workspace_id
+                         AND health.provider = record.provider
+                       ORDER BY health.id DESC LIMIT 1
+                   )
+               ) END AS source
         FROM checks
+        LEFT JOIN connector_check_records record
+          ON record.workspace_id = checks.workspace_id AND record.check_id = checks.id
         CROSS JOIN LATERAL (
             SELECT jsonb_agg(
                 jsonb_build_object(
@@ -151,46 +224,65 @@ pub(crate) async fn read(
             FROM observations
             WHERE workspace_id = checks.workspace_id AND check_id = checks.id
         ) AS evidence
-        WHERE {CHECK_SCOPE} AND ($3::text IS NULL OR checks.id = $3)
-        ORDER BY checked_at DESC, id
+        WHERE {CHECK_SCOPE} AND checks.id = ANY($3)
         "#,
     ))
     .bind(workspace)
     .bind(reviewer)
-    .bind(check_id)
+    .bind(check_ids)
     .fetch_all(connection)
     .await
 }
 
+/// One page of authorized check summaries, newest first. `search` keeps checks whose title or
+/// repository contains the text, ignoring case.
 pub(crate) async fn summaries(
     connection: &mut PgConnection,
     member: Option<&Member>,
     limit: u16,
     cursor: Option<CheckCursor>,
+    search: Option<&str>,
 ) -> Result<CheckSummaries, sqlx::Error> {
     let Some((workspace, reviewer)) = scope(member) else {
         return Ok(CheckSummaries::default());
     };
     let after = if cursor.is_some() {
-        "AND checked_at <= $4 AND (checked_at < $4 OR id > $5)"
+        "AND checks.checked_at <= $5 AND (checks.checked_at < $5 OR checks.id > $6)"
     } else {
         ""
     };
     let sql = format!(
-        "SELECT id, title, repository, checked_at, status FROM checks
-         WHERE {CHECK_SCOPE} {after}
-         ORDER BY checked_at DESC, id LIMIT $3"
+        "SELECT jsonb_build_object(
+                    'id', checks.id, 'title', checks.title, 'repository', checks.repository,
+                    'checkedAt', checks.checked_at, 'status', checks.status,
+                    'provider', record.provider
+                )
+         FROM checks
+         LEFT JOIN connector_check_records record
+           ON record.workspace_id = checks.workspace_id AND record.check_id = checks.id
+         WHERE {CHECK_SCOPE}
+           AND ($4::text IS NULL
+                OR strpos(lower(checks.title), lower($4)) > 0
+                OR strpos(lower(checks.repository), lower($4)) > 0)
+           {after}
+         ORDER BY checks.checked_at DESC, checks.id LIMIT $3"
     );
-    let query = sqlx::query_as::<_, CheckSummary>(&sql)
+    let query = sqlx::query_scalar::<_, Json<CheckSummary>>(&sql)
         .bind(workspace)
         .bind(reviewer)
-        .bind(i64::from(limit) + 1);
+        .bind(i64::from(limit) + 1)
+        .bind(search);
     let query = if let Some(cursor) = cursor {
         query.bind(cursor.checked_at).bind(cursor.id)
     } else {
         query
     };
-    let mut checks = query.fetch_all(connection).await?;
+    let mut checks: Vec<CheckSummary> = query
+        .fetch_all(connection)
+        .await?
+        .into_iter()
+        .map(|Json(summary)| summary)
+        .collect();
     let next_cursor = if checks.len() > usize::from(limit) {
         checks.truncate(usize::from(limit));
         checks.last().map(|check| CheckCursor {
@@ -217,7 +309,12 @@ pub(crate) async fn overview(
     sqlx::query_as(&format!(
         r#"
         WITH authorized AS NOT MATERIALIZED (
-            SELECT id, title, repository, checked_at, status FROM checks WHERE {CHECK_SCOPE}
+            SELECT checks.id, checks.title, checks.repository, checks.checked_at, checks.status,
+                   record.provider
+            FROM checks
+            LEFT JOIN connector_check_records record
+              ON record.workspace_id = checks.workspace_id AND record.check_id = checks.id
+            WHERE {CHECK_SCOPE}
         ), recent AS (
             SELECT * FROM authorized ORDER BY checked_at DESC, id LIMIT 5
         )
@@ -225,11 +322,14 @@ pub(crate) async fn overview(
                count(*) FILTER (WHERE status = 'passed') AS passed,
                count(*) FILTER (WHERE status = 'failed') AS failed,
                count(*) FILTER (WHERE status = 'insufficient_evidence') AS insufficient_evidence,
-               count(DISTINCT repository COLLATE "C") AS repository_count,
+               count(DISTINCT repository COLLATE "C")
+                   FILTER (WHERE provider IS DISTINCT FROM 'google_workspace') AS repository_count,
+               count(DISTINCT repository COLLATE "C")
+                   FILTER (WHERE provider = 'google_workspace') AS tenant_count,
                max(checked_at) AS latest_checked_at,
                (SELECT COALESCE(jsonb_agg(jsonb_build_object(
                    'id', id, 'title', title, 'repository', repository,
-                   'checkedAt', checked_at, 'status', status
+                   'checkedAt', checked_at, 'status', status, 'provider', provider
                ) ORDER BY checked_at DESC, id), '[]'::jsonb) FROM recent) AS recent_checks
         FROM authorized
         "#,

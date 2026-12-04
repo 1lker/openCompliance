@@ -41,6 +41,9 @@ if [ -z "$image" ]; then
 fi
 docker run --rm --pull never --network "${project}_default" \
     -e OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL=postgres://portable:portable@db:5432/portable \
-    "$image" cargo test --offline --locked --release -- --ignored \
+    -e OPEN_COMPLIANCE_CAPTURE_POLICY_TEST_DATABASE_URL=postgres://portable:portable@db:5432/portable \
+    -e OPEN_COMPLIANCE_COLLECTION_POLICY_TEST_DATABASE_URL=postgres://portable:portable@db:5432/portable \
+    "$image" cargo test --offline --locked --release -- --ignored --test-threads=1 \
     github_schedule_store::tests operator_captures_scoped_evidence_and_advances_only_complete_contiguous_windows \
-    postgres_partial_attempts_contiguous_windows_and_replays
+    postgres_partial_attempts_contiguous_windows_and_replays \
+    github_schedule::catch_up_tests

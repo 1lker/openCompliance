@@ -50,7 +50,8 @@ function isMemberRow(value: unknown): value is MemberRow {
     && (value.role === null || isRole(value.role))
     && isOptionalTimestamp(value.deactivatedAt) && (value.role === null) === (value.deactivatedAt !== null)
     && typeof value.identityLinked === "boolean"
-    && isOptionalTimestamp(value.codeExpiresAt) && isOptionalTimestamp(value.lastSignedInAt);
+    && isOptionalTimestamp(value.codeExpiresAt) && isOptionalTimestamp(value.lastSignedInAt)
+    && typeof value.exampleRoster === "boolean";
 }
 
 function decodeChange(payload: Record<string, unknown>, memberId: string): MemberChange {

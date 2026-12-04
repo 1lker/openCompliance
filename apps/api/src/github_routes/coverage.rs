@@ -1,10 +1,6 @@
 use std::num::NonZeroU64;
 
-use axum::{
-    Json,
-    extract::State,
-    http::{HeaderMap, StatusCode},
-};
+use axum::{Json, extract::State, http::HeaderMap};
 use chrono::{DateTime, TimeDelta, Utc};
 use serde::Serialize;
 use sqlx::{FromRow, PgPool, Postgres, Transaction, types::Json as DbJson};
@@ -14,9 +10,8 @@ use super::{CollectionCoverage, Connection, CoverageWindow, operator};
 use crate::{
     ApiError, ApiFailure, AppState,
     access::{self, AccessPolicy, Member},
-    api_error,
+    collection_catch_up::is_behind,
     github_window_store::{RECORDED_COVERAGE_FIELDS, RecordedWindow},
-    oidc_store,
 };
 
 const CHECKPOINT_JOIN: &str = "LEFT JOIN github_collection_checkpoints scope
@@ -125,7 +120,7 @@ pub(crate) async fn read(
         .github
         .as_deref()
         .filter(|connection| connection.workspace() == member.workspace_id);
-    let repository = connection.map(repository_label);
+    let repository = connection.and_then(repository_label);
     let installation = connection.map(|connection| connection.installation_id().to_string());
     let mut tx = state.pool.begin().await.map_err(access::unavailable)?;
     super::require_same_operator(&mut tx, &state.access, &headers, &member).await?;
@@ -167,8 +162,11 @@ pub(crate) async fn read(
         (None, _) => CoverageFreshness::Unknown,
         (Some(_), None) => CoverageFreshness::Unscheduled,
         (Some(checkpoint), Some(cadence))
-            if checkpoint
-                < snapshot.as_of - TimeDelta::hours(i64::from(cadence.interval_hours)) =>
+            if is_behind(
+                checkpoint,
+                snapshot.as_of,
+                TimeDelta::hours(i64::from(cadence.interval_hours)),
+            ) =>
         {
             CoverageFreshness::Stale
         }
@@ -208,16 +206,10 @@ pub(super) async fn record_observation(
     repository_id: NonZeroU64,
     observation_order: i64,
 ) -> Result<CollectionCoverage, ApiFailure> {
-    let current = match &policy.oidc {
-        Some(config) => oidc_store::require_current_policy(tx, config.generation).await,
-        None => oidc_store::require_preview_policy(tx).await,
-    }
-    .map_err(access::unavailable)?;
-    if !current {
-        return Err(api_error(StatusCode::UNAUTHORIZED, "sign_in_required"));
-    }
+    access::require_current_sign_in(tx, policy).await?;
     let installation = connection.installation_id().to_string();
-    let repository = repository_label(connection);
+    let repository = repository_label(connection)
+        .ok_or_else(|| crate::api_error(axum::http::StatusCode::NOT_FOUND, "not_found"))?;
     sqlx::query(
         "INSERT INTO github_scope_observations
              (workspace_id,installation_id,repository,repository_id,observation_order)
@@ -257,7 +249,8 @@ pub(super) async fn record_observation(
     })
 }
 
-fn repository_label(connection: &Connection) -> String {
-    let repository = connection.repository();
-    format!("{}/{}", repository.owner, repository.name).to_ascii_lowercase()
+fn repository_label(connection: &Connection) -> Option<String> {
+    connection
+        .bootstrap_name()
+        .map(|name| name.to_ascii_lowercase())
 }

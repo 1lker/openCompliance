@@ -37,7 +37,27 @@ docker compose run --rm --no-deps app check-deployment
 
 The command prints one JSON object containing only status labels. It exits 0 when the local settings pass and the application's migrations are current. Exit 1 includes a database state of `unavailable`, `empty`, `pending`, or `incompatible` if the migration ledger cannot be read, has no app schema, has a matching applied prefix, or conflicts with this binary. The check reads the ledger in a read-only transaction. It runs before migrations and seeding.
 
-Origin, sign-in, and optional connector settings use the same local validators as startup. On a current database, implicit preview sign-in and the approval example also check the saved authentication policy. The example requires a database that has never used shared sign-in. The evidence store check validates its directory configuration. Provider discovery, live connection verification, artifact reference checks, and validation of every database object are outside this check.
+Origin, sign-in, and optional connector settings use the same local validators as startup. On a current database, implicit preview sign-in and the approval example also check the saved authentication policy. The example requires a database that has never used shared sign-in. The evidence store check validates its directory configuration. Provider discovery, live connection verification, artifact reference checks, and validation of every database object are outside this check unless you add `--live`.
+
+#### Prove sign-in, connectors and HTTPS before go-live
+
+```sh
+docker compose run --rm --no-deps app check-deployment --live
+```
+
+`--live` prints the same object as the offline check, unchanged, followed by a `live` object with one entry per probe: identity provider discovery and key set, the required assurance level (ACR) against the provider's advertised values, GitHub App token and repository visibility, Google OAuth client, TLS certificate validity and expiry for `APP_ORIGIN`, evidence directory writability and free space, database clock skew, whether an operator can sign in, and whether each enabled connector's workspace exists. Each probe reports `ok`, `warning`, `failed` or `skipped` with a stable `code` and a `hint` that says how to fix it. No probe prints a key, client secret or token. A probe for something you have not enabled is `skipped`. The command exits 1 when the offline check is not ready or any probe `failed`; a `warning` does not fail it.
+
+The probes call the real identity provider, GitHub, Google and the public origin, so run them from the host that will serve users. Signed-in operators see the same results in the browser under **Setup check**.
+
+Three limits are yours to set. Without a value the probe reports the measured value for information and does not fail on it.
+
+| Setting | Effect when set |
+| --- | --- |
+| `OPEN_COMPLIANCE_PREFLIGHT_TLS_WARNING_DAYS` | Certificates that expire within this many days are a `warning` |
+| `OPEN_COMPLIANCE_PREFLIGHT_CLOCK_SKEW_SECONDS` | A database clock further than this from the app host's clock is `failed` |
+| `OPEN_COMPLIANCE_PREFLIGHT_MIN_FREE_MEBIBYTES` | Less free space than this on the evidence volume is `failed` |
+
+The container image also reports its health: `open-compliance-api healthcheck` reads `/api/health` on the port in `APP_BIND`, and Docker runs it as the image's health check.
 
 Run `verify-recovery` on an isolated restore before opening it to users. It checks private artifact bytes and confirms that sign-in state was excluded. [Recovery verification](docs/workspace-recovery.md#verify-an-isolated-restore)
 
@@ -90,14 +110,32 @@ The example runs the same versioned approval check used by the GitHub connector.
 ```sh
 docker compose -p open-compliance-approval-example \
   -f compose.yaml -f compose.approval-example.yaml up --build -d
+```
+
+The example stores its documents in the private evidence directory on its own volume (`approval-example-evidence`). Started outside Compose with `APPROVAL_EXAMPLE=true` and without `OPEN_COMPLIANCE_EVIDENCE_DIRECTORY`, it creates `open-compliance/evidence` under the working directory, readable only by the app user, and uses it on every later start, so start it from the same directory every time. `archive-evidence`, `restore-evidence`, `verify-recovery` and `check-deployment` find the same directory when `APPROVAL_EXAMPLE=true` is set for them and they run from that directory. If the directory cannot be used, the error names its full path.
+
+Open [the example on port 3002](http://127.0.0.1:3002/). The sign-in page lists the synthetic example roster, one member per role. Choose a role to enter the workspace as that member. The account area shows the member's name; the roster names are synthetic:
+
+- **Operator**, Priya Shah (`example-operator`) opens on Overview. Choose Evidence in the navigation to inspect the three synthetic records. Pull request #101 passes because the independent approval covers the final commit. #102 fails because the approval covers an older commit. #103 has insufficient evidence because the dismissal history is missing. The evidence view and its downloads label these records as synthetic. The workspace runs a small synthetic program: SOC 2 is active with the starter controls adopted, the change approval control holds the three records and three program scope entries, and Program scope, Risk register, Policies and Applicability each have entries. Evidence > Documents holds a synthetic access review register, pinned to the access review control. My work starts with an overdue access review and an evidence request due on the example's first day, which is overdue from the next day.
+- **Reviewer**, Daniel Okafor (`example-reviewer`) opens on Audit engagements with an engagement that pins the three records, dispositions on #101 and #103, and a follow-up on #102 that the operator has answered.
+- **Tester**, Lena Fischer (`example-tester`) opens on External findings with an assigned synthetic finding and its original report.
+- **Participant**, Marco Alvarez (`example-participant`) opens on Assigned policies with a published policy awaiting acknowledgement.
+
+Use **Switch role** in the account area at the bottom of the sidebar to change role. Each switch ends the current session, starts a session for the chosen roster member and is recorded in Activity. The switch can enter only these four members. It exists only when `APPROVAL_EXAMPLE=true`, which refuses to start with OIDC or other provider settings, and `check-deployment` reports such a deployment as not ready for production.
+
+The four roster members belong to the example: Members shows them without actions, and the API refuses to change their role, reissue their code or deactivate them (409 `example_roster_member`). Members you add yourself can be changed and removed as usual. Each start restores the roster's names and roles and leaves the members you added or removed as they are. The example content is created once, through the same routes the workspace uses, with dates counted from the day the example first started; later starts add nothing. An example you already used keeps your work: a framework you activated, controls you adopted or revised, a report you recorded or a follow-up you resolved stay as they are, and the rest of the program is added around them.
+
+The example does not check which address it listens on inside the container, and anyone who can reach its port can enter as the operator. The compose file publishes the port on 127.0.0.1 only; keep it that way and never publish the example port on another interface.
+
+To sign in with an access code instead, issue one inside the container:
+
+```sh
 docker compose -p open-compliance-approval-example \
   -f compose.yaml -f compose.approval-example.yaml exec -T app \
   open-compliance-api issue-access approval-example owner operator
 ```
 
-Open [the example on port 3002](http://127.0.0.1:3002/) and enter the printed access code. The workspace opens on Overview. Choose Evidence in the navigation to inspect the three synthetic records. Pull request #101 passes because the independent approval covers the final commit. #102 fails because the approval covers an older commit. #103 has insufficient evidence because the dismissal history is missing. The evidence view and its downloads label these records as synthetic.
-
-Run `scripts/test-approval-example.sh` to verify the example in Chromium and WebKit with a fresh Docker database.
+Run `scripts/test-approval-example.sh` to verify the example, including all four roles, in Chromium and WebKit with a fresh Docker database.
 
 ### Verify an evidence bundle offline
 
@@ -116,6 +154,27 @@ The verifier checks the files and reruns the recorded rule version. It reports t
 
 Run `scripts/test-portable-evidence.sh` for the synthetic end-to-end verification in Docker.
 
+### Verify an audit handoff package offline
+
+Open an audit engagement and choose **Export handoff**. The panel exports a ZIP package and lists every earlier export with who made it, when, the engagement's state at the time, the manifest digest and the package file size. The package holds:
+
+- `manifest.json`: the format version, the signing public key and its fingerprint, the export time, the exporter, the engagement's state, the statement that the package is not a certification decision or an audit opinion, each section with whether it is included, not selected or not available yet, and the size and SHA-256 of every other file.
+- `manifest.sig`: the Ed25519 signature over the exact bytes of `manifest.json`.
+- `handoff.json`: the engagement, its audit team, the selected evidence as pinned, every disposition and follow-up, and the Statement of Applicability when one is selected.
+- `documents/`: the bytes of each pinned document version.
+
+Each workspace signs with its own key. Set `OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE` to a file holding the server encryption secret: 32 random bytes encoded as text, for example the output of `openssl rand -base64 32`. The file is read as text, so a raw binary file is refused, and it must hold at least 32 characters, the output length of SHA-256. Make it readable only by the user the app runs as (for example mode `0400`); the server does not refuse wider permissions at start, because container secret mounts often default to wider modes. Each use of the secret derives its own key with HKDF-SHA256 and its own info string; for handoff signing that AES-256-GCM key encrypts the private signing keys stored in PostgreSQL. Without the secret no package is exported (`409 handoff_signing_not_configured`). Back the file up with the database: a key encrypted under a lost or changed secret cannot sign (`409 handoff_signing_key_unreadable`) until an operator creates a new one. Rotating the secret itself needs a step that re-encrypts what it protects, which is not built yet. The server creates a workspace's first key with its first export; an operator rotates the key under **Setup check**, retired keys stay listed so earlier packages still verify, and Activity records each rotation. The package is not encrypted, so send it over a channel you trust.
+
+Give the auditor the fingerprint by a channel other than the package. They verify the package with no database and no network:
+
+```sh
+docker run --rm --network none --user "$(id -u):$(id -g)" \
+  --mount "type=bind,source=$(pwd)/open-compliance-audit-handoff.zip,target=/package.zip,readonly" \
+  open-compliance-verifier verify-handoff /package.zip --fingerprint "FINGERPRINT"
+```
+
+The verifier checks the signature, that the fingerprint matches, and the size and digest of every file, and names any file that is missing, changed or not in the manifest. It accepts only the exact ZIP layout the exporter writes, including ZIP64 records for large packages, so a package with hidden entries, comments or file attributes that other ZIP tools could extract or act on does not verify. Control characters from the package are printed escaped. It exits with `0` when the package is verified and `1` when it is not. Without `--fingerprint` it still checks the package is intact, but says that its origin was not checked.
+
 ## Evidence access
 
 In preview mode, an operator can issue a 15-minute, single-use sign-in code on the deployment host. A session lasts up to eight hours. Switching authentication modes invalidates earlier preview sessions and unused codes. Keep codes in a private operator-to-recipient channel.
@@ -130,11 +189,53 @@ The server audits reads and exports and checks workspace and reviewer permission
 
 Omit `CHECK_ID` when provisioning a reviewer for an audit engagement. Assign the reviewer and select the evidence through the audit engagements API.
 
+An engagement has an audit team of one or more reviewers, one of them the lead. The team sees the engagement only after the operator releases it, and only from its first to its last access date (UTC, both included). Access to an engagement ends after its last access date, when it is completed or revoked, or when the operator removes the reviewer; a reviewer with no engagement left is told why at sign-in. Completion also locks the team until the operator reopens the engagement. Extending the access window and reopening each record a reason, which Activity shows.
+
+Set `OPEN_COMPLIANCE_AUDIT_ACCESS_MAX_DAYS` to the longest access window the server accepts, as a whole number of days greater than zero, counting the first and the last day. When it is unset, the operator chooses any last access date. A longer window or extension is refused with `422 access_window_too_long`. An invalid value stops the server at startup.
+
 Reissuing a code replaces unused codes for that membership. Revocation removes its sessions, codes, reviewer grants, active finding assignments, and engagement access. Dated reports and their recorded authors remain in history.
 
 Compose defaults to an HTTP loopback origin. Set `OPEN_COMPLIANCE_ORIGIN` to the exact browser-facing origin when using a different local hostname, the Vite dev server, or an HTTPS reverse proxy. Operator-issued codes are available in preview mode. An unset authentication mode selects preview only for an HTTP loopback origin and a database that has never used OIDC. Set `OPEN_COMPLIANCE_AUTH_MODE=preview` to opt in to codes on an HTTPS private preview. HTTPS origins use a Secure session cookie. Keep the local default database connection credentials confined to the isolated Compose preview network.
 
 Run `scripts/test-evidence-access.sh` to verify both roles in Chromium and WebKit against a fresh, isolated Docker database with synthetic records.
+
+## My work
+
+Every member opens **My work** from the navigation to see only the work assigned to them, grouped as overdue, due soon, upcoming, waiting for you and no due date. Operators see control reviews they own, evidence requests and remediation tasks assigned to them and the expired exceptions they own that Overview also lists. Reviewers see their audit engagements and the exception proposals waiting for their decision, listed by how long they have waited and never as overdue. Testers see their findings and participants the policies they have to acknowledge. Overdue means the same as on the program Overview, measured against the database clock. A group shows 30 items and a **Show more** button for the rest.
+
+Set `OPEN_COMPLIANCE_DUE_SOON_DAYS` to a whole number of days greater than zero to show dated work that falls within that many days under **Due soon**. When it is unset, dated work that is not overdue is listed as upcoming. An invalid value stops the server at startup and fails `check-deployment`.
+
+## Vendor register
+
+Operators keep vendors under **Vendors**: tier, approval, reviews of exact evidence document versions and certificates, findings linked to risks, a subprocessor list and offboarding with history. Overdue and due-soon vendor reviews and expiring or expired certificates appear in Needs attention. Reviewers read only the vendors selected in their audit engagement. [Vendor register](docs/vendor-register.md)
+
+## Starter controls
+
+Operators open **Add starter controls** on the Frameworks screen to create controls from the shipped starter library, mapped to the active frameworks, or to import their own control list as CSV or JSON. The server validates the shipped library at startup and refuses to start when it is invalid. When a framework is activated after adoption, the same drawer offers the library entries not adopted yet and, for controls already adopted, the new framework's mappings as an update the operator applies as a new revision.
+
+Set `OPEN_COMPLIANCE_CONTROL_IMPORT_MAX_BYTES` to the largest control list import request the server accepts, as a whole number of bytes greater than zero. When it is unset, imports up to 2 MiB (2097152 bytes) are accepted. Larger requests are refused with `413` and nothing is created. An invalid value stops the server at startup.
+
+## Notifications
+
+The server can tell people about work that needs them without opening the app: each member gets one email a day listing their overdue work, and the work due within `OPEN_COMPLIANCE_DUE_SOON_DAYS` (only overdue work when that is unset), by the same rule as **My work**. Operators are told once for each alert scheduled GitHub collection raises when it stays incomplete for `OPEN_COMPLIANCE_COLLECTION_INCOMPLETE_RUNS_ALERT` runs in a row; the next alert comes only after a complete run. Alerts raised before a channel was first set up are listed as not sent on that channel rather than arriving as a backlog. Messages carry titles, due dates and a link into the app, which still requires sign-in. They never contain evidence, document references, digests or secrets. Deactivated members receive nothing, and members without a contact email are listed as suppressed.
+
+With neither SMTP nor a webhook configured, nothing is sent and the app works as before. Operators see how each channel is doing and every delivery (sent, failed, suppressed, or pending with its next attempt), filtered by status, and can send a test message under **Notifications**. Reviewers, testers and participants cannot open it.
+
+| Setting | Effect |
+| --- | --- |
+| `OPEN_COMPLIANCE_SMTP_HOST`, `OPEN_COMPLIANCE_SMTP_PORT` | SMTP relay for email. Setting any SMTP value requires host, port, security and sender |
+| `OPEN_COMPLIANCE_SMTP_SECURITY` | `tls` (TLS from the first byte), `starttls` (required upgrade) or `none` (only without credentials, for a relay on a private network). TLS uses rustls with the bundled web PKI roots |
+| `OPEN_COMPLIANCE_SMTP_FROM` | Sender, such as `Open Compliance <compliance@example.com>` |
+| `OPEN_COMPLIANCE_SMTP_USERNAME`, `OPEN_COMPLIANCE_SMTP_PASSWORD_FILE` | Optional credentials; the password is read from the file |
+| `OPEN_COMPLIANCE_WEBHOOK_URL` | HTTPS endpoint that receives every message as JSON (plain HTTP only on a loopback address) |
+| `OPEN_COMPLIANCE_WEBHOOK_SECRET_FILE` | File holding the signing secret, at least 32 bytes: RFC 2104 advises an HMAC key no shorter than the hash output, which is 32 bytes for SHA-256 |
+| `OPEN_COMPLIANCE_NOTIFY_DIGEST_HOUR_UTC` | UTC hour (0–23) from which each day's digest is sent. Default `7` |
+| `OPEN_COMPLIANCE_NOTIFY_MAX_ATTEMPTS` | Attempts per message before it is recorded as failed. Default `3` |
+| `OPEN_COMPLIANCE_NOTIFY_RETRY_SECONDS` | Wait before the first retry; each later retry waits that long times the attempts made. Default `300` |
+
+Each SMTP or webhook attempt, from connecting through TLS and the SMTP dialogue to the last reply, times out after 10 seconds, the same limit as other outbound requests. An unreachable or silent relay or endpoint is retried up to the attempt limit and then shown as failed; other messages keep going out and the rest of the app is unaffected. Delivery is at least once: a server that stops between sending a message and recording it sends it again, so receivers should ignore a `deliveryId` they have already handled. An invalid value stops the server at startup and fails `check-deployment`.
+
+Webhook requests are `POST` with a JSON body that has `"version": 1`, `event` (`work_digest`, `collection_incomplete` or `test`), `workspaceId`, `deliveryId`, `recipientMemberId`, `title` and `link`, plus `items` and `more` for a digest or `runs` and `raisedAt` for a collection alert. Each request carries `X-Open-Compliance-Timestamp` (Unix seconds, taken when that request is sent) and `X-Open-Compliance-Signature: v1=<hex>`, the HMAC-SHA256 of `<timestamp>.<body>` with the secret. Receivers recompute it, compare in constant time and reject old timestamps.
 
 ## Shared sign-in with OIDC
 
@@ -174,6 +275,8 @@ python3 scripts/test-oidc.py
 
 See the [self-hosted connector setup guide](docs/connector-setup.md) for bring-your-own Google credentials and optional Doppler injection.
 
+The GitHub connector collects the repositories an operator selects in the app, not a configured one. `OPEN_COMPLIANCE_GITHUB_REPOSITORY` is read only to upgrade a deployment that collected one repository: the first verification or scheduled job selects that repository by its ID, and collection no longer reads the variable after that. See [Select repositories](docs/connector-setup.md#select-repositories).
+
 ## Roadmap
 
 Edit `apps/web/public/roadmap.json` to update scope and delivery status. Use `relatedPullRequests` to track additional pull requests for the same item. Completion counts use the items marked `done` in that file. The live feed updates PR state, draft labels, and CI summaries. Mark an item done after it ships to the intended release or deployment, including work that passes through intermediate branches in a PR stack.
@@ -192,6 +295,14 @@ node scripts/sync-roadmap.mjs --watch
 
 The watcher refreshes the snapshot every minute. Docker mounts a read-only feed containing the last successful sync time and each tracked PR’s number, URL, state, draft flag, and CI summary. The browser reads that feed, and the GitHub credential stays on the host. The bundled plan remains available when the feed is unavailable.
 
+## Built with
+
+The interface is built on [Astryx](https://github.com/meta/astryx), an open-source design system by Meta Open Source, through `@astryxdesign/core` and `@astryxdesign/theme-neutral`. Astryx is MIT licensed, and its license text ships with the app at `/licenses/astryx.txt`. Its documentation is at [astryx.atmeta.com/storybook](https://astryx.atmeta.com/storybook/). Open Compliance has one design language of its own on top of it; [DESIGN.md](DESIGN.md) is the guide. The same credit is in the app under `About` in the account area.
+
+## License
+
+Open Compliance is licensed under the [Apache License 2.0](LICENSE). The app serves the same text at `/licenses/open-compliance.txt` and names the license under `About`.
+
 ## Contribute
 
 Get an independent review on each pull request before merging.
@@ -203,7 +314,10 @@ pnpm --dir apps/web install --frozen-lockfile
 pnpm --dir apps/web dev
 cargo test --locked --workspace
 pnpm --dir apps/web build
+pnpm --dir apps/web lint
 ```
+
+`lint` refuses a new CSS import outside `apps/web/src/ui` and a new inline `style`; DESIGN.md explains why. No workflow runs it, so run it before opening a pull request.
 
 Start Compose before developing against the API. Vite proxies `/api` to port 3000 by default. Set `OPEN_COMPLIANCE_API_URL` when using another local port.
 
@@ -215,6 +329,14 @@ pnpm --dir apps/web test
 ```
 
 To include real evidence from the demo stack on port 3001, run `OPEN_COMPLIANCE_BASE_URL=http://127.0.0.1:3001 OPEN_COMPLIANCE_DEMO=1 pnpm --dir apps/web test`.
+
+The specs count every network read, and the Vite dev server runs each effect twice under React Strict Mode, so they only pass against a production build, which is what Compose serves in CI. `pnpm --dir apps/web test` builds and previews it for you. To run against your own port, preview the build and point the tests at it.
+
+```sh
+pnpm --dir apps/web exec vite build
+pnpm --dir apps/web exec vite preview --host 127.0.0.1 --port 4780 --strictPort &
+OPEN_COMPLIANCE_BASE_URL=http://127.0.0.1:4780 pnpm --dir apps/web test
+```
 
 ### CI budget
 

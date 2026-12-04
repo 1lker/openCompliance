@@ -1,21 +1,25 @@
-import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { Control } from "../src/controls/transport";
 import type { components } from "../src/generated/schema";
+import { scanAccessibility } from "./support/accessibility";
+import { person } from "./support/people";
+import { notifications } from "./support/toast";
 
 type Row = components["schemas"]["OverdueEvidenceRequest"];
-type EvidenceRequest = components["schemas"]["EvidenceRequest"];
+type EvidenceRequest = import("../src/controls/evidenceRequestTransport").EvidenceRequest;
 type OverdueScope = components["schemas"]["OverdueScope"];
 const actor = { workspaceId: "overdue-fixture", memberId: "fixture-operator", role: "operator" } satisfies WorkspaceAccess;
 const old: Row = {
   id: "9007199254740993", controlId: "9007199254740995", controlRevision: 1, controlTitle: "Original deployment control",
   prompt: "Provide the deployment receipt", assigneeMemberId: actor.memberId, assigneeActive: true,
+  assignee: person(actor.memberId, "Priya Shah"),
   dueOn: "2026-12-03", requestedAt: "2026-12-02T03:00:00Z", requestedByMemberId: "requesting-operator",
 };
 const second: Row = { ...old, controlId: "9007199254740997", prompt: "Confirm the original custodian" };
 const third: Row = { ...old, id: "9007199254740997", prompt: "Produce the approval record", dueOn: "2026-12-05" };
 const former: Row = { ...third, assigneeMemberId: "former-operator", assigneeActive: false,
+  assignee: person("former-operator", "Marco Alvarez", false),
   prompt: `Record the former owner’s receipt ${"r".repeat(260)}` };
 const current: Control = {
   id: old.controlId, title: "Current deployment control", objective: "Maintain deployment evidence.", scope: "Fixture deployments",
@@ -29,6 +33,7 @@ const exactControl = `**/api/controls/${old.controlId}/revisions`;
 const exactRequest = `**/api/controls/${old.controlId}/evidence-requests/${old.id}`;
 const focusPath = `/controls?control=${old.controlId}&request=${old.id}`;
 const asOf = "2026-12-10";
+const shortDigest = (digest: string) => `${digest.slice(7, 15)}…${digest.slice(-8)}`;
 
 function cursor(row: Row) {
   return { dueOn: row.dueOn, id: row.id, controlId: row.controlId };
@@ -65,6 +70,11 @@ function deferred() {
 }
 
 test("opens an exact overdue request by keyboard and submits evidence to its pinned revision", async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText: async (text: string) => { (window as unknown as { copied: string }).copied = text; } },
+    });
+  });
   await mockWorkspace(page);
   let complete = false;
   let genericReads = 0;
@@ -87,17 +97,18 @@ test("opens an exact overdue request by keyboard and submits evidence to its pin
     complete = true;
     return route.fulfill({ status: 201, json: { access: actor, request: {
       ...request, status: "submitted", overdue: false,
-      submission: { submittedAt: "2026-12-10T01:02:03Z", submittedByMemberId: actor.memberId, evidence: {
-        id: "80", controlRevision: 1, title: "Custody receipt", documentReference: "rotation-2026",
-        documentDigest: digest, evidenceOn: "2026-12-10", recordedAt: "2026-12-10T01:02:03Z", submittedByMemberId: actor.memberId,
-      } },
+      submission: { attempt: 1, submittedAt: "2026-12-10T01:02:03Z", submittedByMemberId: actor.memberId, manualEvidenceId: null,
+        evidence: {
+          controlRevision: 1, title: "Custody receipt", documentReference: "rotation-2026", documentDigest: digest,
+          evidenceOn: "2026-12-10", coversFrom: null, coversTo: null, validUntil: null, recordedAt: "2026-12-10T01:02:03Z",
+        } },
     } } });
   });
 
   await page.goto("/");
   const overdue = panel(page);
   await expect(overdue.getByRole("button", { name: "Assigned to me", exact: true })).toHaveAttribute("aria-pressed", "true");
-  await expect(overdue).toContainText(`1 overdue · As of ${asOf} (UTC)`);
+  await expect(overdue).toContainText("1 overdue · As of 10 Dec 2026 (UTC)");
   const link = overdue.getByRole("link", { name: old.prompt, exact: true });
   await expect(link).toHaveAttribute("href", focusPath);
   await link.press("Enter");
@@ -107,16 +118,19 @@ test("opens an exact overdue request by keyboard and submits evidence to its pin
   await expect(entry).toContainText(`${old.controlTitle} · Revision 1`);
   await expect(entry.getByRole("button", { name: "Request evidence", exact: true })).toHaveCount(0);
   await entry.getByRole("button", { name: "Submit evidence", exact: true }).press("Enter");
-  await entry.getByRole("button", { name: "Record and submit evidence", exact: true }).press("Enter");
-  const form = entry.getByRole("region", { name: "Record evidence for this request", exact: true });
+  const form = page.getByRole("dialog", { name: "Submit evidence", exact: true });
+  await form.getByRole("radio", { name: "Reference a document kept elsewhere" }).check();
   await form.getByLabel("Evidence title").fill("Custody receipt");
   await form.getByLabel("Evidence date").fill("2026-12-10");
   await form.getByLabel("Custodian document reference").fill("rotation-2026");
   await form.getByLabel("SHA-256 checksum").fill("a".repeat(64));
-  await form.getByRole("button", { name: "Submit new evidence" }).press("Enter");
-  await expect(entry.getByText("Evidence submitted.", { exact: true })).toBeVisible();
+  await form.getByRole("button", { name: "Submit evidence", exact: true }).press("Enter");
+  await expect(notifications(page).getByText("Evidence submitted.", { exact: true })).toBeVisible();
   await expect(entry).toContainText("Control revision 1");
-  await expect(entry).toContainText(digest);
+  await expect(entry).toContainText(shortDigest(digest));
+  await expect(entry).not.toContainText(digest);
+  await entry.getByRole("button", { name: "Copy SHA-256 hash", exact: true }).click();
+  await expect.poll(() => page.evaluate(() => (window as unknown as { copied?: string }).copied)).toBe(digest);
   expect(body).toEqual({ workspaceId: actor.workspaceId, memberId: actor.memberId, requestId: body?.requestId,
     submission: { kind: "record", title: "Custody receipt", documentReference: "rotation-2026", documentDigest: digest, evidenceOn: "2026-12-10" } });
   expect(found).toEqual(["latest control", "exact request"]);
@@ -158,9 +172,10 @@ test("paginates using the exact composite cursor and shows inactive assignees on
   await overdue.getByRole("button", { name: "All overdue", exact: true }).press("Enter");
   await expect(links).toHaveText([old.prompt, second.prompt, former.prompt]);
   const inactive = overdue.getByRole("listitem").filter({ hasText: former.prompt });
-  await expect(inactive).toContainText(`${former.assigneeMemberId} (inactive)`);
+  await expect(inactive).toContainText("Marco Alvarez (left the workspace)");
+  await expect(inactive).not.toContainText(former.assigneeMemberId);
   await expect(overdue.getByRole("button", { name: "All overdue", exact: true })).toBeFocused();
-  const scan = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
+  const scan = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
   expect(scan.violations.map(({ id }) => id)).toEqual([]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
 });
@@ -180,7 +195,7 @@ test("refreshes the full first page after the UTC day changes during paging", as
   const overdue = panel(page);
   await expect(overdue.getByRole("link", { name: old.prompt, exact: true })).toBeVisible();
   await overdue.getByRole("button", { name: "Load more overdue requests" }).press("Enter");
-  await expect(overdue).toContainText(`1 overdue · As of ${day} (UTC)`);
+  await expect(overdue).toContainText("1 overdue · As of 11 Dec 2026 (UTC)");
   await expect(overdue.getByRole("link")).toHaveText([old.prompt]);
   await expect(overdue.getByRole("heading", { name: "Overdue evidence requests" })).toBeFocused();
 });

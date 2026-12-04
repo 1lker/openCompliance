@@ -1,9 +1,13 @@
-import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Locator, type Page, type Route } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
+import type { Risk as DecodedRisk, RiskException } from "../src/risk-register/transport";
+import { scanAccessibility } from "./support/accessibility";
+import { person } from "./support/people";
+import { fieldError } from "./support/fields";
+import { expectOneToastOnly, notifications } from "./support/toast";
 
-type Risk = components["schemas"]["ProgramRisk"];
+type Risk = Omit<DecodedRisk, "exceptions"> & { exceptions?: RiskException[] };
 type CreateRisk = components["schemas"]["CreateProgramRisk"];
 type ReviseRisk = components["schemas"]["ReviseProgramRisk"];
 type ScopeEntry = components["schemas"]["ScopeEntry"];
@@ -25,6 +29,13 @@ const publicEntry: ScopeEntry = {
 const internalEntry: ScopeEntry = {
   ...publicEntry, id: "20", description: `Processes internal reimbursements.\n${"a".repeat(320)}`,
 };
+const namingExceptions: RiskException[] = [
+  { id: "7", checkId: "check-42", checkTitle: "Branch protection on main", state: "approved", expiresAt: "2027-01-14T00:00:00Z" },
+  { id: "9", checkId: "check-57", checkTitle: "Restore drill is reviewed", state: "pending", expiresAt: "2027-02-02T00:00:00Z" },
+  { id: "11", checkId: "check-61", checkTitle: "Signed commits are required", state: "rejected", expiresAt: "2027-03-09T00:00:00Z" },
+  { id: "12", checkId: "check-70", checkTitle: "Dependency review gate", state: "expired", expiresAt: "2026-11-20T00:00:00Z" },
+];
+const evidenceLinks = "a[href^='/evidence']";
 
 async function mockSession(page: Page, getAccess: () => WorkspaceAccess | undefined = () => operator) {
   await page.route("**/api/session", (route) => {
@@ -41,7 +52,20 @@ async function mockSession(page: Page, getAccess: () => WorkspaceAccess | undefi
   });
 }
 
+const names: Record<string, string> = { "fixture-operator": "Priya Shah", "risk-owner": "Lena Fischer" };
+
+/** The risk a write returns, naming its people the way the API does. */
 function report(input: CreateRisk, entries: ScopeEntry[] = [], overrides: Partial<Risk> = {}): Risk {
+  const risk = recorded(input, entries, overrides);
+  return {
+    ...risk,
+    owner: person(risk.ownerMemberId, names[risk.ownerMemberId] ?? "", risk.ownerActive),
+    createdBy: person(risk.createdByMemberId, names[risk.createdByMemberId] ?? ""),
+    revisedBy: person(risk.revisedByMemberId, names[risk.revisedByMemberId] ?? ""),
+  };
+}
+
+function recorded(input: CreateRisk, entries: ScopeEntry[], overrides: Partial<Risk>): Risk {
   return {
     id: "32", title: input.title, riskStatement: input.riskStatement, ownerMemberId: input.ownerMemberId,
     ownerActive: true, createdAt: original.createdAt, createdByMemberId: input.memberId,
@@ -105,7 +129,7 @@ test("records qualitative risk and treatment with multiple exact scope choices a
   const form = await openForm(page);
   await form.getByRole("textbox", { name: /^Title/ }).fill(" Payments outage ");
   await form.getByRole("textbox", { name: /^Risk statement/ }).fill(" Late failover can interrupt settlements. ");
-  await selectOption(page, form, /^Risk owner/, owner);
+  await selectOption(page, form, /^Risk owner/, `${owner} · Operator`);
   expect(catalogCursors).toHaveLength(0);
   await form.getByRole("button", { name: "Choose scope entries", exact: true }).click();
   await form.getByRole("button", { name: "Load older scope entries", exact: true }).click();
@@ -124,14 +148,17 @@ test("records qualitative risk and treatment with multiple exact scope choices a
   await selectOption(page, form, /^Treatment strategy/, "Mitigate");
   const submit = form.getByRole("button", { name: "Save risk", exact: true });
   await submit.click();
-  await expect(form.getByRole("alert")).toContainText("Enter a rationale");
+  await expect(fieldError(form, "Enter a rationale")).toBeVisible();
+  await expect(form.getByRole("alert")).toHaveCount(0);
   expect(writes).toHaveLength(0);
   await form.getByRole("textbox", { name: /^Treatment rationale/ }).fill(" Add a failover exercise. ");
   await submit.click();
   await expect(form.getByRole("alert")).toContainText("Could not save the risk.");
+  await expect(form.locator("[data-type='error']")).toHaveCount(0);
   await form.getByRole("textbox", { name: /^Title/ }).fill("Payments outage");
+  await expect(form.getByRole("alert")).toHaveCount(0);
   await submit.click();
-  await expect(page.getByRole("status").filter({ hasText: "Risk saved." })).toBeVisible();
+  await expect(notifications(page).getByText("Risk saved.")).toBeVisible();
   expect(writes).toHaveLength(2);
   expect(writes[0]).toEqual({
     title: "Payments outage", riskStatement: "Late failover can interrupt settlements.", ownerMemberId: owner,
@@ -143,8 +170,9 @@ test("records qualitative risk and treatment with multiple exact scope choices a
   expect(catalogCursors.filter((cursor) => cursor !== null)).toEqual([publicEntry.id]);
   const list = page.getByRole("list", { name: "Recorded risks" });
   const saved = list.getByRole("listitem").filter({ hasText: "Payments outage" });
-  await expect(saved).toContainText("Owner risk-owner · Active operator");
-  await expect(saved).toContainText("Recorded by fixture-operator");
+  await expect(saved).toContainText("Owner Lena Fischer · Active operator");
+  await expect(saved).toContainText("Recorded by Priya Shah");
+  await expect(saved).not.toContainText(owner);
   await expect(saved).toContainText("Likelihood High");
   await expect(saved).toContainText("Impact Medium");
   await expect(saved).toContainText("Treatment plan · Mitigate");
@@ -155,7 +183,39 @@ test("records qualitative risk and treatment with multiple exact scope choices a
   await expect(list).toContainText("Older recorded risk");
   expect(riskCursors.filter((cursor) => cursor !== null)).toEqual([original.id]);
   await expect(saved).toBeVisible();
-  const scan = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
+  const scan = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
+  expect(scan.violations.map(({ id }) => id)).toEqual([]);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
+});
+
+test("lists the check exceptions that name a risk and links each to its check", async ({ page }) => {
+  await mockSession(page);
+  const named: Risk = { ...original, exceptions: namingExceptions };
+  await page.route(riskPath, (route) => route.fulfill({ json: { access: operator, risks: [named, { ...original, id: "28", title: "Backups are never restored" }], nextBefore: null } }));
+  await page.goto("/?view=risk-register");
+  const list = page.getByRole("list", { name: "Recorded risks" });
+  await expect(list.getByRole("listitem").first()).toBeVisible();
+  const exceptions = list.getByRole("list", { name: "Check exceptions" });
+  await expect(exceptions).toHaveCount(1);
+  await expect(exceptions.getByRole("listitem")).toHaveCount(namingExceptions.length);
+  const links = exceptions.getByRole("link");
+  await expect(links).toHaveCount(namingExceptions.length);
+  for (const [index, exception] of namingExceptions.entries()) {
+    const href = await links.nth(index).getAttribute("href");
+    const target = new URL(href ?? "", "http://localhost");
+    expect(Object.fromEntries(target.searchParams)).toEqual({ view: "evidence", check: exception.checkId });
+    await expect(links.nth(index)).toHaveText(exception.checkTitle);
+  }
+  // A rejected exception never took effect, so its row carries no date.
+  const dated = namingExceptions.filter(({ state }) => state !== "rejected");
+  const dates = exceptions.locator("time");
+  await expect(dates).toHaveCount(dated.length);
+  for (const [index, exception] of dated.entries()) {
+    await expect(dates.nth(index)).toHaveAttribute("datetime", exception.expiresAt);
+  }
+  await expect(exceptions).not.toContainText(/\d{4}-\d{2}-\d{2}T/);
+  await expect(list.getByRole("listitem").filter({ hasText: "Backups are never restored" }).locator(evidenceLinks)).toHaveCount(0);
+  const scan = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
   expect(scan.violations.map(({ id }) => id)).toEqual([]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
 });
@@ -175,11 +235,12 @@ test("requires a returned operator and accepts a risk without assessment, scope 
   await form.getByRole("textbox", { name: /^Title/ }).fill("Replication can fall behind");
   await form.getByRole("textbox", { name: /^Risk statement/ }).fill("A lagging copy can lose recent changes.");
   await form.getByRole("button", { name: "Save risk", exact: true }).click();
-  await expect(form.getByRole("alert")).toContainText("Choose an active operator");
+  await expect(fieldError(form, "Choose an active operator")).toBeVisible();
   expect(writes).toHaveLength(0);
-  await selectOption(page, form, /^Risk owner/, owner);
+  await selectOption(page, form, /^Risk owner/, `${owner} · Operator`);
   await form.getByRole("button", { name: "Save risk", exact: true }).click();
-  await expect(page.getByRole("status").filter({ hasText: "Risk saved." })).toBeVisible();
+  await expect(notifications(page).getByText("Risk saved.")).toBeVisible();
+  await expectOneToastOnly(page);
   expect(writes).toHaveLength(1);
   expect(writes[0]).toMatchObject({ scopeEntryIds: [], likelihood: null, impact: null, treatment: null });
   await expect(page.getByRole("list", { name: "Recorded risks" })).not.toContainText(/Likelihood|Impact|Treatment plan/);
@@ -249,7 +310,7 @@ test("ignores a held risk receipt after an operator changes", async ({ page }) =
   const form = await openForm(page);
   await form.getByRole("textbox", { name: /^Title/ }).fill("Save held in the old workspace");
   await form.getByRole("textbox", { name: /^Risk statement/ }).fill("A scoped risk creation in progress.");
-  await selectOption(page, form, /^Risk owner/, owner);
+  await selectOption(page, form, /^Risk owner/, `${owner} · Operator`);
   const started = page.waitForRequest((request) => request.method() === "POST" && riskPath.test(request.url()));
   await form.getByRole("button", { name: "Save risk", exact: true }).click();
   await started;
@@ -284,6 +345,7 @@ test("prefills existing choices, explicitly reloads a stale risk and pages its p
     ownerMemberId: "owner-outside-first-page", ownerActive: true, likelihood: "high", impact: "medium",
     treatment: { strategy: "mitigate", rationale: "Exercise the backup path." },
     scopeEntries: [{ id: internalEntry.id, name: internalEntry.name, kind: internalEntry.kind }],
+    exceptions: namingExceptions.slice(0, 1),
   };
   const revisionThree: Risk = {
     ...revisionTwo, revision: 3, title: "Restores can miss the audit window", ownerActive: false,
@@ -336,17 +398,18 @@ test("prefills existing choices, explicitly reloads a stale risk and pages its p
   await expect(field).toHaveValue(revisionThree.title);
   await expect(form.getByRole("combobox", { name: /^Risk owner/ })).not.toContainText(revisionTwo.ownerMemberId);
   await save.click();
-  await expect(form.getByRole("alert")).toContainText("Choose an active operator");
+  await expect(fieldError(form, "Choose an active operator")).toBeVisible();
   expect(writes).toHaveLength(1);
-  await selectOption(page, form, /^Risk owner/, owner);
+  await selectOption(page, form, /^Risk owner/, `${owner} · Operator`);
   await form.getByRole("button", { name: "Choose scope entries" }).click();
   await form.getByRole("combobox", { name: /^Scope entry/ }).click();
   await page.getByRole("option", { name: /^Payments/ }).click();
   await expect(form.getByText(publicEntry.description, { exact: true })).toBeVisible();
   await form.getByRole("button", { name: "Add scope entry to risk" }).click();
   await save.click();
-  await expect(page.getByRole("status").filter({ hasText: "Risk reassessment saved." })).toBeVisible();
+  await expect(notifications(page).getByText("Risk reassessment saved.")).toBeVisible();
   await expect(list).toContainText("Revision 4");
+  await expect(list.locator(evidenceLinks)).toHaveCount(1);
   expect(writes.map(({ expectedRevision, ownerMemberId, scopeEntryIds }) => ({ expectedRevision, ownerMemberId, scopeEntryIds }))).toEqual([
     { expectedRevision: 2, ownerMemberId: revisionTwo.ownerMemberId, scopeEntryIds: [internalEntry.id] },
     { expectedRevision: 3, ownerMemberId: owner, scopeEntryIds: [internalEntry.id, publicEntry.id] },
@@ -360,7 +423,7 @@ test("prefills existing choices, explicitly reloads a stale risk and pages its p
   await expect(revisions.getByRole("listitem").filter({ hasText: /Revision 1/ })).toContainText(original.riskStatement);
   await expect(revisions.getByRole("listitem").filter({ hasText: /Revision 2/ })).toContainText(revisionTwo.ownerMemberId);
   expect(cursors.filter((cursor) => cursor !== null)).toEqual(["3"]);
-  const scan = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
+  const scan = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
   expect(scan.violations.map(({ id }) => id)).toEqual([]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
 });
@@ -385,7 +448,7 @@ for (const mode of ["create", "reassess"] as const) {
       expect(new URL(route.request().url()).searchParams.has("before")).toBe(false);
       if (reads === 1) return route.fulfill({ status: 503, json: { error: "unavailable" } });
       const latest = { ...receipt!, revision: isCreate ? 2 : 3, title: "Latest remote risk revision",
-        revisedAt: "2026-12-07T12:00:00Z", revisedByMemberId: "different-operator" };
+        revisedAt: "2026-12-07T12:00:00Z", revisedByMemberId: "different-operator", revisedBy: person("different-operator", "Dana Okafor") };
       return route.fulfill({ json: { access: operator, revisions: [latest, receipt], nextBefore: null } });
     });
     function submit(route: Route) {
@@ -403,7 +466,7 @@ for (const mode of ["create", "reassess"] as const) {
     const form = page.getByRole("region", { name: isCreate ? "Add risk" : "Reassess risk", exact: true });
     await form.getByRole("textbox", { name: /^Title/ }).fill("Previously saved snapshot");
     await form.getByRole("textbox", { name: /^Risk statement/ }).fill("Captured before an external reassessment.");
-    if (isCreate) await selectOption(page, form, /^Risk owner/, owner);
+    if (isCreate) await selectOption(page, form, /^Risk owner/, `${owner} · Operator`);
     const save = form.getByRole("button", { name: isCreate ? "Save risk" : "Save reassessment" });
     await save.click();
     await expect(form.getByRole("alert")).toContainText("Could not save the risk.");

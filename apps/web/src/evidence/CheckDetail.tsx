@@ -1,5 +1,4 @@
 import { Button } from "@astryxdesign/core/Button";
-import { Code } from "@astryxdesign/core/Code";
 import { Divider } from "@astryxdesign/core/Divider";
 import { Heading } from "@astryxdesign/core/Heading";
 import { HStack } from "@astryxdesign/core/HStack";
@@ -8,11 +7,16 @@ import { List, ListItem } from "@astryxdesign/core/List";
 import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
-import type { Ref } from "react";
-import type { ApiError, Check, WorkspaceAccess } from "../api";
+import { useCallback, useState, type Ref } from "react";
+import type { ApiError, Check, CheckSummary, WorkspaceAccess } from "../api";
 import AuditorReview, { type ConfirmedReview404, type ReviewNotFoundScope } from "../AuditorReview";
+import { FollowUpDraft } from "../check-drafts/FollowUpDraft";
+import ConnectorRemediation from "../connector-remediation/ConnectorRemediation";
 import { EvidenceRemediationWorkflow } from "../remediation";
-import { CheckResult, CheckTimestamp } from "../WorkspaceOverview";
+import { DateText } from "../ui/DateText";
+import { Identifier } from "../ui/Identifier";
+import { CheckResultBadge } from "../ui/status/CheckResultBadge";
+import { CheckSourceFacts } from "./CheckSourceFacts";
 
 export function CheckDetail({
   check,
@@ -26,7 +30,7 @@ export function CheckDetail({
   onAccessChange,
 }: {
   check: Check;
-  checks: Check[];
+  checks: readonly CheckSummary[];
   access?: WorkspaceAccess;
   confirmedReview404?: ConfirmedReview404;
   headingRef: Ref<HTMLHeadingElement>;
@@ -36,6 +40,11 @@ export function CheckDetail({
   onAccessChange?: (error?: ApiError) => void;
 }) {
   const canReviewCheck = access !== undefined && (access.role === "operator" || access.role === "reviewer");
+  const [shownRevision, setShownRevision] = useState<{ checkId: string; digest: string }>();
+  const syncEvidence = useCallback((evidence: Check, digest: string) => {
+    setShownRevision({ checkId: evidence.id, digest });
+    onEvidenceSynced?.(evidence);
+  }, [onEvidenceSynced]);
   return (
     <VStack as="article" id="check-detail" aria-labelledby="selected-check" gap={6} className="evidence-detail-sheet">
       <VStack as="header" gap={2}>
@@ -43,8 +52,7 @@ export function CheckDetail({
           {check.title}
         </Heading>
         <HStack gap={2} wrap="wrap" vAlign="center">
-          <CheckResult status={check.status} />
-          <Code color="secondary" className="evidence-check-id">{check.id}</Code>
+          <CheckResultBadge result={check.status} />
         </HStack>
         <Text as="p" color="secondary">{check.description}</Text>
         <Button
@@ -58,8 +66,8 @@ export function CheckDetail({
 
       <div className="evidence-metadata-panel">
         <MetadataList label={{ position: "top" }} orientation="horizontal">
-          <MetadataListItem label="Repository"><Code>{check.repository}</Code></MetadataListItem>
-          <MetadataListItem label="Checked"><CheckTimestamp value={check.checkedAt} /></MetadataListItem>
+          <CheckSourceFacts check={check} />
+          <MetadataListItem label="Checked"><DateText value={check.checkedAt} withTime /></MetadataListItem>
         </MetadataList>
       </div>
 
@@ -84,7 +92,7 @@ export function CheckDetail({
                       <span className="observation-detail">{observation.detail}</span>
                     </Text>
                     <Text type="supporting" color="secondary">
-                      <CheckTimestamp value={observation.recordedAt} />
+                      <DateText value={observation.recordedAt} withTime />
                     </Text>
                     <Text type="supporting">
                       <Text type="supporting" weight="semibold">Source</Text>{" "}
@@ -100,7 +108,38 @@ export function CheckDetail({
         )}
       </VStack>
 
-      {canReviewCheck && access && onAccessChange && check.status === "failed" && (
+      <VStack as="section" gap={2} aria-labelledby="check-details-heading">
+        <Heading level={3} id="check-details-heading">Details</Heading>
+        <MetadataList label={{ position: "top" }}>
+          <MetadataListItem label="Check"><Identifier value={check.id} label="check" /></MetadataListItem>
+        </MetadataList>
+      </VStack>
+
+      {access?.role === "operator" && onAccessChange && check.status === "insufficient_evidence" && (
+        <>
+          <Divider />
+          <FollowUpDraft
+            key={`${access.workspaceId}:${access.memberId}:${check.id}`}
+            access={access}
+            checkId={check.id}
+            evidenceRevisionDigest={shownRevision?.checkId === check.id ? shownRevision.digest : undefined}
+            onAccessChange={onAccessChange}
+          />
+        </>
+      )}
+
+      {access?.role === "operator" && onAccessChange && check.status === "failed"
+        && check.source && check.source.provider !== "github" && (
+        <ConnectorRemediation
+          key={`${access.workspaceId}:${access.memberId}:${check.id}`}
+          check={check}
+          access={access}
+          onAccessChange={onAccessChange}
+        />
+      )}
+
+      {canReviewCheck && access && onAccessChange && check.status === "failed"
+        && (!check.source || check.source.provider === "github") && (
         <EvidenceRemediationWorkflow
           key={JSON.stringify([access.workspaceId, access.memberId, access.role, check.id])}
           check={check}
@@ -118,7 +157,7 @@ export function CheckDetail({
             checkId={check.id}
             access={access}
             confirmed404={confirmedReview404}
-            onEvidenceSynced={onEvidenceSynced}
+            onEvidenceSynced={syncEvidence}
             onReviewNotFound={onReviewNotFound}
             onAccessChange={onAccessChange}
           />

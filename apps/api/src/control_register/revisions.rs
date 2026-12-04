@@ -11,9 +11,9 @@ use sqlx::{PgConnection, types::Json as DbJson};
 use utoipa::ToSchema;
 
 use super::{
-    CONTROL_FIELDS, Control, ControlActivity, ControlQuery, ControlResponse, CreateControl,
-    ORIGINAL_DEFINITION, PAGE_SIZE, finish_write, invalid, not_found, operator, positive_id,
-    record_activity,
+    CONTROL_FIELDS, Control, ControlActivity, ControlDefinition, ControlQuery, ControlResponse,
+    CreateControl, ORIGINAL_DEFINITION, PAGE_SIZE, finish_write, invalid, not_found, operator,
+    positive_id, record_activity,
 };
 use crate::{
     ApiError, ApiFailure, AppState,
@@ -160,6 +160,35 @@ pub(crate) async fn append(
         Role::Operator,
     )
     .await?;
+    insert_revision(
+        &mut tx,
+        &member,
+        id,
+        revision,
+        &input.definition,
+        &input.request_id,
+    )
+    .await?;
+    let control = by_revision_request(&mut tx, &member, id, &input.request_id)
+        .await?
+        .ok_or_else(|| access::unavailable(sqlx::Error::RowNotFound))?;
+    record_activity(&mut tx, &member, id, revision, ControlActivity::Revised).await?;
+    finish_write(tx, member, control, &input.definition, StatusCode::CREATED).await
+}
+
+/// Appends a revision of a control whose row the caller has locked.
+pub(super) async fn insert_revision(
+    connection: &mut PgConnection,
+    member: &Member,
+    id: i64,
+    revision: i32,
+    definition: &ControlDefinition,
+    request_id: &str,
+) -> Result<(), ApiFailure> {
+    definition
+        .evidence
+        .require_assignee(&mut *connection, &member.workspace_id)
+        .await?;
     sqlx::query(
         "INSERT INTO program_control_revisions
              (workspace_id,control_id,revision,definition,revised_by_member_id,request_id)
@@ -168,20 +197,16 @@ pub(crate) async fn append(
     .bind(&member.workspace_id)
     .bind(id)
     .bind(revision)
-    .bind(DbJson(&input.definition))
+    .bind(DbJson(definition))
     .bind(&member.member_id)
-    .bind(&input.request_id)
-    .execute(&mut *tx)
+    .bind(request_id)
+    .execute(connection)
     .await
     .map_err(access::unavailable)?;
-    let control = by_revision_request(&mut tx, &member, id, &input.request_id)
-        .await?
-        .ok_or_else(|| access::unavailable(sqlx::Error::RowNotFound))?;
-    record_activity(&mut tx, &member, id, revision, ControlActivity::Revised).await?;
-    finish_write(tx, member, control, &input.definition, StatusCode::CREATED).await
+    Ok(())
 }
 
-pub(super) async fn current_revision(
+pub(crate) async fn current_revision(
     connection: &mut PgConnection,
     member: &Member,
     id: i64,
@@ -197,7 +222,7 @@ pub(super) async fn current_revision(
     .map_err(access::unavailable)
 }
 
-pub(super) async fn require_control(
+pub(crate) async fn require_control(
     connection: &mut PgConnection,
     member: &Member,
     id: i64,

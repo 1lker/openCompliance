@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { listManualEvidence, recordManualEvidence, type EvidenceMetadata } from "./manualEvidenceTransport";
 import { ControlApiError, type Control } from "./transport";
+import { useActionToast } from "../ui/feedback";
 
 const bounded = (signal: AbortSignal) => AbortSignal.any([signal, AbortSignal.timeout(10_000)]);
 
@@ -18,7 +19,7 @@ export function useControlManualEvidence(
   const [listError, setListError] = useState(false);
   const [formOpen, setFormOpen] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [saved, setSaved] = useState(false);
+  const toast = useActionToast();
   const [error, setError] = useState("");
   const listing = useRef<AbortController | null>(null);
   const action = useRef<AbortController | null>(null);
@@ -57,7 +58,6 @@ export function useControlManualEvidence(
     if (needsReload) return;
     priorRequest.current = undefined;
     setError("");
-    setSaved(false);
     setFormOpen(true);
   }
 
@@ -95,7 +95,7 @@ export function useControlManualEvidence(
       await recordManualEvidence(access, id, revision, metadata, priorRequest.current.id, bounded(signal));
       if (signal.aborted) return;
       setFormOpen(false);
-      setSaved(true);
+      toast.done("Manual evidence recorded.");
       void load();
     }, (failure) => {
       if (failure instanceof ControlApiError && failure.status === 409) {
@@ -114,7 +114,7 @@ export function useControlManualEvidence(
   }
 
   return {
-    page, listBusy, listError, load, formOpen, busy, saved, error, openForm, closeForm, record,
+    page, listBusy, listError, load, formOpen, busy, error, openForm, closeForm, record,
     reload: () => act(onReloadControl, () => setError("Could not load the current control revision.")),
   };
 }

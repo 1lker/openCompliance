@@ -1,10 +1,12 @@
-import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
+import { scanAccessibility } from "./support/accessibility";
+import { person } from "./support/people";
 
 type ActivityEvent = components["schemas"]["ActivityEvent"];
-type LegacyEvent = Omit<ActivityEvent, "controlId" | "controlRevision">;
+/** An event from a release that sent neither control targets nor people by name. */
+type LegacyEvent = Omit<ActivityEvent, "controlId" | "controlRevision" | "member" | "actor" | "previousMember">;
 const activityPath = /\/api\/workspace\/activity(?:\?|$)/;
 const operator = { workspaceId: "activity-fixture", memberId: "fixture-operator", role: "operator" } satisfies WorkspaceAccess;
 const first = {
@@ -17,6 +19,7 @@ const first = {
   auditEngagementId: null,
   auditItemId: null,
 } satisfies LegacyEvent;
+const reportFileDownload = "external_report_file_downloaded";
 const longCheckId = `check-${"a".repeat(250)}`;
 const older = {
   ...first,
@@ -43,11 +46,13 @@ async function mockSession(page: Page, getAccess: () => WorkspaceAccess | undefi
 }
 
 async function workspaceNavigation(page: Page) {
-  if ((page.viewportSize()?.width ?? 1440) < 1024) {
-    await page.getByRole("button", { name: "Open navigation" }).press("Enter");
-    return page.getByRole("dialog", { name: "Navigation" });
-  }
-  return page.getByRole("navigation", { name: "Workspace navigation" });
+  const compact = (page.viewportSize()?.width ?? 1440) < 1024;
+  if (compact) await page.getByRole("button", { name: "Open navigation" }).press("Enter");
+  const navigation = compact
+    ? page.getByRole("dialog", { name: "Navigation" })
+    : page.getByRole("navigation", { name: "Workspace navigation" });
+  await expect(navigation).toBeVisible();
+  return navigation;
 }
 
 function activityList(page: Page) {
@@ -100,8 +105,9 @@ test("reads activity only after authorization and retries history by exact curso
 
   const list = activityList(page);
   const row = list.getByRole("listitem").filter({ hasText: "Access revoked" });
-  await expect(row).toContainText("Member: former-reviewer");
-  await expect(row).toContainText("01:23:45.123456 UTC");
+  await expect(row).toContainText("former-reviewer");
+  await expect(row).toContainText("01:23 UTC");
+  await expect(row).not.toContainText("01:23:45");
   await expect(row.locator("time")).toHaveAttribute("datetime", first.recordedAt);
   await page.getByRole("button", { name: "Load older activity", exact: true }).press("Enter");
   await expect(page.getByRole("alert")).toHaveText("Could not load older activity.");
@@ -119,7 +125,7 @@ test("reads activity only after authorization and retries history by exact curso
   await expect(page.getByText("private event payload")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Load older activity", exact: true })).toHaveCount(0);
   expect(cursors.slice(failedInitialReads)).toEqual([null, first.id, first.id]);
-  const accessibility = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
+  const accessibility = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
   expect(accessibility.violations.map(({ id }) => id)).toEqual([]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
   if (page.viewportSize()?.width === 360) {
@@ -174,7 +180,7 @@ test("shows control and policy revision targets alongside legacy activity", asyn
     const row = list.getByRole("listitem").filter({ hasText: label });
     await expect(row).toContainText(`Control: ${controlId}`);
     await expect(row).toContainText(`Revision: ${revision}`);
-    await expect(row).toContainText(`Member: ${operator.memberId}`);
+    await expect(row).toContainText(operator.memberId);
     for (const value of Object.values(privateFields)) await expect(row).not.toContainText(value);
   }
   for (const [, label] of policyKinds) {
@@ -191,7 +197,85 @@ test("shows control and policy revision targets alongside legacy activity", asyn
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
 });
 
-test("rejects incomplete, invalid and unexpected control or policy targets", async ({ page }) => {
+test("names who acted and the member each event concerns", async ({ page }) => {
+  await mockSession(page, () => operator);
+  const named = {
+    ...first, id: "9007199254740997", kind: "member_added", memberId: "lena-fischer", actorMemberId: operator.memberId,
+    member: person("lena-fischer", "Lena Fischer"), actor: person(operator.memberId, "Priya Shah"), previousMember: null,
+  };
+  const departed = {
+    ...first, id: "9007199254740996", memberId: "marco-alvarez", member: person("marco-alvarez", "Marco Alvarez", false),
+    actor: null, previousMember: null,
+  };
+  const unnamed = { ...first, id: "9007199254740995", kind: "signed_in", memberId: "unnamed-member",
+    member: person("unnamed-member", ""), actor: null, previousMember: null };
+  await page.route(activityPath, (route) => route.fulfill({ json: { access: operator, events: [named, departed, unnamed], nextBefore: null } }));
+
+  await page.goto("/?view=activity");
+  const list = activityList(page);
+  const added = list.getByRole("listitem").filter({ hasText: "Member added" });
+  await expect(added).toContainText("Priya Shah");
+  await expect(added).toContainText("You");
+  await expect(added).toContainText("Lena Fischer");
+  const revoked = list.getByRole("listitem").filter({ hasText: "Access revoked" });
+  await expect(revoked).toContainText("Marco Alvarez");
+  await expect(revoked).toContainText("Left the workspace");
+  const signedIn = list.getByRole("listitem").filter({ hasText: "Signed in" });
+  await expect(signedIn).toContainText("Name not set");
+  await expect(signedIn).toContainText("unnamed-member");
+  for (const memberId of [operator.memberId, "lena-fischer", "marco-alvarez"]) {
+    await expect(list).not.toContainText(memberId);
+  }
+});
+
+test("lists a report file download with its finding, report and file, and rejects a page with one bad download", async ({ page }) => {
+  await mockSession(page, () => operator);
+  const privateFields = {
+    fileName: "Northwind external pentest 2026.pdf",
+    documentDigest: `sha256:${"4".repeat(64)}`,
+  };
+  const throughFinding = {
+    ...first, ...privateFields, id: "40", kind: reportFileDownload, memberId: "aisha-khan",
+    externalFindingId: "finding-101", auditItemId: "report-1", reportFileId: "41",
+  };
+  const throughEngagement = { ...throughFinding, id: "39", memberId: "marta-ruiz", auditEngagementId: "eng-q4" };
+  const olderDownload = { ...throughFinding, id: "38", reportFileId: "42" };
+  const withoutFile = { ...olderDownload, id: "37", reportFileId: undefined };
+  await page.route(activityPath, (route) => {
+    const before = new URL(route.request().url()).searchParams.get("before");
+    return route.fulfill({ json: before === null
+      ? { access: operator, events: [throughFinding, throughEngagement], nextBefore: throughEngagement.id }
+      : { access: operator, events: [olderDownload, withoutFile], nextBefore: withoutFile.id } });
+  });
+
+  await page.goto("/?view=activity");
+  const list = activityList(page);
+  const downloads = list.getByRole("listitem").filter({ hasText: "External report file downloaded" });
+  await expect(downloads).toHaveCount(2);
+
+  const finding = downloads.filter({ hasText: "aisha-khan" });
+  await expect(finding).toContainText("External finding: finding-101");
+  await expect(finding).toContainText("Audit item: report-1");
+  await expect(finding).toContainText("Report file: 41");
+  await expect(finding).not.toContainText("Audit engagement:");
+  await expect(finding.locator("time")).toHaveAttribute("datetime", first.recordedAt);
+
+  const reviewer = downloads.filter({ hasText: "marta-ruiz" });
+  await expect(reviewer).toContainText("Audit engagement: eng-q4");
+  await expect(reviewer).toContainText("External finding: finding-101");
+  await expect(reviewer).toContainText("Audit item: report-1");
+  await expect(reviewer).toContainText("Report file: 41");
+  for (const value of Object.values(privateFields)) await expect(list).not.toContainText(value);
+  await expect(list.getByRole("link")).toHaveCount(0);
+
+  // The page is decoded as a whole: one download without its file refuses its valid neighbour too.
+  await page.getByRole("button", { name: "Load older activity", exact: true }).click();
+  await expect(page.getByRole("alert")).toHaveText("Could not load older activity.");
+  await expect(list.getByRole("listitem")).toHaveCount(2);
+  await expect(list).not.toContainText("Report file: 42");
+});
+
+test("rejects incomplete, invalid and unexpected control, policy or report file targets", async ({ page }) => {
   await mockSession(page, () => operator);
   const invalid = { ...first, id: "9007199254740994", kind: "control_created", memberId: "invalid-event-member" };
   const invalidTargets = [
@@ -206,6 +290,11 @@ test("rejects incomplete, invalid and unexpected control or policy targets", asy
     { policyId: "12", policyRevision: 1, kind: "signed_in" },
     { policyId: "12", policyRevision: 1, kind: "policy_revision_recorded", checkId: "unexpected-check" },
     { policyId: "12", policyRevision: 1, kind: "policy_revision_reviewed", applicabilityStatementId: "7" },
+    { kind: reportFileDownload, externalFindingId: "finding-101", auditItemId: "report-1" },
+    { kind: reportFileDownload, externalFindingId: "finding-101", auditItemId: "report-1", reportFileId: "0" },
+    { kind: reportFileDownload, externalFindingId: null, auditItemId: "report-1", reportFileId: "41" },
+    { kind: reportFileDownload, externalFindingId: "finding-101", auditItemId: null, reportFileId: "41" },
+    { kind: "signed_in", externalFindingId: "finding-101", auditItemId: "report-1", reportFileId: "41" },
   ] as const;
   let target: (typeof invalidTargets)[number] = invalidTargets[0];
   await page.route(activityPath, (route) => {
@@ -226,6 +315,70 @@ test("rejects incomplete, invalid and unexpected control or policy targets", asy
     await expect(page.getByRole("alert")).toHaveText("Could not load older activity.");
     await expect(list.getByRole("listitem")).toHaveCount(1);
     await expect(list).not.toContainText(invalid.memberId);
+  }
+});
+
+const vendorRead = {
+  ...first, id: "9007199254740999", kind: "audit_vendor_read", memberId: "assigned-reviewer",
+  auditEngagementId: "engagement-fixture", auditItemId: "12",
+} satisfies LegacyEvent;
+
+test("lists an audit reviewer's vendor reads with the reviewer, the engagement and the vendor by name", async ({ page }) => {
+  await mockSession(page, () => operator);
+  const named = {
+    auditEngagementTitle: "2026 SOC 2 audit", vendorName: "Payments processor",
+    member: person("assigned-reviewer", "Anna Berg"), actor: null, previousMember: null,
+  };
+  await page.route(activityPath, (route) => route.fulfill({ json: { access: operator, events: [
+    { ...vendorRead, ...named },
+    { ...vendorRead, ...named, id: "9007199254740998", kind: "audit_vendor_revisions_read" },
+    first,
+  ], nextBefore: null } }));
+
+  await page.goto("/?view=activity");
+  const rows = activityList(page).getByRole("listitem");
+  await expect(rows).toHaveCount(3);
+  for (const [index, label] of [[0, "Vendor viewed"], [1, "Vendor history viewed"]] as const) {
+    await expect(rows.nth(index)).toContainText(label);
+    await expect(rows.nth(index)).toContainText("Anna Berg");
+    await expect(rows.nth(index)).not.toContainText("assigned-reviewer");
+    await expect(rows.nth(index)).toContainText("Audit engagement: 2026 SOC 2 audit");
+    await expect(rows.nth(index)).toContainText("Vendor: Payments processor");
+    await expect(rows.nth(index)).not.toContainText("Audit item");
+  }
+  await expect(activityList(page).getByRole("link")).toHaveCount(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
+});
+
+test("rejects a vendor read that does not name its engagement and vendor", async ({ page }) => {
+  await mockSession(page, () => operator);
+  const invalidTargets = [
+    { auditEngagementId: null },
+    { auditItemId: null },
+    { auditItemId: "0" },
+    { auditItemId: "vendor-fixture" },
+    { checkId: "unexpected-check" },
+    { externalFindingId: "unexpected-finding" },
+  ] as const;
+  let target: (typeof invalidTargets)[number] = invalidTargets[0];
+  await page.route(activityPath, (route) => {
+    const before = new URL(route.request().url()).searchParams.get("before");
+    return route.fulfill({ json: before === first.id
+      ? { access: operator, events: [{ ...vendorRead, id: "3", memberId: "invalid-event-member", ...target }], nextBefore: null }
+      : { access: operator, events: [first], nextBefore: first.id } });
+  });
+
+  await page.goto("/?view=activity");
+  const list = activityList(page);
+  await expect(list).toContainText(first.memberId);
+  for (const invalidTarget of invalidTargets) {
+    target = invalidTarget;
+    const response = page.waitForResponse((item) => new URL(item.url()).searchParams.get("before") === first.id);
+    await page.getByRole("button", { name: /^(Load older activity|Retry loading older activity)$/ }).click();
+    expect((await response).status()).toBe(200);
+    await expect(page.getByRole("alert")).toHaveText("Could not load older activity.");
+    await expect(list.getByRole("listitem")).toHaveCount(1);
+    await expect(list).not.toContainText("invalid-event-member");
   }
 });
 
@@ -287,7 +440,7 @@ test("aborts a held page on actor change and clears history on a mismatched resp
     }
     return route.fulfill({ json: {
       access,
-      events: nextStartsEmpty ? [] : [{ ...first, id: "3", kind: "signed_in", memberId: "new-workspace-member" }],
+      events: nextStartsEmpty ? [] : [{ ...first, id: "3", kind: "signed_in", memberId: "new-member" }],
       nextBefore: nextStartsEmpty ? null : "3",
     } });
   });
@@ -300,7 +453,7 @@ test("aborts a held page on actor change and clears history on a mismatched resp
   try {
     access = other;
     await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-    await expect(activityList(page)).toContainText("new-workspace-member");
+    await expect(activityList(page)).toContainText("new-member");
     await expect(page.getByText(first.memberId, { exact: true })).toHaveCount(0);
   } finally {
     held.resolve();
@@ -315,7 +468,7 @@ test("aborts a held page on actor change and clears history on a mismatched resp
 
   omitAccess = true;
   await page.getByRole("button", { name: "Recheck access", exact: true }).click();
-  await expect(activityList(page)).toContainText("new-workspace-member");
+  await expect(activityList(page)).toContainText("new-member");
   await page.getByRole("button", { name: "Load older activity", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Activity unavailable", exact: true })).toBeVisible();
   await expect(activityList(page)).toHaveCount(0);
@@ -388,4 +541,23 @@ test("opens Activity through workspace navigation and ignores an older page afte
   await expect(page).toHaveURL("/");
   await expect(page.getByRole("heading", { name: "No checks yet", exact: true })).toBeVisible();
   await expect(activityList(page)).toHaveCount(0);
+});
+
+test("names the GitHub repository each repository decision is about", async ({ page }) => {
+  await mockSession(page, () => operator);
+  const decision = {
+    ...first, kind: "github_repository_out_of_scope", memberId: "fixture-operator",
+    member: person("fixture-operator", "Priya Shah"), actor: null, previousMember: null,
+  };
+  await page.route(activityPath, (route) => route.fulfill({ json: { access: operator, events: [
+    { ...decision, githubRepositoryName: "northwind/archive-2019" },
+    { ...decision, id: "9007199254740994", kind: "github_repository_selected", githubRepositoryName: "northwind/payments-api" },
+  ], nextBefore: null } }));
+
+  await page.goto("/?view=activity");
+  const rows = activityList(page).getByRole("listitem");
+  await expect(rows).toHaveCount(2);
+  await expect(rows.nth(0).locator("code")).toHaveText("northwind/archive-2019");
+  await expect(rows.nth(1).locator("code")).toHaveText("northwind/payments-api");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
 });

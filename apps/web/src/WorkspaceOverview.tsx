@@ -1,89 +1,30 @@
-import { Badge } from "@astryxdesign/core/Badge";
-import { Code } from "@astryxdesign/core/Code";
-import { Heading } from "@astryxdesign/core/Heading";
-import { HStack } from "@astryxdesign/core/HStack";
-import { Icon, type IconName } from "@astryxdesign/core/Icon";
+import { Icon, type IconColor, type IconName } from "@astryxdesign/core/Icon";
 import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
-import type { CheckStatus, Overview } from "./api";
+import type { Overview } from "./api";
 import { evidenceHref } from "./overview-workflow/workflowState";
+import { DateText } from "./ui/DateText";
+import { Panel } from "./ui/Panel";
+import { Region } from "./ui/Region";
+import { CheckResultBadge } from "./ui/status/CheckResultBadge";
+import "./ui/icons";
 import "./workspace-overview.css";
 import { workspaceHref } from "./routes/paths";
 
 export { evidenceHref };
 
-const results: Record<
-  CheckStatus,
-  { label: string; icon: IconName; variant: "neutral" | "error" | "warning"; tone: "passed" | "failed" | "insufficient" }
-> = {
-  passed: { label: "Passed", icon: "check", variant: "neutral", tone: "passed" },
-  failed: { label: "Failed", icon: "close", variant: "error", tone: "failed" },
-  insufficient_evidence: {
-    label: "Insufficient evidence",
-    icon: "warning",
-    variant: "warning",
-    tone: "insufficient",
-  },
-};
-
-const fullDateFormatter = new Intl.DateTimeFormat("en-GB", {
-  day: "numeric",
-  month: "short",
-  year: "numeric",
-  hour: "2-digit",
-  minute: "2-digit",
-  second: "2-digit",
-  hourCycle: "h23",
-  timeZone: "UTC",
-  timeZoneName: "short",
-});
-
-const compactDateFormatter = new Intl.DateTimeFormat("en-GB", {
-  day: "numeric",
-  month: "short",
-  year: "numeric",
-  hour: "2-digit",
-  minute: "2-digit",
-  hourCycle: "h23",
-  timeZone: "UTC",
-  timeZoneName: "short",
-});
-
-export function CheckTimestamp({ value, compact = false }: { value: string; compact?: boolean }) {
-  const date = new Date(value);
-  if (compact) {
-    return (
-      <time dateTime={value} className="check-timestamp">
-        {compactDateFormatter.format(date)}
-      </time>
-    );
-  }
-  const fraction = value.match(/\.(\d+)(?:Z|[+-]\d{2}:\d{2})$/)?.[1];
-  const text = fraction
-    ? fullDateFormatter
-        .formatToParts(date)
-        .map((part) => (part.type === "second" ? `${part.value}.${fraction}` : part.value))
-        .join("")
-    : fullDateFormatter.format(date);
-
-  return (
-    <time dateTime={value} className="check-timestamp">
-      {text}
-    </time>
-  );
+export function CalendarDate({ value }: { value: string }) {
+  return <DateText value={value} />;
 }
 
-export function CheckResult({ status }: { status: CheckStatus }) {
-  const { label, icon, variant, tone } = results[status];
-  return (
-    <Badge
-      className={`result-badge result-badge-${tone}`}
-      variant={variant}
-      icon={<Icon icon={icon} />}
-      label={<span className="result-label">{label}</span>}
-    />
-  );
+/**
+ * A recorded moment in the product's one format, to the minute and always in
+ * UTC: "4 Dec 2026, 06:00 UTC". The full recorded value stays in the `<time>`
+ * element's `dateTime`.
+ */
+export function CheckTimestamp({ value }: { value: string }) {
+  return <DateText value={value} withTime />;
 }
 
 type MetricSpec = {
@@ -94,13 +35,31 @@ type MetricSpec = {
   meta: string;
 };
 
-function shareLabel(count: number, total: number) {
-  if (total === 0) return "0% of checks";
-  return `${Math.round((count / total) * 100)}% of checks`;
+/** A count's icon carries the tone of a result worth stopping for; the others stay secondary. */
+const METRIC_ICON_COLOR: Record<MetricSpec["tone"], IconColor> = {
+  total: "secondary",
+  failed: "error",
+  insufficient: "warning",
+  passed: "secondary",
+};
+
+function shareLabel(total: number) {
+  return `of ${total} ${total === 1 ? "check" : "checks"}`;
+}
+
+function plural(count: number, one: string, many: string) {
+  return `${count} ${count === 1 ? one : many}`;
+}
+
+/** Sources observed, each by its own noun. */
+function sourcesLabel(repositoryCount: number, tenantCount: number) {
+  const sources = [plural(repositoryCount, "repository", "repositories")];
+  if (tenantCount > 0) sources.push(plural(tenantCount, "Google Workspace tenant", "Google Workspace tenants"));
+  return `${sources.join(", ")} observed`;
 }
 
 export default function WorkspaceOverview({ overview }: { overview: Overview }) {
-  const { total, passed, failed, insufficientEvidence, repositoryCount, latestCheckedAt, recentChecks } =
+  const { total, passed, failed, insufficientEvidence, repositoryCount, tenantCount, latestCheckedAt, recentChecks } =
     overview;
   const metrics: MetricSpec[] = [
     {
@@ -108,62 +67,53 @@ export default function WorkspaceOverview({ overview }: { overview: Overview }) 
       count: total,
       icon: "viewColumns",
       tone: "total",
-      meta: `${repositoryCount} ${repositoryCount === 1 ? "repository" : "repositories"} observed`,
+      meta: sourcesLabel(repositoryCount, tenantCount),
     },
     {
       label: "Failed",
       count: failed,
       icon: "close",
       tone: "failed",
-      meta: shareLabel(failed, total),
+      meta: shareLabel(total),
     },
     {
       label: "Insufficient evidence",
       count: insufficientEvidence,
       icon: "warning",
       tone: "insufficient",
-      meta: shareLabel(insufficientEvidence, total),
+      meta: shareLabel(total),
     },
     {
       label: "Passed",
       count: passed,
       icon: "check",
       tone: "passed",
-      meta: shareLabel(passed, total),
+      meta: shareLabel(total),
     },
   ];
 
   return (
-    <VStack gap={5} className="workspace-overview">
-      <VStack as="section" gap={2} aria-labelledby="check-results-heading">
-        <HStack gap={2} justify="between" vAlign="center" wrap="wrap" className="overview-section-header">
-          <Heading level={2} id="check-results-heading">
-            Check results
-          </Heading>
-          {latestCheckedAt && (
-            <Text as="p" type="supporting" color="secondary" hasTabularNumbers>
-              Latest observation · <CheckTimestamp value={latestCheckedAt} compact />
-            </Text>
-          )}
-        </HStack>
-
-        <dl className="overview-metrics">
+    <VStack gap={6} className="workspace-overview">
+      <Region
+        title="Check results"
+        headingId="check-results-heading"
+        meta={latestCheckedAt && <>Latest observation · <CheckTimestamp value={latestCheckedAt} /></>}
+      >
+        <Panel as="dl" layout="columns" className="overview-metrics">
           {metrics.map(({ label, count, icon, tone, meta }) => (
             <div
-              className={`overview-metric-card overview-metric-${tone}`}
+              className={`overview-metric overview-metric-${tone}`}
               data-nonzero={count > 0 ? "true" : undefined}
               key={label}
             >
               <dt className="overview-metric-term">
-                <span className={`overview-metric-icon overview-metric-icon-${tone}`} aria-hidden="true">
-                  <Icon icon={icon} size="xsm" color="inherit" />
-                </span>
+                <Icon icon={icon} size="sm" color={METRIC_ICON_COLOR[tone]} />
                 <Text type="label" color="secondary" className="overview-metric-label">
                   {label}
                 </Text>
               </dt>
               <dd className="overview-metric-value">
-                <Text type="display-3" weight="semibold" hasTabularNumbers className="overview-metric-count">
+                <Text type="large" hasTabularNumbers className="overview-metric-count">
                   {count}
                 </Text>
               </dd>
@@ -174,59 +124,53 @@ export default function WorkspaceOverview({ overview }: { overview: Overview }) 
               </dd>
             </div>
           ))}
-        </dl>
-      </VStack>
+        </Panel>
+      </Region>
 
-      <VStack as="section" gap={2} aria-labelledby="recent-checks-heading">
-        <HStack gap={2} justify="between" vAlign="center" wrap="wrap" className="overview-section-header">
-          <Heading level={2} id="recent-checks-heading">
-            Recent checks
-          </Heading>
-          <HStack gap={3} vAlign="center" wrap="wrap">
-            <Text as="span" type="supporting" color="secondary" hasTabularNumbers>
-              Showing {recentChecks.length} of {total}
-            </Text>
-            <Link href={workspaceHref("evidence")} hasUnderline>
-              View all checks
-            </Link>
-          </HStack>
-        </HStack>
-
-        <div className="overview-ledger">
-          <div className="overview-ledger-header" aria-hidden="true">
-            <span>Check &amp; repository</span>
-            <span>Checked (UTC)</span>
-            <span className="overview-ledger-header-end">Outcome</span>
-          </div>
-          <ul className="overview-ledger-list">
-            {recentChecks.map((check) => (
-              <li key={check.id} className="overview-ledger-row">
-                <div className="overview-ledger-primary">
-                  <Link
-                    href={evidenceHref(check.id)}
-                    label={`${check.title} ${check.repository}`}
-                    hasUnderline
-                    className="overview-ledger-link"
-                  >
-                    {check.title}
-                  </Link>
-                  <Code size="inherit" color="secondary" className="overview-ledger-repo">
-                    <bdi>{check.repository}</bdi>
-                  </Code>
-                </div>
-                <div className="overview-ledger-time">
-                  <Text type="supporting" color="secondary" hasTabularNumbers>
-                    <CheckTimestamp value={check.checkedAt} compact />
-                  </Text>
-                </div>
-                <div className="overview-ledger-outcome">
-                  <CheckResult status={check.status} />
-                </div>
-              </li>
-            ))}
-          </ul>
-        </div>
-      </VStack>
+      <Region
+        title="Recent checks"
+        headingId="recent-checks-heading"
+        className="overview-ledger-region"
+        meta={`Showing ${recentChecks.length} of ${total}`}
+        actions={<Link href={workspaceHref("evidence")} hasUnderline>View all checks</Link>}
+      >
+        <Panel as="ul" layout="rows" className="overview-ledger">
+          <li className="overview-ledger-header" aria-hidden="true">
+            <Text type="supporting" color="secondary">Check &amp; source</Text>
+            <Text type="supporting" color="secondary">Checked</Text>
+            <Text type="supporting" color="secondary" className="overview-ledger-header-end">Outcome</Text>
+          </li>
+          {recentChecks.map((check) => (
+            <li key={check.id} className="overview-ledger-row">
+              <div className="overview-ledger-primary">
+                <Link
+                  href={evidenceHref(check.id)}
+                  label={`${check.title} ${check.repository}`}
+                  hasUnderline
+                  className="overview-ledger-link"
+                >
+                  {check.title}
+                </Link>
+                <Text
+                  type="supporting"
+                  color="secondary"
+                  className={check.provider === "google_workspace" ? undefined : "overview-identifier"}
+                >
+                  <bdi>{check.repository}</bdi>
+                </Text>
+              </div>
+              <div className="overview-ledger-time">
+                <Text type="supporting" color="secondary" hasTabularNumbers>
+                  <CheckTimestamp value={check.checkedAt} />
+                </Text>
+              </div>
+              <div className="overview-ledger-outcome">
+                <CheckResultBadge result={check.status} />
+              </div>
+            </li>
+          ))}
+        </Panel>
+      </Region>
     </VStack>
   );
 }

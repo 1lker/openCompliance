@@ -9,7 +9,8 @@ import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useLayoutEffect, useRef } from "react";
 import type { WorkspaceAccess } from "../api";
-import { CheckTimestamp } from "../WorkspaceOverview";
+import { DigestValue } from "../evidence-documents/DigestValue";
+import { EvidenceAcceptanceText, EvidenceDates, EvidenceFile } from "./ManualEvidenceDetails";
 import ManualEvidenceForm from "./ManualEvidenceForm";
 import type { Control } from "./transport";
 import { useControlManualEvidence } from "./useControlManualEvidence";
@@ -62,7 +63,6 @@ export default function ControlManualEvidence({
       {!needsReload && vm.formOpen && (
         <ManualEvidenceForm busy={vm.busy} error={vm.error} onRecord={vm.record} onCancel={vm.closeForm} />
       )}
-      {vm.saved && <Text as="p" role="status">Manual evidence recorded.</Text>}
       {vm.listBusy && <Spinner label="Loading manual evidence" />}
       {vm.listError && (
         <Banner
@@ -78,14 +78,17 @@ export default function ControlManualEvidence({
             <ListItem key={item.id} label={item.title} description={(
               <VStack gap={1}>
                 <Text type="supporting">Control revision {item.controlRevision}</Text>
-                <Text type="supporting">Evidence date <time dateTime={item.evidenceOn}>{item.evidenceOn}</time></Text>
+                <EvidenceFile file={item.document} canDownload />
+                <EvidenceDates evidence={item} />
                 <Text type="supporting">
                   Document reference <Code style={{ overflowWrap: "anywhere" }}>{item.documentReference}</Code>
                 </Text>
-                <Code style={{ overflowWrap: "anywhere" }}>{item.documentDigest}</Code>
-                <Text type="supporting">
-                  Submitted by <Code>{item.submittedByMemberId}</Code> on <CheckTimestamp value={item.recordedAt} />
-                </Text>
+                <HStack gap={2} vAlign="center" wrap="wrap">
+                  <Text type="supporting">SHA-256</Text>
+                  <DigestValue digest={item.documentDigest} />
+                </HStack>
+                <Text type="supporting">Submitted by <bdi>{item.submittedByMemberId}</bdi></Text>
+                <EvidenceAcceptanceText acceptance={item.acceptance} />
               </VStack>
             )} />
           ))}

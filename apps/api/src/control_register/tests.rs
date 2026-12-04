@@ -12,11 +12,29 @@ use tower::ServiceExt;
 use super::*;
 use crate::access::AccessPolicy;
 
-const ORIGIN: &str = "http://127.0.0.1:3000";
+pub(crate) const ORIGIN: &str = "http://127.0.0.1:3000";
 const CONTROLS: &str = "/api/controls";
 
-async fn sign_in(pool: &PgPool, app: &Router, workspace: &str, member: &str, role: Role) -> String {
-    let code = access::issue_code(pool, workspace, member, role, None)
+pub(crate) async fn sign_in(
+    pool: &PgPool,
+    app: &Router,
+    workspace: &str,
+    member: &str,
+    role: Role,
+) -> String {
+    sign_in_for(pool, app, workspace, member, role, None).await
+}
+
+/// [`sign_in`] for a reviewer who may read one check.
+pub(crate) async fn sign_in_for(
+    pool: &PgPool,
+    app: &Router,
+    workspace: &str,
+    member: &str,
+    role: Role,
+    check: Option<&str>,
+) -> String {
+    let code = access::issue_code(pool, workspace, member, role, check)
         .await
         .unwrap();
     let response = app
@@ -40,7 +58,7 @@ async fn sign_in(pool: &PgPool, app: &Router, workspace: &str, member: &str, rol
         .to_owned()
 }
 
-async fn call(
+pub(crate) async fn call(
     app: &Router,
     path: &str,
     cookie: Option<&str>,
@@ -67,7 +85,14 @@ async fn call(
         .unwrap();
     assert_eq!(response.headers()[header::CACHE_CONTROL], "no-store");
     let status = response.status();
-    let bytes = to_bytes(response.into_body(), 32 * 1024).await.unwrap();
+    let package = response
+        .headers()
+        .get(header::CONTENT_TYPE)
+        .is_some_and(|value| value == "application/zip");
+    let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+    if package {
+        return (status, crate::handoff_package::tests::unpack(&bytes));
+    }
     (status, serde_json::from_slice(&bytes).unwrap())
 }
 
@@ -1047,14 +1072,23 @@ mod evidence_requests;
 
 mod evidence_request_review;
 
+mod member_evidence_requests;
+
 mod policies;
 
 mod policy_acknowledgements;
 
 mod needs_attention;
 
+mod policy_governance;
+
 mod overdue_readiness;
 
 mod scoped_readiness;
 
 mod prowler;
+
+mod program_scope_periods;
+
+mod evidence_schedule;
+mod evidence_type;

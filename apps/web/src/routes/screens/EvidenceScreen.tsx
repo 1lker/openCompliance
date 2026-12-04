@@ -1,8 +1,11 @@
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
+import EvidenceDocuments from "../../evidence-documents/EvidenceDocuments";
+import { EvidenceSections } from "../../evidence-documents/EvidenceSections";
 import EvidenceWorkspace from "../../evidence/EvidenceWorkspace";
 import FocusedCheckException from "../../evidence/FocusedCheckException";
 import { parseExceptionTarget } from "../../evidence/exceptionRoute";
+import { parseEvidenceRoute } from "../../evidence/route";
 import { WorkspacePending } from "../../WorkspaceFeedback";
 import { views } from "../../workspace-nav";
 import { useWorkspaceRoute } from "../workspaceRouteContext";
@@ -10,14 +13,21 @@ import OverviewFallback from "./OverviewFallback";
 
 export default function EvidenceScreen() {
   const session = useWorkspaceRoute();
-  const { access, sessionKey, search, verifyingNavigation, onAccessChange } = session;
+  const { access, sessionKey, search, verifyingNavigation, onNavigateSearch, onAccessChange } = session;
+  const documentsAvailable = access?.role === "operator" && access.workspaceId !== "demo";
+  if (session.evidenceDocuments && access?.role === "operator") {
+    return (
+      <EvidenceDocuments key={sessionKey} access={access} search={search}
+        onNavigateSearch={onNavigateSearch} onAccessChange={onAccessChange} />
+    );
+  }
   if (session.focusedException && access?.role === "operator") {
     return verifyingNavigation ? <WorkspacePending view="evidence" /> : (
       <FocusedCheckException key={`${sessionKey}:${search}`} access={access} target={parseExceptionTarget(search)}
         onAccessChange={onAccessChange} />
     );
   }
-  if (session.requestedId !== null && !session.requested) {
+  if (session.unavailable) {
     return (
       <EmptyState
         title="Check unavailable"
@@ -27,20 +37,36 @@ export default function EvidenceScreen() {
       />
     );
   }
-  if (!session.selected) return <OverviewFallback overview={session.overview} />;
-  return (
-    <EvidenceWorkspace
-      checks={session.checks}
-      check={session.selected}
-      access={access}
-      confirmedReview404={session.confirmedReview404}
-      openDetail={session.requested !== undefined}
-      restoreSelectionFocus={session.restoreSelectionFocus}
-      onFocusRestored={session.clearSelectionFocus}
-      onEvidenceSynced={session.syncReviewedEvidence}
-      onReviewNotFound={session.handleReviewNotFound}
-      onAccessChange={onAccessChange}
-      onSelect={session.selectCheck}
-    />
-  );
+  if (session.selected || session.openingId !== null) {
+    return (
+      <>
+        {documentsAvailable && <EvidenceSections current="checks" />}
+        <EvidenceWorkspace
+          checks={session.checks}
+          cursor={parseEvidenceRoute(search).cursor}
+          nextCursor={session.nextCursor}
+          check={session.selected}
+          openingId={session.openingId ?? undefined}
+          access={access}
+          confirmedReview404={session.confirmedReview404}
+          openDetail={session.requested !== undefined}
+          restoreSelectionFocus={session.restoreSelectionFocus}
+          onFocusRestored={session.clearSelectionFocus}
+          onEvidenceSynced={session.syncReviewedEvidence}
+          onReviewNotFound={session.handleReviewNotFound}
+          onAccessChange={onAccessChange}
+          onSelect={session.selectCheck}
+        />
+      </>
+    );
+  }
+  if (documentsAvailable) {
+    return (
+      <>
+        <EvidenceSections current="checks" />
+        <EmptyState title="No checks yet" description="Recorded check results will appear here." headingLevel={2} />
+      </>
+    );
+  }
+  return <OverviewFallback overview={session.overview} />;
 }

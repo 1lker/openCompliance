@@ -1,0 +1,250 @@
+import AxeBuilder from "@axe-core/playwright";
+import { expect, test, type Page } from "@playwright/test";
+import type { Check, WorkspaceAccess } from "../src/api";
+import type { ReviewResponse } from "../src/auditor-review/types";
+import type { DueDateDefaults, RemediationTask } from "../src/connector-remediation/transport";
+import { routeChecks } from "./support/checkRoutes";
+
+const operator = { workspaceId: "connector-remediation-fixture", memberId: "operator-primary", role: "operator" } satisfies WorkspaceAccess;
+const reviewer = { ...operator, memberId: "external-auditor", role: "reviewer" } satisfies WorkspaceAccess;
+const check: Check = {
+  id: `google-directory-2sv-${"4f9a1c07".repeat(8)}`, title: "Super admin 2-Step Verification",
+  repository: "Google Workspace C03n7wnd", status: "failed", checkedAt: "2026-12-02T09:00:00Z",
+  description: "Every super admin enforces 2-Step Verification.", rule: "Super admins must enforce 2-Step Verification.",
+  observations: [],
+  source: { provider: "google_workspace", targetName: "Google Workspace C03n7wnd", coverage: "complete",
+    coverageReasons: [], health: "verified" },
+};
+const digest = `sha256:${"c".repeat(64)}`;
+const owner = { id: "operator-owner", displayName: "Priya Shah", active: true };
+const assigner = { id: operator.memberId, displayName: "Ada Operator", active: true };
+const task: RemediationTask = {
+  id: "41", sourceKind: "connector_check", sourceId: check.id, checkId: check.id, title: check.title,
+  targetName: check.repository, provider: "google_workspace", failedAt: check.checkedAt, owner, unowned: false,
+  severity: "high", defaultDueOn: "2027-01-01", dueOn: "2037-01-15", dueReason: "The supplier ships the fix next year.",
+  overdue: false, status: "open", closedBy: null, proofCheckId: null, proofCheckedAt: null,
+  fixDocument: null, closureNote: null, vendor: null, verifiedAt: null, verifiedBy: null,
+  history: [{ kind: "assigned", actor: assigner, owner, recordedAt: "2026-12-02T09:30:00Z", severity: "high",
+    defaultDueOn: "2027-01-01", dueOn: "2037-01-15", dueReason: "The supplier ships the fix next year." }],
+};
+// The server's defaults for this check: counted from the failed run on 2 Dec 2026.
+const dueDates: DueDateDefaults = {
+  discoveredOn: "2026-12-02", today: "2026-12-04",
+  defaults: [
+    { severity: "critical", dueOn: "2027-01-01" }, { severity: "high", dueOn: "2027-01-01" },
+    { severity: "medium", dueOn: "2027-03-02" }, { severity: "low", dueOn: "2027-05-31" },
+  ],
+};
+const route = `/?view=evidence&check=${check.id}`;
+const tasksPath = /\/api\/remediations(?:\?|$)/;
+
+async function workspace(
+  page: Page, access: WorkspaceAccess, read: () => RemediationTask | null, defaults: DueDateDefaults = dueDates,
+) {
+  await page.route("**/api/remediations/due-dates?*", (request) => {
+    const query = new URL(request.request().url()).searchParams;
+    expect([query.get("sourceKind"), query.get("sourceId")]).toEqual(["connector_check", check.id]);
+    return request.fulfill({ json: defaults });
+  });
+  await page.route("**/api/session", (request) => request.fulfill({ json: access }));
+  await routeChecks(page, (request) => request.fulfill({ json: { access, checks: [check] } }));
+  await page.route(`**/api/checks/${check.id}/review`, (request) => {
+    const response: ReviewResponse = {
+      ...access, checkId: check.id, evidenceRevisionDigest: digest, evidence: check, disposition: "pending_review",
+      currentDisposition: null, dispositionHistory: [], followUps: [],
+    };
+    return request.fulfill({ json: response });
+  });
+  await page.route(new RegExp(`/api/checks/${check.id}/exceptions(?:\\?|$)`), (request) => request.fulfill({ json: {
+    access, checkId: check.id, evidenceRevisionDigest: digest, eligible: true, exception: null,
+  } }));
+  await page.route("**/api/remediations/github*", (request) => request.fulfill({ status: 404 }));
+  await page.route("**/api/connectors/github/schedule*", (request) => request.fulfill({ status: 404 }));
+  await page.route("**/api/workspace/readiness/evidence-requests*", (request) => request.fulfill({ status: 404 }));
+  await page.route("**/api/workspace/members?*", (request) => {
+    expect(new URL(request.request().url()).searchParams.get("role")).toBe("operator");
+    return request.fulfill({ json: { access, memberIds: [owner.id], members: [{ memberId: owner.id, displayName: owner.displayName }],
+      nextAfter: null } });
+  });
+  await page.route(tasksPath, (request) => {
+    if (request.request().method() !== "GET") return request.fallback();
+    expect(new URL(request.request().url()).searchParams.get("checkId")).toBe(check.id);
+    const current = read();
+    return request.fulfill({ json: { workspaceId: access.workspaceId, memberId: access.memberId,
+      tasks: current ? [current] : [], nextBefore: null } });
+  });
+}
+
+function section(page: Page) {
+  return page.getByRole("region", { name: "Remediation", exact: true });
+}
+
+async function expectAccessibleAndContained(page: Page) {
+  const scan = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"]).analyze();
+  expect(scan.violations.map(({ id }) => id)).toEqual([]);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
+}
+
+test("an operator assigns an owner, a severity and a different due date with a reason", async ({ page }) => {
+  let current: RemediationTask | null = null;
+  await workspace(page, operator, () => current);
+  const writes: unknown[] = [];
+  await page.route("**/api/remediations", (request) => {
+    if (request.request().method() !== "POST") return request.fallback();
+    writes.push(request.request().postDataJSON());
+    current = task;
+    return request.fulfill({ json: task });
+  });
+  await page.goto(route);
+  const remediation = section(page);
+  await remediation.getByRole("button", { name: "Assign owner", exact: true }).press("Enter");
+
+  const drawer = page.getByRole("dialog", { name: "Assign owner" });
+  await drawer.getByRole("combobox", { name: /^Owner/ }).click();
+  await expect(page.getByRole("option", { name: owner.id })).toHaveCount(0);
+  await page.getByRole("option", { name: `${owner.displayName} · Operator`, exact: true }).click();
+  await expect(drawer.getByRole("combobox", { name: /^Owner/ })).toContainText(owner.displayName);
+  await drawer.getByRole("radio", { name: /^High/ }).check();
+  await expect(drawer.locator("time[datetime='2027-01-01']").first()).toBeVisible();
+  await expect(drawer.getByRole("textbox", { name: /^Reason for a different date/ })).toHaveCount(0);
+  const due = drawer.getByRole("combobox", { name: /^Due date/ });
+  await due.fill("2037-01-15");
+  await due.press("Tab");
+  await expect(drawer.getByRole("button", { name: "Assign owner", exact: true })).toBeDisabled();
+  await drawer.getByRole("textbox", { name: /^Reason for a different date/ }).fill(task.dueReason!);
+  await expectAccessibleAndContained(page);
+  await drawer.getByRole("button", { name: "Assign owner", exact: true }).click();
+
+  await expect(drawer).toHaveCount(0);
+  await expect(remediation.getByRole("button", { name: "Change owner", exact: true })).toBeFocused();
+  expect(writes).toEqual([{ workspaceId: operator.workspaceId, memberId: operator.memberId, requestId: expect.any(String),
+    sourceKind: "connector_check", sourceId: check.id, ownerMemberId: owner.id, severity: "high", dueOn: "2037-01-15",
+    dueReason: task.dueReason }]);
+  await expect(remediation.locator("time[datetime='2037-01-15']").first()).toBeVisible();
+  await expect(remediation.getByText("High", { exact: true })).toBeVisible();
+  await expect(remediation.getByText(task.dueReason!, { exact: false })).toBeVisible();
+  await expect(remediation.getByRole("link")).toHaveCount(0);
+  await expect(remediation.getByRole("button", { name: /passing run/i })).toHaveCount(0);
+});
+
+test("the severity's default due date is pre-filled and saved without a reason", async ({ page }) => {
+  let current: RemediationTask | null = null;
+  const medium: RemediationTask = { ...task, severity: "medium", defaultDueOn: "2027-03-02", dueOn: "2027-03-02", dueReason: null };
+  await workspace(page, operator, () => current);
+  const writes: unknown[] = [];
+  await page.route("**/api/remediations", (request) => {
+    if (request.request().method() !== "POST") return request.fallback();
+    writes.push(request.request().postDataJSON());
+    current = medium;
+    return request.fulfill({ json: medium });
+  });
+  await page.goto(route);
+  await section(page).getByRole("button", { name: "Assign owner", exact: true }).click();
+  const drawer = page.getByRole("dialog", { name: "Assign owner" });
+  await drawer.getByRole("combobox", { name: /^Owner/ }).click();
+  await page.getByRole("option", { name: `${owner.displayName} · Operator`, exact: true }).click();
+  await drawer.getByRole("radio", { name: /^Medium/ }).check();
+  await expect(drawer.getByRole("textbox", { name: /^Reason for a different date/ })).toHaveCount(0);
+  await drawer.getByRole("button", { name: "Assign owner", exact: true }).click();
+  await expect(drawer).toHaveCount(0);
+  expect(writes).toEqual([expect.objectContaining({ severity: "medium", dueOn: "2027-03-02" })]);
+  expect(writes[0]).not.toHaveProperty("dueReason");
+});
+
+test("a default due date that has passed is shown, not pre-filled", async ({ page }) => {
+  await workspace(page, operator, () => null, { ...dueDates, today: "2027-02-01" });
+  await page.goto(route);
+  await section(page).getByRole("button", { name: "Assign owner", exact: true }).click();
+  const drawer = page.getByRole("dialog", { name: "Assign owner" });
+  await drawer.getByRole("combobox", { name: /^Owner/ }).click();
+  await page.getByRole("option", { name: `${owner.displayName} · Operator`, exact: true }).click();
+  await drawer.getByRole("radio", { name: /^Critical/ }).check();
+  await expect(drawer.getByText(/has passed/)).toBeVisible();
+  await expect(drawer.getByText("Choose a due date.")).toBeVisible();
+  await expectAccessibleAndContained(page);
+});
+
+test("a later failing run of the same subject shows the open task, and changing the owner keeps its due date", async ({ page }) => {
+  const earlierRun = `google-directory-2sv-${"1a2b3c4d".repeat(8)}`;
+  const subjectTask = { ...task, checkId: earlierRun, sourceId: earlierRun, failedAt: "2026-11-30T09:00:00Z" };
+  await workspace(page, operator, () => subjectTask);
+  const writes: unknown[] = [];
+  await page.route("**/api/remediations", (request) => {
+    if (request.request().method() !== "POST") return request.fallback();
+    writes.push(request.request().postDataJSON());
+    return request.fulfill({ json: subjectTask });
+  });
+  await page.goto(route);
+  const remediation = section(page);
+  await expect(remediation.getByRole("button", { name: "Assign owner", exact: true })).toHaveCount(0);
+  await expect(remediation.locator(`time[datetime='${subjectTask.failedAt}']`)).toBeVisible();
+  await expect(remediation.getByRole("listitem")).toHaveCount(subjectTask.history.length);
+
+  await remediation.getByRole("button", { name: "Change owner", exact: true }).click();
+  const drawer = page.getByRole("dialog", { name: "Change owner" });
+  await expect(drawer.getByRole("combobox", { name: /^Due date/ })).toHaveCount(0);
+  await expect(drawer.getByRole("radio")).toHaveCount(0);
+  await expect(drawer.getByText(/^High · fixed when the task was recorded/)).toBeVisible();
+  await expect(drawer.getByRole("combobox", { name: /^Owner/ })).toContainText(owner.displayName);
+  await expectAccessibleAndContained(page);
+  await drawer.getByRole("button", { name: "Change owner", exact: true }).click();
+  await expect(drawer).toHaveCount(0);
+  expect(writes).toEqual([{ workspaceId: operator.workspaceId, memberId: operator.memberId, requestId: expect.any(String),
+    sourceKind: "connector_check", sourceId: check.id, ownerMemberId: owner.id, severity: "high" }]);
+});
+
+test("a task fixed by a later complete passing run reads as verified, linked to that run, with no action", async ({ page }) => {
+  const proofCheckId = `google-directory-2sv-${"9b1d3e55".repeat(8)}`;
+  const verified: RemediationTask = { ...task, checkId: `google-directory-2sv-${"1a2b3c4d".repeat(8)}`, status: "verified",
+    closedBy: "run", proofCheckId, proofCheckedAt: "2026-12-03T08:00:00Z", verifiedAt: "2026-12-03T08:00:00Z",
+    history: [...task.history, { kind: "verified", actor: null, owner: null, recordedAt: "2026-12-03T08:00:00Z" }] };
+  await workspace(page, operator, () => verified);
+  const writes: string[] = [];
+  page.on("request", (request) => {
+    if (request.method() === "POST" && new URL(request.url()).pathname.startsWith("/api/remediations")) writes.push(request.url());
+  });
+  await page.goto(route);
+  const remediation = section(page);
+  await expect(remediation.getByRole("link")).toHaveAttribute("href", `/evidence?check=${proofCheckId}`);
+  await expect(remediation.locator(`time[datetime='${verified.proofCheckedAt}']`).first()).toBeVisible();
+  await expect(remediation.getByRole("button")).toHaveCount(0);
+  await expect(remediation.getByText(/Overdue/)).toHaveCount(0);
+  await expect(remediation.getByRole("listitem")).toHaveCount(2);
+  await expectAccessibleAndContained(page);
+  expect(writes).toEqual([]);
+});
+
+test("a task whose owner left has no owner and an overdue task says so", async ({ page }) => {
+  await workspace(page, operator, () => ({ ...task, owner: null, unowned: true, dueOn: "2026-11-20", overdue: true }));
+  await page.goto(route);
+  const remediation = section(page);
+  await expect(remediation.locator("time[datetime='2026-11-20']").first()).toBeVisible();
+  await expect(remediation.getByRole("button", { name: "Change owner", exact: true })).toBeVisible();
+  await expectAccessibleAndContained(page);
+});
+
+test("a task whose owner is no longer an operator needs a new owner", async ({ page }) => {
+  // The owner is still a member of the workspace, so only the operator role is gone.
+  await workspace(page, operator, () => ({ ...task, owner: { ...owner, active: true }, unowned: true }));
+  await page.goto(route);
+  const remediation = section(page);
+  await expect(remediation.getByText(owner.displayName, { exact: true }).first()).toBeVisible();
+  await expect(remediation.getByText("No longer an operator", { exact: true })).toBeVisible();
+  await expect(remediation.getByText("Left the workspace", { exact: true })).toHaveCount(0);
+  await expect(remediation.locator('[data-status-form="attention"]', { hasText: "Needs a new owner" })).toBeVisible();
+  await expect(remediation.locator(".astryx-badge")).toHaveCount(0);
+  await expectAccessibleAndContained(page);
+});
+
+test("a reviewer sees no connector remediation actions", async ({ page }) => {
+  const reads: string[] = [];
+  await workspace(page, reviewer, () => task);
+  page.on("request", (request) => {
+    if (new URL(request.url()).pathname === "/api/remediations") reads.push(request.method());
+  });
+  await page.goto(route);
+  await expect(page.getByRole("article", { name: check.title, exact: true })).toBeVisible();
+  await expect(section(page)).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /Assign owner|Change owner/ })).toHaveCount(0);
+  expect(reads).toEqual([]);
+});

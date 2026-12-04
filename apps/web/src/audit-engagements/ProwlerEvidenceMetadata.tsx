@@ -5,39 +5,34 @@ import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import type { ProwlerEvidence } from "../controls/prowlerEvidenceTransport";
 import { CheckTimestamp } from "../WorkspaceOverview";
-import {
-  PeriodCoverageBadge,
-  ProwlerCoverageBadge,
-  ProwlerFreshnessBadge,
-  ProwlerVerdictBadge,
-} from "./EngagementBadges";
-import { prowlerObservedUtcDate } from "./helpers";
+import { ImportFreshnessText, ScannerCoverageText, ScannerVerdictText } from "../ui/status/ScannerReportText";
+import { PeriodAnswerText } from "./EngagementStates";
+import type { RecordPeriod } from "./types";
 
 export default function ProwlerEvidenceMetadata({
   controlId,
   controlTitle,
   evidence,
-  periodFrom,
-  periodUntil,
+  periodAnswer,
+  periodFailed = false,
   showDisclaimer = false,
 }: {
   controlId: string;
   controlTitle?: string;
   evidence: ProwlerEvidence;
-  periodFrom?: string;
-  periodUntil?: string;
+  /** The server's period answer; `null` while it is being checked, omitted when no period applies. */
+  periodAnswer?: RecordPeriod | null;
+  /** The period check failed, so a missing answer will not arrive by itself. */
+  periodFailed?: boolean;
   showDisclaimer?: boolean;
 }) {
-  const observedDate = prowlerObservedUtcDate(evidence.observedAt);
   return (
     <VStack gap={2}>
       <HStack gap={2} wrap="wrap" vAlign="center">
-        <ProwlerVerdictBadge verdict={evidence.reportedVerdict} />
-        <ProwlerCoverageBadge coverage={evidence.reportedCoverage} />
-        <ProwlerFreshnessBadge freshness={evidence.freshnessAtImport} />
-        {periodFrom !== undefined && periodUntil !== undefined && (
-          <PeriodCoverageBadge date={observedDate} periodFrom={periodFrom} periodUntil={periodUntil} />
-        )}
+        <ScannerVerdictText verdict={evidence.reportedVerdict} />
+        <ScannerCoverageText coverage={evidence.reportedCoverage} />
+        <ImportFreshnessText freshness={evidence.freshnessAtImport} />
+        {periodAnswer !== undefined && <PeriodAnswerText answer={periodAnswer ?? undefined} failed={periodFailed} />}
       </HStack>
       {showDisclaimer && (
         <Text as="p" type="supporting" color="secondary">
@@ -63,7 +58,7 @@ export default function ProwlerEvidenceMetadata({
         <MetadataListItem label="Scanner check">
           <Code className="engagements-code"><bdi>{evidence.checkId}</bdi></Code>
         </MetadataListItem>
-        <MetadataListItem label="Observed (UTC)">
+        <MetadataListItem label="Observed">
           <CheckTimestamp value={evidence.observedAt} />
         </MetadataListItem>
         <MetadataListItem label="AWS account">
@@ -78,7 +73,7 @@ export default function ProwlerEvidenceMetadata({
         <MetadataListItem label="Submitted by">
           <Code className="engagements-code"><bdi>{evidence.submittedByMemberId}</bdi></Code>
         </MetadataListItem>
-        <MetadataListItem label="Recorded (UTC)">
+        <MetadataListItem label="Recorded">
           <CheckTimestamp value={evidence.recordedAt} />
         </MetadataListItem>
       </MetadataList>

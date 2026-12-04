@@ -8,7 +8,7 @@ use sqlx::PgConnection;
 use utoipa::ToSchema;
 
 use super::{
-    CheckException, EXCEPTION_SELECT, ExceptionResponse, conflict, current_eligible, response,
+    CheckException, EXCEPTION_SELECT, ExceptionResponse, conflict, current_eligible, respond,
     validate,
 };
 use crate::{
@@ -170,18 +170,17 @@ pub(crate) async fn link(
             )
         }
     };
-    let eligible = current_eligible(&state, &mut tx, &member, &id, digest).await;
-    tx.commit().await.map_err(database_error)?;
-    Ok((
-        status,
-        Json(response(
-            member,
-            id,
-            input.evidence_revision_digest,
-            eligible,
-            Some(saved),
-        )),
-    ))
+    let eligible = current_eligible(&state, &mut tx, &member.workspace_id, &id, digest).await;
+    let out = respond(
+        tx,
+        member,
+        id,
+        input.evidence_revision_digest,
+        eligible,
+        Some(saved),
+    )
+    .await?;
+    Ok((status, Json(out)))
 }
 
 async fn exception(

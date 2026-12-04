@@ -112,6 +112,11 @@
   padding-block-start: 0;
 }
 
+.engagements-picker-details {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+
 .engagements-pre {
   margin: 0;
   white-space: pre-wrap;
@@ -136,41 +141,6 @@
   display: flex;
   flex-direction: column;
   gap: var(--spacing-2);
-}
-
-.engagements-form-section {
-  min-inline-size: 0;
-  max-inline-size: 40rem;
-}
-
-.engagements-badge {
-  block-size: auto;
-  border: 1px solid transparent;
-  font-weight: var(--font-weight-medium);
-}
-
-.engagements-badge-neutral {
-  background-color: var(--color-background-gray);
-  color: var(--color-text-gray);
-  border-color: var(--color-border);
-}
-
-.engagements-badge-warning {
-  background-color: var(--color-background-yellow);
-  color: var(--color-text-yellow);
-  border-color: light-dark(
-    color-mix(in srgb, var(--color-border-yellow) 80%, transparent),
-    color-mix(in srgb, var(--color-border-yellow) 45%, transparent)
-  );
-}
-
-.engagements-badge-error {
-  background-color: var(--color-background-red);
-  color: var(--color-text-red);
-  border-color: light-dark(
-    color-mix(in srgb, var(--color-border-red) 75%, transparent),
-    color-mix(in srgb, var(--color-border-red) 40%, transparent)
-  );
 }
 
 .engagements-back-button {
@@ -201,4 +171,49 @@
   .engagements-back-button {
     display: none;
   }
+}
+
+.engagements-digest {
+  max-inline-size: 100%;
+  min-inline-size: 0;
+  flex-wrap: nowrap;
+}
+
+.engagements-digest-text {
+  display: inline-flex;
+  min-inline-size: 0;
+  font-size: var(--font-size-sm);
+  line-height: var(--text-supporting-leading);
+  white-space: nowrap;
+}
+
+.engagements-digest-head {
+  min-inline-size: var(--spacing-12);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.engagements-digest-tail {
+  flex: none;
+}
+
+.engagements-row-refused {
+  border-inline-start: var(--spacing-1) solid var(--color-border-warning);
+  padding-inline-start: var(--spacing-3);
+}
+
+.engagements-row-refused:focus-visible {
+  outline: var(--spacing-0-5) solid currentColor;
+  outline-offset: var(--spacing-0-5);
+}
+
+.engagements-period-line {
+  max-inline-size: 100%;
+  overflow-wrap: anywhere;
+}
+
+.engagements-digest-focus {
+  display: inline-flex;
+  min-inline-size: 0;
+  max-inline-size: 100%;
 }

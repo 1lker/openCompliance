@@ -1,9 +1,9 @@
-import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 
 import type { Check, Overview } from "../src/api";
+import { scanAccessibility } from "./support/accessibility";
+import { routeChecks } from "./support/checkRoutes";
 
-const checksPath = "**/api/checks";
 const overviewPath = "**/api/overview";
 const evidencePath = "/evidence";
 
@@ -66,9 +66,8 @@ const approvedLabel = `${approvedCheck.title} ${approvedCheck.repository}`;
 const incompleteLabel = `${incompleteCheck.title} ${incompleteCheck.repository}`;
 
 async function expectAccessible(page: Page) {
-  const results = await new AxeBuilder({ page })
-    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22a", "wcag22aa"])
-    .analyze();
+  const results = await scanAccessibility(page, (axe) =>
+    axe.withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22a", "wcag22aa"]));
   const violations = results.violations.map(({ id, nodes }) => ({
     id,
     nodes: nodes.map(({ target, failureSummary }) => ({ target, failureSummary })),
@@ -99,7 +98,7 @@ function summarizeOverview(checks: readonly Check[]): Overview {
     passed,
     failed,
     insufficientEvidence,
-    repositoryCount: repositories.size,
+    tenantCount: 0, repositoryCount: repositories.size,
     latestCheckedAt,
     recentChecks: checks.slice(0, 5).map(({ id, title, repository, checkedAt: ts, status }) => ({
       id,
@@ -122,7 +121,7 @@ test("shows real check totals and links directly to recent evidence", async ({ p
   await page.route(overviewPath, (route) => route.fulfill({
     json: summarizeOverview(overviewChecks),
   }));
-  await page.route(checksPath, (route) => {
+  await routeChecks(page, (route) => {
     checksRequests += 1;
     return route.fulfill({ json: { checks: overviewChecks } });
   });
@@ -161,7 +160,7 @@ test("shows real check totals and links directly to recent evidence", async ({ p
 });
 
 test("shows the selected check and exposes its evidence at this width", async ({ page }) => {
-  await page.route(checksPath, (route) => route.fulfill({ json: { checks: sampleChecks } }));
+  await routeChecks(page, (route) => route.fulfill({ json: { checks: sampleChecks } }));
   await page.goto(evidencePath);
 
   await expect(page.getByRole("heading", { name: "Evidence", exact: true })).toBeVisible();
@@ -176,8 +175,8 @@ test("shows the selected check and exposes its evidence at this width", async ({
   const details = page.getByRole("article", { name: incompleteCheck.title, exact: true });
   const observations = details.getByRole("region", { name: "Observations", exact: true });
   await expect(observations.getByRole("heading", { name: "Observations", exact: true })).toBeVisible();
-  await expect(details.getByText(/14:20:32\.654321/)).toHaveAttribute("datetime", checkedAt);
-  await expect(observations.getByText(/14:20:17\.123456/)).toHaveAttribute("datetime", recordedAt);
+  await expect(details.locator(`time[datetime="${checkedAt}"]`)).toHaveText(/14:20 UTC$/);
+  await expect(observations.locator(`time[datetime="${recordedAt}"]`)).toHaveText(/14:20 UTC$/);
   await expect(details.getByText(incompleteCheck.rule, { exact: true })).toBeVisible();
   await expect(details.getByText(incompleteCheck.observations[0].detail, { exact: true })).toBeVisible();
   await expect(details.getByText(incompleteCheck.observations[0].source, { exact: true })).toBeVisible();
@@ -191,7 +190,7 @@ test("shows the selected check and exposes its evidence at this width", async ({
 });
 
 test("opens a different check using the keyboard with visible focus", async ({ page, browserName }) => {
-  await page.route(checksPath, (route) => route.fulfill({ json: { checks: sampleChecks } }));
+  await routeChecks(page, (route) => route.fulfill({ json: { checks: sampleChecks } }));
   await page.goto(evidencePath);
 
   const nextCheck = page.getByRole("button", { name: incompleteLabel, exact: true });
@@ -233,9 +232,49 @@ test("opens a different check using the keyboard with visible focus", async ({ p
   }
 });
 
+test("opens a connector check and copies its full check ID", async ({ page }) => {
+  const connectorCheck = {
+    ...incompleteCheck,
+    id: `google-directory-2sv-${"4f9a1c07".repeat(8)}`,
+    title: "Super admin 2-Step Verification",
+    repository: "Google Workspace C03n7wnd",
+    source: {
+      provider: "google_workspace",
+      targetName: "Google Workspace C03n7wnd",
+      coverage: "partial",
+      coverageReasons: ["missing_permission"],
+      health: "revoked",
+    },
+  } as const satisfies Check;
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText: async (text: string) => { (window as unknown as { copied: string }).copied = text; } },
+    });
+  });
+  await routeChecks(page, (route) => route.fulfill({ json: { checks: [approvedCheck, connectorCheck] } }));
+  await page.goto(evidencePath);
+
+  const trigger = page.getByRole("button", { name: `${connectorCheck.title} ${connectorCheck.repository}`, exact: true });
+  await trigger.click();
+  await expect(trigger).toHaveAttribute("aria-current", "true");
+  const details = page.getByRole("article", { name: connectorCheck.title, exact: true });
+  await expect(details).toBeVisible();
+  await expect(details.getByText(connectorCheck.id, { exact: true })).toHaveCount(0);
+  await expect(details.locator('[data-status-form="attention"]', { hasText: "Needs attention" })).toBeVisible();
+  await expect(details.locator("code", { hasText: connectorCheck.repository })).toHaveCount(0);
+  await details.getByRole("button", { name: "Copy check", exact: true }).click();
+  await expect.poll(() => page.evaluate(() => (window as unknown as { copied?: string }).copied)).toBe(connectorCheck.id);
+  const viewport = await page.evaluate(() => ({
+    available: document.documentElement.clientWidth,
+    document: document.documentElement.scrollWidth,
+  }));
+  expect(viewport.document).toBeLessThanOrEqual(viewport.available);
+  await expectAccessible(page);
+});
+
 test("changes appearance by keyboard and remembers the result", async ({ page, browserName }) => {
   await page.emulateMedia({ colorScheme: "dark" });
-  await page.route(checksPath, (route) => route.fulfill({ json: { checks: sampleChecks } }));
+  await routeChecks(page, (route) => route.fulfill({ json: { checks: sampleChecks } }));
   await page.goto(evidencePath);
 
   const main = page.getByRole("main");
@@ -300,13 +339,6 @@ test("changes appearance by keyboard and remembers the result", async ({ page, b
   const teal = await activeTitle.evaluate((title) => getComputedStyle(title).color);
   await expect(failed).toHaveCSS("background-color", failureColor);
   await expect(warning).toHaveCSS("background-color", warningColor);
-  // The accent updates before Astryx's finite button color transitions finish.
-  await page.evaluate(async () => {
-    const running = document.getAnimations().filter((animation) =>
-      animation.playState === "running" && Number.isFinite(animation.effect?.getComputedTiming().endTime),
-    );
-    await Promise.allSettled(running.map((animation) => animation.finished));
-  });
   await expectAccessible(page);
 
   await page.reload();
@@ -331,7 +363,7 @@ test("shows loading until the request completes, then shows the empty workspace"
   const responseReady = new Promise<void>((resolve) => {
     releaseResponse = resolve;
   });
-  await page.route(checksPath, async (route) => {
+  await routeChecks(page, async (route) => {
     await responseReady;
     await route.fulfill({ json: { checks: [] } });
   });
@@ -348,7 +380,7 @@ test("shows loading until the request completes, then shows the empty workspace"
 
 test("retries the request after a temporary server error", async ({ page }) => {
   let recovered = false;
-  await page.route(checksPath, (route) =>
+  await routeChecks(page, (route) =>
     recovered
       ? route.fulfill({ json: { checks: sampleChecks } })
       : route.fulfill({ status: 500, json: { message: "Temporary service error" } }),
@@ -362,7 +394,7 @@ test("retries the request after a temporary server error", async ({ page }) => {
 });
 
 test("renders a permission error without exposing evidence", async ({ page }) => {
-  await page.route(checksPath, (route) => route.fulfill({ status: 403, json: { message: "Forbidden" } }));
+  await routeChecks(page, (route) => route.fulfill({ status: 403, json: { message: "Forbidden" } }));
   await page.goto(evidencePath);
   await expect(page.getByRole("heading", { name: "Evidence access unavailable" })).toBeVisible();
   await expect(page.getByText("You do not have permission to view these checks.")).toBeVisible();

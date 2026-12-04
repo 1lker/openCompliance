@@ -1,6 +1,8 @@
 import type { IconName } from "@astryxdesign/core/Icon";
 import type { Overview } from "../api";
-import type { ScopeCheckOutcomes } from "../scoped-control-evidence/transport";
+import { type CoverageLag, formatBehind, RUN_REASONS } from "../collection-coverage/coverageText";
+import type { FreshnessCounts, ScopeCheckOutcomes } from "../scoped-control-evidence/transport";
+import { formatDateTime } from "../ui/format";
 import { workspaceHref } from "../routes/paths";
 
 export function evidenceHref(checkId: string) {
@@ -25,6 +27,7 @@ export type ScheduleSnapshot =
       configured: boolean;
       enabled: boolean;
       requiresScopeRefresh: boolean;
+      coverage?: CoverageLag | null;
     };
 
 export type OverdueSnapshot =
@@ -43,10 +46,13 @@ export type ScopedControlsSnapshot =
       phase: "ready";
       scopeName: string;
       currentEvidence: number;
+      /** Controls whose evidence on the current revision is stale; absent from older releases. */
+      staleEvidence?: number;
       earlierEvidenceOnly: number;
       noEvidence: number;
       earlierScopeOnly: number;
       currentCheckOutcomes?: ScopeCheckOutcomes;
+      freshness?: FreshnessCounts;
       firstCheckGapHref?: string;
       firstGapHref?: string;
       firstLinkedHref?: string;
@@ -78,6 +84,10 @@ export type NeedsAttentionSnapshot =
       /** Applicable controls without current-revision evidence in any program scope entry. */
       scopeEvidenceGaps: number;
       firstScopeGapHref?: string;
+      /** Approved exceptions past expiry while their check still fails. */
+      expiredExceptions?: number;
+      /** Open remediation tasks past their due date. */
+      overdueRemediations?: number;
     };
 
 export type WorkflowStageTone = "neutral" | "warning" | "error";
@@ -106,6 +116,21 @@ export interface WorkflowDerivationInput {
   exceptions: ExceptionsSnapshot;
   remediation: RemediationSnapshot;
   needsAttention?: NeedsAttentionSnapshot;
+}
+
+function plural(count: number, one: string, many: string): string {
+  return `${count} ${count === 1 ? one : many}`;
+}
+
+/** Expired exceptions and overdue remediation tasks, as the server counted them in Needs attention. */
+function attentionNotes(needsAttention: NeedsAttentionSnapshot | undefined): string[] {
+  if (needsAttention?.phase !== "ready") return [];
+  const notes: string[] = [];
+  const expired = needsAttention.expiredExceptions ?? 0;
+  const overdue = needsAttention.overdueRemediations ?? 0;
+  if (expired > 0) notes.push(`${plural(expired, "exception", "exceptions")} expired while failing`);
+  if (overdue > 0) notes.push(plural(overdue, "remediation task overdue", "remediation tasks overdue"));
+  return notes;
 }
 
 function deriveSourceStage({
@@ -302,6 +327,26 @@ function deriveSourceStage({
     };
   }
 
+  if (schedule.coverage?.state === "behind") {
+    const lag = schedule.coverage;
+    const reason = lag.lastIncompleteReason ? RUN_REASONS.get(lag.lastIncompleteReason) : undefined;
+    const through = lag.coveredThrough
+      ? `Covered through ${formatDateTime(lag.coveredThrough)}`
+      : `Nothing collected since ${formatDateTime(lag.behindSince)}`;
+    return {
+      id: "source",
+      title: "GitHub connection & coverage",
+      statusLabel: "Collection behind",
+      statusTone: "warning",
+      statusIcon: "warning",
+      readiness: "gap",
+      scopeCode: coverage.repository ?? undefined,
+      summary: `${through}, ${formatBehind(lag.behindSince, lag.asOf)}.${reason ? ` ${reason}` : ""}`,
+      actionLabel: "Review GitHub schedule",
+      actionHref: "#github-schedule-heading",
+    };
+  }
+
   if (coverage.lastWindowComplete === false) {
     return {
       id: "source",
@@ -400,9 +445,10 @@ function deriveChecksStage({
   overview,
   exceptions,
   remediation,
+  needsAttention,
 }: Pick<
   WorkflowDerivationInput,
-  "isDemoWorkspace" | "overview" | "exceptions" | "remediation"
+  "isDemoWorkspace" | "overview" | "exceptions" | "remediation" | "needsAttention"
 >): OperatorWorkflowStage {
   if (!overview) {
     return {
@@ -434,7 +480,7 @@ function deriveChecksStage({
     };
   }
 
-  const openNotes: string[] = [];
+  const openNotes: string[] = attentionNotes(needsAttention);
   if (remediation.phase === "ready" && remediation.openTasks > 0) {
     openNotes.push(
       `${remediation.openTasks} open ${remediation.openTasks === 1 ? "remediation" : "remediations"}`,
@@ -479,6 +525,21 @@ function deriveChecksStage({
       summary: `${insufficient} of ${total} recorded ${total === 1 ? "check" : "checks"} evaluated as insufficient evidence.`,
       actionLabel: firstIncomplete ? "Inspect incomplete check" : "Review incomplete checks",
       actionHref: firstIncomplete ? evidenceHref(firstIncomplete.id) : workspaceHref("evidence"),
+    };
+  }
+
+  const attentionOnly = attentionNotes(needsAttention);
+  if (attentionOnly.length > 0) {
+    return {
+      id: "checks",
+      title: "Check results & evidence",
+      statusLabel: "Needs attention",
+      statusTone: "warning",
+      statusIcon: "warning",
+      readiness: "gap",
+      summary: `${attentionOnly.join(" · ")}.`,
+      actionLabel: "Review failed checks",
+      actionHref: workspaceHref("evidence"),
     };
   }
 
@@ -644,6 +705,7 @@ function deriveControlsStage({
 
   const totalScoped =
     scopedControls.currentEvidence +
+    (scopedControls.staleEvidence ?? 0) +
     scopedControls.earlierEvidenceOnly +
     scopedControls.noEvidence;
 
@@ -694,6 +756,21 @@ function deriveControlsStage({
     };
   }
 
+  const freshness = scopedControls.freshness;
+  if (freshness && freshness.stale > 0) {
+    return {
+      id: "controls",
+      title: "Linked controls & scope",
+      statusLabel: "Stale evidence",
+      statusTone: "warning",
+      statusIcon: "warning",
+      readiness: "gap",
+      summary: `${freshness.stale} of ${totalScoped} ${totalScoped === 1 ? "control" : "controls"} in ${scopedControls.scopeName} ${freshness.stale === 1 ? "has" : "have"} no evidence for the current period.${freshness.dueSoon > 0 ? ` ${freshness.dueSoon} due soon.` : ""}`,
+      actionLabel: "Inspect scoped evidence",
+      actionHref: "#scoped-control-evidence-heading",
+    };
+  }
+
   if (scopedControls.earlierScopeOnly > 0) {
     return {
       id: "controls",
@@ -731,7 +808,7 @@ function deriveControlsStage({
     statusTone: "neutral",
     statusIcon: "check",
     readiness: "ready",
-    summary: `${scopedControls.currentEvidence} scoped ${scopedControls.currentEvidence === 1 ? "control has" : "controls have"} current-revision evidence in ${scopedControls.scopeName}. ${outcomes.passed} pinned ${outcomes.passed === 1 ? "check passed" : "checks passed"}.`,
+    summary: `${scopedControls.currentEvidence} scoped ${scopedControls.currentEvidence === 1 ? "control has" : "controls have"} current-revision evidence in ${scopedControls.scopeName}. ${outcomes.passed} pinned ${outcomes.passed === 1 ? "check passed" : "checks passed"}.${freshness && freshness.dueSoon > 0 ? ` ${freshness.dueSoon} due soon.` : ""}`,
     actionLabel: "Inspect linked control",
     actionHref: scopedControls.firstLinkedHref ?? workspaceHref("controls"),
   };

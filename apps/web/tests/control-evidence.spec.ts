@@ -1,10 +1,11 @@
 import { createHash } from "node:crypto";
-import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { Check, WorkspaceAccess } from "../src/api";
 import type { ReviewResponse } from "../src/auditor-review/types";
 import type { Control } from "../src/controls/transport";
 import type { components } from "../src/generated/schema";
+import { scanAccessibility } from "./support/accessibility";
+import { notifications } from "./support/toast";
 
 type Link = components["schemas"]["EvidenceLink"];
 type Attach = components["schemas"]["AttachEvidence"];
@@ -49,9 +50,8 @@ function receiptDigest(workspaceId: string, evidence: Check, captureDigest: stri
 }
 
 async function assertAccessibleAndContained(page: Page) {
-  const accessibility = await new AxeBuilder({ page })
-    .withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"])
-    .analyze();
+  const accessibility = await scanAccessibility(page, (axe) =>
+    axe.withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"]));
   expect(accessibility.violations.map(({ id }) => id)).toEqual([]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
     page.viewportSize()!.width,
@@ -184,7 +184,7 @@ test("pins an exact check, requires reselection after stale evidence and pages o
   await expect(confirmation.getByText(secondDigest)).toBeVisible();
   expect(submitted).toHaveLength(1);
   await confirmation.getByRole("button", { name: "Confirm link" }).click();
-  await expect(links.getByRole("status").filter({ hasText: "Evidence linked." })).toBeVisible();
+  await expect(notifications(page).getByText("Evidence linked.")).toBeVisible();
   await expect(links.getByRole("button", { name: "Link evidence", exact: true })).toBeFocused();
   const pinned = links.getByRole("listitem").filter({ hasText: check.title });
   await expect(pinned.getByText("Control revision 1")).toBeVisible();
@@ -224,7 +224,7 @@ test("reloads the latest control revision without selecting or attaching evidenc
   await links.getByRole("button", { name: "Link evidence", exact: true }).click();
   await selectCheck(page);
   await confirmation.getByRole("button", { name: "Confirm link" }).click();
-  await expect(links.getByRole("status").filter({ hasText: "Evidence linked." })).toBeVisible();
+  await expect(notifications(page).getByText("Evidence linked.")).toBeVisible();
   expect(submitted).toEqual([payload(1, firstDigest), payload(2, firstDigest)]);
 });
 
@@ -333,7 +333,7 @@ test("opens a verified pinned receipt, shows observations or empty state, and re
   const receiptRequests: string[] = [];
   page.on("request", (request) => {
     const { pathname } = new URL(request.url());
-    if (pathname === "/api/checks" || pathname === "/api/checks/check-12/review") {
+    if (pathname === "/api/check-summaries" || pathname === "/api/checks/check-12/review") {
       liveCheckRequests.push(pathname);
     }
   });
@@ -478,7 +478,7 @@ test("keeps pinned snapshot after live check changes and shows historic control 
   const requestedReceiptDigests: string[] = [];
   page.on("request", (request) => {
     const { pathname } = new URL(request.url());
-    if (pathname === "/api/checks" || pathname === "/api/checks/check-12/review") {
+    if (pathname === "/api/check-summaries" || pathname === "/api/checks/check-12/review") {
       liveCheckRequests.push(pathname);
     }
   });
@@ -496,7 +496,7 @@ test("keeps pinned snapshot after live check changes and shows historic control 
   await showLinks(page, currentControl);
 
   await page.getByRole("button", { name: "Edit control" }).click();
-  const editForm = page.getByRole("region", { name: "Edit control definition" });
+  const editForm = page.getByRole("dialog", { name: "Edit control definition" });
   await editForm.getByLabel("Objective").fill("Capture an independent review and release ticket before deployment.");
   await editForm.getByRole("button", { name: "Save revision" }).click();
   await expect(page.getByRole("region", { name: currentControl.title }).getByText("Revision 2", { exact: true })).toBeVisible();

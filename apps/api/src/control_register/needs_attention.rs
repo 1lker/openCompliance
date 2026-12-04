@@ -1,13 +1,21 @@
-use axum::{Json, extract::State, http::HeaderMap};
+use axum::{Extension, Json, extract::State, http::HeaderMap};
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, types::Json as DbJson};
 use utoipa::ToSchema;
 
-use super::{LATEST_CONTROL_REVISION, ORIGINAL_DEFINITION, PAGE_SIZE, evidence_on, operator};
+use super::{
+    PAGE_SIZE, current_control_definitions, date_overdue,
+    evidence_requests::{self, PINNED_REQUEST_JOINS, REQUEST_AWAITING_SUBMISSION},
+    evidence_schedule::freshness_join,
+    operator,
+};
 use crate::{
     ApiError, ApiFailure, AppState,
     access::{self, Member},
+    my_work::DueSoonWindow,
+    people::{PersonRef, person_json},
+    vendors,
 };
 
 #[derive(Deserialize, Serialize, ToSchema)]
@@ -19,6 +27,8 @@ enum AttentionRecordKind {
     Exception,
     Policy,
     FollowUp,
+    Vendor,
+    EvidenceRequest,
 }
 
 #[derive(Deserialize, Serialize, ToSchema)]
@@ -32,7 +42,8 @@ struct AttentionScopeEntry {
 #[serde(rename_all = "camelCase")]
 struct AttentionRow {
     record_kind: AttentionRecordKind,
-    /// Program record ID: control, risk, remediation, exception, policy or follow-up.
+    /// Program record ID: control, risk, remediation, exception, policy, follow-up, vendor or
+    /// evidence request.
     id: String,
     label: String,
     /// Owner recorded on the record; null when the record has no owner.
@@ -40,6 +51,9 @@ struct AttentionRow {
     owner_member_id: Option<String>,
     /// Whether the owner is a current operator of this workspace.
     owner_active: bool,
+    /// The owner by display name; null when the record has no owner.
+    #[schema(required = true)]
+    owner: Option<PersonRef>,
     /// UTC date or timestamp that makes the record need attention, when one applies.
     #[schema(required = true)]
     since: Option<String>,
@@ -49,6 +63,18 @@ struct AttentionRow {
     evidence_revision_digest: Option<String>,
     #[schema(required = true)]
     revision: Option<i32>,
+    /// Source kind of a remediation task.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    source_kind: Option<crate::remediation_tasks::SourceKind>,
+    /// The check or finding a remediation task was opened from.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    source_id: Option<String>,
+    /// The vendor whose review finding a remediation task was opened from.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    vendor_id: Option<String>,
+    /// The control an evidence request asks evidence for.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    control_id: Option<String>,
     scope_entries: Vec<AttentionScopeEntry>,
 }
 
@@ -68,16 +94,27 @@ struct AttentionGroup {
 struct AttentionGroups {
     /// Controls whose next review date is before today in UTC.
     overdue_reviews: AttentionGroup,
-    /// Approved exceptions past expiry whose check has not passed and has no verified retest.
+    /// Approved exceptions past expiry whose check still fails and has no verified retest.
     expired_exceptions: AttentionGroup,
-    /// Controls and risks whose owner is not a current operator, and open remediations without one.
+    /// Open remediation tasks whose due date is before today in UTC.
+    overdue_remediations: AttentionGroup,
+    /// Controls and risks whose owner is not a current operator, open remediations without one, and
+    /// evidence requests waiting on an assignee who may no longer be asked for evidence.
     missing_owners: AttentionGroup,
-    /// Applicable controls whose current revision is linked to a scope entry and has no evidence; one row per control.
+    /// Applicable controls whose current revision is linked to a scope entry and has no fresh evidence (stale or never provided); one row per control.
     scope_evidence_gaps: AttentionGroup,
     /// Latest policy revisions not yet reviewed.
     policy_reviews: AttentionGroup,
     /// Unresolved reviewer follow-ups.
     auditor_follow_ups: AttentionGroup,
+    /// Vendors whose next review date is before today in UTC.
+    vendor_reviews_overdue: AttentionGroup,
+    /// Vendors whose next review falls within the due-soon window; empty when none is set.
+    vendor_reviews_due_soon: AttentionGroup,
+    /// Vendors whose latest certificate expires within the due-soon window; empty when none is set.
+    vendor_certificates_expiring: AttentionGroup,
+    /// Vendors whose latest certificate expired before today in UTC.
+    vendor_certificates_expired: AttentionGroup,
 }
 
 #[derive(FromRow)]
@@ -94,16 +131,76 @@ pub(crate) struct NeedsAttention {
     groups: AttentionGroups,
 }
 
-const OPERATOR_MEMBER: &str = "EXISTS (
+/// SQL: whether `owner_member_id` is a current operator of the workspace (`$1`).
+pub(crate) const OPERATOR_MEMBER: &str = "EXISTS (
     SELECT 1 FROM workspace_members member
     WHERE member.workspace_id=$1 AND member.member_id=owner_member_id AND member.role='operator'
 )";
 
+/// SQL: remediation tasks of every source in the workspace (`$1`) that are still open: no later
+/// complete passing run of the subject and no recorded closure. The source's title is the task's
+/// human name; the due date is fixed when the task was recorded. A vendor finding's task also
+/// names its vendor.
+pub(crate) const OPEN_REMEDIATIONS: &str =
+    "SELECT task.id,task.owner_member_id,task.source_kind,COALESCE(task.failure_check_id,task.source_id) AS source_id,
+           COALESCE(task.failure_check_id,CASE WHEN task.source_kind='review_disposition' THEN task.source_id END)
+             AS failure_check_id,
+           COALESCE(recorded.title,finding.title,vendor_finding.title,task.source_id) AS title,task.due_on,
+           vendor_review.vendor_id::text AS vendor_id,
+           (SELECT revision.name FROM vendor_revisions revision
+            WHERE (revision.workspace_id,revision.vendor_id)=(vendor_review.workspace_id,vendor_review.vendor_id)
+            ORDER BY revision.revision DESC LIMIT 1) AS vendor_name
+    FROM remediation_tasks task
+    LEFT JOIN checks recorded
+      ON (recorded.workspace_id,recorded.id)=(task.workspace_id,COALESCE(task.failure_check_id,
+          CASE WHEN task.source_kind='review_disposition' THEN task.source_id END))
+    LEFT JOIN external_findings finding
+      ON task.source_kind='external_finding' AND (finding.workspace_id,finding.id)=(task.workspace_id,task.source_id)
+    LEFT JOIN vendor_findings vendor_finding
+      ON (vendor_finding.workspace_id,vendor_finding.remediation_task_id)=(task.workspace_id,task.id)
+    LEFT JOIN vendor_reviews vendor_review
+      ON (vendor_review.workspace_id,vendor_review.id)=(vendor_finding.workspace_id,vendor_finding.review_id)
+    WHERE task.workspace_id=$1 AND task.verified_at IS NULL
+      AND (task.source_kind<>'connector_check' OR connector_check_fixed_by($1,task.failure_check_id) IS NULL)";
+
+/// SQL: approved exceptions in the workspace (`$1`) that are past expiry while their check still
+/// fails (no later complete passing run of a connector check) and that have no verified retest or
+/// later approved exception of the same subject (a renewal may be proposed on a later run), with
+/// the evidence title as their human name.
+pub(crate) const EXPIRED_EXCEPTIONS: &str =
+    "SELECT proposal.id,proposal.check_id,proposal.evidence_revision_digest,proposal.expires_at,
+           proposal.owner_member_id,receipt.evidence->>'title' AS title
+    FROM check_exception_proposals proposal
+    JOIN check_exception_decisions decision
+      ON (decision.workspace_id,decision.check_id,decision.exception_id)=(proposal.workspace_id,proposal.check_id,proposal.id)
+    JOIN review_evidence_receipts receipt
+      ON (receipt.workspace_id,receipt.check_id,receipt.evidence_revision_digest)=
+         (proposal.workspace_id,proposal.check_id,proposal.evidence_revision_digest)
+    JOIN checks recorded ON (recorded.workspace_id,recorded.id)=(proposal.workspace_id,proposal.check_id)
+    WHERE proposal.workspace_id=$1 AND decision.decision='approved'
+      AND proposal.expires_at <= statement_timestamp() AND recorded.status <> 'passed'
+      AND connector_check_fixed_by($1,proposal.check_id) IS NULL
+      AND NOT EXISTS (
+          SELECT 1 FROM check_exception_retests retest
+          WHERE (retest.workspace_id,retest.check_id,retest.exception_id)=(proposal.workspace_id,proposal.check_id,proposal.id)
+      )
+      AND NOT EXISTS (
+          SELECT 1 FROM check_exception_proposals later
+          JOIN check_exception_decisions later_decision
+            ON (later_decision.workspace_id,later_decision.check_id,later_decision.exception_id)=(later.workspace_id,later.check_id,later.id)
+          WHERE later.workspace_id=proposal.workspace_id
+            AND (later.check_id=proposal.check_id
+                 OR check_exception_subject($1,later.check_id)=check_exception_subject($1,proposal.check_id))
+            AND later.id>proposal.id AND later_decision.decision='approved'
+      )";
+
 fn group(source: &str, order: &str) -> String {
+    let owner = person_json("$1", "(ranked.item->>'ownerMemberId')");
     format!(
         "(SELECT jsonb_build_object(
             'total',count(*),'partial',count(*)>$2,
-            'rows',COALESCE(jsonb_agg(item ORDER BY {order}) FILTER (WHERE item_rank<=$2),'[]'::jsonb)
+            'rows',COALESCE(jsonb_agg(item || jsonb_build_object('owner',{owner}) ORDER BY {order})
+                            FILTER (WHERE item_rank<=$2),'[]'::jsonb)
          ) FROM (SELECT *,row_number() OVER (ORDER BY {order}) AS item_rank FROM {source}) ranked)"
     )
 }
@@ -126,9 +223,25 @@ fn row(kind: &str, fields: &str) -> String {
 )]
 pub(crate) async fn list(
     State(state): State<AppState>,
+    window: Option<Extension<DueSoonWindow>>,
     headers: HeaderMap,
 ) -> Result<Json<NeedsAttention>, ApiFailure> {
     let (mut tx, member) = operator(&state, &headers, false).await?;
+    let vendor_group = |kind: &str| {
+        group(
+            &format!(
+                "(SELECT {}, on_date, id FROM vendor_attention WHERE kind='{kind}') source",
+                row(
+                    "vendor",
+                    &format!(
+                        "'id',id::text,'label',name,'ownerMemberId',owner_member_id,'ownerActive',{OPERATOR_MEMBER},
+                         'since',on_date"
+                    )
+                )
+            ),
+            "on_date, id",
+        )
+    };
     let control_row = |fields: &str| {
         row(
             "control",
@@ -140,39 +253,26 @@ pub(crate) async fn list(
     };
     let overdue_reviews = group(
         &format!(
-            "(SELECT {}, next_review_on, id FROM current_controls, today WHERE next_review_on < today.day) source",
-            control_row("'since',next_review_on,'scopeEntries',scope_entries")
+            "(SELECT {}, next_review_on, id FROM current_controls WHERE {}) source",
+            control_row("'since',next_review_on,'scopeEntries',scope_entries"),
+            date_overdue("next_review_on"),
         ),
         "next_review_on, id",
     );
     let scope_evidence_gaps = group(
         &format!(
             "(SELECT {}, id FROM current_controls control
-              WHERE applicable AND scope_entries <> '[]'::jsonb AND NOT {}) source",
+              {}
+              WHERE applicable AND scope_entries <> '[]'::jsonb
+                AND freshness.freshness IN ('stale','never_provided')) source",
             control_row("'scopeEntries',scope_entries"),
-            evidence_on("$1", "control.id", "control.revision"),
+            freshness_join("$1", "control.id", "control.revision", "control.definition"),
         ),
         "id",
     );
     let expired_exceptions = group(
         &format!(
-            "(SELECT {}, expires_at, id, check_id FROM (
-                SELECT proposal.id,proposal.check_id,proposal.evidence_revision_digest,proposal.expires_at,
-                       proposal.owner_member_id,receipt.evidence->>'title' AS title
-                FROM check_exception_proposals proposal
-                JOIN check_exception_decisions decision
-                  ON (decision.workspace_id,decision.check_id,decision.exception_id)=(proposal.workspace_id,proposal.check_id,proposal.id)
-                JOIN review_evidence_receipts receipt
-                  ON (receipt.workspace_id,receipt.check_id,receipt.evidence_revision_digest)=
-                     (proposal.workspace_id,proposal.check_id,proposal.evidence_revision_digest)
-                JOIN checks recorded ON (recorded.workspace_id,recorded.id)=(proposal.workspace_id,proposal.check_id)
-                WHERE proposal.workspace_id=$1 AND decision.decision='approved'
-                  AND proposal.expires_at <= statement_timestamp() AND recorded.status <> 'passed'
-                  AND NOT EXISTS (
-                      SELECT 1 FROM check_exception_retests retest
-                      WHERE (retest.workspace_id,retest.check_id,retest.exception_id)=(proposal.workspace_id,proposal.check_id,proposal.id)
-                  )
-             ) expired) source",
+            "(SELECT {}, expires_at, id, check_id FROM ({EXPIRED_EXCEPTIONS}) expired) source",
             row(
                 "exception",
                 &format!(
@@ -182,6 +282,21 @@ pub(crate) async fn list(
             )
         ),
         "expires_at, id, check_id COLLATE \"C\"",
+    );
+    let overdue_remediations = group(
+        &format!(
+            "(SELECT {}, due_on, id FROM ({OPEN_REMEDIATIONS}) remediations WHERE {}) source",
+            row(
+                "remediation",
+                &format!(
+                    "'id',id::text,'label',title,'ownerMemberId',owner_member_id,'ownerActive',{OPERATOR_MEMBER},
+                     'since',due_on,'checkId',failure_check_id,'sourceKind',source_kind,'sourceId',source_id,
+                     'vendorId',vendor_id"
+                )
+            ),
+            date_overdue("due_on"),
+        ),
+        "due_on, id",
     );
     let missing_owners = group(
         &format!(
@@ -200,14 +315,18 @@ pub(crate) async fn list(
                   WHERE risk.workspace_id=$1
               ) risks WHERE NOT {OPERATOR_MEMBER}
               UNION ALL
-              SELECT {}, 2, id FROM (
-                  SELECT remediation.id,remediation.owner_member_id,remediation.failure_check_id,
-                         COALESCE(recorded.title,remediation.failure_check_id) AS title
-                  FROM github_remediations remediation
-                  LEFT JOIN checks recorded
-                    ON (recorded.workspace_id,recorded.id)=(remediation.workspace_id,remediation.failure_check_id)
-                  WHERE remediation.workspace_id=$1 AND remediation.verified_at IS NULL
-              ) remediations WHERE owner_member_id IS NULL OR NOT {OPERATOR_MEMBER}) source",
+              SELECT {}, 2, id FROM ({OPEN_REMEDIATIONS}) remediations
+              WHERE owner_member_id IS NULL OR NOT {OPERATOR_MEMBER}
+              UNION ALL
+              SELECT {}, 3, id FROM (
+                  SELECT request.id,request.control_id,request.assignee_member_id,
+                         CASE WHEN request.control_revision=1 THEN control.title
+                              ELSE revision.definition->>'title' END AS control_title
+                  FROM control_evidence_requests request
+                  {PINNED_REQUEST_JOINS}
+                  WHERE request.workspace_id=$1 AND {REQUEST_AWAITING_SUBMISSION}
+                    AND NOT {assignable}
+              ) requests) source",
             control_row("'scopeEntries',scope_entries"),
             row(
                 "risk",
@@ -215,7 +334,18 @@ pub(crate) async fn list(
             ),
             row(
                 "remediation",
-                "'id',id::text,'label',title,'ownerMemberId',owner_member_id,'ownerActive',false,'checkId',failure_check_id"
+                "'id',id::text,'label',title,'ownerMemberId',owner_member_id,'ownerActive',false,'checkId',failure_check_id,
+                 'sourceKind',source_kind,'sourceId',source_id,'vendorId',vendor_id"
+            ),
+            row(
+                "evidence_request",
+                "'id',id::text,'label',control_title,'ownerMemberId',assignee_member_id,'ownerActive',false,
+                 'controlId',control_id::text"
+            ),
+            assignable = evidence_requests::roles::active_in(
+                evidence_requests::roles::ASSIGNABLE_ROLES,
+                "request.workspace_id",
+                "request.assignee_member_id"
             ),
         ),
         "kind_order, id",
@@ -253,11 +383,10 @@ pub(crate) async fn list(
         ),
         "requested_at, id, check_id COLLATE \"C\"",
     );
+    let current_controls = current_control_definitions();
     let snapshot = sqlx::query_as::<_, Snapshot>(&format!(
-        "WITH today AS (
-             SELECT (statement_timestamp() AT TIME ZONE 'UTC')::date AS day
-         ), current_controls AS MATERIALIZED (
-             SELECT id,revision,definition->>'title' AS title,definition->>'ownerMemberId' AS owner_member_id,
+        "WITH current_controls AS MATERIALIZED (
+             SELECT id,revision,definition,definition->>'title' AS title,definition->>'ownerMemberId' AS owner_member_id,
                     (definition->>'nextReviewOn')::date AS next_review_on,
                     definition->>'applicability'='applicable' AS applicable,
                     EXISTS (
@@ -268,29 +397,36 @@ pub(crate) async fn list(
                     COALESCE((
                         SELECT jsonb_agg(jsonb_build_object('id',scope.id::text,'name',scope.name) ORDER BY scope.id)
                         FROM control_scope_links link
-                        JOIN program_scope_entries scope
+                        JOIN program_scope_current_entries scope
                           ON (scope.workspace_id,scope.id)=(link.workspace_id,link.scope_entry_id)
                         WHERE (link.workspace_id,link.control_id,link.control_revision)=($1,snapshot.id,snapshot.revision)
+                          AND program_scope_entry_active(scope.workspace_id,scope.id)
                     ),'[]'::jsonb) AS scope_entries
-             FROM (
-                 SELECT c.id,COALESCE(latest.revision,1) AS revision,
-                        COALESCE(latest.definition,{ORIGINAL_DEFINITION}) AS definition
-                 FROM program_controls c
-                 {LATEST_CONTROL_REVISION}
-                 WHERE c.workspace_id=$1
-             ) snapshot
+             FROM ({current_controls}) snapshot
          )
+         , vendor_attention AS MATERIALIZED ({vendor_attention})
          SELECT statement_timestamp() AS as_of, jsonb_build_object(
              'overdueReviews',{overdue_reviews},
              'expiredExceptions',{expired_exceptions},
+             'overdueRemediations',{overdue_remediations},
              'missingOwners',{missing_owners},
              'scopeEvidenceGaps',{scope_evidence_gaps},
              'policyReviews',{policy_reviews},
-             'auditorFollowUps',{auditor_follow_ups}
-         ) AS groups"
+             'auditorFollowUps',{auditor_follow_ups},
+             'vendorReviewsOverdue',{vendor_reviews_overdue},
+             'vendorReviewsDueSoon',{vendor_reviews_due_soon},
+             'vendorCertificatesExpiring',{vendor_certificates_expiring},
+             'vendorCertificatesExpired',{vendor_certificates_expired}
+         ) AS groups",
+        vendor_attention = vendors::attention::items("$3"),
+        vendor_reviews_overdue = vendor_group("review_overdue"),
+        vendor_reviews_due_soon = vendor_group("review_due_soon"),
+        vendor_certificates_expiring = vendor_group("certificate_expiring"),
+        vendor_certificates_expired = vendor_group("certificate_expired"),
     ))
     .bind(&member.workspace_id)
     .bind(PAGE_SIZE as i64)
+    .bind(window.map(|Extension(window)| i32::from(window.days())))
     .fetch_one(&mut *tx)
     .await
     .map_err(access::unavailable)?;

@@ -1,6 +1,7 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 
 import type { Overview, WorkspaceAccess } from "../src/api";
+import { routeChecks } from "./support/checkRoutes";
 
 function emptyOverview(access: WorkspaceAccess): Overview {
   return {
@@ -9,7 +10,7 @@ function emptyOverview(access: WorkspaceAccess): Overview {
     passed: 0,
     failed: 0,
     insufficientEvidence: 0,
-    repositoryCount: 0,
+    tenantCount: 0, repositoryCount: 0,
     latestCheckedAt: null,
     recentChecks: [],
   };
@@ -32,6 +33,12 @@ async function expectWorkspaceScope(page: Page, workspaceId: string, role: "Oper
   }
 }
 
+/** Opens the schedule drawer from the section's action and submits it. */
+async function enableSchedule(page: Page, panel: Locator) {
+  await panel.getByRole("button", { name: "Enable schedule" }).click();
+  await page.getByRole("dialog", { name: "Enable schedule" }).getByRole("button", { name: "Enable schedule" }).click();
+}
+
 const path = "**/api/connectors/github/schedule*";
 const scope = { workspaceId: "example", memberId: "operator" };
 const observed = "2026-11-25T01:03:04Z";
@@ -52,7 +59,7 @@ test("manages the schedule and pages one UTC run history page at a time", async 
   await page.route("**/api/overview", (route) => route.fulfill({
     json: emptyOverview({ ...scope, role: "operator" }),
   }));
-  await page.route("**/api/checks", (route) => route.fulfill({
+  await routeChecks(page, (route) => route.fulfill({
     json: { checks: [], access: { ...scope, role: "operator" } },
   }));
   await page.route("**/api/session", (route) => route.fulfill({ json: { ...scope, role: "operator" } }));
@@ -79,21 +86,35 @@ test("manages the schedule and pages one UTC run history page at a time", async 
 
   await page.goto("/");
   const panel = page.getByRole("region", { name: "GitHub schedule" });
-  const interval = panel.getByLabel("Interval (hours)");
-  const enable = panel.getByRole("button", { name: "Enable schedule" });
+  await expect(panel.getByLabel("Interval (hours)")).toHaveCount(0);
+  const opener = panel.getByRole("button", { name: "Enable schedule" });
+  await opener.click();
+  const enableDrawer = page.getByRole("dialog", { name: "Enable schedule" });
+  const interval = enableDrawer.getByLabel("Interval (hours)");
+  const enable = enableDrawer.getByRole("button", { name: "Enable schedule" });
   await interval.fill("169");
   await expect(enable).toBeDisabled();
   await interval.fill("6");
   await enable.click();
+  await expect(enableDrawer).toBeHidden();
   await expect(panel.getByText("Enabled", { exact: true })).toBeVisible();
   await expect(panel.locator(`time[datetime="${nextRun}"]`)).toContainText("UTC");
-  await interval.fill("12");
-  await panel.getByRole("button", { name: "Update schedule" }).click();
-  await expect(interval).toHaveValue("12");
+  await panel.getByRole("button", { name: "Edit schedule" }).click();
+  const editDrawer = page.getByRole("dialog", { name: "Edit schedule" });
+  await expect(editDrawer.getByLabel("Interval (hours)")).toHaveValue("6");
+  await editDrawer.getByLabel("Interval (hours)").fill("12");
+  await editDrawer.getByRole("button", { name: "Save schedule" }).click();
+  await expect(editDrawer).toBeHidden();
+  await panel.getByRole("button", { name: "Edit schedule" }).click();
+  await expect(editDrawer.getByLabel("Interval (hours)")).toHaveValue("12");
+  await editDrawer.getByRole("button", { name: "Cancel" }).click();
+  await expect(editDrawer).toBeHidden();
+  await expect(panel.getByRole("button", { name: "Edit schedule" })).toBeFocused();
 
   const history = panel.getByRole("region", { name: "Run history" });
   await expect(history.getByText("Failed", { exact: true })).toBeVisible();
-  await expect(history.getByText("Complete", { exact: true })).toBeVisible();
+  // Run coverage is a coverage fact: a complete run is done, an incomplete one asks for attention.
+  await expect(history.locator('[data-status-form="done"]').first()).toBeVisible();
   await expect(history.locator(`time[datetime="${observed}"]`)).toContainText("UTC");
   await expect(history.getByRole("link", { name: `Check ${evidenceId}` }))
     .toHaveAttribute("href", `/evidence?check=${evidenceId}`);
@@ -106,7 +127,7 @@ test("manages the schedule and pages one UTC run history page at a time", async 
   await history.getByRole("button", { name: "Older runs" }).click();
   await expect(history.getByText("Failed", { exact: true })).toHaveCount(0);
   await expect(history.getByText("Insufficient evidence", { exact: true })).toBeVisible();
-  await expect(history.getByText("Incomplete", { exact: true })).toBeVisible();
+  await expect(history.locator('[data-status-form="attention"]').first()).toBeVisible();
   await expect(history.getByText("GitHub denied a permission needed for collection.")).toBeVisible();
   await history.getByRole("button", { name: "Latest runs" }).click();
   await expect(history.getByText("Failed", { exact: true })).toBeVisible();
@@ -114,7 +135,7 @@ test("manages the schedule and pages one UTC run history page at a time", async 
   configured = false;
   await page.reload();
   await expect(panel.getByText("GitHub connection unavailable")).toBeVisible();
-  await expect(interval).toHaveCount(0);
+  await expect(panel.getByRole("button", { name: "Edit schedule" })).toHaveCount(0);
   await panel.getByRole("button", { name: "Disable schedule" }).click();
   await expect(panel.getByText("Disabled", { exact: true })).toBeVisible();
   expect(updates).toEqual([
@@ -132,7 +153,7 @@ test("keeps the schedule unavailable to reviewers and discards results from a sw
   await page.route("**/api/overview", (route) => route.fulfill({
     json: emptyOverview({ ...active, role }),
   }));
-  await page.route("**/api/checks", (route) => route.fulfill({
+  await routeChecks(page, (route) => route.fulfill({
     json: { checks: [], access: { ...active, role } },
   }));
   await page.route("**/api/session", (route) => route.fulfill({ json: { ...active, role } }));
@@ -169,7 +190,7 @@ test("requires saving a stale schedule against the current installation before d
   await page.route("**/api/overview", (route) => route.fulfill({
     json: emptyOverview({ ...scope, role: "operator" }),
   }));
-  await page.route("**/api/checks", (route) => route.fulfill({
+  await routeChecks(page, (route) => route.fulfill({
     json: { checks: [], access: { ...scope, role: "operator" } },
   }));
   await page.route("**/api/session", (route) => route.fulfill({ json: { ...scope, role: "operator" } }));
@@ -191,10 +212,43 @@ test("requires saving a stale schedule against the current installation before d
   await expect(panel.getByText("Next run", { exact: true })).toHaveCount(0);
   await expect(panel.locator(`time[datetime="${oldNextRun}"]`)).toHaveCount(0);
   await expect(panel.getByRole("button", { name: "Backfill a shorter window" })).toHaveCount(0);
-  await panel.getByRole("button", { name: "Update schedule" }).click();
+  await panel.getByRole("button", { name: "Edit schedule" }).click();
+  await page.getByRole("dialog", { name: "Edit schedule" }).getByRole("button", { name: "Save schedule" }).click();
   await expect(panel.locator(`time[datetime="${nextRun}"]`)).toContainText("UTC");
   await expect(panel.getByText("GitHub schedule connection changed")).toHaveCount(0);
   await expect(panel.getByRole("button", { name: "Backfill a shorter window" })).toBeVisible();
+});
+
+test("shows how many selected repositories are complete from the schedule summary", async ({ page }) => {
+  let repositories: { complete: number; selected: number; notCovered: number } | null | undefined = {
+    complete: 2, selected: 3, notCovered: 1,
+  };
+  await page.route("**/api/remediations/github*", (route) => route.fulfill({ status: 404 }));
+  await page.route("**/api/overview", (route) => route.fulfill({
+    json: emptyOverview({ ...scope, role: "operator" }),
+  }));
+  await routeChecks(page, (route) => route.fulfill({
+    json: { checks: [], access: { ...scope, role: "operator" } },
+  }));
+  await page.route("**/api/session", (route) => route.fulfill({ json: { ...scope, role: "operator" } }));
+  await page.route(path, (route) => route.fulfill({ json: {
+    ...scope, configured: true, requiresScopeRefresh: false, schedule: null, runs: [], nextBefore: null,
+    ...(repositories === undefined ? {} : { repositories }),
+  } }));
+
+  await page.goto("/");
+  const panel = page.getByRole("region", { name: "GitHub schedule" });
+  await expect(panel.getByText("2 of 3 selected repositories complete")).toBeVisible();
+
+  repositories = undefined;
+  await page.reload();
+  await expect(panel.getByRole("button", { name: "Enable schedule" })).toBeVisible();
+  await expect(panel.getByText(/selected repositories complete/)).toHaveCount(0);
+
+  repositories = null;
+  await page.reload();
+  await expect(panel.getByRole("button", { name: "Enable schedule" })).toBeVisible();
+  await expect(panel.getByText(/selected repositories complete/)).toHaveCount(0);
 });
 
 test("backfills an over-limit run only after confirmation and preserves the exact cutoff and checkpoint", async ({ page }) => {
@@ -209,14 +263,15 @@ test("backfills an over-limit run only after confirmation and preserves the exac
   await page.route("**/api/overview", (route) => route.fulfill({
     json: emptyOverview({ ...scope, role: "operator" }),
   }));
-  await page.route("**/api/checks", (route) => route.fulfill({
+  await routeChecks(page, (route) => route.fulfill({
     json: { checks: [], access: { ...scope, role: "operator" } },
   }));
   await page.route("**/api/session", (route) => route.fulfill({ json: { ...scope, role: "operator" } }));
   await page.route(path, (route) => route.fulfill({ json: {
     ...scope, configured: true, requiresScopeRefresh: false, schedule: null,
     runs: [{ ...run, id: backfillRunId, windowFrom: from, windowUntil: until, result: "insufficient_evidence",
-      complete: false, reason: "source_window_limit", checkIds: [] }],
+      complete: false, reason: "source_window_limit", checkIds: [],
+      sourceScope: { installationId: "1", repositoryId: "102" } }],
     nextBefore: null,
   } }));
   await page.route("**/api/connectors/github/window", async (route) => {
@@ -237,7 +292,7 @@ test("backfills an over-limit run only after confirmation and preserves the exac
   const field = form.getByLabel("Cutoff (UTC, exclusive)");
   const collect = form.getByRole("button", { name: "Collect backfill window" });
   await expect(form.getByText("This backfill uses the current GitHub connection.")).toBeVisible();
-  await expect(form.locator(`time[datetime="${from}"]`)).toHaveText(from);
+  await expect(form.locator(`time[datetime="${from}"]`)).toHaveText("24 Nov 2026, 01:13 UTC");
   await expect(field).toBeFocused();
   await field.fill(until);
   await expect(collect).toBeDisabled();
@@ -253,8 +308,8 @@ test("backfills an over-limit run only after confirmation and preserves the exac
   await collect.click();
   await expect(form.getByText("Collection complete", { exact: true })).toBeVisible();
   expect(captures).toEqual([
-    { ...scope, backfillRunId, from, until: cutoff },
-    { ...scope, backfillRunId, from: checkpoint, until: cutoff },
+    { ...scope, backfillRunId, repositoryId: "102", from, until: cutoff },
+    { ...scope, backfillRunId, repositoryId: "102", from: checkpoint, until: cutoff },
   ]);
 
   const width = await page.evaluate(() => ({
@@ -276,7 +331,7 @@ test("sends the selected run id and reports 409 backfill_scope_changed separatel
   await page.route("**/api/overview", (route) => route.fulfill({
     json: emptyOverview({ ...scope, role: "operator" }),
   }));
-  await page.route("**/api/checks", (route) => route.fulfill({
+  await routeChecks(page, (route) => route.fulfill({
     json: { checks: [], access: { ...scope, role: "operator" } },
   }));
   await page.route("**/api/session", (route) => route.fulfill({ json: { ...scope, role: "operator" } }));
@@ -336,7 +391,7 @@ test("revalidates the session after stale operator 401 and 403 schedule or backf
   await page.route("**/api/overview", (route) => route.fulfill({
     json: emptyOverview(active),
   }));
-  await page.route("**/api/checks", (route) => route.fulfill({
+  await routeChecks(page, (route) => route.fulfill({
     json: { checks: [], access: active },
   }));
   await page.route("**/api/session", (route) => {
@@ -371,7 +426,7 @@ test("revalidates the session after stale operator 401 and 403 schedule or backf
 
   // Schedule POST 403 from stale operator A -> replacement operator B recovers Overview.
   active = { workspaceId: "example", memberId: "operator-b", role: "operator" };
-  await panel.getByRole("button", { name: "Enable schedule" }).click();
+  await enableSchedule(page, panel);
   await expectWorkspaceScope(page, "example", "Operator");
   await expect(page.getByText("Evidence access unavailable")).toHaveCount(0);
   await expect(panel.getByRole("button", { name: "Backfill a shorter window" })).toBeVisible();
@@ -416,7 +471,7 @@ test("shows sign-in or denied without looping when session revalidation confirms
       json: emptyOverview({ ...scope, role: "operator" }),
     });
   });
-  await page.route("**/api/checks", (route) => {
+  await routeChecks(page, (route) => {
     checksGets += 1;
     return route.fulfill({
       json: { checks: [], access: { ...scope, role: "operator" } },
@@ -444,7 +499,7 @@ test("shows sign-in or denied without looping when session revalidation confirms
 
   sessionStatus = 401;
   schedulePostStatus = 401;
-  await panel.getByRole("button", { name: "Enable schedule" }).click();
+  await enableSchedule(page, panel);
   await expect(page.getByRole("heading", { name: "Sign in to Open Compliance" })).toBeVisible();
 
   sessionStatus = 200;
@@ -473,7 +528,7 @@ test("keeps overview mounted and shows panel alerts when schedule or backfill PO
     overviewGets += 1;
     return route.fulfill({ json: emptyOverview({ ...scope, role: "operator" }) });
   });
-  await page.route("**/api/checks", (route) => {
+  await routeChecks(page, (route) => {
     checksGets += 1;
     return route.fulfill({ json: { checks: [], access: { ...scope, role: "operator" } } });
   });
@@ -503,8 +558,11 @@ test("keeps overview mounted and shows panel alerts when schedule or backfill PO
   const initialOverviews = overviewGets;
   expect(checksGets).toBe(0);
 
-  await panel.getByRole("button", { name: "Enable schedule" }).click();
-  await expect(panel.getByRole("alert").filter({ hasText: "Could not update the schedule. Try again." })).toBeVisible();
+  await enableSchedule(page, panel);
+  const drawer = page.getByRole("dialog", { name: "Enable schedule" });
+  await expect(drawer.getByRole("alert").filter({ hasText: "Could not update the schedule. Try again." })).toBeVisible();
+  await drawer.getByRole("button", { name: "Cancel" }).click();
+  await expect(drawer).toBeHidden();
   await expectWorkspaceScope(page, "example", "Operator");
   await expect(page.getByRole("heading", { name: "Evidence access unavailable" })).toHaveCount(0);
   expect(checksGets).toBe(0);

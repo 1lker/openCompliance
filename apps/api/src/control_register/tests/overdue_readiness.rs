@@ -26,7 +26,7 @@ async fn overdue_readiness_counts_open_pinned_work_and_pages_across_control_ties
         Path::new("unused"),
     );
     let operator = sign_in(&pool, &app, &workspace, "operator", Role::Operator).await;
-    let _peer = sign_in(&pool, &app, &workspace, "peer", Role::Operator).await;
+    let peer = sign_in(&pool, &app, &workspace, "peer", Role::Operator).await;
     let _retired = sign_in(&pool, &app, &workspace, "retired", Role::Operator).await;
     let reviewer = sign_in(&pool, &app, &workspace, "reviewer", Role::Reviewer).await;
     let tester = sign_in(&pool, &app, &workspace, "tester", Role::Tester).await;
@@ -80,9 +80,6 @@ async fn overdue_readiness_counts_open_pinned_work_and_pages_across_control_ties
     )
     .await;
     assert_eq!(status, StatusCode::CREATED, "{submitted}");
-    let evidence_id = submitted["request"]["submission"]["evidence"]["id"]
-        .as_str()
-        .unwrap();
     definition["requestId"] = json!("changed-control");
     definition["expectedRevision"] = json!(1);
     definition["title"] = json!("Later readiness scope");
@@ -94,13 +91,13 @@ async fn overdue_readiness_counts_open_pinned_work_and_pages_across_control_ties
     )
     .await;
     assert_eq!(status, StatusCode::CREATED, "{revised}");
-    let review = json!({"workspaceId":workspace,"memberId":"operator","requestId":"follow-up-review","manualEvidenceId":evidence_id,
+    let review = json!({"workspaceId":workspace,"memberId":"peer","requestId":"follow-up-review","attempt":1,
         "review":{"kind":"follow_up_requested","reason":"Provide supplementary evidence.",
             "followUp":{"assigneeMemberId":"operator","prompt":"Follow up on the original control revision.","dueOn":today}}});
     let (status, reviewed) = call(
         &app,
         &format!("{path}/{parent_id}/review"),
-        Some(&operator),
+        Some(&peer),
         Some(review),
     )
     .await;
@@ -113,9 +110,9 @@ async fn overdue_readiness_counts_open_pinned_work_and_pages_across_control_ties
         .bind(&workspace).bind(first_number).bind(yesterday).bind(historical_ids.as_slice()).execute(&pool).await.unwrap();
 
     sqlx::query(
-        "INSERT INTO control_evidence_requests (workspace_id,control_id,id,control_revision,assignee_member_id,prompt,due_on,requested_by_member_id,request_id)
-         OVERRIDING SYSTEM VALUE SELECT $1,$2,n,1,'operator','Due queue fixture ' || n,$3,'operator','queue-' || n
-         FROM generate_series(100,126) n",
+        "INSERT INTO control_evidence_requests (workspace_id,control_id,control_revision,assignee_member_id,prompt,due_on,requested_by_member_id,request_id)
+         SELECT $1,$2,1,'operator','Due queue fixture ' || n,$3,'operator','queue-' || n
+         FROM generate_series(1,27) n",
     ).bind(&workspace).bind(first_number).bind(yesterday).execute(&pool).await.unwrap();
     // The primary key is workspace/control/id, so the cursor must retain control ID at an exact tie.
     sqlx::query(

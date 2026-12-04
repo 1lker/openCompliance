@@ -12,6 +12,7 @@ export function useSessionViewAccess({
   latestSession200SeqRef,
   accessRef,
   verifiedNavRevisionRef,
+  consumeLanding,
   discardScope,
   setAccess,
   setSessionResolved,
@@ -26,6 +27,8 @@ export function useSessionViewAccess({
   latestSession200SeqRef: RefObject<number>;
   accessRef: RefObject<WorkspaceAccess | undefined>;
   verifiedNavRevisionRef: RefObject<number>;
+  /** True once for the load that landed a code sign-in here: its session read already answered for this view. */
+  consumeLanding: (attempt: number) => boolean;
   discardScope: (state: WorkspaceState) => void;
   setAccess: Dispatch<SetStateAction<WorkspaceAccess | undefined>>;
   setSessionResolved: Dispatch<SetStateAction<boolean>>;
@@ -34,9 +37,13 @@ export function useSessionViewAccess({
 }) {
   useEffect(() => {
     if (!sessionView) return;
+    const startedNav = navRevision;
+    if (consumeLanding(attempt)) {
+      setVerifiedNavRevision((current) => Math.max(current, startedNav));
+      return;
+    }
     const controller = new AbortController();
     const revision = scopeRevision.current;
-    const startedNav = navRevision;
     const requestSeq = ++authClock.current;
     const active = () => !controller.signal.aborted && revision === scopeRevision.current;
     const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)]);
@@ -57,8 +64,9 @@ export function useSessionViewAccess({
       },
       (error: unknown) => {
         if (!active()) return;
+        // The public demo disables sessions and returns 404 from this endpoint.
         if (error instanceof ApiError && error.status === 404) {
-          discardScope({ kind: "denied" });
+          discardScope({ kind: "denied", publicDemo: true });
           return;
         }
         const failure = accessFailure(error);
@@ -84,6 +92,7 @@ export function useSessionViewAccess({
     latestSession200SeqRef,
     accessRef,
     verifiedNavRevisionRef,
+    consumeLanding,
     discardScope,
     setAccess,
     setSessionResolved,

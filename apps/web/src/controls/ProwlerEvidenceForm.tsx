@@ -1,3 +1,4 @@
+import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Code } from "@astryxdesign/core/Code";
 import { FileInput } from "@astryxdesign/core/FileInput";
@@ -123,11 +124,7 @@ export default function ProwlerEvidenceForm({
               description="Operator reports collection was partial or incomplete."
             />
           </RadioList>
-          {submitError && (
-            <Text as="p" role="alert">
-              {submitError}
-            </Text>
-          )}
+          {submitError && <Banner status="error" role="alert" title={submitError} />}
           <HStack gap={2} wrap="wrap">
             <Button
               type="submit"
