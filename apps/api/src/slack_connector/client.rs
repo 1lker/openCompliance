@@ -1,10 +1,11 @@
 //! The Slack Web API calls the connector makes. Every call is a read, apart from `auth.revoke`,
 //! which only withdraws the connector's own token on disconnect.
 
-use std::fmt;
+use std::{fmt, time::Duration};
 
 use reqwest::{Client, StatusCode, header, redirect::Policy};
 use serde::{Deserialize, de::DeserializeOwned};
+use tokio::time::Instant;
 use url::Url;
 
 use crate::oidc_provider::REQUEST_TIMEOUT;
@@ -19,6 +20,10 @@ const USERS_PAGE_LIMIT: &str = "200";
 const GRANTED_SCOPES_HEADER: &str = "x-oauth-scopes";
 /// Slackbot is listed in `users.list` as a member with `is_bot` false.
 const SLACKBOT: &str = "USLACKBOT";
+/// `admin.users.list` arguments that return the organization's admins and owners: admins alone
+/// leaves owners out, both together return both.
+const ADMINS_AND_OWNERS: [(&str, &str); 2] =
+    [("include_admins", "true"), ("include_owners", "true")];
 
 /// Why a Slack call gave no usable answer.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -32,6 +37,9 @@ pub(crate) enum SlackError {
     RateLimited,
     Unavailable,
     InvalidResponse,
+    /// A member list with no active person: the person who installed the app is always one, so
+    /// the read went wrong.
+    NoActiveMembers,
 }
 
 impl SlackError {
@@ -56,6 +64,7 @@ impl fmt::Display for SlackError {
             Self::RateLimited => "Slack limited requests",
             Self::Unavailable => "Slack was unavailable",
             Self::InvalidResponse => "Slack returned an answer the connector could not read",
+            Self::NoActiveMembers => "Slack listed no active member",
         })
     }
 }
@@ -63,7 +72,7 @@ impl fmt::Display for SlackError {
 impl std::error::Error for SlackError {}
 
 /// A Slack user token. Its value never prints.
-#[derive(Clone)]
+#[derive(Clone, PartialEq, Eq)]
 pub(crate) struct UserToken(String);
 
 impl fmt::Debug for UserToken {
@@ -331,6 +340,17 @@ impl Slack {
         token: Option<&UserToken>,
         form: &[(&str, &str)],
     ) -> Result<(T, Option<String>), SlackError> {
+        self.send(method, token, form)
+            .await
+            .map_err(|refusal| refusal.error)
+    }
+
+    async fn send<T: DeserializeOwned>(
+        &self,
+        method: &str,
+        token: Option<&UserToken>,
+        form: &[(&str, &str)],
+    ) -> Result<(T, Option<String>), Refusal> {
         let url = self
             .origin
             .join(method)
@@ -343,11 +363,19 @@ impl Slack {
         if let Some(token) = token {
             request = request.header(header::AUTHORIZATION, token.bearer()?);
         }
-        let response = request.send().await.map_err(|_| SlackError::Unavailable)?;
+        let response = request
+            .send()
+            .await
+            .map_err(|_| Refusal::from(SlackError::Unavailable))?;
         match response.status() {
             StatusCode::OK => {}
-            StatusCode::TOO_MANY_REQUESTS => return Err(SlackError::RateLimited),
-            _ => return Err(SlackError::Unavailable),
+            StatusCode::TOO_MANY_REQUESTS => {
+                return Err(Refusal {
+                    error: SlackError::RateLimited,
+                    retry_after: retry_after(response.headers()),
+                });
+            }
+            _ => return Err(SlackError::Unavailable.into()),
         }
         let granted = response
             .headers()
@@ -361,9 +389,9 @@ impl Slack {
         let envelope: Envelope =
             serde_json::from_slice(&body).map_err(|_| SlackError::InvalidResponse)?;
         if !envelope.ok {
-            return Err(SlackError::from_code(
-                envelope.error.as_deref().unwrap_or_default(),
-            ));
+            return Err(
+                SlackError::from_code(envelope.error.as_deref().unwrap_or_default()).into(),
+            );
         }
         let value = serde_json::from_slice(&body).map_err(|_| SlackError::InvalidResponse)?;
         Ok((value, granted))
@@ -421,28 +449,29 @@ impl Slack {
 
     /// Every item of a cursor-paged listing, page by page until Slack returns an empty cursor.
     /// A failure keeps the items read so far and names the error. `team` names the workspace
-    /// an org-level token lists; a workspace token ignores it.
+    /// an org-level token lists; a workspace token ignores it. A rate-limited page is asked again
+    /// after the wait Slack names in `Retry-After`, while that wait ends before `deadline`.
     async fn paged<P: Page>(
         &self,
         method: &str,
         token: &UserToken,
-        limit: Option<&str>,
-        team: Option<&str>,
+        query: Query<'_>,
+        deadline: Instant,
     ) -> (Vec<P::Item>, Option<SlackError>) {
         let mut items = Vec::new();
         let mut cursor = String::new();
         loop {
-            let mut form = Vec::new();
-            if let Some(limit) = limit {
+            let mut form: Vec<(&str, &str)> = query.arguments.to_vec();
+            if let Some(limit) = query.limit {
                 form.push(("limit", limit));
             }
-            if let Some(team) = team {
+            if let Some(team) = query.team {
                 form.push(("team_id", team));
             }
             if !cursor.is_empty() {
                 form.push(("cursor", cursor.as_str()));
             }
-            match self.call::<P>(method, Some(token), &form).await {
+            match self.send::<P>(method, Some(token), &form).await {
                 Ok((page, _)) => {
                     let (page, next) = page.split();
                     items.extend(page);
@@ -454,25 +483,75 @@ impl Slack {
                     }
                     cursor = next;
                 }
-                Err(error) => return (items, Some(error)),
+                Err(Refusal {
+                    error: SlackError::RateLimited,
+                    retry_after: Some(wait),
+                }) if Instant::now() + wait <= deadline => tokio::time::sleep(wait).await,
+                Err(refusal) => return (items, Some(refusal.error)),
             }
         }
     }
 
-    /// Every member of the workspace (`users.list`).
-    pub(crate) async fn members(&self, token: &UserToken, team: Option<&str>) -> Listing {
+    /// Every member of the workspace (`users.list`). A complete list with no active person is
+    /// not a reading of the workspace.
+    pub(crate) async fn members(
+        &self,
+        token: &UserToken,
+        team: Option<&str>,
+        deadline: Instant,
+    ) -> Listing {
+        let query = Query {
+            limit: Some(USERS_PAGE_LIMIT),
+            team,
+            arguments: &[],
+        };
         let (members, error) = self
-            .paged::<UsersPage>("users.list", token, Some(USERS_PAGE_LIMIT), team)
+            .paged::<UsersPage>("users.list", token, query, deadline)
             .await;
+        let error = error.or_else(|| {
+            (!members.iter().any(Member::active_person)).then_some(SlackError::NoActiveMembers)
+        });
         Listing { members, error }
     }
 
     /// Every user of the workspace with their two-factor and SSO state (`admin.users.list`,
     /// Enterprise organization installs with `admin.users:read` only), at Slack's default
     /// page size.
-    pub(crate) async fn admin_users(&self, token: &UserToken, team: Option<&str>) -> AdminListing {
+    pub(crate) async fn admin_users(
+        &self,
+        token: &UserToken,
+        team: Option<&str>,
+        deadline: Instant,
+    ) -> AdminListing {
+        self.admin_listing(token, team, &[], deadline).await
+    }
+
+    /// The organization's admins and owners with their two-factor and SSO state
+    /// (`admin.users.list` with `include_admins` and `include_owners`).
+    pub(crate) async fn admins_and_owners(
+        &self,
+        token: &UserToken,
+        team: Option<&str>,
+        deadline: Instant,
+    ) -> AdminListing {
+        self.admin_listing(token, team, &ADMINS_AND_OWNERS, deadline)
+            .await
+    }
+
+    async fn admin_listing(
+        &self,
+        token: &UserToken,
+        team: Option<&str>,
+        arguments: &[(&str, &str)],
+        deadline: Instant,
+    ) -> AdminListing {
+        let query = Query {
+            limit: None,
+            team,
+            arguments,
+        };
         let (users, error) = self
-            .paged::<AdminUsersPage>("admin.users.list", token, None, team)
+            .paged::<AdminUsersPage>("admin.users.list", token, query, deadline)
             .await;
         AdminListing { users, error }
     }
@@ -487,6 +566,41 @@ impl Slack {
             Err(error) => Err(error),
         }
     }
+}
+
+/// Why a call gave no usable answer, with the wait Slack asked for when it limited requests.
+struct Refusal {
+    error: SlackError,
+    retry_after: Option<Duration>,
+}
+
+impl From<SlackError> for Refusal {
+    fn from(error: SlackError) -> Self {
+        Self {
+            error,
+            retry_after: None,
+        }
+    }
+}
+
+/// The wait a rate-limited answer names, in whole seconds as Slack sends it.
+fn retry_after(headers: &header::HeaderMap) -> Option<Duration> {
+    headers
+        .get(header::RETRY_AFTER)?
+        .to_str()
+        .ok()?
+        .trim()
+        .parse()
+        .ok()
+        .map(Duration::from_secs)
+}
+
+/// What a listing asks on every page besides the cursor.
+#[derive(Clone, Copy)]
+struct Query<'a> {
+    limit: Option<&'a str>,
+    team: Option<&'a str>,
+    arguments: &'a [(&'a str, &'a str)],
 }
 
 /// The URL an operator opens to approve the install with the given user scopes.

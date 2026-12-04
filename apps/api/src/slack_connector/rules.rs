@@ -2,7 +2,7 @@
 //! into a check result; a fact the workspace's plan does not expose is insufficient evidence that
 //! names the plan, never a failure.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
@@ -42,7 +42,7 @@ pub(crate) const ADMINS_TWO_FACTOR: RuleIdentity = RuleIdentity {
     id: "slack.admins-2fa-or-sso",
     version: "slack.admins-2fa-or-sso@1",
     provider: Provider::Slack,
-    permissions: REQUIRED_SCOPES,
+    permissions: ENTERPRISE_SCOPES,
     check_prefix: "slack-admins-2fa",
     record_addressed: true,
     title: "Slack owner and admin two-factor authentication",
@@ -53,7 +53,7 @@ pub(crate) const MEMBERS_TWO_FACTOR: RuleIdentity = RuleIdentity {
     id: "slack.all-users-2fa-or-sso",
     version: "slack.all-users-2fa-or-sso@1",
     provider: Provider::Slack,
-    permissions: REQUIRED_SCOPES,
+    permissions: ENTERPRISE_SCOPES,
     check_prefix: "slack-members-2fa",
     record_addressed: true,
     title: "Slack member two-factor authentication",
@@ -64,7 +64,7 @@ pub(crate) const OWNER_ADMIN_COUNT: RuleIdentity = RuleIdentity {
     id: "slack.owner-admin-count",
     version: "slack.owner-admin-count@1",
     provider: Provider::Slack,
-    permissions: REQUIRED_SCOPES,
+    permissions: ENTERPRISE_SCOPES,
     check_prefix: "slack-owner-admin-count",
     record_addressed: true,
     title: "Slack owners and admins within the limit",
@@ -141,6 +141,8 @@ pub(crate) struct Parameters {
 /// One reading of the workspace, the input of every test of a run.
 #[derive(Debug)]
 pub(crate) struct Reading<'a> {
+    /// The Slack workspace the run read, which is the check's target: on an org-level install,
+    /// the one workspace `auth.test` names, never the whole organization.
     pub(crate) team_id: &'a str,
     pub(crate) team_name: &'a str,
     /// `None` when the token could not be identified, so the plan is unknown.
@@ -148,6 +150,8 @@ pub(crate) struct Reading<'a> {
     pub(crate) listing: &'a Listing,
     /// `admin.users.list` on the Enterprise path; `None` on every other install.
     pub(crate) admin: Option<&'a AdminListing>,
+    /// `admin.users.list` of the organization's admins and owners on the Enterprise path.
+    pub(crate) admins_and_owners: Option<&'a AdminListing>,
     /// The operator confirmed that the identity provider behind Slack SSO enforces MFA.
     pub(crate) sso_enforces_mfa: bool,
     pub(crate) started_at: DateTime<Utc>,
@@ -160,7 +164,7 @@ fn reason(error: SlackError) -> CoverageReason {
         SlackError::Plan => CoverageReason::OutOfLicence,
         SlackError::RateLimited => CoverageReason::RateLimit,
         SlackError::InvalidResponse => CoverageReason::PaginationGap,
-        SlackError::Unavailable => CoverageReason::SourceUnavailable,
+        SlackError::Unavailable | SlackError::NoActiveMembers => CoverageReason::SourceUnavailable,
     }
 }
 
@@ -231,15 +235,24 @@ impl Reading<'_> {
 
     /// What `admin.users.list` says about one member, on the Enterprise path.
     fn admin_facts(&self) -> HashMap<&str, &AdminUser> {
-        self.admin
-            .map(|admin| {
-                admin
-                    .users
-                    .iter()
-                    .map(|user| (user.id.as_str(), user))
-                    .collect()
-            })
+        [self.admin, self.admins_and_owners]
+            .into_iter()
+            .flatten()
+            .flat_map(|listing| &listing.users)
+            .map(|user| (user.id.as_str(), user))
+            .collect()
+    }
+
+    /// Members `admin.users.list` names as the organization's admins or owners.
+    fn organization_roles(&self) -> HashSet<&str> {
+        self.admins_and_owners
+            .map(|listing| listing.users.iter().map(|user| user.id.as_str()).collect())
             .unwrap_or_default()
+    }
+
+    /// An active owner or admin, by workspace role or by organization role where it was read.
+    fn privileged(&self, member: &Member, organization: &HashSet<&str>) -> bool {
+        member.active_person() && (member.privileged() || organization.contains(member.id.as_str()))
     }
 
     /// Two-factor state of every member `in_scope` selects. A member with 2FA on passes. On the
@@ -252,14 +265,14 @@ impl Reading<'_> {
         rule: RuleIdentity,
         label: &str,
         subject: &str,
+        admin_listings: &[Option<&AdminListing>],
         in_scope: impl Fn(&Member) -> bool,
     ) -> CheckResult {
         let mut coverage = self.coverage();
-        if let Some(error) = self.admin.and_then(|admin| admin.error) {
-            coverage = coverage.and(
-                self.admin.is_some_and(|admin| !admin.users.is_empty()),
-                reason(error),
-            );
+        for listing in admin_listings.iter().flatten() {
+            if let Some(error) = listing.error {
+                coverage = coverage.and(!listing.users.is_empty(), reason(error));
+            }
         }
         let admin = self.admin_facts();
         let mut observations: Vec<Observation> = self.plan_observation().into_iter().collect();
@@ -335,15 +348,24 @@ impl Reading<'_> {
 
     fn owner_admin_count(&self, parameters: Parameters) -> CheckResult {
         let mut coverage = self.coverage();
+        let organization = self.organization_roles();
         let holders: Vec<&Member> = self
             .listing
             .members
             .iter()
-            .filter(|member| member.active_person() && member.privileged())
+            .filter(|member| self.privileged(member, &organization))
             .collect();
-        if self.plan == Some(Plan::Enterprise) {
-            // Organization-level roles come from admin.users.list, which this release does not read.
-            coverage = coverage.and(!holders.is_empty(), CoverageReason::MissingPermission);
+        match self.admins_and_owners {
+            // Organization-level roles come from admin.users.list on the Enterprise install.
+            Some(listing) => {
+                if let Some(error) = listing.error {
+                    coverage = coverage.and(!holders.is_empty(), reason(error));
+                }
+            }
+            None if self.plan == Some(Plan::Enterprise) => {
+                coverage = coverage.and(!holders.is_empty(), CoverageReason::MissingPermission);
+            }
+            None => {}
         }
         let count = holders.len();
         let mut observations: Vec<Observation> = self.plan_observation().into_iter().collect();
@@ -391,20 +413,34 @@ impl Reading<'_> {
 
     /// Every shipped test's result for this reading.
     pub(crate) fn results(&self, parameters: Parameters) -> Vec<CheckResult> {
+        let organization = self.organization_roles();
         vec![
             self.two_factor(
                 ADMINS_TWO_FACTOR,
                 "Owner or admin",
                 "owners and admins",
-                |member| member.active_person() && member.privileged(),
+                &[self.admin, self.admins_and_owners],
+                |member| self.privileged(member, &organization),
             ),
             self.two_factor(
                 MEMBERS_TWO_FACTOR,
                 "Member",
                 "members",
+                &[self.admin],
                 Member::active_person,
             ),
             self.owner_admin_count(parameters),
         ]
+    }
+
+    /// The first error of any listing the run read: a run with one is not complete, and the
+    /// connection's health names it.
+    pub(crate) fn error(&self) -> Option<SlackError> {
+        self.listing.error.or_else(|| {
+            [self.admin, self.admins_and_owners]
+                .into_iter()
+                .flatten()
+                .find_map(|listing| listing.error)
+        })
     }
 }

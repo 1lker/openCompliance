@@ -2,7 +2,10 @@
 
 use std::{
     collections::{HashMap, VecDeque},
-    sync::{Arc, Mutex},
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicBool, Ordering},
+    },
 };
 
 use axum::{
@@ -14,6 +17,7 @@ use axum::{
 };
 use chrono::Utc;
 use serde_json::{Value, json};
+use tokio::{sync::Notify, time::Instant};
 use url::Url;
 
 use crate::{
@@ -21,30 +25,59 @@ use crate::{
     connector_contract::{CoverageReason, CoverageState, Outcome},
     server_secret::EncryptionSecret,
     slack_connector::{
-        Config, TokenSeal,
+        ClientSecret, Config, Install, TokenSeal,
         client::{self, AdminListing, Listing, Slack, SlackError, UserToken},
         rules::{
             ADMIN_USERS_READ, ENTERPRISE_SCOPES, Parameters, Plan, REQUIRED_SCOPES, Reading,
             required_scopes,
         },
+        schedule,
     },
 };
 
 pub(crate) type Replies = Arc<Mutex<HashMap<String, VecDeque<(u16, Value)>>>>;
 
 /// A local stand-in for the Slack Web API that answers each method with its recorded replies in
-/// order and remembers every method called.
+/// order and remembers every method called, with the form it sent.
 pub(crate) struct FakeSlack {
     pub(crate) calls: Arc<Mutex<Vec<String>>>,
+    pub(crate) forms: Arc<Mutex<Vec<(String, String)>>>,
     pub(crate) slack: Slack,
 }
 
+/// Holds the first call of one method until the test lets it answer.
+#[derive(Clone)]
+pub(crate) struct Hold {
+    method: String,
+    taken: Arc<AtomicBool>,
+    pub(crate) reached: Arc<Notify>,
+    pub(crate) release: Arc<Notify>,
+}
+
+#[derive(Clone)]
+struct Fake {
+    replies: Replies,
+    calls: Arc<Mutex<Vec<String>>>,
+    forms: Arc<Mutex<Vec<(String, String)>>>,
+    hold: Option<Hold>,
+}
+
+/// A recorded reply's `retry_after` becomes Slack's `Retry-After` header.
 async fn answer(
-    State((replies, calls)): State<(Replies, Arc<Mutex<Vec<String>>>)>,
+    State(fake): State<Fake>,
     Path(method): Path<String>,
+    form: String,
 ) -> impl IntoResponse {
-    calls.lock().unwrap().push(method.clone());
-    let reply = replies
+    fake.calls.lock().unwrap().push(method.clone());
+    fake.forms.lock().unwrap().push((method.clone(), form));
+    if let Some(hold) = fake.hold.as_ref().filter(|hold| hold.method == method)
+        && !hold.taken.swap(true, Ordering::SeqCst)
+    {
+        hold.reached.notify_one();
+        hold.release.notified().await;
+    }
+    let reply = fake
+        .replies
         .lock()
         .unwrap()
         .get_mut(&method)
@@ -56,6 +89,9 @@ async fn answer(
     if method == "auth.test" {
         headers.insert("x-oauth-scopes", HeaderValue::from_static("users:read"));
     }
+    if let Some(wait) = body.get("retry_after").and_then(Value::as_u64) {
+        headers.insert("retry-after", HeaderValue::from(wait));
+    }
     (
         StatusCode::from_u16(status).unwrap(),
         headers,
@@ -65,23 +101,62 @@ async fn answer(
 
 impl FakeSlack {
     pub(crate) async fn start(replies: Vec<(&str, u16, Value)>) -> Self {
+        Self::serve(replies, None).await
+    }
+
+    /// Like `start`, but the first call of `method` waits for `Hold::release`.
+    pub(crate) async fn holding(replies: Vec<(&str, u16, Value)>, method: &str) -> (Self, Hold) {
+        let hold = Hold {
+            method: method.to_owned(),
+            taken: Arc::new(AtomicBool::new(false)),
+            reached: Arc::new(Notify::new()),
+            release: Arc::new(Notify::new()),
+        };
+        (Self::serve(replies, Some(hold.clone())).await, hold)
+    }
+
+    async fn serve(replies: Vec<(&str, u16, Value)>, hold: Option<Hold>) -> Self {
         let mut map: HashMap<String, VecDeque<(u16, Value)>> = HashMap::new();
         for (method, status, body) in replies {
             map.entry(method.to_owned())
                 .or_default()
                 .push_back((status, body));
         }
-        let replies = Arc::new(Mutex::new(map));
-        let calls = Arc::new(Mutex::new(Vec::new()));
+        let fake = Fake {
+            replies: Arc::new(Mutex::new(map)),
+            calls: Arc::new(Mutex::new(Vec::new())),
+            forms: Arc::new(Mutex::new(Vec::new())),
+            hold,
+        };
+        let (calls, forms) = (fake.calls.clone(), fake.forms.clone());
         let app = Router::new()
             .route("/api/{method}", post(answer))
-            .with_state((replies, calls.clone()));
+            .with_state(fake);
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let address = listener.local_addr().unwrap();
         tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
         let slack = Slack::new(Url::parse(&format!("http://{address}/api/")).unwrap()).unwrap();
-        Self { calls, slack }
+        Self {
+            calls,
+            forms,
+            slack,
+        }
     }
+
+    /// How often `method` was called.
+    pub(crate) fn count(&self, method: &str) -> usize {
+        self.calls
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|called| called.as_str() == method)
+            .count()
+    }
+}
+
+/// The end of a run's budget, counted from now.
+pub(crate) fn deadline() -> Instant {
+    Instant::now() + schedule::budget()
 }
 
 pub(crate) fn member(id: &str, name: &str, role: &str, two_factor: Option<bool>) -> Value {
@@ -119,6 +194,7 @@ fn reading<'a>(listing: &'a Listing, plan: Option<Plan>) -> Reading<'a> {
         plan,
         listing,
         admin: None,
+        admins_and_owners: None,
         sso_enforces_mfa: false,
         started_at: now,
         finished_at: now,
@@ -192,7 +268,7 @@ fn two_pages(
 #[tokio::test]
 async fn every_page_is_read_and_members_with_two_factor_pass() {
     let fake = FakeSlack::start(two_pages(Some(true), Some(true))).await;
-    let listing = fake.slack.members(&token(), None).await;
+    let listing = fake.slack.members(&token(), None, deadline()).await;
     assert_eq!(listing.error, None);
     assert_eq!(listing.members.len(), 6);
     assert_eq!(fake.calls.lock().unwrap().len(), 2);
@@ -221,7 +297,7 @@ async fn two_factor_off_is_insufficient_evidence_that_names_the_plan_never_a_fai
         (Plan::Enterprise, CoverageReason::MissingPermission),
     ] {
         let fake = FakeSlack::start(two_pages(Some(false), Some(true))).await;
-        let listing = fake.slack.members(&token(), None).await;
+        let listing = fake.slack.members(&token(), None, deadline()).await;
         let results = reading(&listing, Some(plan)).results(Parameters::default());
         for result in &results[..2] {
             assert_eq!(result.outcome(), Outcome::InsufficientEvidence);
@@ -265,8 +341,14 @@ async fn enterprise_listings(marcus_sso: bool) -> (Listing, AdminListing, FakeSl
         admin_page(vec![admin_user("U0AMARA", true, true)], ""),
     ));
     let fake = FakeSlack::start(replies).await;
-    let listing = fake.slack.members(&token(), Some("T0NORTHWIND")).await;
-    let admin = fake.slack.admin_users(&token(), Some("T0NORTHWIND")).await;
+    let listing = fake
+        .slack
+        .members(&token(), Some("T0NORTHWIND"), deadline())
+        .await;
+    let admin = fake
+        .slack
+        .admin_users(&token(), Some("T0NORTHWIND"), deadline())
+        .await;
     (listing, admin, fake)
 }
 
@@ -367,7 +449,7 @@ fn only_the_enterprise_install_asks_for_the_admin_scope() {
 #[tokio::test]
 async fn hidden_two_factor_state_is_insufficient_evidence() {
     let fake = FakeSlack::start(two_pages(Some(true), None)).await;
-    let listing = fake.slack.members(&token(), None).await;
+    let listing = fake.slack.members(&token(), None, deadline()).await;
     let results = reading(&listing, Some(Plan::NotEnterprise)).results(Parameters::default());
     assert_eq!(results[0].outcome(), Outcome::Passed);
     assert_eq!(results[1].outcome(), Outcome::InsufficientEvidence);
@@ -380,7 +462,7 @@ async fn hidden_two_factor_state_is_insufficient_evidence() {
 #[tokio::test]
 async fn owner_and_admin_count_passes_fails_and_needs_a_limit() {
     let fake = FakeSlack::start(two_pages(Some(true), Some(true))).await;
-    let listing = fake.slack.members(&token(), None).await;
+    let listing = fake.slack.members(&token(), None, deadline()).await;
     let count = |limit| {
         reading(&listing, Some(Plan::NotEnterprise)).results(Parameters {
             max_owners_and_admins: limit,
@@ -410,7 +492,10 @@ async fn a_refused_scope_a_rate_limit_or_a_broken_page_is_never_a_pass() {
         json!({"ok": false, "error": "missing_scope", "needed": "users:read"}),
     )])
     .await;
-    let listing = missing_scope.slack.members(&token(), None).await;
+    let listing = missing_scope
+        .slack
+        .members(&token(), None, deadline())
+        .await;
     assert_eq!(listing.error, Some(SlackError::MissingScope));
     for result in reading(&listing, Some(Plan::NotEnterprise)).results(Parameters {
         max_owners_and_admins: Some(5),
@@ -426,7 +511,7 @@ async fn a_refused_scope_a_rate_limit_or_a_broken_page_is_never_a_pass() {
         json!({"ok": false, "error": "ratelimited"}),
     );
     let limited = FakeSlack::start(pages).await;
-    let listing = limited.slack.members(&token(), None).await;
+    let listing = limited.slack.members(&token(), None, deadline()).await;
     assert_eq!(listing.error, Some(SlackError::RateLimited));
     assert_eq!(listing.members.len(), 3);
     for result in reading(&listing, Some(Plan::NotEnterprise)).results(Parameters {
@@ -446,7 +531,7 @@ async fn a_refused_scope_a_rate_limit_or_a_broken_page_is_never_a_pass() {
         json!({"ok": false, "error": "enterprise_is_restricted"}),
     )])
     .await;
-    let listing = restricted.slack.members(&token(), None).await;
+    let listing = restricted.slack.members(&token(), None, deadline()).await;
     assert_eq!(listing.error, Some(SlackError::Plan));
     let result = &reading(&listing, Some(Plan::Enterprise)).results(Parameters::default())[0];
     assert_eq!(result.outcome(), Outcome::InsufficientEvidence);
@@ -563,4 +648,90 @@ fn the_app_manifest_and_the_install_ask_for_the_read_scope_only() {
     assert!(REQUIRED_SCOPES.iter().all(|scope| scope.ends_with(":read")));
     assert!(manifest.get("features").is_none());
     assert_eq!(manifest["settings"].get("event_subscriptions"), None);
+}
+
+#[tokio::test]
+async fn an_empty_member_list_is_insufficient_evidence_never_a_pass() {
+    let fake = FakeSlack::start(vec![("users.list", 200, page(Vec::new(), ""))]).await;
+    let listing = fake.slack.members(&token(), None, deadline()).await;
+    assert_eq!(listing.error, Some(SlackError::NoActiveMembers));
+    for result in reading(&listing, Some(Plan::NotEnterprise)).results(Parameters {
+        max_owners_and_admins: Some(5),
+    }) {
+        assert_eq!(result.outcome(), Outcome::InsufficientEvidence);
+        assert_ne!(
+            result.collection().coverage.state(),
+            CoverageState::Complete
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_rate_limited_page_is_read_again_after_slacks_wait_within_the_budget() {
+    let limited = || {
+        let mut pages = two_pages(Some(true), Some(true));
+        let second = pages[1].clone();
+        pages[1] = (
+            "users.list",
+            429,
+            json!({"ok": false, "error": "ratelimited", "retry_after": 1}),
+        );
+        pages.push(second);
+        pages
+    };
+    let fake = FakeSlack::start(limited()).await;
+    let listing = fake.slack.members(&token(), None, deadline()).await;
+    assert_eq!(listing.error, None);
+    assert_eq!(listing.members.len(), 6);
+    assert_eq!(fake.count("users.list"), 3);
+    let results = reading(&listing, Some(Plan::NotEnterprise)).results(Parameters {
+        max_owners_and_admins: Some(5),
+    });
+    assert!(
+        results
+            .iter()
+            .all(|result| result.outcome() == Outcome::Passed)
+    );
+
+    // When Slack's wait would end after the run's budget, the page is not asked again.
+    let fake = FakeSlack::start(limited()).await;
+    let listing = fake.slack.members(&token(), None, Instant::now()).await;
+    assert_eq!(listing.error, Some(SlackError::RateLimited));
+    assert_eq!(listing.members.len(), 3);
+    assert_eq!(fake.count("users.list"), 2);
+}
+
+#[tokio::test]
+async fn the_admin_and_owner_listing_asks_slack_for_admins_and_owners() {
+    let fake = FakeSlack::start(vec![(
+        "admin.users.list",
+        200,
+        admin_page(vec![admin_user("U0PRIYA", true, false)], ""),
+    )])
+    .await;
+    let holders = fake
+        .slack
+        .admins_and_owners(&token(), Some("T0NORTHWIND"), deadline())
+        .await;
+    assert_eq!(holders.error, None);
+    let form = fake.forms.lock().unwrap()[0].1.clone();
+    let arguments: Vec<(String, String)> = url::form_urlencoded::parse(form.as_bytes())
+        .into_owned()
+        .collect();
+    for flag in ["include_admins", "include_owners"] {
+        assert!(arguments.contains(&(flag.to_owned(), "true".to_owned())));
+    }
+}
+
+#[test]
+fn the_install_settings_never_print_the_client_secret_or_the_token() {
+    let oauth = Install::OAuth {
+        client_id: "1111.2222".to_owned(),
+        client_secret: ClientSecret::new("northwind-client-secret".to_owned()),
+        redirect_uri: "https://compliance.northwind.example/api/connectors/slack/callback"
+            .to_owned(),
+    };
+    assert!(!format!("{oauth:?}").contains("northwind-client-secret"));
+    let file = Install::TokenFile(token());
+    assert!(!format!("{file:?}").contains("xoxp"));
 }
