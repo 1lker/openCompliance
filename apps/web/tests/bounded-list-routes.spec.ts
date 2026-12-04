@@ -22,6 +22,7 @@ const PAGING_PARAMETER = /^(limit|before|after[A-Za-z]*)$/;
 /** Collections that are bounded by what they describe, not by a page. */
 const BOUNDED_BY_DEFINITION: Record<string, string> = {
   "/api/audit-engagements/{id}": "an engagement pins at most 50 selections",
+  "/api/connectors/inventory": "one entry per enabled connector, from the fixed set the release supports",
   "/api/example/roster": "the bundled example workspace has a fixed roster",
   "/api/overview": "recent checks are the latest five",
   "/api/program/scope/{id}": "an entry returns its 30 newest in-scope periods",
