@@ -16,7 +16,9 @@ import { ScopePageActions } from "../program-scope/ScopeRecords";
 import { useScopeRecords } from "../program-scope/useScopeRecords";
 import { DateField } from "../ui/DateField";
 import { DateText } from "../ui/DateText";
+import { useServerError } from "../ui/feedback";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
+import { firstProblem } from "./formProblems";
 import { WrittenText } from "../ui/WrittenText";
 import { listCustodyEvidence, type EvidenceChoice, type EvidenceRequest } from "./evidenceRequestTransport";
 import { EvidenceDates } from "./ManualEvidenceDetails";
@@ -79,6 +81,7 @@ export default function ControlEvidenceSubmission({ access, request, busy, error
   const [coversTo, setCoversTo] = useState<ISODateString>();
   const [existing, setExisting] = useState<ManualEvidence>();
   const [problems, setProblems] = useState<Partial<Record<string, string>>>({});
+  const serverError = useServerError(error, firstProblem(problems));
   const dirty = Boolean(file || title || reference || digest || evidenceOn || coversFrom || coversTo || existing);
   const returned = request.status === "returned" ? request.review : undefined;
 
@@ -90,7 +93,10 @@ export default function ControlEvidenceSubmission({ access, request, busy, error
   function submit() {
     if (method === "existing") {
       if (!existing) setProblems({ existing: "Choose the evidence to submit." });
-      else onConfirm({ kind: "existing", evidence: existing });
+      else {
+        serverError.submitted();
+        onConfirm({ kind: "existing", evidence: existing });
+      }
       return;
     }
     const next: Record<string, string> = {};
@@ -112,6 +118,7 @@ export default function ControlEvidenceSubmission({ access, request, busy, error
     }
     setProblems(next);
     if (Object.keys(next).length || !evidenceOn) return;
+    serverError.submitted();
     if (method === "file" && file) onConfirm({ kind: "document", file, title: name, classification, evidenceOn, ...declared });
     else if (metadata) onConfirm({ kind: "record", ...metadata, ...declared });
   }
@@ -119,7 +126,8 @@ export default function ControlEvidenceSubmission({ access, request, busy, error
   const status = (key: string) => problems[key] ? { type: "error" as const, message: problems[key] } : undefined;
   return (
     <FormDrawer title="Submit evidence" subtitle={`${request.controlTitle} · Revision ${request.controlRevision}`}
-      onClose={onCancel} onSubmit={submit} submitLabel="Submit evidence" isSubmitting={busy} isDirty={dirty} error={error}>
+      onClose={onCancel} onSubmit={submit} submitLabel="Submit evidence" isSubmitting={busy} isDirty={dirty}
+      error={serverError.shown} onFormChange={serverError.edited}>
       <VStack gap={1}>
         <WrittenText as="p" weight="semibold">{request.prompt}</WrittenText>
         <Text type="supporting">Due <DateText value={request.dueOn} /></Text>

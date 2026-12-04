@@ -9,7 +9,9 @@ import type { ApiError, WorkspaceAccess } from "../api";
 import { AssignmentMemberSelector } from "../assignment-members/AssignmentMemberSelector";
 import { trimProgramText } from "../program-scope/transport";
 import { DateField } from "../ui/DateField";
+import { useServerError } from "../ui/feedback";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
+import { firstProblem } from "./formProblems";
 import { WrittenText } from "../ui/WrittenText";
 import { RequestHistory, SubmittedBy } from "./EvidenceRequestFacts";
 import type { EvidenceRequest, ReviewDraft } from "./evidenceRequestTransport";
@@ -34,6 +36,7 @@ export default function EvidenceRequestReviewForm({ access, request, busy, error
   const [prompt, setPrompt] = useState("");
   const [dueOn, setDueOn] = useState<ISODateString>();
   const [problems, setProblems] = useState<Partial<Record<"reason" | "assignee" | "prompt" | "dueOn", string>>>({});
+  const serverError = useServerError(error, firstProblem(problems));
   const submission = request.submission;
   if (!submission) return null;
   const { evidence } = submission;
@@ -54,6 +57,7 @@ export default function EvidenceRequestReviewForm({ access, request, busy, error
     }
     setProblems(next);
     if (Object.keys(next).length) return;
+    serverError.submitted();
     if (decision === "follow_up_requested" && dueOn) {
       onConfirm({ kind: decision, reason: normalizedReason, followUp: { assigneeMemberId, prompt: normalizedPrompt, dueOn } });
     } else if (decision !== "follow_up_requested") onConfirm({ kind: decision, reason: normalizedReason });
@@ -63,7 +67,7 @@ export default function EvidenceRequestReviewForm({ access, request, busy, error
   return (
     <FormDrawer title="Review evidence" subtitle={`${request.controlTitle} · Revision ${request.controlRevision}`}
       onClose={onCancel} onSubmit={submit} submitLabel="Record review" isSubmitting={busy}
-      isDirty={Boolean(reason || prompt || assigneeMemberId || dueOn)} error={error}>
+      isDirty={Boolean(reason || prompt || assigneeMemberId || dueOn)} error={serverError.shown} onFormChange={serverError.edited}>
       <VStack gap={1}>
         <WrittenText as="p" type="supporting">{request.prompt}</WrittenText>
         <Text as="p" weight="semibold">{evidence.title}</Text>

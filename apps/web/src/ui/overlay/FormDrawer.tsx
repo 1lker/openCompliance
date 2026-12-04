@@ -5,15 +5,23 @@ import { Drawer, DrawerHeader } from "@astryxdesign/core/Drawer";
 import { FormLayout } from "@astryxdesign/core/FormLayout";
 import { HStack } from "@astryxdesign/core/HStack";
 import { Layout, LayoutContent, LayoutFooter } from "@astryxdesign/core/Layout";
+import { SizeProvider, type ElementSize } from "@astryxdesign/core/SizeContext";
 import { Text } from "@astryxdesign/core/Text";
-import { useState, type FormEvent, type ReactNode } from "react";
+import { VStack } from "@astryxdesign/core/VStack";
+import { useState, type ReactNode, type RefObject, type SyntheticEvent } from "react";
+
+/** Our own checks and messages run on submit, so the browser's native bubbles stay out of the way. VStack types no form attributes. */
+const noValidate: Record<string, unknown> = { noValidate: true };
 
 /**
- * The drawer every create and edit uses (DESIGN.md 1.6): `default` keeps the Astryx width, `wide` is half the viewport.
- * The server's `error` shows until the person edits the form, and again after the next submit.
+ * The drawer every create and edit uses (DESIGN.md 1.6). `default` keeps the Astryx width, `wide` is
+ * half the viewport. The footer is the same everywhere: end-aligned, the reason the primary is
+ * disabled, a ghost Cancel, any secondary actions, then the one primary.
  */
-export function FormDrawer({ title, subtitle, size = "default", isOpen = true, onClose, onSubmit, submitLabel, isSubmitting,
-  isDirty, error, disabledReason, children }: {
+export function FormDrawer({
+  title, subtitle, size = "default", isOpen = true, onClose, onSubmit, submitLabel, isSubmitting,
+  isDirty = false, error, disabledReason, isSubmitDisabled = false, secondaryActions, controlSize, onFormChange, formRef, children,
+}: {
   title: string;
   subtitle?: string;
   size?: "default" | "wide";
@@ -23,13 +31,25 @@ export function FormDrawer({ title, subtitle, size = "default", isOpen = true, o
   onSubmit?: () => void;
   submitLabel?: string;
   isSubmitting: boolean;
-  isDirty: boolean;
+  /** True once the input differs from what the drawer opened with: closing then asks to discard it. */
+  isDirty?: boolean;
+  /** A failure that belongs to no field. */
   error?: string;
+  /** What is missing. It shows beside the buttons and keeps the primary from submitting. */
   disabledReason?: string;
+  /** Keeps the primary from submitting while something loads and nothing is missing. */
+  isSubmitDisabled?: boolean;
+  /** Actions between Cancel and the primary, such as `Back` in a stepped drawer. */
+  secondaryActions?: ReactNode;
+  /** Sizes the fields; the footer buttons keep the default size. */
+  controlSize?: ElementSize;
+  onFormChange?: () => void;
+  /** The form element, for a caller that moves focus to a field inside it. */
+  formRef?: RefObject<HTMLFormElement | null>;
   children: ReactNode;
 }) {
   const [confirming, setConfirming] = useState(false);
-  const [edited, setEdited] = useState(false);
+  const blocked = Boolean(disabledReason) || isSubmitDisabled;
 
   function requestClose() {
     if (isSubmitting) return;
@@ -37,39 +57,41 @@ export function FormDrawer({ title, subtitle, size = "default", isOpen = true, o
     else onClose();
   }
 
-  function submit(event: FormEvent<HTMLFormElement>) {
+  function submit(event: SyntheticEvent) {
     event.preventDefault();
-    setEdited(false);
-    if (!isSubmitting && !disabledReason) onSubmit?.();
+    if (!isSubmitting && !blocked) onSubmit?.();
   }
 
   return (
     <Drawer isOpen={isOpen} label={title} purpose="form" side="end" width={size === "wide" ? "50%" : undefined}
       experimental={{ isFullWidthOnMobile: true }} onOpenChange={(open) => { if (!open) requestClose(); }}>
-      <form noValidate onSubmit={submit} onChange={() => setEdited(true)}>
-        <Layout
-          header={<DrawerHeader title={title} subtitle={subtitle} hasDivider onOpenChange={isSubmitting ? undefined : requestClose} />}
-          content={(
-            <LayoutContent>
-              <FormLayout defaultOptionality="required">
-                {error && !edited && <Banner status="error" role="alert" title={error} />}
-                {children}
-              </FormLayout>
-            </LayoutContent>
-          )}
-          footer={(
-            <LayoutFooter hasDivider>
-              <HStack gap={2} justify="end" vAlign="center" wrap="wrap">
-                {disabledReason && <Text type="supporting">{disabledReason}</Text>}
-                <Button label="Cancel" variant="ghost" isDisabled={isSubmitting} onClick={requestClose} />
-                {onSubmit && submitLabel && (
-                  <Button type="submit" label={submitLabel} variant="primary" isLoading={isSubmitting} isDisabled={Boolean(disabledReason)} />
-                )}
-              </HStack>
-            </LayoutFooter>
-          )}
-        />
-      </form>
+      <VStack as="form" ref={formRef} height="100%" onSubmit={submit} onChange={onFormChange} {...noValidate}>
+        <SizeProvider value={controlSize ?? null}>
+          <Layout
+            header={<DrawerHeader title={title} subtitle={subtitle} hasDivider onOpenChange={isSubmitting ? undefined : requestClose} />}
+            content={(
+              <LayoutContent>
+                <FormLayout defaultOptionality="required">
+                  {error && <Banner status="error" role="alert" title={error} />}
+                  {children}
+                </FormLayout>
+              </LayoutContent>
+            )}
+            footer={(
+              <LayoutFooter hasDivider>
+                <HStack gap={2} justify="end" vAlign="center" wrap="wrap">
+                  {disabledReason && <Text type="supporting">{disabledReason}</Text>}
+                  <Button label="Cancel" variant="ghost" isDisabled={isSubmitting} onClick={requestClose} />
+                  {secondaryActions}
+                  {onSubmit && submitLabel && (
+                    <Button type="submit" label={submitLabel} variant="primary" isLoading={isSubmitting} isDisabled={blocked} />
+                  )}
+                </HStack>
+              </LayoutFooter>
+            )}
+          />
+        </SizeProvider>
+      </VStack>
       {confirming && (
         <AlertDialog isOpen onOpenChange={(open) => { if (!open) setConfirming(false); }}
           title="Discard changes?" description={`What you entered in ${title} will be lost.`}

@@ -6,7 +6,9 @@ import type { ApiError, WorkspaceAccess } from "../api";
 import { AssignmentMemberSelector } from "../assignment-members/AssignmentMemberSelector";
 import { trimProgramText } from "../program-scope/transport";
 import { DateField } from "../ui/DateField";
+import { useServerError } from "../ui/feedback";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
+import { firstProblem } from "./formProblems";
 import { ASSIGNABLE_ROLES, type AssignableRole } from "./evidenceRequestRoles";
 import type { RequestDraft } from "./evidenceRequestTransport";
 import { isControlDate, type Control } from "./transport";
@@ -28,6 +30,7 @@ export default function EvidenceRequestForm({ access, control, busy, error, onCa
   const [prompt, setPrompt] = useState("");
   const [dueOn, setDueOn] = useState<ISODateString>();
   const [problems, setProblems] = useState<Partial<Record<"assignee" | "prompt" | "dueOn", string>>>({});
+  const serverError = useServerError(error, firstProblem(problems));
 
   function submit() {
     const text = trimProgramText(prompt);
@@ -36,13 +39,16 @@ export default function EvidenceRequestForm({ access, control, busy, error, onCa
     if (!text || text.includes("\0") || [...text].length > 2000) next.prompt = "Enter a request of up to 2,000 characters.";
     if (!isControlDate(dueOn)) next.dueOn = "Enter a valid UTC due date.";
     setProblems(next);
-    if (!Object.keys(next).length && dueOn) onSend({ assigneeMemberId, prompt: text, dueOn });
+    if (Object.keys(next).length || !dueOn) return;
+    serverError.submitted();
+    onSend({ assigneeMemberId, prompt: text, dueOn });
   }
 
   const status = (key: keyof typeof problems) => problems[key] ? { type: "error" as const, message: problems[key] } : undefined;
   return (
     <FormDrawer title="Request evidence" subtitle={`${control.title} · Revision ${control.revision}`} onClose={onCancel}
-      onSubmit={submit} submitLabel="Send request" isSubmitting={busy} isDirty={Boolean(assigneeMemberId || prompt || dueOn)} error={error}>
+      onSubmit={submit} submitLabel="Send request" isSubmitting={busy} isDirty={Boolean(assigneeMemberId || prompt || dueOn)}
+      error={serverError.shown} onFormChange={serverError.edited}>
       <RadioList label="Ask" value={role} isDisabled={busy} orientation="horizontal"
         onChange={(value) => { setRole(value as AssignableRole); setAssignee(""); setReturned(new Set()); }}>
         {ASSIGNABLE_ROLES.map((option) => <RadioListItem key={option} value={option} label={ROLE_LABELS[option]} />)}
