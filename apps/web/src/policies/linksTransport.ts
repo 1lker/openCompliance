@@ -1,4 +1,5 @@
 import type { WorkspaceAccess } from "../api";
+import { listPolicies, type Policy } from "./transport";
 import { isValidMemberId } from "../assignment-members/transport";
 import { ControlScopeError, requestControlResponse } from "../controls/transport";
 import type { components } from "../generated/schema";
@@ -12,7 +13,7 @@ export type PolicyControlLink = Schemas["PolicyControlLink"];
 export type LinkedRequirement = Schemas["LinkedRequirement"];
 
 const policiesPath = "/api/program/policies";
-const statuses: readonly RequiredPolicyStatus[] = ["missing", "published", "due_for_review"];
+const statuses: readonly RequiredPolicyStatus[] = ["missing", "in_force", "due_for_review"];
 const states: readonly PolicyStanding["state"][] = [
   "draft", "in_review", "changes_requested", "approved", "in_force", "superseded", "retired",
 ];
@@ -59,7 +60,18 @@ function isLink(value: unknown): value is PolicyControlLink {
     && (ended ? isTime(value.unlinkedAt) && isValidMemberId(value.unlinkedByMemberId)
       && isPersonOf(value.unlinkedBy, value.unlinkedByMemberId)
       : value.unlinkedByMemberId === null && value.unlinkedBy === null)
-    && Array.isArray(value.requirements) && value.requirements.every(isRequirement);
+    && Array.isArray(value.requirements) && value.requirements.every(isRequirement)
+    && typeof value.current === "boolean" && (!value.current || !ended);
+}
+
+function isCount(value: unknown): value is number {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+}
+
+/** Counts exist exactly while a revision is in force, and nobody acknowledges more than is assigned. */
+function isAcknowledgements(value: unknown, inForceRevision: number | null) {
+  if (inForceRevision === null) return value === null;
+  return isRecord(value) && isCount(value.assigned) && isCount(value.acknowledged) && value.acknowledged <= value.assigned;
 }
 
 function isRequired(value: unknown): value is RequiredPolicy {
@@ -68,7 +80,7 @@ function isRequired(value: unknown): value is RequiredPolicy {
     && Array.isArray(value.requirements) && value.requirements.every(isRequirement)
     && Array.isArray(value.policies) && value.policies.every((link) => isRecord(link) && isId(link.linkId)
       && isTime(link.linkedAt) && isValidMemberId(link.linkedByMemberId) && isPersonOf(link.linkedBy, link.linkedByMemberId)
-      && isStanding(link.policy));
+      && isStanding(link.policy) && isAcknowledgements(link.acknowledgements, link.policy.inForceRevision));
 }
 
 function cursorAfter(value: unknown, previous: string | null): value is string | null {
@@ -144,6 +156,18 @@ export async function unlinkPolicyControl(
   });
   if (!isLink(payload.link) || payload.link.id !== link.id || payload.link.unlinkedAt === null) throw new ControlScopeError();
   return payload.link;
+}
+
+/** Every policy of the workspace, newest first, for choosing one by title with search. */
+export async function listPolicyChoices(access: WorkspaceAccess, signal: AbortSignal): Promise<Policy[]> {
+  const policies: Policy[] = [];
+  let before: string | null = null;
+  do {
+    const page = await listPolicies(access, before, signal);
+    policies.push(...page.items);
+    before = page.nextBefore;
+  } while (before !== null);
+  return policies;
 }
 
 /** Requirement codes per framework, in pack order: `SOC 2 CC8.1`. */

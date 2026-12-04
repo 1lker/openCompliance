@@ -10,23 +10,25 @@ import { pixel, proportional, Table, type TableColumn } from "@astryxdesign/core
 import { Text } from "@astryxdesign/core/Text";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { VStack } from "@astryxdesign/core/VStack";
-import { useCallback, useRef, useState } from "react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { newRequestId } from "../framework-packs/transport";
-import { useFrameworkResource } from "../framework-packs/useFrameworkPacks";
 import { MemberPerson } from "../people/useMemberPeople";
 import { bounded } from "../program-scope/useScopeRecords";
+import { workspaceHref } from "../routes/paths";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { Panel } from "../ui/Panel";
 import LinkControlsDrawer from "./LinkControlsDrawer";
 import { listPolicyControls, unlinkPolicyControl, type PolicyControlLink } from "./linksTransport";
+import { invalidateLinkReads, policyLinkKeys, reportAccessError, useLinkQuery } from "./queries";
 import { RequirementCodes } from "./RequiredPolicies";
 import type { Policy } from "./transport";
 import { useNarrowViewport } from "./useNarrowViewport";
 
 function controlHref(link: PolicyControlLink) {
-  return `/?view=controls&control=${encodeURIComponent(link.controlId)}`;
+  return workspaceHref("controls", { control: link.controlId });
 }
 
 /** The controls a policy supports, with the requirements each is mapped to, and the links that were ended. */
@@ -36,34 +38,44 @@ export default function PolicyControls({ access, policy, canWrite, onAccessChang
   canWrite: boolean;
   onAccessChange: (error?: ApiError) => void;
 }) {
-  const read = useCallback((signal: AbortSignal) => listPolicyControls(access, policy.id, signal), [access, policy.id]);
-  const links = useFrameworkResource(read, onAccessChange);
+  const queryClient = useQueryClient();
+  const onAccessError = useMemo(() => reportAccessError(onAccessChange), [onAccessChange]);
+  const links = useLinkQuery(policyLinkKeys.policyControls(access, policy.id),
+    (signal) => listPolicyControls(access, policy.id, signal), onAccessError);
+  const lifetime = useRef<AbortController | null>(null);
+  useEffect(() => {
+    const controller = new AbortController();
+    lifetime.current = controller;
+    return () => controller.abort();
+  }, []);
+  const unlinkLink = useMutation({
+    mutationFn: ({ link, requestId, signal }: { link: PolicyControlLink; requestId: string; signal: AbortSignal }) =>
+      unlinkPolicyControl(access, link, requestId, signal),
+    onSuccess: (ended) => invalidateLinkReads(queryClient, access, policy.id, [ended]),
+  });
   const narrow = useNarrowViewport();
   const toast = useActionToast();
   const [linking, setLinking] = useState(false);
-  const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const request = useRef<{ link: string; id: string } | undefined>(undefined);
-  const all = links.data?.value ?? [];
+  const busy = unlinkLink.isPending;
+  const all = links.data ?? [];
+  // On its own policy a link stays listed until it is ended, so a retired policy's links can still be ended.
   const current = all.filter((link) => link.unlinkedAt === null);
   const ended = all.filter((link) => link.unlinkedAt !== null);
   const retired = policy.retiredAt !== null;
 
   async function unlink(link: PolicyControlLink) {
-    const signal = links.signal();
-    if (!signal || busy) return;
+    const signal = lifetime.current?.signal;
+    if (!signal || signal.aborted || busy || links.status === "unavailable") return;
     if (request.current?.link !== link.id) request.current = { link: link.id, id: newRequestId() };
-    setBusy(true);
     setError("");
     try {
-      await unlinkPolicyControl(access, link, request.current.id, bounded(signal));
+      await unlinkLink.mutateAsync({ link, requestId: request.current.id, signal: bounded(signal) });
       request.current = undefined;
       toast.done(`Unlinked from ${link.controlTitle}. The earlier link stays in this policy's history.`);
-      void links.load();
     } catch (failure) {
-      if (!links.rejectScope(failure)) setError("Could not unlink the control. Try again.");
-    } finally {
-      setBusy(false);
+      if (!signal.aborted && !links.rejectScope(failure)) setError("Could not unlink the control. Try again.");
     }
   }
 
@@ -82,7 +94,7 @@ export default function PolicyControls({ access, policy, canWrite, onAccessChang
   );
   const menu = (link: PolicyControlLink) => (
     <MoreMenu label={`More actions for ${link.controlTitle}`}
-      items={[{ label: "Unlink", variant: "destructive", isDisabled: !canWrite || retired || busy, onClick: () => void unlink(link) }]} />
+      items={[{ label: "Unlink", variant: "destructive", isDisabled: !canWrite || busy, onClick: () => void unlink(link) }]} />
   );
   const columns: TableColumn<PolicyControlLink>[] = narrow ? [
     { key: "control", header: "Control", width: proportional(1), renderCell: (link) => (
@@ -110,7 +122,7 @@ export default function PolicyControls({ access, policy, canWrite, onAccessChang
       {error && <Banner status="error" role="alert" title={error} />}
       {links.status === "error" && (
         <Banner status="error" role="alert" title="Could not load the linked controls."
-          endContent={<Button label="Retry" variant="secondary" onClick={() => void links.load()} />} />
+          endContent={<Button label="Retry" variant="secondary" onClick={links.refetch} />} />
       )}
       {links.data && current.length === 0 && (
         <EmptyState title="Not linked to a control" headingLevel={4} isCompact
@@ -141,13 +153,12 @@ export default function PolicyControls({ access, policy, canWrite, onAccessChang
           </Panel>
         </VStack>
       )}
-      <LinkControlsDrawer access={access} policies={[policy]} isOpen={linking}
-        start={{ policyId: policy.id, controlIds: [], linked: new Set(current.map((link) => link.controlId)) }}
+      <LinkControlsDrawer access={access} isOpen={linking}
+        start={{ policyId: policy.id, controls: [], linked: new Set(current.map((link) => link.controlId)) }}
         onClose={() => setLinking(false)} onScopeFailure={links.rejectScope}
         onLinked={(created) => {
           setLinking(false);
           toast.done(created.length === 1 ? `Linked to ${created[0]?.controlTitle ?? "the control"}.` : `Linked to ${created.length} controls.`);
-          void links.load();
         }} />
     </VStack>
   );

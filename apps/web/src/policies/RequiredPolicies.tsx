@@ -11,7 +11,7 @@ import { Region } from "../ui/Region";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import PolicyStatus, { PolicyNextReview } from "./PolicyStatus";
 import { requirementGroups, type LinkedRequirement, type RequiredPolicy } from "./linksTransport";
-import { useNarrowViewport } from "./useNarrowViewport";
+import { stackedRegisterQuery, useNarrowViewport } from "./useNarrowViewport";
 
 export type RequiredPoliciesState =
   | { status: "loading" }
@@ -39,10 +39,17 @@ function RowStatus({ row }: { row: RequiredPolicy }) {
 function LinkedPolicy({ row }: { row: RequiredPolicy }) {
   const [first, ...others] = row.policies;
   if (!first) return <Text as="span" type="supporting" color="secondary">No policy linked</Text>;
+  const { acknowledgements, policy } = first;
   return (
     <VStack gap={1}>
-      <Text as="span" weight="semibold" dir="auto">{first.policy.title}</Text>
-      <PolicyStatus state={first.policy.state} revision={first.policy.currentRevision} />
+      <Text as="span" weight="semibold" dir="auto">{policy.title}</Text>
+      {policy.state !== "in_force" && <PolicyStatus state={policy.state} revision={policy.currentRevision} />}
+      {acknowledgements && (
+        <Text as="span" type="supporting" color="secondary">
+          {acknowledgements.assigned === 0 ? "No acknowledgements assigned"
+            : `${acknowledgements.acknowledged} of ${acknowledgements.assigned} acknowledged`}
+        </Text>
+      )}
       {others.length > 0 && (
         <Text as="span" type="supporting" color="secondary">and {others.length} more linked {others.length === 1 ? "policy" : "policies"}</Text>
       )}
@@ -68,10 +75,10 @@ export default function RequiredPolicies({ state, actionLabel, canAct, onAct, on
   onAct: (row: RequiredPolicy) => void;
   onRetry: () => void;
 }) {
-  const narrow = useNarrowViewport();
+  const narrow = useNarrowViewport(stackedRegisterQuery);
   const rows = state.status === "ready" ? state.rows : [];
   const missing = rows.filter((row) => row.status === "missing").length;
-  const action = (row: RequiredPolicy) => row.policies.length === 0
+  const action = (row: RequiredPolicy) => row.status === "missing"
     ? <Button label={actionLabel} variant="secondary" size="sm" isDisabled={!canAct} onClick={() => onAct(row)} />
     : null;
   const control = (row: RequiredPolicy) => (

@@ -49,7 +49,7 @@ export const LIFECYCLES = {
   },
   required_policy: {
     missing: attention("Missing"),
-    published: on("Published"),
+    in_force: on("In force"),
     due_for_review: attention("Due for review"),
   },
   scope: {

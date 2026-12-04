@@ -116,7 +116,7 @@ function RequirementPolicies({ requirement }: { requirement: Requirement }) {
     <VStack as="section" gap={2} aria-labelledby="framework-policies-heading">
       <Heading id="framework-policies-heading" level={4}>Linked policies</Heading>
       {policies.length === 0 ? (
-        <Text type="supporting">No policy is linked to the controls mapped here. <Link href="/?view=policies" hasUnderline>Link one from Policies</Link></Text>
+        <Text type="supporting">No policy is linked to the controls mapped here. <Link href={workspaceHref("policies")} hasUnderline>Link one from Policies</Link></Text>
       ) : (
         <VStack as="ul" gap={2} aria-label="Linked policies">
           {policies.map((policy) => (

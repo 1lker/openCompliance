@@ -2,20 +2,22 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { MultiSelector } from "@astryxdesign/core/MultiSelector";
 import { Selector } from "@astryxdesign/core/Selector";
-import { useEffect, useRef, useState } from "react";
+import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
+import { shouldRetry } from "../data/queryClient";
 import { ControlApiError, listControls, type Control } from "../controls/transport";
 import { newRequestId } from "../framework-packs/transport";
-import { bounded } from "../program-scope/useScopeRecords";
+import { bounded, isScopeFailure } from "../program-scope/useScopeRecords";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
-import { linkPolicyControls, type PolicyControlLink } from "./linksTransport";
-import type { Policy } from "./transport";
+import { linkPolicyControls, listPolicyChoices, type PolicyControlLink } from "./linksTransport";
+import { invalidateLinkReads, policyLinkKeys, useLinkQuery } from "./queries";
 
 export type LinkStart = {
   /** The policy to link; the drawer asks for one when absent. */
   policyId?: string;
-  /** Controls chosen when the drawer opens. */
-  controlIds: string[];
+  /** Controls chosen when the drawer opens, named by title even before their page of controls is loaded. */
+  controls: Pick<Control, "id" | "title">[];
   /** Controls already linked to the policy, which cannot be chosen again. */
   linked?: ReadonlySet<string>;
 };
@@ -24,82 +26,87 @@ export type LinkStart = {
  * Links a policy to the controls it supports. Controls are chosen by title with search; requirements follow
  * through each control's framework mappings.
  */
-export default function LinkControlsDrawer({ access, policies, start, isOpen, onClose, onLinked, onScopeFailure }: {
+export default function LinkControlsDrawer({ access, start, isOpen, onClose, onLinked, onScopeFailure }: {
   access: WorkspaceAccess;
-  /** Policies to choose from when the start names none. */
-  policies: Policy[];
   start: LinkStart;
   isOpen: boolean;
   onClose: () => void;
   onLinked: (links: PolicyControlLink[]) => void;
   onScopeFailure: (failure: unknown) => boolean;
 }) {
-  const [controls, setControls] = useState<Control[]>();
-  const [nextBefore, setNextBefore] = useState<string | null>(null);
-  const [loadError, setLoadError] = useState(false);
+  const queryClient = useQueryClient();
   const [policyId, setPolicyId] = useState<string>();
   const [chosen, setChosen] = useState<string[]>([]);
-  const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const request = useRef<{ key: string; id: string } | undefined>(undefined);
   const lifetime = useRef<AbortController | null>(null);
+  const fixedPolicy = start.policyId !== undefined;
+  const startIds = start.controls.map((control) => control.id);
 
-  async function load(before: string | null) {
-    const signal = lifetime.current?.signal;
-    if (!signal) return;
-    setLoadError(false);
-    try {
-      const page = await listControls(access, before, bounded(signal));
-      if (signal.aborted) return;
-      setControls((current) => [...(before ? current ?? [] : []), ...page.controls]);
-      setNextBefore(page.nextBefore);
-    } catch (failure) {
-      if (!signal.aborted && !onScopeFailure(failure)) setLoadError(true);
-    }
-  }
+  const controls = useInfiniteQuery({
+    queryKey: policyLinkKeys.controlChoices(access),
+    queryFn: ({ pageParam, signal }) => listControls(access, pageParam, bounded(signal)),
+    initialPageParam: null as string | null,
+    getNextPageParam: (last) => last.nextBefore,
+    enabled: isOpen,
+    retry: (failureCount, failure) => !isScopeFailure(failure) && shouldRetry(failureCount, failure),
+  });
+  const policies = useLinkQuery(policyLinkKeys.policyChoices(access), (signal) => listPolicyChoices(access, signal),
+    onScopeFailure, isOpen && !fixedPolicy);
+  const link = useMutation({
+    mutationFn: ({ policy, controlIds, requestId, signal }: { policy: string; controlIds: string[]; requestId: string; signal: AbortSignal }) =>
+      linkPolicyControls(access, policy, controlIds, requestId, signal),
+    onSuccess: (links, { policy }) => invalidateLinkReads(queryClient, access, policy, links),
+  });
+
+  const controlFailure = controls.error;
+  useLayoutEffect(() => {
+    if (controlFailure) onScopeFailure(controlFailure);
+  }, [controlFailure, onScopeFailure]);
 
   useEffect(() => {
     if (!isOpen) return;
     const controller = new AbortController();
     lifetime.current = controller;
     setPolicyId(start.policyId);
-    setChosen(start.controlIds);
+    setChosen(startIds);
     setError("");
     request.current = undefined;
-    void load(null);
+    link.reset();
     return () => controller.abort();
   }, [isOpen]);
 
+  const loaded = controls.data?.pages.flatMap((page) => page.controls) ?? [];
+  const known = [...start.controls.filter(({ id }) => !loaded.some((control) => control.id === id)), ...loaded];
+  const loadError = controls.isError && !isScopeFailure(controls.error);
   const linked = start.linked ?? new Set<string>();
-  const fixedPolicy = start.policyId !== undefined;
-  const policyOptions = policies.filter((policy) => policy.retiredAt === null)
+  const policyOptions = (policies.data ?? []).filter((policy) => policy.retiredAt === null)
     .map((policy) => ({ value: policy.id, label: policy.title }));
-  const controlOptions = (controls ?? []).map((control) => ({
+  const controlOptions = known.map((control) => ({
     value: control.id, label: control.title, disabled: linked.has(control.id),
     description: linked.has(control.id) ? "Already linked to this policy" : undefined,
   }));
+  const busy = link.isPending;
   const missing = !policyId ? "Choose a policy." : chosen.length === 0 ? "Choose at least one control." : "";
-  const dirty = (!fixedPolicy && policyId !== start.policyId) || chosen.join() !== start.controlIds.join();
+  const dirty = (!fixedPolicy && policyId !== start.policyId) || chosen.join() !== startIds.join();
 
   async function submit() {
     const signal = lifetime.current?.signal;
     if (!signal || !policyId || chosen.length === 0 || busy) return;
     const key = `${policyId}:${[...chosen].sort().join(",")}`;
     if (request.current?.key !== key) request.current = { key, id: newRequestId() };
-    setBusy(true);
     setError("");
     try {
-      const links = await linkPolicyControls(access, policyId, chosen, request.current.id, bounded(signal));
+      const links = await link.mutateAsync({ policy: policyId, controlIds: chosen, requestId: request.current.id, signal: bounded(signal) });
       request.current = undefined;
       onLinked(links);
     } catch (failure) {
-      if (onScopeFailure(failure)) return;
+      if (signal.aborted || onScopeFailure(failure)) return;
       const code = failure instanceof ControlApiError ? failure.code : undefined;
       if (code === "control_already_linked") setError("One of these controls is already linked to the policy. Reload and choose again.");
       else if (code === "policy_retired") setError("This policy is retired. Choose another policy.");
+      else if (code === "too_many_controls") setError("Too many controls for one link. Choose fewer, then link the rest in a second step.");
       else setError("Could not link the policy. Try again.");
-    } finally {
-      setBusy(false);
     }
   }
 
@@ -110,16 +117,25 @@ export default function LinkControlsDrawer({ access, policies, start, isOpen, on
       disabledReason={missing || undefined} error={error || undefined}>
       {loadError && (
         <Banner status="error" role="alert" title="Could not load controls."
-          endContent={<Button label="Retry" variant="secondary" onClick={() => void load(null)} />} />
+          endContent={<Button label="Retry" variant="secondary" onClick={() => void controls.refetch()} />} />
+      )}
+      {policies.status === "error" && (
+        <Banner status="error" role="alert" title="Could not load policies."
+          endContent={<Button label="Retry" variant="secondary" onClick={policies.refetch} />} />
       )}
       {!fixedPolicy && (
         <Selector label="Policy" options={policyOptions} value={policyId} onChange={(value) => setPolicyId(value ?? undefined)}
-          hasSearch isDisabled={busy} placeholder="Choose a policy" emptyText="No policies yet." width="100%" />
+          hasSearch isDisabled={busy || !policies.data} isLoading={!policies.data && policies.status !== "error"}
+          placeholder={policies.data ? "Choose a policy" : "Loading policies"} emptyText="No policies yet." width="100%" />
       )}
-      <MultiSelector label="Controls" options={controlOptions} value={chosen} onChange={setChosen}
-        hasSearch searchPlaceholder="Search controls by title" isDisabled={busy || !controls} isLoading={!controls && !loadError}
-        placeholder={controls ? "Choose controls" : "Loading controls"} width="100%" />
-      {nextBefore && <Button label="Load more controls" variant="ghost" onClick={() => void load(nextBefore)} />}
+      <MultiSelector label="Controls" options={controlOptions} value={chosen} onChange={setChosen} triggerDisplay="labels"
+        hasSearch searchPlaceholder="Search controls by title" isDisabled={busy || !controls.data}
+        isLoading={!controls.data && !loadError}
+        placeholder={controls.data ? "Choose controls" : "Loading controls"} width="100%" />
+      {controls.hasNextPage && (
+        <Button label="Load more controls" variant="ghost" isLoading={controls.isFetchingNextPage}
+          onClick={() => void controls.fetchNextPage()} />
+      )}
     </FormDrawer>
   );
 }
