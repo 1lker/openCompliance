@@ -17,6 +17,7 @@ use crate::{
     slack_connector::{
         Config, Install,
         routes::{self, ChoiceRequest},
+        schedule,
     },
 };
 
@@ -177,6 +178,70 @@ async fn a_token_file_install_runs_every_test_and_disconnect_revokes_the_token()
             .await
             .unwrap();
     assert_eq!(left, 0);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_scheduled_run_records_every_test_once_and_waits_for_the_next_due_time() {
+    let pool = database().await;
+    let state = state(&pool);
+    let workspace = access::random_token().unwrap();
+    let operator = session(&pool, &workspace, "priya", Role::Operator).await;
+    let fake = FakeSlack::start(vec![
+        auth_test("T0NORTHWIND"),
+        auth_test("T0NORTHWIND"),
+        (
+            "users.list",
+            200,
+            page(
+                vec![member("U0PRIYA", "Priya Shah", "owner", Some(true))],
+                "",
+            ),
+        ),
+    ])
+    .await;
+    let config = Config::fixture(
+        workspace.clone(),
+        Install::TokenFile(TOKEN.to_owned()),
+        fake.slack.clone(),
+    );
+    routes::start(
+        State(state),
+        Some(Extension(config.clone())),
+        operator,
+        choice(Some(1)),
+    )
+    .await
+    .map_err(|error| error.0)
+    .unwrap();
+
+    assert_eq!(schedule::run_once(&pool, &config).await, Ok(true));
+    let checks: Vec<(String, String)> = sqlx::query_as(
+        "SELECT record.rule_id, checks.status::text FROM connector_check_records record
+         JOIN checks ON checks.workspace_id = record.workspace_id AND checks.id = record.check_id
+         WHERE record.workspace_id = $1 AND record.provider = 'slack' ORDER BY record.rule_id",
+    )
+    .bind(&workspace)
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        checks,
+        [
+            ("slack.admins-2fa-or-sso".to_owned(), "passed".to_owned()),
+            ("slack.all-users-2fa-or-sso".to_owned(), "passed".to_owned()),
+            ("slack.owner-admin-count".to_owned(), "passed".to_owned()),
+        ]
+    );
+    let trigger: String =
+        sqlx::query_scalar("SELECT trigger FROM slack_runs WHERE workspace_id = $1")
+            .bind(&workspace)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(trigger, "scheduled");
+    // The next run is due one interval later, so an immediate second poll runs nothing.
+    assert_eq!(schedule::run_once(&pool, &config).await, Ok(false));
 }
 
 #[tokio::test]
