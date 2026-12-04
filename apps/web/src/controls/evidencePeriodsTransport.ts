@@ -7,7 +7,7 @@ export type EvidencePeriodPage = components["schemas"]["EvidencePeriodPage"];
 export type EvidenceCadence = components["schemas"]["EvidenceCadence"];
 export type EvidenceInterval = components["schemas"]["EvidenceInterval"];
 
-const periodStates = new Set<EvidencePeriod["state"]>(["covered", "gap", "open"]);
+const periodStates = new Set<EvidencePeriod["state"]>(["covered", "gap", "open", "not_required"]);
 
 function isRevision(value: unknown): value is number {
   return isNonNegativeSafeInteger(value) && value >= 1;

@@ -22,7 +22,7 @@ import { useControlEvidencePeriods } from "./useControlEvidencePeriods";
 /** Placeholder rows while the first page loads: the latest period and the two before it. */
 const PENDING_ROWS = ["current", "previous", "earlier"] as const;
 
-const COVERAGE: Record<EvidencePeriod["state"], { label: string; icon: OcIconName; tone: "secondary" | "warning" }> = {
+const COVERAGE: Record<Exclude<EvidencePeriod["state"], "not_required">, { label: string; icon: OcIconName; tone: "secondary" | "warning" }> = {
   covered: { label: "Covered", icon: "oc:periodCovered", tone: "secondary" },
   gap: { label: "Not covered", icon: "oc:periodNotCovered", tone: "warning" },
   open: { label: "Not covered yet", icon: "oc:periodOpen", tone: "secondary" },
@@ -34,27 +34,39 @@ function records(count: number) {
 }
 
 /**
- * Whether evidence covers the period, then the revision it is judged by when that is not the
- * current one, and the records on other revisions: a later revision counts, an earlier one never.
+ * Records on another revision than the period's: a later revision counts and is named with how
+ * many of the counted records it holds, an earlier one never counts.
+ */
+function otherRevisionNote(other: EvidencePeriod["otherRevisionEvidence"][number], counted: number) {
+  if (!other.counted) return `${records(other.evidenceCount)} on revision ${other.revision}, not counted: an earlier revision`;
+  if (other.evidenceCount === counted) return `Recorded on revision ${other.revision}, after this period ended`;
+  return `${other.evidenceCount} of ${records(counted)} on revision ${other.revision}, recorded after this period ended`;
+}
+
+/**
+ * Whether evidence covers the period, or that the revision it is judged by required none, then
+ * that revision when it is not the current one, and the records on other revisions: a later
+ * revision counts, an earlier one never.
  */
 function Coverage({ period, revision }: { period: EvidencePeriod; revision: number }) {
-  const form = COVERAGE[period.state];
+  const form = period.state === "not_required" ? null : COVERAGE[period.state];
+  const count = period.evidenceCount > 0 ? ` · ${records(period.evidenceCount)}` : "";
   return (
     <VStack gap={0.5}>
-      <HStack gap={1.5} vAlign="center" className="oc-status-text">
-        <Icon icon={form.icon} size="sm" color={form.tone} />
-        <Text type="body">
-          {form.label}
-          {period.evidenceCount > 0 && ` · ${records(period.evidenceCount)}`}
-        </Text>
-      </HStack>
-      {period.revision !== revision && (
+      {form ? (
+        <HStack gap={1.5} vAlign="center" className="oc-status-text">
+          <Icon icon={form.icon} size="sm" color={form.tone} />
+          <Text type="body">{form.label}{count}</Text>
+        </HStack>
+      ) : (
+        <Text type="supporting" color="secondary">Not required under revision {period.revision}{count}</Text>
+      )}
+      {form && period.revision !== revision && (
         <Text type="supporting" color="secondary">Judged under revision {period.revision}</Text>
       )}
       {period.otherRevisionEvidence.map((other) => (
         <Text key={other.revision} type="supporting" color="secondary">
-          {`${records(other.evidenceCount)} on revision ${other.revision}, ${other.counted
-            ? "recorded after this period ended" : "not counted: an earlier revision"}`}
+          {otherRevisionNote(other, period.evidenceCount)}
         </Text>
       ))}
     </VStack>

@@ -113,7 +113,8 @@ const periods: EvidencePeriodPage = {
 
 /**
  * The same control after revision 4 took effect this quarter: a record left on revision 3 in this
- * quarter, and the previous quarter's record added on revision 4.
+ * quarter, two earlier quarters with records added on revision 4, and a quarter that ended under
+ * revision 2, which asked for no recurring evidence.
  */
 const revisedPeriods: EvidencePeriodPage = {
   ...periods,
@@ -121,8 +122,12 @@ const revisedPeriods: EvidencePeriodPage = {
   periods: [
     { start: "2026-10-01", end: "2026-12-31", state: "open", revision: 4, evidenceCount: 0,
       otherRevisionEvidence: [{ revision: 3, evidenceCount: 1, counted: false }], request: openRequest },
-    { start: "2026-07-01", end: "2026-09-30", state: "covered", revision: 3, evidenceCount: 1,
+    { start: "2026-07-01", end: "2026-09-30", state: "covered", revision: 3, evidenceCount: 2,
       otherRevisionEvidence: [{ revision: 4, evidenceCount: 1, counted: true }], request: submittedRequest },
+    { start: "2026-04-01", end: "2026-06-30", state: "covered", revision: 3, evidenceCount: 1,
+      otherRevisionEvidence: [{ revision: 4, evidenceCount: 1, counted: true }], request: null },
+    { start: "2026-01-01", end: "2026-03-31", state: "not_required", revision: 2, evidenceCount: 0,
+      otherRevisionEvidence: [{ revision: 1, evidenceCount: 1, counted: false }], request: null },
   ],
 };
 
@@ -197,14 +202,22 @@ test("names the revision behind each period of a revised control and every recor
   await page.route(`**/api/controls/${accessReview.id}/evidence-periods*`, (route) => route.fulfill({ json: revisedPeriods }));
   await page.goto(`/?view=controls&control=${accessReview.id}&revision=1`);
   const rows = page.getByRole("table", { name: "Evidence periods" }).getByRole("row");
-  await expect(rows).toHaveCount(3);
+  await expect(rows).toHaveCount(5);
   await expect(rows.nth(1)).toContainText("Not covered yet");
   await expect(rows.nth(1)).toContainText("1 record on revision 3, not counted");
   await expect(rows.nth(1)).not.toContainText("Judged under");
   await expect(rows.nth(1)).toContainText("Priya Shah");
-  await expect(rows.nth(2)).toContainText("Covered · 1 record");
+  await expect(rows.nth(2)).toContainText("Covered · 2 records");
   await expect(rows.nth(2)).toContainText("Judged under revision 3");
-  await expect(rows.nth(2)).toContainText("1 record on revision 4, recorded after this period ended");
+  await expect(rows.nth(2)).toContainText("1 of 2 records on revision 4, recorded after this period ended");
+  await expect(rows.nth(3)).toContainText("Covered · 1 record");
+  await expect(rows.nth(3)).toContainText("Recorded on revision 4, after this period ended");
+  await expect(rows.nth(3)).not.toContainText("1 record on revision 4");
+  await expect(rows.nth(4)).toContainText("Not required under revision 2");
+  await expect(rows.nth(4)).not.toContainText("Covered");
+  await expect(rows.nth(4)).not.toContainText("Not covered");
+  await expect(rows.nth(4)).not.toContainText("Judged under");
+  await expect(rows.nth(4)).toContainText("1 record on revision 1, not counted");
 });
 
 test("asks for the interval, grace window and assignee only for recurring evidence", async ({ page }) => {
