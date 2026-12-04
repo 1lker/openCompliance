@@ -1649,7 +1649,7 @@ async fn a_revised_control_gets_one_answer_per_period_from_the_list_readiness_an
     assert_eq!(this_month["evidenceCount"], 0);
     assert_eq!(
         this_month["otherRevisionEvidence"],
-        json!([{"revision": 1, "evidenceCount": 1}])
+        json!([{"revision": 1, "evidenceCount": 1, "counted": false}])
     );
     assert_eq!(last_month["state"], "covered", "{last_month}");
     assert_eq!(last_month["revision"], 1);
@@ -1679,6 +1679,107 @@ async fn a_revised_control_gets_one_answer_per_period_from_the_list_readiness_an
     assert_eq!(page["periods"][0]["start"], current.0.to_string());
     assert_eq!(page["periods"][0]["state"], "open");
     assert!(page["periods"][0]["request"].is_object(), "{page}");
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_record_on_a_later_revision_closes_last_month_while_its_grace_is_open() {
+    let fixture = fixture().await;
+    let current = fixture.period("monthly", fixture.today).await;
+    let before = fixture.period("monthly", previous(current.0, 1)).await;
+    let control = fixture
+        .control(
+            "revised-in-grace",
+            "periodic_manual",
+            Some("monthly"),
+            None,
+            None,
+        )
+        .await;
+    // Last month has no record. The control is revised today, inside this month's grace window.
+    fixture
+        .revise_on(control, 2, Some("monthly"), fixture.today)
+        .await;
+    fixture.link(control, 2).await;
+    let grace = (fixture.today - current.0).num_days() + 1;
+    sqlx::query(
+        "UPDATE program_control_revisions
+         SET definition=definition||jsonb_build_object('evidenceGraceDays',$3::integer)
+         WHERE workspace_id=$1 AND control_id=$2 AND revision=2",
+    )
+    .bind(&fixture.workspace)
+    .bind(control)
+    .bind(i32::try_from(grace).unwrap())
+    .execute(&fixture.pool)
+    .await
+    .unwrap();
+    let last_month = |page: &Value| {
+        page["periods"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|period| period["start"] == before.0.to_string())
+            .cloned()
+            .unwrap()
+    };
+    assert_eq!(
+        last_month(&fixture.periods(control, "").await)["state"],
+        "gap"
+    );
+    assert_eq!(
+        fixture.row(control).await["freshness"]["state"],
+        "never_provided"
+    );
+
+    // Last month's record can only be written on the current revision, 2.
+    let (status, body) = call(
+        &fixture.app,
+        &format!("{CONTROLS}/{control}/manual-evidence"),
+        Some(&fixture.operator),
+        Some(json!({
+            "workspaceId":fixture.workspace,"memberId":"operator","requestId":"last-month",
+            "expectedRevision":2,"title":"Access review","documentReference":"access-review-last-month",
+            "documentDigest":format!("sha256:{}","f".repeat(64)),"evidenceOn":before.1,
+            "coversFrom":before.0,"coversTo":before.1
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+
+    // Last month stays judged by revision 1 and the later record covers it.
+    let page = fixture.periods(control, "").await;
+    let closed = last_month(&page);
+    assert_eq!(closed["state"], "covered", "{closed}");
+    assert_eq!(closed["revision"], 1);
+    assert_eq!(closed["evidenceCount"], 1);
+    assert_eq!(
+        closed["otherRevisionEvidence"],
+        json!([{"revision": 2, "evidenceCount": 1, "counted": true}])
+    );
+    assert_eq!(page["periods"][0]["state"], "open", "{page}");
+    // Readiness sees last month covered and this month still open within grace.
+    assert_eq!(fixture.row(control).await["freshness"]["state"], "due_soon");
+    // The job opens nothing for last month, and asks for this month.
+    assert_eq!(
+        job::run_for(&fixture.pool, Some(before.0), Some(&fixture.workspace))
+            .await
+            .unwrap(),
+        0
+    );
+    assert_eq!(fixture.request_rows(control).await, 0);
+    assert_eq!(
+        job::run_for(&fixture.pool, None, Some(&fixture.workspace))
+            .await
+            .unwrap(),
+        1
+    );
+    // This month's record makes the control current, and the list agrees.
+    fixture.record_today(control, 2, "this-month").await;
+    assert_eq!(fixture.row(control).await["freshness"]["state"], "current");
+    assert_eq!(
+        fixture.periods(control, "").await["periods"][0]["state"],
+        "covered"
+    );
 }
 
 #[tokio::test]

@@ -22598,14 +22598,14 @@
           "evidenceCount": {
             "type": "integer",
             "format": "int64",
-            "description": "Evidence records (manual records and linked check results) on the period's revision that\ncover the period and were valid on its last day, or today while it is under way."
+            "description": "Evidence records (manual records and linked check results) on the period's revision or a\nlater one that cover the period and were valid on its last day, or today while it is\nunder way."
           },
           "otherRevisionEvidence": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/OtherRevisionEvidence"
             },
-            "description": "Records on other revisions that would otherwise cover the period, oldest revision first."
+            "description": "Records on revisions other than the period's that cover it, oldest revision first."
           },
           "request": {
             "oneOf": [
@@ -25971,12 +25971,17 @@
       },
       "OtherRevisionEvidence": {
         "type": "object",
-        "description": "Evidence records that cover a period but were recorded on another control revision than the\none the period is judged by. They are shown with the period and never count for it.",
+        "description": "Evidence records that cover a period but were recorded on another control revision than the\none the period is judged by. Records on a later revision count for the period; records on an\nearlier revision never do.",
         "required": [
           "revision",
-          "evidenceCount"
+          "evidenceCount",
+          "counted"
         ],
         "properties": {
+          "counted": {
+            "type": "boolean",
+            "description": "Whether these records count for the period: they are on a later revision."
+          },
           "evidenceCount": {
             "type": "integer",
             "format": "int64"

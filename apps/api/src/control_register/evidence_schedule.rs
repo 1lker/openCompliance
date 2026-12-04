@@ -303,9 +303,10 @@ fn period_revision(workspace: &str, control: &str, range: &str) -> String {
 
 /// SQL: every evidence record of any revision that covers part of the schedule period `range`
 /// (a daterange expression) and is valid on the period's last day, or today while it is under
-/// way, with the `revision` it was recorded on and whether it `counts` for the period: only
-/// records on the period's revision ([`period_revision`]) do. Records on another revision are
-/// listed beside the period and never count for it.
+/// way, with the `revision` it was recorded on, whether that is the period's own revision
+/// ([`period_revision`]) and whether it `counts` for the period. A record counts when it is on
+/// the period's revision or a later one: evidence recorded under newer requirements still covers
+/// a period that ended before them. A record on an earlier revision never counts.
 fn period_evidence(workspace: &str, control: &str, range: &str) -> String {
     let dated = dated_evidence(
         workspace,
@@ -315,8 +316,10 @@ fn period_evidence(workspace: &str, control: &str, range: &str) -> String {
     );
     let judged = period_revision(workspace, control, range);
     format!(
-        "SELECT dated.revision,dated.revision=({judged}) AS counts
-         FROM ({dated}) dated WHERE dated.valid AND dated.covers && {range}"
+        "SELECT dated.revision,dated.revision=period_revision.revision AS own,
+                dated.revision>=period_revision.revision AS counts
+         FROM ({dated}) dated CROSS JOIN (SELECT {judged} AS revision) period_revision
+         WHERE dated.valid AND dated.covers && {range}"
     )
 }
 

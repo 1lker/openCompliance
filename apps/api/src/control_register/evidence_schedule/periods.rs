@@ -71,13 +71,16 @@ enum EvidencePeriodState {
 }
 
 /// Evidence records that cover a period but were recorded on another control revision than the
-/// one the period is judged by. They are shown with the period and never count for it.
+/// one the period is judged by. Records on a later revision count for the period; records on an
+/// earlier revision never do.
 #[derive(Deserialize, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 struct OtherRevisionEvidence {
     /// The control revision the records were recorded on.
     revision: i32,
     evidence_count: i64,
+    /// Whether these records count for the period: they are on a later revision.
+    counted: bool,
 }
 
 #[derive(Deserialize, Serialize, ToSchema)]
@@ -107,10 +110,11 @@ struct EvidencePeriod {
     /// period under way follows the current revision; a period that ended before a revision was
     /// recorded keeps the revision in force then.
     revision: i32,
-    /// Evidence records (manual records and linked check results) on the period's revision that
-    /// cover the period and were valid on its last day, or today while it is under way.
+    /// Evidence records (manual records and linked check results) on the period's revision or a
+    /// later one that cover the period and were valid on its last day, or today while it is
+    /// under way.
     evidence_count: i64,
-    /// Records on other revisions that would otherwise cover the period, oldest revision first.
+    /// Records on revisions other than the period's that cover it, oldest revision first.
     other_revision_evidence: Vec<OtherRevisionEvidence>,
     #[schema(required = true)]
     request: Option<PeriodRequest>,
@@ -222,10 +226,11 @@ pub(crate) async fn list(
                    {covered} AS covered,
                    (SELECT count(*) FILTER (WHERE evidence.counts) FROM ({evidence}) evidence) AS evidence_count,
                    (SELECT COALESCE(jsonb_agg(jsonb_build_object(
-                               'revision',other.revision,'evidenceCount',other.records
+                               'revision',other.revision,'evidenceCount',other.records,'counted',other.counted
                            ) ORDER BY other.revision),'[]'::jsonb)
-                    FROM (SELECT evidence.revision,count(*) AS records FROM ({evidence}) evidence
-                          WHERE NOT evidence.counts GROUP BY evidence.revision) other) AS other_revision_evidence,
+                    FROM (SELECT evidence.revision,count(*) AS records,bool_and(evidence.counts) AS counted
+                          FROM ({evidence}) evidence
+                          WHERE NOT evidence.own GROUP BY evidence.revision) other) AS other_revision_evidence,
                    (SELECT jsonb_build_object(
                         'id',request.id::text,
                         'submitted',NOT {REQUEST_UNSUBMITTED},

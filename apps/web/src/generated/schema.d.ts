@@ -4016,11 +4016,12 @@ export interface components {
             end: string;
             /**
              * Format: int64
-             * @description Evidence records (manual records and linked check results) on the period's revision that
-             *     cover the period and were valid on its last day, or today while it is under way.
+             * @description Evidence records (manual records and linked check results) on the period's revision or a
+             *     later one that cover the period and were valid on its last day, or today while it is
+             *     under way.
              */
             evidenceCount: number;
-            /** @description Records on other revisions that would otherwise cover the period, oldest revision first. */
+            /** @description Records on revisions other than the period's that cover it, oldest revision first. */
             otherRevisionEvidence: components["schemas"]["OtherRevisionEvidence"][];
             request: null | components["schemas"]["PeriodRequest"];
             /**
@@ -4956,9 +4957,12 @@ export interface components {
         Origin: "shipped" | "custom";
         /**
          * @description Evidence records that cover a period but were recorded on another control revision than the
-         *     one the period is judged by. They are shown with the period and never count for it.
+         *     one the period is judged by. Records on a later revision count for the period; records on an
+         *     earlier revision never do.
          */
         OtherRevisionEvidence: {
+            /** @description Whether these records count for the period: they are on a later revision. */
+            counted: boolean;
             /** Format: int64 */
             evidenceCount: number;
             /**
