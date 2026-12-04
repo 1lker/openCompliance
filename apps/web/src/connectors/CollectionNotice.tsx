@@ -1,0 +1,60 @@
+import { Banner } from "@astryxdesign/core/Banner";
+import { Code } from "@astryxdesign/core/Code";
+import { Link } from "@astryxdesign/core/Link";
+import { DateText } from "../ui/DateText";
+import { views } from "../workspace-nav";
+import { providerLabels, type Connector } from "./transport";
+
+export const collectionRefusals = new Map([
+  ["connector_disconnected", "This connector is disconnected. Reconnect it on Connectors to collect."],
+  ["connector_repository_not_selected", "The configured repository is not selected on Connectors. Select it there to collect."],
+]);
+
+/** Why a connector refuses a new collection, from the inventory. */
+export function collectionBlock(connector: Connector | undefined): "disconnected" | "not_selected" | undefined {
+  if (connector?.collection === "disconnected") return "disconnected";
+  if (connector?.collectedResource?.selected === false) return "not_selected";
+}
+
+export function DisconnectedBy({ connector }: { connector: Connector }) {
+  if (!connector.disconnected) return null;
+  return (
+    <>By {connector.disconnected.by.displayName || "a former member"}, <DateText value={connector.disconnected.at} withTime /></>
+  );
+}
+
+/** Tells an operator on a collection screen why its collection controls are off. */
+export function CollectionNotice({ connector }: { connector: Connector }) {
+  const block = collectionBlock(connector);
+  if (!block) return null;
+  const label = providerLabels[connector.provider];
+  const connectorsLink = <Link href={views.connectors.href} type="supporting" color="inherit" hasUnderline>Open Connectors</Link>;
+  if (block === "disconnected") {
+    return (
+      <Banner
+        status="warning"
+        role="status"
+        title={`${label} is disconnected`}
+        description={(
+          <>
+            {connector.disconnected && <><DisconnectedBy connector={connector} />. </>}
+            No run starts until an operator reconnects it. {connectorsLink}
+          </>
+        )}
+      />
+    );
+  }
+  return (
+    <Banner
+      status="warning"
+      role="status"
+      title="The configured repository is not selected"
+      description={(
+        <>
+          <Code size="inherit">{connector.collectedResource?.resource}</Code> is left out of the
+          selection on Connectors. No run is scheduled and manual collection is refused. {connectorsLink}
+        </>
+      )}
+    />
+  );
+}

@@ -178,3 +178,28 @@ test("omits backfillRunId on manual windows and keeps non-checkpoint 409 errors 
   await expect(page.getByText("Start the next window at the checkpoint.")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Use checkpoint as start" })).toHaveCount(0);
 });
+
+test("explains each refusal to collect a window instead of the generic failure", async ({ page }) => {
+  await page.clock.setFixedTime(today);
+  await page.route(connectionPath, (route) => route.fulfill({ json: connection }));
+  const responses = [
+    { status: 409, json: { error: "connector_disconnected" } },
+    { status: 409, json: { error: "connector_repository_not_selected" } },
+    { status: 500, json: { error: "source_unavailable" } },
+  ];
+  await page.route(windowPath, (route) => route.fulfill(responses.shift()));
+  await page.goto("/?view=github");
+  await page.getByLabel("From date (UTC, inclusive)").fill(fromDay);
+  await page.getByLabel("Until date (UTC, exclusive)").fill(untilDay);
+  const messages: string[] = [];
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    await Promise.all([
+      page.waitForResponse(windowPath),
+      page.getByRole("button", { name: "Collect date window" }).click(),
+    ]);
+    const alert = page.getByRole("alert").filter({ hasText: /\S/ });
+    await expect(alert).toHaveCount(1);
+    messages.push(await alert.innerText());
+  }
+  expect(new Set(messages).size).toBe(3);
+});
