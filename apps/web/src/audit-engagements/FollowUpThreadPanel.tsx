@@ -13,7 +13,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import { LifecycleText } from "../ui/status/LifecycleText";
-import { FeedbackKindText } from "./EngagementBadges";
+import { FeedbackKindText } from "./FeedbackKindText";
 import {
   formatSelectionLabel,
   isAuthError,

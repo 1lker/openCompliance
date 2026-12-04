@@ -9,7 +9,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import { DispositionText } from "../ui/status/DispositionText";
-import { FeedbackKindText } from "./EngagementBadges";
+import { FeedbackKindText } from "./FeedbackKindText";
 import { formatSelectionLabel, roleLabel } from "./helpers";
 import type { AuditFeedbackEvent, FeedbackSelection } from "./types";
 
