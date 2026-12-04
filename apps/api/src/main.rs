@@ -344,6 +344,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
         return Ok(());
     }
     if arguments == ["--print-openapi"] {
+        test_catalog::ensure_shipped_valid()?;
         println!("{}", Api::openapi().to_pretty_json()?);
         return Ok(());
     }
@@ -397,7 +398,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
     }
 
     let command = access_command(&arguments)?;
-    test_catalog::ensure_valid(test_catalog::SHIPPED)?;
+    test_catalog::ensure_shipped_valid()?;
     let prowler = if command.is_none() {
         control_register::prowler::configure()?
     } else {

@@ -13,7 +13,10 @@ use crate::{
     audit_engagement::team_open,
     checks::CheckStatus,
     connector_contract::{CoverageReason, CoverageState, Provider, github, health::HealthState},
-    control_register::{LATEST_CONTROL_REVISION, ORIGINAL_DEFINITION, PAGE_SIZE},
+    control_register::{
+        LATEST_CONTROL_REVISION, ORIGINAL_DEFINITION, PAGE_SIZE,
+        starter_controls::library::{Library, LibraryEntry},
+    },
 };
 
 /// Whose results a catalog read may include.
@@ -206,6 +209,28 @@ pub(crate) struct IntendedControl {
     rule_version: String,
 }
 
+/// A starter library entry that names the rule and that the workspace has not adopted:
+/// adopting it gives the workspace a control the rule is meant to evidence.
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = TestStarterControl)]
+pub(crate) struct StarterControl {
+    entry_id: String,
+    title: String,
+}
+
+/// A control the workspace adopted from a starter entry that names the rule, whose current
+/// revision no longer names it.
+#[derive(Debug, Serialize, ToSchema)]
+#[schema(as = TestDetachedControl)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct DetachedControl {
+    control_id: String,
+    title: String,
+    /// The control's current revision.
+    control_revision: i32,
+}
+
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[schema(as = TestRuleDetail)]
@@ -219,6 +244,12 @@ pub(crate) struct RuleDetail {
     controls: Vec<PinnedControl>,
     /// Controls whose current revision names this rule, whether or not it has run.
     intended_controls: Vec<IntendedControl>,
+    /// Starter library entries that name this rule and that the workspace has not adopted,
+    /// which give intended controls once adopted.
+    starter_controls: Vec<StarterControl>,
+    /// Controls adopted from a starter entry that names this rule whose current revision no
+    /// longer names it, so adopting the entry again is not possible.
+    detached_controls: Vec<DetachedControl>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) access: Option<Member>,
 }
@@ -412,7 +443,12 @@ async fn latest_results(
     .await
 }
 
-fn entry(catalog_rule: &CatalogRule, sources: &Sources, scopes: Vec<ScopeState>) -> CatalogEntry {
+fn entry(
+    catalog_rule: &CatalogRule,
+    library: &'static Library,
+    sources: &Sources,
+    scopes: Vec<ScopeState>,
+) -> CatalogEntry {
     let provider = catalog_rule.provider();
     let connector_health = sources.health(provider);
     let state = if connector_health == HealthState::NotConfigured {
@@ -435,7 +471,7 @@ fn entry(catalog_rule: &CatalogRule, sources: &Sources, scopes: Vec<ScopeState>)
         resource_scope: catalog_rule.resource_scope,
         cadence,
         requirements: catalog_rule
-            .requirements
+            .requirements(library)
             .iter()
             .filter_map(|requirement| {
                 let (framework_name, title) = requirement_names(requirement)?;
@@ -463,6 +499,7 @@ pub(crate) async fn catalog(
     viewer: Viewer<'_>,
     sources: &Sources,
     rules: &[CatalogRule],
+    library: &'static Library,
 ) -> Result<Catalog, sqlx::Error> {
     let mut by_rule: BTreeMap<String, Vec<ResultRow>> = BTreeMap::new();
     for row in latest_results(connection, viewer, None).await? {
@@ -480,7 +517,7 @@ pub(crate) async fn catalog(
         if viewer.reviewer.is_some() && !recorded && scopes.is_empty() {
             continue;
         }
-        entries.push(entry(catalog_rule, sources, scopes));
+        entries.push(entry(catalog_rule, library, sources, scopes));
     }
     let unknown = by_rule
         .into_iter()
@@ -533,6 +570,68 @@ async fn intended_controls(
 }
 
 #[derive(FromRow)]
+struct AdoptedRow {
+    library_entry_id: String,
+    control_id: String,
+    title: String,
+    control_revision: i32,
+    rule_version: Option<String>,
+}
+
+/// The starter entries that name the rule and that the workspace has not adopted, and the
+/// controls it adopted from one whose current revision no longer names the rule. An adopted
+/// entry is never offered again, as the adoption itself refuses it.
+async fn starter_and_detached_controls(
+    connection: &mut PgConnection,
+    viewer: Viewer<'_>,
+    catalog_rule: &CatalogRule,
+    library: &'static Library,
+) -> Result<(Vec<StarterControl>, Vec<DetachedControl>), sqlx::Error> {
+    let entries: Vec<&LibraryEntry> = catalog_rule.starter_entries(library).collect();
+    let entry_ids: Vec<&str> = entries.iter().map(|entry| entry.id.as_str()).collect();
+    let adopted: Vec<AdoptedRow> = sqlx::query_as(&format!(
+        "SELECT adopted.library_entry_id, c.id::text AS control_id,
+                COALESCE(latest.revision, 1) AS control_revision,
+                snapshot.definition->>'title' AS title,
+                snapshot.definition->>'automatedRule' AS rule_version
+         FROM control_adoption_entries adopted
+         JOIN program_controls c ON (c.workspace_id, c.id) = (adopted.workspace_id, adopted.control_id)
+         {LATEST_CONTROL_REVISION}
+         CROSS JOIN LATERAL (
+             SELECT COALESCE(latest.definition, {ORIGINAL_DEFINITION}) AS definition
+         ) snapshot
+         WHERE adopted.workspace_id = $1 AND adopted.library_entry_id = ANY($2)
+         ORDER BY c.id"
+    ))
+    .bind(viewer.workspace)
+    .bind(&entry_ids)
+    .fetch_all(connection)
+    .await?;
+    let starter = entries
+        .into_iter()
+        .filter(|entry| !adopted.iter().any(|row| row.library_entry_id == entry.id))
+        .map(|entry| StarterControl {
+            entry_id: entry.id.clone(),
+            title: entry.title.clone(),
+        })
+        .collect();
+    let detached = adopted
+        .into_iter()
+        .filter(|row| {
+            !row.rule_version
+                .as_deref()
+                .is_some_and(|version| catalog_rule.knows_version(version))
+        })
+        .map(|row| DetachedControl {
+            control_id: row.control_id,
+            title: row.title,
+            control_revision: row.control_revision,
+        })
+        .collect();
+    Ok((starter, detached))
+}
+
+#[derive(FromRow)]
 struct RunRow {
     check_id: String,
     title: String,
@@ -558,12 +657,14 @@ impl From<sqlx::Error> for DetailError {
 }
 
 /// One rule's entry, a page of its visible runs newest first, and, for operators,
-/// the controls that pin one of its checks.
+/// the controls that pin one of its checks, the controls that name it and the starter
+/// entries that would add one.
 pub(crate) async fn rule(
     connection: &mut PgConnection,
     viewer: Viewer<'_>,
     sources: &Sources,
     rules: &[CatalogRule],
+    library: &'static Library,
     rule_id: &str,
     after: Option<&str>,
 ) -> Result<RuleDetail, DetailError> {
@@ -661,17 +762,25 @@ pub(crate) async fn rule(
         .fetch_all(&mut *connection)
         .await?
     };
-    let intended_controls = if viewer.reviewer.is_some() {
-        Vec::new()
+    let (intended_controls, starter_controls, detached_controls) = if viewer.reviewer.is_some() {
+        (Vec::new(), Vec::new(), Vec::new())
     } else {
-        intended_controls(connection, viewer, catalog_rule).await?
+        let (starter_controls, detached_controls) =
+            starter_and_detached_controls(connection, viewer, catalog_rule, library).await?;
+        (
+            intended_controls(connection, viewer, catalog_rule).await?,
+            starter_controls,
+            detached_controls,
+        )
     };
     Ok(RuleDetail {
-        entry: entry(catalog_rule, sources, scopes),
+        entry: entry(catalog_rule, library, sources, scopes),
         runs,
         next_after: next_after.flatten(),
         controls,
         intended_controls,
+        starter_controls,
+        detached_controls,
         access: None,
     })
 }
