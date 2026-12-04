@@ -8,7 +8,8 @@
 # It creates an app registration and its service principal, assigns Reader on each
 # subscription, writes a new client secret to a file readable only by you
 # (mode 0600) without printing it, and prints the settings to add to the server. It grants
-# no write permission. Running it again reuses the app registration and adds a new secret.
+# no write permission. Running it again reuses the app registration, only when exactly one
+# app has the name and you own it, and adds a new secret.
 set -euo pipefail
 
 name="open-compliance-read-only"
@@ -47,12 +48,24 @@ for subscription in "${subscriptions[@]}"; do
   fi
 done
 
-app_id="$(az ad app list --display-name "$name" --query '[0].appId' --output tsv)"
-if [ -z "$app_id" ]; then
+found="$(az ad app list --display-name "$name" --query '[].appId' --output tsv)"
+if [ -z "$found" ]; then
   app_id="$(az ad app create --display-name "$name" --sign-in-audience AzureADMyOrg --query appId --output tsv)"
   echo "Created app registration $name ($app_id)."
 else
-  echo "Using the existing app registration $name ($app_id)."
+  # An app of the same name may belong to someone else and hold more than Reader: reuse only
+  # the one app of that name that the signed-in user owns.
+  if [ "$(printf '%s\n' "$found" | wc -l | tr -d ' ')" != 1 ]; then
+    echo "More than one app registration is named $name. Choose a new --name." >&2
+    exit 1
+  fi
+  app_id="$found"
+  me="$(az ad signed-in-user show --query id --output tsv)"
+  if ! az ad app owner list --id "$app_id" --query '[].id' --output tsv | grep -qxF "$me"; then
+    echo "The app registration $name ($app_id) exists and you do not own it. Choose a new --name." >&2
+    exit 1
+  fi
+  echo "Using the existing app registration $name ($app_id), which you own."
 fi
 principal="$(az ad sp list --filter "appId eq '$app_id'" --query '[0].id' --output tsv)"
 if [ -z "$principal" ]; then
@@ -72,10 +85,19 @@ for subscription in "${subscriptions[@]}"; do
   done
 done
 
+# The secret goes to a temporary file beside the target and is moved into place only when the
+# reset succeeds, so a failed reset leaves no empty secret file behind.
 umask 077
-az ad app credential reset --id "$app_id" --append --display-name open-compliance \
-  --query password --output tsv > "$secret_file"
-chmod 600 "$secret_file"
+pending="$(mktemp "$(dirname "$secret_file")/.open-compliance-azure-secret.XXXXXX")"
+trap 'rm -f "$pending"' EXIT
+if ! az ad app credential reset --id "$app_id" --append --display-name open-compliance \
+  --query password --output tsv > "$pending" || [ ! -s "$pending" ]; then
+  echo "The client secret could not be created; no secret file was written." >&2
+  exit 1
+fi
+chmod 600 "$pending"
+mv "$pending" "$secret_file"
+trap - EXIT
 echo "Wrote a new client secret to $secret_file (mode 0600). It is not shown here."
 
 joined="$(IFS=,; echo "${subscriptions[*]}")"
