@@ -16,7 +16,8 @@ use utoipa::ToSchema;
 
 use crate::oidc_routes::setting;
 
-/// Smallest window a split may produce, in whole seconds.
+/// Shortest part a refused window is cut down to, in whole seconds. The rest of the window after
+/// a cut may be shorter.
 pub(crate) const SMALLEST_WINDOW_SETTING: &str =
     "OPEN_COMPLIANCE_COLLECTION_SMALLEST_WINDOW_SECONDS";
 /// Wait after a rate-limited response that names none.
@@ -245,7 +246,8 @@ pub(crate) async fn catch_up<C: WindowCollector>(
 }
 
 /// Where a refused window splits: at the end the source says fits, or at its midpoint
-/// when the source cannot tell. A part shorter than the smallest window is never produced.
+/// when the source cannot tell. The part that ends at the split is never shorter than the
+/// smallest window; the rest of the window after it may be.
 fn split(
     start: DateTime<Utc>,
     end: DateTime<Utc>,

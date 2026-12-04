@@ -50,7 +50,7 @@ The schedule view and the workspace overview show whether collection is current:
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
-| `OPEN_COMPLIANCE_COLLECTION_SMALLEST_WINDOW_SECONDS` | `1`, GitHub's merge-time resolution | Smallest window a split may produce, in whole seconds (at least 1) |
+| `OPEN_COMPLIANCE_COLLECTION_SMALLEST_WINDOW_SECONDS` | `1`, GitHub's merge-time resolution | Shortest part a refused window is cut down to, in whole seconds (at least 1); the rest of the window after a cut may be shorter |
 | `OPEN_COMPLIANCE_COLLECTION_BACKOFF_MIN_SECONDS` | `60`, GitHub's wait when a rate-limited response names none | Wait after a rate-limited response that names no wait |
 | `OPEN_COMPLIANCE_COLLECTION_BACKOFF_MAX_SECONDS` | `60`, the 180-second lease less one 120-second attempt | Longest rate-limit wait slept inside one run; a longer wait ends the run |
 | `OPEN_COMPLIANCE_COLLECTION_INCOMPLETE_RUNS_ALERT` | `1`, the first incomplete run of a streak | Consecutive incomplete runs that record a collection alert (at least 1) |
