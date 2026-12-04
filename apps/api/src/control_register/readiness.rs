@@ -39,7 +39,7 @@ struct ReadinessScopeEntry {
 #[derive(Deserialize, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 enum RecordedEvidenceStatus {
-    /// Fresh (current or due soon) evidence on the current revision.
+    /// Fresh evidence: the control's freshness is current or due soon.
     Current,
     /// Evidence on the current revision, none of it fresh: not counted as evidenced.
     Stale,

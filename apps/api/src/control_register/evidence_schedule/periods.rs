@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, PgConnection, types::Json as DbJson};
 use utoipa::ToSchema;
 
-use super::{EvidenceCadence, EvidenceInterval, period_evidence};
+use super::{EvidenceCadence, EvidenceInterval, period_answer, period_evidence, period_revision};
 use crate::{
     ApiError, ApiFailure, AppState,
     access::{self, Member},
@@ -32,6 +32,15 @@ use crate::{
 /// still act as an operator is a separate check next to it.
 pub(crate) fn person(member: &str) -> String {
     crate::people::person_json("$1", member)
+}
+
+/// SQL predicate: member `member` of the workspace (`$1`) may still be asked for evidence, as an
+/// operator.
+fn active_operator(member: &str) -> String {
+    format!(
+        "EXISTS (SELECT 1 FROM workspace_members member
+                 WHERE (member.workspace_id,member.member_id)=($1,{member}) AND member.role='operator')"
+    )
 }
 
 /// SQL: the current definition of control `$2` in workspace `$1` with its revision and the
@@ -53,12 +62,27 @@ pub(crate) use crate::people::PersonRef;
 #[derive(Clone, Copy, Deserialize, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 enum EvidencePeriodState {
-    /// At least one evidence record covers the period.
+    /// Evidence on the period's revision or a later one covers the period.
     Covered,
-    /// The period ended without evidence.
+    /// The period ended without evidence on its revision.
     Gap,
-    /// The current period, with no evidence yet.
+    /// The current period, with no evidence on the current revision yet.
     Open,
+    /// The revision the period is judged by asks for no recurring evidence, so none was required.
+    NotRequired,
+}
+
+/// Evidence records that cover a period but were recorded on another control revision than the
+/// one the period is judged by. Records on a later revision count for the period; records on an
+/// earlier revision never do.
+#[derive(Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+struct OtherRevisionEvidence {
+    /// The control revision the records were recorded on.
+    revision: i32,
+    evidence_count: i64,
+    /// Whether these records count for the period: they are on a later revision.
+    counted: bool,
 }
 
 #[derive(Deserialize, Serialize, ToSchema)]
@@ -69,6 +93,8 @@ struct PeriodRequest {
     /// Not submitted and past its due date, by the same rule as every other overdue list.
     overdue: bool,
     assignee: PersonRef,
+    /// Whether the assignee may still be asked for evidence, as an operator of the workspace.
+    assignee_active: bool,
     /// The named assignee who was no longer an active operator when the request was made.
     #[schema(required = true)]
     reassigned_from: Option<PersonRef>,
@@ -82,9 +108,16 @@ struct EvidencePeriod {
     /// Last day of the period.
     end: NaiveDate,
     state: EvidencePeriodState,
-    /// Evidence records (manual records and linked check results) of any control revision that
-    /// cover the period and were valid on its last day, or today while it is under way.
+    /// The control revision the period is judged by: the one in force on its last day. The
+    /// period under way follows the current revision; a period that ended before a revision was
+    /// recorded keeps the revision in force then.
+    revision: i32,
+    /// Evidence records (manual records and linked check results) on the period's revision or a
+    /// later one that cover the period and were valid on its last day, or today while it is
+    /// under way.
     evidence_count: i64,
+    /// Records on revisions other than the period's that cover it, oldest revision first.
+    other_revision_evidence: Vec<OtherRevisionEvidence>,
     #[schema(required = true)]
     request: Option<PeriodRequest>,
 }
@@ -100,6 +133,7 @@ pub(crate) struct PeriodQuery {
 #[derive(FromRow)]
 struct PeriodSnapshot {
     as_of: DateTime<Utc>,
+    revision: i32,
     cadence: Option<String>,
     evidence_interval: Option<String>,
     periods: DbJson<Vec<EvidencePeriod>>,
@@ -110,6 +144,8 @@ struct PeriodSnapshot {
 pub(crate) struct EvidencePeriodPage {
     access: Member,
     as_of: DateTime<Utc>,
+    /// The control's current revision.
+    revision: i32,
     #[schema(required = true)]
     evidence_cadence: Option<EvidenceCadence>,
     #[schema(required = true)]
@@ -171,11 +207,12 @@ pub(crate) async fn list(
     require_control(&mut tx, &member, id, false).await?;
     let current = current_definition();
     let assignee = person("request.assignee_member_id");
+    let assignee_active = active_operator("request.assignee_member_id");
     let reassigned = person("period.reassigned_from_member_id");
     let overdue = date_overdue("request.due_on");
-    // Valid on the period's last day, or today while the period is under way: for the current
-    // period this is the rule freshness applies.
-    let evidence = period_evidence("$1", "$2", None, "periods.range");
+    let judged = period_revision("$1", "$2", "periods.range");
+    let answer = period_answer("$1", "$2", "periods.range");
+    let evidence = period_evidence("$1", "$2", "periods.range");
     let snapshot = sqlx::query_as::<_, PeriodSnapshot>(&format!(
         "WITH control AS MATERIALIZED ({current}),
          periods AS (
@@ -187,25 +224,35 @@ pub(crate) async fn list(
          ), described AS (
             SELECT lower(periods.range) AS start,upper(periods.range)-1 AS last_day,
                    upper(periods.range)<={TODAY_UTC} AS ended,
-                   (SELECT count(*) FROM ({evidence}) evidence) AS evidence_count,
+                   (SELECT judged.revision FROM ({judged}) judged) AS revision,
+                   {answer} AS answer,
+                   (SELECT count(*) FILTER (WHERE evidence.counts) FROM ({evidence}) evidence) AS evidence_count,
+                   (SELECT COALESCE(jsonb_agg(jsonb_build_object(
+                               'revision',other.revision,'evidenceCount',other.records,'counted',other.counted
+                           ) ORDER BY other.revision),'[]'::jsonb)
+                    FROM (SELECT evidence.revision,count(*) AS records,bool_and(evidence.counts) AS counted
+                          FROM ({evidence}) evidence
+                          WHERE NOT evidence.own GROUP BY evidence.revision) other) AS other_revision_evidence,
                    (SELECT jsonb_build_object(
                         'id',request.id::text,
                         'submitted',NOT {REQUEST_UNSUBMITTED},
                         'overdue',{REQUEST_UNSUBMITTED} AND {overdue},
-                        'assignee',{assignee},'reassignedFrom',{reassigned},'dueOn',request.due_on)
+                        'assignee',{assignee},'assigneeActive',{assignee_active},
+                        'reassignedFrom',{reassigned},'dueOn',request.due_on)
                     FROM control_evidence_request_periods period
                     JOIN control_evidence_requests request
                       ON (request.workspace_id,request.control_id,request.id)=(period.workspace_id,period.control_id,period.evidence_request_id)
                     WHERE (period.workspace_id,period.control_id)=($1,$2) AND period.period_start=lower(periods.range)) AS request
             FROM periods
          )
-         SELECT statement_timestamp() AS as_of,
+         SELECT statement_timestamp() AS as_of,control.revision,
                 control.definition->>'evidenceCadence' AS cadence,
                 control.definition->>'evidenceInterval' AS evidence_interval,
                 COALESCE((SELECT jsonb_agg(jsonb_build_object(
                     'start',start,'end',last_day,
-                    'state',CASE WHEN evidence_count>0 THEN 'covered' WHEN ended THEN 'gap' ELSE 'open' END,
-                    'evidenceCount',evidence_count,'request',request
+                    'state',CASE WHEN answer<>'uncovered' THEN answer WHEN ended THEN 'gap' ELSE 'open' END,
+                    'revision',revision,'evidenceCount',evidence_count,
+                    'otherRevisionEvidence',other_revision_evidence,'request',request
                 ) ORDER BY start DESC) FROM described),'[]'::jsonb) AS periods
          FROM control"
     ))
@@ -229,6 +276,7 @@ pub(crate) async fn list(
     Ok(Json(EvidencePeriodPage {
         access: member,
         as_of: snapshot.as_of,
+        revision: snapshot.revision,
         evidence_cadence: parse(snapshot.cadence)?,
         evidence_interval: parse(snapshot.evidence_interval)?,
         periods,
@@ -279,7 +327,7 @@ pub(crate) struct RequestedPeriod {
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Origin or session binding refused", body = ApiError),
         (status = 404, description = "Control unavailable in this scope", body = ApiError),
-        (status = 409, description = "Revision changed, no periodic schedule, the period overlaps a requested period, or the request ID conflicts", body = ApiError),
+        (status = 409, description = "Revision changed, no periodic schedule, the period required no evidence under the revision it is judged by, the period overlaps a requested period, or the request ID conflicts", body = ApiError),
         (status = 500, description = "Period request could not be recorded", body = ApiError)
     )
 )]
@@ -361,6 +409,9 @@ pub(crate) async fn request(
             return Err(api_error(StatusCode::CONFLICT, "period_overlaps"));
         }
         PeriodRequestOutcome::NotPeriodStart => return Err(invalid()),
+        PeriodRequestOutcome::NotRequired => {
+            return Err(api_error(StatusCode::CONFLICT, "period_not_required"));
+        }
         PeriodRequestOutcome::RevisionChanged => {
             return Err(api_error(StatusCode::CONFLICT, "revision_changed"));
         }
@@ -434,10 +485,14 @@ pub(super) struct PeriodRequestInput<'a> {
 }
 
 pub(super) enum PeriodRequestOutcome {
-    Created { revision: i32 },
+    Created {
+        revision: i32,
+    },
     NoSchedule,
     Overlaps,
     NotPeriodStart,
+    /// The revision the period is judged by asks for no recurring evidence ([`period_answer`]).
+    NotRequired,
     RevisionChanged,
 }
 
@@ -448,6 +503,7 @@ struct PeriodPlan {
     period_start: Option<NaiveDate>,
     period_end: Option<NaiveDate>,
     future: bool,
+    not_required: bool,
     overlaps: bool,
     assignee: String,
     reassigned_from: Option<String>,
@@ -456,9 +512,10 @@ struct PeriodPlan {
     revised_by_member_id: String,
 }
 
-/// Requests evidence for one period of the control's schedule. The caller holds the control row
-/// lock, so the overlap check and the insert see one committed state; the period keys in the
-/// database back this up, and a violation reads as an overlap. The request goes to the named
+/// Requests evidence for one period of the control's schedule that requires evidence under the
+/// revision it is judged by ([`period_answer`]). The caller holds the control row lock, so the
+/// overlap check and the insert see one committed state; the period keys in the database back
+/// this up, and a violation reads as an overlap. The request goes to the named
 /// assignee while they are an active operator, otherwise to the control owner with the
 /// assignee recorded as `reassigned_from`. It is due a grace window after the period starts
 /// or, when asked later, after the day it is made, and never on the day it is made: without a
@@ -482,6 +539,7 @@ pub(super) async fn request_period(
          SELECT schedule.revision,schedule.periodic,
                 lower(schedule.range) AS period_start,upper(schedule.range)-1 AS period_end,
                 COALESCE(lower(schedule.range)>{TODAY_UTC},FALSE) AS future,
+                COALESCE({answer}='not_required',FALSE) AS not_required,
                 EXISTS (SELECT 1 FROM control_evidence_request_periods existing
                         WHERE (existing.workspace_id,existing.control_id)=($1,$2)
                           AND daterange(existing.period_start,existing.period_end,'[]') && schedule.range) AS overlaps,
@@ -494,10 +552,10 @@ pub(super) async fn request_period(
                 schedule.revised_by_member_id
          FROM schedule
          CROSS JOIN LATERAL (
-            SELECT EXISTS (SELECT 1 FROM workspace_members member
-                           WHERE (member.workspace_id,member.member_id)=($1,schedule.named)
-                             AND member.role='operator') AS named_active
-         ) assignee"
+            SELECT {named_active} AS named_active
+         ) assignee",
+        named_active = active_operator("schedule.named"),
+        answer = period_answer("$1", "$2", "schedule.range"),
     ))
     .bind(input.workspace)
     .bind(input.control)
@@ -523,6 +581,9 @@ pub(super) async fn request_period(
     };
     if plan.future || (input.exact_start && input.day != Some(period_start)) {
         return Ok(PeriodRequestOutcome::NotPeriodStart);
+    }
+    if plan.not_required {
+        return Ok(PeriodRequestOutcome::NotRequired);
     }
     if plan.overlaps {
         return Ok(PeriodRequestOutcome::Overlaps);
