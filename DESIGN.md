@@ -14,7 +14,7 @@ Sources used: the component inventory and interaction census of 4 Dec 2026, the 
 4. **Quiet by default.** A status is a word with a small mark. A badge exists for exactly two states in the whole product (section 2.3).
 5. **The URL says what is open.** Reload, Back and a copied link all give the same screen.
 
-`pnpm --dir apps/web lint` enforces only the stylesheet-import and inline-`style` part of rules 1 and 2, and the feedback forms of section 4.5, locally (no workflow runs it). It refuses a stylesheet import outside `apps/web/src/ui`, `src/main.tsx` and the allowlist in `apps/web/eslint.config.js`, and any new inline `style`; outside `src/ui` it also refuses `useToast` and a lazy toast import (screens call `useActionToast` from `src/ui/feedback.ts`), `purpose="form"` on anything but a `Dialog`, in any spelling (a form drawer is `FormDrawer`, which builds the one footer of section 1.6), `role="alert"` on anything but a `Banner` (in any spelling, or as a property of an object literal) and `status="success"` on any element, and `tests/lint-rules.spec.ts` lints a fixture of every spelling; `tests/design-language.spec.ts` also fails on an `@import` inside a stylesheet under `src`. It does not check which properties a module's CSS sets (rule 2) or whether a job has one implementation (rule 1). It cannot stop the two lists from growing: a line added to the allowlist, or a count raised in `eslint-suppressions.json` (`eslint --suppress-rule` does that), passes lint and shows only in the diff, and a reviewer refuses a diff that adds to either. Each list shrinks by deleting a line when its family moves to the shared layer. The header of `eslint.config.js` lists what lint cannot see.
+`pnpm --dir apps/web lint` enforces only the stylesheet-import and inline-`style` part of rules 1 and 2, and the feedback forms of section 4.5, locally (no workflow runs it). It refuses a stylesheet import outside `apps/web/src/ui`, `src/main.tsx` and the allowlist in `apps/web/eslint.config.js`, and any new inline `style`; outside `src/ui` it also refuses `useToast` and a lazy toast import (screens call `useActionToast` from `src/ui/feedback.ts`), an import of Astryx's `Drawer` anywhere but `apps/web/src/ui/overlay` (a form drawer is `FormDrawer`, which builds the one footer of section 1.6, and a read-only side panel is `InfoDrawer`), `role="alert"` on anything but a `Banner` (as an attribute or as a property of an object literal) and `status="success"` on any element, and `tests/lint-rules.spec.ts` lints a fixture for each; `tests/design-language.spec.ts` also fails on an `@import` inside a stylesheet under `src`. It does not check which properties a module's CSS sets (rule 2) or whether a job has one implementation (rule 1). It cannot stop the two lists from growing: a line added to the allowlist, or a count raised in `eslint-suppressions.json` (`eslint --suppress-rule` does that), passes lint and shows only in the diff, and a reviewer refuses a diff that adds to either. Each list shrinks by deleting a line when its family moves to the shared layer. The header of `eslint.config.js` lists what lint cannot see.
 
 ---
 
@@ -126,17 +126,19 @@ One component, `FormDrawer`, for every create and edit.
 | Size | `width` | Used for |
 | --- | --- | --- |
 | `default` | prop omitted, so the Astryx default applies and follows upgrades | Every peek and every ordinary form |
-| `wide` | `"50%"`, the string form the Drawer doc shows, and pattern 9's "about half the viewport" | A form with a paragraph-length text field (policy text, report summary), a record picker, a stepped form |
+| `wide` | `"max(50%, 400px)"`: half the viewport, pattern 9's "about half the viewport", and never narrower than `default` | A form with a paragraph-length text field (policy text, report summary), a record picker, a stepped form |
 
-No drawer passes a pixel or rem width. The eight current values (400, 480 ×4, 520, `36rem`, `40rem`) are deleted. Below 640 px every drawer fills the width (`experimental.isFullWidthOnMobile`, set in the wrapper only, so a change in Astryx is a one-file fix).
+No screen passes a width; the wrapper alone sets it. Half the viewport is 384 px at 768, less than the 400 px `default`, so `wide` takes the larger of the two. Astryx exports no token for its default, so `src/ui/overlay/widths.ts` holds the 400 and `tests/form-drawer.spec.ts` measures a default and a wide drawer to catch a change in Astryx. The eight old values (400, 480 ×4, 520, `36rem`, `40rem`) are deleted. Below 640 px every drawer fills the width (`experimental.isFullWidthOnMobile`, set in the wrapper only, so a change in Astryx is a one-file fix).
 
 **Composition.** `Drawer purpose="form"` → `Layout` with slots → `DrawerHeader` (title; subtitle says what is saved: `Saves revision 5 of CTL-01`) → `LayoutContent` with `FormLayout defaultOptionality="required"` → `LayoutFooter`. The footer only pins when the content is a `Layout` with slot props.
 
-**Footer.** End-aligned (Drawer and Dialog docs: footer actions "aligned to the end"). Order: disabled-reason text, `Cancel` (ghost), any secondary action (`Back` in a stepped drawer, `Save changes` beside `Approve`), the one primary. The primary is a verb plus object: `Save control`, `Add risk`, `Upload document`. Never `Submit`, never a secondary-styled submit.
+**Footer.** End-aligned (Drawer and Dialog docs: footer actions "aligned to the end"). The disabled-reason text has its own line above the buttons (`role="status"`), so a long reason never pushes a button onto a second row. The buttons are one row, in this order: `Cancel` (ghost), any secondary action (`Back` in a stepped drawer, `Save changes` beside `Approve`), the one primary. The primary is a verb plus object: `Save control`, `Add risk`, `Upload document`. Never `Submit`, never a secondary-styled submit.
 
 **Fields.** Mark only optional fields. Validate on blur and on submit. Each message sits under its own field through the input's `status`. On submit, focus moves to the first invalid field. An error that belongs to no field is an error `Banner` at the top of the drawer.
 
 **Dirty close.** `Esc`, `Cancel`, the close button, Back and any link, while input has changed, open an `AlertDialog`: title `Discard changes?`, description `What you entered in <form title> will be lost.`, action `Discard changes`, cancel `Keep editing` (focus starts there). With no change, the drawer just closes. (The Dialog doc allows exactly this nesting: an `AlertDialog` over a dialog.)
+
+**Read-only panels.** A side panel that takes no input is `InfoDrawer` (`purpose="info"`): a header with its close button, the content, and an optional end-aligned footer. Astryx's `Drawer` is imported only by `FormDrawer` and `InfoDrawer` in `apps/web/src/ui/overlay`.
 
 **Peek plus form.** Editing from a peek hides the peek and shows the form drawer in its place; saving or cancelling brings the peek back. Two drawers are never visible at once.
 
@@ -417,6 +419,7 @@ Astryx `Heading` takes its size from `level`. Its `type` prop only offers displa
 | An async result with no visible change | `useAnnounce` |
 
 - `LayerProvider`, the Astryx app-level host that mounts the `ToastViewport`, is mounted once in `App.tsx`.
+- A form drawer closes every toast on screen as it opens (`clearToasts` in `feedback.ts`), because a toast sits in the corner where the drawer's pinned footer is and would cover `Cancel` and the primary. The confirmation has done its job once the person starts the next task, and the result stays on the page.
 - Text is never coloured to signal an error and never carries `role="alert"` as a bare paragraph. The 33 alert paragraphs and about 20 success paragraphs go.
 - `role="alert"` only on a banner the person must act on now.
 - A banner that holds the screen's only next step (`Retry`, `Search older remediations`) cannot be dismissed. Only a purely informational banner, one with no action, is `isDismissable`. The action keeps its whole label: on a narrow row it wraps onto a second line and never ends in an ellipsis.
@@ -507,6 +510,7 @@ Existing and kept as they are: `format.ts`, `DateText`, `DateField`, `Identifier
 | `overlay/PeekPanel` | `Drawer hasScrim={false}`, `Layout`, `DrawerHeader` | `label`, `isOpen`, `onClose`, `onPrevious?`, `onNext?`, `children` | Five split grids, the inline Controls detail |
 | `record/RecordPeek` | `PeekPanel`, `MetadataList`, `LifecycleText`, `Person`, `DueText` | `title`, `reference`, `kind`, `status`, `facts`, `tabs?: {label, count, href}[]`, `primaryAction?`, `pageHref?`, `menuItems?` | Detail sheets |
 | `overlay/FormDrawer` | `Drawer purpose="form"`, `Layout`, `DrawerHeader`, `FormLayout`, `Banner`, `LayoutFooter`, `Stepper`, `AlertDialog` | `title`, `subtitle?`, `size?: "default" \| "wide"`, `isOpen`, `onClose`, `onSubmit`, `submitLabel`, `isSubmitting`, `isDirty`, `error?`, `disabledReason?`, `steps?` | 28 inline forms, 9 form shells, 3 flex shims |
+| `overlay/InfoDrawer` | `Drawer purpose="info"`, `Layout`, `DrawerHeader` | `title`, `subtitle?`, `isOpen`, `onClose`, `isBusy?`, `footer?`, `children` | The handoff export panel's own drawer |
 | `overlay/ConfirmDialog` | `AlertDialog` | `title`, `consequence`, `actionLabel`, `onConfirm` (async), `isOpen`, `onClose` | Per-module alert dialogs, inline confirm panels |
 | `overlay/ReasonDialog` | `Dialog purpose="form"`, `Layout`, `TextArea`, `Banner` | as above plus `reasonLabel` | `RetireScopeDialog` shape |
 | `register/RegisterTable` | `Table`, `Link`, `Pagination`, `EmptyState`, `Skeleton` | `rows`, `columns` (presets), `titleHref`, `currentId`, `rowMenu?`, `hasMore`, `getPageHref`, `emptyState`, `selection?` | Each module's table, title-button CSS, scroll wrappers |
@@ -526,7 +530,7 @@ Existing and kept as they are: `format.ts`, `DateText`, `DateField`, `Identifier
 | `AccountMenu` | `Person`, `DropdownMenu` | `person`, `role`, `workspace` | Dock rows, monogram CSS |
 | `layout.css`, `breakpoints.ts`, `ui.css` | tokens | page max, measure, breakpoints, touch target | Three page widths, ten breakpoints, 26 touch-target copies |
 
-Guard rails planned for the lint config (no new CI job), not in it yet; migration step 14 turns them on: `Badge`, `Drawer`, `Dialog`, `AlertDialog`, `Card` and `StatusDot` may be imported only under `src/ui` (a form drawer already must be `FormDrawer`); module CSS may not contain the properties listed in rule 2 of section 0. What the lint enforces today is described in section 0.
+Guard rails planned for the lint config (no new CI job), not in it yet; migration step 14 turns them on: `Badge`, `Dialog`, `AlertDialog`, `Card` and `StatusDot` may be imported only under `src/ui` (`Drawer` already may be imported only under `src/ui/overlay`); module CSS may not contain the properties listed in rule 2 of section 0. What the lint enforces today is described in section 0.
 
 ### 5.2 Migration order
 
