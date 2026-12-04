@@ -125,7 +125,7 @@ pub(crate) async fn list(
         }
         _ => return Err(invalid_request()),
     };
-    let member = github_routes::operator(&state, &headers).await?;
+    let member = access::current_member(&state, &headers).await?;
     let mut tx = state.pool.begin().await.map_err(access::unavailable)?;
     let (tasks, next_before) = store::list(&mut tx, &member.workspace_id, before, filter)
         .await
@@ -213,7 +213,7 @@ pub(crate) async fn due_dates(
     if !valid_check(&query.source_id) {
         return Err(invalid_request());
     }
-    let member = github_routes::operator(&state, &headers).await?;
+    let member = access::current_member(&state, &headers).await?;
     let mut tx = state.pool.begin().await.map_err(access::unavailable)?;
     let defaults = store::due_date_defaults(
         &mut tx,
@@ -301,7 +301,7 @@ async fn mutation(
     member_id: &str,
 ) -> Result<(Transaction<'static, Postgres>, Member), ApiFailure> {
     state.access.require_origin(headers)?;
-    let member = github_routes::operator(state, headers).await?;
+    let member = access::current_member(state, headers).await?;
     if member.workspace_id != workspace {
         return Err(api_error(StatusCode::NOT_FOUND, "not_found"));
     }
@@ -309,8 +309,7 @@ async fn mutation(
         return Err(github_routes::denied());
     }
     let mut tx = state.pool.begin().await.map_err(access::unavailable)?;
-    github_routes::require_same_operator_for_write(&mut tx, &state.access, headers, &member)
-        .await?;
+    access::require_same_member(&mut tx, &state, headers, &member).await?;
     Ok((tx, member))
 }
 

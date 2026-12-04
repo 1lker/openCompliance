@@ -4,7 +4,7 @@ use axum::{
         Path, Query, State,
         rejection::{PathRejection, QueryRejection},
     },
-    http::{HeaderMap, StatusCode},
+    http::HeaderMap,
 };
 use sqlx::{Postgres, Transaction};
 
@@ -14,8 +14,7 @@ use super::{
 };
 use crate::{
     ApiError, ApiFailure, AppState,
-    access::{self, Member, Role},
-    api_error,
+    access::{self, Member},
     connector_contract::{
         Provider,
         health::{self, HealthState},
@@ -25,26 +24,10 @@ use crate::{
     page_cursor::{AfterQuery, after_cursor},
 };
 
-/// Operators read the whole catalog; reviewers read the entries behind their
-/// engagement selections. Testers and participants are refused with 403.
-async fn reader(
-    state: &AppState,
-    headers: &HeaderMap,
-) -> Result<(Transaction<'static, Postgres>, Member), ApiFailure> {
-    let (tx, member) = access::signed_in_member(state, headers).await?;
-    if !matches!(member.role, Role::Operator | Role::Reviewer) {
-        return Err(api_error(
-            StatusCode::FORBIDDEN,
-            "operator_or_reviewer_required",
-        ));
-    }
-    Ok((tx, member))
-}
-
 fn viewer(member: &Member) -> Viewer<'_> {
     Viewer {
         workspace: &member.workspace_id,
-        reviewer: (member.role == Role::Reviewer).then_some(member.member_id.as_str()),
+        reviewer: member.reviewer_scope(),
     }
 }
 
@@ -128,7 +111,7 @@ pub(crate) async fn list(
     State(state): State<AppState>,
     headers: HeaderMap,
 ) -> Result<Json<Catalog>, ApiFailure> {
-    let (mut tx, member) = reader(&state, &headers).await?;
+    let (mut tx, member) = access::guard(&state, &headers).await?;
     let library = library::shipped()?;
     let sources = sources(&state, &mut tx, &member.workspace_id).await?;
     let mut catalog = view::catalog(&mut tx, viewer(&member), &sources, SHIPPED, library)
@@ -162,7 +145,7 @@ pub(crate) async fn read(
     path: Result<Path<String>, PathRejection>,
     query: Result<Query<AfterQuery>, QueryRejection>,
 ) -> Result<Json<RuleDetail>, ApiFailure> {
-    let (mut tx, member) = reader(&state, &headers).await?;
+    let (mut tx, member) = access::guard(&state, &headers).await?;
     let Path(rule_id) = path.map_err(|_| not_found())?;
     let after = after_cursor(query)?;
     let library = library::shipped()?;

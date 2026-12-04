@@ -12,7 +12,7 @@ use sqlx::{FromRow, PgConnection, Postgres, Transaction};
 use utoipa::ToSchema;
 
 use super::{
-    ControlQuery, PAGE_SIZE, invalid, not_found, operator, positive_id,
+    ControlQuery, PAGE_SIZE, invalid, not_found, positive_id,
     program_scope::{ScopeKind, lock_active_entries},
     text,
 };
@@ -273,7 +273,7 @@ pub(crate) async fn list(
     headers: HeaderMap,
     query: Result<Query<ControlQuery>, QueryRejection>,
 ) -> Result<Json<ProgramRiskPage>, ApiFailure> {
-    let (mut tx, member) = operator(&state, &headers, false).await?;
+    let (mut tx, member) = crate::access::guard(&state, &headers).await?;
     let Query(query) = query.map_err(|_| invalid())?;
     let before = query.before.as_deref().map(positive_id).transpose()?;
     let mut risks = sqlx::query_as::<_, ProgramRisk>(&format!(
@@ -328,7 +328,7 @@ pub(crate) async fn create(
     headers: HeaderMap,
     payload: Result<Json<CreateProgramRisk>, JsonRejection>,
 ) -> Result<(StatusCode, Json<ProgramRiskResponse>), ApiFailure> {
-    let (mut tx, member) = operator(&state, &headers, true).await?;
+    let (mut tx, member) = crate::access::guard(&state, &headers).await?;
     let Json(mut input) = payload.map_err(|_| invalid())?;
     let scope_ids = input.normalize(&member)?;
     let existing = by_request(&mut tx, &member, &input.request_id).await?;

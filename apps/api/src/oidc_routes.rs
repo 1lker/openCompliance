@@ -432,7 +432,7 @@ pub(crate) async fn callback(
     .map_err(access::unavailable)?;
     tx.commit().await.map_err(access::unavailable)?;
 
-    let landing = if member.role == access::Role::Reviewer {
+    let landing = if member.is_reviewer() {
         REVIEWER_START
     } else {
         "/"

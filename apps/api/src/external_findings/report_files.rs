@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, PgConnection, Postgres, Transaction};
 use utoipa::ToSchema;
 
-use super::{authorize, invalid_request, not_found, scoped_finding};
+use super::{invalid_request, not_found, scoped_finding};
 use crate::{
     ApiError, ApiFailure, AppState,
     access::{self, Member, Role},
@@ -153,7 +153,7 @@ async fn upload_scope(
     finding_id: &str,
     input: Option<&NewReportFile>,
 ) -> Result<(Transaction<'static, Postgres>, Member), ApiFailure> {
-    let (mut tx, member) = authorize(state, headers, Some(Role::Tester)).await?;
+    let (mut tx, member) = access::guard(state, headers).await?;
     let input = input.ok_or_else(invalid_request)?;
     evidence_documents::bind_request(
         &member,
@@ -221,7 +221,7 @@ pub(crate) async fn download(
     Path((id, report_id)): Path<(String, String)>,
     headers: HeaderMap,
 ) -> Result<Response, ApiFailure> {
-    let (mut tx, member) = authorize(&state, &headers, None).await?;
+    let (mut tx, member) = access::guard(&state, &headers).await?;
     scoped_finding(&mut tx, &member, &id, false).await?;
     let response = stored(&state, &mut tx, &member, None, &id, &report_id).await?;
     tx.commit().await.map_err(access::unavailable)?;

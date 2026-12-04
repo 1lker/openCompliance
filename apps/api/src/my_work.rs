@@ -529,7 +529,7 @@ pub(crate) async fn list(
     window: Option<Extension<DueSoonWindow>>,
     query: Result<Query<QueueQuery>, QueryRejection>,
 ) -> Result<Json<MyWork>, ApiFailure> {
-    let (mut tx, member) = access::signed_in_member(&state, &headers).await?;
+    let (mut tx, member) = access::guard(&state, &headers).await?;
     query.map_err(|_| invalid())?;
     let due_soon_days = window.map(|Extension(DueSoonWindow(days))| days);
     let undecidable = undecidable_exceptions(&state, &mut tx, &member).await?;
@@ -566,7 +566,7 @@ pub(crate) async fn list_group(
     group: Result<Path<WorkState>, PathRejection>,
     query: Result<Query<PageQuery>, QueryRejection>,
 ) -> Result<Json<MyWorkPage>, ApiFailure> {
-    let (mut tx, member) = access::signed_in_member(&state, &headers).await?;
+    let (mut tx, member) = access::guard(&state, &headers).await?;
     let Path(group) = group.map_err(|_| invalid())?;
     let Query(query) = query.map_err(|_| invalid())?;
     let cursor = query

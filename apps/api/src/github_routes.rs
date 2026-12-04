@@ -548,18 +548,6 @@ pub(crate) fn denied() -> ApiFailure {
     api_error(StatusCode::FORBIDDEN, "permission_denied")
 }
 
-pub(crate) async fn operator(state: &AppState, headers: &HeaderMap) -> Result<Member, ApiFailure> {
-    state.access.require_private_mode()?;
-    let mut connection = state.pool.acquire().await.map_err(access::unavailable)?;
-    let member = access::member(&mut connection, &state.access, headers)
-        .await?
-        .ok_or_else(|| api_error(StatusCode::UNAUTHORIZED, "sign_in_required"))?;
-    if member.role != Role::Operator {
-        return Err(denied());
-    }
-    Ok(member)
-}
-
 /// The workspace's connection, ready to sign: a key that could not be read is read again
 /// first, so a restored key file reaches manual collection without a restart.
 pub(crate) async fn connection_for<'a>(
@@ -705,36 +693,6 @@ async fn require_collecting(
     }
 }
 
-pub(crate) async fn require_same_operator(
-    transaction: &mut Transaction<'_, Postgres>,
-    policy: &AccessPolicy,
-    headers: &HeaderMap,
-    expected: &Member,
-) -> Result<(), ApiFailure> {
-    let active = access::member(transaction, policy, headers)
-        .await?
-        .ok_or_else(|| api_error(StatusCode::UNAUTHORIZED, "sign_in_required"))?;
-    if active.role != Role::Operator
-        || active.workspace_id != expected.workspace_id
-        || active.member_id != expected.member_id
-    {
-        return Err(denied());
-    }
-    Ok(())
-}
-
-/// `require_same_operator` for a transaction that writes: it also holds the sign-in
-/// policy, as every other writer does.
-pub(crate) async fn require_same_operator_for_write(
-    transaction: &mut Transaction<'_, Postgres>,
-    policy: &AccessPolicy,
-    headers: &HeaderMap,
-    expected: &Member,
-) -> Result<(), ApiFailure> {
-    require_same_operator(transaction, policy, headers, expected).await?;
-    access::require_current_sign_in(transaction, policy).await
-}
-
 pub(crate) fn source_status(error: SourceError) -> (StatusCode, &'static str) {
     match error {
         SourceError::RateLimited => (StatusCode::TOO_MANY_REQUESTS, "source_rate_limited"),
@@ -766,7 +724,7 @@ pub(crate) async fn status(
     State(state): State<AppState>,
     headers: HeaderMap,
 ) -> Result<Json<ConnectionStatus>, ApiFailure> {
-    let member = operator(&state, &headers).await?;
+    let member = access::current_member(&state, &headers).await?;
     let connection = state
         .github
         .as_ref()
@@ -802,7 +760,7 @@ pub(crate) async fn verify(
 ) -> Result<Json<ConnectionVerification>, ApiFailure> {
     state.access.require_private_mode()?;
     state.access.require_origin(&headers)?;
-    let member = operator(&state, &headers).await?;
+    let member = access::current_member(&state, &headers).await?;
     let Json(payload) =
         payload.map_err(|_| api_error(StatusCode::BAD_REQUEST, "invalid_request"))?;
     if member.member_id != payload.member_id {
@@ -824,7 +782,7 @@ pub(crate) async fn verify(
 
     // Recheck the operator before disclosing even a provider error.
     let mut tx = state.pool.begin().await.map_err(access::unavailable)?;
-    require_same_operator(&mut tx, &state.access, &headers, &member).await?;
+    access::require_same_member(&mut tx, &state, &headers, &member).await?;
     let repository_id = outcome
         .map_err(|_| api_error(StatusCode::BAD_GATEWAY, "source_timeout"))?
         .map_err(source_error)?;
@@ -884,7 +842,7 @@ pub(crate) async fn capture(
         payload.map_err(|_| api_error(StatusCode::BAD_REQUEST, "invalid_request"))?;
     let number = NonZeroU64::new(u64::from(payload.pull_request))
         .ok_or_else(|| api_error(StatusCode::BAD_REQUEST, "invalid_pull_request"))?;
-    let member = operator(&state, &headers).await?;
+    let member = access::current_member(&state, &headers).await?;
     let connection = connection_for(&state, &member, &payload.workspace_id).await?;
     let target = target(
         &state.pool,
@@ -923,7 +881,7 @@ pub(crate) async fn capture(
 
     // The upstream request runs without a DB lock. Recheck the same session when storing.
     let mut tx = state.pool.begin().await.map_err(access::unavailable)?;
-    require_same_operator_for_write(&mut tx, &state.access, &headers, &member).await?;
+    access::require_same_member(&mut tx, &state, &headers, &member).await?;
     require_collecting(&mut tx, connection, &target).await?;
     let stored = github_store::store_capture(
         &mut tx,
@@ -987,7 +945,7 @@ pub(crate) async fn capture_window(
             "invalid_collection_window",
         ));
     }
-    let member = operator(&state, &headers).await?;
+    let member = access::current_member(&state, &headers).await?;
     if payload
         .member_id
         .as_deref()
@@ -1043,7 +1001,7 @@ pub(crate) async fn capture_window(
     let full_name = prepared.full_name().to_owned();
 
     let mut tx = state.pool.begin().await.map_err(access::unavailable)?;
-    require_same_operator_for_write(&mut tx, &state.access, &headers, &member).await?;
+    access::require_same_member(&mut tx, &state, &headers, &member).await?;
     require_collecting(&mut tx, connection, &target).await?;
     if backfill
         .as_ref()
@@ -1081,7 +1039,7 @@ pub(crate) async fn capture_window(
         .ok_or_else(|| source_error(SourceError::InvalidResponse))?;
     let repository = Repository { owner, name };
     let mut tx = state.pool.begin().await.map_err(access::unavailable)?;
-    require_same_operator_for_write(&mut tx, &state.access, &headers, &member).await?;
+    access::require_same_member(&mut tx, &state, &headers, &member).await?;
     require_collecting(&mut tx, connection, &target).await?;
     let outcome = github_window_store::record(
         &mut tx,

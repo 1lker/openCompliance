@@ -123,7 +123,7 @@ async fn check(
     headers: &HeaderMap,
     target: &live::Target,
 ) -> Result<SetupCheck, ApiFailure> {
-    let member = operator(state, headers).await?;
+    let member = access::current_member(state, headers).await?;
     let report = WORKSPACE_RUNS
         .run(&member.workspace_id, || {
             live::run(
@@ -135,7 +135,7 @@ async fn check(
         .await;
 
     // The probes run without a database lock. Recheck the same operator before disclosing them.
-    let current = operator(state, headers).await?;
+    let current = access::current_member(state, headers).await?;
     if current.workspace_id != member.workspace_id || current.member_id != member.member_id {
         return Err(api_error(StatusCode::NOT_FOUND, "not_found"));
     }
@@ -153,10 +153,4 @@ async fn check(
         next_step: next_step(&report, has_checks),
         probes: report.probes.clone(),
     })
-}
-
-async fn operator(state: &AppState, headers: &HeaderMap) -> Result<Member, ApiFailure> {
-    let (tx, member) = access::workspace_operator(state, headers).await?;
-    tx.commit().await.map_err(access::unavailable)?;
-    Ok(member)
 }

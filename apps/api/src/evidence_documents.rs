@@ -14,13 +14,12 @@ use utoipa::ToSchema;
 
 use crate::{
     ApiError, ApiFailure, AppState,
-    access::{self, Member, Role},
+    access::{self, Guarded, Member, Role},
     api_error,
     control_register::{invalid, not_found, positive_id, text},
     evidence_store::{self, EvidenceStore},
-    oidc_store,
     people::{NamesPeople, PersonRef, person_sql},
-    valid_id,
+    route_guard, valid_id,
 };
 
 mod file_type;
@@ -211,7 +210,7 @@ pub(crate) async fn list(
     headers: HeaderMap,
     query: Result<Query<ListQuery>, QueryRejection>,
 ) -> Result<Json<DocumentPage>, ApiFailure> {
-    let (mut tx, member) = documents_operator(&state, &headers, false, None).await?;
+    let (mut tx, member) = documents_operator(&state, &headers, None).await?;
     let limits = offered(&state, limits);
     let Query(query) = query.map_err(|_| invalid())?;
     let before = query.before.as_deref().map(positive_id).transpose()?;
@@ -292,7 +291,7 @@ pub(crate) async fn detail(
     query: Result<Query<PageQuery>, QueryRejection>,
 ) -> Result<Json<DocumentDetail>, ApiFailure> {
     let id = positive_id(&id)?;
-    let (mut tx, member) = documents_operator(&state, &headers, false, Some(id)).await?;
+    let (mut tx, member) = documents_operator(&state, &headers, Some(id)).await?;
     let limits = offered(&state, limits);
     let Query(query) = query.map_err(|_| invalid())?;
     let before = query.before.as_deref().map(positive_id).transpose()?;
@@ -480,7 +479,7 @@ async fn new_document_scope(
     headers: &HeaderMap,
     input: Option<&NewDocument>,
 ) -> Result<(Transaction<'static, Postgres>, Member, String), ApiFailure> {
-    let (tx, member) = documents_operator(state, headers, true, None).await?;
+    let (tx, member) = documents_operator(state, headers, None).await?;
     let input = input.ok_or_else(invalid)?;
     bind_request(
         &member,
@@ -569,7 +568,7 @@ async fn new_version_scope(
     input: Option<&NewVersion>,
     lock: bool,
 ) -> Result<(Transaction<'static, Postgres>, Member), ApiFailure> {
-    let (mut tx, member) = documents_operator(state, headers, true, Some(id)).await?;
+    let (mut tx, member) = documents_operator(state, headers, Some(id)).await?;
     workspace_document(&mut tx, &member, id, lock).await?;
     let input = input.ok_or_else(invalid)?;
     bind_request(
@@ -604,7 +603,7 @@ pub(crate) async fn download(
 ) -> Result<Response, ApiFailure> {
     let id = positive_id(&id)?;
     let version = i32::try_from(positive_id(&version)?).map_err(|_| invalid())?;
-    let (mut tx, member) = documents_operator(&state, &headers, false, Some(id)).await?;
+    let (mut tx, member) = documents_operator(&state, &headers, Some(id)).await?;
     let stored = sqlx::query_as::<_, DocumentVersion>(&format!(
         "SELECT {VERSION_FIELDS} FROM evidence_document_versions v
          WHERE (v.workspace_id, v.document_id, v.version) = ($1, $2, $3)"
@@ -754,34 +753,12 @@ pub(crate) fn offered(
 async fn documents_operator(
     state: &AppState,
     headers: &HeaderMap,
-    write: bool,
     document: Option<i64>,
 ) -> Result<(Transaction<'static, Postgres>, Member), ApiFailure> {
-    state.access.require_private_mode()?;
-    if write {
-        state.access.require_origin(headers)?;
-    }
-    let mut tx = state.pool.begin().await.map_err(access::unavailable)?;
-    let sign_in_required = || api_error(StatusCode::UNAUTHORIZED, "sign_in_required");
-    let member = access::session_member(&mut tx, &state.access, headers)
-        .await?
-        .ok_or_else(sign_in_required)?;
-    if member.workspace_id == access::DEMO_WORKSPACE {
-        return Err(not_found());
-    }
-    if write {
-        let current = match &state.access.oidc {
-            Some(policy) => oidc_store::require_current_policy(&mut tx, policy.generation).await,
-            None => oidc_store::require_preview_policy(&mut tx).await,
-        }
-        .map_err(access::unavailable)?;
-        if !current {
-            return Err(sign_in_required());
-        }
-    }
-    if member.role == Role::Operator {
-        return Ok((tx, member));
-    }
+    let (mut tx, member) = match access::guard_recording_refusal(state, headers).await? {
+        Guarded::Admitted(tx, member) => return Ok((tx, member)),
+        Guarded::WrongRole(tx, member) => (tx, member),
+    };
     if let Some(id) = document {
         sqlx::query_scalar::<_, bool>(
             "SELECT true FROM evidence_documents WHERE workspace_id = $1 AND id = $2",
@@ -809,7 +786,7 @@ pub(crate) async fn deny(
     }
     .await;
     match recorded {
-        Ok(()) => api_error(StatusCode::FORBIDDEN, "document_access_denied"),
+        Ok(()) => api_error(route_guard::WRONG_ROLE, "document_access_denied"),
         Err(failure) => failure,
     }
 }

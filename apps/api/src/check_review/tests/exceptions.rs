@@ -139,10 +139,7 @@ async fn check_exceptions_retain_failed_receipts_and_require_an_independent_acti
     wrong_role["memberId"] = json!("reviewer");
     assert_eq!(
         call(&app, &route, &reviewer, Some(wrong_role)).await,
-        (
-            StatusCode::FORBIDDEN,
-            json!({"error":"operator_role_required"})
-        )
+        (StatusCode::FORBIDDEN, json!({"error":"role_not_allowed"}))
     );
     let mut invalid_owner = proposal.clone();
     invalid_owner["ownerMemberId"] = json!("reviewer");

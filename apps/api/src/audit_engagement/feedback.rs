@@ -13,9 +13,8 @@ use sqlx::{PgConnection, Postgres, Transaction};
 use utoipa::ToSchema;
 
 use super::{
-    AccessMode, AuditEngagement, AuditSelection, AuditTarget, EngagementActor, PAGE_SIZE, actor,
-    conflict, engagement_in_scope, event, invalid, not_found, selected_check, selected_report,
-    team,
+    AuditEngagement, AuditSelection, AuditTarget, EngagementActor, PAGE_SIZE, conflict,
+    engagement_in_scope, event, invalid, not_found, selected_check, selected_report, team,
 };
 use crate::{
     ApiError, ApiFailure, AppState,
@@ -247,7 +246,7 @@ pub(crate) async fn list(
     headers: HeaderMap,
     cursor: Result<Query<AuditFeedbackCursor>, QueryRejection>,
 ) -> Result<Json<AuditFeedbackPage>, ApiFailure> {
-    let (mut tx, member) = actor(&state, &headers, AccessMode::Read).await?;
+    let (mut tx, member) = access::guard(&state, &headers).await?;
     engagement_in_scope(&mut tx, &member, &id, false).await?;
     let before = parse_cursor(cursor)?;
     let (mut entries, next_before) = page(&mut tx, &member, &id, before, None).await?;
@@ -283,7 +282,7 @@ pub(crate) async fn thread(
     headers: HeaderMap,
     cursor: Result<Query<AuditFeedbackCursor>, QueryRejection>,
 ) -> Result<Json<AuditFeedbackThread>, ApiFailure> {
-    let (mut tx, member) = actor(&state, &headers, AccessMode::Read).await?;
+    let (mut tx, member) = access::guard(&state, &headers).await?;
     engagement_in_scope(&mut tx, &member, &id, false).await?;
     let parent = positive_id(&follow_up_id).map_err(|_| not_found())?;
     let mut follow_up = load_follow_up(&mut tx, &member, &id, parent).await?;
@@ -331,12 +330,10 @@ pub(crate) async fn record(
     headers: HeaderMap,
     payload: Result<Json<WriteAuditFeedback>, JsonRejection>,
 ) -> Result<(StatusCode, Json<AuditFeedbackEvent>), ApiFailure> {
-    let (mut tx, member) = actor(&state, &headers, AccessMode::Participate).await?;
+    let (mut tx, member) = access::guard(&state, &headers).await?;
     let Json(mut input) = payload.map_err(|_| invalid())?;
     input.binding.validate(&member)?;
-    if member.role != input.action.required_role() {
-        return Err(not_found());
-    }
+    member.require_role(input.action.required_role())?;
     if !valid_id(&input.request_id) {
         return Err(invalid());
     }

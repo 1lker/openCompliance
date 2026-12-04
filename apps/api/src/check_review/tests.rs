@@ -261,10 +261,7 @@ async fn reviewer_grants_and_independent_actions_follow_the_exact_evidence_revis
     );
     assert_eq!(
         call(&app, DISPOSITION, &operator, Some(misbound)).await,
-        (
-            StatusCode::FORBIDDEN,
-            json!({"error":"reviewer_role_required"})
-        )
+        (StatusCode::FORBIDDEN, json!({"error":"role_not_allowed"}))
     );
     let foreign_binding = action(
         &foreign_workspace,
@@ -343,10 +340,7 @@ async fn reviewer_grants_and_independent_actions_follow_the_exact_evidence_revis
     );
     assert_eq!(
         call(&app, &response_path, &auditor, Some(wrong_responder)).await,
-        (
-            StatusCode::FORBIDDEN,
-            json!({"error":"operator_role_required"})
-        )
+        (StatusCode::FORBIDDEN, json!({"error":"role_not_allowed"}))
     );
     let response = action(
         &workspace,

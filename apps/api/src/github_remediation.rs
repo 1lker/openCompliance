@@ -71,11 +71,11 @@ pub(crate) async fn history(
     headers: HeaderMap,
     query: Result<Query<HistoryQuery>, QueryRejection>,
 ) -> Result<Json<RemediationResponse>, ApiFailure> {
-    let member = github_routes::operator(&state, &headers).await?;
+    let member = access::current_member(&state, &headers).await?;
     let Query(query) = query.map_err(|_| invalid_request())?;
     let before = query.before.as_deref().map(parse_id).transpose()?;
     let mut tx = state.pool.begin().await.map_err(access::unavailable)?;
-    github_routes::require_same_operator(&mut tx, &state.access, &headers, &member).await?;
+    access::require_same_member(&mut tx, &state, &headers, &member).await?;
     let page = store::read(&mut tx, &member.workspace_id, before)
         .await
         .map_err(store_error)?;
@@ -190,13 +190,12 @@ async fn mutation(
 ) -> Result<(Transaction<'static, Postgres>, Member), ApiFailure> {
     state.access.require_private_mode()?;
     state.access.require_origin(headers)?;
-    let member = github_routes::operator(state, headers).await?;
+    let member = access::current_member(state, headers).await?;
     if member.workspace_id != workspace || member.member_id != member_id {
         return Err(github_routes::denied());
     }
     let mut tx = state.pool.begin().await.map_err(access::unavailable)?;
-    github_routes::require_same_operator_for_write(&mut tx, &state.access, headers, &member)
-        .await?;
+    access::require_same_member(&mut tx, &state, headers, &member).await?;
     Ok((tx, member))
 }
 

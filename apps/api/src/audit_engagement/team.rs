@@ -12,8 +12,8 @@ use sqlx::PgConnection;
 use utoipa::ToSchema;
 
 use super::{
-    AccessMode, AuditEngagement, AuditTarget, EngagementActor, actor, conflict,
-    engagement_in_scope, event, invalid, not_found,
+    AuditEngagement, AuditTarget, EngagementActor, conflict, engagement_in_scope, event, invalid,
+    not_found,
 };
 use crate::{
     ApiError, ApiFailure, AppState,
@@ -276,7 +276,7 @@ pub(crate) async fn reviewers(
     ))
     .bind(&member.workspace_id)
     .bind(engagement)
-    .bind(member.role == Role::Operator)
+    .bind(member.is_operator())
     .fetch_all(connection)
     .await
     .map_err(access::unavailable)
@@ -339,7 +339,7 @@ pub(crate) async fn invite(
     headers: HeaderMap,
     payload: Result<Json<InviteReviewer>, JsonRejection>,
 ) -> Result<Json<InvitedReviewer>, ApiFailure> {
-    let (mut tx, member) = actor(&state, &headers, AccessMode::Manage).await?;
+    let (mut tx, member) = access::guard(&state, &headers).await?;
     let Json(input) = payload.map_err(|_| invalid())?;
     binding(input.workspace_id.clone(), input.member_id.clone()).validate(&member)?;
     if !valid_id(&input.request_id) {
@@ -445,7 +445,7 @@ pub(crate) async fn remove(
     headers: HeaderMap,
     payload: Result<Json<EngagementActor>, JsonRejection>,
 ) -> Result<Json<EngagementReviewer>, ApiFailure> {
-    let (mut tx, member) = actor(&state, &headers, AccessMode::Manage).await?;
+    let (mut tx, member) = access::guard(&state, &headers).await?;
     let Json(input) = payload.map_err(|_| invalid())?;
     input.validate(&member)?;
     if !valid_id(&reviewer_id) {
@@ -502,7 +502,7 @@ pub(crate) async fn release(
     headers: HeaderMap,
     payload: Result<Json<EngagementActor>, JsonRejection>,
 ) -> Result<Json<AuditEngagement>, ApiFailure> {
-    let (mut tx, member) = actor(&state, &headers, AccessMode::Manage).await?;
+    let (mut tx, member) = access::guard(&state, &headers).await?;
     let Json(input) = payload.map_err(|_| invalid())?;
     input.validate(&member)?;
     let engagement = engagement_in_scope(&mut tx, &member, &id, true).await?;
@@ -554,7 +554,7 @@ pub(crate) async fn extend(
     headers: HeaderMap,
     payload: Result<Json<ExtendAccess>, JsonRejection>,
 ) -> Result<Json<AuditEngagement>, ApiFailure> {
-    let (mut tx, member) = actor(&state, &headers, AccessMode::Manage).await?;
+    let (mut tx, member) = access::guard(&state, &headers).await?;
     let Json(input) = payload.map_err(|_| invalid())?;
     binding(input.workspace_id, input.member_id).validate(&member)?;
     let reason = window::reason(&input.reason)?;
@@ -628,11 +628,11 @@ pub(crate) async fn complete(
     headers: HeaderMap,
     payload: Result<Json<EngagementActor>, JsonRejection>,
 ) -> Result<Json<AuditEngagement>, ApiFailure> {
-    let (mut tx, member) = actor(&state, &headers, AccessMode::Participate).await?;
+    let (mut tx, member) = access::guard(&state, &headers).await?;
     let Json(input) = payload.map_err(|_| invalid())?;
     input.validate(&member)?;
     let engagement = engagement_in_scope(&mut tx, &member, &id, true).await?;
-    if member.role != Role::Operator {
+    if !member.is_operator() {
         let lead = sqlx::query_scalar::<_, bool>(
             "SELECT lead FROM audit_engagement_reviewers
              WHERE workspace_id = $1 AND engagement_id = $2 AND member_id = $3 AND removed_at IS NULL",
@@ -701,7 +701,7 @@ pub(crate) async fn reopen(
     headers: HeaderMap,
     payload: Result<Json<ReopenEngagement>, JsonRejection>,
 ) -> Result<Json<AuditEngagement>, ApiFailure> {
-    let (mut tx, member) = actor(&state, &headers, AccessMode::Manage).await?;
+    let (mut tx, member) = access::guard(&state, &headers).await?;
     let Json(input) = payload.map_err(|_| invalid())?;
     binding(input.workspace_id, input.member_id).validate(&member)?;
     let reason = window::reason(&input.reason)?;

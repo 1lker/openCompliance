@@ -12,8 +12,8 @@ use utoipa::ToSchema;
 
 use super::{
     CONTROL_FIELDS, Control, ControlActivity, ControlDefinition, ControlQuery, ControlResponse,
-    CreateControl, ORIGINAL_DEFINITION, PAGE_SIZE, finish_write, invalid, not_found, operator,
-    positive_id, record_activity,
+    CreateControl, ORIGINAL_DEFINITION, PAGE_SIZE, finish_write, invalid, not_found, positive_id,
+    record_activity,
 };
 use crate::{
     ApiError, ApiFailure, AppState,
@@ -58,7 +58,7 @@ pub(crate) async fn list(
     headers: HeaderMap,
     query: Result<Query<ControlQuery>, QueryRejection>,
 ) -> Result<Json<RevisionPage>, ApiFailure> {
-    let (mut tx, member) = operator(&state, &headers, false).await?;
+    let (mut tx, member) = crate::access::guard(&state, &headers).await?;
     let id = positive_id(&id)?;
     let Query(query) = query.map_err(|_| invalid())?;
     let before = query
@@ -128,7 +128,7 @@ pub(crate) async fn append(
     headers: HeaderMap,
     payload: Result<Json<ReviseControl>, JsonRejection>,
 ) -> Result<(StatusCode, Json<ControlResponse>), ApiFailure> {
-    let (mut tx, member) = operator(&state, &headers, true).await?;
+    let (mut tx, member) = crate::access::guard(&state, &headers).await?;
     let id = positive_id(&id)?;
     let Json(mut request) = payload.map_err(|_| invalid())?;
     request.input.validate(&member)?;

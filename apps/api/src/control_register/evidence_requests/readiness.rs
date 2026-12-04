@@ -13,7 +13,7 @@ use crate::control_register::evidence_schedule::periods::{PersonRef, person};
 use crate::{
     ApiError, ApiFailure, AppState,
     access::{self, Member},
-    control_register::{PAGE_SIZE, TODAY_UTC, date_overdue, invalid, operator, positive_id},
+    control_register::{PAGE_SIZE, TODAY_UTC, date_overdue, invalid, positive_id},
 };
 
 #[derive(Clone, Copy, Default, Deserialize, Serialize, ToSchema)]
@@ -108,7 +108,7 @@ pub(crate) async fn list(
     headers: HeaderMap,
     query: Result<Query<OverdueQuery>, QueryRejection>,
 ) -> Result<Json<OverdueEvidenceRequests>, ApiFailure> {
-    let (mut tx, member) = operator(&state, &headers, false).await?;
+    let (mut tx, member) = crate::access::guard(&state, &headers).await?;
     let Query(query) = query.map_err(|_| invalid())?;
     let cursor = match (
         query.after_due_on.as_deref(),

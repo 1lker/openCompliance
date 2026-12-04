@@ -212,7 +212,7 @@ pub(crate) async fn list(
     config: Option<Extension<Arc<Config>>>,
     query: Result<Query<LogQuery>, QueryRejection>,
 ) -> Result<Json<Notifications>, ApiFailure> {
-    let (mut tx, member) = access::member_manager(&state, &headers, false).await?;
+    let (mut tx, member) = access::guard_locking_workspace(&state, &headers).await?;
     let query = log_page(query)?;
     let config = config.map(|Extension(config)| config);
     let response = page(&mut tx, member, config.as_deref(), query).await?;
@@ -236,7 +236,7 @@ pub(crate) async fn send_test(
     headers: HeaderMap,
     config: Option<Extension<Arc<Config>>>,
 ) -> Result<(StatusCode, Json<Notifications>), ApiFailure> {
-    let (mut tx, member) = access::member_manager(&state, &headers, true).await?;
+    let (mut tx, member) = access::guard_locking_workspace(&state, &headers).await?;
     let Some(Extension(config)) = config else {
         return Err(api_error(
             StatusCode::CONFLICT,

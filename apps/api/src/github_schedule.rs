@@ -94,7 +94,7 @@ pub(crate) async fn history(
     headers: HeaderMap,
     query: Result<Query<HistoryQuery>, QueryRejection>,
 ) -> Result<Json<ScheduleResponse>, ApiFailure> {
-    let member = github_routes::operator(&state, &headers).await?;
+    let member = access::current_member(&state, &headers).await?;
     let invalid = || api_error(StatusCode::BAD_REQUEST, "invalid_schedule_cursor");
     let Query(query) = query.map_err(|_| invalid())?;
     let before = query
@@ -109,7 +109,7 @@ pub(crate) async fn history(
         .transpose()?;
 
     let mut tx = state.pool.begin().await.map_err(access::unavailable)?;
-    github_routes::require_same_operator(&mut tx, &state.access, &headers, &member).await?;
+    access::require_same_member(&mut tx, &state, &headers, &member).await?;
     let response = read_response(&state, &mut tx, member, before).await?;
     tx.commit().await.map_err(access::unavailable)?;
     Ok(Json(response))
@@ -146,7 +146,7 @@ pub(crate) async fn configure(
             "invalid_schedule_interval",
         ));
     }
-    let member = github_routes::operator(&state, &headers).await?;
+    let member = access::current_member(&state, &headers).await?;
     if member.workspace_id != payload.workspace_id || member.member_id != payload.member_id {
         return Err(github_routes::denied());
     }
@@ -199,8 +199,7 @@ pub(crate) async fn configure(
     };
 
     let mut tx = state.pool.begin().await.map_err(access::unavailable)?;
-    github_routes::require_same_operator_for_write(&mut tx, &state.access, &headers, &member)
-        .await?;
+    access::require_same_member(&mut tx, &state, &headers, &member).await?;
     schedules::configure(
         &mut tx,
         &member.workspace_id,

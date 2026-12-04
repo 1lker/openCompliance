@@ -617,36 +617,18 @@ enum Reader {
     Reviewer,
 }
 
-fn denied() -> ApiFailure {
-    api_error(StatusCode::FORBIDDEN, "vendor_access_denied")
-}
-
-/// The signed-in member allowed to use the vendor register. Operators read and write; reviewers
-/// read; every other role is refused with 403. The example workspace has no vendor register.
+/// The signed-in member using the vendor register, as the route admitted them: operators read
+/// and write; reviewers read the vendors their open audit engagements select.
 async fn vendor_member(
     state: &AppState,
     headers: &HeaderMap,
-    write: bool,
 ) -> Result<(Transaction<'static, Postgres>, Member, Reader), ApiFailure> {
-    state.access.require_private_mode()?;
-    if write {
-        state.access.require_origin(headers)?;
-    }
-    let mut tx = state.pool.begin().await.map_err(access::unavailable)?;
-    let member = access::session_member(&mut tx, &state.access, headers)
-        .await?
-        .ok_or_else(|| api_error(StatusCode::UNAUTHORIZED, "sign_in_required"))?;
-    if member.workspace_id == access::DEMO_WORKSPACE {
-        return Err(not_found());
-    }
-    let reader = match member.role {
-        Role::Operator => Reader::Operator,
-        Role::Reviewer if !write => Reader::Reviewer,
-        _ => return Err(denied()),
+    let (tx, member) = access::guard(state, headers).await?;
+    let reader = if member.is_operator() {
+        Reader::Operator
+    } else {
+        Reader::Reviewer
     };
-    if write {
-        access::require_current_sign_in(&mut tx, &state.access).await?;
-    }
     Ok((tx, member, reader))
 }
 
@@ -726,7 +708,7 @@ pub(crate) async fn list(
     headers: HeaderMap,
     query: Result<Query<ListQuery>, QueryRejection>,
 ) -> Result<Json<VendorPage>, ApiFailure> {
-    let (mut tx, member, reader) = vendor_member(&state, &headers, false).await?;
+    let (mut tx, member, reader) = vendor_member(&state, &headers).await?;
     let Query(query) = query.map_err(|_| invalid())?;
     let before = query.before.as_deref().map(positive_id).transpose()?;
     let search = query
@@ -804,7 +786,7 @@ pub(crate) async fn detail(
     Path(id): Path<String>,
     headers: HeaderMap,
 ) -> Result<Json<VendorDetail>, ApiFailure> {
-    let (mut tx, member, reader) = vendor_member(&state, &headers, false).await?;
+    let (mut tx, member, reader) = vendor_member(&state, &headers).await?;
     let id = positive_id(&id)?;
     readable_vendor(&mut tx, &member, reader, id).await?;
     reviewer_reads::record(&mut tx, &member, reader, id, ReviewerRead::Vendor).await?;
@@ -882,7 +864,7 @@ pub(crate) async fn revisions(
     headers: HeaderMap,
     query: Result<Query<ControlQuery>, QueryRejection>,
 ) -> Result<Json<VendorRevisionPage>, ApiFailure> {
-    let (mut tx, member, reader) = vendor_member(&state, &headers, false).await?;
+    let (mut tx, member, reader) = vendor_member(&state, &headers).await?;
     let id = positive_id(&id)?;
     let Query(query) = query.map_err(|_| invalid())?;
     let before = query
@@ -955,7 +937,7 @@ pub(crate) async fn create(
     headers: HeaderMap,
     payload: Result<Json<CreateVendor>, JsonRejection>,
 ) -> Result<(StatusCode, Json<VendorResponse>), ApiFailure> {
-    let (mut tx, member, _) = vendor_member(&state, &headers, true).await?;
+    let (mut tx, member, _) = vendor_member(&state, &headers).await?;
     let Json(mut input) = payload.map_err(|_| invalid())?;
     input.binding.bind(&member)?;
     input.fields.normalize()?;
@@ -1238,7 +1220,7 @@ async fn writer(
     state: &AppState,
     headers: &HeaderMap,
 ) -> Result<(Transaction<'static, Postgres>, Member), ApiFailure> {
-    let (tx, member, _) = vendor_member(state, headers, true).await?;
+    let (tx, member, _) = vendor_member(state, headers).await?;
     Ok((tx, member))
 }
 
