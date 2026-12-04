@@ -1,0 +1,161 @@
+import { expect, test, type Page } from "@playwright/test";
+import type { WorkspaceAccess } from "../src/api";
+import type { components } from "../src/generated/schema";
+import { scanAccessibility } from "./support/accessibility";
+
+type State = components["schemas"]["EmailDomains"];
+type Domain = components["schemas"]["EmailDomain"];
+type Result = components["schemas"]["EmailDomainResult"];
+
+const path = /\/api\/email-domains(?:\/[^?]*)?(?:\?|$)/;
+const operator = { workspaceId: "northwind", memberId: "priya-shah", role: "operator" } satisfies WorkspaceAccess;
+const checkedAt = "2026-12-04T10:00:00Z";
+
+function result(ruleId: string, title: string, outcome: Result["outcome"], description: string, detail: string): Result {
+  return {
+    ruleId, title, outcome, description, checkedAt,
+    statement: "Every sending domain must publish exactly one SPF record.",
+    howToFix: "Publish one SPF TXT record at each sending domain that lists every approved sender.",
+    coverage: outcome === "insufficient_evidence" ? "unknown" : "complete",
+    observations: [{
+      label: "SPF record", detail, source: "DNS TXT northwind.example through the system resolver", observedAt: checkedAt,
+    }],
+  };
+}
+
+const domain: Domain = {
+  name: "northwind.example", sendsMail: true, selectors: ["google", "selector1"], dnssec: "not_signed",
+  lastCheckedAt: checkedAt, addedAt: "2026-12-03T10:00:00Z",
+  results: [
+    result("email-domain-spf-record-published", "SPF record published", "passed", "SPF record published at northwind.example.", "v=spf1 include:_spf.google.com ~all"),
+    result("email-domain-dmarc-policy-reject", "DMARC policy set to reject", "failed", "DMARC policy applying to northwind.example.", "v=DMARC1; p=none; rua=mailto:dmarc@northwind.example"),
+    result("email-domain-dkim-key-published", "DKIM key published", "insufficient_evidence", "DKIM keys published for northwind.example.", "Could not be read: the lookup timed out."),
+  ],
+};
+
+const empty: State = { access: operator, resolver: "the system resolver", domains: [], schedule: null, lastRun: null };
+const listed: State = {
+  ...empty, domains: [domain],
+  schedule: { intervalHours: 24, nextRunAt: "2026-12-05T10:00:00Z", running: false },
+  lastRun: { finishedAt: checkedAt, complete: false },
+};
+
+async function mockSession(page: Page) {
+  await page.route("**/api/session", (route) => route.fulfill({ json: operator }));
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+}
+
+async function serve(page: Page, initial: State, writes: Array<{ method: string; path: string; body: unknown }> = []) {
+  let state = initial;
+  await page.route(path, async (route) => {
+    const request = route.request();
+    if (request.method() === "GET") return route.fulfill({ json: state });
+    const url = new URL(request.url()).pathname;
+    writes.push({ method: request.method(), path: url, body: request.postDataJSON() });
+    if (request.method() === "POST" && url.endsWith("/run")) {
+      state = { ...state, schedule: state.schedule && { ...state.schedule, running: true } };
+      return route.fulfill({ status: 202, json: state });
+    }
+    if (request.method() === "POST") {
+      const body = request.postDataJSON() as { name: string; sendsMail: boolean; selectors: string[] };
+      state = {
+        ...empty, domains: [{ ...domain, name: body.name, sendsMail: body.sendsMail, selectors: body.selectors, dnssec: null, lastCheckedAt: null, results: [] }],
+        schedule: { intervalHours: 24, nextRunAt: checkedAt, running: false },
+      };
+    } else if (request.method() === "PUT") {
+      state = { ...state, schedule: state.schedule && { ...state.schedule, intervalHours: (request.postDataJSON() as { intervalHours: number }).intervalHours } };
+    } else {
+      state = empty;
+    }
+    return route.fulfill({ json: state });
+  });
+}
+
+async function open(page: Page, initial: State, writes?: Array<{ method: string; path: string; body: unknown }>) {
+  await mockSession(page);
+  await serve(page, initial, writes);
+  await page.goto("/?view=email-domains");
+  await expect(page.getByRole("heading", { name: "Email domains", level: 1 })).toBeVisible();
+}
+
+async function expectAccessible(page: Page) {
+  const results = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
+  expect(results.violations.map(({ id }) => id)).toEqual([]);
+}
+
+test("shows each test's result per domain, with the record as read", async ({ page }) => {
+  await open(page, listed);
+  const region = page.getByRole("region", { name: "northwind.example" });
+  await expect(region).toContainText("Sends mail");
+  await expect(region).toContainText("DKIM selectors: google, selector1");
+  await expect(region).toContainText("DNSSEC not signed");
+  const rows = page.getByRole("list", { name: "Results for northwind.example" }).getByRole("listitem");
+  await expect(rows).toHaveCount(3);
+  await expect(rows.nth(0)).toContainText("Passed");
+  await expect(rows.nth(0)).toContainText("v=spf1 include:_spf.google.com ~all");
+  await expect(rows.nth(1)).toContainText("Failed");
+  await expect(rows.nth(2)).toContainText("Insufficient evidence");
+  await expect(page.getByText("Some lookups of the last run failed or timed out.")).toBeVisible();
+  await expectAccessible(page);
+});
+
+test("opens a result to show where its records were read and how to fix it", async ({ page }) => {
+  await open(page, listed);
+  await page.getByRole("button", { name: "DKIM key published" }).click();
+  const drawer = page.getByRole("dialog", { name: "DKIM key published" });
+  await expect(drawer.getByText("This is not a pass")).toBeVisible();
+  await expect(drawer.getByText("DNS TXT northwind.example through the system resolver", { exact: false })).toBeVisible();
+  await expect(drawer.getByRole("heading", { name: "How to fix" })).toBeVisible();
+  await expectAccessible(page);
+});
+
+test("an empty list offers one action, Add domain, and lists the domain as entered", async ({ page }) => {
+  const writes: Array<{ method: string; path: string; body: unknown }> = [];
+  await open(page, empty, writes);
+  await expect(page.getByRole("heading", { name: "No email domains yet" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Add domain" })).toHaveCount(1);
+  await expectAccessible(page);
+  await page.getByRole("button", { name: "Add domain" }).click();
+  const drawer = page.getByRole("dialog", { name: "Add domain" });
+  await drawer.getByLabel("Domain").fill("not a domain");
+  await drawer.getByRole("button", { name: "Add domain" }).click();
+  expect(writes).toEqual([]);
+  await drawer.getByLabel("Domain").fill("Northwind.example.");
+  await drawer.getByLabel("DKIM selectors").fill("google, selector1\nselector2");
+  await drawer.getByRole("button", { name: "Add domain" }).click();
+  await expect(page.getByRole("region", { name: "northwind.example" })).toBeVisible();
+  expect(writes).toEqual([{
+    method: "POST", path: "/api/email-domains",
+    body: { name: "northwind.example", sendsMail: true, selectors: ["google", "selector1", "selector2"] },
+  }]);
+});
+
+test("runs now, edits the schedule and removes a domain", async ({ page }) => {
+  const writes: Array<{ method: string; path: string; body: unknown }> = [];
+  await open(page, listed, writes);
+  await page.getByRole("button", { name: "Run now" }).click();
+  await expect(page.getByText("A run is in progress. Results update here when it ends.")).toBeVisible();
+  await page.getByRole("button", { name: "Edit schedule" }).click();
+  const drawer = page.getByRole("dialog", { name: "Edit schedule" });
+  await drawer.getByLabel("Interval (hours)").fill("0");
+  await drawer.getByRole("button", { name: "Save schedule" }).click();
+  await drawer.getByLabel("Interval (hours)").fill("12");
+  await drawer.getByRole("button", { name: "Save schedule" }).click();
+  await expect(page.getByText("Every 12 hours.")).toBeVisible();
+  await page.getByRole("button", { name: "Actions for northwind.example" }).click();
+  await page.getByRole("menuitem", { name: "Remove domain" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Remove" }).click();
+  await expect(page.getByRole("heading", { name: "No email domains yet" })).toBeVisible();
+  expect(writes.map(({ method, path: url }) => `${method} ${url}`)).toEqual([
+    "POST /api/email-domains/run", "PUT /api/email-domains/schedule", "DELETE /api/email-domains/northwind.example",
+  ]);
+});
+
+test("reads in the dark appearance", async ({ page }) => {
+  await page.addInitScript(() => {
+    window.localStorage.setItem("open-compliance.appearance", JSON.stringify({ mode: "dark", accent: "monochrome" }));
+  });
+  await open(page, listed);
+  await expect(page.getByRole("list", { name: "Results for northwind.example" })).toBeVisible();
+  await expectAccessible(page);
+});

@@ -11,6 +11,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useEffect, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
+import EmailDomainsCard from "../email-domains/EmailDomainsCard";
 import { views } from "../workspace-nav";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import ConnectorDrawer, { type DrawerTask } from "./ConnectorDrawer";
@@ -128,9 +129,14 @@ export default function ConnectorInventory({ access, validateRequest, onAccessCh
       endContent={<Button label="Try again" variant="secondary" onClick={() => void vm.reload()} />} />;
   }
   if (vm.connectors.length === 0) {
-    return <EmptyState title="No connectors are enabled" headingLevel={2}
-      description="Connectors are enabled by the deployment settings. The setup check lists what each one still needs."
-      actions={<Button label="Open setup check" variant="secondary" href={views["setup-check"].href} />} />;
+    return (
+      <VStack gap={4}>
+        <EmptyState title="No connectors are enabled" headingLevel={2}
+          description="Connectors are enabled by the deployment settings. The setup check lists what each one still needs."
+          actions={<Button label="Open setup check" variant="secondary" href={views["setup-check"].href} />} />
+        <EmailDomainsCard access={access} />
+      </VStack>
+    );
   }
 
   return (
@@ -143,6 +149,7 @@ export default function ConnectorInventory({ access, validateRequest, onAccessCh
       <Text type="supporting">{vm.connectors.length === 1 ? "1 connector" : `${vm.connectors.length} connectors`}</Text>
       <ConnectorTable connectors={vm.connectors} isNarrow={isNarrow} onAction={act} />
       {result && <ValidationResult result={result} />}
+      <EmailDomainsCard access={access} />
       {task && (task.kind === "scope" || task.kind === "rotate") && (
         <ConnectorDrawer task={task.kind} connector={task.connector} busy={vm.busy} error={task.error}
           onClose={() => setTask(undefined)}

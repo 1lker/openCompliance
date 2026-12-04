@@ -81,6 +81,16 @@ export function GoogleWorkspaceIcon(props: SVGProps<SVGSVGElement>) {
   );
 }
 
+/** An envelope: the mail domains whose records are read from public DNS. */
+export function EmailDomainsIcon(props: SVGProps<SVGSVGElement>) {
+  return (
+    <NavIcon {...props}>
+      <rect x="3" y="5.5" width="18" height="13" rx="2" />
+      <path d="M3.5 7.5 12 13l8.5-5.5" />
+    </NavIcon>
+  );
+}
+
 /** A pulse line: the live health of this installation's setup. */
 export function SetupCheckIcon(props: SVGProps<SVGSVGElement>) {
   return (
