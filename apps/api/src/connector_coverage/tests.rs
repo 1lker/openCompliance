@@ -323,9 +323,18 @@ fn a_catalog_lists_exactly_the_connectors_of_its_rules_in_catalog_order() {
 #[test]
 fn a_connector_the_release_does_not_ship_is_not_listed_or_counted() {
     // A planned connector exists only as a library entry that names a rule the catalog does not
-    // describe: it adds no connector and no requirement to any count. No shipped test covers CC1.1.
-    let mut library = library::require_valid().unwrap().clone();
-    library.entries.push(LibraryEntry {
+    // describe: it adds no connector and no requirement to any count. The planned entry maps
+    // every SOC 2 requirement the library maps, so a count it reached would differ.
+    let shipped = library::require_valid().unwrap();
+    let requirements: BTreeSet<String> = shipped
+        .entries
+        .iter()
+        .flat_map(|entry| &entry.mappings)
+        .filter(|mapping| (mapping.framework.as_str(), mapping.edition.as_str()) == SOC2)
+        .flat_map(|mapping| mapping.requirements.iter().cloned())
+        .collect();
+    let mut with_planned = shipped.clone();
+    with_planned.entries.push(LibraryEntry {
         id: "planned-cloud-logging".to_owned(),
         title: "Cloud logging".to_owned(),
         objective: "Logging is on.".to_owned(),
@@ -337,24 +346,24 @@ fn a_connector_the_release_does_not_ship_is_not_listed_or_counted() {
         mappings: vec![EntryMapping {
             framework: SOC2.0.to_owned(),
             edition: SOC2.1.to_owned(),
-            requirements: vec!["CC1.1".to_owned()],
+            requirements: requirements.iter().cloned().collect(),
         }],
     });
-    let result = assembled(
-        SHIPPED,
-        &library,
-        &[pack(SOC2)],
-        &progress(SHIPPED, HealthState::Verified, &[GITHUB, GOOGLE]),
+    let progress = progress(SHIPPED, HealthState::Verified, &[GITHUB, GOOGLE]);
+    let without = assembled(SHIPPED, shipped, &[pack(SOC2)], &progress);
+    let with = assembled(SHIPPED, &with_planned, &[pack(SOC2)], &progress);
+    assert_eq!(
+        serde_json::to_value(&with.connectors).unwrap(),
+        serde_json::to_value(&without.connectors).unwrap()
     );
-    let mut providers: Vec<Provider> = Vec::new();
-    for rule in SHIPPED {
-        if !providers.contains(&rule.rule.provider) {
-            providers.push(rule.rule.provider);
-        }
-    }
-    assert_eq!(result.connectors.len(), providers.len());
-    assert!(!identifiers(&result.codes[0].with_test).contains("CC1.1"));
-    assert!(!identifiers(&result.codes[0].covered).contains("CC1.1"));
+    assert_eq!(with.codes[0].with_test, without.codes[0].with_test);
+    assert_eq!(with.codes[0].covered, without.codes[0].covered);
+    // The comparison can tell: some requirement the planned entry maps has no shipped test.
+    assert!(
+        requirements
+            .iter()
+            .any(|code| !identifiers(&without.codes[0].with_test).contains(code.as_str()))
+    );
 }
 
 #[test]
