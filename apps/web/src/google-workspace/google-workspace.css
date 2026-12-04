@@ -55,3 +55,13 @@
     min-block-size: var(--spacing-11);
   }
 }
+
+.gws-scope-url {
+  overflow-wrap: normal;
+  word-break: normal;
+}
+
+.gws-account {
+  min-inline-size: 0;
+  overflow-wrap: break-word;
+}

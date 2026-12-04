@@ -37,6 +37,7 @@ export type NarrowedGoogleReceipt =
     };
 
 export type GoogleAdministrator = Schemas["GoogleDirectoryAdministrator"];
+export type GoogleAdministratorRoles = Schemas["GoogleAdministratorRoles"];
 export type GoogleTwoStepPart = Schemas["GoogleTwoStepPart"];
 export type GoogleRosterDifferenceKind = Schemas["GoogleRosterDifferenceKind"];
 export type GoogleAdminCoverage = Schemas["ConnectorCoverage"];
@@ -80,6 +81,7 @@ export type GoogleWorkspaceStatus = Schemas["GoogleWorkspaceStatus"];
 export type GoogleRosterDecision = Schemas["GoogleRosterDecision"];
 export type GoogleRosterDifferenceView = Schemas["GoogleRosterDifferenceView"];
 export type GoogleRosterEntry = Schemas["GoogleRosterEntry"];
+export type GoogleRosterEntryState = Schemas["GoogleRosterEntryState"];
 
 export type NarrowedGoogleLatestRun = {
   latest: NarrowedGoogleRecordedRun | null;

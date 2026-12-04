@@ -3,15 +3,36 @@ import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Heading } from "@astryxdesign/core/Heading";
 import { HStack } from "@astryxdesign/core/HStack";
-import { proportional, Table } from "@astryxdesign/core/Table";
+import { MoreMenu } from "@astryxdesign/core/MoreMenu";
+import { pixel, proportional, Table } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useId } from "react";
 import { DateText } from "../ui/DateText";
-import { Identifier } from "../ui/Identifier";
 import { Person } from "../ui/Person";
-import { DIFFERENCE_DESCRIPTIONS, DIFFERENCE_LABELS, administratorRoles } from "./roster";
+import { StatusMark } from "../ui/status/StatusMark";
+import GoogleAccountName from "./GoogleAccountName";
+import {
+  DIFFERENCE_DESCRIPTIONS,
+  DIFFERENCE_LABELS,
+  ENTRY_STATE_LABELS,
+  ROLE_CHANGED,
+  administratorRoles,
+} from "./roster";
 import type { GoogleRosterDifferenceView, GoogleRosterEntry, GoogleWorkspaceStatus } from "./types";
+
+/** The earlier exclusion a role the account gained reopened: the note, the reason and who decided. */
+function ReopenedExclusion({ exclusion }: { exclusion: GoogleRosterEntry }) {
+  return (
+    <VStack gap={0.5}>
+      <StatusMark form="attention" label={ROLE_CHANGED} />
+      <Text as="span" type="supporting" color="secondary">
+        Excluded as {exclusion.excludedRoles ? administratorRoles(exclusion.excludedRoles).toLowerCase() : "an account"}
+        {" "}on <DateText value={exclusion.decidedAt} />: {exclusion.reason}
+      </Text>
+    </VStack>
+  );
+}
 
 function Differences({
   differences,
@@ -47,17 +68,19 @@ function Differences({
           columns={[
             {
               key: "userId",
-              header: "Google user",
+              header: "Administrator",
               width: proportional(1, { minWidth: 140 }),
               renderCell: (difference) => (
-                <VStack gap={0.5}>
-                  <Identifier value={difference.userId} label="Google user ID" />
-                  {difference.administrator && (
+                <GoogleAccountName
+                  userId={difference.userId}
+                  email={difference.email}
+                  name={difference.name}
+                  supporting={difference.administrator && (
                     <Text as="span" type="supporting" color="secondary">
                       {administratorRoles(difference.administrator)}
                     </Text>
                   )}
-                </VStack>
+                />
               ),
             },
             {
@@ -72,6 +95,7 @@ function Differences({
                       {DIFFERENCE_DESCRIPTIONS[difference.kind]}
                     </Text>
                   </VStack>
+                  {difference.exclusion && <ReopenedExclusion exclusion={difference.exclusion} />}
                   <Button
                     label="Review"
                     size="sm"
@@ -89,9 +113,20 @@ function Differences({
   );
 }
 
-function Entries({ entries, seededAt }: { entries: readonly GoogleRosterEntry[]; seededAt: string | null }) {
+function Entries({
+  entries,
+  seededAt,
+  busy,
+  onReturn,
+}: {
+  entries: readonly GoogleRosterEntry[];
+  seededAt: string | null;
+  busy: boolean;
+  onReturn: (entry: GoogleRosterEntry) => void;
+}) {
   const headingId = useId();
-  const included = entries.filter((entry) => !entry.excluded).length;
+  const count = (state: GoogleRosterEntry["state"]) => entries.filter((entry) => entry.state === state).length;
+  const removed = count("removed");
   return (
     <VStack as="section" aria-labelledby={headingId} gap={2}>
       <HStack gap={2} justify="between" vAlign="center" wrap="wrap">
@@ -99,7 +134,7 @@ function Entries({ entries, seededAt }: { entries: readonly GoogleRosterEntry[];
           Confirmed roster
         </Heading>
         <Text as="span" type="supporting" color="secondary" hasTabularNumbers>
-          {included} checked · {entries.length - included} excluded
+          {count("expected")} checked · {count("excluded")} excluded{removed > 0 ? ` · ${removed} removed` : ""}
         </Text>
       </HStack>
       {seededAt && (
@@ -117,15 +152,20 @@ function Entries({ entries, seededAt }: { entries: readonly GoogleRosterEntry[];
           columns={[
             {
               key: "userId",
-              header: "Google user",
+              header: "Administrator",
               width: proportional(1, { minWidth: 140 }),
               renderCell: (entry) => (
-                <VStack gap={0.5}>
-                  <Identifier value={entry.userId} label="Google user ID" />
-                  <Text as="span" type="supporting" color="secondary">
-                    {entry.excluded ? "Excluded" : "Checked"}
-                  </Text>
-                </VStack>
+                <GoogleAccountName
+                  userId={entry.userId}
+                  email={entry.email}
+                  name={entry.name}
+                  supporting={(
+                    <Text as="span" type="supporting" color="secondary">
+                      {ENTRY_STATE_LABELS[entry.state]}
+                      {entry.excludedRoles ? ` · covers ${administratorRoles(entry.excludedRoles).toLowerCase()}` : ""}
+                    </Text>
+                  )}
+                />
               ),
             },
             {
@@ -145,6 +185,21 @@ function Entries({ entries, seededAt }: { entries: readonly GoogleRosterEntry[];
                 </VStack>
               ),
             },
+            ...(entries.some((entry) => entry.state === "excluded") ? [{
+              key: "actions",
+              header: "Actions",
+              width: pixel(72),
+              renderCell: (entry: GoogleRosterEntry) =>
+                entry.state === "excluded" ? (
+                  <MoreMenu
+                    label={`Actions for ${entry.name ?? entry.email ?? "this administrator"}`}
+                    size="lg"
+                    alignment="end"
+                    isDisabled={busy}
+                    items={[{ label: "Return to roster", onClick: () => onReturn(entry) }]}
+                  />
+                ) : null,
+            }] : []),
           ]}
         />
       </VStack>
@@ -156,10 +211,12 @@ export default function GoogleRosterSection({
   roster,
   busy,
   onReview,
+  onReturn,
 }: {
   roster: GoogleWorkspaceStatus["roster"];
   busy: boolean;
   onReview: (difference: GoogleRosterDifferenceView) => void;
+  onReturn: (entry: GoogleRosterEntry) => void;
 }) {
   const headingId = useId();
   const empty = roster.entries.length === 0 && roster.differences.length === 0;
@@ -193,7 +250,9 @@ export default function GoogleRosterSection({
           {roster.differences.length > 0 && (
             <Differences differences={roster.differences} busy={busy} onReview={onReview} />
           )}
-          {roster.entries.length > 0 && <Entries entries={roster.entries} seededAt={roster.seededAt} />}
+          {roster.entries.length > 0 && (
+            <Entries entries={roster.entries} seededAt={roster.seededAt} busy={busy} onReturn={onReturn} />
+          )}
         </>
       )}
     </VStack>

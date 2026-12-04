@@ -13,8 +13,10 @@ import { useId } from "react";
 import { evidenceHref } from "../overview-workflow/workflowState";
 import { DateText } from "../ui/DateText";
 import { Identifier } from "../ui/Identifier";
+import GoogleAccountName from "./GoogleAccountName";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { CoverageText } from "../ui/status/CoverageText";
+import { StatusMark } from "../ui/status/StatusMark";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { DIFFERENCE_LABELS } from "./roster";
 import {
@@ -90,6 +92,7 @@ function partDetail(part: GoogleTwoStepPart): string {
 }
 
 function AdminSummary({ receipt }: { receipt: NarrowedGoogleAdminReceipt }) {
+  const unread = receipt.observations.length === 0;
   const coverage = receipt.coverage === "complete" ? "covered" : receipt.coverage === "partial" ? "partial" : "not_covered";
   return (
     <MetadataList columns="multi" label={{ position: "top" }}>
@@ -112,18 +115,26 @@ function AdminSummary({ receipt }: { receipt: NarrowedGoogleAdminReceipt }) {
         </Text>
       </MetadataListItem>
       <MetadataListItem label="Enrolled in 2-Step Verification">
-        <LifecycleText
-          kind="two_step_enrollment"
-          state={receipt.enrollment.total > 0 && receipt.enrollment.satisfied === receipt.enrollment.total ? "enrolled" : "not_enrolled"}
-          detail={partDetail(receipt.enrollment)}
-        />
+        {unread ? (
+          <StatusMark form="plain" label="Not read" />
+        ) : (
+          <LifecycleText
+            kind="two_step_enrollment"
+            state={receipt.enrollment.total > 0 && receipt.enrollment.satisfied === receipt.enrollment.total ? "enrolled" : "not_enrolled"}
+            detail={partDetail(receipt.enrollment)}
+          />
+        )}
       </MetadataListItem>
       <MetadataListItem label="2-Step Verification enforced">
-        <LifecycleText
-          kind="two_step_enforcement"
-          state={receipt.enforcement.total > 0 && receipt.enforcement.satisfied === receipt.enforcement.total ? "enforced" : "not_enforced"}
-          detail={partDetail(receipt.enforcement)}
-        />
+        {unread ? (
+          <StatusMark form="plain" label="Not read" />
+        ) : (
+          <LifecycleText
+            kind="two_step_enforcement"
+            state={receipt.enforcement.total > 0 && receipt.enforcement.satisfied === receipt.enforcement.total ? "enforced" : "not_enforced"}
+            detail={partDetail(receipt.enforcement)}
+          />
+        )}
       </MetadataListItem>
       {(receipt.suspendedUserIds.length > 0 || receipt.archivedUserIds.length > 0) && (
         <MetadataListItem label="Not evaluated">
@@ -179,18 +190,22 @@ function AdminAccounts({ receipt }: { receipt: NarrowedGoogleAdminReceipt }) {
           columns={[
             {
               key: "id",
-              header: "Google user",
+              header: "Administrator",
               width: proportional(1, { minWidth: 160 }),
               renderCell: (account) => {
                 const difference = differences.get(account.id);
                 return (
-                  <VStack gap={0.5}>
-                    <Identifier value={account.id} label="Google user ID" />
-                    <Text as="span" type="supporting" color="secondary">
-                      {accountState(account)}
-                      {difference ? ` · ${DIFFERENCE_LABELS[difference]}` : ""}
-                    </Text>
-                  </VStack>
+                  <GoogleAccountName
+                    userId={account.id}
+                    email={account.primaryEmail ?? null}
+                    name={account.name?.fullName ?? null}
+                    supporting={(
+                      <Text as="span" type="supporting" color="secondary">
+                        {accountState(account)}
+                        {difference ? ` · ${DIFFERENCE_LABELS[difference]}` : ""}
+                      </Text>
+                    )}
+                  />
                 );
               },
             },

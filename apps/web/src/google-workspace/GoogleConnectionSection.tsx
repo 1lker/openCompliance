@@ -1,10 +1,8 @@
 import { AlertDialog } from "@astryxdesign/core/AlertDialog";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { Code } from "@astryxdesign/core/Code";
 import { Heading } from "@astryxdesign/core/Heading";
 import { HStack } from "@astryxdesign/core/HStack";
-import { List, ListItem } from "@astryxdesign/core/List";
 import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
@@ -12,21 +10,13 @@ import { useId, useState } from "react";
 import ScheduleDrawer, { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
 import { DateText } from "../ui/DateText";
 import { Person } from "../ui/Person";
+import GoogleScopeList from "./GoogleScopeList";
 import type { GoogleConnectionAction, GoogleWorkspaceStatus } from "./types";
-
-function ScopeList({ scopes }: { scopes: readonly string[] }) {
-  return (
-    <List density="compact" edge="flush">
-      {scopes.map((scope) => (
-        <ListItem key={scope} label={<Code>{scope}</Code>} />
-      ))}
-    </List>
-  );
-}
 
 export default function GoogleConnectionSection({
   status,
   canConnect,
+  revoked,
   action,
   onConnect,
   onSaveSchedule,
@@ -35,6 +25,8 @@ export default function GoogleConnectionSection({
 }: {
   status: GoogleWorkspaceStatus;
   canConnect: boolean;
+  /** Google refused the stored access: the section then offers the way back. */
+  revoked: boolean;
   action: GoogleConnectionAction | null;
   onConnect: () => void;
   onSaveSchedule: (intervalHours: number) => Promise<string | null>;
@@ -80,14 +72,11 @@ export default function GoogleConnectionSection({
               : "Each collection needs an operator to approve read-only access in Google. Open Compliance keeps no Google token."}
           </Text>
         </VStack>
-        {canConnect && (
+        {canConnect && (revoked || grant) && (
           <HStack gap={2} wrap="wrap">
-            <Button
-              label={grant ? "Reconnect" : "Connect"}
-              variant="secondary"
-              isDisabled={busy}
-              onClick={onConnect}
-            />
+            {revoked && (
+              <Button label="Reconnect" variant="secondary" isDisabled={busy} onClick={onConnect} />
+            )}
             {grant && (
               <Button
                 label="Disconnect"
@@ -113,7 +102,7 @@ export default function GoogleConnectionSection({
               <Text as="p">
                 Coverage stays partial and the check cannot pass until an operator reconnects and grants:
               </Text>
-              <ScopeList scopes={status.missingScopes} />
+              <GoogleScopeList scopes={status.missingScopes} />
             </VStack>
           }
         />
@@ -135,7 +124,7 @@ export default function GoogleConnectionSection({
           )}
         </MetadataListItem>
         <MetadataListItem label="Scopes granted">
-          {grant ? <ScopeList scopes={grant.grantedScopes} /> : <Text as="span">None</Text>}
+          {grant ? <GoogleScopeList scopes={grant.grantedScopes} /> : <Text as="span">None</Text>}
         </MetadataListItem>
       </MetadataList>
 
@@ -178,9 +167,9 @@ export default function GoogleConnectionSection({
               </MetadataListItem>
             )}
           </MetadataList>
-          {!grant && (
+          {!grant && !enabled && (
             <Text as="p" type="supporting" color="secondary">
-              Connect Google Workspace to schedule collections.
+              Start a collection to schedule the next ones.
             </Text>
           )}
         </VStack>
@@ -206,7 +195,7 @@ export default function GoogleConnectionSection({
           title="Disconnect Google Workspace?"
           description={[
             disconnectError,
-            "Open Compliance revokes the stored token at Google, deletes it and stops the schedule. Earlier collections and checks stay.",
+            "Open Compliance revokes the stored token at Google, deletes it, stops the schedule and marks the connector disconnected. Earlier collections and checks stay. To collect again, reconnect on the Connectors screen.",
           ]
             .filter(Boolean)
             .join(" ")}

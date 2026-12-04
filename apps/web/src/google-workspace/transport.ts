@@ -2,6 +2,7 @@ import { ApiError, isConnectorHealth, type WorkspaceAccess } from "../api";
 import { isPersonOf } from "../people/personRecord";
 import type {
   GoogleAdministrator,
+  GoogleAdministratorRoles,
   GoogleAdminCoverageReason,
   GoogleConsentStartContract,
   GoogleDirectoryEvaluation,
@@ -13,6 +14,8 @@ import type {
   GoogleRecordedRunContract,
   GoogleRosterDecision,
   GoogleRosterDifferenceKind,
+  GoogleRosterDifferenceView,
+  GoogleRosterEntry,
   GoogleWorkspaceStatus,
   NarrowedGoogleAdminReceipt,
   NarrowedGoogleLatestRun,
@@ -29,6 +32,12 @@ export const GOOGLE_ROLE_READ_SCOPE = "https://www.googleapis.com/auth/admin.dir
 export const GOOGLE_GROUP_MEMBER_READ_SCOPE = "https://www.googleapis.com/auth/admin.directory.group.member.readonly";
 /** The read-only scopes consent asks for, in the order the server sends them. */
 export const GOOGLE_SCOPES = [GOOGLE_DIRECTORY_READ_SCOPE, GOOGLE_ROLE_READ_SCOPE, GOOGLE_GROUP_MEMBER_READ_SCOPE] as const;
+/** What each read-only scope lets collection read, in words. */
+export const GOOGLE_SCOPE_NAMES: Readonly<Record<string, string>> = {
+  [GOOGLE_DIRECTORY_READ_SCOPE]: "Read users",
+  [GOOGLE_ROLE_READ_SCOPE]: "Read administrator roles",
+  [GOOGLE_GROUP_MEMBER_READ_SCOPE]: "Read group members",
+};
 export const GOOGLE_DIRECTORY_CALLBACK_PATH = "/api/connectors/google-workspace/callback";
 export const GOOGLE_DIRECTORY_EXPORT_FORMAT = "open-compliance.google-directory-run.v1";
 export const GOOGLE_DIRECTORY_EXPORT_FILENAME = "google-directory-run.json" as const;
@@ -147,16 +156,29 @@ function isValidOperatorAccess(access: WorkspaceAccess): boolean {
   );
 }
 
+function decodeAccountName(value: unknown): GoogleDirectoryObservation["name"] {
+  if (
+    !isPlainRecord(value)
+    || Object.keys(value).some((key) => key !== "fullName")
+    || (value.fullName !== undefined && typeof value.fullName !== "string")
+  ) {
+    throw new GooglePayloadError("Invalid Google Directory account name");
+  }
+  return value.fullName === undefined ? {} : { fullName: value.fullName };
+}
+
 function decodeObservation(
   value: unknown,
   expectedCustomerId: string,
 ): GoogleDirectoryObservation {
-  if (!isPlainRecord(value) || Object.keys(value).length !== 7) {
+  if (!isPlainRecord(value)) {
     throw new GooglePayloadError("Invalid Google Directory account observation");
   }
-  const { id, customerId, isAdmin, suspended, archived, isEnrolledIn2Sv, isEnforcedIn2Sv } = value;
+  const { id, customerId, isAdmin, suspended, archived, isEnrolledIn2Sv, isEnforcedIn2Sv, primaryEmail, name } = value;
+  const optional = Number(primaryEmail !== undefined) + Number(name !== undefined);
   if (
-    !isValidDirectoryId(id)
+    Object.keys(value).length !== 7 + optional
+    || !isValidDirectoryId(id)
     || !isValidDirectoryId(customerId)
     || customerId !== expectedCustomerId
     || typeof isAdmin !== "boolean"
@@ -164,6 +186,7 @@ function decodeObservation(
     || typeof archived !== "boolean"
     || typeof isEnrolledIn2Sv !== "boolean"
     || typeof isEnforcedIn2Sv !== "boolean"
+    || (primaryEmail !== undefined && typeof primaryEmail !== "string")
   ) {
     throw new GooglePayloadError("Invalid Google Directory account observation fields");
   }
@@ -175,6 +198,8 @@ function decodeObservation(
     archived,
     isEnrolledIn2Sv,
     isEnforcedIn2Sv,
+    ...(primaryEmail === undefined ? {} : { primaryEmail }),
+    ...(name === undefined ? {} : { name: decodeAccountName(name) }),
   };
 }
 
@@ -698,40 +723,75 @@ function decodeGrant(value: unknown): GoogleWorkspaceStatus["grant"] {
   return { consentedAt: value.consentedAt, consentedBy: value.consentedBy, grantedScopes: [...value.grantedScopes] };
 }
 
-function decodeRosterEntry(value: unknown): GoogleWorkspaceStatus["roster"]["entries"][number] {
+const ROSTER_STATES: ReadonlySet<string> = new Set(["expected", "excluded", "removed"]);
+
+function isOptionalText(value: unknown): value is string | null {
+  return value === null || (typeof value === "string" && value.length > 0);
+}
+
+function decodeRoles(value: unknown): GoogleAdministratorRoles {
   if (
     !isPlainRecord(value)
-    || Object.keys(value).length !== 5
+    || Object.keys(value).length !== 3
+    || typeof value.superAdmin !== "boolean"
+    || typeof value.delegated !== "boolean"
+    || typeof value.viaGroup !== "boolean"
+  ) {
+    throw new GooglePayloadError("Invalid Google administrator roles");
+  }
+  return { superAdmin: value.superAdmin, delegated: value.delegated, viaGroup: value.viaGroup };
+}
+
+function decodeRosterEntry(value: unknown): GoogleRosterEntry {
+  if (
+    !isPlainRecord(value)
+    || Object.keys(value).length !== 8
     || !isValidDirectoryId(value.userId)
-    || typeof value.excluded !== "boolean"
+    || !isOptionalText(value.email)
+    || !isOptionalText(value.name)
+    || typeof value.state !== "string"
+    || !ROSTER_STATES.has(value.state)
+    || (value.state === "excluded") === (value.excludedRoles === null)
     || !isValidTimestamp(value.decidedAt)
     || (value.decidedBy !== null
       && !(isPlainRecord(value.decidedBy)
         && isPersonOf(value.decidedBy, typeof value.decidedBy.id === "string" ? value.decidedBy.id : null)))
     || (value.reason !== null && typeof value.reason !== "string")
-    || (value.excluded && value.reason === null)
+    || (value.state !== "expected" && value.reason === null)
   ) {
     throw new GooglePayloadError("Invalid Google roster entry");
   }
   return {
     userId: value.userId,
-    excluded: value.excluded,
+    email: value.email,
+    name: value.name,
+    state: value.state as GoogleRosterEntry["state"],
+    excludedRoles: value.excludedRoles === null ? null : decodeRoles(value.excludedRoles),
     decidedAt: value.decidedAt,
-    decidedBy: value.decidedBy as GoogleWorkspaceStatus["roster"]["entries"][number]["decidedBy"],
+    decidedBy: value.decidedBy as GoogleRosterEntry["decidedBy"],
     reason: value.reason,
   };
 }
 
-function decodeDifferenceView(value: unknown): GoogleWorkspaceStatus["roster"]["differences"][number] {
-  if (!isPlainRecord(value) || Object.keys(value).length !== 3) {
+function decodeDifferenceView(value: unknown): GoogleRosterDifferenceView {
+  if (
+    !isPlainRecord(value)
+    || Object.keys(value).length !== 6
+    || !isOptionalText(value.email)
+    || !isOptionalText(value.name)
+  ) {
     throw new GooglePayloadError("Invalid Google roster difference");
   }
   const { userId, kind } = decodeDifference({ userId: value.userId, kind: value.kind });
   const administrator = value.administrator === null ? null : decodeAdministrator(value.administrator);
-  if (administrator !== null && administrator.userId !== userId) {
+  const exclusion = value.exclusion === null ? null : decodeRosterEntry(value.exclusion);
+  if (
+    (administrator !== null && administrator.userId !== userId)
+    || (exclusion !== null && (exclusion.userId !== userId || exclusion.state !== "excluded"))
+  ) {
     throw new GooglePayloadError("Google roster difference names another administrator");
   }
-  return { userId, kind, administrator };
+  return { userId, email: value.email, name: value.name, kind, administrator, exclusion };
 }
 
 /** The connection, schedule and roster of the workspace's Google Workspace connector. */

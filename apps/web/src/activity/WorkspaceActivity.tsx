@@ -20,6 +20,7 @@ import {
   reportFileDownloaded,
   statementExported,
   type ActivityEvent,
+  type GoogleRosterDecisionRecord,
 } from "./transport";
 import { useMemberPeople } from "../people/useMemberPeople";
 import { useWorkspaceActivity } from "./useWorkspaceActivity";
@@ -108,6 +109,13 @@ function ActivityId({ label, value }: { label: string; value: string }) {
 /** Audit team events whose item is the reviewer, access changes whose item is the recorded change, and vendor reads whose item is the vendor. */
 const reviewerEvents: ReadonlySet<string> = new Set(["audit_reviewer_invited", "audit_reviewer_removed"]);
 const accessChangeEvents: ReadonlySet<string> = new Set(["audit_access_extended", "audit_engagement_reopened"]);
+const rosterDecision = "google_roster_changed";
+const rosterDecisionLabels: Record<GoogleRosterDecisionRecord, string> = {
+  added: "Added to the roster",
+  removed: "Removed from the roster",
+  excluded: "Excluded from the checked population",
+  returned: "Returned to the roster",
+};
 
 /** A line of recorded text, on its own line so a long name or reason wraps. */
 function ActivityText({ label, value }: { label: string; value: string }) {
@@ -126,6 +134,12 @@ function namedTargets(event: ActivityEvent) {
   if (vendorReadEventLabels.has(event.kind) && event.vendorName !== null) {
     named.push({ label: "Vendor", value: event.vendorName });
   }
+  if (event.kind === rosterDecision && event.googleAdministrator !== null) {
+    named.push({ label: "Administrator", value: event.googleAdministrator });
+  }
+  if (event.kind === rosterDecision && event.googleRosterDecision !== null) {
+    named.push({ label: "Decision", value: rosterDecisionLabels[event.googleRosterDecision] });
+  }
   return named;
 }
 
@@ -140,6 +154,7 @@ function idTargets(event: ActivityEvent) {
       return event.reviewerDisplayName !== null ? [] : [{ field, label: "Reviewer", value: String(value) }];
     }
     if (field === "auditItemId" && vendorReadEventLabels.has(event.kind)) return [];
+    if (field === "auditItemId" && event.kind === rosterDecision) return [];
     return [{ field, label, value: String(value) }];
   });
 }

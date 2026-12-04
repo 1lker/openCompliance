@@ -15,10 +15,9 @@ import { WorkspacePending } from "../WorkspaceFeedback";
 import GoogleConnectionSection from "./GoogleConnectionSection";
 import GoogleDirectoryRunSection from "./GoogleDirectoryRunSection";
 import GoogleRosterSection from "./GoogleRosterSection";
-import { ConsentDrawer, RosterDecisionDrawer } from "./GoogleWorkspaceDrawers";
+import { ConsentDrawer, RosterDecisionDrawer, type RosterDecisionTarget } from "./GoogleWorkspaceDrawers";
 import GoogleWorkspaceSetupGuidance from "./GoogleWorkspaceSetupGuidance";
 import { GOOGLE_SCOPES } from "./transport";
-import type { GoogleRosterDifferenceView } from "./types";
 import { useGoogleWorkspaceConnector } from "./useGoogleWorkspaceConnector";
 import "./google-workspace.css";
 import { views } from "../workspace-nav";
@@ -46,7 +45,7 @@ export default function GoogleWorkspaceConnector({
     disconnect,
   } = useGoogleWorkspaceConnector(access, onAccessChange);
   const [consenting, setConsenting] = useState(false);
-  const [reviewing, setReviewing] = useState<GoogleRosterDifferenceView | null>(null);
+  const [reviewing, setReviewing] = useState<RosterDecisionTarget | null>(null);
   const [decisionError, setDecisionError] = useState("");
 
   const status = viewState.kind === "ready" ? viewState.status : null;
@@ -128,7 +127,8 @@ export default function GoogleWorkspaceConnector({
   async function saveDecision(decision: "accept" | "exclude", reason: string) {
     if (!reviewing) return;
     setDecisionError("");
-    const failure = await decide(reviewing.userId, decision, reason);
+    const userId = reviewing.kind === "difference" ? reviewing.difference.userId : reviewing.entry.userId;
+    const failure = await decide(userId, decision, reason);
     if (failure) setDecisionError(failure);
     else setReviewing(null);
   }
@@ -162,10 +162,7 @@ export default function GoogleWorkspaceConnector({
           status="error"
           role="alert"
           title="Google no longer accepts the stored access"
-          description="Scheduled collection stopped and the latest run recorded insufficient evidence. Earlier collections and checks stay. Any operator in this workspace can reconnect."
-          endContent={
-            canConnect ? <Button label="Reconnect" onClick={() => setConsenting(true)} /> : undefined
-          }
+          description="The schedule stays on, and each scheduled run records insufficient evidence until an operator reconnects. Earlier collections and checks stay. Any operator in this workspace can reconnect."
         />
       )}
 
@@ -205,6 +202,7 @@ export default function GoogleWorkspaceConnector({
         <GoogleConnectionSection
           status={status}
           canConnect={canConnect}
+          revoked={revoked}
           action={action}
           onConnect={() => setConsenting(true)}
           onSaveSchedule={saveSchedule}
@@ -219,7 +217,11 @@ export default function GoogleWorkspaceConnector({
           busy={action !== null || !canConnect}
           onReview={(difference) => {
             setDecisionError("");
-            setReviewing(difference);
+            setReviewing({ kind: "difference", difference });
+          }}
+          onReturn={(entry) => {
+            setDecisionError("");
+            setReviewing({ kind: "excluded", entry });
           }}
         />
       )}
@@ -244,7 +246,7 @@ export default function GoogleWorkspaceConnector({
       />
 
       <RosterDecisionDrawer
-        difference={reviewing}
+        target={reviewing}
         busy={action === "decide"}
         error={decisionError}
         onSave={(decision, reason) => void saveDecision(decision, reason)}
