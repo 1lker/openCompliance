@@ -3,6 +3,7 @@ import { Button } from "@astryxdesign/core/Button";
 import { CheckboxList, CheckboxListItem } from "@astryxdesign/core/CheckboxList";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { FileInput } from "@astryxdesign/core/FileInput";
+import { Heading } from "@astryxdesign/core/Heading";
 import { HStack } from "@astryxdesign/core/HStack";
 import { List, ListItem } from "@astryxdesign/core/List";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
@@ -122,6 +123,9 @@ export default function StarterControlsDrawer({ access, search, openOn, onClose,
   const updateRequestIds = useRef(new Map<string, string>());
   const activationRequestIds = useRef(new Map<string, string>());
   const seeded = useRef(false);
+  const stepHeading = useRef<HTMLHeadingElement>(null);
+  /** The step whose heading has had focus, so only a move to another step takes it. */
+  const announcedStep = useRef<StarterStep>(openOn ?? FIRST_STEP);
 
   const libraryRead = useQuery({ ...libraryQuery(access), enabled: isOpen });
   const library = libraryRead.data;
@@ -145,6 +149,7 @@ export default function StarterControlsDrawer({ access, search, openOn, onClose,
   useEffect(() => {
     if (openOn) {
       setCurrent(openOn);
+      announcedStep.current = openOn;
     }
   }, [openOn]);
 
@@ -178,6 +183,14 @@ export default function StarterControlsDrawer({ access, search, openOn, onClose,
   const step: StarterStep = current !== FIRST_STEP && library && chosenPacks.length === 0 ? FIRST_STEP : current;
   const stepIndex = STARTER_STEPS.indexOf(step);
   const coverageRead = useQuery({ ...packsQuery(access), enabled: isOpen && step === "review" });
+
+  // Moving to another step moves focus to its heading, so the step is announced. Opening on a step does not.
+  useEffect(() => {
+    if (!isOpen || announcedStep.current === step) return;
+    announcedStep.current = step;
+    const frame = window.requestAnimationFrame(() => stepHeading.current?.focus());
+    return () => window.cancelAnimationFrame(frame);
+  }, [isOpen, step]);
 
   function changed() {
     requestId.current = newRequestId();
@@ -391,6 +404,9 @@ export default function StarterControlsDrawer({ access, search, openOn, onClose,
           <Step key={name} step={index} label={stepLabels[name]} isDisabled={index > stepIndex} />
         ))}
       </Stepper>
+      <Heading level={3} ref={stepHeading} tabIndex={-1}>
+        {`Step ${stepIndex + 1} of ${STARTER_STEPS.length}: ${stepLabels[step]}`}
+      </Heading>
       {step === "frameworks" && (
         <CheckboxList label="Frameworks" value={packs} isDisabled={busy}
           description="Controls are mapped to the requirements of the frameworks you choose. One that is not active yet is activated when you continue."

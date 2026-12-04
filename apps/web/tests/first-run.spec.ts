@@ -354,6 +354,30 @@ test("Open controls from Frameworks leaves the flow and lands on the new control
   await expect(drawer).toBeHidden();
 });
 
+test("each step is a heading that takes focus when the flow moves to it", async ({ page }) => {
+  await mockWorkspace(page);
+  await page.goto("/controls");
+  await bodyOpener(page).click();
+  const drawer = drawerOf(page);
+  const heading = drawer.getByRole("heading", { level: 3 });
+  await expect(heading).toHaveCount(1);
+  await drawer.getByRole("checkbox", { name: "SOC 2 Security (Common Criteria)" }).check();
+  await drawer.getByRole("button", { name: "Continue" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Activate framework" }).click();
+  await expect(drawer.getByText("3 of 3 selected")).toBeVisible();
+  await expect(heading).toBeFocused();
+  await drawer.getByRole("button", { name: "Continue" }).click();
+  await expect(drawer.getByRole("combobox", { name: /^Owner/ })).toBeVisible();
+  await expect(heading).toBeFocused();
+  await drawer.getByRole("button", { name: "Back" }).click();
+  await expect(drawer.getByText("3 of 3 selected")).toBeVisible();
+  await expect(heading).toBeFocused();
+  await drawer.getByRole("button", { name: "Continue" }).click();
+  await drawer.getByRole("button", { name: "Create 3 controls" }).click();
+  await expect(drawer.getByText("3 controls created")).toBeVisible();
+  await expect(heading).toBeFocused();
+});
+
 test("a link that is not a step, or names two, leaves the flow closed", async ({ page }) => {
   await mockWorkspace(page, ["aicpa-soc2-security"]);
   for (const query of ["?starter=bogus", "?starter=frameworks&starter=owner", "?starter=", "?starter=REVIEW"]) {
