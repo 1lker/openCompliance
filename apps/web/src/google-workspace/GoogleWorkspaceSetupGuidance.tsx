@@ -5,7 +5,7 @@ import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList"
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useId } from "react";
-import { GOOGLE_DIRECTORY_CALLBACK_PATH, GOOGLE_DIRECTORY_READ_SCOPE } from "./transport";
+import { GOOGLE_DIRECTORY_CALLBACK_PATH, GOOGLE_SCOPES } from "./transport";
 
 type ServerSettingRow = {
   key: string;
@@ -22,10 +22,6 @@ const SERVER_SETTINGS: ServerSettingRow[] = [
     description: "The permanent Google customer ID (for example C0123abcd), not the my_customer alias.",
   },
   {
-    key: "OPEN_COMPLIANCE_GOOGLE_USER_IDS",
-    description: "1 to 25 permanent Google user IDs, separated by commas, for the super-admins to check.",
-  },
-  {
     key: "OPEN_COMPLIANCE_GOOGLE_CLIENT_ID",
     description: "The client ID of the Google Cloud web application.",
   },
@@ -33,6 +29,11 @@ const SERVER_SETTINGS: ServerSettingRow[] = [
     key: "OPEN_COMPLIANCE_GOOGLE_CLIENT_SECRET_FILE",
     description:
       "The path of the read-only file that holds the client secret, readable by user 10001. Never enter the secret in the browser.",
+  },
+  {
+    key: "OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE",
+    description:
+      "The server encryption secret. With it, Open Compliance keeps an encrypted refresh token so scheduled collections run without a browser. Without it, every collection needs an operator in Google.",
   },
 ];
 
@@ -54,8 +55,9 @@ export default function GoogleWorkspaceSetupGuidance() {
           Self-hosted setup
         </Heading>
         <Text as="p" color="secondary">
-          Open Compliance completes each approval on the server and stores only the 2-Step
-          Verification settings of the selected accounts. Set these up once on your server.
+          Open Compliance completes each approval on the server and stores the 2-Step Verification
+          settings of the administrator roster and, when the encryption secret is set, an encrypted
+          refresh token. Set these up once on your server.
         </Text>
       </VStack>
 
@@ -72,9 +74,18 @@ export default function GoogleWorkspaceSetupGuidance() {
           </Code>
         </MetadataListItem>
         <MetadataListItem label="Read-only access Google is asked for">
-          <Code className="gws-code">
-            <bdi>{GOOGLE_DIRECTORY_READ_SCOPE}</bdi>
-          </Code>
+          <List density="compact" edge="flush">
+            {GOOGLE_SCOPES.map((scope) => (
+              <ListItem
+                key={scope}
+                label={
+                  <Code className="gws-code">
+                    <bdi>{scope}</bdi>
+                  </Code>
+                }
+              />
+            ))}
+          </List>
         </MetadataListItem>
         <MetadataListItem label="After approving in Google">
           <Text as="p">

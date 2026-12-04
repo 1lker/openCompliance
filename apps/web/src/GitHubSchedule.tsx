@@ -14,7 +14,7 @@ import type { components } from "./generated/schema";
 import { CollectionCoverageText } from "./collection-coverage/CollectionCoverageText";
 import { isCoverageLag, RUN_REASONS } from "./collection-coverage/coverageText";
 import GitHubWindow from "./GitHubWindow";
-import ScheduleDrawer, { isInterval } from "./github-schedule/ScheduleDrawer";
+import ScheduleDrawer, { DEFAULT_INTERVAL_HOURS, isInterval } from "./github-schedule/ScheduleDrawer";
 import type { ScheduleSnapshot } from "./overview-workflow/workflowState";
 import { DateText } from "./ui/DateText";
 import "./ui/icons";
@@ -23,7 +23,6 @@ import { CheckResultBadge } from "./ui/status/CheckResultBadge";
 import { CoverageText, type Coverage } from "./ui/status/CoverageText";
 
 const schedulePath = "/api/connectors/github/schedule";
-const defaultIntervalHours = 24;
 
 type Schedule = components["schemas"]["ScheduleSettings"];
 type Run = components["schemas"]["ScheduleRun"];
@@ -508,7 +507,7 @@ export default function GitHubSchedule({
         <ScheduleDrawer
           isOpen={editing}
           enabled={enabled}
-          intervalHours={summary.schedule?.intervalHours ?? defaultIntervalHours}
+          intervalHours={summary.schedule?.intervalHours ?? DEFAULT_INTERVAL_HOURS}
           busy={busy === "save"}
           error={editing ? error : ""}
           onSave={(hours) => void run("save", hours)}

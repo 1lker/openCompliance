@@ -10,20 +10,27 @@ import { proportional, Table } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useId } from "react";
+import { evidenceHref } from "../overview-workflow/workflowState";
 import { DateText } from "../ui/DateText";
 import { Identifier } from "../ui/Identifier";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { CoverageText } from "../ui/status/CoverageText";
 import { LifecycleText } from "../ui/status/LifecycleText";
+import { DIFFERENCE_LABELS } from "./roster";
 import {
   GOOGLE_DIRECTORY_EXPORT_FILENAME,
+  isSelectedListRun,
   SOURCE_ERROR_DESCRIPTIONS,
 } from "./transport";
 import type {
+  GoogleAdminCoverageReason,
   GoogleDirectoryObservation,
   GoogleExportErrorKind,
   GoogleExportState,
+  GoogleTwoStepPart,
+  NarrowedGoogleAdminReceipt,
   NarrowedGoogleRecordedRun,
+  NarrowedGoogleSelectedListRun,
 } from "./types";
 
 const EXPORT_ERRORS: Record<
@@ -69,7 +76,143 @@ function accountState(account: GoogleDirectoryObservation): string {
   return "Active";
 }
 
-function SourceCoverage({ run }: { run: NarrowedGoogleRecordedRun }) {
+const COVERAGE_REASONS: Record<GoogleAdminCoverageReason, string> = {
+  missing_permission: "A read-only scope was not granted or Google refused a read.",
+  pagination_gap: "Not every page of role assignments could be read.",
+  rate_limit: "Google limited requests, so the collection stopped.",
+  source_unavailable: "Google Directory could not be reached or an account could not be read.",
+  out_of_licence: "The Google Workspace edition does not allow this read.",
+  unconfirmed_roster: "An administrator difference is not yet accepted or excluded.",
+};
+
+function partDetail(part: GoogleTwoStepPart): string {
+  return `${part.satisfied} of ${part.total} active roster accounts`;
+}
+
+function AdminSummary({ receipt }: { receipt: NarrowedGoogleAdminReceipt }) {
+  const coverage = receipt.coverage === "complete" ? "covered" : receipt.coverage === "partial" ? "partial" : "not_covered";
+  return (
+    <MetadataList columns="multi" label={{ position: "top" }}>
+      <MetadataListItem label="Check result">
+        <CheckResultBadge result={receipt.check.outcome} />
+      </MetadataListItem>
+      <MetadataListItem label="Source coverage">
+        <VStack gap={1}>
+          <CoverageText coverage={coverage} detail={`${receipt.observations.length} of ${receipt.rosterUserIds.length} roster accounts read`} />
+          {receipt.coverageReasons.map((reason) => (
+            <Text key={reason} as="p" type="supporting" color="secondary">
+              {COVERAGE_REASONS[reason]}
+            </Text>
+          ))}
+        </VStack>
+      </MetadataListItem>
+      <MetadataListItem label="Roster">
+        <Text as="span" hasTabularNumbers>
+          {receipt.rosterUserIds.length} {receipt.rosterUserIds.length === 1 ? "account" : "accounts"}
+        </Text>
+      </MetadataListItem>
+      <MetadataListItem label="Enrolled in 2-Step Verification">
+        <LifecycleText
+          kind="two_step_enrollment"
+          state={receipt.enrollment.total > 0 && receipt.enrollment.satisfied === receipt.enrollment.total ? "enrolled" : "not_enrolled"}
+          detail={partDetail(receipt.enrollment)}
+        />
+      </MetadataListItem>
+      <MetadataListItem label="2-Step Verification enforced">
+        <LifecycleText
+          kind="two_step_enforcement"
+          state={receipt.enforcement.total > 0 && receipt.enforcement.satisfied === receipt.enforcement.total ? "enforced" : "not_enforced"}
+          detail={partDetail(receipt.enforcement)}
+        />
+      </MetadataListItem>
+      {(receipt.suspendedUserIds.length > 0 || receipt.archivedUserIds.length > 0) && (
+        <MetadataListItem label="Not evaluated">
+          <Text as="span" hasTabularNumbers>
+            {receipt.suspendedUserIds.length} suspended · {receipt.archivedUserIds.length} archived
+          </Text>
+        </MetadataListItem>
+      )}
+      <MetadataListItem label="Google customer">
+        <Identifier value={receipt.customerId} label="Google customer ID" />
+      </MetadataListItem>
+    </MetadataList>
+  );
+}
+
+function AdminAccounts({ receipt }: { receipt: NarrowedGoogleAdminReceipt }) {
+  const headingId = useId();
+  const differences = new Map(receipt.differences.map((difference) => [difference.userId, difference.kind]));
+  if (receipt.observations.length === 0) {
+    return (
+      <VStack as="section" aria-labelledby={headingId} gap={2}>
+        <Heading level={3} id={headingId}>
+          Roster accounts
+        </Heading>
+        <Banner
+          status="warning"
+          title="No account settings were recorded"
+          description={
+            receipt.sourceErrors.accounts
+              ? SOURCE_ERROR_DESCRIPTIONS[receipt.sourceErrors.accounts]
+              : "The roster has no accounts to read yet."
+          }
+        />
+      </VStack>
+    );
+  }
+  return (
+    <VStack as="section" aria-labelledby={headingId} gap={2}>
+      <HStack gap={2} justify="between" vAlign="center" wrap="wrap">
+        <Heading level={3} id={headingId}>
+          Accounts read
+        </Heading>
+        <Text as="span" type="supporting" color="secondary" hasTabularNumbers>
+          {receipt.observations.length} {receipt.observations.length === 1 ? "account" : "accounts"}
+        </Text>
+      </HStack>
+      <VStack className="gws-table-scroll">
+        <Table
+          aria-labelledby={headingId}
+          data={[...receipt.observations]}
+          idKey="id"
+          density="compact"
+          columns={[
+            {
+              key: "id",
+              header: "Google user",
+              width: proportional(1, { minWidth: 160 }),
+              renderCell: (account) => {
+                const difference = differences.get(account.id);
+                return (
+                  <VStack gap={0.5}>
+                    <Identifier value={account.id} label="Google user ID" />
+                    <Text as="span" type="supporting" color="secondary">
+                      {accountState(account)}
+                      {difference ? ` · ${DIFFERENCE_LABELS[difference]}` : ""}
+                    </Text>
+                  </VStack>
+                );
+              },
+            },
+            {
+              key: "twoStep",
+              header: "2-Step Verification",
+              width: proportional(1, { minWidth: 140 }),
+              renderCell: (account) => (
+                <VStack gap={0.5}>
+                  <LifecycleText kind="two_step_enrollment" state={account.isEnrolledIn2Sv ? "enrolled" : "not_enrolled"} />
+                  <LifecycleText kind="two_step_enforcement" state={account.isEnforcedIn2Sv ? "enforced" : "not_enforced"} />
+                </VStack>
+              ),
+            },
+          ]}
+        />
+      </VStack>
+    </VStack>
+  );
+}
+
+function SourceCoverage({ run }: { run: NarrowedGoogleSelectedListRun }) {
   const { receipt } = run;
   const selected = receipt.selectedUserIds.length;
   const read = receipt.observations.length;
@@ -86,7 +229,7 @@ function SourceCoverage({ run }: { run: NarrowedGoogleRecordedRun }) {
   );
 }
 
-function AccountObservationsSection({ run }: { run: NarrowedGoogleRecordedRun }) {
+function AccountObservationsSection({ run }: { run: NarrowedGoogleSelectedListRun }) {
   const headingId = useId();
   const { receipt } = run;
 
@@ -162,7 +305,7 @@ export default function GoogleDirectoryRunSection({
 }: {
   latest: NarrowedGoogleRecordedRun | null;
   exportState: GoogleExportState;
-  onExport: (run: NarrowedGoogleRecordedRun) => void;
+  onExport: (run: NarrowedGoogleSelectedListRun) => void;
 }) {
   const headingId = useId();
 
@@ -179,10 +322,41 @@ export default function GoogleDirectoryRunSection({
         </Heading>
         <EmptyState
           title="No collection yet"
-          description="Start a collection to record the 2-Step Verification settings of the selected super-admins and the check result."
+          description="Start a collection to record the 2-Step Verification settings of the administrator roster and the check result."
           headingLevel={3}
           isCompact
         />
+      </VStack>
+    );
+  }
+
+  if (!isSelectedListRun(latest)) {
+    return (
+      <VStack
+        as="section"
+        aria-labelledby={headingId}
+        gap={4}
+        className="gws-surface gws-surface-padded"
+      >
+        <HStack gap={3} justify="between" vAlign="center" wrap="wrap">
+          <VStack gap={0.5}>
+            <Heading level={2} id={headingId}>
+              Latest collection
+            </Heading>
+            <Text as="p" type="supporting" color="secondary" hasTabularNumbers>
+              Collection {latest.id} · <DateText value={latest.recordedAt} withTime />
+            </Text>
+          </VStack>
+          {latest.checkId && (
+            <Button label="Open check" variant="secondary" href={evidenceHref(latest.checkId)} />
+          )}
+        </HStack>
+        <AdminSummary receipt={latest.receipt} />
+        <Divider />
+        <AdminAccounts receipt={latest.receipt} />
+        <Text as="p" type="supporting" color="secondary">
+          The check page exports this collection as a portable record that can be checked offline.
+        </Text>
       </VStack>
     );
   }

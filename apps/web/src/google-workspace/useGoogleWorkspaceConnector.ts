@@ -2,17 +2,24 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, loadAuthentication, type WorkspaceAccess } from "../api";
 import { loadInventory, type Connector } from "../connectors/transport";
 import {
+  decideGoogleRosterDifference,
+  disconnectGoogleWorkspace,
   exportGoogleDirectoryRun,
   GoogleExportIntegrityError,
   GooglePayloadError,
+  loadGoogleWorkspaceStatus,
   loadLatestGoogleWorkspaceRun,
+  saveGoogleWorkspaceSchedule,
   startGoogleWorkspaceConsent,
 } from "./transport";
 import type {
+  GoogleConnectionAction,
   GoogleConsentState,
   GoogleExportState,
+  GoogleRosterDecision,
+  GoogleWorkspaceStatus,
   GoogleWorkspaceViewState,
-  NarrowedGoogleRecordedRun,
+  NarrowedGoogleSelectedListRun,
 } from "./types";
 import { useActionToast } from "../ui/feedback";
 
@@ -22,6 +29,16 @@ const REVALIDATE_INTERVAL_MS = 15_000;
 
 function isAuthError(error: unknown): error is ApiError {
   return error instanceof ApiError && (error.status === 401 || error.status === 403);
+}
+
+/** The connector's status; null when the server has no Google Workspace settings for this workspace. */
+async function loadStatus(access: WorkspaceAccess, signal: AbortSignal): Promise<GoogleWorkspaceStatus | null> {
+  try {
+    return await loadGoogleWorkspaceStatus(access, signal);
+  } catch (failure) {
+    if (failure instanceof ApiError && failure.status === 404) return null;
+    throw failure;
+  }
 }
 
 /** When the inventory cannot be read, the last known state stays and the server still refuses what it must. */
@@ -60,6 +77,8 @@ export function useGoogleWorkspaceConnector(
   );
   const [consentState, setConsentState] = useState<GoogleConsentState>({ kind: "idle" });
   const [exportState, setExportState] = useState<GoogleExportState>({ kind: "idle" });
+  const [action, setAction] = useState<GoogleConnectionAction | null>(null);
+  const actionRef = useRef<AbortController | null>(null);
   const toast = useActionToast();
   const [attempt, setAttempt] = useState(0);
 
@@ -74,6 +93,9 @@ export function useGoogleWorkspaceConnector(
     consentControllerRef.current = null;
     exportControllerRef.current?.abort();
     exportControllerRef.current = null;
+    actionRef.current?.abort();
+    actionRef.current = null;
+    setAction(null);
   }, []);
 
   useEffect(() => {
@@ -98,6 +120,7 @@ export function useGoogleWorkspaceConnector(
         || checking
         || consentControllerRef.current !== null
         || exportControllerRef.current !== null
+        || actionRef.current !== null
       ) {
         return;
       }
@@ -112,6 +135,8 @@ export function useGoogleWorkspaceConnector(
           loadLatestGoogleWorkspaceRun(access, boundedSignal),
           loadGoogleConnector(access, boundedSignal, lastConnector),
         ]);
+        // Read after the latest run, which answers 404 to anyone who is not an operator here.
+        const status = await loadStatus(access, boundedSignal);
         if (controller.signal.aborted) return;
         lastConnector = connector;
         const loadedAt = new Date().toISOString();
@@ -121,6 +146,7 @@ export function useGoogleWorkspaceConnector(
           connector,
           latest: latestResult.latest,
           health: latestResult.health,
+          status,
           loadedAt,
           refreshFailed: false,
         });
@@ -230,7 +256,7 @@ export function useGoogleWorkspaceConnector(
   }, [access, cancelMutations, viewState]);
 
   const exportRun = useCallback(
-    async (targetRun: NarrowedGoogleRecordedRun) => {
+    async (targetRun: NarrowedGoogleSelectedListRun) => {
       const lifetime = lifetimeRef.current;
       if (!lifetime || lifetime.signal.aborted || exportControllerRef.current !== null) {
         return;
@@ -285,12 +311,117 @@ export function useGoogleWorkspaceConnector(
     [access, cancelMutations, toast],
   );
 
+  /**
+   * Runs one connection change and shows the status it returns. Whether it succeeded; a failure
+   * the caller shows in its open form comes back as the message, otherwise it is a toast.
+   */
+  const change = useCallback(
+    async (
+      kind: GoogleConnectionAction,
+      request: (signal: AbortSignal) => Promise<GoogleWorkspaceStatus>,
+      done: string,
+      failed: string,
+      inForm: boolean,
+    ): Promise<string | null> => {
+      const lifetime = lifetimeRef.current;
+      if (!lifetime || lifetime.signal.aborted || actionRef.current !== null) return failed;
+      const controller = new AbortController();
+      actionRef.current = controller;
+      setAction(kind);
+      const signal = AbortSignal.any([lifetime.signal, controller.signal, AbortSignal.timeout(REQUEST_TIMEOUT_MS)]);
+      try {
+        const status = await request(signal);
+        if (signal.aborted) return failed;
+        setViewState((current) =>
+          current.kind === "ready" ? { ...current, status, health: status.health } : current,
+        );
+        toast.done(done);
+        return null;
+      } catch (failure) {
+        if (lifetime.signal.aborted || controller.signal.aborted) return failed;
+        if (isAuthError(failure)) {
+          lifetime.abort();
+          cancelMutations();
+          onAccessChangeRef.current(failure);
+          return failed;
+        }
+        if (!inForm) toast.failed(failed);
+        return failed;
+      } finally {
+        if (actionRef.current === controller) {
+          actionRef.current = null;
+          setAction(null);
+        }
+      }
+    },
+    [cancelMutations, toast],
+  );
+
+  const saveSchedule = useCallback(
+    (intervalHours: number) =>
+      change(
+        "schedule",
+        (signal) => saveGoogleWorkspaceSchedule(access, { enabled: true, intervalHours }, signal),
+        "Schedule saved.",
+        "Could not save the schedule. Try again.",
+        true,
+      ),
+    [access, change],
+  );
+
+  const disableSchedule = useCallback(
+    (intervalHours: number) =>
+      void change(
+        "disable_schedule",
+        (signal) => saveGoogleWorkspaceSchedule(access, { enabled: false, intervalHours }, signal),
+        "Schedule disabled.",
+        "Could not disable the schedule. Try again.",
+        false,
+      ),
+    [access, change],
+  );
+
+  const decide = useCallback(
+    (userId: string, decision: GoogleRosterDecision, reason: string) =>
+      change(
+        "decide",
+        (signal) => decideGoogleRosterDifference(access, userId, { decision, reason }, signal),
+        decision === "accept" ? "Difference accepted." : "Administrator excluded.",
+        "Could not save the decision. Try again.",
+        true,
+      ),
+    [access, change],
+  );
+
+  const disconnect = useCallback(
+    () =>
+      change(
+        "disconnect",
+        async (signal) => {
+          const result = await disconnectGoogleWorkspace(access, signal);
+          if (!result.revokedAtGoogle) {
+            toast.failed("Google did not confirm the revocation. Remove Open Compliance from the Google account's third-party access.");
+          }
+          return result.status;
+        },
+        "Google Workspace disconnected.",
+        "Could not disconnect Google Workspace. Try again.",
+        true,
+      ),
+    [access, change, toast],
+  );
+
   return {
     viewState,
     consentState,
     exportState,
+    action,
     refresh,
     startConsent,
     exportRun,
+    saveSchedule,
+    disableSchedule,
+    decide,
+    disconnect,
   };
 }

@@ -10,6 +10,8 @@ import { useEffect, useState, type FormEvent } from "react";
 import "./schedule-drawer.css";
 
 export const MAX_INTERVAL_HOURS = 168;
+/** The interval a schedule that was never set up offers: once a day. */
+export const DEFAULT_INTERVAL_HOURS = 24;
 
 export function isInterval(value: unknown): value is number {
   return typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= MAX_INTERVAL_HOURS;
@@ -17,13 +19,14 @@ export function isInterval(value: unknown): value is number {
 
 const INTERVAL_RULE = `Enter a whole number from 1 to ${MAX_INTERVAL_HOURS}.`;
 
-/** The schedule's interval form, opened from the GitHub schedule section's action. */
+/** A schedule's interval form, opened from a connector's schedule section. */
 export default function ScheduleDrawer({
   isOpen,
   enabled,
   intervalHours,
   busy,
   error,
+  subtitle = "Scheduled runs collect from the last complete checkpoint, in UTC.",
   onSave,
   onClose,
 }: {
@@ -32,6 +35,8 @@ export default function ScheduleDrawer({
   intervalHours: number;
   busy: boolean;
   error: string;
+  /** What a scheduled run collects. */
+  subtitle?: string;
   onSave: (intervalHours: number) => void;
   onClose: () => void;
 }) {
@@ -60,7 +65,7 @@ export default function ScheduleDrawer({
           header={
             <DrawerHeader
               title={title}
-              subtitle="Scheduled runs collect from the last complete checkpoint, in UTC."
+              subtitle={subtitle}
               onOpenChange={close}
             />
           }
