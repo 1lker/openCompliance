@@ -30265,6 +30265,7 @@
           "sourceNote",
           "licenceNote",
           "requirementCount",
+          "mappedRequirementCount",
           "active",
           "activation",
           "recorded"
@@ -30292,6 +30293,11 @@
           },
           "licenceNote": {
             "type": "string"
+          },
+          "mappedRequirementCount": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Requirements with at least one mapped control, out of `requirementCount`."
           },
           "name": {
             "type": "string"

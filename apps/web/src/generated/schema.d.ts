@@ -5876,6 +5876,11 @@ export interface components {
             edition: string;
             framework: string;
             licenceNote: string;
+            /**
+             * Format: int64
+             * @description Requirements with at least one mapped control, out of `requirementCount`.
+             */
+            mappedRequirementCount: number;
             name: string;
             origin: components["schemas"]["Origin"];
             recorded: null | components["schemas"]["Recorded"];

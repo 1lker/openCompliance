@@ -97,7 +97,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
   const controlsRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths.controls,
-    validateSearch: searchParams("control", "request", "revision", "evidence"),
+    validateSearch: searchParams("control", "request", "revision", "evidence", "starter"),
     ...screenOptions("controls", () => import("./screens/ControlsScreen")),
   });
   const programScopeRoute = createRoute({
@@ -169,7 +169,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
   const frameworksRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths.frameworks,
-    validateSearch: searchParams("pack", "requirement"),
+    validateSearch: searchParams("pack", "requirement", "starter"),
     ...screenOptions("frameworks", () => import("./screens/FrameworksScreen")),
   });
   const googleWorkspaceRoute = createRoute({
