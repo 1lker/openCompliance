@@ -68,11 +68,11 @@ pub(crate) async fn run_tests(
                             || identity.enterprise_id.as_deref()
                                 == Some(stored.team_id.as_str()) =>
                     {
-                        // An org-level token lists the configured workspace; when the
-                        // organization itself is configured, Slack decides what it lists.
+                        // An org-level token lists the workspace `auth.test` names; a
+                        // workspace token ignores the parameter.
                         let team = (identity.enterprise_id.as_deref()
-                            != Some(stored.team_id.as_str()))
-                        .then_some(stored.team_id.as_str());
+                            != Some(identity.team_id.as_str()))
+                        .then_some(identity.team_id.as_str());
                         let listing = config.slack.members(&token, team).await;
                         let admin = if stored.enterprise_install {
                             Some(config.slack.admin_users(&token, team).await)
