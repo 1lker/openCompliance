@@ -174,6 +174,34 @@ impl Setup {
         .await
     }
 
+    async fn unlink(&self, policy: &str, link: &str, request: &str) -> (StatusCode, Value) {
+        call(
+            &self.app,
+            &format!("{POLICIES}/{policy}/controls/{link}/unlink"),
+            Some(&self.operator),
+            Some(self.actor("operator", request)),
+        )
+        .await
+    }
+
+    async fn activity(&self, kind: &str) -> Vec<Value> {
+        let (status, activity) = call(
+            &self.app,
+            "/api/workspace/activity",
+            Some(&self.operator),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{activity}");
+        activity["events"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|event| event["kind"] == kind)
+            .cloned()
+            .collect()
+    }
+
     async fn required(&self) -> Vec<Value> {
         let (status, page) = call(&self.app, REQUIRED, Some(&self.operator), None).await;
         assert_eq!(status, StatusCode::OK, "{page}");
@@ -411,6 +439,16 @@ async fn required_policies_list_policy_controls_and_links_show_state_and_keep_hi
         .await,
         (StatusCode::CONFLICT, json!({"error":"link_already_ended"}))
     );
+    let change_link = links
+        .iter()
+        .find(|link| link["controlId"] == change.as_str())
+        .unwrap()["id"]
+        .as_str()
+        .unwrap();
+    assert_eq!(
+        setup.unlink(&published, change_link, "unlink").await,
+        (StatusCode::CONFLICT, json!({"error":"request_id_reused"}))
+    );
     assert_eq!(setup.events("policy_control_unlinked").await, 1);
     let rows = setup.required().await;
     assert_eq!(row(&rows, "Access control rules")["status"], "missing");
@@ -439,6 +477,128 @@ async fn required_policies_list_policy_controls_and_links_show_state_and_keep_hi
     let (status, relinked) = setup.link(&published, "relink", &[&rules]).await;
     assert_eq!(status, StatusCode::CREATED, "{relinked}");
     assert_eq!(relinked["links"][0]["policyRevision"], 2);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn link_and_unlink_entries_name_each_control_and_its_revision() {
+    let setup = setup().await;
+    setup.set_active(SOC2, true).await;
+    setup.adopt(&[SOC2]).await;
+    let change = setup.control(CHANGE_APPROVAL).await;
+    let rules = setup.control("Access control rules").await;
+    let policy = setup.policy("policy", "Change management policy").await;
+    let (status, linked) = setup.link(&policy, "link", &[&change, &rules]).await;
+    assert_eq!(status, StatusCode::CREATED, "{linked}");
+
+    let mut named: Vec<(String, String, i64)> = setup
+        .activity("policy_control_linked")
+        .await
+        .iter()
+        .map(|event| {
+            assert_eq!(event["policyId"], policy.as_str(), "{event}");
+            (
+                event["controlId"].as_str().unwrap().to_owned(),
+                event["controlTitle"].as_str().unwrap().to_owned(),
+                event["controlRevision"].as_i64().unwrap(),
+            )
+        })
+        .collect();
+    named.sort();
+    let mut expected = vec![
+        (change.clone(), CHANGE_APPROVAL.to_owned(), 1),
+        (rules.clone(), "Access control rules".to_owned(), 1),
+    ];
+    expected.sort();
+    assert_eq!(named, expected);
+
+    let rules_link = linked["links"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|link| link["controlId"] == rules.as_str())
+        .unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let (status, ended) = setup.unlink(&policy, &rules_link, "unlink").await;
+    assert_eq!(status, StatusCode::OK, "{ended}");
+    let unlinked = setup.activity("policy_control_unlinked").await;
+    assert_eq!(unlinked.len(), 1);
+    assert_eq!(unlinked[0]["controlId"], rules.as_str());
+    assert_eq!(unlinked[0]["controlTitle"], "Access control rules");
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_retired_policys_links_stop_counting_and_can_be_ended() {
+    let setup = setup().await;
+    setup.set_active(SOC2, true).await;
+    setup.adopt(&[SOC2]).await;
+    let rules = setup.control("Access control rules").await;
+    let policy = setup.policy("policy", "Access policy").await;
+    setup.approve(&policy, 1, "approve").await;
+    let (status, linked) = setup.link(&policy, "link", &[&rules]).await;
+    assert_eq!(status, StatusCode::CREATED, "{linked}");
+    assert_eq!(linked["links"][0]["current"], true);
+    let link = linked["links"][0]["id"].as_str().unwrap().to_owned();
+    let codes = identifiers(&linked["links"][0]["requirements"], SOC2.0);
+    assert!(!codes.is_empty());
+    let (status, retired) = call(
+        &setup.app,
+        &format!("{POLICIES}/{policy}/retire"),
+        Some(&setup.operator),
+        Some(setup.actor("operator", "retire")),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{retired}");
+
+    let rows = setup.required().await;
+    let access = row(&rows, "Access control rules");
+    assert_eq!(access["status"], "missing");
+    assert!(access["policies"].as_array().unwrap().is_empty(), "{access}");
+    let (status, on_control) = call(
+        &setup.app,
+        &format!("/api/controls/{rules}/policies"),
+        Some(&setup.operator),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{on_control}");
+    assert_eq!(on_control["links"][0]["current"], false);
+    assert!(on_control["links"][0]["unlinkedAt"].is_null());
+    for code in &codes {
+        assert!(requirement_policies(&setup, SOC2, code).await.is_empty(), "{code}");
+    }
+
+    let (status, ended) = setup.unlink(&policy, &link, "unlink").await;
+    assert_eq!(status, StatusCode::OK, "{ended}");
+    assert!(ended["link"]["unlinkedAt"].is_string());
+    assert_eq!(ended["link"]["current"], false);
+    assert_eq!(setup.events("policy_control_unlinked").await, 1);
+    assert_eq!(
+        setup.link(&policy, "link-again", &[&rules]).await,
+        (StatusCode::CONFLICT, json!({"error":"policy_retired"}))
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn more_than_a_page_of_controls_is_refused_with_its_own_code() {
+    let setup = setup().await;
+    let policy = setup.policy("policy", "Change management policy").await;
+    let controls: Vec<String> = (1..=crate::control_register::PAGE_SIZE as i64 + 1)
+        .map(|id| id.to_string())
+        .collect();
+    let controls: Vec<&str> = controls.iter().map(String::as_str).collect();
+    assert_eq!(
+        setup.link(&policy, "too-many", &controls).await,
+        (
+            StatusCode::BAD_REQUEST,
+            json!({"error":"too_many_controls"})
+        )
+    );
+    assert_eq!(setup.events("policy_control_linked").await, 0);
 }
 
 #[tokio::test]

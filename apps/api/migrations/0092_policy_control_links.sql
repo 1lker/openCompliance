@@ -68,16 +68,35 @@ ALTER TABLE access_events ADD CHECK (kind IN (
     'policy_control_linked', 'policy_control_unlinked'
 ));
 
--- Link and unlink entries name the policy and the policy revision current at the time; the
--- control is on the link itself.
+-- Link and unlink entries name the policy and the policy revision current at the time, and the
+-- control with its revision at the time.
 ALTER TABLE access_events DROP CONSTRAINT access_events_policy_target_check;
 ALTER TABLE access_events ADD CONSTRAINT access_events_policy_target_check CHECK (
     CASE WHEN kind IN ('policy_revision_recorded', 'policy_revision_reviewed', 'policy_revision_published',
-    'policy_acknowledgement_assigned', 'policy_acknowledged',
-    'policy_control_linked', 'policy_control_unlinked')
+    'policy_acknowledgement_assigned', 'policy_acknowledged')
     THEN policy_id IS NOT NULL AND policy_revision > 0 AND policy_revision IS NOT NULL
          AND check_id IS NULL AND external_finding_id IS NULL AND audit_engagement_id IS NULL AND audit_item_id IS NULL
          AND control_id IS NULL AND control_revision IS NULL AND applicability_statement_id IS NULL
+    WHEN kind IN ('policy_control_linked', 'policy_control_unlinked')
+    THEN policy_id IS NOT NULL AND policy_revision > 0 AND policy_revision IS NOT NULL
+         AND check_id IS NULL AND external_finding_id IS NULL AND audit_engagement_id IS NULL AND audit_item_id IS NULL
+         AND control_id IS NOT NULL AND control_revision IS NOT NULL AND control_revision > 0
+         AND applicability_statement_id IS NULL
     ELSE policy_id IS NULL AND policy_revision IS NULL
+    END
+);
+
+ALTER TABLE access_events DROP CONSTRAINT access_events_control_target_check;
+ALTER TABLE access_events ADD CONSTRAINT access_events_control_target_check CHECK (
+    CASE WHEN kind IN ('control_created', 'control_revised', 'control_evidence_attached',
+                      'control_manual_evidence_recorded', 'control_evidence_requested', 'control_evidence_submitted',
+                      'control_evidence_submission_reviewed', 'control_evidence_request_reassigned')
+    THEN control_id IS NOT NULL
+         AND control_revision IS NOT NULL AND control_revision > 0
+         AND check_id IS NULL AND external_finding_id IS NULL AND audit_engagement_id IS NULL AND audit_item_id IS NULL
+         AND applicability_statement_id IS NULL
+    WHEN kind IN ('policy_control_linked', 'policy_control_unlinked')
+    THEN control_id IS NOT NULL AND control_revision IS NOT NULL AND control_revision > 0
+    ELSE control_id IS NULL AND control_revision IS NULL
     END
 );

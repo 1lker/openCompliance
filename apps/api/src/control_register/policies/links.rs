@@ -46,8 +46,10 @@ const LINK_SELECT: &str = concat!(
         link.unlinked_at, link.unlinked_by_member_id, ",
     person_sql!("link.workspace_id", "link.unlinked_by_member_id"),
     " AS unlinked_by,
-        COALESCE(latest.definition->>'title', c.title) AS control_title
+        COALESCE(latest.definition->>'title', c.title) AS control_title,
+        link.unlinked_at IS NULL AND policy.retired_at IS NULL AS current
      FROM program_policy_control_links link
+     JOIN program_policies policy ON (policy.workspace_id, policy.id) = (link.workspace_id, link.policy_id)
      JOIN program_controls c ON (c.workspace_id, c.id) = (link.workspace_id, link.control_id)
      LEFT JOIN LATERAL (
          SELECT r.definition FROM program_control_revisions r
@@ -118,6 +120,7 @@ struct LinkRow {
     #[sqlx(json(nullable))]
     unlinked_by: Option<PersonRef>,
     control_title: String,
+    current: bool,
 }
 
 /// A link between a policy and a control, current or ended.
@@ -144,6 +147,9 @@ pub(crate) struct PolicyControlLink {
     unlinked_by: Option<PersonRef>,
     /// Requirements of active frameworks the control is mapped to.
     requirements: Vec<LinkedRequirement>,
+    /// True while the link is not ended and its policy is not retired: only a current link
+    /// supports the control and its requirements.
+    current: bool,
 }
 
 /// Whether a required policy has a linked revision in force.
@@ -312,7 +318,8 @@ pub(crate) async fn required(
     let ids: Vec<i64> = controls.iter().map(|(id, _, _)| *id).collect();
     let mut requirements = requirements_of(&mut tx, &member, &ids).await?;
     let links = sqlx::query_as::<_, LinkRow>(&format!(
-        "{LINK_SELECT} AND link.control_id = ANY($2) AND link.unlinked_at IS NULL ORDER BY link.id"
+        "{LINK_SELECT} AND link.control_id = ANY($2) AND link.unlinked_at IS NULL
+         AND policy.retired_at IS NULL ORDER BY link.id"
     ))
     .bind(&member.workspace_id)
     .bind(&ids)
@@ -426,7 +433,7 @@ pub(crate) async fn for_control(
     responses(
         (status=200,description="The links recorded for an exact retry",body=PolicyControlLinksResponse),
         (status=201,description="Links recorded against the policy's latest revision and each control's current revision",body=PolicyControlLinksResponse),
-        (status=400,description="Invalid input",body=ApiError),
+        (status=400,description="Invalid input, or more than 30 controls (too_many_controls)",body=ApiError),
         (status=401,description="Sign-in required",body=ApiError),
         (status=403,description="Origin or actor binding refused",body=ApiError),
         (status=404,description="Policy or a control unavailable in this scope",body=ApiError),
@@ -454,11 +461,14 @@ pub(crate) async fn link(
         .iter()
         .map(|control| positive_id(control))
         .collect::<Result<BTreeSet<i64>, _>>()?;
-    if controls.is_empty()
-        || controls.len() != input.control_ids.len()
-        || controls.len() > PAGE_SIZE
-    {
+    if controls.is_empty() || controls.len() != input.control_ids.len() {
         return Err(invalid());
+    }
+    if controls.len() > PAGE_SIZE {
+        return Err(crate::api_error(
+            StatusCode::BAD_REQUEST,
+            "too_many_controls",
+        ));
     }
     require_policy(&mut tx, &member, id, true).await?;
     let replay = sqlx::query_as::<_, LinkRow>(&format!(
@@ -521,12 +531,12 @@ pub(crate) async fn link(
     .execute(&mut *tx)
     .await
     .map_err(access::unavailable)?;
-    for _ in &ids {
-        super::record_event(
+    for (control, revision) in ids.iter().zip(&revisions) {
+        record_link_event(
             &mut tx,
             &member,
-            id,
-            policy_revision,
+            (id, policy_revision),
+            (*control, *revision),
             "policy_control_linked",
         )
         .await?;
@@ -560,7 +570,7 @@ pub(crate) async fn link(
         (status=401,description="Sign-in required",body=ApiError),
         (status=403,description="Origin or actor binding refused",body=ApiError),
         (status=404,description="Policy or link unavailable in this scope",body=ApiError),
-        (status=409,description="Retired policy, link already ended, or request ID reused",body=ApiError),
+        (status=409,description="Link already ended, or request ID reused",body=ApiError),
         (status=500,description="The link could not be ended",body=ApiError)
     )
 )]
@@ -580,9 +590,11 @@ pub(crate) async fn unlink(
         &input.member_id,
         &input.request_id,
     )?;
-    require_policy(&mut tx, &member, id, true).await?;
-    let ended = sqlx::query_as::<_, (Option<String>, Option<String>)>(
-        "SELECT unlinked_by_member_id, unlink_request_id FROM program_policy_control_links
+    // A retired policy's links can still be ended; the policy row lock serialises this with
+    // linking and with the policy's own lifecycle writes.
+    super::policy_retired(&mut tx, &member, id, true).await?;
+    let (control, ended_by, ended_request) = sqlx::query_as::<_, (i64, Option<String>, Option<String>)>(
+        "SELECT control_id, unlinked_by_member_id, unlink_request_id FROM program_policy_control_links
          WHERE workspace_id = $1 AND policy_id = $2 AND id = $3 FOR UPDATE",
     )
     .bind(&member.workspace_id)
@@ -592,7 +604,7 @@ pub(crate) async fn unlink(
     .await
     .map_err(access::unavailable)?
     .ok_or_else(crate::control_register::not_found)?;
-    match ended {
+    match (ended_by, ended_request) {
         (Some(by), Some(request)) => {
             if by != member.member_id || request != input.request_id {
                 return Err(conflict("link_already_ended"));
@@ -625,7 +637,15 @@ pub(crate) async fn unlink(
             .await
             .map_err(access::unavailable)?;
             let revision = head_revision(&mut tx, &member, id).await?;
-            super::record_event(&mut tx, &member, id, revision, "policy_control_unlinked").await?;
+            let control_revision = current_revision(&mut tx, &member, control).await?;
+            record_link_event(
+                &mut tx,
+                &member,
+                (id, revision),
+                (control, control_revision),
+                "policy_control_unlinked",
+            )
+            .await?;
         }
     }
     let row = sqlx::query_as::<_, LinkRow>(&format!("{LINK_SELECT} AND link.id = $2"))
@@ -658,6 +678,8 @@ pub(crate) async fn for_requirements(
          JOIN framework_pack_requirements r ON (r.workspace_id, r.id) = (m.workspace_id, m.requirement_id)
          JOIN program_policy_control_links link
            ON (link.workspace_id, link.control_id) = (m.workspace_id, m.control_id) AND link.unlinked_at IS NULL
+         JOIN program_policies policy
+           ON (policy.workspace_id, policy.id) = (link.workspace_id, link.policy_id) AND policy.retired_at IS NULL
          WHERE m.workspace_id = $1 AND r.pack_id = $2
          ORDER BY m.requirement_id, link.policy_id",
     )
@@ -761,6 +783,7 @@ async fn assemble(
                     .get(&row.control_id)
                     .cloned()
                     .unwrap_or_default(),
+                current: row.current,
             })
         })
         .collect()
@@ -816,6 +839,32 @@ async fn standings(
             Ok((id, PolicyStanding::from(summary)))
         })
         .collect()
+}
+
+/// Records a link or unlink entry naming the policy and the control, each at its revision then.
+async fn record_link_event(
+    connection: &mut PgConnection,
+    member: &Member,
+    (policy, policy_revision): (i64, i32),
+    (control, control_revision): (i64, i32),
+    kind: &str,
+) -> Result<(), ApiFailure> {
+    sqlx::query(
+        "INSERT INTO access_events
+            (workspace_id, member_id, kind, policy_id, policy_revision, control_id, control_revision)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)",
+    )
+    .bind(&member.workspace_id)
+    .bind(&member.member_id)
+    .bind(kind)
+    .bind(policy)
+    .bind(policy_revision)
+    .bind(control)
+    .bind(control_revision)
+    .execute(connection)
+    .await
+    .map_err(access::unavailable)?;
+    Ok(())
 }
 
 async fn head_revision(
