@@ -776,7 +776,7 @@ async fn access_changes_and_renames_show_as_not_covered_and_keep_each_history() 
         "a rename never adds a repository"
     );
     let worker = Harness::repository(&report, WORKER);
-    assert_eq!(worker["coverage"], "incomplete");
+    assert_eq!(worker["coverage"], "not_covered");
     assert_eq!(worker["health"], "failing");
 
     // The next job: the revoked repository's run is incomplete, its past evidence stays, and
@@ -830,7 +830,8 @@ async fn access_changes_and_renames_show_as_not_covered_and_keep_each_history() 
     assert_eq!((runs_linked, checks_linked), (2, 1));
     let report = test.repositories().await;
     assert_eq!(report["rollUp"]["selected"], 3);
-    assert_eq!(report["rollUp"]["complete"], 2);
+    // The renamed and the revoked repository are on the Not covered list.
+    assert_eq!(report["rollUp"]["complete"], 1);
     assert_eq!(Harness::repository(&report, WORKER)["health"], "failing");
     // One revoked repository of three leaves the connector degraded, not failing.
     assert_eq!(test.connector_health().await, "degraded");
@@ -1257,6 +1258,83 @@ async fn a_repository_whose_scope_entry_left_the_program_is_not_covered() {
         "scope_entry_retired"
     );
     assert_eq!(report["rollUp"]["notCovered"], 5);
+}
+
+#[tokio::test]
+#[ignore = "requires openssl and OPEN_COMPLIANCE_COLLECTION_POLICY_TEST_DATABASE_URL"]
+async fn a_selected_repository_listed_as_not_covered_is_neither_covered_nor_complete() {
+    let test = harness(None).await;
+    test.verify().await;
+    test.select(&[API, WEB, WORKER]).await;
+    test.enable_schedule().await;
+    test.run_due().await;
+    let report = test.repositories().await;
+    assert_eq!(report["rollUp"]["complete"], 3);
+    let collected = Harness::repository(&report, WEB).clone();
+    assert_eq!(collected["coverage"], "complete");
+
+    // A rename lists the repository as not covered: it no longer counts as complete, and what
+    // was collected for it stays as it was.
+    test.source.with(|installation| {
+        installation
+            .repositories
+            .insert(WEB, "acme/web-app".to_owned());
+    });
+    let report = test.verify().await;
+    assert_eq!(Harness::not_covered(&report)[&WEB.to_string()], "renamed");
+    let web = Harness::repository(&report, WEB);
+    assert_eq!(web["coverage"], "not_covered");
+    assert_eq!(web["decision"], "selected");
+    assert_eq!(web["checkpoint"], collected["checkpoint"]);
+    assert_eq!(web["lastWindow"], collected["lastWindow"]);
+    assert_eq!(Harness::repository(&report, API)["coverage"], "complete");
+    assert_eq!(
+        report["rollUp"],
+        json!({"complete": 2, "selected": 3, "notCovered": 3})
+    );
+
+    // So does a scope entry that left the program.
+    sqlx::query(
+        "UPDATE program_scope_periods
+         SET retired_on = (statement_timestamp() AT TIME ZONE 'UTC')::date,
+             retired_at = statement_timestamp(), retired_by_member_id = 'operator',
+             retirement_reason = 'Payments moved to a vendor', retirement_request_id = 'retire-1'
+         WHERE workspace_id = $1 AND retired_on IS NULL",
+    )
+    .bind(&test.workspace)
+    .execute(&test.pool)
+    .await
+    .unwrap();
+    let report = test.repositories().await;
+    assert_eq!(
+        Harness::not_covered(&report)[&API.to_string()],
+        "scope_entry_retired"
+    );
+    assert_eq!(Harness::repository(&report, API)["coverage"], "not_covered");
+    assert_eq!(
+        report["rollUp"],
+        json!({"complete": 0, "selected": 3, "notCovered": 5})
+    );
+
+    // Collection carries on for every selected repository; only the claim changed.
+    sqlx::query(
+        "UPDATE github_collection_checkpoints SET checkpoint = '2025-12-31T12:00:00Z'
+         WHERE workspace_id = $1",
+    )
+    .bind(&test.workspace)
+    .execute(&test.pool)
+    .await
+    .unwrap();
+    test.run_due().await;
+    let runs = test.latest_runs().await;
+    assert_eq!(runs.keys().copied().collect::<Vec<_>>(), [API, WEB, WORKER]);
+    assert!(runs.values().all(|(complete, _)| *complete), "{runs:?}");
+    let report = test.repositories().await;
+    test.server.abort();
+    for id in [API, WEB, WORKER] {
+        assert_eq!(Harness::repository(&report, id)["coverage"], "not_covered");
+    }
+    assert_eq!(report["rollUp"]["complete"], 0);
 }
 
 #[tokio::test]

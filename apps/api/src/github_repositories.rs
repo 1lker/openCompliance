@@ -404,12 +404,14 @@ pub(crate) enum DecisionState {
 #[serde(rename_all = "snake_case")]
 #[schema(as = GitHubRepositoryCoverage)]
 pub(crate) enum Coverage {
-    /// Its latest scheduled run was complete and it was reachable at the last verification.
+    /// Its latest scheduled run was complete and it is not listed as not covered.
     Complete,
-    /// Its latest scheduled run was incomplete, or it is no longer reachable.
+    /// Its latest scheduled run was incomplete.
     Incomplete,
     /// Nothing was collected for it yet.
     NotCollected,
+    /// It is listed as not covered. Its collection, checkpoint and windows carry on.
+    NotCovered,
 }
 
 #[derive(Clone, Debug, Serialize, ToSchema)]
@@ -629,11 +631,14 @@ pub(crate) async fn report(
             _ => None,
         };
         let selected = decision == Some(DecisionState::Selected);
-        // Coverage is what the latest scheduled run reached: a manual window over any range
-        // shows as the last window and leaves coverage alone. The latest attempt of either
-        // kind decides health.
+        let change = change(&row, decision);
+        // A selected repository on the Not covered list is not covered, whatever its runs
+        // reached. Otherwise coverage is what the latest scheduled run reached: a manual
+        // window over any range shows as the last window and leaves coverage alone. The
+        // latest attempt of either kind decides health.
         let run = row.last_run.take().map(|item| item.0);
         let coverage = selected.then_some(match &run {
+            _ if change.is_some() => Coverage::NotCovered,
             Some(run) if run.complete && row.accessible => Coverage::Complete,
             Some(_) => Coverage::Incomplete,
             None if !row.accessible => Coverage::Incomplete,
@@ -650,7 +655,7 @@ pub(crate) async fn report(
                 report.roll_up.complete += 1;
             }
         }
-        if let Some(change) = change(&row, decision) {
+        if let Some(change) = change {
             report.not_covered.push(NotCovered {
                 repository_id: row.repository_id.clone(),
                 full_name: row.full_name.clone(),

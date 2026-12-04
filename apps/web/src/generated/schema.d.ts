@@ -4726,7 +4726,7 @@ export interface components {
          * @description Source coverage of one selected repository, separate from its health and check results.
          * @enum {string}
          */
-        GitHubRepositoryCoverage: "complete" | "incomplete" | "not_collected";
+        GitHubRepositoryCoverage: "complete" | "incomplete" | "not_collected" | "not_covered";
         GitHubRepositoryDecision: {
             decision: components["schemas"]["GitHubRepositoryDecisionKind"];
             /** @description Required to mark a repository out of scope. */

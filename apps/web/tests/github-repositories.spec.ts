@@ -212,13 +212,17 @@ test("asks for confirmation before discarding what was entered in the panel", as
 });
 
 test("lists a rename, a transfer and a revoked repository under Not covered", async ({ page }) => {
-  const renamed = selected("201", "example/new-name", { previousNames: ["example/old-name"] });
-  const moved = selected("202", "other-org/service", { previousNames: ["example/service"] });
+  // The server reports a selected repository on the Not covered list as not covered.
+  const listed = { coverage: "not_covered" } as const;
+  const renamed = selected("201", "example/new-name", { ...listed, previousNames: ["example/old-name"] });
+  const moved = selected("202", "other-org/service", { ...listed, previousNames: ["example/service"] });
   const revoked = selected("203", "example/revoked", {
-    accessible: false, coverage: "incomplete", health: "failing",
+    ...listed, accessible: false, health: "failing",
   });
-  const unscoped = selected("204", "example/upgraded", { scopeEntry: null, decidedBy: null, decidedAtUpgrade: true });
-  const retired = selected("205", "example/retired-scope", { scopeEntry: { id: "21", name: "Legacy payments" } });
+  const unscoped = selected("204", "example/upgraded", {
+    ...listed, scopeEntry: null, decidedBy: null, decidedAtUpgrade: true,
+  });
+  const retired = selected("205", "example/retired-scope", { ...listed, scopeEntry: { id: "21", name: "Legacy payments" } });
   await routeRepositories(page, () => reportOf([renamed, moved, revoked, unscoped, retired], [
     notCovered(renamed, "renamed", "example/old-name"),
     notCovered(moved, "transferred", "example/service"),
@@ -235,7 +239,12 @@ test("lists a rename, a transfer and a revoked repository under Not covered", as
   await expect(rowOf(uncovered, "example/revoked")).toHaveCount(1);
   await expect(rowOf(uncovered, "example/upgraded")).toHaveCount(1);
   await expect(rowOf(uncovered, "example/retired-scope").locator('[data-status-form="attention"]')).toHaveCount(1);
-  await expect(repositoriesRegion(page).getByText("4 of 5 selected repositories complete")).toBeVisible();
+  const repositories = repositoriesRegion(page);
+  await expect(repositories.getByText("0 of 5 selected repositories complete")).toBeVisible();
+  for (const name of ["example/new-name", "other-org/service", "example/revoked", "example/upgraded", "example/retired-scope"]) {
+    await expect(rowOf(repositories, name)).toContainText("Not covered");
+  }
+  await expect(repositories.getByText("Covered", { exact: true })).toHaveCount(0);
 
   // A repository whose scope entry left the program can be mapped to an entry in scope again.
   await uncovered.getByRole("button", { name: "Decide example/retired-scope" }).click();

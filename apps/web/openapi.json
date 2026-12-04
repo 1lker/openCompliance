@@ -25430,7 +25430,8 @@
         "enum": [
           "complete",
           "incomplete",
-          "not_collected"
+          "not_collected",
+          "not_covered"
         ]
       },
       "GitHubRepositoryDecision": {

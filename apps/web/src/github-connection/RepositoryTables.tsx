@@ -16,6 +16,7 @@ const coverageKinds: Record<RepositoryCoverage, Coverage> = {
   complete: "covered",
   incomplete: "partial",
   not_collected: "not_started",
+  not_covered: "not_covered",
 };
 
 function RepositoryName({ repository }: { repository: Repository }) {

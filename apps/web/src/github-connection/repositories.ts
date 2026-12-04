@@ -13,7 +13,7 @@ export const REASON_MAX_CHARS = 1000;
 export type RepositoryScope = { workspaceId: string; memberId: string };
 
 export type RepositoryDecision = "selected" | "out_of_scope";
-export type RepositoryCoverage = "complete" | "incomplete" | "not_collected";
+export type RepositoryCoverage = "complete" | "incomplete" | "not_collected" | "not_covered";
 export type RepositoryChange =
   | "undecided"
   | "no_scope_entry"
@@ -71,7 +71,7 @@ export type RepositoryDecisionInput =
   | { repositoryId: string; decision: "out_of_scope"; reason: string };
 
 const decisions: readonly string[] = ["selected", "out_of_scope"] satisfies RepositoryDecision[];
-const coverages: readonly string[] = ["complete", "incomplete", "not_collected"] satisfies RepositoryCoverage[];
+const coverages: readonly string[] = ["complete", "incomplete", "not_collected", "not_covered"] satisfies RepositoryCoverage[];
 const healths: readonly string[] = ["unchecked", "healthy", "degraded", "failing", "disconnected"] satisfies ConnectorHealth[];
 const changes: readonly string[] = [
   "undecided", "no_scope_entry", "scope_entry_retired", "no_longer_accessible", "renamed", "transferred", "archived",
