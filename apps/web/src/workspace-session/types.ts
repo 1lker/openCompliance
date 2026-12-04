@@ -32,6 +32,7 @@ export type WorkspaceView =
   | "frameworks"
   | "google-workspace"
   | "setup-check"
+  | "connectors"
   | "notifications"
   | "tests";
 

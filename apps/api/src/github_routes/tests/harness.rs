@@ -170,16 +170,14 @@ pub(super) fn github_connection(workspace: &str, api: &Url) -> Arc<Connection> {
         .output()
         .unwrap();
     assert!(key.status.success());
-    Arc::new(Connection {
-        workspace: workspace.to_owned(),
-        owner: "example".into(),
-        name: "app".into(),
-        credentials: AppCredentials::new(
+    Arc::new(Connection::fixture(
+        workspace.to_owned(),
+        AppCredentials::new(
             NonZeroU64::new(1).unwrap(),
             NonZeroU64::new(2).unwrap(),
             &key.stdout,
         )
         .unwrap(),
-        transport: GitHubTransport::with_api(api.clone()).unwrap(),
-    })
+        GitHubTransport::with_api(api.clone()).unwrap(),
+    ))
 }

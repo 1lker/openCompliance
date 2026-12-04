@@ -29,6 +29,7 @@ const labels: Record<WorkspaceView, string> = {
   github: "Loading GitHub connection",
   "google-workspace": "Loading Google Workspace",
   "setup-check": "Running the setup check",
+  connectors: "Loading connectors",
   notifications: "Loading notifications",
 };
 
@@ -319,6 +320,7 @@ const layout = {
   tests: () => <PendingRows count={3} framed />,
   "google-workspace": ConnectionPending,
   "setup-check": () => <PendingRows count={6} framed />,
+  connectors: () => <PendingRows count={2} framed />,
   notifications: () => <PendingRows count={6} framed />,
 };
 

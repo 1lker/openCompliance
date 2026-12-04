@@ -2,6 +2,7 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Heading } from "@astryxdesign/core/Heading";
+import { LayerProvider } from "@astryxdesign/core/Layer";
 import { Link } from "@astryxdesign/core/Link";
 import { Theme } from "@astryxdesign/core/theme";
 import { VStack } from "@astryxdesign/core/VStack";
@@ -22,6 +23,7 @@ import { parseExceptionTarget } from "./evidence/exceptionRoute";
 import { parseEvidenceRoute } from "./evidence/route";
 import { EvidenceExportAction, WorkspaceSignOut } from "./EvidenceAccess";
 import MembersView, { ADD_MEMBER_BUTTON_ID } from "./members/MembersView";
+import ConnectorInventory, { VALIDATE_CONNECTORS_BUTTON_ID } from "./connectors/ConnectorInventory";
 import ExampleRoleMenu from "./example-roles/ExampleRoleMenu";
 import ExampleRoleNotice from "./example-roles/ExampleRoleNotice";
 import ExternalFindings from "./ExternalFindings";
@@ -101,6 +103,7 @@ function WorkspaceApp({
     onAccessChange,
   } = useWorkspaceSession();
   const [memberAddRequest, setMemberAddRequest] = useState(0);
+  const [connectorValidateRequest, setConnectorValidateRequest] = useState(0);
   const roleSwitch = (layout: "rail" | "collapsed" | "topbar") => access && <ExampleRoleMenu access={access} layout={layout} />;
   const [googleHeaderAction, setGoogleHeaderAction] = useState<ReactNode>(null);
 
@@ -279,6 +282,13 @@ function WorkspaceApp({
     ) : (
       <MembersView key={sessionKey} access={access} addRequest={memberAddRequest} onAccessChange={onAccessChange} />
     );
+  } else if (view === "connectors" && access?.role === "operator") {
+    content = verifyingNavigation ? (
+      <WorkspacePending view="connectors" />
+    ) : (
+      <ConnectorInventory key={sessionKey} access={access} validateRequest={connectorValidateRequest}
+        onAccessChange={onAccessChange} />
+    );
   } else if (view === "setup-check" && access?.role === "operator") {
     content = verifyingNavigation ? (
       <WorkspacePending view="setup-check" />
@@ -433,6 +443,9 @@ function WorkspaceApp({
           <Button label="Program overview" href={views.overview.href} variant="secondary" />
         ) : access?.role === "operator" && view === "members" && !roleRestricted && !verifyingNavigation ? (
           <Button id={ADD_MEMBER_BUTTON_ID} label="Add member" variant="primary" onClick={() => setMemberAddRequest((count) => count + 1)} />
+        ) : access?.role === "operator" && view === "connectors" && !roleRestricted && !verifyingNavigation ? (
+          <Button id={VALIDATE_CONNECTORS_BUTTON_ID} label="Validate GitHub" variant="primary"
+            onClick={() => setConnectorValidateRequest((count) => count + 1)} />
         ) : access?.role === "operator" && view === "notifications" && !verifyingNavigation && !roleRestricted ? (
           <NotificationsAction controller={notifications} />
         ) : access?.role === "operator" && view === "setup-check" && !verifyingNavigation && !roleRestricted ? (
@@ -478,29 +491,31 @@ export default function App() {
   const { appearance, setAppearance, theme } = useAppearance();
   return (
     <Theme theme={theme} mode={appearance.mode}>
-      <WorkspaceApp
-        appearanceMenu={<AppearanceMenu appearance={appearance} onChange={setAppearance} />}
-        railAppearanceMenu={
-          <AppearanceMenu
-            appearance={appearance}
-            onChange={setAppearance}
-            alignment="start"
-            placement="above"
-            showIcon
-            className="workspace-rail-utility-button"
-          />
-        }
-        collapsedAppearanceMenu={
-          <AppearanceMenu
-            appearance={appearance}
-            onChange={setAppearance}
-            alignment="start"
-            placement="end"
-            className="workspace-rail-icon-button"
-            isIconOnly
-          />
-        }
-      />
+      <LayerProvider>
+        <WorkspaceApp
+          appearanceMenu={<AppearanceMenu appearance={appearance} onChange={setAppearance} />}
+          railAppearanceMenu={
+            <AppearanceMenu
+              appearance={appearance}
+              onChange={setAppearance}
+              alignment="start"
+              placement="above"
+              showIcon
+              className="workspace-rail-utility-button"
+            />
+          }
+          collapsedAppearanceMenu={
+            <AppearanceMenu
+              appearance={appearance}
+              onChange={setAppearance}
+              alignment="start"
+              placement="end"
+              className="workspace-rail-icon-button"
+              isIconOnly
+            />
+          }
+        />
+      </LayerProvider>
     </Theme>
   );
 }

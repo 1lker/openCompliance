@@ -1,3 +1,4 @@
+import type { Connector } from "../connectors/transport";
 import type { components, operations } from "../generated/schema";
 
 type Schemas = components["schemas"];
@@ -81,6 +82,7 @@ export type GoogleWorkspaceViewState =
   | {
       kind: "ready";
       oidc: boolean;
+      connector: Connector | undefined;
       latest: NarrowedGoogleRecordedRun | null;
       health: GoogleConnectorHealth;
       loadedAt: string;

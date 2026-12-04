@@ -102,6 +102,18 @@ export function VendorsIcon(props: SVGProps<SVGSVGElement>) {
   );
 }
 
+/** A plug: the connectors that collect evidence from other systems. */
+export function ConnectorsIcon(props: SVGProps<SVGSVGElement>) {
+  return (
+    <NavIcon {...props}>
+      <path d="M9 2v5" />
+      <path d="M15 2v5" />
+      <path d="M6 7h12v4a6 6 0 0 1-12 0V7Z" />
+      <path d="M12 17v5" />
+    </NavIcon>
+  );
+}
+
 /** A bell: messages the server sends about due and failed work. */
 export function NotificationsIcon(props: SVGProps<SVGSVGElement>) {
   return (

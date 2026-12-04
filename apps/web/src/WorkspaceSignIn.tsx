@@ -26,6 +26,7 @@ const signInHeadings: Record<ProtectedView, string> = {
   tests: "Sign in to view tests",
   "google-workspace": "Sign in to view Google Workspace",
   "setup-check": "Sign in to run the setup check",
+  connectors: "Sign in to manage connectors",
   notifications: "Sign in to see notifications",
 };
 
