@@ -5,7 +5,9 @@ use sqlx::{FromRow, types::Json as DbJson};
 use utoipa::ToSchema;
 
 use super::{
-    PAGE_SIZE, current_control_definitions, date_overdue, evidence_schedule::freshness_join,
+    PAGE_SIZE, current_control_definitions, date_overdue,
+    evidence_requests::{self, PINNED_REQUEST_JOINS, REQUEST_AWAITING_SUBMISSION},
+    evidence_schedule::freshness_join,
     operator,
 };
 use crate::{
@@ -26,6 +28,7 @@ enum AttentionRecordKind {
     Policy,
     FollowUp,
     Vendor,
+    EvidenceRequest,
 }
 
 #[derive(Deserialize, Serialize, ToSchema)]
@@ -39,7 +42,8 @@ struct AttentionScopeEntry {
 #[serde(rename_all = "camelCase")]
 struct AttentionRow {
     record_kind: AttentionRecordKind,
-    /// Program record ID: control, risk, remediation, exception, policy, follow-up or vendor.
+    /// Program record ID: control, risk, remediation, exception, policy, follow-up, vendor or
+    /// evidence request.
     id: String,
     label: String,
     /// Owner recorded on the record; null when the record has no owner.
@@ -68,6 +72,9 @@ struct AttentionRow {
     /// The vendor whose review finding a remediation task was opened from.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     vendor_id: Option<String>,
+    /// The control an evidence request asks evidence for.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    control_id: Option<String>,
     scope_entries: Vec<AttentionScopeEntry>,
 }
 
@@ -91,7 +98,8 @@ struct AttentionGroups {
     expired_exceptions: AttentionGroup,
     /// Open remediation tasks whose due date is before today in UTC.
     overdue_remediations: AttentionGroup,
-    /// Controls and risks whose owner is not a current operator, and open remediations without one.
+    /// Controls and risks whose owner is not a current operator, open remediations without one, and
+    /// evidence requests waiting on an assignee who may no longer be asked for evidence.
     missing_owners: AttentionGroup,
     /// Applicable controls whose current revision is linked to a scope entry and has no fresh evidence (stale or never provided); one row per control.
     scope_evidence_gaps: AttentionGroup,
@@ -308,7 +316,17 @@ pub(crate) async fn list(
               ) risks WHERE NOT {OPERATOR_MEMBER}
               UNION ALL
               SELECT {}, 2, id FROM ({OPEN_REMEDIATIONS}) remediations
-              WHERE owner_member_id IS NULL OR NOT {OPERATOR_MEMBER}) source",
+              WHERE owner_member_id IS NULL OR NOT {OPERATOR_MEMBER}
+              UNION ALL
+              SELECT {}, 3, id FROM (
+                  SELECT request.id,request.control_id,request.assignee_member_id,
+                         CASE WHEN request.control_revision=1 THEN control.title
+                              ELSE revision.definition->>'title' END AS control_title
+                  FROM control_evidence_requests request
+                  {PINNED_REQUEST_JOINS}
+                  WHERE request.workspace_id=$1 AND {REQUEST_AWAITING_SUBMISSION}
+                    AND NOT {assignable}
+              ) requests) source",
             control_row("'scopeEntries',scope_entries"),
             row(
                 "risk",
@@ -318,6 +336,16 @@ pub(crate) async fn list(
                 "remediation",
                 "'id',id::text,'label',title,'ownerMemberId',owner_member_id,'ownerActive',false,'checkId',failure_check_id,
                  'sourceKind',source_kind,'sourceId',source_id,'vendorId',vendor_id"
+            ),
+            row(
+                "evidence_request",
+                "'id',id::text,'label',control_title,'ownerMemberId',assignee_member_id,'ownerActive',false,
+                 'controlId',control_id::text"
+            ),
+            assignable = evidence_requests::roles::active_in(
+                evidence_requests::roles::ASSIGNABLE_ROLES,
+                "request.workspace_id",
+                "request.assignee_member_id"
             ),
         ),
         "kind_order, id",

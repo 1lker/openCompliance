@@ -224,12 +224,12 @@ async fn review_pins_submitted_custody_and_creates_one_follow_up_on_the_original
     assert_eq!(status, StatusCode::CREATED, "{child_submitted}");
     let child_evidence = &child_submitted["request"]["submission"]["evidence"];
     assert_eq!(child_evidence["controlRevision"], 1);
-    let accept = json!({"workspaceId":workspace,"memberId":"successor","requestId":"accept-child",
+    let accept = json!({"workspaceId":workspace,"memberId":"operator","requestId":"accept-child",
         "manualEvidenceId":child_evidence["id"],"review":{"kind":"accepted","reason":"Custody metadata is complete."}});
     let (status, accepted) = call(
         &app,
         &format!("{child_path}/review"),
-        Some(&successor),
+        Some(&operator),
         Some(accept),
     )
     .await;

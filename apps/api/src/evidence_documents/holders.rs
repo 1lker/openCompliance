@@ -14,7 +14,8 @@ use crate::{
     control_register::{invalid, not_found, positive_id},
 };
 
-/// What keeps a document version: a control pin or an audit engagement selection.
+/// What keeps a document version: a control pin or evidence request submission, or an audit
+/// engagement selection.
 #[derive(Clone, Copy, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum HolderKind {
@@ -108,7 +109,7 @@ pub(crate) async fn delete_version(
     Err(DeleteFailure::Kept(VersionKept { error, holders }))
 }
 
-/// Controls pinning the version, then engagements that selected it.
+/// Controls pinning the version or holding it as a submission, then engagements that selected it.
 pub(crate) async fn holders(
     connection: &mut PgConnection,
     workspace_id: &str,
@@ -125,10 +126,13 @@ pub(crate) async fn holders(
                  WHERE (r.workspace_id, r.control_id) = (c.workspace_id, c.id)
                  ORDER BY r.revision DESC LIMIT 1
              ) latest ON TRUE
-             WHERE c.workspace_id = $1 AND EXISTS (
+             WHERE c.workspace_id = $1 AND (EXISTS (
                  SELECT 1 FROM control_document_pins p
                  WHERE (p.workspace_id, p.control_id, p.document_id, p.document_version) = (c.workspace_id, c.id, $2, $3)
-             )
+             ) OR EXISTS (
+                 SELECT 1 FROM control_evidence_request_submissions s
+                 WHERE (s.workspace_id, s.control_id, s.document_id, s.document_version) = (c.workspace_id, c.id, $2, $3)
+             ))
              UNION ALL
              SELECT 'audit_engagement', e.id, e.title, NULL, e.id
              FROM audit_engagements e

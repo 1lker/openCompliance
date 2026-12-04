@@ -12,7 +12,7 @@ use sqlx::{FromRow, PgConnection};
 use utoipa::ToSchema;
 
 use super::{
-    ControlActivity, ControlQuery, PAGE_SIZE, invalid, not_found, operator, positive_id,
+    ControlActivity, ControlQuery, PAGE_SIZE, TODAY_UTC, invalid, not_found, operator, positive_id,
     record_activity,
     revisions::{current_revision, require_control},
     text,
@@ -22,12 +22,58 @@ use crate::{
     access::{self, Member},
     api_error,
     evidence_store::validate_digest,
+    people::PersonRef,
     valid_id,
 };
 
-pub(crate) const EVIDENCE_FIELDS: &str =
-    "id::text AS id, control_revision, title, document_reference,
-    document_digest, evidence_on, covers_from, covers_to, valid_until, recorded_at, submitted_by_member_id";
+/// SQL select list of a [`ManualEvidence`] from the `control_manual_evidence` row named `evidence`.
+pub(crate) fn evidence_fields(evidence: &str) -> String {
+    format!(
+        "{evidence}.id::text AS id, {evidence}.control_revision, {evidence}.title, {evidence}.document_reference,
+         {evidence}.document_digest, {evidence}.evidence_on, {evidence}.covers_from, {evidence}.covers_to,
+         {evidence}.valid_until, {evidence}.recorded_at, {evidence}.submitted_by_member_id,
+         {} AS acceptance",
+        acceptance_json(evidence)
+    )
+}
+
+/// SQL: the [`ManualEvidence`] from the `control_manual_evidence` row named `evidence` as JSON.
+pub(crate) fn evidence_json(evidence: &str) -> String {
+    format!(
+        "jsonb_build_object('id',{evidence}.id::text,'controlRevision',{evidence}.control_revision,
+          'title',{evidence}.title,'documentReference',{evidence}.document_reference,
+          'documentDigest',{evidence}.document_digest,'evidenceOn',{evidence}.evidence_on,
+          'recordedAt',{evidence}.recorded_at,'submittedByMemberId',{evidence}.submitted_by_member_id,
+          'coversFrom',{evidence}.covers_from,'coversTo',{evidence}.covers_to,'validUntil',{evidence}.valid_until,
+          'acceptance',{})",
+        acceptance_json(evidence)
+    )
+}
+
+/// SQL: the latest review that accepted the `control_manual_evidence` row named `evidence` through
+/// an evidence request, as JSON, or JSON null. The reviewer carries no membership status, so
+/// every role may read it.
+fn acceptance_json(evidence: &str) -> String {
+    format!(
+        "COALESCE((
+            SELECT jsonb_build_object('evidenceRequestId',accepted.evidence_request_id::text,
+                'reviewedAt',accepted.reviewed_at,
+                'reviewedBy',jsonb_build_object('id',accepted.reviewed_by_member_id,'displayName',COALESCE((
+                    SELECT profile.display_name FROM workspace_member_profiles profile
+                    WHERE (profile.workspace_id,profile.member_id)=(accepted.workspace_id,accepted.reviewed_by_member_id)),'')),
+                'independent',accepted.reviewed_by_member_id<>accepted_submission.submitted_by_member_id)
+            FROM control_evidence_request_reviews accepted
+            JOIN control_evidence_request_submissions accepted_submission
+              ON (accepted_submission.workspace_id,accepted_submission.control_id,
+                  accepted_submission.evidence_request_id,accepted_submission.attempt)
+                =(accepted.workspace_id,accepted.control_id,accepted.evidence_request_id,accepted.attempt)
+            WHERE (accepted.workspace_id,accepted.control_id,accepted.manual_evidence_id)
+                =({evidence}.workspace_id,{evidence}.control_id,{evidence}.id)
+              AND accepted.decision='accepted'
+            ORDER BY accepted.reviewed_at DESC LIMIT 1
+         ),'null'::jsonb)"
+    )
+}
 
 #[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -145,9 +191,53 @@ pub(crate) struct ManualEvidence {
     #[serde(flatten)]
     #[sqlx(flatten)]
     dates: EvidenceDates,
-    /// When the server recorded the evidence.
+    /// When the server recorded the evidence: its upload time. The evidence date says what
+    /// day the evidence is about and governs every period check.
     recorded_at: DateTime<Utc>,
     submitted_by_member_id: String,
+    /// The review that accepted this record through an evidence request; null for a record
+    /// entered directly or not accepted.
+    #[sqlx(json)]
+    #[serde(default)]
+    #[schema(required = true)]
+    acceptance: Option<EvidenceAcceptance>,
+}
+
+#[derive(Clone, Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct EvidenceAcceptance {
+    evidence_request_id: String,
+    reviewed_at: DateTime<Utc>,
+    /// The reviewer by display name.
+    reviewed_by: PersonRef,
+    /// False when the submitter accepted their own submission because no other member could
+    /// review it: the record then has no independent reviewer.
+    independent: bool,
+}
+
+/// The evidence is about a day or a period that has not ended by the time it is uploaded.
+pub(crate) fn evidence_date_after_upload() -> ApiFailure {
+    api_error(
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "evidence_date_after_upload",
+    )
+}
+
+/// Refuses an evidence date, or the end of a period the submitter declared, later than the
+/// upload day on the database clock in UTC.
+pub(crate) async fn require_dated_by_upload(
+    connection: &mut PgConnection,
+    evidence_on: NaiveDate,
+    declared_end: Option<NaiveDate>,
+) -> Result<(), ApiFailure> {
+    let upload_day = sqlx::query_scalar::<_, NaiveDate>(&format!("SELECT {TODAY_UTC}"))
+        .fetch_one(connection)
+        .await
+        .map_err(access::unavailable)?;
+    if evidence_on > upload_day || declared_end.is_some_and(|end| end > upload_day) {
+        return Err(evidence_date_after_upload());
+    }
+    Ok(())
 }
 
 impl ManualEvidence {
@@ -202,9 +292,10 @@ pub(crate) async fn list(
     let before = query.before.as_deref().map(positive_id).transpose()?;
     require_control(&mut tx, &member, id, false).await?;
     let mut evidence = sqlx::query_as::<_, ManualEvidence>(&format!(
-        "SELECT {EVIDENCE_FIELDS} FROM control_manual_evidence
+        "SELECT {} FROM control_manual_evidence
          WHERE workspace_id=$1 AND control_id=$2 AND ($3::bigint IS NULL OR id < $3)
-         ORDER BY control_manual_evidence.id DESC LIMIT $4"
+         ORDER BY control_manual_evidence.id DESC LIMIT $4",
+        evidence_fields("control_manual_evidence")
     ))
     .bind(&member.workspace_id)
     .bind(id)
@@ -253,8 +344,9 @@ pub(crate) async fn record(
     input.validate(&member)?;
     require_control(&mut tx, &member, id, true).await?;
     let saved = sqlx::query_as::<_, ManualEvidence>(&format!(
-        "SELECT {EVIDENCE_FIELDS} FROM control_manual_evidence
-         WHERE workspace_id=$1 AND control_id=$2 AND submitted_by_member_id=$3 AND request_id=$4"
+        "SELECT {} FROM control_manual_evidence
+         WHERE workspace_id=$1 AND control_id=$2 AND submitted_by_member_id=$3 AND request_id=$4",
+        evidence_fields("control_manual_evidence")
     ))
     .bind(&member.workspace_id)
     .bind(id)
@@ -320,12 +412,14 @@ pub(super) async fn insert_metadata(
     id: i64,
     input: NewManualEvidence<'_>,
 ) -> Result<ManualEvidence, ApiFailure> {
+    require_dated_by_upload(connection, input.evidence_on, None).await?;
     let evidence = sqlx::query_as(&format!(
         "INSERT INTO control_manual_evidence
              (workspace_id,control_id,control_revision,title,document_reference,document_digest,
               evidence_on,submitted_by_member_id,request_id,covers_from,covers_to,valid_until)
          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
-         RETURNING {EVIDENCE_FIELDS}"
+         RETURNING {}",
+        evidence_fields("control_manual_evidence")
     ))
     .bind(&member.workspace_id)
     .bind(id)

@@ -10,11 +10,12 @@ use sqlx::PgConnection;
 use utoipa::ToSchema;
 
 use super::{
-    EvidenceRequest, EvidenceRequestResponse, NewEvidenceRequest, bind_actor, by_id, insert_request,
+    EvidenceRequest, EvidenceRequestResponse, NewEvidenceRequest, assignee_eligibility, bind_actor,
+    by_id, insert_request, roles,
 };
 use crate::{
     ApiError, ApiFailure, AppState,
-    access::{self, Member, Role},
+    access::{self, Member},
     api_error,
     control_register::{
         ControlActivity, evidence_schedule::periods::PersonRef, invalid, operator, positive_id,
@@ -34,20 +35,25 @@ struct FollowUpRequest {
 #[derive(Deserialize, Serialize, ToSchema)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 enum ReviewInput {
-    Accepted {
-        reason: String,
-    },
+    /// The submission becomes the control's evidence.
+    Accepted { reason: String },
     FollowUpRequested {
         reason: String,
         #[serde(rename = "followUp")]
         follow_up: FollowUpRequest,
     },
+    /// The request goes back to the assignee with the reason; this submission stays in its history.
+    Returned { reason: String },
+    /// The submission is refused and the request closes.
+    Rejected { reason: String },
 }
 
 impl ReviewInput {
     fn normalize(&mut self) -> Result<(), ApiFailure> {
         match self {
-            Self::Accepted { reason } => *reason = text(reason, 2000)?,
+            Self::Accepted { reason } | Self::Returned { reason } | Self::Rejected { reason } => {
+                *reason = text(reason, 2000)?
+            }
             Self::FollowUpRequested { reason, follow_up } => {
                 *reason = text(reason, 2000)?;
                 follow_up.prompt = text(&follow_up.prompt, 2000)?;
@@ -81,6 +87,8 @@ pub(crate) struct ReviewEvidenceRequest {
 enum ReviewDecision {
     Accepted,
     FollowUpRequested,
+    Returned,
+    Rejected,
 }
 
 #[derive(Deserialize, Serialize, ToSchema)]
@@ -95,6 +103,15 @@ pub(super) struct EvidenceRequestReview {
     reviewed_by: PersonRef,
     #[schema(required = true)]
     follow_up_request_id: Option<String>,
+    /// False when the submitter reviewed their own submission because no other member could:
+    /// the review then has no independent reviewer.
+    independent: bool,
+}
+
+impl EvidenceRequestReview {
+    pub(super) fn reviewer(&mut self) -> &mut PersonRef {
+        &mut self.reviewed_by
+    }
 }
 
 #[derive(Deserialize, Serialize, ToSchema)]
@@ -113,7 +130,7 @@ pub(super) struct EvidenceRequestParent {
         (status=201, description="Workspace review of the submitted custody record and any linked follow-up", body=EvidenceRequestResponse),
         (status=400, description="Invalid review or follow-up fields", body=ApiError),
         (status=401, description="Sign-in required", body=ApiError),
-        (status=403, description="Origin or actor binding refused", body=ApiError),
+        (status=403, description="Origin or actor binding refused, or the submitter reviews their own submission while another member could review it (evidence_review_not_independent)", body=ApiError),
         (status=404, description="Control, request or assignee unavailable in this scope", body=ApiError),
         (status=409, description="Submission or review unavailable for the requested action, or request ID reused", body=ApiError),
         (status=500, description="Review could not be recorded", body=ApiError)
@@ -154,17 +171,8 @@ pub(crate) async fn record(
         Some(recorded) => (Some(recorded), Ok(())),
         None => {
             let eligible = if let ReviewInput::FollowUpRequested { follow_up, .. } = &input.review {
-                match access::require_workspace_role(
-                    &mut tx,
-                    &member.workspace_id,
-                    &follow_up.assignee_member_id,
-                    Role::Operator,
-                )
-                .await
-                {
-                    Err(error) if error.0 != StatusCode::NOT_FOUND => return Err(error),
-                    other => other,
-                }
+                assignee_eligibility(&mut tx, &member.workspace_id, &follow_up.assignee_member_id)
+                    .await?
             } else {
                 Ok(())
             };
@@ -187,10 +195,7 @@ pub(crate) async fn record(
         tx.commit().await.map_err(access::unavailable)?;
         return Ok((
             StatusCode::OK,
-            Json(EvidenceRequestResponse {
-                access: member,
-                request,
-            }),
+            Json(EvidenceRequestResponse::seen_by(member, request)),
         ));
     }
     let request = by_id(&mut tx, &member, control_id, request_id).await?;
@@ -209,10 +214,21 @@ pub(crate) async fn record(
             "evidence_request_already_reviewed",
         ));
     }
+    if submission.submitted_by_member_id == member.member_id
+        && another_reviewer(&mut tx, &member).await?
+    {
+        return Err(api_error(
+            StatusCode::FORBIDDEN,
+            "evidence_review_not_independent",
+        ));
+    }
     eligible?;
     let revision = request.control_revision;
+    let attempt = submission.attempt;
     let (decision, reason, follow_up_request_id) = match input.review {
         ReviewInput::Accepted { reason } => (ReviewDecision::Accepted, reason, None),
+        ReviewInput::Returned { reason } => (ReviewDecision::Returned, reason, None),
+        ReviewInput::Rejected { reason } => (ReviewDecision::Rejected, reason, None),
         ReviewInput::FollowUpRequested { reason, follow_up } => {
             let nonce = access::random_token()
                 .map_err(|_| api_error(StatusCode::INTERNAL_SERVER_ERROR, "access_unavailable"))?;
@@ -234,10 +250,11 @@ pub(crate) async fn record(
     };
     sqlx::query(
         "INSERT INTO control_evidence_request_reviews (workspace_id,control_id,evidence_request_id,control_revision,
-             manual_evidence_id,decision,reason,reviewed_by_member_id,follow_up_request_id,request_id,request_digest)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)",
+             manual_evidence_id,decision,reason,reviewed_by_member_id,follow_up_request_id,request_id,request_digest,attempt)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)",
     ).bind(&member.workspace_id).bind(control_id).bind(request_id).bind(revision).bind(evidence_id)
       .bind(decision).bind(reason).bind(&member.member_id).bind(follow_up_request_id).bind(input.request_id).bind(digest.as_slice())
+      .bind(attempt)
       .execute(&mut *tx).await.map_err(access::unavailable)?;
     record_activity(
         &mut tx,
@@ -251,11 +268,27 @@ pub(crate) async fn record(
     tx.commit().await.map_err(access::unavailable)?;
     Ok((
         StatusCode::CREATED,
-        Json(EvidenceRequestResponse {
-            access: member,
-            request,
-        }),
+        Json(EvidenceRequestResponse::seen_by(member, request)),
     ))
+}
+
+/// Whether an active member other than the reviewer could review a submission. When none
+/// could, the submitter may review their own, and the review says it is not independent. The
+/// server decides this; the client never does.
+async fn another_reviewer(
+    connection: &mut PgConnection,
+    member: &Member,
+) -> Result<bool, ApiFailure> {
+    sqlx::query_scalar::<_, bool>(&format!(
+        "SELECT EXISTS (SELECT 1 FROM workspace_members other
+                        WHERE other.workspace_id=$1 AND other.member_id<>$2 AND other.role IN ({}))",
+        roles::role_list(roles::REVIEWING_ROLES)
+    ))
+    .bind(&member.workspace_id)
+    .bind(&member.member_id)
+    .fetch_one(connection)
+    .await
+    .map_err(access::unavailable)
 }
 
 async fn replay(

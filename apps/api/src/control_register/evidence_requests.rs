@@ -9,7 +9,7 @@ use axum::{
 use chrono::{DateTime, Datelike, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use sqlx::{FromRow, PgConnection};
+use sqlx::{FromRow, PgConnection, Postgres, Transaction};
 use utoipa::ToSchema;
 
 use super::{
@@ -17,7 +17,8 @@ use super::{
     evidence_schedule::periods::{PersonRef, person},
     invalid,
     manual_evidence::{
-        EVIDENCE_FIELDS, ManualEvidence, NewManualEvidence, insert_metadata, validate_metadata,
+        EvidenceDates, ManualEvidence, NewManualEvidence, evidence_fields, evidence_json,
+        insert_metadata, require_dated_by_upload, validate_metadata,
     },
     not_found, operator, positive_id, record_activity,
     revisions::{current_revision, require_control},
@@ -26,44 +27,86 @@ use super::{
 use crate::{
     ApiError, ApiFailure, AppState,
     access::{self, Member, Role},
-    api_error, valid_id,
+    api_error,
+    people::{self, NamesPeople},
+    valid_id,
 };
 
+pub(crate) mod files;
 pub(crate) mod readiness;
+pub(crate) mod reassign;
 pub(crate) mod review;
+pub(crate) mod roles;
 
-pub(crate) const PINNED_REQUEST_FIELDS: &str = "request.id::text AS id,request.control_id::text AS control_id,
+/// SQL select list of a request (`request`) pinned to its control revision, with whether its
+/// assignee may still be asked for evidence.
+pub(crate) fn pinned_request_fields() -> String {
+    format!(
+        "request.id::text AS id,request.control_id::text AS control_id,
     request.control_revision,request.prompt,request.assignee_member_id,request.due_on,
     request.requested_at,request.requested_by_member_id,
     CASE WHEN request.control_revision=1 THEN control.title ELSE revision.definition->>'title' END AS control_title,
-    EXISTS (SELECT 1 FROM workspace_members member WHERE member.workspace_id=request.workspace_id
-            AND member.member_id=request.assignee_member_id AND member.role='operator') AS assignee_active";
-/// SQL predicate on a `request` row: no evidence has been submitted for it yet.
-pub(crate) const REQUEST_UNSUBMITTED: &str = "NOT EXISTS (SELECT 1 FROM control_evidence_request_submissions submission
-    WHERE (submission.workspace_id,submission.control_id,submission.evidence_request_id)=(request.workspace_id,request.control_id,request.id))";
+    {} AS assignee_active",
+        roles::active_in(
+            roles::ASSIGNABLE_ROLES,
+            "request.workspace_id",
+            "request.assignee_member_id"
+        )
+    )
+}
+/// SQL predicate on a `request` row: it waits for the assignee to submit evidence. Nothing was
+/// submitted yet, or the reviewer returned the latest submission.
+pub(crate) const REQUEST_AWAITING_SUBMISSION: &str = "NOT EXISTS (SELECT 1 FROM control_evidence_request_submissions submission
+    WHERE (submission.workspace_id,submission.control_id,submission.evidence_request_id)=(request.workspace_id,request.control_id,request.id)
+      AND NOT EXISTS (SELECT 1 FROM control_evidence_request_reviews returned
+          WHERE (returned.workspace_id,returned.control_id,returned.evidence_request_id,returned.attempt)
+              =(submission.workspace_id,submission.control_id,submission.evidence_request_id,submission.attempt)
+            AND returned.decision='returned'))";
 pub(crate) const PINNED_REQUEST_JOINS: &str = "JOIN program_controls control ON (control.workspace_id,control.id)=(request.workspace_id,request.control_id)
     LEFT JOIN program_control_revisions revision
       ON (revision.workspace_id,revision.control_id,revision.revision)=(request.workspace_id,request.control_id,request.later_control_revision)";
 
+/// SQL: one submission (`submission`) with its custody record (`evidence`) as JSON.
+fn submission_json(submission: &str, evidence: &str) -> String {
+    format!(
+        "jsonb_build_object('attempt',{submission}.attempt,'submittedAt',{submission}.submitted_at,
+            'submittedByMemberId',{submission}.submitted_by_member_id,
+            'submittedBy',{submitted_by},'evidence',{evidence_json},
+            'document',CASE WHEN {submission}.document_id IS NULL THEN 'null'::jsonb ELSE (
+                SELECT jsonb_build_object('documentId',stored.document_id::text,'version',stored.version,
+                    'digest','sha256:'||stored.content_digest,'fileName',stored.file_name,
+                    'contentType',stored.content_type,'sizeBytes',stored.size_bytes)
+                FROM evidence_document_versions stored
+                WHERE (stored.workspace_id,stored.document_id,stored.version)
+                    =({submission}.workspace_id,{submission}.document_id,{submission}.document_version)
+            ) END)",
+        submitted_by = person(&format!("{submission}.submitted_by_member_id")),
+        evidence_json = evidence_json(evidence),
+    )
+}
+
+/// SQL: the review (`review`) of a submission (`submission`) as JSON.
+fn review_json(review: &str, submission: &str) -> String {
+    format!(
+        "jsonb_build_object('decision',{review}.decision,'reason',{review}.reason,
+            'manualEvidenceId',{review}.manual_evidence_id::text,'reviewedAt',{review}.reviewed_at,
+            'reviewedByMemberId',{review}.reviewed_by_member_id,'reviewedBy',{reviewed_by},
+            'followUpRequestId',{review}.follow_up_request_id::text,
+            'independent',{review}.reviewed_by_member_id<>{submission}.submitted_by_member_id)",
+        reviewed_by = person(&format!("{review}.reviewed_by_member_id")),
+    )
+}
+
 fn request_select() -> String {
-    format!("SELECT {PINNED_REQUEST_FIELDS},
-    CASE WHEN submission.evidence_request_id IS NULL THEN 'open' ELSE 'submitted' END::control_evidence_request_status AS status,
-    submission.evidence_request_id IS NULL AND {overdue} AS overdue,
+    format!("SELECT {fields},
+    CASE WHEN submission.evidence_request_id IS NULL THEN 'open'
+         WHEN review.decision='returned' THEN 'returned'
+         ELSE 'submitted' END::control_evidence_request_status AS status,
+    (submission.evidence_request_id IS NULL OR review.decision IS NOT DISTINCT FROM 'returned') AND {overdue} AS overdue,
     {assignee} AS assignee,
     {requested_by} AS requested_by,
-    CASE WHEN submission.evidence_request_id IS NULL THEN 'null'::jsonb ELSE jsonb_build_object(
-        'submittedAt',submission.submitted_at,'submittedByMemberId',submission.submitted_by_member_id,
-        'submittedBy',{submitted_by},
-        'evidence',jsonb_build_object('id',evidence.id::text,'controlRevision',evidence.control_revision,
-          'title',evidence.title,'documentReference',evidence.document_reference,'documentDigest',evidence.document_digest,
-          'evidenceOn',evidence.evidence_on,'recordedAt',evidence.recorded_at,'submittedByMemberId',evidence.submitted_by_member_id,
-          'coversFrom',evidence.covers_from,'coversTo',evidence.covers_to,'validUntil',evidence.valid_until)
-    ) END AS submission,
-    CASE WHEN review.evidence_request_id IS NULL THEN 'null'::jsonb ELSE jsonb_build_object(
-        'decision',review.decision,'reason',review.reason,'manualEvidenceId',review.manual_evidence_id::text,
-        'reviewedAt',review.reviewed_at,'reviewedByMemberId',review.reviewed_by_member_id,
-        'reviewedBy',{reviewed_by},'followUpRequestId',review.follow_up_request_id::text
-    ) END AS review,
+    CASE WHEN submission.evidence_request_id IS NULL THEN 'null'::jsonb ELSE {submission} END AS submission,
+    CASE WHEN review.evidence_request_id IS NULL THEN 'null'::jsonb ELSE {review} END AS review,
     CASE WHEN parent.evidence_request_id IS NULL THEN 'null'::jsonb ELSE jsonb_build_object(
         'requestId',parent.evidence_request_id::text,'manualEvidenceId',parent.manual_evidence_id::text
     ) END AS follows_up_on,
@@ -71,23 +114,51 @@ fn request_select() -> String {
                                'reassignedFromMemberId',period.reassigned_from_member_id)
      FROM control_evidence_request_periods period
      WHERE (period.workspace_id,period.control_id,period.evidence_request_id)=(request.workspace_id,request.control_id,request.id)
-    ),'null'::jsonb) AS period
+    ),'null'::jsonb) AS period,
+    COALESCE((SELECT jsonb_agg(jsonb_build_object('submission',{earlier_submission},'review',{earlier_review})
+                               ORDER BY earlier.attempt)
+     FROM control_evidence_request_submissions earlier
+     JOIN control_manual_evidence earlier_evidence
+       ON (earlier_evidence.workspace_id,earlier_evidence.control_id,earlier_evidence.id)
+         =(earlier.workspace_id,earlier.control_id,earlier.manual_evidence_id)
+     JOIN control_evidence_request_reviews earlier_review
+       ON (earlier_review.workspace_id,earlier_review.control_id,earlier_review.evidence_request_id,earlier_review.attempt)
+         =(earlier.workspace_id,earlier.control_id,earlier.evidence_request_id,earlier.attempt)
+     WHERE (earlier.workspace_id,earlier.control_id,earlier.evidence_request_id)=(request.workspace_id,request.control_id,request.id)
+       AND earlier.attempt<submission.attempt
+    ),'[]'::jsonb) AS history,
+    COALESCE((SELECT jsonb_agg(jsonb_build_object('from',{moved_from},'to',{moved_to},'reason',moved.reason,
+                                                  'reassignedAt',moved.reassigned_at,'reassignedBy',{moved_by})
+                               ORDER BY moved.id)
+     FROM control_evidence_request_reassignments moved
+     WHERE (moved.workspace_id,moved.control_id,moved.evidence_request_id)=(request.workspace_id,request.control_id,request.id)
+    ),'[]'::jsonb) AS reassignments
     FROM control_evidence_requests request
     {PINNED_REQUEST_JOINS}
-    LEFT JOIN control_evidence_request_submissions submission
-      ON (submission.workspace_id,submission.control_id,submission.evidence_request_id)=(request.workspace_id,request.control_id,request.id)
+    LEFT JOIN LATERAL (
+        SELECT * FROM control_evidence_request_submissions latest
+        WHERE (latest.workspace_id,latest.control_id,latest.evidence_request_id)=(request.workspace_id,request.control_id,request.id)
+        ORDER BY latest.attempt DESC LIMIT 1
+    ) submission ON TRUE
     LEFT JOIN control_manual_evidence evidence
       ON (evidence.workspace_id,evidence.control_id,evidence.id)=(submission.workspace_id,submission.control_id,submission.manual_evidence_id)
     LEFT JOIN control_evidence_request_reviews review
-      ON (review.workspace_id,review.control_id,review.evidence_request_id)=(request.workspace_id,request.control_id,request.id)
+      ON (review.workspace_id,review.control_id,review.evidence_request_id,review.attempt)
+        =(submission.workspace_id,submission.control_id,submission.evidence_request_id,submission.attempt)
     LEFT JOIN control_evidence_request_reviews parent
       ON (parent.workspace_id,parent.control_id,parent.follow_up_request_id)=(request.workspace_id,request.control_id,request.id)
     WHERE request.workspace_id=$1 AND request.control_id=$2",
+        fields = pinned_request_fields(),
         overdue = date_overdue("request.due_on"),
         assignee = person("request.assignee_member_id"),
         requested_by = person("request.requested_by_member_id"),
-        submitted_by = person("submission.submitted_by_member_id"),
-        reviewed_by = person("review.reviewed_by_member_id"),
+        submission = submission_json("submission", "evidence"),
+        review = review_json("review", "submission"),
+        earlier_submission = submission_json("earlier", "earlier_evidence"),
+        earlier_review = review_json("earlier_review", "earlier"),
+        moved_from = person("moved.from_member_id"),
+        moved_to = person("moved.to_member_id"),
+        moved_by = person("moved.reassigned_by_member_id"),
     )
 }
 
@@ -98,26 +169,54 @@ pub(crate) struct CreateEvidenceRequest {
     member_id: String,
     request_id: String,
     expected_revision: i32,
+    /// An active operator or participant.
     assignee_member_id: String,
     prompt: String,
     due_on: NaiveDate,
 }
 
+/// The day or period the submitted evidence is about. A period is given only when the request
+/// does not ask for one; the evidence date then falls within it.
+#[derive(Clone, Copy, Default, Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+struct DeclaredPeriod {
+    covers_from: Option<NaiveDate>,
+    covers_to: Option<NaiveDate>,
+}
+
 #[derive(Deserialize, Serialize, ToSchema)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 enum SubmissionInput {
+    /// A custody record already on the control. Operators only.
     Existing {
         #[serde(rename = "manualEvidenceId")]
         manual_evidence_id: String,
     },
+    /// A custodian reference to a document kept elsewhere.
     Record {
         title: String,
         #[serde(rename = "documentReference")]
         document_reference: String,
         #[serde(rename = "documentDigest")]
         document_digest: String,
+        /// Day the evidence is about; never after the upload.
         #[serde(rename = "evidenceOn")]
         evidence_on: NaiveDate,
+        #[serde(flatten)]
+        period: DeclaredPeriod,
+    },
+    /// A stored document version, uploaded for this request or, by an operator, from the
+    /// document library.
+    Document {
+        title: String,
+        #[serde(rename = "documentId")]
+        document_id: String,
+        version: i32,
+        /// Day the evidence is about; never after the upload.
+        #[serde(rename = "evidenceOn")]
+        evidence_on: NaiveDate,
+        #[serde(flatten)]
+        period: DeclaredPeriod,
     },
 }
 
@@ -130,7 +229,29 @@ impl SubmissionInput {
                 document_reference,
                 document_digest,
                 evidence_on,
+                ..
             } => validate_metadata(title, document_reference, document_digest, *evidence_on),
+            Self::Document {
+                title,
+                document_id,
+                version,
+                evidence_on,
+                ..
+            } => {
+                *title = text(title, super::TITLE_MAX)?;
+                positive_id(document_id)?;
+                if *version < 1 || !(1..=9999).contains(&evidence_on.year()) {
+                    return Err(invalid());
+                }
+                Ok(())
+            }
+        }
+    }
+
+    fn declared(&self) -> DeclaredPeriod {
+        match self {
+            Self::Existing { .. } => DeclaredPeriod::default(),
+            Self::Record { period, .. } | Self::Document { period, .. } => *period,
         }
     }
 }
@@ -151,18 +272,58 @@ pub(crate) struct SubmitEvidenceRequest {
     rename_all = "snake_case"
 )]
 enum EvidenceRequestStatus {
+    /// Nothing submitted yet.
     Open,
+    /// The latest submission waits for review or was reviewed.
     Submitted,
+    /// The reviewer returned the latest submission; the assignee submits again.
+    Returned,
+}
+
+/// The stored document version a submission carries.
+#[derive(Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+struct SubmittedDocument {
+    document_id: String,
+    version: i32,
+    /// SHA-256 the server computed over the stored bytes, prefixed with sha256:.
+    digest: String,
+    file_name: String,
+    content_type: String,
+    size_bytes: i64,
 }
 
 #[derive(Deserialize, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 struct EvidenceRequestSubmission {
+    /// 1 for the first submission, one more for each after a return.
+    attempt: i32,
+    /// When the server received the submission: its upload time.
     submitted_at: DateTime<Utc>,
     submitted_by_member_id: String,
     /// The submitter by display name.
     submitted_by: PersonRef,
     evidence: ManualEvidence,
+    #[schema(required = true)]
+    document: Option<SubmittedDocument>,
+}
+
+/// An earlier submission of the request and the review that returned it.
+#[derive(Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+struct EvidenceRequestAttempt {
+    submission: EvidenceRequestSubmission,
+    review: review::EvidenceRequestReview,
+}
+
+#[derive(Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+struct EvidenceRequestReassignment {
+    from: PersonRef,
+    to: PersonRef,
+    reason: String,
+    reassigned_at: DateTime<Utc>,
+    reassigned_by: PersonRef,
 }
 
 #[derive(FromRow, Serialize, ToSchema)]
@@ -174,6 +335,7 @@ struct EvidenceRequest {
     control_title: String,
     prompt: String,
     assignee_member_id: String,
+    /// Whether the assignee is still an active member in a role that may be asked for evidence.
     assignee_active: bool,
     /// The assignee by display name.
     #[sqlx(json)]
@@ -186,9 +348,11 @@ struct EvidenceRequest {
     requested_by: PersonRef,
     status: EvidenceRequestStatus,
     overdue: bool,
+    /// The latest submission.
     #[sqlx(json)]
     #[schema(required = true)]
     submission: Option<EvidenceRequestSubmission>,
+    /// The review of the latest submission.
     #[sqlx(json)]
     #[serde(skip_serializing_if = "Option::is_none")]
     review: Option<review::EvidenceRequestReview>,
@@ -199,12 +363,62 @@ struct EvidenceRequest {
     #[sqlx(json)]
     #[serde(skip_serializing_if = "Option::is_none")]
     period: Option<super::evidence_schedule::periods::RequestPeriod>,
+    /// Earlier submissions the reviewer returned, oldest first, each with its review.
+    #[sqlx(json)]
+    history: Vec<EvidenceRequestAttempt>,
+    /// Each change of assignee, oldest first.
+    #[sqlx(json)]
+    reassignments: Vec<EvidenceRequestReassignment>,
+}
+
+impl EvidenceRequest {
+    /// The member the request was issued to, before any reassignment.
+    fn first_assignee(&self) -> &str {
+        self.reassignments
+            .first()
+            .map_or(&self.assignee_member_id, |moved| &moved.from.id)
+    }
+
+    /// Whether the assignee may submit now.
+    fn awaiting_submission(&self) -> bool {
+        matches!(
+            self.status,
+            EvidenceRequestStatus::Open | EvidenceRequestStatus::Returned
+        )
+    }
+}
+
+impl NamesPeople for EvidenceRequest {
+    fn people(&mut self) -> Vec<&mut PersonRef> {
+        let mut people = vec![&mut self.assignee, &mut self.requested_by];
+        if let Some(submission) = &mut self.submission {
+            people.push(&mut submission.submitted_by);
+        }
+        if let Some(review) = &mut self.review {
+            people.push(review.reviewer());
+        }
+        for attempt in &mut self.history {
+            people.push(&mut attempt.submission.submitted_by);
+            people.push(attempt.review.reviewer());
+        }
+        for moved in &mut self.reassignments {
+            people.extend([&mut moved.from, &mut moved.to, &mut moved.reassigned_by]);
+        }
+        people
+    }
 }
 
 #[derive(Serialize, ToSchema)]
 pub(crate) struct EvidenceRequestResponse {
     access: Member,
     request: EvidenceRequest,
+}
+
+impl EvidenceRequestResponse {
+    fn seen_by(access: Member, mut request: EvidenceRequest) -> Self {
+        people::as_seen_by(access.role, [&mut request]);
+        Self { access, request }
+    }
 }
 
 #[derive(Serialize, ToSchema)]
@@ -214,6 +428,89 @@ pub(crate) struct EvidenceRequestPage {
     requests: Vec<EvidenceRequest>,
     #[schema(required = true)]
     next_before: Option<String>,
+}
+
+/// A signed-in member of a private workspace in a role that may be asked for evidence. Any other
+/// role, and the demo workspace, read as not found.
+pub(crate) async fn assignee_actor(
+    state: &AppState,
+    headers: &HeaderMap,
+    write: bool,
+) -> Result<(Transaction<'static, Postgres>, Member), ApiFailure> {
+    state.access.require_private_mode()?;
+    if write {
+        state.access.require_origin(headers)?;
+    }
+    let mut tx = state.pool.begin().await.map_err(access::unavailable)?;
+    let member = access::session_member(&mut tx, &state.access, headers)
+        .await?
+        .ok_or_else(|| api_error(StatusCode::UNAUTHORIZED, "sign_in_required"))?;
+    if !roles::assignable(member.role) || member.workspace_id == access::DEMO_WORKSPACE {
+        return Err(not_found());
+    }
+    if write {
+        access::require_current_sign_in(&mut tx, &state.access).await?;
+    }
+    Ok((tx, member))
+}
+
+/// The request as the member may open it: an operator opens any request of the workspace; any
+/// other member only one assigned to them now, and every other request reads as not found.
+async fn visible_request(
+    connection: &mut PgConnection,
+    member: &Member,
+    control_id: i64,
+    request_id: i64,
+) -> Result<EvidenceRequest, ApiFailure> {
+    let request = by_id(connection, member, control_id, request_id).await?;
+    if member.role != Role::Operator && request.assignee_member_id != member.member_id {
+        return Err(not_found());
+    }
+    Ok(request)
+}
+
+/// The request the member answers now: assigned to them and waiting for a submission.
+async fn answerable_request(
+    connection: &mut PgConnection,
+    member: &Member,
+    control_id: i64,
+    request_id: i64,
+) -> Result<EvidenceRequest, ApiFailure> {
+    let request = visible_request(connection, member, control_id, request_id).await?;
+    if request.assignee_member_id != member.member_id {
+        return Err(api_error(
+            StatusCode::FORBIDDEN,
+            "evidence_request_assignee_required",
+        ));
+    }
+    Ok(request)
+}
+
+/// Whether `member_id` may be assigned a request: not found when they are not an active member
+/// of the workspace, refused by name when their role may not be asked for evidence. The outer
+/// error is a failure to read; the inner one is the refusal, which an exact retry of an earlier
+/// request does not meet.
+pub(super) async fn assignee_eligibility(
+    connection: &mut PgConnection,
+    workspace: &str,
+    member_id: &str,
+) -> Result<Result<(), ApiFailure>, ApiFailure> {
+    let role = sqlx::query_scalar::<_, Role>(
+        "SELECT role FROM workspace_members WHERE workspace_id=$1 AND member_id=$2 FOR SHARE",
+    )
+    .bind(workspace)
+    .bind(member_id)
+    .fetch_optional(connection)
+    .await
+    .map_err(access::unavailable)?;
+    Ok(match role {
+        None => Err(not_found()),
+        Some(role) if roles::assignable(role) => Ok(()),
+        Some(_) => Err(api_error(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "evidence_request_assignee_role_not_allowed",
+        )),
+    })
 }
 
 #[utoipa::path(
@@ -267,7 +564,7 @@ pub(crate) async fn list(
     get, path="/api/controls/{id}/evidence-requests/{evidence_request_id}", operation_id="getControlEvidenceRequest",
     params(("id"=String,Path,description="Control ID"),("evidence_request_id"=String,Path,description="Evidence request ID")),
     responses(
-        (status=200, description="Saved request, pinned scope and any retained submission and review", body=EvidenceRequestResponse),
+        (status=200, description="Saved request with its control title, pinned scope, latest submission and review, earlier returned submissions and reassignments. An operator opens any request of the workspace; a participant only one assigned to them", body=EvidenceRequestResponse),
         (status=400, description="Invalid control or evidence request ID", body=ApiError),
         (status=401, description="Sign-in required", body=ApiError),
         (status=404, description="Evidence request unavailable in this scope", body=ApiError),
@@ -279,8 +576,8 @@ pub(crate) async fn detail(
     Path((id, request_id)): Path<(String, String)>,
     headers: HeaderMap,
 ) -> Result<Json<EvidenceRequestResponse>, ApiFailure> {
-    let (mut tx, member) = operator(&state, &headers, false).await?;
-    let request = by_id(
+    let (mut tx, member) = assignee_actor(&state, &headers, false).await?;
+    let request = visible_request(
         &mut tx,
         &member,
         positive_id(&id)?,
@@ -288,10 +585,7 @@ pub(crate) async fn detail(
     )
     .await?;
     tx.commit().await.map_err(access::unavailable)?;
-    Ok(Json(EvidenceRequestResponse {
-        access: member,
-        request,
-    }))
+    Ok(Json(EvidenceRequestResponse::seen_by(member, request)))
 }
 
 #[utoipa::path(
@@ -303,8 +597,9 @@ pub(crate) async fn detail(
         (status=400, description="Invalid request, assignee or due date", body=ApiError),
         (status=401, description="Sign-in required", body=ApiError),
         (status=403, description="Origin or actor binding refused", body=ApiError),
-        (status=404, description="Control or operator assignee unavailable in this scope", body=ApiError),
+        (status=404, description="Control or assignee unavailable in this scope", body=ApiError),
         (status=409, description="Revision changed or request ID already used", body=ApiError),
+        (status=422, description="The assignee's role may not be asked for evidence (evidence_request_assignee_role_not_allowed)", body=ApiError),
         (status=500, description="Evidence request could not be recorded", body=ApiError)
     )
 )]
@@ -335,17 +630,9 @@ pub(crate) async fn create(
     {
         Some(saved) => (Some(saved), Ok(())),
         None => {
-            let eligible = match access::require_workspace_role(
-                &mut tx,
-                &member.workspace_id,
-                &input.assignee_member_id,
-                Role::Operator,
-            )
-            .await
-            {
-                Err(error) if error.0 != StatusCode::NOT_FOUND => return Err(error),
-                other => other,
-            };
+            let eligible =
+                assignee_eligibility(&mut tx, &member.workspace_id, &input.assignee_member_id)
+                    .await?;
             require_control(&mut tx, &member, id, true).await?;
             (
                 issued_request(&mut tx, &member, id, &input.request_id).await?,
@@ -355,9 +642,9 @@ pub(crate) async fn create(
     };
     let (status, request) = if let Some(saved) = existing {
         if saved.control_revision != input.expected_revision
-            || saved.assignee_member_id != input.assignee_member_id
             || saved.prompt != input.prompt
             || saved.due_on != input.due_on
+            || saved.first_assignee() != input.assignee_member_id
         {
             return Err(api_error(StatusCode::CONFLICT, "request_id_reused"));
         }
@@ -388,10 +675,7 @@ pub(crate) async fn create(
     tx.commit().await.map_err(access::unavailable)?;
     Ok((
         status,
-        Json(EvidenceRequestResponse {
-            access: member,
-            request,
-        }),
+        Json(EvidenceRequestResponse::seen_by(member, request)),
     ))
 }
 
@@ -401,12 +685,13 @@ pub(crate) async fn create(
     request_body=SubmitEvidenceRequest,
     responses(
         (status=200, description="Original saved submission for an exact retry", body=EvidenceRequestResponse),
-        (status=201, description="Immutable custody record submitted for the pinned request revision", body=EvidenceRequestResponse),
-        (status=400, description="Invalid request or custody metadata, or an evidence date outside the period the request asks for (evidence_date_outside_period)", body=ApiError),
+        (status=201, description="Submission recorded for the pinned request revision; the server records the upload time", body=EvidenceRequestResponse),
+        (status=400, description="Invalid request, custody metadata or period, or an evidence date outside the period the request asks for (evidence_date_outside_period)", body=ApiError),
         (status=401, description="Sign-in required", body=ApiError),
         (status=403, description="Origin, session or assignee refused", body=ApiError),
-        (status=404, description="Control, request or selected custody record unavailable in this scope", body=ApiError),
-        (status=409, description="Request ID reused or request already submitted", body=ApiError),
+        (status=404, description="Control, request, document version or selected custody record unavailable in this scope", body=ApiError),
+        (status=409, description="Request ID reused, or the request does not wait for a submission", body=ApiError),
+        (status=422, description="The evidence date or the declared period ends after the upload (evidence_date_after_upload)", body=ApiError),
         (status=500, description="Evidence submission could not be recorded", body=ApiError)
     )
 )]
@@ -416,7 +701,7 @@ pub(crate) async fn submit(
     headers: HeaderMap,
     payload: Result<Json<SubmitEvidenceRequest>, JsonRejection>,
 ) -> Result<(StatusCode, Json<EvidenceRequestResponse>), ApiFailure> {
-    let (mut tx, member) = operator(&state, &headers, true).await?;
+    let (mut tx, member) = assignee_actor(&state, &headers, true).await?;
     let control_id = positive_id(&id)?;
     let request_id = positive_id(&request_id)?;
     let Json(mut input) = payload.map_err(|_| invalid())?;
@@ -431,13 +716,7 @@ pub(crate) async fn submit(
     let digest = Sha256::digest(serialized);
     // Standalone manual intake also locks the control before it records custody metadata.
     require_control(&mut tx, &member, control_id, true).await?;
-    let request = by_id(&mut tx, &member, control_id, request_id).await?;
-    if request.assignee_member_id != member.member_id {
-        return Err(api_error(
-            StatusCode::FORBIDDEN,
-            "evidence_request_assignee_required",
-        ));
-    }
+    let request = answerable_request(&mut tx, &member, control_id, request_id).await?;
     let previous: Option<(i64, Vec<u8>)> = sqlx::query_as(
         "SELECT evidence_request_id,request_digest FROM control_evidence_request_submissions
          WHERE workspace_id=$1 AND control_id=$2 AND submitted_by_member_id=$3 AND request_id=$4",
@@ -456,29 +735,40 @@ pub(crate) async fn submit(
         tx.commit().await.map_err(access::unavailable)?;
         return Ok((
             StatusCode::OK,
-            Json(EvidenceRequestResponse {
-                access: member,
-                request,
-            }),
+            Json(EvidenceRequestResponse::seen_by(member, request)),
         ));
     }
-    if request.submission.is_some() {
+    if !request.awaiting_submission() {
         return Err(api_error(
             StatusCode::CONFLICT,
             "evidence_request_already_submitted",
         ));
     }
     let revision = request.control_revision;
+    let declared = input.submission.declared();
     // Evidence answers a period request only when the activity happened within the period.
-    let dates = super::evidence_schedule::periods::requested_period_dates(
+    let requested = super::evidence_schedule::periods::requested_period_dates(
         &mut tx, &member, control_id, request_id,
     )
     .await?;
-    let evidence = match input.submission {
+    let dates = match (declared.covers_from, declared.covers_to) {
+        (None, None) => requested,
+        (Some(from), Some(to)) if requested == EvidenceDates::default() => EvidenceDates {
+            covers_from: Some(from),
+            covers_to: Some(to),
+            valid_until: None,
+        },
+        _ => return Err(invalid()),
+    };
+    let (evidence, document) = match input.submission {
         SubmissionInput::Existing { manual_evidence_id } => {
+            if member.role != Role::Operator {
+                return Err(not_found());
+            }
             let evidence = sqlx::query_as::<_, ManualEvidence>(&format!(
-                "SELECT {EVIDENCE_FIELDS} FROM control_manual_evidence
+                "SELECT {} FROM control_manual_evidence
              WHERE workspace_id=$1 AND control_id=$2 AND id=$3 AND control_revision=$4",
+                evidence_fields("control_manual_evidence")
             ))
             .bind(&member.workspace_id)
             .bind(control_id)
@@ -488,42 +778,103 @@ pub(crate) async fn submit(
             .await
             .map_err(access::unavailable)?
             .ok_or_else(not_found)?;
-            dates.validate(evidence.evidence_on)?;
-            evidence
+            requested.validate(evidence.evidence_on)?;
+            (evidence, None)
         }
         SubmissionInput::Record {
             title,
             document_reference,
             document_digest,
             evidence_on,
+            ..
         } => {
-            let evidence_nonce = access::random_token()
-                .map_err(|_| api_error(StatusCode::INTERNAL_SERVER_ERROR, "access_unavailable"))?;
             dates.validate(evidence_on)?;
-            insert_metadata(
+            require_dated_by_upload(&mut tx, evidence_on, declared.covers_to).await?;
+            let evidence = record_custody(
                 &mut tx,
                 &member,
                 control_id,
-                NewManualEvidence {
+                Custody {
                     control_revision: revision,
                     title: &title,
                     document_reference: &document_reference,
                     document_digest: &document_digest,
                     evidence_on,
                     dates,
-                    request_id: &evidence_nonce,
                 },
             )
-            .await?
+            .await?;
+            (evidence, None)
+        }
+        SubmissionInput::Document {
+            title,
+            document_id,
+            version,
+            evidence_on,
+            ..
+        } => {
+            dates.validate(evidence_on)?;
+            require_dated_by_upload(&mut tx, evidence_on, declared.covers_to).await?;
+            let document_id = positive_id(&document_id)?;
+            let content_digest =
+                files::submittable_version(&mut tx, &member, document_id, version).await?;
+            let evidence = record_custody(
+                &mut tx,
+                &member,
+                control_id,
+                Custody {
+                    control_revision: revision,
+                    title: &title,
+                    document_reference: &files::document_reference(document_id, version),
+                    document_digest: &format!("sha256:{content_digest}"),
+                    evidence_on,
+                    dates,
+                },
+            )
+            .await?;
+            (evidence, Some((document_id, version, content_digest)))
         }
     };
+    let attempt = request
+        .submission
+        .as_ref()
+        .map_or(1, |latest| latest.attempt + 1);
+    let evidence_id = positive_id(&evidence.id)?;
+    if request
+        .history
+        .iter()
+        .any(|earlier| earlier.submission.evidence.id == evidence.id)
+        || request
+            .submission
+            .as_ref()
+            .is_some_and(|latest| latest.evidence.id == evidence.id)
+    {
+        return Err(api_error(
+            StatusCode::CONFLICT,
+            "evidence_submission_unchanged",
+        ));
+    }
     sqlx::query(
         "INSERT INTO control_evidence_request_submissions (workspace_id,control_id,evidence_request_id,
-              control_revision,manual_evidence_id,submitted_by_member_id,request_id,request_digest)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8)",
-    ).bind(&member.workspace_id).bind(control_id).bind(request_id).bind(revision).bind(positive_id(&evidence.id)?)
-      .bind(&member.member_id).bind(input.request_id).bind(digest.as_slice())
-      .execute(&mut *tx).await.map_err(access::unavailable)?;
+              control_revision,manual_evidence_id,submitted_by_member_id,request_id,request_digest,attempt,
+              document_id,document_version,content_digest)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)",
+    )
+    .bind(&member.workspace_id)
+    .bind(control_id)
+    .bind(request_id)
+    .bind(revision)
+    .bind(evidence_id)
+    .bind(&member.member_id)
+    .bind(input.request_id)
+    .bind(digest.as_slice())
+    .bind(attempt)
+    .bind(document.as_ref().map(|(id, _, _)| *id))
+    .bind(document.as_ref().map(|(_, version, _)| *version))
+    .bind(document.as_ref().map(|(_, _, digest)| digest.as_str()))
+    .execute(&mut *tx)
+    .await
+    .map_err(access::unavailable)?;
     record_activity(
         &mut tx,
         &member,
@@ -536,11 +887,43 @@ pub(crate) async fn submit(
     tx.commit().await.map_err(access::unavailable)?;
     Ok((
         StatusCode::CREATED,
-        Json(EvidenceRequestResponse {
-            access: member,
-            request,
-        }),
+        Json(EvidenceRequestResponse::seen_by(member, request)),
     ))
+}
+
+struct Custody<'a> {
+    control_revision: i32,
+    title: &'a str,
+    document_reference: &'a str,
+    document_digest: &'a str,
+    evidence_on: NaiveDate,
+    dates: EvidenceDates,
+}
+
+/// Records the custody metadata of a new submission under a fresh request ID of its own.
+async fn record_custody(
+    connection: &mut PgConnection,
+    member: &Member,
+    control_id: i64,
+    custody: Custody<'_>,
+) -> Result<ManualEvidence, ApiFailure> {
+    let evidence_nonce = access::random_token()
+        .map_err(|_| api_error(StatusCode::INTERNAL_SERVER_ERROR, "access_unavailable"))?;
+    insert_metadata(
+        connection,
+        member,
+        control_id,
+        NewManualEvidence {
+            control_revision: custody.control_revision,
+            title: custody.title,
+            document_reference: custody.document_reference,
+            document_digest: custody.document_digest,
+            evidence_on: custody.evidence_on,
+            dates: custody.dates,
+            request_id: &evidence_nonce,
+        },
+    )
+    .await
 }
 
 fn bind_actor(

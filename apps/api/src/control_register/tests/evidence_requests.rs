@@ -68,7 +68,10 @@ async fn assigned_evidence_requests_preserve_old_scope_and_accept_one_custody_su
     invalid_assignee["assigneeMemberId"] = json!("reviewer");
     assert_eq!(
         call(&app, &path, Some(&issuer), Some(invalid_assignee)).await,
-        hidden
+        (
+            StatusCode::UNPROCESSABLE_ENTITY,
+            json!({"error":"evidence_request_assignee_role_not_allowed"})
+        )
     );
     let mut elapsed = create.clone();
     elapsed["dueOn"] = json!("2020-01-01");

@@ -417,6 +417,7 @@ enum ControlActivity {
     EvidenceRequested,
     EvidenceSubmitted,
     EvidenceSubmissionReviewed,
+    EvidenceRequestReassigned,
 }
 
 async fn record_activity(
@@ -434,6 +435,7 @@ async fn record_activity(
         ControlActivity::EvidenceRequested => "control_evidence_requested",
         ControlActivity::EvidenceSubmitted => "control_evidence_submitted",
         ControlActivity::EvidenceSubmissionReviewed => "control_evidence_submission_reviewed",
+        ControlActivity::EvidenceRequestReassigned => "control_evidence_request_reassigned",
     };
     sqlx::query(
         "INSERT INTO access_events (workspace_id,member_id,kind,control_id,control_revision)

@@ -26,7 +26,7 @@ async fn overdue_readiness_counts_open_pinned_work_and_pages_across_control_ties
         Path::new("unused"),
     );
     let operator = sign_in(&pool, &app, &workspace, "operator", Role::Operator).await;
-    let _peer = sign_in(&pool, &app, &workspace, "peer", Role::Operator).await;
+    let peer = sign_in(&pool, &app, &workspace, "peer", Role::Operator).await;
     let _retired = sign_in(&pool, &app, &workspace, "retired", Role::Operator).await;
     let reviewer = sign_in(&pool, &app, &workspace, "reviewer", Role::Reviewer).await;
     let tester = sign_in(&pool, &app, &workspace, "tester", Role::Tester).await;
@@ -94,13 +94,13 @@ async fn overdue_readiness_counts_open_pinned_work_and_pages_across_control_ties
     )
     .await;
     assert_eq!(status, StatusCode::CREATED, "{revised}");
-    let review = json!({"workspaceId":workspace,"memberId":"operator","requestId":"follow-up-review","manualEvidenceId":evidence_id,
+    let review = json!({"workspaceId":workspace,"memberId":"peer","requestId":"follow-up-review","manualEvidenceId":evidence_id,
         "review":{"kind":"follow_up_requested","reason":"Provide supplementary evidence.",
             "followUp":{"assigneeMemberId":"operator","prompt":"Follow up on the original control revision.","dueOn":today}}});
     let (status, reviewed) = call(
         &app,
         &format!("{path}/{parent_id}/review"),
-        Some(&operator),
+        Some(&peer),
         Some(review),
     )
     .await;
