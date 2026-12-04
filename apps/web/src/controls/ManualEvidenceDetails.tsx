@@ -2,7 +2,7 @@ import { Code } from "@astryxdesign/core/Code";
 import { HStack } from "@astryxdesign/core/HStack";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
-import { DigestValue } from "../evidence-documents/DigestValue";
+import { Identifier } from "../ui/Identifier";
 import { ReferenceOnly } from "../evidence-documents/ReferenceOnly";
 import { StoredFile } from "../evidence-documents/StoredFile";
 import { DateText } from "../ui/DateText";
@@ -64,7 +64,7 @@ export default function ManualEvidenceDetails({ evidence, file, canDownload }: {
       <Text type="supporting">Document reference <Code style={{ overflowWrap: "anywhere" }}>{documentReference}</Code></Text>
       <HStack gap={2} vAlign="center" wrap="wrap">
         <Text type="supporting">SHA-256</Text>
-        <DigestValue digest={documentDigest} />
+        <Identifier value={documentDigest} label="SHA-256 hash" />
       </HStack>
       {submittedByMemberId && <Text type="supporting">Recorded by <bdi>{submittedByMemberId}</bdi></Text>}
       <EvidenceAcceptanceText acceptance={acceptance} />

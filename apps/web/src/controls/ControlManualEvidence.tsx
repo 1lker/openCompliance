@@ -9,7 +9,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useLayoutEffect, useRef } from "react";
 import type { WorkspaceAccess } from "../api";
-import { DigestValue } from "../evidence-documents/DigestValue";
+import { Identifier } from "../ui/Identifier";
 import { EvidenceAcceptanceText, EvidenceDates, EvidenceFile } from "./ManualEvidenceDetails";
 import ManualEvidenceForm from "./ManualEvidenceForm";
 import type { Control } from "./transport";
@@ -85,7 +85,7 @@ export default function ControlManualEvidence({
                 </Text>
                 <HStack gap={2} vAlign="center" wrap="wrap">
                   <Text type="supporting">SHA-256</Text>
-                  <DigestValue digest={item.documentDigest} />
+                  <Identifier value={item.documentDigest} label="SHA-256 hash" />
                 </HStack>
                 <Text type="supporting">Submitted by <bdi>{item.submittedByMemberId}</bdi></Text>
                 <EvidenceAcceptanceText acceptance={item.acceptance} />

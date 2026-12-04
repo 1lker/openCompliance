@@ -1,5 +1,4 @@
 import { Button } from "@astryxdesign/core/Button";
-import { Code } from "@astryxdesign/core/Code";
 import { HStack } from "@astryxdesign/core/HStack";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
@@ -7,6 +6,7 @@ import { TextInput } from "@astryxdesign/core/TextInput";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useRef, useState, type FormEvent } from "react";
 import type { Observation, WorkspaceAccess } from "../api";
+import { type MemberViewer, useMemberPeople } from "../people/useMemberPeople";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import { FollowUpResponseList } from "./FollowUpResponseList";
 import { LifecycleText } from "../ui/status/LifecycleText";
@@ -21,6 +21,7 @@ import type {
 } from "./types";
 
 function FollowUpCard({
+  viewer,
   followUp,
   currentDigest,
   observations,
@@ -32,6 +33,7 @@ function FollowUpCard({
   onRespond,
   onResolve,
 }: {
+  viewer: MemberViewer;
   followUp: ReviewFollowUp;
   currentDigest: string;
   observations: Observation[];
@@ -66,6 +68,7 @@ function FollowUpCard({
   const replyRequestRef = useRef<RequestTracker | undefined>(undefined);
   const resolveRequestRef = useRef<RequestTracker | undefined>(undefined);
 
+  const people = useMemberPeople(viewer);
   const target = resolveFollowUpTarget(followUp, currentDigest, observations, historicalReceipt);
   const isActionable = followUp.status === "open" || followUp.status === "responded";
   const isHistoricalDigest = followUp.evidenceRevisionDigest !== currentDigest;
@@ -105,18 +108,21 @@ function FollowUpCard({
             <LifecycleText kind="follow_up" state={followUp.status} />
             <FollowUpTargetText target={target} />
           </HStack>
-          <Text as="span" type="supporting" color="secondary" hasTabularNumbers>
-            Requested <CheckTimestamp value={followUp.requestedAt} /> by{" "}
-            <Code size="inherit" className="auditor-member-id">{followUp.requestedByMemberId}</Code>
-          </Text>
+          <HStack as="span" gap={1.5} wrap="wrap" vAlign="center">
+            <Text as="span" type="supporting" color="secondary" hasTabularNumbers>
+              Requested <CheckTimestamp value={followUp.requestedAt} /> by
+            </Text>
+            {people(followUp.requestedByMemberId)}
+          </HStack>
         </HStack>
 
         <Text as="p" className="auditor-prose">{followUp.prompt}</Text>
 
         <HStack gap={2} justify="between" vAlign="center" wrap="wrap">
           <Text as="p" type="supporting" color="secondary">
-            Bound revision:{" "}
-            <Code size="inherit" className="auditor-digest">{followUp.evidenceRevisionDigest}</Code>
+            {isHistoricalDigest
+              ? "Bound to an earlier revision of this evidence."
+              : "Bound to the current revision of this evidence."}
           </Text>
           {isHistoricalDigest && (
             <Button
@@ -130,19 +136,18 @@ function FollowUpCard({
           )}
         </HStack>
 
-        <FollowUpResponseList responses={followUp.responses} />
+        <FollowUpResponseList responses={followUp.responses} viewer={viewer} />
 
         {followUp.status === "resolved" && followUp.resolvedAt && (
           <div className="auditor-followup-resolution">
             <VStack gap={1}>
-              <Text as="p" type="supporting" color="secondary" hasTabularNumbers>
-                Resolved <CheckTimestamp value={followUp.resolvedAt} />
-                {followUp.resolvedByMemberId && (
-                  <>
-                    {" "}by <Code size="inherit" className="auditor-member-id">{followUp.resolvedByMemberId}</Code>
-                  </>
-                )}
-              </Text>
+              <HStack as="span" gap={1.5} wrap="wrap" vAlign="center">
+                <Text as="span" type="supporting" color="secondary" hasTabularNumbers>
+                  Resolved <CheckTimestamp value={followUp.resolvedAt} />
+                  {followUp.resolvedByMemberId && " by"}
+                </Text>
+                {followUp.resolvedByMemberId && people(followUp.resolvedByMemberId)}
+              </HStack>
               {followUp.resolutionNote && (
                 <Text as="p" type="supporting" className="auditor-prose">{followUp.resolutionNote}</Text>
               )}
@@ -281,6 +286,7 @@ function FollowUpCard({
 }
 
 export function FollowUpThreadList({
+  viewer,
   followUps,
   currentDigest,
   observations,
@@ -292,6 +298,7 @@ export function FollowUpThreadList({
   onRespond,
   onResolve,
 }: {
+  viewer: MemberViewer;
   followUps: ReviewFollowUp[];
   currentDigest: string;
   observations: Observation[];
@@ -320,6 +327,7 @@ export function FollowUpThreadList({
       {followUps.map((followUp) => (
         <FollowUpCard
           key={followUp.id}
+          viewer={viewer}
           followUp={followUp}
           currentDigest={currentDigest}
           observations={observations}
