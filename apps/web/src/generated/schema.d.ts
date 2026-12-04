@@ -3093,9 +3093,10 @@ export interface components {
             role: components["schemas"]["Role"];
         };
         /**
-         * @description The assurance an engagement gives. Point-in-time types (SOC 2 Type 1, ISO/IEC 27001 stage 1,
-         *     GDPR review) are judged at an as-of date; the others over an operating period. Engagements
-         *     recorded before types existed are unspecified and keep their period.
+         * @description The assurance an engagement gives. Point-in-time types (SOC 2 Type 1, ISO/IEC 27001 stage 1)
+         *     are judged at an as-of date; the others, a GDPR review included, over an operating period.
+         *     Engagements recorded before types existed are unspecified and keep their period; a new
+         *     engagement may still omit its type, for clients written before types existed.
          * @enum {string}
          */
         AssuranceType: "unspecified" | "soc2_type1" | "soc2_type2" | "iso27001_stage1" | "iso27001_stage2" | "iso27001_surveillance" | "gdpr_review";
@@ -3725,8 +3726,7 @@ export interface components {
         ContinuityInterval: {
             /** Format: date-time */
             from: string;
-            /** @description The failure an incomplete window recorded. */
-            reason?: string | null;
+            reason?: null | components["schemas"]["ConnectorCoverageReason"];
             state: components["schemas"]["ContinuityState"];
             /** Format: date-time */
             until: string;
@@ -3911,7 +3911,10 @@ export interface components {
              * @description The as-of date of a point-in-time type, which takes no period.
              */
             asOfOn?: string | null;
-            /** @description Omitted for an unspecified type, which keeps a period like engagements recorded before types. */
+            /**
+             * @description Omitted for an unspecified type, which keeps a period like engagements recorded before
+             *     types. Kept for clients written before types existed.
+             */
             assuranceType?: components["schemas"]["AssuranceType"];
             auditorFirm?: string | null;
             /** @description Document versions pinned to controls, frozen with their digest and included in the shared 50-item limit. */
@@ -4285,6 +4288,10 @@ export interface components {
              * @description Start of the period.
              */
             from: string;
+            /** @description Whether GitHub, the connector this view checks, is connected now. */
+            githubConnected: boolean;
+            /** @description Other connectors connected now. This view does not check their collection. */
+            uncheckedConnectors: components["schemas"]["ConnectorProvider"][];
             /**
              * Format: date-time
              * @description End of the period, or the database's current time while the period is under way.
@@ -6920,7 +6927,10 @@ export interface components {
             entries: components["schemas"]["ScopeRegisterEntry"][];
             nextBefore: string | null;
         };
-        /** @description A program scope entry the engagement covers, by its current name. */
+        /**
+         * @description A program scope entry the engagement covers, by its current name, or by the name it had when
+         *     the engagement was closed.
+         */
         ScopeEntryRef: {
             id: string;
             /** @description system, entity or environment. */
@@ -7124,6 +7134,7 @@ export interface components {
         SetAssurance: components["schemas"]["EngagementActor"] & {
             /** @description A point-in-time type for an engagement with an as-of date, a period type for one with a period. */
             assuranceType: components["schemas"]["AssuranceType"];
+            /** @description An omitted firm is cleared. */
             auditorFirm?: string | null;
             frameworkPack?: null | components["schemas"]["FrameworkPackKey"];
             /** @description Program scope entries of this workspace. Replaces the current list. */
@@ -8709,7 +8720,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Collection continuity of each GitHub repository over the engagement period */
+            /** @description Collection continuity of each GitHub repository in scope during the engagement period, and the other connected connectors it does not check */
             200: {
                 headers: {
                     [name: string]: unknown;

@@ -943,7 +943,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Collection continuity of each GitHub repository over the engagement period",
+            "description": "Collection continuity of each GitHub repository in scope during the engagement period, and the other connected connectors it does not check",
             "content": {
               "application/json": {
                 "schema": {
@@ -19836,7 +19836,7 @@
       },
       "AssuranceType": {
         "type": "string",
-        "description": "The assurance an engagement gives. Point-in-time types (SOC 2 Type 1, ISO/IEC 27001 stage 1,\nGDPR review) are judged at an as-of date; the others over an operating period. Engagements\nrecorded before types existed are unspecified and keep their period.",
+        "description": "The assurance an engagement gives. Point-in-time types (SOC 2 Type 1, ISO/IEC 27001 stage 1)\nare judged at an as-of date; the others, a GDPR review included, over an operating period.\nEngagements recorded before types existed are unspecified and keep their period; a new\nengagement may still omit its type, for clients written before types existed.",
         "enum": [
           "unspecified",
           "soc2_type1",
@@ -20400,7 +20400,7 @@
               },
               {
                 "$ref": "#/components/schemas/Lifecycle",
-                "description": "Planned, fieldwork or closed. Left out of the handoff export, which records the state at export."
+                "description": "Planned, fieldwork or closed; absent once revoked. Left out of the handoff export, which\nrecords the state at export."
               }
             ]
           },
@@ -22214,11 +22214,15 @@
             "format": "date-time"
           },
           "reason": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "The failure an incomplete window recorded."
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ConnectorCoverageReason",
+                "description": "Why an incomplete window could not collect everything."
+              }
+            ]
           },
           "state": {
             "$ref": "#/components/schemas/ContinuityState"
@@ -22832,7 +22836,7 @@
               },
               "assuranceType": {
                 "$ref": "#/components/schemas/AssuranceType",
-                "description": "Omitted for an unspecified type, which keeps a period like engagements recorded before types."
+                "description": "Omitted for an unspecified type, which keeps a period like engagements recorded before\ntypes. Kept for clients written before types existed."
               },
               "auditorFirm": {
                 "type": [
@@ -24090,6 +24094,8 @@
           "access",
           "from",
           "until",
+          "githubConnected",
+          "uncheckedConnectors",
           "checks"
         ],
         "properties": {
@@ -24106,6 +24112,17 @@
             "type": "string",
             "format": "date-time",
             "description": "Start of the period."
+          },
+          "githubConnected": {
+            "type": "boolean",
+            "description": "Whether GitHub, the connector this view checks, is connected now."
+          },
+          "uncheckedConnectors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConnectorProvider"
+            },
+            "description": "Other connectors connected now. This view does not check their collection."
           },
           "until": {
             "type": "string",
@@ -33485,7 +33502,7 @@
       },
       "ScopeEntryRef": {
         "type": "object",
-        "description": "A program scope entry the engagement covers, by its current name.",
+        "description": "A program scope entry the engagement covers, by its current name, or by the name it had when\nthe engagement was closed.",
         "required": [
           "id",
           "kind",
@@ -34076,7 +34093,8 @@
                 "type": [
                   "string",
                   "null"
-                ]
+                ],
+                "description": "An omitted firm is cleared."
               },
               "frameworkPack": {
                 "oneOf": [
@@ -34085,7 +34103,7 @@
                   },
                   {
                     "$ref": "#/components/schemas/FrameworkPackKey",
-                    "description": "A framework pack recorded in this workspace: imported, or a shipped one activated once."
+                    "description": "A framework pack recorded in this workspace: imported, or a shipped one activated once.\nThe request replaces every attribute: an omitted pack is cleared."
                   }
                 ]
               },
