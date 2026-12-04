@@ -7,9 +7,9 @@ import { useId } from "react";
 import { ScopeRecordTime } from "../program-scope/ScopeRecords";
 import type { EvidenceRequest, RequestAttempt } from "./evidenceRequestTransport";
 import { DateText } from "../ui/DateText";
-import { Identifier } from "../ui/Identifier";
 import { formatDateTime } from "../ui/format";
-import { FORMER_OPERATOR_LABEL, Person, type PersonRecord } from "../ui/Person";
+import { MemberPerson } from "../people/useMemberPeople";
+import { Person, type PersonRecord } from "../ui/Person";
 import { DispositionText } from "../ui/status/DispositionText";
 import { DueText } from "../ui/status/DueText";
 import { LifecycleText } from "../ui/status/LifecycleText";
@@ -109,13 +109,7 @@ export default function EvidenceRequestFacts({ request, hideSubmission, canDownl
           {request.period.reassignedFromMemberId && " · Asked of the control owner because the named assignee is no longer an active operator"}
         </Text>
       )}
-      {request.assignee ? <Person person={request.assignee} secondary="Assignee" operator={request.assigneeActive} /> : (
-        <HStack gap={1} vAlign="center" wrap="wrap">
-          <Text type="supporting">Assignee</Text>
-          <Identifier value={request.assigneeMemberId} label="member ID" />
-          {!request.assigneeActive && <Text type="supporting" color="secondary">{FORMER_OPERATOR_LABEL}</Text>}
-        </HStack>
-      )}
+      <MemberPerson person={request.assignee} secondary="Assignee" operator={request.assigneeActive} />
       <RecordedBy label="Requested" person={request.requestedBy} member={request.requestedByMemberId} timestamp={request.requestedAt} />
       {request.submission && !hideSubmission && (
         <VStack gap={1}>
