@@ -232,7 +232,7 @@ async fn statement_export_is_complete_byte_stable_private_and_audited() {
     assert_eq!(listed[90]["frameworkCitations"], json!([]));
     assert_eq!(
         snapshot,
-        json!({"formatVersion":1,"statement":exported_header(&statement),"entries":listed})
+        json!({"formatVersion":1,"statement":exported_header(statement),"entries":listed})
     );
     assert_eq!(
         listed.last().unwrap()["controlTitle"],

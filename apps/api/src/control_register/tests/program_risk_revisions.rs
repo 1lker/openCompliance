@@ -201,6 +201,7 @@ async fn risk_reassessments_preserve_scoped_history_and_replay_original_revision
     access::revoke(&pool, &workspace, "editor").await.unwrap();
     let mut inactive = second.clone();
     inactive["ownerActive"] = json!(false);
+    crate::people::mark_left(&mut inactive, "editor");
     let (_, history) = call(&app, &path, Some(&recorder), None).await;
     let mut expected = json!([third, inactive, first]);
     crate::people::mark_left(&mut expected, "editor");
@@ -231,7 +232,7 @@ async fn risk_reassessments_preserve_scoped_history_and_replay_original_revision
     assert_eq!(page["revisions"][0]["revision"], 33);
     assert_eq!(page["nextBefore"], "4");
     let (_, older) = call(&app, &format!("{path}?before=4"), Some(&recorder), None).await;
-    assert_eq!(older["revisions"], json!([third, inactive, first]));
+    assert_eq!(older["revisions"], expected);
     assert!(older["nextBefore"].is_null());
 }
 
