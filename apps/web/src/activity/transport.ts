@@ -210,7 +210,7 @@ function decodeEvent(value: unknown): ActivityEvent {
   if (control.controlId !== null && otherTargets.some((target) => target !== null)) {
     throw new Error("Invalid activity control target");
   }
-  if (policy.policyId !== null && (control.controlId !== null || applicabilityStatementId != null
+  if (policy.policyId !== null && ((control.controlId !== null && !policyControlEventKinds.has(kind)) || applicabilityStatementId != null
     || otherTargets.some((target) => target !== null))) throw new Error("Invalid activity policy target");
   if (checkExceptionEventLabels.has(kind) && (checkId === null || checkId.startsWith("sha256:")
     || externalFindingId !== null || auditEngagementId !== null || auditItemId !== null)) {
