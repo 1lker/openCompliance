@@ -8,7 +8,7 @@ import { Theme } from "@astryxdesign/core/theme";
 import { VStack } from "@astryxdesign/core/VStack";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { RouterProvider } from "@tanstack/react-router";
-import { useState, type ReactNode } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { AppearanceMenu, useAppearance } from "./appearance";
 import { CREATE_ENGAGEMENT_BUTTON_ID } from "./AuditEngagements";
 import { NEW_CONTROL_BUTTON_ID } from "./controls/ControlRegister";
@@ -81,7 +81,12 @@ function WorkspaceApp({
   useQuerySessionScope(sessionKey, onAccessChange);
   const [memberAddRequest, setMemberAddRequest] = useState(0);
   const [controlCreateRequest, setControlCreateRequest] = useState(0);
-  const [engagementCreateRequest, setEngagementCreateRequest] = useState(0);
+  const [engagementCreateRequested, setEngagementCreateRequested] = useState(false);
+  const onEngagementCreateHandled = useCallback(() => setEngagementCreateRequested(false), []);
+  // A create request belongs to the engagements view it was raised on.
+  useEffect(() => {
+    if (view !== "engagements") setEngagementCreateRequested(false);
+  }, [view]);
   const [connectorValidateRequest, setConnectorValidateRequest] = useState(0);
   const roleSwitch = (layout: "rail" | "collapsed" | "topbar") => access && <ExampleRoleMenu access={access} layout={layout} />;
   const [googleHeaderAction, setGoogleHeaderAction] = useState<ReactNode>(null);
@@ -99,7 +104,8 @@ function WorkspaceApp({
   const shellActions = {
     memberAddRequest,
     controlCreateRequest,
-    engagementCreateRequest,
+    engagementCreateRequested,
+    onEngagementCreateHandled,
     connectorValidateRequest,
     setupCheck,
     notifications,
@@ -226,7 +232,7 @@ function WorkspaceApp({
           <Button id={ADD_MEMBER_BUTTON_ID} label="Add member" variant="primary" onClick={() => setMemberAddRequest((count) => count + 1)} />
         ) : access?.role === "operator" && view === "engagements" && !roleRestricted && !verifyingNavigation ? (
           <Button id={CREATE_ENGAGEMENT_BUTTON_ID} label="Create engagement" variant="primary"
-            onClick={() => setEngagementCreateRequest((count) => count + 1)} />
+            onClick={() => setEngagementCreateRequested(true)} />
         ) : access?.role === "operator" && view === "connectors" && !roleRestricted && !verifyingNavigation ? (
           <Button id={VALIDATE_CONNECTORS_BUTTON_ID} label="Validate GitHub" variant="primary"
             onClick={() => setConnectorValidateRequest((count) => count + 1)} />

@@ -90,6 +90,36 @@ async function openForm(page: Page) {
   await page.getByLabel("Access ends").fill("2027-12-31");
 }
 
+test("a Create engagement press before the engagements screen has loaded opens the drawer, and only once", async ({ page }) => {
+  await setUp(page);
+  // Hold the engagements screen's code until the press has landed.
+  let releaseScreen = () => {};
+  const screenHeld = new Promise<void>((resolve) => { releaseScreen = resolve; });
+  await page.route(/\/assets\/EngagementsScreen-[^/]+\.js$/, async (route) => {
+    await screenHeld;
+    await route.continue();
+  });
+  await page.goto("/?view=engagements");
+  await page.getByRole("button", { name: "Create engagement", exact: true }).click();
+  const drawer = page.getByRole("dialog", { name: "Create audit engagement" });
+  await expect(drawer).toHaveCount(0);
+  releaseScreen();
+  await expect(drawer).toBeVisible();
+  await drawer.getByRole("button", { name: "Cancel" }).click();
+  await expect(drawer).toHaveCount(0);
+
+  // Leaving the screen and coming back does not open it again.
+  const compact = page.viewportSize()!.width < 1024;
+  const navigate = async (name: string) => {
+    if (compact) await page.getByRole("button", { name: "Open navigation", exact: true }).click();
+    await page.getByRole("link", { name, exact: true }).click();
+  };
+  await navigate("Evidence");
+  await navigate("Audit engagements");
+  await expect(page.getByRole("heading", { name: "No audit engagements yet" })).toBeVisible();
+  await expect(drawer).toHaveCount(0);
+});
+
 test("the list shows the server's governing date and names every record by its title", async ({ page }) => {
   const requests: Array<Record<string, unknown>> = [];
   await setUp(page, requests);

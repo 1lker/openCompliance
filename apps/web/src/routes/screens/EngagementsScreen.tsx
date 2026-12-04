@@ -4,7 +4,7 @@ import OverviewFallback from "./OverviewFallback";
 
 export default function EngagementsScreen() {
   const { access, sessionKey, search, verifyingNavigation, overview, onNavigateSearch, onAccessChange } = useWorkspaceRoute();
-  const { engagementCreateRequest } = useShellActions();
+  const { engagementCreateRequested, onEngagementCreateHandled } = useShellActions();
   if (!access) return <OverviewFallback overview={overview} />;
   return (
     <AuditEngagements
@@ -12,7 +12,8 @@ export default function EngagementsScreen() {
       access={access}
       search={search}
       verifyingNavigation={verifyingNavigation}
-      createRequest={engagementCreateRequest}
+      createRequested={engagementCreateRequested}
+      onCreateRequestHandled={onEngagementCreateHandled}
       onNavigateSearch={onNavigateSearch}
       onAccessChange={onAccessChange}
     />
