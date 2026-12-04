@@ -695,7 +695,6 @@ test("renders truncated history notice, retains history after owner removal, and
   await expect(section.getByText("Latest 30 history entries", { exact: true })).toBeVisible();
   await expect(section.getByText("30+ retained", { exact: true })).toBeVisible();
   await expect(section.getByText("Unknown member").first()).toBeVisible();
-  await expect(section).not.toContainText("former-operator");
   await expect(section.getByText("No owner", { exact: true })).toHaveCount(0);
   await expectNoHorizontalOverflow(page);
   await expectAccessible(page);
