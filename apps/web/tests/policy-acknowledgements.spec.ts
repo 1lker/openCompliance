@@ -111,7 +111,8 @@ test("identifies staff before any legacy route reads and acknowledges only verif
   await expect(detail.getByRole("alert").filter({ hasText: "Could not acknowledge the revision." })).toBeVisible();
   await submit.press("Enter");
   await expect(notifications(page).getByText("Policy revision acknowledged.", { exact: true })).toBeVisible();
-  await expect(detail).toContainText("02:10:11.123456 UTC");
+  await expect(detail.locator(`time[datetime="${acknowledged.acknowledgedAt}"]`)).toContainText("02:10 UTC");
+  await expect(detail).not.toContainText("02:10:11");
   expect(writes[1]).toEqual(writes[0]);
   expect(writes[1]).toEqual({ workspaceId: participant.workspaceId, memberId: participant.memberId,
     requestId: writes[0]?.requestId, revisionDigest: digest });

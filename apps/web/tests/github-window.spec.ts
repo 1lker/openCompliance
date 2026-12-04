@@ -46,7 +46,7 @@ test("collects a scoped UTC window and distinguishes source coverage from check 
   await collect.click();
   await expect(page.getByText("Collection incomplete", { exact: true })).toBeVisible();
   await expect(page.getByText("2 pull requests captured.", { exact: true })).toBeVisible();
-  await expect(page.getByText(`Checkpoint stays at ${from}.`, { exact: true })).toBeVisible();
+  await expect(page.getByText("Checkpoint stays at 24 Nov 2026, 00:00 UTC.", { exact: true })).toBeVisible();
   await expect(page.getByText("Collection status describes source coverage. Check outcomes are evaluated separately.")).toBeVisible();
   await expect(page.getByText("This window exceeded the pull request limit. Choose a shorter period.")).toBeVisible();
 
@@ -58,7 +58,7 @@ test("collects a scoped UTC window and distinguishes source coverage from check 
   await collect.click();
   await expect(page.getByText("Collection complete", { exact: true })).toBeVisible();
   await expect(page.getByText("3 pull requests captured.", { exact: true })).toBeVisible();
-  await expect(page.getByText(`Checkpoint is at ${until}.`, { exact: true })).toBeVisible();
+  await expect(page.getByText("Checkpoint is at 25 Nov 2026, 00:00 UTC.", { exact: true })).toBeVisible();
   const width = await page.evaluate(() => ({
     rendered: document.documentElement.scrollWidth,
     available: document.documentElement.clientWidth,
@@ -101,7 +101,7 @@ test("uses the exact checkpoint reported by a conflict on a fresh page", async (
   const collect = page.getByRole("button", { name: "Collect date window" });
   await collect.click();
   await expect(page.getByText("Start the next window at the checkpoint.", { exact: true })).toBeVisible();
-  await expect(page.locator(`time[datetime="${checkpoint}"]`)).toHaveText(checkpoint);
+  await expect(page.locator(`time[datetime="${checkpoint}"]`)).toHaveText("24 Nov 2026, 08:20 UTC");
   await page.getByRole("button", { name: "Use checkpoint as start" }).click();
   await expect(page.getByText("From checkpoint (UTC, inclusive)")).toBeVisible();
   await expect(page.getByLabel("Until date (UTC, exclusive)")).toBeFocused();

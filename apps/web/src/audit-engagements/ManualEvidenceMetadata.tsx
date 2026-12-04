@@ -19,7 +19,7 @@ export default function ManualEvidenceMetadata({ evidence }: { evidence: ManualE
       </MetadataListItem>
       <MetadataListItem label="Control revision">{evidence.controlRevision}</MetadataListItem>
       <MetadataListItem label="Submitted by"><bdi>{evidence.submittedByMemberId}</bdi></MetadataListItem>
-      <MetadataListItem label="Recorded"><CheckTimestamp value={evidence.recordedAt} compact /></MetadataListItem>
+      <MetadataListItem label="Recorded"><CheckTimestamp value={evidence.recordedAt} /></MetadataListItem>
     </MetadataList>
   );
 }

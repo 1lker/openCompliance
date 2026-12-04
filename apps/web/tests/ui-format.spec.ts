@@ -36,6 +36,25 @@ test.describe("shared date format", () => {
     expect(formatDateTime("2026-12-03T23:59:59Z")).toBe("3 Dec 2026, 23:59 UTC");
   });
 
+  test("drops fractions at every recorded precision, so one moment reads the same wherever it is shown", () => {
+    const readings = [
+      "2026-12-04T06:00:00Z",
+      "2026-12-04T06:00:00.000000Z",
+      "2026-12-04T06:00:00.123456Z",
+      "2026-12-04T06:00:59.999999Z",
+      "2026-12-04T09:00:30.5+03:00",
+      "2026-12-04T06:00:30",
+    ];
+    expect(new Set(readings.map(formatDateTime))).toEqual(new Set(["4 Dec 2026, 06:00 UTC"]));
+  });
+
+  test("a calendar date has no time to show, while an instant at midnight keeps its time", () => {
+    expect(formatDateTime("2026-12-20")).toBe("20 Dec 2026");
+    expect(formatDateTime("2026-12-20")).not.toContain("UTC");
+    expect(formatDateTime("2026-12-20T00:00:00Z")).toBe("20 Dec 2026, 00:00 UTC");
+    expect(formatDateTime("2026-12-20T00:00:00.000000Z")).toBe("20 Dec 2026, 00:00 UTC");
+  });
+
   test("names every month the same way in every browser", () => {
     const months = Array.from({ length: 12 }, (_, index) =>
       formatDate(`2026-${String(index + 1).padStart(2, "0")}-15`).split(" ")[1],

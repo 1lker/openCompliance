@@ -31,8 +31,8 @@ function KeyRow({ signingKey }: { signingKey: SigningKey }) {
       description={(
         <VStack gap={1}>
           {retiredAt
-            ? <LifecycleText kind="record" state="retired" detail={<>signed from <DateText value={signingKey.activatedAt} /> to <DateText value={retiredAt} /></>} />
-            : <LifecycleText kind="record" state="active" detail={<>signs every package since <DateText value={signingKey.activatedAt} /></>} />}
+            ? <LifecycleText kind="record" state="retired" detail={<>signed from <DateText value={signingKey.activatedAt} withTime /> to <DateText value={retiredAt} withTime /></>} />
+            : <LifecycleText kind="record" state="active" detail={<>signs every package since <DateText value={signingKey.activatedAt} withTime /></>} />}
           {signingKey.createdBy
             ? (
               <HStack gap={1} wrap="wrap" vAlign="center">

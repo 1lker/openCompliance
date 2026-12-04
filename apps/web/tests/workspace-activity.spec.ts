@@ -106,7 +106,8 @@ test("reads activity only after authorization and retries history by exact curso
   const list = activityList(page);
   const row = list.getByRole("listitem").filter({ hasText: "Access revoked" });
   await expect(row).toContainText("former-reviewer");
-  await expect(row).toContainText("01:23:45.123456 UTC");
+  await expect(row).toContainText("01:23 UTC");
+  await expect(row).not.toContainText("01:23:45");
   await expect(row.locator("time")).toHaveAttribute("datetime", first.recordedAt);
   await page.getByRole("button", { name: "Load older activity", exact: true }).press("Enter");
   await expect(page.getByRole("alert")).toHaveText("Could not load older activity.");

@@ -12,7 +12,8 @@ import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useState, type FormEvent } from "react";
-import { formatScopeDay, ScopeDay } from "./ScopeStatus";
+import { formatDate } from "../ui/format";
+import { ScopeDay } from "./ScopeStatus";
 import { isScopeDay, trimProgramText, type ScopeRegisterEntry, type ScopeOpenWork } from "./transport";
 
 
@@ -68,9 +69,9 @@ export default function RetireScopeDialog({ isOpen, entry, openWork, busy, error
                   assignments and collected evidence stay recorded, so earlier periods still show it in scope.
                 </Text>
                 <FormLayout defaultOptionality="required">
-                  <DateInput label="First day out of scope (UTC)" presentation="native" format={formatScopeDay} isRequired isDisabled={busy}
+                  <DateInput label="First day out of scope (UTC)" presentation="native" format={formatDate} isRequired isDisabled={busy}
                     value={(retiredOn || undefined) as ISODateString | undefined} onChange={(value) => setRetiredOn(value ?? "")}
-                    description={`UTC, first excluded day. A future day takes effect on that day. In scope since ${formatScopeDay(entry.inScopeFrom)}.`}
+                    description={`UTC, first excluded day. A future day takes effect on that day. In scope since ${formatDate(entry.inScopeFrom)}.`}
                     status={submitted && dayError ? { type: "error", message: dayError } : undefined} />
                   <TextArea label="Reason" value={reason} onChange={setReason} isRequired isDisabled={busy}
                     status={submitted && reasonError ? { type: "error", message: reasonError } : undefined} />

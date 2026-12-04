@@ -309,7 +309,7 @@ export default function TestRecord({ access, ruleId, onAccessChange }: {
       </VStack>
       {detail.status === "error" && (
         <Banner status="error" role="alert" title="Could not refresh this test."
-          description={<>Showing results loaded <CheckTimestamp value={detail.data!.loadedAt.toISOString()} compact />.</>}
+          description={<>Showing results loaded <CheckTimestamp value={detail.data!.loadedAt.toISOString()} />.</>}
           endContent={<Button label="Retry" variant="secondary" onClick={() => void detail.load()} />} />
       )}
       <div className="test-catalog-strip">

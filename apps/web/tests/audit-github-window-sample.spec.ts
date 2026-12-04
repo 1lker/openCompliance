@@ -232,7 +232,7 @@ test("reviewer sees only saved population metadata and the selected exact eviden
   await page.goto("/?view=engagements&engagement=window-audit");
   const pinned = page.getByRole("region", { name: "Pinned GitHub collection window" });
   await expect(pinned).toContainText("Complete");
-  await expect(pinned).toContainText("Window end (UTC, exclusive)");
+  await expect(pinned).toContainText("Window end (exclusive)");
   await expect(pinned.getByText(`PR #${maxGitHubId}`, { exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Attach collection window" })).toHaveCount(0);
   await pinned.getByRole("button", { name: `Inspect sample ${check.id} ${digest}` }).press("Enter");

@@ -10,6 +10,8 @@ type Bucket = components["schemas"]["ExceptionReadinessScope"];
 type Counts = components["schemas"]["ExceptionReadinessCounts"];
 const actor = { workspaceId: "exceptions-fixture", memberId: "fixture-operator", role: "operator" } satisfies WorkspaceAccess;
 const path = /\/api\/workspace\/readiness\/exceptions(?:\?|$)/;
+/** A time reads to the minute in UTC: no seconds, no fraction, and the zone said once. */
+const TO_THE_MINUTE_UTC = /^\d{1,2} [A-Z][a-z]{2} \d{4}, \d{2}:\d{2} UTC$/;
 const asOf = "2026-12-03T10:00:00.123456Z";
 const later = "2026-12-03T10:00:00.123457Z";
 const digest = `sha256:${"a".repeat(64)}`;
@@ -83,6 +85,8 @@ test("shows Open and Closed exception facts without fetching underlying evidence
   await expect(readiness.getByRole("button", { name: "Open", exact: true })).toHaveAttribute("aria-pressed", "true");
   await expect(rows.getByRole("link")).toHaveText([pending.checkTitle, approved.checkTitle]);
   await expect(readiness.locator(`time[datetime="${asOf}"]`)).toHaveCount(1);
+  await expect(readiness.locator(`time[datetime="${asOf}"]`)).toHaveText(TO_THE_MINUTE_UTC);
+  await expect(readiness.getByText("As of", { exact: true })).toBeVisible();
   await readiness.getByRole("button", { name: "Closed", exact: true }).press("Enter");
   await expect(rows.getByRole("link")).toHaveText([rejected.checkTitle, expired.checkTitle]);
   const row = rows.getByRole("listitem").filter({ hasText: expired.checkTitle });
@@ -100,7 +104,7 @@ test("shows Open and Closed exception facts without fetching underlying evidence
   await expect(leaver).toContainText("Owner · Left the workspace");
   await expect(leaver).not.toContainText("sam-okafor");
   await expect(leaver).not.toContainText("No longer an operator");
-  await expect(row.locator(`time[datetime="${expired.expiresAt}"]`)).toHaveCount(1);
+  await expect(row.locator(`time[datetime="${expired.expiresAt}"]`)).toHaveText(TO_THE_MINUTE_UTC);
   await expect(leaver.locator(`time[datetime="${rejected.expiresAt}"]`)).toHaveCount(0);
   expect(extra).toEqual([]);
   const scan = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));

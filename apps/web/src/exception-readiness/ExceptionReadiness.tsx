@@ -112,7 +112,7 @@ export default function ExceptionReadiness({
             <MetadataListItem label="Rejected">{shown.counts.rejected}</MetadataListItem>
             <MetadataListItem label="Expired">{shown.counts.expired}</MetadataListItem>
             <MetadataListItem label="Can no longer be decided">{shown.counts.undecidable}</MetadataListItem>
-            <MetadataListItem label="As of (UTC)">
+            <MetadataListItem label="As of">
               <CheckTimestamp value={shown.asOf} />
             </MetadataListItem>
           </MetadataList>
