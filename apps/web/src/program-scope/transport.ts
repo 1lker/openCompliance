@@ -235,13 +235,17 @@ async function post(path: string, access: WorkspaceAccess, body: Create | Attach
   return { payload, status };
 }
 
-export async function createScopeEntry(access: WorkspaceAccess, input: ScopeDefinition, requestId: string, signal: AbortSignal) {
+/** Records a new entry, in scope from `inScopeFrom` when given, otherwise from the day it is recorded. */
+export async function createScopeEntry(
+  access: WorkspaceAccess, input: ScopeDefinition, requestId: string, signal: AbortSignal, inScopeFrom?: string,
+) {
   const { payload } = await post(entriesPath, access, {
-    ...input, requestId, workspaceId: access.workspaceId, memberId: access.memberId,
+    ...input, ...(inScopeFrom ? { inScopeFrom } : {}), requestId, workspaceId: access.workspaceId, memberId: access.memberId,
   }, signal);
   const entry = decodeRegisterEntry(payload.entry);
   if (entry.createdByMemberId !== access.memberId || entry.kind !== input.kind
-    || entry.name !== input.name || entry.description !== input.description) throw new ControlScopeError();
+    || entry.name !== input.name || entry.description !== input.description
+    || (inScopeFrom !== undefined && entry.inScopeFrom !== inScopeFrom)) throw new ControlScopeError();
   return entry;
 }
 

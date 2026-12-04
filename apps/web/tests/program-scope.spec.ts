@@ -64,7 +64,7 @@ test("records a scope entry with an exact canonical retry and reads older entrie
       writes.push(body);
       if (writes.length === 1) return route.fulfill({ status: 503, json: { error: "unavailable" } });
       return route.fulfill({ status: 200, json: { access: operator, entry: {
-        ...environment, id: "24", kind: body.kind, name: body.name,
+        ...environment, id: "24", kind: body.kind, name: body.name, inScopeFrom: body.inScopeFrom,
         description: body.description, createdByMemberId: body.memberId, createdBy: person(body.memberId, "Priya Shah"),
       } } });
     }
@@ -101,14 +101,14 @@ test("records a scope entry with an exact canonical retry and reads older entrie
   if (compact) await page.getByRole("button", { name: "Back to program scope" }).click();
   expect(writes).toHaveLength(2);
   expect(writes[0]).toEqual({
-    kind: "system", name: "Billing service", description: "Processes invoices.",
+    kind: "system", name: "Billing service", description: "Processes invoices.", inScopeFrom: writes[0]!.inScopeFrom,
     workspaceId: operator.workspaceId, memberId: operator.memberId, requestId: expect.stringMatching(/^[a-f0-9]{32}$/),
   });
   expect(writes[1]).toEqual(writes[0]);
   const rows = page.getByRole("table", { name: "Scope entries", exact: true });
   const created = rows.getByRole("row").filter({ hasText: "Billing service" });
   await expect(created).toContainText("Active");
-  await expect(created.locator(`time[datetime="${environment.inScopeFrom}"]`)).toBeVisible();
+  await expect(created.locator(`time[datetime="${writes[0]!.inScopeFrom}"]`)).toBeVisible();
   await page.getByRole("button", { name: "Load older scope entries" }).press("Enter");
   await expect(rows.getByRole("row").filter({ hasText: entity.name })).toContainText("Organizational entity");
   await expect(rows.getByRole("row").filter({ hasText: environment.name })).toContainText("Environment");
@@ -117,6 +117,46 @@ test("records a scope entry with an exact canonical retry and reads older entrie
   const scan = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
   expect(scan.violations.map(({ id }) => id)).toEqual([]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
+});
+
+test("adding an entry states its first day in scope: today unless an earlier day is chosen", async ({ page }) => {
+  await mockSession(page);
+  const writes: Create[] = [];
+  await page.route(scopePath, (route) => {
+    if (route.request().method() !== "POST") {
+      return route.fulfill({ json: { access: operator, entries: [environment], nextBefore: null } });
+    }
+    const body: Create = route.request().postDataJSON();
+    writes.push(body);
+    return route.fulfill({ status: 201, json: { access: operator, entry: {
+      ...environment, id: String(30 + writes.length), kind: body.kind, name: body.name, inScopeFrom: body.inScopeFrom,
+      description: body.description, createdByMemberId: body.memberId, createdBy: person(body.memberId, "Priya Shah"),
+    } } });
+  });
+  await page.goto("/?view=program-scope");
+  const today = new Date().toISOString().slice(0, 10);
+
+  async function add(name: string, inScopeFrom?: string) {
+    await page.getByRole("button", { name: "Add scope entry" }).click();
+    const form = page.getByRole("dialog", { name: "Add scope entry", exact: true });
+    await form.getByRole("combobox", { name: /^Scope type/ }).click();
+    await page.getByRole("option", { name: "System", exact: true }).click();
+    await form.getByRole("textbox", { name: /^Name/ }).fill(name);
+    await form.getByRole("textbox", { name: /^Description/ }).fill("Processes invoices.");
+    if (inScopeFrom) await form.getByLabel("In scope from").fill(inScopeFrom);
+    await form.getByRole("button", { name: "Save scope entry" }).click();
+    await expect(form).toBeHidden();
+    if (page.viewportSize()!.width < 1024) await page.getByRole("button", { name: "Back to program scope" }).click();
+  }
+
+  await add("Billing service");
+  await add("Ledger", "2025-06-01");
+  expect(writes.map(({ name, inScopeFrom }) => ({ name, inScopeFrom }))).toEqual([
+    { name: "Billing service", inScopeFrom: today },
+    { name: "Ledger", inScopeFrom: "2025-06-01" },
+  ]);
+  const rows = page.getByRole("table", { name: "Scope entries", exact: true });
+  await expect(rows.getByRole("row").filter({ hasText: "Ledger" }).locator('time[datetime="2025-06-01"]')).toBeVisible();
 });
 
 test("picks an older scope entry and requires explicit reload and a fresh choice after a revision conflict", async ({ page }) => {
