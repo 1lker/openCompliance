@@ -68,7 +68,7 @@ export function downloadHref(documentId: string, version: number): string {
   return `/api/documents/${encodeURIComponent(documentId)}/versions/${version}/download`;
 }
 
-async function sha256(bytes: ArrayBuffer): Promise<string> {
+export async function sha256(bytes: ArrayBuffer): Promise<string> {
   const digest = await crypto.subtle.digest("SHA-256", bytes);
   return `sha256:${[...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("")}`;
 }

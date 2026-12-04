@@ -1,26 +1,39 @@
 import { ApiError, type WorkspaceAccess } from "../api";
+import { declaredContentType, sha256, type Classification } from "../evidence-documents/transport";
 import { isValidMemberId } from "../assignment-members/transport";
 import type { components, paths } from "../generated/schema";
 import { isProgramRecordId, listProgramRecords } from "../program-scope/transport";
 import { isManualEvidence, type EvidenceMetadata, type ManualEvidence } from "./manualEvidenceTransport";
-import { ControlScopeError, isControlDate, requestControlResponse, type Control } from "./transport";
+import { ControlApiError, ControlScopeError, isControlDate, requestWorkspaceRoleResponse, type Control } from "./transport";
 import type { PersonRecord } from "../ui/Person";
 
 type CreateRequest = paths["/api/controls/{id}/evidence-requests"]["post"]["requestBody"]["content"]["application/json"];
 type SubmitRequest = paths["/api/controls/{id}/evidence-requests/{evidence_request_id}/submit"]["post"]["requestBody"]["content"]["application/json"];
 type ReviewRequest = paths["/api/controls/{id}/evidence-requests/{evidence_request_id}/review"]["post"]["requestBody"]["content"]["application/json"];
+type ReassignRequest = paths["/api/controls/{id}/evidence-requests/{evidence_request_id}/reassign"]["post"]["requestBody"]["content"]["application/json"];
 type Schemas = components["schemas"];
-type Submission = Omit<Schemas["EvidenceRequestSubmission"], "submittedBy">
-  & Partial<Pick<Schemas["EvidenceRequestSubmission"], "submittedBy">>;
-type Review = Omit<Schemas["EvidenceRequestReview"], "reviewedBy">
-  & Partial<Pick<Schemas["EvidenceRequestReview"], "reviewedBy">>;
-/** The people by name (`assignee`, `requestedBy`, `submittedBy`, `reviewedBy`) are absent from older releases, which send only member IDs. */
-export type EvidenceRequest = Omit<Schemas["EvidenceRequest"], "assignee" | "requestedBy" | "submission" | "review">
+type Submission = Omit<Schemas["EvidenceRequestSubmission"], "submittedBy" | "attempt" | "document">
+  & Partial<Pick<Schemas["EvidenceRequestSubmission"], "submittedBy" | "attempt" | "document">>;
+type Review = Omit<Schemas["EvidenceRequestReview"], "reviewedBy" | "independent">
+  & Partial<Pick<Schemas["EvidenceRequestReview"], "reviewedBy" | "independent">>;
+export type RequestAttempt = { submission: Submission; review: Review };
+export type RequestReassignment = Schemas["EvidenceRequestReassignment"];
+/**
+ * The people by name (`assignee`, `requestedBy`, `submittedBy`, `reviewedBy`), earlier attempts and reassignments are absent
+ * from older releases, which send only member IDs.
+ */
+export type EvidenceRequest = Omit<Schemas["EvidenceRequest"], "assignee" | "requestedBy" | "submission" | "review" | "history" | "reassignments">
   & Partial<Pick<Schemas["EvidenceRequest"], "assignee" | "requestedBy">>
-  & { submission: Submission | null; review?: Review };
+  & { submission: Submission | null; review?: Review; history?: RequestAttempt[]; reassignments?: RequestReassignment[] };
 export type RequestDraft = Pick<CreateRequest, "assigneeMemberId" | "prompt" | "dueOn">;
-export type EvidenceChoice = { kind: "existing"; evidence: ManualEvidence } | ({ kind: "record" } & EvidenceMetadata);
+/** The period a submission says it covers, when the request names none. */
+export type DeclaredPeriod = { coversFrom?: string; coversTo?: string };
+export type EvidenceChoice = { kind: "existing"; evidence: ManualEvidence }
+  | ({ kind: "record" } & EvidenceMetadata & DeclaredPeriod)
+  | ({ kind: "document"; file: File; title: string; classification: Classification; evidenceOn: string } & DeclaredPeriod);
 export type ReviewDraft = ReviewRequest["review"];
+type Keyed = { key: string; id: string };
+export type SubmissionIds = { submission: Keyed; upload: Keyed };
 export type RequestRelation = "parent" | "followUp";
 
 function requestsPath(controlId: string) {
@@ -65,15 +78,67 @@ function decodePeriod(value: unknown): EvidenceRequest["period"] {
   return { start, end, reassignedFromMemberId };
 }
 
+const REVIEW_DECISIONS = new Set<unknown>(["accepted", "follow_up_requested", "returned", "rejected"]);
+
+function decodeSubmission(value: unknown, controlRevision: number): Submission {
+  const { attempt, submittedAt, submittedByMemberId, submittedBy: rawSubmittedBy, evidence, document } = record(value);
+  if (!timestamp(submittedAt) || !isValidMemberId(submittedByMemberId) || !isManualEvidence(evidence)
+    || !isProgramRecordId(evidence.id) || evidence.controlRevision !== controlRevision
+    || (attempt !== undefined && (typeof attempt !== "number" || !Number.isInteger(attempt) || attempt < 1))) throw new ControlScopeError();
+  let stored: Submission["document"];
+  if (document != null) {
+    const { documentId, version, digest, fileName, contentType, sizeBytes } = record(document);
+    if (!isProgramRecordId(documentId) || typeof version !== "number" || !Number.isInteger(version) || version < 1
+      || typeof digest !== "string" || typeof fileName !== "string" || typeof contentType !== "string"
+      || typeof sizeBytes !== "number") throw new ControlScopeError();
+    stored = { documentId, version, digest, fileName, contentType, sizeBytes };
+  }
+  const submittedBy = decodePerson(rawSubmittedBy, submittedByMemberId);
+  return { submittedAt, submittedByMemberId, ...(submittedBy && { submittedBy }), evidence,
+    ...(typeof attempt === "number" && { attempt }), ...(document !== undefined && { document: stored ?? null }) };
+}
+
+function decodeReview(value: unknown, requestId: string, evidenceId: string): Review {
+  const { decision, reason, manualEvidenceId, reviewedAt, reviewedByMemberId, reviewedBy: rawReviewedBy, followUpRequestId,
+    independent } = record(value);
+  if (!REVIEW_DECISIONS.has(decision) || !validText(reason, 2000) || manualEvidenceId !== evidenceId || !timestamp(reviewedAt)
+    || !isValidMemberId(reviewedByMemberId) || (independent !== undefined && typeof independent !== "boolean")) {
+    throw new ControlScopeError();
+  }
+  const followsUp = decision === "follow_up_requested";
+  if (followsUp ? !isProgramRecordId(followUpRequestId) || BigInt(followUpRequestId) <= BigInt(requestId) : followUpRequestId !== null) {
+    throw new ControlScopeError();
+  }
+  const reviewedBy = decodePerson(rawReviewedBy, reviewedByMemberId);
+  return { decision: decision as Review["decision"], reason, manualEvidenceId, reviewedAt, reviewedByMemberId,
+    ...(reviewedBy && { reviewedBy }), followUpRequestId: followUpRequestId as string | null,
+    ...(typeof independent === "boolean" && { independent }) };
+}
+
+function decodeReassignment(value: unknown): RequestReassignment {
+  const { from, to, reason, reassignedAt, reassignedBy } = record(value);
+  const person = (raw: unknown) => {
+    const { id } = record(raw);
+    if (!isValidMemberId(id)) throw new ControlScopeError();
+    const decoded = decodePerson(raw, id);
+    if (!decoded) throw new ControlScopeError();
+    return decoded;
+  };
+  if (!validText(reason, 2000) || !timestamp(reassignedAt)) throw new ControlScopeError();
+  return { from: person(from), to: person(to), reason, reassignedAt, reassignedBy: person(reassignedBy) };
+}
+
 function decodeEvidenceRequest(value: unknown, expectedControlId: string): EvidenceRequest {
   const { id, controlId, controlRevision, controlTitle, prompt, assigneeMemberId, assigneeActive, assignee: rawAssignee,
     dueOn, requestedAt, requestedByMemberId, requestedBy: rawRequestedBy, status, overdue, submission, review, followsUpOn,
-    period: rawPeriod } = record(value);
+    period: rawPeriod, history: rawHistory, reassignments: rawReassignments } = record(value);
   if (!isProgramRecordId(id) || controlId !== expectedControlId || typeof controlRevision !== "number"
     || !Number.isInteger(controlRevision) || controlRevision < 1 || controlRevision > 2147483647
     || !validText(controlTitle, 160) || !validText(prompt, 2000) || !isValidMemberId(assigneeMemberId)
     || !isValidMemberId(requestedByMemberId) || !isControlDate(dueOn) || !timestamp(requestedAt)
-    || typeof overdue !== "boolean" || typeof assigneeActive !== "boolean") throw new ControlScopeError();
+    || typeof overdue !== "boolean" || typeof assigneeActive !== "boolean"
+    || (rawHistory !== undefined && !Array.isArray(rawHistory))
+    || (rawReassignments !== undefined && !Array.isArray(rawReassignments))) throw new ControlScopeError();
   let parent: EvidenceRequest["followsUpOn"];
   if (followsUpOn != null) {
     const { requestId, manualEvidenceId } = record(followsUpOn);
@@ -85,30 +150,33 @@ function decodeEvidenceRequest(value: unknown, expectedControlId: string): Evide
   const assignee = decodeAssignee(rawAssignee, assigneeMemberId);
   const requestedBy = decodePerson(rawRequestedBy, requestedByMemberId);
   const period = decodePeriod(rawPeriod);
+  const history = rawHistory?.map((attempt: unknown) => {
+    const earlier = record(attempt);
+    const decoded = decodeSubmission(earlier.submission, controlRevision);
+    return { submission: decoded, review: decodeReview(earlier.review, id, decoded.evidence.id) };
+  });
+  const reassignments = rawReassignments?.map(decodeReassignment);
   const base = { id, controlId, controlRevision, controlTitle, prompt, assigneeMemberId, assigneeActive,
     ...(assignee && { assignee }), dueOn, requestedAt, requestedByMemberId, ...(requestedBy && { requestedBy }), overdue,
-    ...(parent && { followsUpOn: parent }), ...(period && { period }) };
+    ...(parent && { followsUpOn: parent }), ...(period && { period }), ...(history && { history }),
+    ...(reassignments && { reassignments }) };
   if (status === "open" && submission === null && review == null) return { ...base, status, submission };
-  if (status !== "submitted" || overdue) throw new ControlScopeError();
-  const { submittedAt, submittedByMemberId, submittedBy: rawSubmittedBy, evidence } = record(submission);
-  if (!timestamp(submittedAt) || submittedByMemberId !== assigneeMemberId || !isManualEvidence(evidence)
-    || !isProgramRecordId(evidence.id) || evidence.controlRevision !== controlRevision) throw new ControlScopeError();
-  const submittedBy = decodePerson(rawSubmittedBy, submittedByMemberId);
-  const submitted: EvidenceRequest = { ...base, status,
-    submission: { submittedAt, submittedByMemberId, ...(submittedBy && { submittedBy }), evidence } };
-  if (review == null) return submitted;
-  const { decision, reason, manualEvidenceId, reviewedAt, reviewedByMemberId, reviewedBy: rawReviewedBy, followUpRequestId } = record(review);
-  if (!validText(reason, 2000) || manualEvidenceId !== evidence.id || !timestamp(reviewedAt) || !isValidMemberId(reviewedByMemberId)) {
-    throw new ControlScopeError();
-  }
-  const reviewedBy = decodePerson(rawReviewedBy, reviewedByMemberId);
-  if (decision === "accepted" && followUpRequestId === null) {
-    return { ...submitted, review: { decision, reason, manualEvidenceId, reviewedAt, reviewedByMemberId, ...(reviewedBy && { reviewedBy }), followUpRequestId } };
-  }
-  if (decision !== "follow_up_requested" || !isProgramRecordId(followUpRequestId) || BigInt(followUpRequestId) <= BigInt(id)) {
-    throw new ControlScopeError();
-  }
-  return { ...submitted, review: { decision, reason, manualEvidenceId, reviewedAt, reviewedByMemberId, ...(reviewedBy && { reviewedBy }), followUpRequestId } };
+  const decoded = decodeSubmission(submission, controlRevision);
+  const decision = review == null ? undefined : decodeReview(review, id, decoded.evidence.id);
+  if (status === "returned" && decision?.decision === "returned") return { ...base, status, submission: decoded, review: decision };
+  if (status !== "submitted" || overdue || decision?.decision === "returned") throw new ControlScopeError();
+  return { ...base, status, submission: decoded, ...(decision && { review: decision }) };
+}
+
+/** Whether the request waits for its assignee: nothing submitted yet, or the last submission came back to them. */
+export function awaitsSubmission(request: EvidenceRequest) {
+  return request.status === "open" || request.status === "returned";
+}
+
+/** Operators and participants each read requests through their own role; any other role holds no requests. */
+function requestAs(path: string, access: WorkspaceAccess, options: RequestInit) {
+  if (access.role !== "operator" && access.role !== "participant") throw new ControlScopeError();
+  return requestWorkspaceRoleResponse(path, access, access.role, options);
 }
 
 export function listEvidenceRequests(access: WorkspaceAccess, controlId: string, before: string | null, signal: AbortSignal) {
@@ -123,8 +191,9 @@ export function listCustodyEvidence(access: WorkspaceAccess, controlId: string, 
   }, access, before, signal);
 }
 
-async function writeRequest(path: string, access: WorkspaceAccess, controlId: string, body: CreateRequest | SubmitRequest | ReviewRequest, signal: AbortSignal) {
-  const { payload, status } = await requestControlResponse(path, access, {
+async function writeRequest(path: string, access: WorkspaceAccess, controlId: string,
+  body: CreateRequest | SubmitRequest | ReviewRequest | ReassignRequest, signal: AbortSignal) {
+  const { payload, status } = await requestAs(path, access, {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal,
   });
   if (status !== 200 && status !== 201) throw new ControlScopeError();
@@ -166,23 +235,92 @@ function sameSubmission(original: EvidenceRequest, actual: EvidenceRequest) {
     && sameEvidence(original.submission.evidence, actual.submission.evidence);
 }
 
-export async function submitEvidenceRequest(access: WorkspaceAccess, request: EvidenceRequest, choice: EvidenceChoice, requestId: string, signal: AbortSignal) {
-  const path = `${requestsPath(request.controlId)}/${encodeURIComponent(request.id)}/submit`;
-  const submission = choice.kind === "existing" ? { kind: "existing" as const, manualEvidenceId: choice.evidence.id } : choice;
-  const result = await writeRequest(path, access, request.controlId, {
+function requestPath(request: EvidenceRequest, action: string) {
+  return `${requestsPath(request.controlId)}/${encodeURIComponent(request.id)}/${action}`;
+}
+
+/** Stores the file as a private document for this request; the same request ID returns the stored upload. */
+async function uploadRequestFile(access: WorkspaceAccess, request: EvidenceRequest,
+  choice: Extract<EvidenceChoice, { kind: "document" }>, requestId: string, signal: AbortSignal) {
+  const bytes = await choice.file.arrayBuffer();
+  const params = new URLSearchParams({ workspaceId: access.workspaceId, memberId: access.memberId, requestId,
+    title: choice.title, classification: choice.classification, fileName: choice.file.name, sha256: await sha256(bytes) });
+  const response = await fetch(`${requestPath(request, "documents")}?${params}`, {
+    method: "POST", cache: "no-store", headers: { "Content-Type": declaredContentType(choice.file) || "application/octet-stream" },
+    body: bytes, signal,
+  });
+  const payload: unknown = await response.json().catch(() => undefined);
+  if (!response.ok) {
+    const code = typeof payload === "object" && payload !== null && "error" in payload && typeof payload.error === "string"
+      ? payload.error : undefined;
+    throw new ControlApiError(response.status, code, payload);
+  }
+  const { document, version } = record(payload);
+  const { id } = record(document);
+  const { version: number } = record(version);
+  if (!isProgramRecordId(id) || typeof number !== "number" || !Number.isInteger(number) || number < 1) throw new ControlScopeError();
+  return { documentId: id, version: number };
+}
+
+function periodOf({ coversFrom, coversTo }: DeclaredPeriod) {
+  return coversFrom && coversTo ? { coversFrom, coversTo } : {};
+}
+
+/**
+ * Request IDs for a submission, kept while its input is unchanged: the submission is keyed by everything it sends, the stored
+ * file only by the file and how it is filed, so a submission corrected after a refusal reuses the file already stored.
+ */
+export function submissionIds(previous: SubmissionIds | undefined, request: EvidenceRequest, choice: EvidenceChoice): SubmissionIds {
+  const file = choice.kind === "document" ? [choice.file.name, choice.file.size, choice.file.lastModified] : null;
+  const upload = JSON.stringify(choice.kind === "document"
+    ? { id: request.id, file, title: choice.title, classification: choice.classification } : null);
+  const submission = JSON.stringify({ id: request.id,
+    choice: choice.kind === "existing" ? choice.evidence.id : choice.kind === "document" ? { ...choice, file } : choice });
+  return {
+    submission: previous?.submission.key === submission ? previous.submission : { key: submission, id: crypto.randomUUID() },
+    upload: previous?.upload.key === upload ? previous.upload : { key: upload, id: crypto.randomUUID() },
+  };
+}
+
+export async function submitEvidenceRequest(access: WorkspaceAccess, request: EvidenceRequest, choice: EvidenceChoice,
+  ids: SubmissionIds, signal: AbortSignal) {
+  const requestId = ids.submission.id;
+  let submission: SubmitRequest["submission"];
+  let stored: { documentId: string; version: number } | undefined;
+  if (choice.kind === "existing") submission = { kind: "existing", manualEvidenceId: choice.evidence.id };
+  else if (choice.kind === "record") {
+    const { title, documentReference, documentDigest, evidenceOn } = choice;
+    submission = { kind: "record", title, documentReference, documentDigest, evidenceOn, ...periodOf(choice) };
+  } else {
+    stored = await uploadRequestFile(access, request, choice, ids.upload.id, signal);
+    submission = { kind: "document", title: choice.title, documentId: stored.documentId, version: stored.version,
+      evidenceOn: choice.evidenceOn, ...periodOf(choice) };
+  }
+  const result = await writeRequest(requestPath(request, "submit"), access, request.controlId, {
     workspaceId: access.workspaceId, memberId: access.memberId, requestId, submission,
   }, signal);
   const receipt = result.submission;
   if (!sameRequest(request, result) || !receipt || receipt.submittedByMemberId !== access.memberId) throw new ControlScopeError();
   const { evidence } = receipt;
-  if (choice.kind === "existing"
-    ? !sameEvidence(evidence, choice.evidence)
-    : !sameMetadata(evidence, choice) || evidence.submittedByMemberId !== access.memberId) throw new ControlScopeError();
+  const matches = choice.kind === "existing" ? sameEvidence(evidence, choice.evidence)
+    : choice.kind === "record" ? sameMetadata(evidence, choice) && evidence.submittedByMemberId === access.memberId
+      : evidence.title === choice.title && evidence.evidenceOn === choice.evidenceOn
+        && receipt.document?.documentId === stored?.documentId && receipt.document?.version === stored?.version;
+  if (!matches) throw new ControlScopeError();
+  return result;
+}
+
+export async function reassignEvidenceRequest(access: WorkspaceAccess, request: EvidenceRequest, assigneeMemberId: string,
+  reason: string, requestId: string, signal: AbortSignal) {
+  const result = await writeRequest(requestPath(request, "reassign"), access, request.controlId, {
+    workspaceId: access.workspaceId, memberId: access.memberId, requestId, assigneeMemberId, reason,
+  }, signal);
+  if (!sameRequest({ ...request, assigneeMemberId }, result)) throw new ControlScopeError();
   return result;
 }
 
 export async function readEvidenceRequest(access: WorkspaceAccess, controlId: string, id: string, signal: AbortSignal) {
-  const { status, payload } = await requestControlResponse(`${requestsPath(controlId)}/${encodeURIComponent(id)}`, access, { signal });
+  const { status, payload } = await requestAs(`${requestsPath(controlId)}/${encodeURIComponent(id)}`, access, { signal });
   const request = decodeEvidenceRequest(payload.request, controlId);
   if (status !== 200 || request.id !== id) throw new ControlScopeError();
   return request;
@@ -209,8 +347,7 @@ export async function readRelatedRequest(access: WorkspaceAccess, source: Eviden
 export async function reviewEvidenceRequest(access: WorkspaceAccess, request: EvidenceRequest, review: ReviewDraft, requestId: string, signal: AbortSignal) {
   const manualEvidenceId = request.submission?.evidence.id;
   if (!manualEvidenceId) throw new ControlScopeError();
-  const path = `${requestsPath(request.controlId)}/${encodeURIComponent(request.id)}/review`;
-  const result = await writeRequest(path, access, request.controlId, {
+  const result = await writeRequest(requestPath(request, "review"), access, request.controlId, {
     workspaceId: access.workspaceId, memberId: access.memberId, requestId, manualEvidenceId, review,
   }, signal);
   if (!sameRequest(request, result) || !sameSubmission(request, result) || result.review?.manualEvidenceId !== manualEvidenceId

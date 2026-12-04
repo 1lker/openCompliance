@@ -12,6 +12,7 @@ import type { ApiError, WorkspaceAccess } from "../api";
 import type { NeedsAttentionSnapshot } from "../overview-workflow/workflowState";
 import { personInSentence } from "../program-scope/ScopeRecords";
 import { DateText } from "../ui/DateText";
+import { LifecycleText } from "../ui/status/LifecycleText";
 import { FORMER_OPERATOR_LABEL, NO_OWNER_LABEL } from "../ui/Person";
 import {
   attentionGroupKeys,
@@ -60,6 +61,7 @@ const recordKindLabels: Record<AttentionRow["recordKind"], string> = {
   policy: "Policy",
   follow_up: "Follow-up",
   vendor: "Vendor",
+  evidence_request: "Evidence request",
 };
 
 const datePattern = /^\d{4}-\d{2}-\d{2}$/;
@@ -80,6 +82,11 @@ function Owner({ row }: { row: AttentionRow }) {
   );
 }
 
+/** A request whose assignee left: it waits on nobody until an operator reassigns it. */
+function AssigneeInactive() {
+  return <LifecycleText kind="evidence_request" state="assignee_inactive" />;
+}
+
 function AttentionRowItem({ groupKey, row }: { groupKey: AttentionGroupKey; row: AttentionRow }) {
   const sinceLabel = sinceLabels[groupKey];
   const scopes = row.scopeEntries.map((entry) => entry.name).join(", ");
@@ -98,7 +105,7 @@ function AttentionRowItem({ groupKey, row }: { groupKey: AttentionGroupKey; row:
             </>
           )}
           {" · "}
-          <Owner row={row} />
+          {row.recordKind === "evidence_request" ? <AssigneeInactive /> : <Owner row={row} />}
           {scopes && <> · Scope {scopes}</>}
         </Text>
       }

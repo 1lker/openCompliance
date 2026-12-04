@@ -1,17 +1,17 @@
-import { Button } from "@astryxdesign/core/Button";
 import type { ISODateString } from "@astryxdesign/core/Calendar";
-import { DateInput } from "@astryxdesign/core/DateInput";
-import { Heading } from "@astryxdesign/core/Heading";
-import { HStack } from "@astryxdesign/core/HStack";
-import { Text } from "@astryxdesign/core/Text";
+import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { TextArea } from "@astryxdesign/core/TextArea";
-import { VStack } from "@astryxdesign/core/VStack";
-import { useId, useLayoutEffect, useRef, useState, type FormEvent } from "react";
+import { useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { AssignmentMemberSelector } from "../assignment-members/AssignmentMemberSelector";
 import { trimProgramText } from "../program-scope/transport";
+import { DateField } from "../ui/DateField";
+import { FormDrawer } from "../ui/overlay/FormDrawer";
+import { ASSIGNABLE_ROLES, type AssignableRole } from "./evidenceRequestRoles";
 import type { RequestDraft } from "./evidenceRequestTransport";
 import { isControlDate, type Control } from "./transport";
+
+const ROLE_LABELS: Record<AssignableRole, string> = { operator: "An operator", participant: "A participant" };
 
 export default function EvidenceRequestForm({ access, control, busy, error, onCancel, onSend, onAuthFailure }: {
   access: WorkspaceAccess;
@@ -22,46 +22,36 @@ export default function EvidenceRequestForm({ access, control, busy, error, onCa
   onSend: (draft: RequestDraft) => void;
   onAuthFailure: (error?: ApiError) => void;
 }) {
-  const headingId = useId();
-  const heading = useRef<HTMLHeadingElement>(null);
+  const [role, setRole] = useState<AssignableRole>("operator");
   const [assigneeMemberId, setAssignee] = useState("");
   const [returned, setReturned] = useState<ReadonlySet<string>>(() => new Set());
   const [prompt, setPrompt] = useState("");
   const [dueOn, setDueOn] = useState<ISODateString>();
-  const [validation, setValidation] = useState("");
+  const [problems, setProblems] = useState<Partial<Record<"assignee" | "prompt" | "dueOn", string>>>({});
 
-  useLayoutEffect(() => { heading.current?.focus(); }, []);
-
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (busy) return;
+  function submit() {
     const text = trimProgramText(prompt);
-    if (!returned.has(assigneeMemberId)) setValidation("Select an active operator.");
-    else if (!text || text.includes("\0") || [...text].length > 2000) setValidation("Enter a request of up to 2,000 characters.");
-    else if (!isControlDate(dueOn)) setValidation("Enter a valid UTC due date.");
-    else {
-      setValidation("");
-      onSend({ assigneeMemberId, prompt: text, dueOn });
-    }
+    const next: typeof problems = {};
+    if (!returned.has(assigneeMemberId)) next.assignee = `Select an active ${role}.`;
+    if (!text || text.includes("\0") || [...text].length > 2000) next.prompt = "Enter a request of up to 2,000 characters.";
+    if (!isControlDate(dueOn)) next.dueOn = "Enter a valid UTC due date.";
+    setProblems(next);
+    if (!Object.keys(next).length && dueOn) onSend({ assigneeMemberId, prompt: text, dueOn });
   }
 
+  const status = (key: keyof typeof problems) => problems[key] ? { type: "error" as const, message: problems[key] } : undefined;
   return (
-    <VStack as="section" aria-labelledby={headingId} gap={3}>
-      <Heading level={4} id={headingId} ref={heading} tabIndex={-1}>Request evidence</Heading>
-      <Text as="p" type="supporting">{control.title} · Revision {control.revision}</Text>
-      <form noValidate onSubmit={submit}>
-        <VStack gap={4} maxWidth="42rem">
-          <AssignmentMemberSelector access={access} role="operator" label="Assignee" value={assigneeMemberId}
-            onChange={setAssignee} onReturnedIdsChange={setReturned} onAuthFailure={onAuthFailure} isRequired isDisabled={busy} />
-          <TextArea label="Evidence requested" value={prompt} onChange={setPrompt} isRequired isDisabled={busy} />
-          <DateInput label="Due date (UTC)" presentation="native" value={dueOn} onChange={setDueOn} isRequired isDisabled={busy} />
-          {(validation || error) && <Text as="p" role="alert">{validation || error}</Text>}
-          <HStack gap={2} wrap="wrap">
-            <Button type="submit" label="Send request" variant="primary" isLoading={busy} />
-            <Button type="button" label="Cancel" variant="ghost" isDisabled={busy} onClick={onCancel} />
-          </HStack>
-        </VStack>
-      </form>
-    </VStack>
+    <FormDrawer title="Request evidence" subtitle={`${control.title} · Revision ${control.revision}`} onClose={onCancel}
+      onSubmit={submit} submitLabel="Send request" isSubmitting={busy} isDirty={Boolean(assigneeMemberId || prompt || dueOn)} error={error}>
+      <RadioList label="Ask" value={role} isDisabled={busy} orientation="horizontal"
+        onChange={(value) => { setRole(value as AssignableRole); setAssignee(""); setReturned(new Set()); }}>
+        {ASSIGNABLE_ROLES.map((option) => <RadioListItem key={option} value={option} label={ROLE_LABELS[option]} />)}
+      </RadioList>
+      <AssignmentMemberSelector key={role} access={access} role={role} label="Assignee" value={assigneeMemberId}
+        onChange={setAssignee} onReturnedIdsChange={setReturned} onAuthFailure={onAuthFailure} status={status("assignee")}
+        isDisabled={busy} width="100%" />
+      <TextArea label="Evidence requested" value={prompt} onChange={setPrompt} status={status("prompt")} isDisabled={busy} />
+      <DateField label="Due date (UTC)" value={dueOn} onChange={setDueOn} status={status("dueOn")} isDisabled={busy} />
+    </FormDrawer>
   );
 }

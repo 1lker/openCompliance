@@ -11,7 +11,7 @@ import { useLayoutEffect, useRef } from "react";
 import type { WorkspaceAccess } from "../api";
 import { DigestValue } from "../evidence-documents/DigestValue";
 import { ReferenceOnly } from "../evidence-documents/ReferenceOnly";
-import { DateText } from "../ui/DateText";
+import { EvidenceAcceptanceText, EvidenceDates } from "./ManualEvidenceDetails";
 import ManualEvidenceForm from "./ManualEvidenceForm";
 import type { Control } from "./transport";
 import { useControlManualEvidence } from "./useControlManualEvidence";
@@ -81,13 +81,7 @@ export default function ControlManualEvidence({
               <VStack gap={1}>
                 <Text type="supporting">Control revision {item.controlRevision}</Text>
                 <ReferenceOnly />
-                <Text type="supporting">
-                  Evidence date <DateText value={item.evidenceOn} />
-                  {item.coversFrom && item.coversTo && (
-                    <> · covers <DateText value={item.coversFrom} /> – <DateText value={item.coversTo} /></>
-                  )}
-                  {item.validUntil && <> · valid until <DateText value={item.validUntil} /></>}
-                </Text>
+                <EvidenceDates evidence={item} />
                 <Text type="supporting">
                   Document reference <Code style={{ overflowWrap: "anywhere" }}>{item.documentReference}</Code>
                 </Text>
@@ -95,9 +89,8 @@ export default function ControlManualEvidence({
                   <Text type="supporting">SHA-256</Text>
                   <DigestValue digest={item.documentDigest} />
                 </HStack>
-                <Text type="supporting">
-                  Submitted by <bdi>{item.submittedByMemberId}</bdi> on <DateText value={item.recordedAt} withTime />
-                </Text>
+                <Text type="supporting">Submitted by <bdi>{item.submittedByMemberId}</bdi></Text>
+                <EvidenceAcceptanceText acceptance={item.acceptance} />
               </VStack>
             )} />
           ))}

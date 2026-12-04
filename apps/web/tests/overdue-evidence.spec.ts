@@ -99,6 +99,7 @@ test("opens an exact overdue request by keyboard and submits evidence to its pin
       submission: { submittedAt: "2026-12-10T01:02:03Z", submittedByMemberId: actor.memberId, evidence: {
         id: "80", controlRevision: 1, title: "Custody receipt", documentReference: "rotation-2026",
         documentDigest: digest, evidenceOn: "2026-12-10", recordedAt: "2026-12-10T01:02:03Z", submittedByMemberId: actor.memberId,
+        acceptance: null,
       } },
     } } });
   });
@@ -116,13 +117,13 @@ test("opens an exact overdue request by keyboard and submits evidence to its pin
   await expect(entry).toContainText(`${old.controlTitle} · Revision 1`);
   await expect(entry.getByRole("button", { name: "Request evidence", exact: true })).toHaveCount(0);
   await entry.getByRole("button", { name: "Submit evidence", exact: true }).press("Enter");
-  await entry.getByRole("button", { name: "Record and submit evidence", exact: true }).press("Enter");
-  const form = entry.getByRole("region", { name: "Record evidence for this request", exact: true });
+  const form = page.getByRole("dialog", { name: "Submit evidence", exact: true });
+  await form.getByRole("radio", { name: "Reference a document kept elsewhere" }).check();
   await form.getByLabel("Evidence title").fill("Custody receipt");
   await form.getByLabel("Evidence date").fill("2026-12-10");
   await form.getByLabel("Custodian document reference").fill("rotation-2026");
   await form.getByLabel("SHA-256 checksum").fill("a".repeat(64));
-  await form.getByRole("button", { name: "Submit new evidence" }).press("Enter");
+  await form.getByRole("button", { name: "Submit evidence", exact: true }).press("Enter");
   await expect(entry.getByText("Evidence submitted.", { exact: true })).toBeVisible();
   await expect(entry).toContainText("Control revision 1");
   await expect(entry).toContainText(shortDigest(digest));

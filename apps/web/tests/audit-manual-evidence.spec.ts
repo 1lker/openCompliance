@@ -23,6 +23,7 @@ const evidence = {
   id: "23", title: "November access register", controlRevision: 1,
   evidenceOn: "2026-11-01", documentReference: "NOVEMBER-REGISTER.pdf",
   documentDigest: `sha256:${"a".repeat(64)}`, submittedByMemberId: "operator", recordedAt: "2026-12-02T12:00:00Z",
+  acceptance: null,
 } satisfies components["schemas"]["ManualEvidence"];
 
 async function mockWorkspace(page: Page, access: typeof operator | typeof reviewer) {

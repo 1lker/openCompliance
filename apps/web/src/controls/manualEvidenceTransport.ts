@@ -13,6 +13,17 @@ const reference = /^[A-Za-z0-9._-]{1,160}$/;
 const digest = /^sha256:[a-f0-9]{64}$/;
 const recordId = /^[1-9][0-9]*$/;
 
+/** The review that accepted the record, or null when none did. */
+function isAcceptance(value: unknown) {
+  if (value === null) return true;
+  if (typeof value !== "object") return false;
+  const { evidenceRequestId, reviewedAt, reviewedBy, independent } = value as Record<string, unknown>;
+  return typeof evidenceRequestId === "string" && recordId.test(evidenceRequestId)
+    && typeof reviewedAt === "string" && Number.isFinite(Date.parse(reviewedAt))
+    && typeof reviewedBy === "object" && reviewedBy !== null && isValidMemberId((reviewedBy as Record<string, unknown>).id)
+    && typeof (reviewedBy as Record<string, unknown>).displayName === "string" && typeof independent === "boolean";
+}
+
 export function isManualEvidence(value: unknown): value is ManualEvidence {
   if (typeof value !== "object" || value === null) return false;
   const evidence = value as Record<string, unknown>;
@@ -23,7 +34,7 @@ export function isManualEvidence(value: unknown): value is ManualEvidence {
     && typeof evidence.documentDigest === "string" && digest.test(evidence.documentDigest)
     && isControlDate(evidence.evidenceOn)
     && typeof evidence.recordedAt === "string" && Number.isFinite(Date.parse(evidence.recordedAt))
-    && isValidMemberId(evidence.submittedByMemberId);
+    && isValidMemberId(evidence.submittedByMemberId) && isAcceptance(evidence.acceptance);
 }
 
 export function validateEvidenceMetadata(metadata: EvidenceMetadata) {

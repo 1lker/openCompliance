@@ -1,18 +1,28 @@
 import { Button } from "@astryxdesign/core/Button";
+import type { ISODateString } from "@astryxdesign/core/Calendar";
 import { Code } from "@astryxdesign/core/Code";
-import { Heading } from "@astryxdesign/core/Heading";
-import { HStack } from "@astryxdesign/core/HStack";
+import { FileInput } from "@astryxdesign/core/FileInput";
 import { List, ListItem } from "@astryxdesign/core/List";
+import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
+import { Selector } from "@astryxdesign/core/Selector";
 import { Text } from "@astryxdesign/core/Text";
+import { TextInput } from "@astryxdesign/core/TextInput";
 import { VStack } from "@astryxdesign/core/VStack";
-import { useCallback, useId, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useState } from "react";
 import type { WorkspaceAccess } from "../api";
+import { classificationLabels, type Classification } from "../evidence-documents/transport";
 import { ScopePageActions } from "../program-scope/ScopeRecords";
 import { useScopeRecords } from "../program-scope/useScopeRecords";
+import { DateField } from "../ui/DateField";
+import { DateText } from "../ui/DateText";
+import { FormDrawer } from "../ui/overlay/FormDrawer";
+import { WrittenText } from "../ui/WrittenText";
 import { listCustodyEvidence, type EvidenceChoice, type EvidenceRequest } from "./evidenceRequestTransport";
-import ManualEvidenceDetails from "./ManualEvidenceDetails";
-import ManualEvidenceForm from "./ManualEvidenceForm";
-import type { ManualEvidence } from "./manualEvidenceTransport";
+import { EvidenceDates } from "./ManualEvidenceDetails";
+import { validateEvidenceMetadata, type ManualEvidence } from "./manualEvidenceTransport";
+import { isControlDate } from "./transport";
+
+type Method = "file" | "reference" | "existing";
 
 type SubmissionProps = {
   access: WorkspaceAccess;
@@ -24,83 +34,146 @@ type SubmissionProps = {
   onScopeError: (failure: unknown) => void;
 };
 
-function ExistingEvidence({ access, request, busy, error, onConfirm, onScopeError }: Omit<SubmissionProps, "onCancel">) {
-  const [selected, setSelected] = useState<ManualEvidence>();
-  const heading = useRef<HTMLHeadingElement>(null);
+function ExistingEvidence({ access, request, selected, onSelect, onScopeError }: Pick<SubmissionProps, "access" | "request" | "onScopeError"> & {
+  selected: ManualEvidence | undefined;
+  onSelect: (evidence: ManualEvidence) => void;
+}) {
   const read = useCallback((before: string | null, signal: AbortSignal) =>
     listCustodyEvidence(access, request.controlId, before, signal), [access, request.controlId]);
   const catalogue = useScopeRecords(read, onScopeError);
   const choices = catalogue.page?.items.filter((evidence) => evidence.controlRevision === request.controlRevision) ?? [];
   const cursor = catalogue.page?.nextBefore ?? null;
-  useLayoutEffect(() => { heading.current?.focus(); }, [selected]);
-
   return (
-    <VStack gap={3}>
-      <Heading level={5} ref={heading} tabIndex={-1}>{selected ? "Confirm existing evidence" : "Choose existing evidence"}</Heading>
-      {selected ? (
-        <VStack gap={2}>
-          <Text as="p" weight="semibold">{selected.title}</Text>
-          <ManualEvidenceDetails evidence={selected} />
-          {error && <Text as="p" role="alert">{error}</Text>}
-          <HStack gap={2} wrap="wrap">
-            <Button label="Confirm evidence submission" variant="primary" isLoading={busy}
-              onClick={() => onConfirm({ kind: "existing", evidence: selected })} />
-            <Button label="Choose different evidence" variant="ghost" isDisabled={busy} onClick={() => setSelected(undefined)} />
-          </HStack>
-        </VStack>
-      ) : (
-        <>
-          {choices.length ? (
-            <List aria-label="Existing evidence for this revision" hasDividers density="compact">
-              {choices.map((item) => (
-                <ListItem key={item.id} label={item.title} description={(
-                  <VStack gap={2} hAlign="start">
-                    <Text type="supporting"><time dateTime={item.evidenceOn}>{item.evidenceOn}</time> · <Code>{item.documentReference}</Code></Text>
-                    <Button label={`Choose evidence ${item.id}`} variant="secondary" onClick={() => setSelected(item)} />
-                  </VStack>
-                )} />
-              ))}
-            </List>
-          ) : catalogue.page && <Text as="p" color="secondary">No evidence for this revision in the loaded records.</Text>}
-          <ScopePageActions label="existing evidence" status={catalogue.status} hasOlder={cursor !== null}
-            load={() => void catalogue.load(cursor)} />
-        </>
-      )}
+    <VStack gap={2}>
+      {choices.length ? (
+        <List aria-label="Existing evidence for this revision" hasDividers density="compact">
+          {choices.map((item) => (
+            <ListItem key={item.id} label={item.title} description={(
+              <VStack gap={2} hAlign="start">
+                <EvidenceDates evidence={item} />
+                <Text type="supporting"><Code>{item.documentReference}</Code></Text>
+                <Button label={selected?.id === item.id ? `Evidence ${item.id} chosen` : `Choose evidence ${item.id}`}
+                  variant={selected?.id === item.id ? "primary" : "secondary"} onClick={() => onSelect(item)} />
+              </VStack>
+            )} />
+          ))}
+        </List>
+      ) : catalogue.page && <Text as="p" color="secondary">No evidence for this revision in the loaded records.</Text>}
+      <ScopePageActions label="existing evidence" status={catalogue.status} hasOlder={cursor !== null}
+        load={() => void catalogue.load(cursor)} />
     </VStack>
   );
 }
 
-export default function ControlEvidenceSubmission(props: SubmissionProps) {
-  const { request, busy, error, onCancel, onConfirm } = props;
-  const [method, setMethod] = useState<"existing" | "record">();
-  const headingId = useId();
-  const heading = useRef<HTMLHeadingElement>(null);
-  useLayoutEffect(() => { if (!method) heading.current?.focus(); }, [method]);
+/** The assignee's answer to a request: a file, a reference to a document kept elsewhere, or, for an operator, evidence already on the control. */
+export default function ControlEvidenceSubmission({ access, request, busy, error, onCancel, onConfirm, onScopeError }: SubmissionProps) {
+  const [method, setMethod] = useState<Method>("file");
+  const [file, setFile] = useState<File | null>(null);
+  const [title, setTitle] = useState("");
+  const [classification, setClassification] = useState<Classification>("internal");
+  const [reference, setReference] = useState("");
+  const [digest, setDigest] = useState("");
+  const [evidenceOn, setEvidenceOn] = useState<ISODateString>();
+  const [coversFrom, setCoversFrom] = useState<ISODateString>();
+  const [coversTo, setCoversTo] = useState<ISODateString>();
+  const [existing, setExisting] = useState<ManualEvidence>();
+  const [problems, setProblems] = useState<Partial<Record<string, string>>>({});
+  const dirty = Boolean(file || title || reference || digest || evidenceOn || coversFrom || coversTo || existing);
+  const returned = request.status === "returned" ? request.review : undefined;
 
+  function period() {
+    if (request.period || (!coversFrom && !coversTo)) return {};
+    return { coversFrom, coversTo };
+  }
+
+  function submit() {
+    if (method === "existing") {
+      if (!existing) setProblems({ existing: "Choose the evidence to submit." });
+      else onConfirm({ kind: "existing", evidence: existing });
+      return;
+    }
+    const next: Record<string, string> = {};
+    const name = title.trim();
+    if (!name || name.includes("\0") || [...name].length > 160) next.title = "Enter a title of up to 160 characters.";
+    if (!isControlDate(evidenceOn)) next.evidenceOn = "Enter the date the evidence is about.";
+    const declared = period();
+    if ((declared.coversFrom || declared.coversTo) && (!isControlDate(declared.coversFrom) || !isControlDate(declared.coversTo)
+      || declared.coversFrom > declared.coversTo)) next.period = "Enter a period start on or before its end, or leave both empty.";
+    if (method === "file" && (!file || file.size === 0)) next.file = "Choose a file to upload.";
+    let metadata;
+    if (method === "reference") {
+      const checksum = digest.trim().toLowerCase();
+      metadata = { title: name, evidenceOn: evidenceOn ?? "", documentReference: reference.trim(),
+        documentDigest: checksum.startsWith("sha256:") ? checksum : `sha256:${checksum}` };
+      const failure = validateEvidenceMetadata(metadata);
+      if (failure && !next.title && !next.evidenceOn) next.reference = failure;
+    }
+    setProblems(next);
+    if (Object.keys(next).length || !evidenceOn) return;
+    if (method === "file" && file) onConfirm({ kind: "document", file, title: name, classification, evidenceOn, ...declared });
+    else if (metadata) onConfirm({ kind: "record", ...metadata, ...declared });
+  }
+
+  const status = (key: string) => problems[key] ? { type: "error" as const, message: problems[key] } : undefined;
   return (
-    <VStack as="section" aria-labelledby={headingId} gap={3}>
-      <Heading level={4} ref={heading} id={headingId} tabIndex={-1}>Submit evidence</Heading>
-      {method === "existing" && <ExistingEvidence {...props} />}
-      {method === "record" && (
-        <ManualEvidenceForm heading="Record evidence for this request" submitLabel="Submit new evidence"
-          busy={busy} error={error} onRecord={(metadata) => onConfirm({ kind: "record", ...metadata })}
-          onCancel={() => setMethod(undefined)} />
-      )}
-      {!method && (
-        <VStack gap={3}>
-          <Text as="p" type="supporting">{request.controlTitle} · Revision {request.controlRevision}</Text>
-          <HStack gap={2} wrap="wrap">
-            <Button label="Use existing evidence" onClick={() => setMethod("existing")} />
-            <Button label="Record and submit evidence" onClick={() => setMethod("record")} />
-            <Button label="Cancel" variant="ghost" onClick={onCancel} />
-          </HStack>
+    <FormDrawer title="Submit evidence" subtitle={`${request.controlTitle} · Revision ${request.controlRevision}`}
+      onClose={onCancel} onSubmit={submit} submitLabel="Submit evidence" isSubmitting={busy} isDirty={dirty} error={error}>
+      <VStack gap={1}>
+        <WrittenText as="p" weight="semibold">{request.prompt}</WrittenText>
+        <Text type="supporting">Due <DateText value={request.dueOn} /></Text>
+        {request.period && (
+          <Text type="supporting">Covers <DateText value={request.period.start} /> – <DateText value={request.period.end} /></Text>
+        )}
+        {returned && (
+          <WrittenText as="p" type="supporting">Returned for changes: {returned.reason}</WrittenText>
+        )}
+      </VStack>
+      <RadioList label="Evidence" value={method} onChange={(value) => { setMethod(value as Method); setProblems({}); }} isDisabled={busy}>
+        <RadioListItem value="file" label="Upload a file" />
+        <RadioListItem value="reference" label="Reference a document kept elsewhere" />
+        {access.role === "operator" && <RadioListItem value="existing" label="Use evidence already on this control" />}
+      </RadioList>
+      {method === "existing" ? (
+        <VStack gap={1}>
+          <ExistingEvidence access={access} request={request} selected={existing} onSelect={setExisting} onScopeError={onScopeError} />
+          {problems.existing && <Text as="p" role="alert">{problems.existing}</Text>}
         </VStack>
+      ) : (
+        <>
+          {method === "file" && (
+            <FileInput label="File" value={file} isDisabled={busy} status={status("file")}
+              onChange={(next) => {
+                const chosen = Array.isArray(next) ? next[0] ?? null : next;
+                setFile(chosen);
+                if (chosen && !title.trim()) setTitle(chosen.name.replace(/\.[^.]+$/, ""));
+              }} />
+          )}
+          <TextInput label="Evidence title" value={title} onChange={setTitle} status={status("title")} isDisabled={busy} />
+          {method === "file" && (
+            <Selector label="Classification" value={classification} isDisabled={busy}
+              onChange={(value) => { if (value) setClassification(value as Classification); }}
+              options={(Object.keys(classificationLabels) as Classification[]).map((value) => ({ value, label: classificationLabels[value] }))} />
+          )}
+          {method === "reference" && (
+            <>
+              <TextInput label="Custodian document reference" description="Use the document identifier assigned by the custodian."
+                value={reference} onChange={setReference} status={status("reference")} isDisabled={busy} />
+              <TextInput label="SHA-256 checksum" description="Paste the 64-character hexadecimal checksum. The sha256: prefix is optional."
+                value={digest} onChange={setDigest} autoCapitalize="none" isDisabled={busy} />
+            </>
+          )}
+          <DateField label="Evidence date" description="The day the evidence is about. It cannot be later than today."
+            value={evidenceOn} onChange={setEvidenceOn} status={status("evidenceOn")} isDisabled={busy} />
+          {!request.period && (
+            <>
+              <DateField label="Covers from" value={coversFrom} onChange={setCoversFrom} isOptional isDisabled={busy}
+                status={status("period")} />
+              <DateField label="Covers to" description="When the evidence is about a period, its last day. It cannot be later than today."
+                value={coversTo} onChange={setCoversTo} isOptional isDisabled={busy} />
+            </>
+          )}
+        </>
       )}
-      {method === "existing" && (
-        <VStack hAlign="start">
-          <Button label="Back to submission options" variant="ghost" isDisabled={busy} onClick={() => setMethod(undefined)} />
-        </VStack>
-      )}
-    </VStack>
+    </FormDrawer>
   );
 }

@@ -42,6 +42,7 @@ function recorded(input: RecordEvidence) {
     documentDigest: input.documentDigest,
     recordedAt: "2026-12-02T12:30:00Z",
     submittedByMemberId: input.memberId,
+    acceptance: null,
   };
 }
 
