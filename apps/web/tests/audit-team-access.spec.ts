@@ -181,6 +181,10 @@ test("activity names the engagement, the reviewer and the recorded reason", asyn
           ...event, id: "42", kind: "audit_reviewer_invited", recordedAt: "2026-12-04T09:00:00Z", auditItemId: "mina-kaya",
           reviewerDisplayName: "Mina Kaya",
         },
+        {
+          ...event, id: "41", kind: "audit_reviewer_removed", recordedAt: "2026-12-04T08:00:00Z", auditItemId: "long-name",
+          auditEngagementTitle: `FY2026-${"SOC2".repeat(30)}`, reviewerDisplayName: `Reviewer${"Name".repeat(30)}`,
+        },
       ],
     },
   }));
@@ -195,6 +199,12 @@ test("activity names the engagement, the reviewer and the recorded reason", asyn
   await expect(invited).toContainText("Reviewer: Mina Kaya");
   await expect(events).not.toContainText("Audit item");
   await expect(events).not.toContainText("eng-1");
+  // A long unbroken title or name wraps inside the line instead of running past it.
+  const listRight = await events.evaluate((list) => list.getBoundingClientRect().right);
+  for (const text of [/^Audit engagement: FY2026-SOC2/, /^Reviewer: ReviewerName/]) {
+    const right = await events.getByText(text).evaluate((line) => line.getBoundingClientRect().right);
+    expect(right).toBeLessThanOrEqual(listRight);
+  }
   await expectAccessible(page);
 });
 

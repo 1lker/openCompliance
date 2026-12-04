@@ -96,27 +96,39 @@ function ActivityId({ label, value }: { label: string; value: string }) {
 const reviewerEvents: ReadonlySet<string> = new Set(["audit_reviewer_invited", "audit_reviewer_removed"]);
 const accessChangeEvents: ReadonlySet<string> = new Set(["audit_access_extended", "audit_engagement_reopened"]);
 
+/** A line of recorded text, on its own line so a long name or reason wraps. */
 function ActivityText({ label, value }: { label: string; value: string }) {
-  return <Text type="supporting" style={{ overflowWrap: "anywhere" }}>{label}: <bdi>{value}</bdi></Text>;
+  return <Text type="supporting">{label}: <bdi>{value}</bdi></Text>;
 }
 
-/** A target by its name where the server sent one: the engagement by its title, the reviewer by name. */
-function ActivityTarget({ event, label, field }: { event: ActivityEvent; label: string; field: (typeof targets)[number][1] }) {
-  const value = event[field];
-  if (value === null) return null;
-  if (field === "auditEngagementId" && event.auditEngagementTitle !== null) {
-    return <ActivityText label={label} value={event.auditEngagementTitle} />;
+/** The engagement by its title and the reviewer by name, where the server sent them. */
+function namedTargets(event: ActivityEvent) {
+  const named: Array<{ label: string; value: string }> = [];
+  if (event.auditEngagementId !== null && event.auditEngagementTitle !== null) {
+    named.push({ label: "Audit engagement", value: event.auditEngagementTitle });
   }
-  if (field === "auditItemId" && accessChangeEvents.has(event.kind)) return null;
-  if (field === "auditItemId" && reviewerEvents.has(event.kind)) {
-    return event.reviewerDisplayName !== null
-      ? <ActivityText label="Reviewer" value={event.reviewerDisplayName} />
-      : <ActivityId label="Reviewer" value={String(value)} />;
+  if (reviewerEvents.has(event.kind) && event.reviewerDisplayName !== null) {
+    named.push({ label: "Reviewer", value: event.reviewerDisplayName });
   }
-  return <ActivityId label={label} value={String(value)} />;
+  return named;
+}
+
+/** Targets still shown by ID: those without a name, leaving out the internal ID of a recorded access change. */
+function idTargets(event: ActivityEvent) {
+  return targets.flatMap(([label, field]): Array<{ field: string; label: string; value: string }> => {
+    const value = event[field];
+    if (value === null) return [];
+    if (field === "auditEngagementId" && event.auditEngagementTitle !== null) return [];
+    if (field === "auditItemId" && accessChangeEvents.has(event.kind)) return [];
+    if (field === "auditItemId" && reviewerEvents.has(event.kind)) {
+      return event.reviewerDisplayName !== null ? [] : [{ field, label: "Reviewer", value: String(value) }];
+    }
+    return [{ field, label, value: String(value) }];
+  });
 }
 
 function ActivityRow({ event }: { event: ActivityEvent }) {
+  const ids = idTargets(event);
   return (
     <ListItem
       label={<Text weight="semibold">{labels.get(event.kind) ?? "Recorded activity"}</Text>}
@@ -127,9 +139,10 @@ function ActivityRow({ event }: { event: ActivityEvent }) {
             {event.previousMemberId !== null && <ActivityId label="From member" value={event.previousMemberId} />}
             <ActivityId label={event.previousMemberId !== null ? "To member" : "Member"} value={event.memberId} />
           </HStack>
-          {targets.some(([, field]) => event[field] !== null) && (
+          {namedTargets(event).map(({ label, value }) => <ActivityText key={label} label={label} value={value} />)}
+          {ids.length > 0 && (
             <HStack gap={3} wrap="wrap">
-              {targets.map(([label, field]) => <ActivityTarget key={field} event={event} label={label} field={field} />)}
+              {ids.map(({ field, label, value }) => <ActivityId key={field} label={label} value={value} />)}
             </HStack>
           )}
           {event.accessEndsOn !== null && (
