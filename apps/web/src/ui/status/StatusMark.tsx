@@ -35,6 +35,21 @@ type StatusMarkProps =
   | { form: Exclude<StatusForm, "plain" | "badge">; label: ReactNode; detail?: ReactNode }
   | { form: "badge"; tone: BadgeTone; label: string; detail?: ReactNode };
 
+/** A value the client does not know (a newer server, a damaged record) reads as plain "Not available". */
+export const UNKNOWN_STATUS = { label: "Not available", form: "plain" } as const;
+
+/**
+ * Looks a state up in a family's map. A value outside the map returns `fallback` instead of
+ * throwing while the screen renders.
+ */
+export function formOf<T, F = typeof UNKNOWN_STATUS>(
+  forms: Readonly<Record<string, T>>,
+  value: string,
+  fallback: F = UNKNOWN_STATUS as F,
+): T | F {
+  return Object.hasOwn(forms, value) ? forms[value] as T : fallback;
+}
+
 const BADGE_ICONS: Record<BadgeTone, MarkIcon> = { error: "close", warning: "warning" };
 const DOT_LABELS = { done: "Done", progress: "In progress" } as const;
 

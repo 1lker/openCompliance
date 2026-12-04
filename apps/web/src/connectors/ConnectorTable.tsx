@@ -5,9 +5,8 @@ import { Text } from "@astryxdesign/core/Text";
 import { Tooltip } from "@astryxdesign/core/Tooltip";
 import { VStack } from "@astryxdesign/core/VStack";
 import { Fragment } from "react";
-import type { ConnectorHealth as HealthState } from "../api";
 import { DateText } from "../ui/DateText";
-import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
+import { ConnectorHealthText, type ConnectionHealthState } from "../ui/status/ConnectorHealthText";
 import { DisconnectedBy } from "./CollectionNotice";
 import {
   providerLabels, resourceLabels, type Connector, type ConnectorHealth, type SecretProblem,
@@ -19,11 +18,11 @@ export type ConnectorAction = "validate" | "scope" | "rotate" | "disconnect" | "
  * The inventory's health, drawn as connection health: the kit decides the form, and the
  * inventory keeps what it knows about the state as a supporting line.
  */
-const inventoryHealth: Record<ConnectorHealth, { state: HealthState; detail?: string }> = {
+const inventoryHealth: Record<ConnectorHealth, { state: ConnectionHealthState; detail?: string }> = {
   unchecked: { state: "configured", detail: "Not checked yet" },
   healthy: { state: "verified" },
   degraded: { state: "degraded", detail: "Degraded: rate limited or partial" },
-  failing: { state: "revoked", detail: "Failing: access refused or unreachable" },
+  failing: { state: "failing", detail: "Failing: access refused or unreachable" },
   disconnected: { state: "not_configured", detail: "Disconnected" },
 };
 

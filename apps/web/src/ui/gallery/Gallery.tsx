@@ -14,9 +14,8 @@ import { DateText } from "../DateText";
 import { Identifier } from "../Identifier";
 import { PageHeader } from "../PageHeader";
 import { Person, type PersonRecord } from "../Person";
-import type { ConnectorHealth } from "../../api";
 import { CHECK_RESULT_FORMS, CheckResultBadge, type CheckResult } from "../status/CheckResultBadge";
-import { CONNECTOR_HEALTH_FORMS, ConnectorHealthText } from "../status/ConnectorHealthText";
+import { CONNECTOR_HEALTH_FORMS, ConnectorHealthText, type ConnectionHealthState } from "../status/ConnectorHealthText";
 import { COVERAGE_FORMS, CoverageText, type Coverage } from "../status/CoverageText";
 import { DISPOSITION_FORMS, DispositionText, type Disposition } from "../status/DispositionText";
 import { DueText, type TimeState } from "../status/DueText";
@@ -36,9 +35,11 @@ const longName: PersonRecord = {
 
 const revisionFingerprint = "sha256:4be1a07f6d9c2e51b83a0f4c7d29e6b1a5c38d70f4e92b6a1c05d83e7f2ac09a";
 const asOf = "2026-12-03T09:00:00Z";
+/** A state a newer server could send that this client's families do not list. */
+const unknownValue = "awaiting_countersignature";
 
 const checkResults = Object.keys(CHECK_RESULT_FORMS) as CheckResult[];
-const healthStates = Object.keys(CONNECTOR_HEALTH_FORMS) as ConnectorHealth[];
+const healthStates = Object.keys(CONNECTOR_HEALTH_FORMS) as ConnectionHealthState[];
 const coverages = Object.keys(COVERAGE_FORMS) as Coverage[];
 const dispositions = Object.keys(DISPOSITION_FORMS) as Disposition[];
 const lifecycleKinds = Object.keys(LIFECYCLES) as LifecycleKind[];
@@ -156,6 +157,21 @@ export default function Gallery() {
             </Specimen>
           ))}
           <Specimen id="time-lateness" label="overdue, with lateness"><DueText date="2026-11-28" state="overdue" asOf={asOf} /></Specimen>
+        </Group>
+
+        <Group id="gallery-unknown" title="A value this client does not know">
+          <Specimen id="unknown-result" label="check result"><CheckResultBadge result={unknownValue as CheckResult} /></Specimen>
+          <Specimen id="unknown-health" label="connection health">
+            <ConnectorHealthText state={unknownValue as ConnectionHealthState} />
+          </Specimen>
+          <Specimen id="unknown-coverage" label="coverage"><CoverageText coverage={unknownValue as Coverage} /></Specimen>
+          <Specimen id="unknown-disposition" label="disposition">
+            <DispositionText disposition={unknownValue as Disposition} />
+          </Specimen>
+          <Specimen id="unknown-lifecycle" label="lifecycle">
+            <LifecycleText kind="record" state={unknownValue as LifecycleState<"record">} />
+          </Specimen>
+          <Specimen id="unknown-time" label="time state"><DueText date="2026-12-03" state={unknownValue as TimeState} /></Specimen>
         </Group>
 
         <Group id="gallery-icons" title="Icons">

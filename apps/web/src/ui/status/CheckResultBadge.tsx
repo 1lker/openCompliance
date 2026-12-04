@@ -1,4 +1,4 @@
-import { StatusMark } from "./StatusMark";
+import { formOf, StatusMark } from "./StatusMark";
 import type { StatusForm } from "./StatusMark";
 
 export type CheckResult = "passed" | "failed" | "insufficient_evidence" | "not_applicable" | "not_run";
@@ -20,7 +20,7 @@ export const CHECK_RESULT_FORMS: Record<CheckResult, ResultForm> = {
 };
 
 export function CheckResultBadge({ result }: { result: CheckResult }) {
-  const spec = CHECK_RESULT_FORMS[result];
+  const spec: ResultForm = formOf(CHECK_RESULT_FORMS, result);
   return spec.form === "badge"
     ? <StatusMark form="badge" tone={spec.tone} label={spec.label} />
     : <StatusMark form={spec.form} label={spec.label} />;

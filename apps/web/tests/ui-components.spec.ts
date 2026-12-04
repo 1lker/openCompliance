@@ -165,6 +165,7 @@ test.describe("statuses", () => {
     "health-configured": "on",
     "health-degraded": "attention",
     "health-revoked": "attention",
+    "health-failing": "failure",
     "health-not_configured": "plain",
     "coverage-covered": "done",
     "coverage-partial": "attention",
@@ -245,6 +246,17 @@ test.describe("statuses", () => {
         });
         expect(ratio, `${mode} ${id}`).toBeGreaterThanOrEqual(4.5);
       }
+    }
+  });
+
+  test("a value the client does not know draws a plain mark instead of breaking the screen", async ({ page }) => {
+    await openGallery(page);
+    const unknown = ["result", "health", "coverage", "disposition", "lifecycle", "time"].map((family) => `unknown-${family}`);
+    for (const id of unknown) {
+      const mark = page.getByTestId(id).locator("[data-status-form]");
+      await expect(mark, id).toHaveAttribute("data-status-form", "plain");
+      await expect(mark.locator("svg, .astryx-badge"), id).toHaveCount(0);
+      await expect(page.getByTestId(id), id).not.toContainText("awaiting_countersignature");
     }
   });
 

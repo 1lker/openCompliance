@@ -2,7 +2,7 @@ import type { IconName } from "@astryxdesign/core/Icon";
 import type { ReactNode } from "react";
 import { DateText } from "../DateText";
 import type { OcIconName } from "../icons";
-import { StatusMark, type StatusForm } from "./StatusMark";
+import { formOf, StatusMark, UNKNOWN_STATUS, type StatusForm } from "./StatusMark";
 
 type LifecycleEntry = {
   label: string;
@@ -103,7 +103,8 @@ export type LifecycleState<K extends LifecycleKind> = keyof (typeof LIFECYCLES)[
 export type Lifecycle = LifecycleState<"record">;
 
 export function lifecycleEntry<K extends LifecycleKind>(kind: K, state: LifecycleState<K>): LifecycleEntry {
-  return (LIFECYCLES[kind] as Record<string, LifecycleEntry>)[state] as LifecycleEntry;
+  const states = formOf<Record<string, LifecycleEntry>, Record<string, LifecycleEntry>>(LIFECYCLES, kind, {});
+  return formOf<LifecycleEntry, LifecycleEntry>(states, state, UNKNOWN_STATUS);
 }
 
 /**

@@ -10,9 +10,8 @@ import { List, ListItem } from "@astryxdesign/core/List";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { Fragment, type ComponentProps, type ReactNode } from "react";
-import type { ConnectorHealth } from "../api";
 import { DateText } from "../ui/DateText";
-import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
+import { ConnectorHealthText, type ConnectionHealthState } from "../ui/status/ConnectorHealthText";
 import "../ui/icons";
 import { views } from "../workspace-nav";
 import { WorkspacePending } from "../WorkspaceFeedback";
@@ -50,11 +49,11 @@ const itemStatus: Record<ProbeStatus, { label: string; icon: IconName; color: Co
   skipped: { label: "Skipped", icon: "info", color: "secondary" },
 };
 
-// Connector rows use the connector health family; a broken probe needs attention, never reads as a failed check.
-const connectorHealth: Record<ProbeStatus, ConnectorHealth> = {
+// Connector rows use the connector health family; a broken probe is a failing connection, never a failed check.
+const connectorHealth: Record<ProbeStatus, ConnectionHealthState> = {
   ok: "verified",
   warning: "degraded",
-  failed: "degraded",
+  failed: "failing",
   skipped: "not_configured",
 };
 

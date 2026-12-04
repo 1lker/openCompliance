@@ -1,5 +1,5 @@
 import { COVERAGE_FORMS } from "./CoverageText";
-import { StatusMark } from "./StatusMark";
+import { formOf, StatusMark } from "./StatusMark";
 
 /**
  * What an imported scanner result says about itself. These are the scanner's claims, kept
@@ -19,7 +19,7 @@ const SCANNER_COVERAGE = {
 } as const;
 
 export function ScannerCoverageText({ coverage }: { coverage: keyof typeof SCANNER_COVERAGE }) {
-  const { label, form } = SCANNER_COVERAGE[coverage];
+  const { label, form } = formOf(SCANNER_COVERAGE, coverage);
   return <StatusMark form={form} label={label} />;
 }
 

@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { StatusMark } from "./StatusMark";
+import { formOf, StatusMark } from "./StatusMark";
 
 /**
  * How much of a source a collection read. Collection lag (`current`, `behind`, `not_started`)
@@ -18,7 +18,9 @@ export type Coverage =
   | "lookup_incomplete";
 
 /** Full coverage is a finished outcome; every gap asks someone to act. */
-export const COVERAGE_FORMS: Record<Coverage, { label: string; form: "done" | "attention" }> = {
+type CoverageForm = { label: string; form: "done" | "attention" | "plain" };
+
+export const COVERAGE_FORMS: Record<Coverage, CoverageForm> = {
   covered: { label: "Covered", form: "done" },
   current: { label: "Current", form: "done" },
   partial: { label: "Partly covered", form: "attention" },
@@ -32,6 +34,6 @@ export const COVERAGE_FORMS: Record<Coverage, { label: string; form: "done" | "a
 };
 
 export function CoverageText({ coverage, detail }: { coverage: Coverage; detail?: ReactNode }) {
-  const { label, form } = COVERAGE_FORMS[coverage];
+  const { label, form }: CoverageForm = formOf(COVERAGE_FORMS, coverage);
   return <StatusMark form={form} label={label} detail={detail} />;
 }
