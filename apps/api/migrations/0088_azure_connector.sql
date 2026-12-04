@@ -25,6 +25,9 @@ CREATE TABLE azure_runs (
     -- test read its full scope.
     subscriptions integer CHECK (subscriptions >= 0),
     complete boolean,
+    -- A run in progress renews this after each subscription it reads; a lease nobody renews
+    -- is a run no server instance is working on, and the next run claim closes it.
+    lease_expires_at timestamptz NOT NULL,
     CHECK ((finished_at IS NULL) = (complete IS NULL)),
     CHECK ((finished_at IS NULL) = (subscriptions IS NULL))
 );

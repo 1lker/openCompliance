@@ -10,7 +10,10 @@ use sqlx::{PgConnection, PgPool};
 
 use open_compliance_api::google_workspace::REQUEST_TIMEOUT;
 
-use super::{Config, run};
+use super::{
+    Config,
+    run::{self, RunError},
+};
 use crate::{
     connector_contract::Provider, github_schedule::POLL_INTERVAL,
     github_schedule_store::LEASE_SECONDS,
@@ -44,8 +47,9 @@ async fn lock(connection: &mut PgConnection, workspace: &str) -> Result<(), sqlx
         .map(|_| ())
 }
 
-/// Starts a run when the workspace's schedule is on, the connector is connected and no run
-/// started within the schedule's interval. Returns the new run's ID.
+/// Starts a run when the workspace's schedule is on, the connector is connected, no run
+/// started within the schedule's interval and no run is in progress. A run whose lease has
+/// expired is closed first, so it no longer counts as in progress. Returns the new run's ID.
 pub(crate) async fn claim_due(
     pool: &PgPool,
     config: &Config,
@@ -53,15 +57,18 @@ pub(crate) async fn claim_due(
     let mut tx = pool.begin().await?;
     lock(&mut tx, &config.workspace).await?;
     let fence = changed_at(&mut tx, &config.workspace).await?;
+    close_expired(&mut tx, config).await?;
     let id = sqlx::query_scalar(
-        "INSERT INTO azure_runs (workspace_id)
-         SELECT schedule.workspace_id FROM azure_check_schedules schedule
+        "INSERT INTO azure_runs (workspace_id, lease_expires_at)
+         SELECT schedule.workspace_id, statement_timestamp() + make_interval(secs => $3)
+         FROM azure_check_schedules schedule
          WHERE schedule.workspace_id = $1 AND schedule.enabled
            AND NOT EXISTS (
              SELECT 1 FROM azure_runs
              WHERE workspace_id = $1
-               AND started_at > statement_timestamp()
-                   - make_interval(hours => schedule.interval_hours))
+               AND (finished_at IS NULL
+                    OR started_at > statement_timestamp()
+                        - make_interval(hours => schedule.interval_hours)))
            AND NOT EXISTS (
              SELECT 1 FROM connector_inventory
              WHERE workspace_id = $1 AND provider = $2 AND disconnected_at IS NOT NULL)
@@ -69,6 +76,7 @@ pub(crate) async fn claim_due(
     )
     .bind(&config.workspace)
     .bind(Provider::Azure.as_str())
+    .bind(f64::from(LEASE_SECONDS))
     .fetch_optional(&mut *tx)
     .await?;
     tx.commit().await?;
@@ -83,8 +91,9 @@ pub(crate) async fn changed_at(
     crate::connector_inventory::changed_at(connection, workspace, Provider::Azure).await
 }
 
-/// Starts a run an operator asked for, unless one is still running within the run lease the
-/// other connector schedules use. The caller has checked that the connector is connected.
+/// Starts a run an operator asked for, unless a run is still in progress. A run whose lease
+/// has expired is closed first, so it no longer counts as in progress. The caller has checked
+/// that the connector is connected.
 pub(crate) async fn claim_requested(
     connection: &mut PgConnection,
     config: &Config,
@@ -92,12 +101,11 @@ pub(crate) async fn claim_requested(
 ) -> Result<Option<Claim>, sqlx::Error> {
     lock(&mut *connection, &config.workspace).await?;
     let fence = changed_at(&mut *connection, &config.workspace).await?;
+    close_expired(&mut *connection, config).await?;
     let id = sqlx::query_scalar(
-        "INSERT INTO azure_runs (workspace_id, requested_by_member_id)
-         SELECT $1, $3 WHERE NOT EXISTS (
-             SELECT 1 FROM azure_runs
-             WHERE workspace_id = $1 AND finished_at IS NULL
-               AND started_at > statement_timestamp() - make_interval(secs => $2))
+        "INSERT INTO azure_runs (workspace_id, requested_by_member_id, lease_expires_at)
+         SELECT $1, $3, statement_timestamp() + make_interval(secs => $2) WHERE NOT EXISTS (
+             SELECT 1 FROM azure_runs WHERE workspace_id = $1 AND finished_at IS NULL)
          RETURNING id",
     )
     .bind(&config.workspace)
@@ -106,6 +114,44 @@ pub(crate) async fn claim_requested(
     .fetch_optional(connection)
     .await?;
     Ok(id.map(|id| Claim { id, fence }))
+}
+
+/// Gives a run in progress a fresh lease. A run renews it after each subscription it reads;
+/// a lease nobody renews is a run no server instance is working on, and the next claim closes
+/// it. False when the run was closed meanwhile.
+pub(crate) async fn renew_lease(
+    pool: &PgPool,
+    workspace: &str,
+    run: i64,
+) -> Result<bool, sqlx::Error> {
+    sqlx::query(
+        "UPDATE azure_runs
+         SET lease_expires_at = statement_timestamp() + make_interval(secs => $3)
+         WHERE workspace_id = $1 AND id = $2 AND finished_at IS NULL",
+    )
+    .bind(workspace)
+    .bind(run)
+    .bind(f64::from(LEASE_SECONDS))
+    .execute(pool)
+    .await
+    .map(|done| done.rows_affected() == 1)
+}
+
+/// Closes the workspace's unfinished runs whose lease has expired as incomplete, in a
+/// transaction that holds the workspace lock. A run a restart cut off no longer counts as in
+/// progress, and a run that was still reading records nothing when it ends.
+async fn close_expired(connection: &mut PgConnection, config: &Config) -> Result<u64, sqlx::Error> {
+    sqlx::query(
+        "UPDATE azure_runs
+         SET finished_at = statement_timestamp(), subscriptions = $2, complete = false
+         WHERE workspace_id = $1 AND finished_at IS NULL
+           AND lease_expires_at <= statement_timestamp()",
+    )
+    .bind(&config.workspace)
+    .bind(i32::try_from(config.subscriptions.len()).unwrap_or(i32::MAX))
+    .execute(connection)
+    .await
+    .map(|done| done.rows_affected())
 }
 
 /// When the next scheduled run is due: one interval after the latest start. None while the
@@ -188,7 +234,10 @@ pub(crate) async fn execute_logged(
                 "Azure run incomplete"
             );
         }
-        Err(_) => tracing::error!("Azure run could not be recorded"),
+        Err(RunError::Closed) => {
+            tracing::warn!("Azure run was closed as incomplete while it was reading");
+        }
+        Err(RunError::Database(_)) => tracing::error!("Azure run could not be recorded"),
     }
 }
 

@@ -232,7 +232,9 @@ fn config(parameters: Parameters) -> Config {
 }
 
 async fn results(recorded: &Recorded, parameters: Parameters) -> Vec<CheckResult> {
-    run::collect(recorded, &config(parameters)).await
+    run::collect(recorded, &config(parameters), None)
+        .await
+        .unwrap()
 }
 
 fn of(results: &[CheckResult], rule: RuleIdentity) -> &CheckResult {
@@ -1435,9 +1437,11 @@ mod routes {
                 run_now, verify,
             },
             rules::RULES,
-            run, schedule,
+            run::{self, Lease, RunError},
+            schedule,
         },
         connector_contract::Provider,
+        github_schedule_store::LEASE_SECONDS,
         route_guard::serving,
     };
 
@@ -1676,7 +1680,7 @@ mod routes {
                 .unwrap()
                 .is_none()
         );
-        let results = run::collect(&compliant(), &settings).await;
+        let results = run::collect(&compliant(), &settings, None).await.unwrap();
         let summary = run::record_run(&pool, &settings, &claim, &results, false)
             .await
             .unwrap();
@@ -1737,11 +1741,15 @@ mod routes {
         );
 
         // Run now refuses while a run is in progress, and the run reads as running.
-        sqlx::query("INSERT INTO azure_runs (workspace_id) VALUES ($1)")
-            .bind(&workspace)
-            .execute(&pool)
-            .await
-            .unwrap();
+        sqlx::query(
+            "INSERT INTO azure_runs (workspace_id, lease_expires_at)
+             VALUES ($1, statement_timestamp() + make_interval(secs => $2))",
+        )
+        .bind(&workspace)
+        .bind(f64::from(LEASE_SECONDS))
+        .execute(&pool)
+        .await
+        .unwrap();
         let view = serde_json::to_value(
             read_as(&state, with(), operator.clone())
                 .await
@@ -1946,7 +1954,7 @@ mod routes {
         let settings = settings_for(&workspace);
         // The run is claimed while connected; Azure is disconnected while it reads.
         let claim = requested(&pool, &settings).await;
-        let results = run::collect(&compliant(), &settings).await;
+        let results = run::collect(&compliant(), &settings, None).await.unwrap();
         set_connected(&pool, &workspace, false).await;
         let summary = run::record_run(&pool, &settings, &claim, &results, false)
             .await
@@ -1978,33 +1986,218 @@ mod routes {
         assert!(health >= 1);
     }
 
+    /// Moves a run back by one lease: it has been reading longer than the lease, and the lease
+    /// its claim gave it has run out.
+    async fn outlive_lease(pool: &PgPool, run: i64) {
+        sqlx::query(
+            "UPDATE azure_runs
+             SET started_at = started_at - make_interval(secs => $2),
+                 lease_expires_at = statement_timestamp()
+             WHERE id = $1",
+        )
+        .bind(run)
+        .bind(f64::from(LEASE_SECONDS))
+        .execute(pool)
+        .await
+        .unwrap();
+    }
+
+    /// How a run ended: when it finished and whether it was complete.
+    async fn ended(pool: &PgPool, run: i64) -> (bool, Option<bool>) {
+        sqlx::query_as("SELECT finished_at IS NOT NULL, complete FROM azure_runs WHERE id = $1")
+            .bind(run)
+            .fetch_one(pool)
+            .await
+            .unwrap()
+    }
+
     #[tokio::test]
     #[ignore = "requires OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL for disposable PostgreSQL"]
-    async fn a_run_cut_off_by_a_restart_no_longer_reads_as_running_and_run_now_starts_one() {
+    async fn a_run_that_renews_its_lease_reads_as_running_past_the_lease_and_run_now_is_refused() {
         let (pool, state) = setup().await;
         let workspace = access::random_token().unwrap();
         let operator = session(&pool, &workspace, "priya", Role::Operator).await;
         let settings = settings_for(&workspace);
-        // A run the restart cut off ten minutes ago, older than the run lease: it never
-        // finishes.
+        let with = || Some(Extension(settings.clone()));
+        let reading = requested(&pool, &settings).await;
+        // The run has been reading longer than the lease and renews it after a subscription.
+        outlive_lease(&pool, reading.id).await;
+        assert!(
+            schedule::renew_lease(&pool, &workspace, reading.id)
+                .await
+                .unwrap()
+        );
+        let seen = view(&state, &settings, &operator).await;
+        assert_eq!(seen["lastRun"]["running"], true);
+        assert_eq!(
+            status(run_as(&state, with(), operator.clone()).await),
+            Some(StatusCode::CONFLICT)
+        );
+        // Reading a subscription renews the lease as well.
+        outlive_lease(&pool, reading.id).await;
+        let lease = Lease {
+            pool: &pool,
+            run: reading.id,
+        };
+        let results = run::collect(&compliant(), &settings, Some(lease))
+            .await
+            .unwrap();
+        let seen = view(&state, &settings, &operator).await;
+        assert_eq!(seen["lastRun"]["running"], true);
+        assert_eq!(
+            status(run_as(&state, with(), operator.clone()).await),
+            Some(StatusCode::CONFLICT)
+        );
+        // It records when it ends.
+        let summary = run::record_run(&pool, &settings, &reading, &results, false)
+            .await
+            .unwrap();
+        assert!(summary.complete());
+        assert_eq!(ended(&pool, reading.id).await, (true, Some(true)));
+    }
+
+    #[tokio::test]
+    #[ignore = "requires OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL for disposable PostgreSQL"]
+    async fn a_run_whose_lease_expired_is_closed_by_run_now_and_by_the_scheduled_claim() {
+        let (pool, _state) = setup().await;
+        let workspace = access::random_token().unwrap();
+        let _operator = session(&pool, &workspace, "priya", Role::Operator).await;
+        let settings = settings_for(&workspace);
+        // Run now closes a run whose lease expired as incomplete and starts a new one.
+        let expired = requested(&pool, &settings).await;
+        outlive_lease(&pool, expired.id).await;
+        let next = requested(&pool, &settings).await;
+        assert_ne!(next.id, expired.id);
+        assert_eq!(ended(&pool, expired.id).await, (true, Some(false)));
+        assert_eq!(ended(&pool, next.id).await, (false, None));
+
+        // The scheduled claim waits for a run in progress, however old, and closes it once its
+        // lease expired.
+        let workspace = access::random_token().unwrap();
+        let _operator = session(&pool, &workspace, "priya", Role::Operator).await;
+        let settings = settings_for(&workspace);
+        let mut tx = pool.begin().await.unwrap();
+        schedule::save(&mut tx, &workspace, 1, true, "priya")
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+        let scheduled = schedule::claim_due(&pool, &settings)
+            .await
+            .unwrap()
+            .unwrap();
         sqlx::query(
-            "INSERT INTO azure_runs (workspace_id, started_at)
-             VALUES ($1, statement_timestamp() - interval '10 minutes')",
+            "UPDATE azure_runs SET started_at = started_at - make_interval(hours => 1) WHERE id = $1",
         )
-        .bind(&workspace)
+        .bind(scheduled.id)
         .execute(&pool)
         .await
         .unwrap();
+        assert!(
+            schedule::claim_due(&pool, &settings)
+                .await
+                .unwrap()
+                .is_none()
+        );
+        assert_eq!(ended(&pool, scheduled.id).await, (false, None));
+        outlive_lease(&pool, scheduled.id).await;
+        let next = schedule::claim_due(&pool, &settings)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_ne!(next.id, scheduled.id);
+        assert_eq!(ended(&pool, scheduled.id).await, (true, Some(false)));
+    }
+
+    #[tokio::test]
+    #[ignore = "requires OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL for disposable PostgreSQL"]
+    async fn a_run_closed_after_its_lease_expired_records_no_checks_and_no_health() {
+        let (pool, state) = setup().await;
+        let workspace = access::random_token().unwrap();
+        let operator = session(&pool, &workspace, "priya", Role::Operator).await;
+        let settings = settings_for(&workspace);
+        // The first run is still reading when its lease expires; Run now closes it.
+        let first = requested(&pool, &settings).await;
+        outlive_lease(&pool, first.id).await;
+        let second = requested(&pool, &settings).await;
+        let lease = Lease {
+            pool: &pool,
+            run: second.id,
+        };
+        let complete = run::collect(&compliant(), &settings, Some(lease))
+            .await
+            .unwrap();
+        run::record_run(&pool, &settings, &second, &complete, false)
+            .await
+            .unwrap();
+        let after_second = stored(&pool, &workspace).await;
+        assert_eq!(usize::try_from(after_second.0).unwrap(), RULES.len());
+        assert_eq!(after_second.1, 1);
+        // The first run's reads end later: it can neither renew nor record.
+        assert!(
+            !schedule::renew_lease(&pool, &workspace, first.id)
+                .await
+                .unwrap()
+        );
+        let lease = Lease {
+            pool: &pool,
+            run: first.id,
+        };
+        assert!(matches!(
+            run::collect(&compliant(), &settings, Some(lease)).await,
+            Err(RunError::Closed)
+        ));
+        let late = run::unread(&settings, AuthError::Unavailable);
+        assert!(matches!(
+            run::record_run(&pool, &settings, &first, &late, false).await,
+            Err(RunError::Closed)
+        ));
+        assert_eq!(stored(&pool, &workspace).await, after_second);
+        let seen = view(&state, &settings, &operator).await;
+        assert_eq!(seen["health"], "verified");
+        assert_eq!(seen["lastRun"]["complete"], true);
+        assert!(
+            seen["results"][0]["tests"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|test| test["result"] == "passed")
+        );
+    }
+
+    #[tokio::test]
+    #[ignore = "requires OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL for disposable PostgreSQL"]
+    async fn a_run_cut_off_by_a_restart_blocks_runs_only_until_its_lease_expires() {
+        let (pool, state) = setup().await;
+        let workspace = access::random_token().unwrap();
+        let operator = session(&pool, &workspace, "priya", Role::Operator).await;
+        let settings = settings_for(&workspace);
+        let with = || Some(Extension(settings.clone()));
+        // A run the restart cut off: it never finishes and nothing renews its lease.
+        let cut = requested(&pool, &settings).await;
+        let seen = view(&state, &settings, &operator).await;
+        assert_eq!(seen["lastRun"]["running"], true);
+        assert_eq!(
+            status(run_as(&state, with(), operator.clone()).await),
+            Some(StatusCode::CONFLICT)
+        );
+        // Once its lease expires it no longer reads as running, and Run now closes it as
+        // incomplete and starts a new run.
+        sqlx::query("UPDATE azure_runs SET lease_expires_at = statement_timestamp() WHERE id = $1")
+            .bind(cut.id)
+            .execute(&pool)
+            .await
+            .unwrap();
         let seen = view(&state, &settings, &operator).await;
         assert!(seen["lastRun"]["finishedAt"].is_null());
         assert_eq!(seen["lastRun"]["running"], false);
-        let started = run_as(&state, Some(Extension(settings.clone())), operator.clone()).await;
+        let started = run_as(&state, with(), operator.clone()).await;
         assert_eq!(
             started
                 .map(|(status, _)| status)
                 .map_err(|(status, _)| status),
             Ok(StatusCode::ACCEPTED)
         );
+        assert_eq!(ended(&pool, cut.id).await, (true, Some(false)));
     }
 
     #[tokio::test]
@@ -2015,7 +2208,7 @@ mod routes {
         let operator = session(&pool, &workspace, "priya", Role::Operator).await;
         let settings = settings_for(&workspace);
         let claim = requested(&pool, &settings).await;
-        let results = run::collect(&compliant(), &settings).await;
+        let results = run::collect(&compliant(), &settings, None).await.unwrap();
         run::record_run(&pool, &settings, &claim, &results, false)
             .await
             .unwrap();
@@ -2066,7 +2259,7 @@ mod routes {
         let unread = view(&state, &settings, &operator).await;
         assert_eq!(unread["results"], serde_json::json!([]));
         for results in [
-            run::collect(&compliant(), &settings).await,
+            run::collect(&compliant(), &settings, None).await.unwrap(),
             run::unread(&settings, AuthError::Refused),
         ] {
             let claim = requested(&pool, &settings).await;

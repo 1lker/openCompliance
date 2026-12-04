@@ -55,8 +55,35 @@ impl Summary {
     }
 }
 
-/// Every check of one run, before it is stored.
-pub(crate) async fn collect(fetch: &impl Fetch, config: &Config) -> Vec<CheckResult> {
+/// Why a run stopped without recording how it ended.
+#[derive(Debug)]
+pub(crate) enum RunError {
+    /// The run was closed as incomplete while it read, because its lease ran out. It records
+    /// nothing: the run that replaced it owns the results.
+    Closed,
+    Database(sqlx::Error),
+}
+
+impl From<sqlx::Error> for RunError {
+    fn from(error: sqlx::Error) -> Self {
+        Self::Database(error)
+    }
+}
+
+/// A run's hold on its record: the run renews its lease after each subscription it reads.
+#[derive(Clone, Copy)]
+pub(crate) struct Lease<'a> {
+    pub(crate) pool: &'a PgPool,
+    pub(crate) run: i64,
+}
+
+/// Every check of one run, before it is stored. With a lease, the run renews it after each
+/// subscription and stops once the run was closed.
+pub(crate) async fn collect(
+    fetch: &impl Fetch,
+    config: &Config,
+    lease: Option<Lease<'_>>,
+) -> Result<Vec<CheckResult>, RunError> {
     let mut results = Vec::new();
     for id in &config.subscriptions {
         let started_at = Utc::now();
@@ -67,8 +94,13 @@ pub(crate) async fn collect(fetch: &impl Fetch, config: &Config) -> Vec<CheckRes
             started_at,
             Utc::now(),
         ));
+        if let Some(lease) = lease
+            && !schedule::renew_lease(lease.pool, &config.workspace, lease.run).await?
+        {
+            return Err(RunError::Closed);
+        }
     }
-    results
+    Ok(results)
 }
 
 /// The checks of a run whose token could not be had: every test of every subscription is
@@ -110,11 +142,15 @@ pub(crate) async fn execute(
     config: &Config,
     client: &reqwest::Client,
     claim: &Claim,
-) -> Result<Summary, sqlx::Error> {
+) -> Result<Summary, RunError> {
+    let lease = Lease {
+        pool,
+        run: claim.id,
+    };
     let (results, refused) = match auth::token(client, &config.tenant_id, &config.credentials).await
     {
         Ok(token) => (
-            collect(&Arm::new(client.clone(), token), config).await,
+            collect(&Arm::new(client.clone(), token), config, Some(lease)).await?,
             false,
         ),
         Err(error) => (unread(config, error), error != AuthError::Unavailable),
@@ -123,22 +159,26 @@ pub(crate) async fn execute(
 }
 
 /// Stores the checks of a run, finishes the run and records health, in one transaction that
-/// first holds the connector's inventory row. When the connector was disconnected since the
-/// run started, even if it was reconnected, the run finishes incomplete and stores no check
-/// and no health.
+/// first holds the connector's inventory row and then the run's own row. When the connector
+/// was disconnected since the run started, even if it was reconnected, the run finishes
+/// incomplete and stores no check and no health. A run that was closed meanwhile stores
+/// nothing at all.
 pub(crate) async fn record_run(
     pool: &PgPool,
     config: &Config,
     claim: &Claim,
     results: &[CheckResult],
     refused: bool,
-) -> Result<Summary, sqlx::Error> {
+) -> Result<Summary, RunError> {
     let mut tx = pool.begin().await?;
     let connected =
         crate::connector_inventory::require_connected(&mut tx, &config.workspace, Provider::Azure)
             .await
             .is_ok()
             && schedule::changed_at(&mut tx, &config.workspace).await? == claim.fence;
+    if !unfinished(&mut tx, &config.workspace, claim.id).await? {
+        return Err(RunError::Closed);
+    }
     let summary = if connected {
         record(&mut tx, &config.workspace, results).await;
         Summary {
@@ -158,6 +198,23 @@ pub(crate) async fn record_run(
     finish(&mut tx, config, claim.id, &summary).await?;
     tx.commit().await?;
     Ok(summary)
+}
+
+/// Whether the run is still unfinished, holding its row until the caller's transaction ends.
+async fn unfinished(
+    connection: &mut PgConnection,
+    workspace: &str,
+    run: i64,
+) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar::<_, i64>(
+        "SELECT id FROM azure_runs
+         WHERE workspace_id = $1 AND id = $2 AND finished_at IS NULL FOR UPDATE",
+    )
+    .bind(workspace)
+    .bind(run)
+    .fetch_optional(connection)
+    .await
+    .map(|row| row.is_some())
 }
 
 async fn finish(

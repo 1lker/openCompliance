@@ -30,7 +30,7 @@ use crate::{
         CoverageReason, CoverageState, Provider,
         health::{self, HealthChange, HealthState},
     },
-    github_schedule_store::{INTERVAL_HOURS, LEASE_SECONDS},
+    github_schedule_store::INTERVAL_HOURS,
 };
 
 /// The activity event an operator's schedule change records.
@@ -54,8 +54,9 @@ pub(crate) struct RunView {
     subscriptions: Option<i32>,
     /// True when an operator chose Run now.
     requested: bool,
-    /// True while the run is unfinished and within the run lease. A run cut off by a restart
-    /// is unfinished but no longer running, and Run now admits a new one.
+    /// True while the run is unfinished and its lease, which it renews after each subscription,
+    /// has not expired. A run cut off by a restart is unfinished but no longer running once its
+    /// lease expires, and Run now closes it and admits a new one.
     running: bool,
 }
 
@@ -249,12 +250,10 @@ async fn describe(
     let last_run = sqlx::query_as::<_, RunRow>(
         "SELECT started_at, finished_at, complete, subscriptions,
                 requested_by_member_id IS NOT NULL AS requested,
-                finished_at IS NULL
-                    AND started_at > statement_timestamp() - make_interval(secs => $2) AS running
+                finished_at IS NULL AND lease_expires_at > statement_timestamp() AS running
          FROM azure_runs WHERE workspace_id = $1 ORDER BY id DESC LIMIT 1",
     )
     .bind(workspace)
-    .bind(f64::from(LEASE_SECONDS))
     .fetch_optional(&mut *tx)
     .await?;
     let disconnected = disconnected(&mut *tx, workspace).await?;
