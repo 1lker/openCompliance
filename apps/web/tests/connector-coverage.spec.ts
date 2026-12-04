@@ -3,7 +3,7 @@ import type { WorkspaceAccess } from "../src/api";
 import { scanAccessibility } from "./support/accessibility";
 import { COMPLETE_RUN_COUNT_LABEL, COUNTED_TEST, COUNTING_RULE } from "../src/connector-coverage/counting";
 import {
-  coverage, githubDegraded, githubNotCounted, mockConnectorCoverage, nothingConnected, operator,
+  coverage, githubDegraded, githubNotCounted, googleFirstRunPartial, mockConnectorCoverage, nothingConnected, operator,
 } from "./support/connectorCoverage";
 
 const reviewer = { workspaceId: "northwind", memberId: "daniel-okafor", role: "reviewer" } satisfies WorkspaceAccess;
@@ -123,6 +123,29 @@ test("a degraded connector still counts a test whose latest run read its whole s
   await expect(test("Branch protection")).not.toContainText(COUNTED_TEST);
   await expect(test("Branch protection").locator("time")).toHaveCount(0);
   expect((await scanPage(page)).violations).toEqual([]);
+});
+
+test("a connected connector whose first run read part of its scope says why, as a later partial run does", async ({ page }) => {
+  await mockSession(page);
+  let view = googleFirstRunPartial("never_run", ["missing_permission"]);
+  await page.route(/\/api\/connector-coverage(?:\?|$)/, (route) => route.fulfill({ json: view }));
+  const twoStep = "Administrator 2-Step Verification";
+  const read = async () => {
+    await page.goto("/connector-coverage?connector=google_workspace");
+    const panel = page.getByRole("dialog", { name: "Google Workspace" });
+    const text = await testOf(panel, page, twoStep).innerText();
+    expect(text).not.toContain("missing_permission");
+    return text;
+  };
+
+  const firstRun = await read();
+  view = googleFirstRunPartial("healthy", ["missing_permission"]);
+  const laterRun = await read();
+  view = googleFirstRunPartial("never_run", []);
+  const noReasonRecorded = await read();
+
+  expect(firstRun).toBe(laterRun);
+  expect(firstRun).not.toBe(noReasonRecorded);
 });
 
 test("before any framework is active the view says so and links to Frameworks once, and the connectors stay listed", async ({ page }) => {

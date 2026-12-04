@@ -21,15 +21,17 @@ type ConnectorState = {
   health: ConnectionHealthState;
   /** Why the connection reads as it does, as supporting text. */
   detail?: string;
-  /** Why none of the connector's tests counts as coverage yet; absent when they can. */
+  /** Why none of the connector's tests counts here, whatever a run recorded; absent when they can. */
   notCounted?: string;
+  /** What a test says when this connector has run nothing that was recorded for it. */
+  notRun?: string;
 };
 
 export const CONNECTOR_STATES: Record<CoverageConnectorState, ConnectorState> = {
   not_set_up: { health: "not_configured", notCounted: "Not connected, so none of its tests has run yet." },
   never_run: {
     health: "configured", detail: "No complete run yet",
-    notCounted: "Connected, and none of its tests has completed a run yet.",
+    notRun: "Connected, and none of its tests has completed a run yet.",
   },
   healthy: { health: "verified" },
   degraded: { health: "degraded", detail: "Rate limited or partly read" },
@@ -50,18 +52,19 @@ export function countOf(count: number, total: number) {
 }
 
 /**
- * Why a test does not count as coverage now, or undefined when it does. A connector that needs
- * attention still counts each test whose latest run read its whole scope.
+ * Why a test does not count here now, or undefined when it does. A connector that needs attention
+ * still counts each test whose latest run read its whole scope, and a connected connector whose
+ * first run read only part of its scope says why, as any later partial run does.
  */
 export function notCountedReason(connector: CoverageConnector, test: CoverageTest) {
   if (test.covers) return undefined;
-  const state = CONNECTOR_STATES[connector.state].notCounted;
-  if (state) return state;
+  const state = CONNECTOR_STATES[connector.state];
+  if (state.notCounted) return state.notCounted;
   const reason = partialReadReason(test.partialRunReason, test.partialReasons);
   if (reason || test.lastCompleteRunAt) {
     return `Its latest run did not read its whole scope${reason ? `: ${reason}` : "."}`;
   }
-  return "This test has not completed a run yet.";
+  return state.notRun ?? "This test has not completed a run yet.";
 }
 
 /** Requirement codes grouped under the framework that defines them, the codes in monospace. */

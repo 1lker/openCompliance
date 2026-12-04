@@ -78,13 +78,31 @@ export function nothingConnected(): View {
   };
 }
 
-/** GitHub in a state that does not count as coverage, whatever its tests have run. */
+/** GitHub in a state that does not count, whatever its tests have run; a connector that never ran has no complete run. */
 export function githubNotCounted(state: Exclude<Connector["state"], "healthy" | "degraded">): View {
   const view = coverage();
+  const hasRun = state === "failing";
   return {
     ...view,
     connectors: view.connectors.map((connector) => connector.provider === "github"
-      ? { ...connector, state, tests: connector.tests.map((test) => ({ ...test, covers: false })) }
+      ? {
+        ...connector, state, lastCompleteRunAt: hasRun ? connector.lastCompleteRunAt : null,
+        tests: connector.tests.map((test) => ({ ...test, covers: false, lastCompleteRunAt: hasRun ? test.lastCompleteRunAt : null })),
+      }
+      : connector),
+  };
+}
+
+/**
+ * Google Workspace is set up and its test has recorded one result, which read only part of its
+ * scope, so it has no complete run; `reasons` are what that result recorded.
+ */
+export function googleFirstRunPartial(state: Connector["state"], reasons: Test["partialReasons"]): View {
+  const view = nothingConnected();
+  return {
+    ...view,
+    connectors: view.connectors.map((connector) => connector.provider === "google_workspace"
+      ? { ...connector, state, tests: connector.tests.map((test) => ({ ...test, partialReasons: reasons })) }
       : connector),
   };
 }
