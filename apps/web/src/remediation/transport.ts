@@ -57,7 +57,7 @@ function resolveRequestTimeoutMs(defaultMs: number, explicitMs?: number): number
  * Runs `operation` with an internal per-request timeout `AbortController` kept
  * strictly separate from `callerSignal` (component unmount or slot replacement).
  */
-async function withRequestTimeout<T>(
+export async function withRequestTimeout<T>(
   callerSignal: AbortSignal | undefined,
   defaultTimeoutMs: number,
   explicitTimeoutMs: number | undefined,
@@ -102,7 +102,7 @@ export async function revalidateRemediationSession(
   );
 }
 
-async function readErrorCode(response: Response): Promise<string | undefined> {
+export async function readErrorCode(response: Response): Promise<string | undefined> {
   const contentType = response.headers.get("content-type") ?? "";
   if (!contentType.includes("application/json")) return undefined;
   try {

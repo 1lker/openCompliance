@@ -24,11 +24,21 @@ pub(crate) struct MemberQuery {
     after: Option<String>,
 }
 
+/// A member offered in the picker, by display name (empty when the member has not set one).
+#[derive(Serialize, ToSchema, sqlx::FromRow)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct AssignmentMember {
+    member_id: String,
+    display_name: String,
+}
+
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct MemberPage {
     access: Member,
     member_ids: Vec<String>,
+    /// The same members in the same order, with their display names.
+    members: Vec<AssignmentMember>,
     #[schema(required = true)]
     next_after: Option<String>,
 }
@@ -39,11 +49,11 @@ pub(crate) struct MemberPage {
         ("workspaceId" = String, Query, description = "Active operator workspace"),
         ("memberId" = String, Query, description = "Active operator member ID"),
         ("role" = Role, Query, description = "Role to include in the assignment picker"),
-        ("prefix" = Option<String>, Query, description = "Literal member ID prefix, up to 64 characters"),
+        ("prefix" = Option<String>, Query, description = "Literal prefix of the member ID or, ignoring case, of the display name; up to 64 characters"),
         ("after" = Option<String>, Query, description = "Copy nextAfter from the preceding page using the same role and prefix")
     ),
     responses(
-        (status = 200, description = "Up to 30 member IDs from the active operator workspace, in ascending order", body = MemberPage),
+        (status = 200, description = "Up to 30 members of the active operator workspace with their display names, in ascending member ID order", body = MemberPage),
         (status = 400, description = "Invalid role, prefix or cursor", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Operator session binding changed", body = ApiError),
@@ -67,16 +77,21 @@ pub(crate) async fn list(
         return Err(api_error(StatusCode::FORBIDDEN, "session_binding_mismatch"));
     }
     let prefix = query.prefix.as_deref().unwrap_or_default();
-    if (!prefix.is_empty() && !valid_id(prefix))
+    if prefix.chars().count() > 64
+        || prefix.chars().any(char::is_control)
         || query.after.as_deref().is_some_and(|id| !valid_id(id))
     {
         return Err(invalid());
     }
-    let mut member_ids = sqlx::query_scalar(
-        "SELECT member_id FROM workspace_members
-         WHERE workspace_id = $1 AND role = $2
-           AND ($3::text IS NULL OR member_id > $3) AND starts_with(member_id, $4)
-         ORDER BY member_id LIMIT $5",
+    let mut members = sqlx::query_as::<_, AssignmentMember>(
+        "SELECT member.member_id, COALESCE(profile.display_name, '') AS display_name
+         FROM workspace_members member
+         LEFT JOIN workspace_member_profiles profile
+           ON (profile.workspace_id, profile.member_id) = (member.workspace_id, member.member_id)
+         WHERE member.workspace_id = $1 AND member.role = $2
+           AND ($3::text IS NULL OR member.member_id > $3)
+           AND (starts_with(member.member_id, $4) OR starts_with(lower(profile.display_name), lower($4)))
+         ORDER BY member.member_id LIMIT $5",
     )
     .bind(&access.workspace_id)
     .bind(query.role)
@@ -86,16 +101,21 @@ pub(crate) async fn list(
     .fetch_all(&mut *tx)
     .await
     .map_err(access::unavailable)?;
-    let next_after = if member_ids.len() > PAGE_SIZE {
-        member_ids.truncate(PAGE_SIZE);
-        member_ids.last().cloned()
+    let next_after = if members.len() > PAGE_SIZE {
+        members.truncate(PAGE_SIZE);
+        members.last().map(|member| member.member_id.clone())
     } else {
         None
     };
+    let member_ids = members
+        .iter()
+        .map(|member| member.member_id.clone())
+        .collect();
     tx.commit().await.map_err(access::unavailable)?;
     Ok(Json(MemberPage {
         access,
         member_ids,
+        members,
         next_after,
     }))
 }

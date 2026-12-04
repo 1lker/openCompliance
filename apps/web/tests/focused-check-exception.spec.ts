@@ -24,7 +24,7 @@ function receiptDigest(check: Check) {
 const digest = receiptDigest(evidence);
 const rawReceipt = { evidence, evidenceRevisionDigest: digest, captureDigest };
 const proposal: components["schemas"]["CheckException"] = {
-  id: "9007199254740995", ownerMemberId: "original-owner", reason: "Original approval exception rationale",
+  id: "9007199254740995", checkId: evidence.id, ownerMemberId: "original-owner", reason: "Original approval exception rationale",
   expiresAt: "2026-12-20T02:00:00Z", proposedAt: "2026-12-02T02:00:00Z", proposedByMemberId: actor.memberId,
   state: "approved", decision: { decision: "approved", reason: "Independent evidence decision", decidedByMemberId: "scope-reviewer",
     decidedAt: "2026-12-02T04:00:00Z" },
