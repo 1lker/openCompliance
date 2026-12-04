@@ -184,7 +184,7 @@ test("testers and participants never request vendors", async ({ page }) => {
     await routeSession(page, { ...operator, role });
     await page.route(/\/api\/vendors/, (route) => {
       requested = true;
-      return route.fulfill({ status: 403, json: { error: "vendor_access_denied" } });
+      return route.fulfill({ status: 403, json: { error: "role_not_allowed" } });
     });
     await page.goto("/?view=vendors");
     await page.waitForLoadState("networkidle");
