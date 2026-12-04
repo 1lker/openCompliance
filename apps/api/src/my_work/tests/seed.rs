@@ -153,6 +153,30 @@ pub(super) async fn remediation(
     .unwrap();
 }
 
+/// Records the failed check `check_id` as a connector check, which can carry an exception, and
+/// returns the evidence revision digest of its current evidence: the one a decision is made on.
+async fn connector_failure_digest(pool: &PgPool, workspace: &str, check_id: &str) -> String {
+    sqlx::query(
+        "INSERT INTO connector_check_records
+            (workspace_id,check_id,provider,rule_id,rule_version,target_id,target_name,coverage,
+             coverage_reasons,record)
+         VALUES ($1,$2,'github','rule','1',$2,$2,'complete','{}','{}')",
+    )
+    .bind(workspace)
+    .bind(check_id)
+    .execute(pool)
+    .await
+    .unwrap();
+    let mut connection = pool.acquire().await.unwrap();
+    let check = crate::checks::read_for_operators(&mut connection, workspace, check_id)
+        .await
+        .unwrap()
+        .pop()
+        .unwrap();
+    let evidence = serde_json::to_value(check).unwrap();
+    crate::check_review_store::revision_digest(workspace, &evidence, None).unwrap()
+}
+
 /// An exception proposal on a failed check. `proposed_ago` and `expires_in` are PostgreSQL
 /// intervals such as `30 days` and `10 days`.
 pub(super) async fn exception(
@@ -165,7 +189,7 @@ pub(super) async fn exception(
     expires_in: &str,
 ) -> i64 {
     failed_check(pool, workspace, title, run_id).await;
-    let digest = format!("sha256:{}", "c".repeat(64));
+    let digest = connector_failure_digest(pool, workspace, title).await;
     sqlx::query(
         "INSERT INTO review_evidence_receipts (workspace_id,check_id,evidence_revision_digest,evidence)
          VALUES ($1,$2,$3,jsonb_build_object('title',$2::text,'status','failed'))",

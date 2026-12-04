@@ -28,7 +28,7 @@ const rejected: Row = { ...pending, exceptionId: "7", checkId: "example.rejected
 const expired: Row = { ...approved, exceptionId: "9", checkId: "example.expired-check",
   checkTitle: `Pinned expired deployment check ${"x".repeat(200)}`, ownerMemberId: "marco-alvarez", owner: person("marco-alvarez", "Marco Alvarez"), ownerActive: false,
   expiresAt: "2026-12-02T08:00:01.123456Z", state: "expired" };
-const counts = { pending: 1, approved: 1, rejected: 1, expired: 1 };
+const counts = { pending: 1, approved: 1, rejected: 1, expired: 1, undecidable: 0 };
 
 function pageBody(scope: Bucket, exceptions: Row[], totals: Counts = counts, after: Row | null = null, date = asOf) {
   return { access: actor, scope, asOf: date, counts: totals, exceptions, nextAfter: after && {
@@ -102,6 +102,34 @@ test("shows Open and Closed exception facts without fetching underlying evidence
   await expect(leaver).not.toContainText("No longer an operator");
   await expect(row.locator(`time[datetime="${expired.expiresAt}"]`)).toHaveCount(1);
   expect(extra).toEqual([]);
+  const scan = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
+  expect(scan.violations.map(({ id }) => id)).toEqual([]);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
+});
+
+test("counts a proposal that can no longer be decided apart from pending and lists it under Closed", async ({ page }) => {
+  await workspace(page);
+  const stale: Row = { ...pending, exceptionId: "12", checkId: "example.stale-check",
+    checkTitle: "Pinned undecidable deployment check", state: "undecidable" };
+  const totals = { pending: 1, approved: 1, rejected: 1, expired: 0, undecidable: 1 };
+  await page.route(path, (route) => {
+    const scope = new URL(route.request().url()).searchParams.get("scope");
+    return route.fulfill({ json: scope === "closed"
+      ? pageBody("closed", [rejected, stale], totals) : pageBody("open", [pending, approved], totals) });
+  });
+  await page.goto("/");
+  const readiness = panel(page);
+  const rows = readiness.getByRole("list", { name: "Exceptions", exact: true });
+  await expect(rows.getByRole("link")).toHaveText([pending.checkTitle, approved.checkTitle]);
+  await expect(readiness.getByText("Can no longer be decided", { exact: true })).toHaveCount(1);
+  await readiness.getByRole("button", { name: "Closed", exact: true }).press("Enter");
+  await expect(rows.getByRole("link")).toHaveText([rejected.checkTitle, stale.checkTitle]);
+  const row = rows.getByRole("listitem").filter({ hasText: stale.checkTitle });
+  await expect(row).toContainText("Exception state · Can no longer be decided");
+  await expect(row).not.toContainText("Pending decision");
+  // A proposal that can never take effect has no expiry; a rejected one keeps its date.
+  await expect(row.locator("time")).toHaveCount(0);
+  await expect(rows.getByRole("listitem").filter({ hasText: rejected.checkTitle }).locator("time")).toHaveCount(1);
   const scan = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
   expect(scan.violations.map(({ id }) => id)).toEqual([]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);

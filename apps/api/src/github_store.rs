@@ -1,4 +1,4 @@
-use std::{fmt, num::NonZeroU64};
+use std::{collections::HashMap, fmt, num::NonZeroU64};
 
 use chrono::{DateTime, NaiveDate, Utc};
 use serde::Serialize;
@@ -95,6 +95,54 @@ pub(crate) async fn review_capture(
     .bind(check_id)
     .fetch_optional(connection)
     .await?;
+    capture_at(location, evidence_store, check_id, repository).await
+}
+
+/// The review captures of several checks of a workspace, each a check ID and its repository, in
+/// their order, from one query. A capture that cannot be read fails only its own check.
+pub(crate) async fn review_captures(
+    connection: &mut PgConnection,
+    evidence_store: Option<&EvidenceStore>,
+    workspace: &str,
+    checks: &[(&str, &str)],
+) -> Result<Vec<Result<Option<ReviewCapture>, StoreError>>, StoreError> {
+    let ids: Vec<&str> = checks.iter().map(|(check_id, _)| *check_id).collect();
+    let mut locations: HashMap<String, CaptureLocation> = sqlx::query_as::<
+        _,
+        (String, Option<Json<serde_json::Value>>, Option<String>),
+    >(
+        "SELECT check_id, record, artifact_digest FROM github_change_captures WHERE workspace_id = $1 AND check_id = ANY($2)",
+    )
+    .bind(workspace)
+    .bind(&ids)
+    .fetch_all(connection)
+    .await?
+    .into_iter()
+    .map(|(check_id, record, artifact_digest)| {
+        (
+            check_id,
+            CaptureLocation {
+                record,
+                artifact_digest,
+            },
+        )
+    })
+    .collect();
+    let mut captures = Vec::with_capacity(checks.len());
+    for (check_id, repository) in checks {
+        let location = locations.remove(*check_id);
+        captures.push(capture_at(location, evidence_store, check_id, repository).await);
+    }
+    Ok(captures)
+}
+
+/// The review capture of a check from its stored location, if it has one.
+async fn capture_at(
+    location: Option<CaptureLocation>,
+    evidence_store: Option<&EvidenceStore>,
+    check_id: &str,
+    repository: &str,
+) -> Result<Option<ReviewCapture>, StoreError> {
     let Some(location) = location else {
         return if check_id.starts_with("github-approval-") {
             Err(StoreError::Artifact)

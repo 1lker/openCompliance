@@ -8,7 +8,7 @@ use axum::{
 };
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
-use sqlx::{FromRow, PgConnection};
+use sqlx::{FromRow, PgConnection, Postgres, Transaction};
 use utoipa::ToSchema;
 
 use super::{
@@ -20,6 +20,10 @@ use crate::{
     ApiError, ApiFailure, AppState,
     access::{self, Member, Role},
     api_error,
+    check_review::exceptions::{
+        ExceptionState,
+        undecidable::{Listed, settle},
+    },
     people::{PersonRef, person_sql},
     valid_id,
 };
@@ -193,8 +197,33 @@ struct RiskException {
     id: String,
     check_id: String,
     check_title: String,
-    state: crate::check_review::exceptions::ExceptionState,
+    state: ExceptionState,
     expires_at: DateTime<Utc>,
+}
+
+impl Listed for RiskException {
+    fn id(&self) -> &str {
+        &self.id
+    }
+
+    fn state(&self) -> &ExceptionState {
+        &self.state
+    }
+
+    fn set_state(&mut self, state: ExceptionState) {
+        self.state = state;
+    }
+}
+
+/// Reads the exceptions listed under `risks` that can no longer be decided as such.
+async fn settle_exceptions(
+    state: &AppState,
+    tx: &mut Transaction<'_, Postgres>,
+    workspace: &str,
+    risks: &mut [ProgramRisk],
+) -> Result<(), ApiFailure> {
+    let listed = risks.iter_mut().flat_map(|risk| risk.exceptions.iter_mut());
+    Ok(settle(state, tx, workspace, listed).await?)
 }
 
 impl ProgramRisk {
@@ -272,6 +301,7 @@ pub(crate) async fn list(
     } else {
         None
     };
+    settle_exceptions(&state, &mut tx, &member.workspace_id, &mut risks).await?;
     tx.commit().await.map_err(access::unavailable)?;
     Ok(Json(ProgramRiskPage {
         access: member,
@@ -302,7 +332,7 @@ pub(crate) async fn create(
     let Json(mut input) = payload.map_err(|_| invalid())?;
     let scope_ids = input.normalize(&member)?;
     let existing = by_request(&mut tx, &member, &input.request_id).await?;
-    let (status, risk) = if let Some(existing) = existing {
+    let (status, mut risk) = if let Some(existing) = existing {
         (StatusCode::OK, existing)
     } else {
         require_active_scope(&mut tx, &member, &input.owner_member_id, &scope_ids).await?;
@@ -348,6 +378,13 @@ pub(crate) async fn create(
     if !risk.matches(&input, &scope_ids) {
         return Err(api_error(StatusCode::CONFLICT, "request_id_reused"));
     }
+    settle_exceptions(
+        &state,
+        &mut tx,
+        &member.workspace_id,
+        std::slice::from_mut(&mut risk),
+    )
+    .await?;
     tx.commit().await.map_err(access::unavailable)?;
     Ok((
         status,

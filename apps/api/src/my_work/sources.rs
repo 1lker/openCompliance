@@ -3,7 +3,7 @@ use super::Source;
 mod control_reviews;
 mod engagements;
 mod evidence_requests;
-mod exception_decisions;
+pub(super) mod exception_decisions;
 mod expired_exceptions;
 mod findings;
 mod policy_acknowledgements;

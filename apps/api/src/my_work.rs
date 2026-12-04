@@ -10,16 +10,17 @@ use axum::{
 };
 use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
-use sqlx::{FromRow, PgConnection, types::Json as DbJson};
+use sqlx::{FromRow, PgConnection, Postgres, Transaction, types::Json as DbJson};
 use utoipa::ToSchema;
 
 use crate::{
     ApiError, ApiFailure, AppState,
     access::{self, Member, Role},
+    check_review::exceptions::undecidable::undecidable_ids,
     control_register::{PAGE_SIZE, TODAY_UTC, date_overdue, invalid},
     oidc_routes::setting,
 };
-use sources::SOURCES;
+use sources::{SOURCES, exception_decisions};
 
 mod sources;
 
@@ -112,7 +113,8 @@ pub(crate) struct Source {
     pub(crate) action: WorkAction,
     /// Roles that can be asked to do this kind of work. Members of other roles never see it.
     pub(crate) roles: &'static [Role],
-    /// SQL returning the member's open items. `$1` is the workspace ID and `$2` the member ID.
+    /// SQL returning the member's open items. `$1` is the workspace ID and `$2` the member ID;
+    /// `$9` holds the exception proposals that can no longer be decided.
     /// Columns, in any order: `id`, `parent_id`, `revision`, `check_id`, `evidence_revision_digest`,
     /// `title`, `detail`, `due_on`, `waiting_since`. `due_on` is a deadline; `waiting_since` is the
     /// day the member was asked, for work that has no deadline. A source sets at most one of the
@@ -363,7 +365,8 @@ const ITEM_JSON: &str = "jsonb_build_object('kind',kind,'primaryAction',action,'
 /// SQL for the queue of one role: every source open to that role, grouped by time state. `$1` is
 /// the workspace, `$2` the member, `$3` the number of items to read per group, `$4` the due soon
 /// window in days. `$5` to `$8` continue one group (`$5`) after a position (`$6` date, `$7` kind,
-/// `$8` ID); all four are NULL for the first page of every group. Totals always count the whole
+/// `$8` ID); all four are NULL for the first page of every group. `$9` holds the exception
+/// proposals that can no longer be decided, which are not work. Totals always count the whole
 /// group.
 fn queue_sql(role: Role) -> String {
     let items = SOURCES
@@ -421,12 +424,13 @@ fn queue_sql(role: Role) -> String {
 }
 
 /// Reads the member's queue: the first page of every group, or with `page` the group it names
-/// from the position it gives.
+/// from the position it gives. `undecidable` names the exception proposals the queue leaves out.
 async fn read_queue(
     connection: &mut PgConnection,
     member: &Member,
     due_soon_days: Option<u16>,
     page: Option<(WorkState, Option<&Cursor>)>,
+    undecidable: &[i64],
 ) -> Result<Snapshot, sqlx::Error> {
     let cursor = page.and_then(|(_, cursor)| cursor);
     sqlx::query_as::<_, Snapshot>(&queue_sql(member.role))
@@ -438,6 +442,7 @@ async fn read_queue(
         .bind(cursor.and_then(|cursor| cursor.sort_on))
         .bind(cursor.map(|cursor| cursor.kind.as_str()))
         .bind(cursor.map(|cursor| cursor.id.as_str()))
+        .bind(undecidable)
         .fetch_one(connection)
         .await
 }
@@ -475,14 +480,37 @@ impl DueWork {
     }
 }
 
-/// The member's overdue and due soon work, by the same rule as My work.
+/// The member's overdue and due soon work, by the same rule as My work. Exception decisions have
+/// no deadline, so a reminder never lists one and has no proposals to leave out.
 pub(crate) async fn due_work(
     connection: &mut PgConnection,
     member: &Member,
     due_soon_days: Option<u16>,
 ) -> Result<DueWork, sqlx::Error> {
-    let snapshot = read_queue(connection, member, due_soon_days, None).await?;
+    let snapshot = read_queue(connection, member, due_soon_days, None, &[]).await?;
     Ok(DueWork::from_groups(snapshot.groups.0))
+}
+
+/// The exception proposals the member's queue would list that a reviewer can no longer decide.
+/// Only a role that is asked to decide exceptions looks, and only at its own proposals to decide.
+async fn undecidable_exceptions(
+    state: &AppState,
+    tx: &mut Transaction<'_, Postgres>,
+    member: &Member,
+) -> Result<Vec<i64>, ApiFailure> {
+    let decides = SOURCES.iter().any(|source| {
+        matches!(source.kind, WorkKind::ExceptionDecision) && source.roles.contains(&member.role)
+    });
+    if !decides {
+        return Ok(Vec::new());
+    }
+    let candidates = exception_decisions::candidate_ids(tx, member)
+        .await
+        .map_err(access::unavailable)?;
+    if candidates.is_empty() {
+        return Ok(Vec::new());
+    }
+    Ok(undecidable_ids(state, tx, &member.workspace_id, Some(&candidates)).await?)
 }
 
 #[utoipa::path(
@@ -504,7 +532,8 @@ pub(crate) async fn list(
     let (mut tx, member) = access::signed_in_member(&state, &headers).await?;
     query.map_err(|_| invalid())?;
     let due_soon_days = window.map(|Extension(DueSoonWindow(days))| days);
-    let snapshot = read_queue(&mut tx, &member, due_soon_days, None)
+    let undecidable = undecidable_exceptions(&state, &mut tx, &member).await?;
+    let snapshot = read_queue(&mut tx, &member, due_soon_days, None, &undecidable)
         .await
         .map_err(access::unavailable)?;
     tx.commit().await.map_err(access::unavailable)?;
@@ -546,11 +575,13 @@ pub(crate) async fn list_group(
         .map(|cursor| Cursor::parse(cursor).ok_or_else(invalid))
         .transpose()?;
     let due_soon_days = window.map(|Extension(DueSoonWindow(days))| days);
+    let undecidable = undecidable_exceptions(&state, &mut tx, &member).await?;
     let snapshot = read_queue(
         &mut tx,
         &member,
         due_soon_days,
         Some((group, cursor.as_ref())),
+        &undecidable,
     )
     .await
     .map_err(access::unavailable)?;
