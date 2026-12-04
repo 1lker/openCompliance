@@ -11430,7 +11430,7 @@ export interface operations {
                     "application/json": components["schemas"]["ConnectorCoverageView"];
                 };
             };
-            /** @description A session is required */
+            /** @description A session is required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -11439,7 +11439,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Operator access is required */
+            /** @description Operator access is required; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;

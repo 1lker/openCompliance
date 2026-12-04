@@ -4545,7 +4545,7 @@
             }
           },
           "401": {
-            "description": "A session is required",
+            "description": "A session is required; or a current session is required",
             "content": {
               "application/json": {
                 "schema": {
@@ -4555,7 +4555,7 @@
             }
           },
           "403": {
-            "description": "Operator access is required",
+            "description": "Operator access is required; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
