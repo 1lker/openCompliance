@@ -71,7 +71,7 @@ export function HandoffExportPanel({ access, engagementId, isOpen, onClose, onMi
   onAuthFailure: (error?: ApiError) => void;
 }) {
   const showToast = useToast();
-  const { history, status, busy, error, retry, exportPackage } = useHandoffExports({
+  const { history, status, busy, error, loadingMore, retry, loadMore, exportPackage } = useHandoffExports({
     access,
     engagementId,
     isOpen,
@@ -157,13 +157,19 @@ export function HandoffExportPanel({ access, engagementId, isOpen, onClose, onMi
                     {history.exports.map((item) => <ExportRow key={item.id} item={item} />)}
                   </List>
                 )}
+                {history?.nextAfter && (
+                  <HStack>
+                    <Button label="Show older exports" variant="ghost" isLoading={loadingMore} onClick={() => void loadMore()} />
+                  </HStack>
+                )}
               </VStack>
             </VStack>
           </LayoutContent>
         )}
         footer={(
           <LayoutFooter hasDivider>
-            <HStack gap={2} wrap="wrap" vAlign="center">
+            <HStack gap={2} wrap="wrap" vAlign="center" justify="end">
+              {notSetUp && <Text type="supporting">Signing must be set up first.</Text>}
               <Button
                 label="Export package"
                 variant="primary"
@@ -171,8 +177,6 @@ export function HandoffExportPanel({ access, engagementId, isOpen, onClose, onMi
                 isDisabled={busy || notSetUp || !history}
                 onClick={() => void exportPackage()}
               />
-              <Button label="Close" variant="ghost" isDisabled={busy} onClick={onClose} />
-              {notSetUp && <Text type="supporting">Signing must be set up first.</Text>}
             </HStack>
           </LayoutFooter>
         )}

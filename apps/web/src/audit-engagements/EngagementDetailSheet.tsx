@@ -116,7 +116,6 @@ export function EngagementDetailSheet({
   const [dialog, setDialog] = useState<EngagementDialog>();
   const [inviting, setInviting] = useState(false);
   const [exporting, setExporting] = useState(false);
-  const exportButton = useRef<HTMLButtonElement>(null);
   const [issuedCode, setIssuedCode] = useState<{ name: string; memberId: string; code: OneTimeCode }>();
   const inviteButton = useRef<HTMLButtonElement>(null);
   const handleTeamChanged = useCallback(() => {
@@ -253,7 +252,6 @@ export function EngagementDetailSheet({
               />
             )}
             <Button
-              ref={exportButton}
               label="Export handoff"
               variant="secondary"
               size="sm"
@@ -507,10 +505,7 @@ export function EngagementDetailSheet({
         access={access}
         engagementId={engagementId}
         isOpen={exporting}
-        onClose={() => {
-          setExporting(false);
-          window.requestAnimationFrame(() => exportButton.current?.focus());
-        }}
+        onClose={() => setExporting(false)}
         onMissing={() => {
           setExporting(false);
           refreshDetail();

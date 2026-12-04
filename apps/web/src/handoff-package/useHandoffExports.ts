@@ -63,6 +63,28 @@ export function useHandoffExports({ access, engagementId, isOpen, onExported, on
     return () => controller.abort();
   }, [isOpen, load]);
 
+  const [loadingMore, setLoadingMore] = useState(false);
+  const loadMore = useCallback(async () => {
+    const signal = lifetime.current?.signal;
+    const after = history?.nextAfter;
+    if (!signal || signal.aborted || !after) return;
+    setLoadingMore(true);
+    try {
+      const page = await loadHandoffExports(engagementId, withRequestTimeout(signal), after);
+      if (signal.aborted) return;
+      setHistory((current) => current && { ...page, exports: [...current.exports, ...page.exports] });
+    } catch (failure) {
+      if (signal.aborted) return;
+      if (isAuthError(failure)) {
+        onAuthFailure(failure);
+        return;
+      }
+      setStatus("error");
+    } finally {
+      if (!signal.aborted) setLoadingMore(false);
+    }
+  }, [engagementId, history?.nextAfter, onAuthFailure]);
+
   const exportPackage = useCallback(async () => {
     const signal = lifetime.current?.signal;
     if (!signal || signal.aborted || busy) return;
@@ -101,5 +123,5 @@ export function useHandoffExports({ access, engagementId, isOpen, onExported, on
     }
   }, [access, busy, engagementId, load, onAuthFailure, onExported, onMissing]);
 
-  return { history, status, busy, error, retry: load, exportPackage };
+  return { history, status, busy, error, loadingMore, retry: load, loadMore, exportPackage };
 }
