@@ -102,7 +102,10 @@ pub(crate) struct Document {
 #[serde(rename_all = "camelCase")]
 pub(crate) struct DocumentPage {
     access: Member,
-    limits: DocumentLimits,
+    /// Upload limits; null when private document storage is not configured, so nothing can be
+    /// uploaded or downloaded.
+    #[schema(required = true)]
+    limits: Option<DocumentLimits>,
     documents: Vec<Document>,
     /// Documents matching the search and filter across all pages.
     total: i64,
@@ -114,7 +117,9 @@ pub(crate) struct DocumentPage {
 #[serde(rename_all = "camelCase")]
 pub(crate) struct DocumentDetail {
     access: Member,
-    limits: DocumentLimits,
+    /// Upload limits; null when private document storage is not configured.
+    #[schema(required = true)]
+    limits: Option<DocumentLimits>,
     document: Document,
     /// Newest first.
     versions: Vec<DocumentVersion>,
@@ -207,7 +212,7 @@ pub(crate) async fn list(
     query: Result<Query<ListQuery>, QueryRejection>,
 ) -> Result<Json<DocumentPage>, ApiFailure> {
     let (mut tx, member) = documents_operator(&state, &headers, false, None).await?;
-    let limits = configured(limits);
+    let limits = offered(&state, limits);
     let Query(query) = query.map_err(|_| invalid())?;
     let before = query.before.as_deref().map(positive_id).transpose()?;
     let search = query
@@ -288,7 +293,7 @@ pub(crate) async fn detail(
 ) -> Result<Json<DocumentDetail>, ApiFailure> {
     let id = positive_id(&id)?;
     let (mut tx, member) = documents_operator(&state, &headers, false, Some(id)).await?;
-    let limits = configured(limits);
+    let limits = offered(&state, limits);
     let Query(query) = query.map_err(|_| invalid())?;
     let before = query.before.as_deref().map(positive_id).transpose()?;
     let document = workspace_document(&mut tx, &member, id, false).await?;
@@ -733,6 +738,15 @@ pub(crate) async fn version_exists(
 /// built without them serves the documented defaults, so a refusal never depends on them.
 pub(crate) fn configured(limits: Option<Extension<DocumentLimits>>) -> DocumentLimits {
     limits.map_or_else(DocumentLimits::default, |Extension(limits)| limits)
+}
+
+/// The limits a reader is shown: none when private document storage is not configured, because
+/// then no file can be stored or read.
+pub(crate) fn offered(
+    state: &AppState,
+    limits: Option<Extension<DocumentLimits>>,
+) -> Option<DocumentLimits> {
+    state.evidence_store.is_some().then(|| configured(limits))
 }
 
 /// Signed-in operator outside the demo workspace. Any other role is refused with 403 and

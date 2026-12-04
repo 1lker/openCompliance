@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { scanAccessibility } from "./support/accessibility";
+import { expectNotSetUp } from "./support/notSetUp";
 
 /**
  * The shared display components are tested through the gallery page, which only
@@ -307,6 +308,19 @@ test.describe("statuses", () => {
     const missing = page.getByTestId("time-6");
     await expect(missing.locator("svg")).toHaveCount(0);
     await expect(missing.locator("time")).toHaveCount(0);
+  });
+});
+
+test.describe("not set up", () => {
+  test("offers an operator Setup check and tells everyone else whom to ask, in both modes", async ({ page }) => {
+    for (const mode of ["light", "dark"] as const) {
+      await openGallery(page, mode);
+      await expectNotSetUp(page.getByTestId("not-set-up-operator").getByRole("group", { name: "Document storage" }), { isOperator: true });
+      await expect(page.getByTestId("not-set-up-operator").getByRole("heading", { name: "Document storage", level: 3 })).toBeVisible();
+      await expectNotSetUp(page.getByTestId("not-set-up-member").getByRole("group", { name: "Follow-up drafting" }), { isOperator: false });
+      const results = await scanAccessibility(page, (axe) => axe.include('[data-testid^="not-set-up"]'));
+      expect(results.violations).toEqual([]);
+    }
   });
 });
 

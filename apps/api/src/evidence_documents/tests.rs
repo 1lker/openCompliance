@@ -331,8 +331,10 @@ async fn documents_keep_hashed_immutable_versions_behind_object_authorization() 
     assert_eq!(detail["document"]["versionCount"], 2);
     assert_eq!(detail["versions"][0]["version"], 2);
     assert_eq!(detail["versions"][1]["digest"], digest(&first));
+    assert_eq!(detail["limits"]["maxBytes"], MAX_OBJECT_BYTES);
     let (status, page) = json_of(get(&app, DOCUMENTS, Some(&operator)).await).await;
     assert_eq!(status, StatusCode::OK);
+    assert_eq!(page["limits"]["maxBytes"], MAX_OBJECT_BYTES);
     assert_eq!(page["documents"][0]["id"], id.as_str());
     assert_eq!(
         page["documents"][0]["currentVersion"]["digest"],
@@ -627,10 +629,11 @@ async fn a_participant_is_refused_and_recorded_on_a_router_without_upload_limits
     assert_eq!(status, StatusCode::NOT_FOUND);
     assert_eq!(denied_events(&pool, &workspace).await, 2);
 
-    // Without configured limits an operator is served the documented defaults.
+    // Without private storage an operator can still list documents, and is told nothing can be
+    // stored: the page carries no upload limits.
     let (status, page) = json_of(get(&app, DOCUMENTS, Some(&operator)).await).await;
     assert_eq!(status, StatusCode::OK, "{page}");
-    assert_eq!(page["limits"]["maxBytes"], MAX_OBJECT_BYTES);
+    assert!(page["limits"].is_null(), "{page}");
     assert_eq!(page["documents"], json!([]));
 }
 
