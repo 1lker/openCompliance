@@ -254,7 +254,7 @@ export function useGoogleWorkspaceConnector(
           sha256: verified.sha256,
           filename: verified.filename,
         });
-        toast.done(`Downloaded ${verified.filename}. The file matched its fingerprint.`);
+        toast.done("File downloaded.");
       } catch (failure) {
         if (lifetime.signal.aborted || controller.signal.aborted) return;
         if (isAuthError(failure)) {

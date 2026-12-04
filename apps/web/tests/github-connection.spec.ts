@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import { scanAccessibility } from "./support/accessibility";
 import { connector, disconnected, routeInventory } from "./support/connectorInventory";
 import { routeChecks } from "./support/checkRoutes";
-import { notifications } from "./support/toast";
+import { dismissToasts, expectOneToastOnly } from "./support/toast";
 
 const connectionPath = "**/api/connectors/github";
 const capturePath = `${connectionPath}/capture`;
@@ -163,7 +163,10 @@ test("verifies repository reachability and displays complete, incomplete and nev
   expect(calls).toBe(0);
 
   await verify.click();
-  await expect(notifications(page).getByText("GitHub repository is reachable.")).toBeVisible();
+  await expectOneToastOnly(page);
+  // The toast only confirms the check; that the repository is reachable stays in the panel.
+  await dismissToasts(page);
+  await expect(panel.getByText("Connection", { exact: true })).toBeVisible();
   await expect(panel.getByText("Last complete checkpoint")).toBeVisible();
   await expect(panel.getByText("Complete", { exact: true })).toBeVisible();
   await expect(panel.locator(`time[datetime="${checkpoint}"]`)).toHaveCount(2);

@@ -233,6 +233,9 @@ export default function GoogleDirectoryRunSection({
       {verifiedExport && (
         <VStack gap={3} className="gws-verified-pin">
           <MetadataList label={{ position: "top" }}>
+            <MetadataListItem label="Fingerprint check">
+              <LifecycleText kind="download" state="matched" detail={verifiedExport.filename} />
+            </MetadataListItem>
             <MetadataListItem label="File fingerprint">
               <Identifier value={verifiedExport.sha256} label="file fingerprint" />
             </MetadataListItem>
