@@ -123,7 +123,6 @@ export default function StarterControlsDrawer({ access, search, onNavigateSearch
   const libraryRead = useQuery({ ...libraryQuery(access), enabled: isOpen });
   const library = libraryRead.data;
   const ownerRead = useQuery({ ...ownerQuery(access, owner), enabled: isOpen && owner !== "" });
-  const coverageRead = useQuery({ ...packsQuery(access), enabled: requested === "review" });
 
   /** A workspace that no longer allows this view hands the person to the shared access path. Returns whether it did. */
   function rejectScope(failure: unknown) {
@@ -173,6 +172,7 @@ export default function StarterControlsDrawer({ access, search, onNavigateSearch
   // A step past the first needs a chosen framework: a link to it before one is chosen starts at the first step.
   const step: StarterStep = current !== FIRST_STEP && library && chosenPacks.length === 0 ? FIRST_STEP : current;
   const stepIndex = STARTER_STEPS.indexOf(step);
+  const coverageRead = useQuery({ ...packsQuery(access), enabled: isOpen && step === "review" });
 
   function changed() {
     requestId.current = newRequestId();
