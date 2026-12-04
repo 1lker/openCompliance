@@ -3,6 +3,7 @@ import { HStack } from "@astryxdesign/core/HStack";
 import { Icon } from "@astryxdesign/core/Icon";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
+import { Fragment, type ReactNode } from "react";
 import "./icons";
 import "./ui.css";
 
@@ -47,7 +48,7 @@ export function Person({
   emptyLabel = NO_OWNER_LABEL,
 }: {
   person: PersonRecord | null;
-  secondary?: string;
+  secondary?: ReactNode;
   showId?: boolean;
   operator?: boolean;
   emptyLabel?: string;
@@ -63,14 +64,17 @@ export function Person({
   const displayName = person.displayName.trim();
   const name = personName(person);
   const supporting = [secondary, personStatus(person, operator), showId || !displayName ? person.id : null]
-    .filter((part): part is string => Boolean(part))
-    .join(" · ");
+    .filter(Boolean);
   return (
     <HStack gap={2} vAlign="center" className="oc-person">
       <Avatar name={displayName || undefined} size="xsm" tooltip={false} aria-hidden />
       <VStack gap={0} className="oc-person-text">
         <Text type="body">{name}</Text>
-        {supporting && <Text type="supporting" color="secondary">{supporting}</Text>}
+        {supporting.length > 0 && (
+          <Text type="supporting" color="secondary">
+            {supporting.map((part, index) => <Fragment key={index}>{index > 0 && " · "}{part}</Fragment>)}
+          </Text>
+        )}
       </VStack>
     </HStack>
   );

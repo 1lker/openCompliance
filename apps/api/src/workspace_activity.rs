@@ -3,7 +3,7 @@ use axum::{
     extract::{Query, State, rejection::QueryRejection},
     http::{HeaderMap, StatusCode},
 };
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
 use utoipa::ToSchema;
@@ -74,6 +74,18 @@ struct ActivityEvent {
     #[schema(required = true)]
     #[sqlx(json(nullable))]
     previous_member: Option<PersonRef>,
+    /// Title of the audit engagement the event is about.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    audit_engagement_title: Option<String>,
+    /// Display name of the reviewer an audit team invitation or removal is about.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    reviewer_display_name: Option<String>,
+    /// Reason recorded with an extension of audit team access or a reopening.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    access_change_reason: Option<String>,
+    /// New last UTC date of audit team access, for an extension.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    access_ends_on: Option<NaiveDate>,
 }
 
 impl ActivityEvent {
@@ -93,6 +105,9 @@ impl ActivityEvent {
                             .bytes()
                             .all(|byte| byte.is_ascii_alphanumeric() || b"-_.".contains(&byte)))
             });
+        }
+        if self.audit_engagement_id.is_none() {
+            self.audit_engagement_title = None;
         }
     }
 }
@@ -125,26 +140,41 @@ pub(crate) async fn list(
     let (mut tx, member) = access::workspace_operator(&state, &headers).await?;
     let Query(query) = query.map_err(|_| invalid())?;
     let before = query.before.as_deref().map(positive_id).transpose()?;
-    let cursor = if before.is_some() { "AND id < $3" } else { "" };
+    let cursor = if before.is_some() {
+        "AND a.id < $3"
+    } else {
+        ""
+    };
     let statement = format!(
-        "SELECT id::text AS id, occurred_at AS recorded_at, kind, member_id, check_id,
+        "SELECT a.id::text AS id, a.occurred_at AS recorded_at, a.kind, a.member_id, a.check_id,
                 {member}, {actor}, {previous_member},
-                external_finding_id, audit_engagement_id, audit_item_id,
-                control_id::text AS control_id, control_revision,
-                applicability_statement_id::text AS applicability_statement_id,
-                policy_id::text AS policy_id, policy_revision,
-                actor_member_id, previous_role, role, previous_member_id,
-                document_id::text AS document_id, document_version
-         FROM access_events WHERE workspace_id=$1 {cursor}
-         ORDER BY access_events.id DESC LIMIT $2",
-        member = format_args!("{} AS member", person_json("$1", "access_events.member_id")),
-        actor = format_args!(
-            "{} AS actor",
-            person_json("$1", "access_events.actor_member_id")
-        ),
+                a.external_finding_id, a.audit_engagement_id, a.audit_item_id,
+                a.control_id::text AS control_id, a.control_revision,
+                a.applicability_statement_id::text AS applicability_statement_id,
+                a.policy_id::text AS policy_id, a.policy_revision,
+                a.actor_member_id, a.previous_role, a.role, a.previous_member_id,
+                a.document_id::text AS document_id, a.document_version,
+                engagement.title AS audit_engagement_title,
+                reviewer.display_name AS reviewer_display_name,
+                change.reason AS access_change_reason,
+                CASE WHEN change.kind = 'extended' THEN change.ends_on END AS access_ends_on
+         FROM access_events a
+         LEFT JOIN audit_engagements engagement
+           ON (engagement.workspace_id, engagement.id) = (a.workspace_id, a.audit_engagement_id)
+         LEFT JOIN workspace_member_profiles reviewer
+           ON a.kind IN ('audit_reviewer_invited', 'audit_reviewer_removed')
+          AND (reviewer.workspace_id, reviewer.member_id) = (a.workspace_id, a.audit_item_id)
+         LEFT JOIN audit_engagement_access_changes change
+           ON a.kind IN ('audit_access_extended', 'audit_engagement_reopened')
+          AND (change.workspace_id, change.engagement_id, change.id::text)
+            = (a.workspace_id, a.audit_engagement_id, a.audit_item_id)
+         WHERE a.workspace_id=$1 {cursor}
+         ORDER BY a.id DESC LIMIT $2",
+        member = format_args!("{} AS member", person_json("$1", "a.member_id")),
+        actor = format_args!("{} AS actor", person_json("$1", "a.actor_member_id")),
         previous_member = format_args!(
             "{} AS previous_member",
-            person_json("$1", "access_events.previous_member_id")
+            person_json("$1", "a.previous_member_id")
         ),
     );
     let query = sqlx::query_as::<_, ActivityEvent>(&statement)

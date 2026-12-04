@@ -35,7 +35,7 @@ export default function EngagementGitHubWindow({
   const existingChecks = selections.filter((selection): selection is SampleCheck => selection.kind === "check");
   const existingCount = selections.length + (detail.manualEvidenceSelections?.length ?? 0)
     + (detail.prowlerEvidence?.length ?? 0) + Number(Boolean(detail.applicabilityStatement));
-  const canAttach = access.role === "operator" && !engagement.revokedAt && existingCount < 50;
+  const canAttach = access.role === "operator" && !engagement.revokedAt && engagement.state !== "completed" && existingCount < 50;
   const needsRefresh = staleDetail === detail;
 
   useLayoutEffect(() => () => request.current?.abort(), []);

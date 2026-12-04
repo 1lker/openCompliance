@@ -104,6 +104,41 @@ impl Fixture {
         })
     }
 
+    /// Creates an engagement with an access window that stays open for the whole test. When
+    /// `release` is set the audit team can open it, as an operator's release does.
+    async fn engagement(&self, mut body: Value, release: bool) -> (StatusCode, Value) {
+        let window = body.as_object_mut().unwrap();
+        window
+            .entry("accessStartsOn")
+            .or_insert(json!("2026-01-01"));
+        window.entry("accessEndsOn").or_insert(json!("2999-12-31"));
+        let (status, created) = call(
+            &self.app,
+            "/api/audit-engagements",
+            Some(&self.operator),
+            Some(body),
+        )
+        .await;
+        if status == StatusCode::CREATED && release {
+            let (status, released) = self.engagement_command(&created, "release").await;
+            assert_eq!(status, StatusCode::OK, "{released}");
+        }
+        (status, created)
+    }
+
+    async fn engagement_command(&self, engagement: &Value, command: &str) -> (StatusCode, Value) {
+        call(
+            &self.app,
+            &format!(
+                "/api/audit-engagements/{}/{command}",
+                engagement["id"].as_str().unwrap()
+            ),
+            Some(&self.operator),
+            Some(json!({"workspaceId":self.workspace,"memberId":"priya"})),
+        )
+        .await
+    }
+
     async fn create(&self, request: &str, name: &str, data_shared: &str, role: &str) -> Value {
         let (status, body) = call(
             &self.app,
@@ -823,13 +858,9 @@ async fn reviewer_reads_only_selected_vendors_and_other_roles_are_refused() {
             "selections":[],"vendorIds":vendors
         })
     };
-    let (status, created) = call(
-        &fx.app,
-        "/api/audit-engagements",
-        Some(&fx.operator),
-        Some(engagement("audit", json!([selected["id"]]))),
-    )
-    .await;
+    let (status, created) = fx
+        .engagement(engagement("audit", json!([selected["id"]])), true)
+        .await;
     assert_eq!(status, StatusCode::CREATED, "{created}");
     let (status, detail) = call(
         &fx.app,
@@ -913,29 +944,20 @@ async fn reviewer_reads_only_selected_vendors_and_other_roles_are_refused() {
         assert_eq!(status, StatusCode::CREATED, "{body}");
         body["vendor"]["id"].clone()
     };
-    let (status, _) = call(
-        &fx.app,
-        "/api/audit-engagements",
-        Some(&fx.operator),
-        Some(engagement("foreign-selection", json!([foreign_vendor]))),
-    )
-    .await;
+    let (status, _) = fx
+        .engagement(
+            engagement("foreign-selection", json!([foreign_vendor])),
+            true,
+        )
+        .await;
     assert_eq!(status, StatusCode::CONFLICT);
-    // A revoked engagement no longer grants the reviewer access.
-    let (status, _) = call(
-        &fx.app,
-        &format!(
-            "/api/audit-engagements/{}/revoke",
-            created["id"].as_str().unwrap()
-        ),
-        Some(&fx.operator),
-        Some(json!({"workspaceId":fx.workspace,"memberId":"priya"})),
-    )
-    .await;
+    // A revoked engagement no longer grants the reviewer access. It was their only engagement,
+    // so their audit sign-in ends with it.
+    let (status, _) = fx.engagement_command(&created, "revoke").await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(
         call(&fx.app, &selected_path, Some(&reviewer), None).await.0,
-        StatusCode::FORBIDDEN
+        StatusCode::UNAUTHORIZED
     );
     // Risk back links stay with operators.
     let request = Request::get("/api/program/risks/1/vendor-findings")
@@ -1114,17 +1136,16 @@ async fn reviewer_never_sees_the_risk_links_of_findings() {
         )
         .await;
     assert_eq!(status, StatusCode::CREATED);
-    let (status, _) = call(
-        &fx.app,
-        "/api/audit-engagements",
-        Some(&fx.operator),
-        Some(json!({
-            "workspaceId":fx.workspace,"memberId":"priya","requestId":"audit","title":"Audit",
-            "reviewerMemberId":"auditor","periodFrom":"2026-01-01","periodUntil":"2027-01-01",
-            "selections":[],"vendorIds":[vendor["id"]]
-        })),
-    )
-    .await;
+    let (status, _) = fx
+        .engagement(
+            json!({
+                "workspaceId":fx.workspace,"memberId":"priya","requestId":"audit","title":"Audit",
+                "reviewerMemberId":"auditor","periodFrom":"2026-01-01","periodUntil":"2027-01-01",
+                "selections":[],"vendorIds":[vendor["id"]]
+            }),
+            true,
+        )
+        .await;
     assert_eq!(status, StatusCode::CREATED);
     let path = format!("{VENDORS}/{}", vendor["id"].as_str().unwrap());
     let operator_finding = fx.read(&vendor).await["reviews"][0]["findings"][0].clone();
@@ -1370,18 +1391,17 @@ async fn reviewer_sees_only_the_examined_documents_shared_with_their_engagement(
     )
     .await;
     assert_eq!(status, StatusCode::CREATED, "{pinned}");
-    let (status, engagement) = call(
-        &fx.app,
-        "/api/audit-engagements",
-        Some(&fx.operator),
-        Some(json!({
-            "workspaceId":fx.workspace,"memberId":"priya","requestId":"audit","title":"Supplier audit",
-            "reviewerMemberId":"auditor","periodFrom":"2026-01-10","periodUntil":"2026-01-20",
-            "selections":[],"vendorIds":[vendor["id"]],
-            "documentVersionSelections":[{"controlId":control,"pinId":pinned["pin"]["id"]}]
-        })),
-    )
-    .await;
+    let (status, engagement) = fx
+        .engagement(
+            json!({
+                "workspaceId":fx.workspace,"memberId":"priya","requestId":"audit","title":"Supplier audit",
+                "reviewerMemberId":"auditor","periodFrom":"2026-01-10","periodUntil":"2026-01-20",
+                "selections":[],"vendorIds":[vendor["id"]],
+                "documentVersionSelections":[{"controlId":control,"pinId":pinned["pin"]["id"]}]
+            }),
+            true,
+        )
+        .await;
     assert_eq!(status, StatusCode::CREATED, "{engagement}");
 
     let path = format!("{VENDORS}/{}", vendor["id"].as_str().unwrap());
@@ -1416,4 +1436,92 @@ async fn reviewer_sees_only_the_examined_documents_shared_with_their_engagement(
     assert!(hidden["reviews"][0]["report"].is_null(), "{hidden}");
     assert_eq!(hidden["reviews"][0]["documentsNotShared"], 2);
     assert!(!hidden.to_string().contains("Ledger SOC 2 Type II report"));
+}
+
+/// Each engagement is judged on its own: a vendor stays readable to a reviewer while any open
+/// engagement they are on selects it, and is refused, and left out of their list, once the
+/// engagement that selected it has closed to them.
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_reviewer_loses_a_vendor_when_the_engagement_that_selected_it_closes_to_them() {
+    let fx = fixture(None).await;
+    let reviewer = sign_in(&fx.pool, &fx.app, &fx.workspace, "auditor", Role::Reviewer).await;
+    let cases = [
+        "current",
+        "removed",
+        "completed",
+        "ended",
+        "scheduled",
+        "unreleased",
+    ];
+    let mut vendors = Vec::new();
+    let mut engagements = Vec::new();
+    for case in cases {
+        let vendor = fx
+            .create(case, &format!("{case} processor"), "none", "processor")
+            .await;
+        let (starts_on, ends_on) = if case == "scheduled" {
+            ("2999-01-01", "2999-12-31")
+        } else {
+            ("2026-01-01", "2999-12-31")
+        };
+        let (status, engagement) = fx
+            .engagement(
+                json!({
+                    "workspaceId":fx.workspace,"memberId":"priya","requestId":case,"title":format!("{case} audit"),
+                    "reviewerMemberId":"auditor","periodFrom":"2026-01-01","periodUntil":"2027-01-01",
+                    "accessStartsOn":starts_on,"accessEndsOn":ends_on,
+                    "selections":[],"vendorIds":[vendor["id"]]
+                }),
+                case != "unreleased",
+            )
+            .await;
+        assert_eq!(status, StatusCode::CREATED, "{engagement}");
+        vendors.push(vendor);
+        engagements.push(engagement);
+    }
+    let engagement = |case: &str| &engagements[cases.iter().position(|c| *c == case).unwrap()];
+    let path = |case: &str| {
+        let vendor = &vendors[cases.iter().position(|c| *c == case).unwrap()];
+        format!("{VENDORS}/{}", vendor["id"].as_str().unwrap())
+    };
+
+    let (status, removed) = call(
+        &fx.app,
+        &format!(
+            "/api/audit-engagements/{}/reviewers/auditor/remove",
+            engagement("removed")["id"].as_str().unwrap()
+        ),
+        Some(&fx.operator),
+        Some(json!({"workspaceId":fx.workspace,"memberId":"priya"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{removed}");
+    let (status, completed) = fx
+        .engagement_command(engagement("completed"), "complete")
+        .await;
+    assert_eq!(status, StatusCode::OK, "{completed}");
+    sqlx::query(
+        "UPDATE audit_engagements SET access_ends_on = (now() AT TIME ZONE 'UTC')::date - 1
+         WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(&fx.workspace)
+    .bind(engagement("ended")["id"].as_str().unwrap())
+    .execute(&fx.pool)
+    .await
+    .unwrap();
+
+    let (status, body) = call(&fx.app, &path("current"), Some(&reviewer), None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    for case in &cases[1..] {
+        let (status, body) = call(&fx.app, &path(case), Some(&reviewer), None).await;
+        assert_eq!(
+            (status, body["error"].clone()),
+            (StatusCode::FORBIDDEN, json!("vendor_access_denied")),
+            "{case}"
+        );
+    }
+    let (status, page) = call(&fx.app, VENDORS, Some(&reviewer), None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(ids(&page["vendors"]), [vendors[0]["id"].as_str().unwrap()]);
 }

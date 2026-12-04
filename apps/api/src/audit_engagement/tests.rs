@@ -126,6 +126,18 @@ async fn capture(pool: &PgPool, workspace: &str, number: u64, merged_at: Option<
     captured.check_id
 }
 
+/// The operator releases the engagement's selections to its audit team.
+async fn release(app: &Router, operator: &str, engagement: &Value) -> Value {
+    let path = format!(
+        "{ENGAGEMENTS}/{}/release",
+        engagement["id"].as_str().unwrap()
+    );
+    let body = json!({"workspaceId":engagement["workspaceId"], "memberId":engagement["createdByMemberId"]});
+    let (status, released) = call(app, &path, operator, Some(body)).await;
+    assert_eq!(status, StatusCode::OK, "{released}");
+    released
+}
+
 async fn check_selection(app: &Router, operator: &str, id: &str) -> Value {
     let (status, response) = call(app, &format!("/api/checks/{id}/review"), operator, None).await;
     assert_eq!(status, StatusCode::OK, "{response}");
@@ -263,7 +275,7 @@ async fn engagement_shares_exact_evidence_and_period_with_effective_revocation()
     };
     let input = json!({
         "workspaceId":workspace, "memberId":"operator", "requestId":"audit-1", "title":"January sample",
-        "periodFrom":"2026-01-10", "periodUntil":"2026-01-20", "reviewerMemberId":"auditor",
+        "periodFrom":"2026-01-10", "accessStartsOn":"2026-01-01", "accessEndsOn":"2999-12-31", "periodUntil":"2026-01-20", "reviewerMemberId":"auditor",
         "selections":[manual, github, report_selection(0)]
     });
     let hidden = (StatusCode::NOT_FOUND, json!({"error":"not_found"}));
@@ -295,6 +307,7 @@ async fn engagement_shares_exact_evidence_and_period_with_effective_revocation()
     };
     assert_eq!(new.0, StatusCode::CREATED, "{}", new.1);
     assert_eq!(retried, (StatusCode::OK, new.1.clone()));
+    release(&app, &operator, &new.1).await;
     let id = new.1["id"].as_str().unwrap();
     let detail = format!("{ENGAGEMENTS}/{id}");
     let mut reordered = input.clone();
@@ -692,6 +705,11 @@ async fn engagement_shares_exact_evidence_and_period_with_effective_revocation()
         )
     );
 
+    let mut second = input;
+    second["requestId"] = json!("audit-2");
+    let (status, other) = call(&app, ENGAGEMENTS, &operator, Some(second.clone())).await;
+    assert_eq!(status, StatusCode::CREATED, "{other}");
+    let other = release(&app, &operator, &other).await;
     let revocation = json!({"workspaceId":workspace,"memberId":"operator"});
     let revoke_url = format!("{detail}/revoke");
     let first = call(&app, &revoke_url, &operator, Some(revocation.clone())).await;
@@ -727,10 +745,6 @@ async fn engagement_shares_exact_evidence_and_period_with_effective_revocation()
         call(&app, &thread, &operator, None).await.1["resolved"],
         true
     );
-    let mut second = input;
-    second["requestId"] = json!("audit-2");
-    let (status, other) = call(&app, ENGAGEMENTS, &operator, Some(second.clone())).await;
-    assert_eq!(status, StatusCode::CREATED, "{other}");
     let other_detail = format!("{ENGAGEMENTS}/{}", other["id"].as_str().unwrap());
     assert_eq!(
         call(
@@ -752,6 +766,9 @@ async fn engagement_shares_exact_evidence_and_period_with_effective_revocation()
         StatusCode::UNAUTHORIZED
     );
     let renewed = sign_in(&app, &pool, &workspace, "auditor", Role::Reviewer, None).await;
+    // Ending the auditor's workspace access also took them off the audit team.
+    let mut other = other;
+    other["activeReviewers"] = json!(0);
     assert_eq!(
         call(&app, ENGAGEMENTS, &operator, Some(second)).await,
         (StatusCode::OK, other)
@@ -830,13 +847,14 @@ async fn compact_handoff_can_fit_when_postgres_receipt_text_exceeds_the_download
         &operator,
         Some(json!({
             "workspaceId":workspace, "memberId":"operator", "requestId":"large-handoff",
-            "title":"Large sample", "periodFrom":"2026-01-10", "periodUntil":"2026-01-20",
+            "title":"Large sample", "periodFrom":"2026-01-10", "accessStartsOn":"2026-01-01", "accessEndsOn":"2999-12-31", "periodUntil":"2026-01-20",
             "reviewerMemberId":"auditor",
             "selections":[{"kind":"check","checkId":"large","evidenceRevisionDigest":digest}]
         })),
     )
     .await;
     assert_eq!(status, StatusCode::CREATED, "{engagement}");
+    release(&app, &operator, &engagement).await;
     let receipt_text_bytes: i32 = sqlx::query_scalar(
         "SELECT octet_length(evidence::text) FROM review_evidence_receipts
          WHERE workspace_id = $1 AND check_id = 'large'",
@@ -982,7 +1000,7 @@ async fn engagements_pin_manual_evidence_and_export_only_selected_records() {
     let selected = select(control, &in_period);
     let mut input = json!({
         "workspaceId":workspace, "memberId":"operator", "requestId":"manual-engagement",
-        "title":"Manual evidence sample", "periodFrom":"2026-01-10", "periodUntil":"2026-01-20",
+        "title":"Manual evidence sample", "periodFrom":"2026-01-10", "accessStartsOn":"2026-01-01", "accessEndsOn":"2999-12-31", "periodUntil":"2026-01-20",
         "reviewerMemberId":"auditor", "selections":[],
         "manualEvidenceSelections":[select(foreign_id, &foreign_record)]
     });
@@ -1006,6 +1024,7 @@ async fn engagements_pin_manual_evidence_and_export_only_selected_records() {
         call(&app, ENGAGEMENTS, &operator, Some(input)).await,
         (StatusCode::OK, engagement.clone())
     );
+    release(&app, &operator, &engagement).await;
     let base = format!("{ENGAGEMENTS}/{}", engagement["id"].as_str().unwrap());
     let (status, detail) = call(&app, &base, &auditor, None).await;
     assert_eq!(status, StatusCode::OK, "{detail}");
@@ -1199,13 +1218,21 @@ async fn engagements_pin_manual_evidence_and_export_only_selected_records() {
     )
     .await;
     assert_eq!(status, StatusCode::OK);
+    // Revoking the auditor's only engagement ends their access and their session with it.
+    let signed_out = (
+        StatusCode::UNAUTHORIZED,
+        json!({"error":"sign_in_required"}),
+    );
     assert_eq!(
         call(&app, &feedback_path, &auditor, Some(ask)).await,
-        hidden
+        signed_out
     );
-    assert_eq!(call(&app, &thread_path, &auditor, None).await, hidden);
-    assert_eq!(call(&app, &item_path, &auditor, None).await, hidden);
-    assert_eq!(call(&app, &export, &auditor, Some(binding)).await, hidden);
+    assert_eq!(call(&app, &thread_path, &auditor, None).await, signed_out);
+    assert_eq!(call(&app, &item_path, &auditor, None).await, signed_out);
+    assert_eq!(
+        call(&app, &export, &auditor, Some(binding)).await,
+        signed_out
+    );
     let (_, retained) = call(&app, &item_path, &operator, None).await;
     assert_eq!(retained["evidence"], in_period["evidence"]);
 }
@@ -1215,5 +1242,6 @@ mod document_versions;
 mod period;
 mod prowler;
 mod statement_receipt_links;
+mod team;
 
 mod github_window_sample;

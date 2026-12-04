@@ -8,6 +8,8 @@ import type {
   FeedbackSelection,
   AuditFeedbackKind,
   AuditSelection,
+  EngagementReviewer,
+  EngagementState,
   ExternalFinding,
   ExternalReport,
   ParsedEngagementParams,
@@ -129,6 +131,34 @@ export function prowlerRecord({ selection }: PinnedProwlerCandidate): PeriodReco
 }
 
 const PERIOD_STATES: ReadonlySet<unknown> = new Set<PeriodState>(["not_started", "in_progress", "ended"]);
+const ENGAGEMENT_STATES: ReadonlySet<unknown> = new Set<EngagementState>([
+  "draft", "access_scheduled", "released", "in_review", "completed", "access_ended", "reviewer_removed",
+]);
+
+function isCount(value: unknown): value is number {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+}
+
+function isOptionalTimestamp(value: unknown): value is string | null {
+  return value === null || isTimestamp(value);
+}
+
+function isOptionalText(value: unknown): value is string | null {
+  return value === null || typeof value === "string";
+}
+
+export function isEngagementReviewer(value: unknown): value is EngagementReviewer {
+  return isRecord(value)
+    && isNonEmptyString(value.memberId)
+    && isOptionalText(value.displayName)
+    && typeof value.lead === "boolean"
+    && isTimestamp(value.invitedAt)
+    && (value.invitedByMemberId === null || isNonEmptyString(value.invitedByMemberId))
+    && isOptionalText(value.invitedByDisplayName)
+    && isOptionalTimestamp(value.removedAt)
+    && isOptionalText(value.removedByDisplayName)
+    && typeof value.signedIn === "boolean";
+}
 
 export function isAuditEngagement(value: unknown): value is AuditEngagement {
   return isRecord(value)
@@ -136,7 +166,7 @@ export function isAuditEngagement(value: unknown): value is AuditEngagement {
     && isNonEmptyString(value.id)
     && isNonEmptyString(value.workspaceId)
     && isNonEmptyString(value.title)
-    && isNonEmptyString(value.reviewerMemberId)
+    && ENGAGEMENT_STATES.has(value.state)
     && isValidIsoDate(value.periodFrom)
     && isValidIsoDate(value.periodUntil)
     && isNonEmptyString(value.createdByMemberId)
@@ -145,6 +175,17 @@ export function isAuditEngagement(value: unknown): value is AuditEngagement {
     && (value.revokedByMemberId === undefined
       || value.revokedByMemberId === null
       || isNonEmptyString(value.revokedByMemberId))
+    && (value.accessStartsOn === null || isValidIsoDate(value.accessStartsOn))
+    && (value.accessEndsOn === null || isValidIsoDate(value.accessEndsOn))
+    && isOptionalTimestamp(value.releasedAt)
+    && isOptionalTimestamp(value.completedAt)
+    && isCount(value.activeReviewers)
+    && isCount(value.removedReviewers)
+    && isCount(value.reviewItems)
+    && isCount(value.itemsToReview)
+    && isOptionalText(value.invitedByDisplayName)
+    && (value.createdByDisplayName === undefined || isOptionalText(value.createdByDisplayName))
+    && (value.revokedByDisplayName === undefined || isOptionalText(value.revokedByDisplayName))
     && peopleOf(value, { reviewer: "reviewerMemberId", createdBy: "createdByMemberId", revokedBy: "revokedByMemberId" }) !== undefined;
 }
 
@@ -164,6 +205,7 @@ export function isAuditFeedbackEvent(value: unknown): value is AuditFeedbackEven
     && (value.message === undefined || value.message === null || typeof value.message === "string")
     && isNonEmptyString(value.authorMemberId)
     && (value.author === undefined || isPersonOf(value.author, value.authorMemberId))
+    && (value.authorDisplayName === undefined || isOptionalText(value.authorDisplayName))
     && isRole(value.authorRole)
     && isTimestamp(value.recordedAt);
 }

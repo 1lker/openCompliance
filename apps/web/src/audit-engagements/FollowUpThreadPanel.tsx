@@ -12,7 +12,6 @@ import { TextArea } from "@astryxdesign/core/TextArea";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
-import { personInSentence } from "../program-scope/ScopeRecords";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import { FeedbackKindBadge, ThreadStatusBadge } from "./EngagementBadges";
 import {
@@ -22,6 +21,7 @@ import {
   isValidFeedbackText,
   roleLabel,
 } from "./helpers";
+import { FeedbackAuthor } from "./EngagementFeedbackSection";
 import { recordAuditEngagementFeedback } from "./transport";
 import { EngagementApiError, type AuditEngagement, type FeedbackSelection } from "./types";
 import { useFollowUpThread } from "./useEngagementFeedback";
@@ -283,9 +283,7 @@ export function FollowUpThreadPanel({
           <VStack gap={2} className="engagements-subpanel">
             <HStack gap={2} justify="between" vAlign="center" wrap="wrap">
               <HStack gap={2} wrap="wrap" vAlign="center">
-                <Text type="supporting" color="secondary">
-                  <bdi>{personInSentence(thread.followUp.author ?? thread.followUp.authorMemberId)}</bdi>
-                </Text>
+                <FeedbackAuthor memberId={thread.followUp.authorMemberId} person={thread.followUp.author} displayName={thread.followUp.authorDisplayName} />
                 <Badge variant="neutral" label={roleLabel(thread.followUp.authorRole)} />
                 <Text type="supporting" color="secondary">
                   <CheckTimestamp value={thread.followUp.recordedAt} />
@@ -311,9 +309,7 @@ export function FollowUpThreadPanel({
                   label={
                     <HStack gap={2} wrap="wrap" vAlign="center">
                       <FeedbackKindBadge kind={entry.kind} />
-                      <Text type="supporting" color="secondary">
-                        <bdi>{personInSentence(entry.author ?? entry.authorMemberId)}</bdi>
-                      </Text>
+                      <FeedbackAuthor memberId={entry.authorMemberId} person={entry.author} displayName={entry.authorDisplayName} />
                       <Badge variant="neutral" label={roleLabel(entry.authorRole)} />
                     </HStack>
                   }

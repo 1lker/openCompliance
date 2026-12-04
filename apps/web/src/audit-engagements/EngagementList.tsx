@@ -6,9 +6,23 @@ import { VStack } from "@astryxdesign/core/VStack";
 import type { RefObject } from "react";
 import type { WorkspaceAccess } from "../api";
 import { CalendarDate, formatCalendarDate } from "../WorkspaceOverview";
-import { EngagementAccessState, EngagementPeriodState } from "./EngagementStates";
+import { DateText } from "../ui/DateText";
+import { EngagementLifecycleState, engagementStateText } from "./EngagementStates";
 import type { AuditEngagement } from "./types";
-import { personInSentence } from "../program-scope/ScopeRecords";
+
+/** The audit team as people counts, with removals kept visible: `2 reviewers · 1 removed`. */
+export function teamSummary({ activeReviewers, removedReviewers }: AuditEngagement): string {
+  const current = activeReviewers === 0
+    ? "No reviewers"
+    : `${activeReviewers} ${activeReviewers === 1 ? "reviewer" : "reviewers"}`;
+  return removedReviewers > 0 ? `${current} · ${removedReviewers} removed` : current;
+}
+
+/** When the audit team's access ends, or that the engagement has no access window. */
+export function AccessEndText({ engagement }: { engagement: AuditEngagement }) {
+  if (!engagement.accessEndsOn) return <>No access end date</>;
+  return <>Access ends <DateText value={engagement.accessEndsOn} /></>;
+}
 
 export function EngagementList({
   access,
@@ -17,9 +31,7 @@ export function EngagementList({
   creating,
   nextAfter,
   loadingMore,
-  newButtonRef,
   selectedRowButtonRef,
-  onStartCreate,
   onSelectEngagement,
   onLoadMore,
 }: {
@@ -29,9 +41,7 @@ export function EngagementList({
   creating: boolean;
   nextAfter: string | null;
   loadingMore: boolean;
-  newButtonRef: RefObject<HTMLButtonElement | null>;
   selectedRowButtonRef: RefObject<HTMLButtonElement | null>;
-  onStartCreate: () => void;
   onSelectEngagement: (engagement: AuditEngagement) => void;
   onLoadMore: () => void;
 }) {
@@ -39,16 +49,6 @@ export function EngagementList({
     <VStack as="section" gap={0} aria-labelledby="engagements-list-heading" className="engagements-panel">
       <div className="engagements-panel-header">
         <Heading level={2} id="engagements-list-heading">Engagements</Heading>
-        {access.role === "operator" && (
-          <Button
-            ref={newButtonRef}
-            label="New engagement"
-            variant="primary"
-            size="sm"
-            className="engagements-touch-action"
-            onClick={onStartCreate}
-          />
-        )}
       </div>
 
       {engagements.length > 0 ? (
@@ -73,8 +73,9 @@ export function EngagementList({
                       label={[
                         engagement.title,
                         `${formatCalendarDate(engagement.periodFrom)} to ${formatCalendarDate(engagement.periodUntil)}`,
-                        access.role === "operator" && personInSentence(engagement.reviewer ?? engagement.reviewerMemberId),
-                      ].filter(Boolean).join(" ")}
+                        access.role === "operator" && teamSummary(engagement),
+                        engagementStateText(engagement),
+                      ].filter(Boolean).join(", ")}
                       variant={selected ? "secondary" : "ghost"}
                       width="100%"
                       className="engagements-trigger"
@@ -94,7 +95,7 @@ export function EngagementList({
                         </Text>{" "}
                         {access.role === "operator" && (
                           <Text type="supporting" color={selected ? "primary" : "secondary"} display="block">
-                            <bdi>{personInSentence(engagement.reviewer ?? engagement.reviewerMemberId)}</bdi>
+                            {teamSummary(engagement)}
                           </Text>
                         )}
                       </VStack>
@@ -105,11 +106,11 @@ export function EngagementList({
               {
                 key: "status",
                 header: "Status",
-                width: pixel(152),
+                width: pixel(168),
                 renderCell: (engagement) => (
                   <VStack gap={1}>
-                    <EngagementAccessState revoked={Boolean(engagement.revokedAt)} />
-                    <EngagementPeriodState state={engagement.periodState} />
+                    <EngagementLifecycleState engagement={engagement} />
+                    <Text type="supporting" color="secondary"><AccessEndText engagement={engagement} /></Text>
                   </VStack>
                 ),
               },

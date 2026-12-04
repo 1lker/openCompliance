@@ -4,6 +4,7 @@ import type { Control } from "../src/controls/transport";
 import type { components } from "../src/generated/schema";
 import { mockPeriodPreview } from "./periodPreviewMock";
 import { scanAccessibility } from "./support/accessibility";
+import { releasedTeam } from "./support/auditTeam";
 import { routeChecks } from "./support/checkRoutes";
 import { person } from "./support/people";
 
@@ -36,7 +37,7 @@ const engagement: AuditEngagement = {
   id: "audit-prowler-1",
   workspaceId: "alpha",
   title: "Q1 AWS S3 Scanner Review",
-  reviewerMemberId: "auditor",
+  ...releasedTeam,
   createdByMemberId: "operator",
   reviewer: person("auditor", "Daniel Okafor"),
   createdBy: person("operator", "Priya Shah"),
@@ -223,13 +224,13 @@ async function mockBaseWorkspace(
 
 async function openFilledCreateForm(page: Page): Promise<Locator> {
   await page.goto("/?view=engagements");
-  await page.getByRole("button", { name: "New engagement", exact: true }).click();
-  const form = page.getByRole("region", { name: "Create audit engagement", exact: true });
+  await page.getByRole("button", { name: "Create engagement", exact: true }).click();
+  const form = page.getByRole("dialog", { name: "Create audit engagement" });
   await form.getByLabel("Engagement title").fill(engagement.title);
-  await form.getByRole("combobox", { name: /^Reviewer/ }).click();
-  await page.getByRole("option", { name: `${reviewer.memberId} · Reviewer`, exact: true }).click();
-  await form.getByLabel("Period start (UTC, inclusive)").fill(engagement.periodFrom);
-  await form.getByLabel("Period end (UTC, exclusive)").fill(engagement.periodUntil);
+  await form.getByLabel("Audit period start").fill(engagement.periodFrom);
+  await form.getByLabel("Audit period end").fill(engagement.periodUntil);
+  await form.getByLabel("Access starts").fill("2026-12-01");
+  await form.getByLabel("Access ends").fill("2027-12-31");
   return form;
 }
 
@@ -349,10 +350,10 @@ test("operator selects retained Prowler evidence by exact control revision, enfo
   await expectNoHorizontalOverflow(page);
 
   // Moving period start past observedAt while confirmation is open immediately blocks pinning.
-  await form.getByLabel("Period start (UTC, inclusive)").fill("2026-01-26");
+  await form.getByLabel("Audit period start").fill("2026-01-26");
   await expect(confirm.getByRole("button", { name: "Pin Prowler result", exact: true })).toBeDisabled();
   await expect(confirm.getByText("This Prowler result is outside the selected UTC period and cannot be pinned.")).toBeVisible();
-  await form.getByLabel("Period start (UTC, inclusive)").fill(engagement.periodFrom);
+  await form.getByLabel("Audit period start").fill(engagement.periodFrom);
   await expect(confirm.getByRole("button", { name: "Pin Prowler result", exact: true })).toBeEnabled();
 
   await confirm.getByRole("button", { name: "Pin Prowler result", exact: true }).click();
@@ -370,7 +371,7 @@ test("operator selects retained Prowler evidence by exact control revision, enfo
   // with the server's answer before submitting; submitting names it as refused and keeps the input.
   const submit = form.getByRole("button", { name: "Create engagement", exact: true });
   const selectedItems = form.locator('[aria-label="Selected evidence items"]');
-  await form.getByLabel("Period start (UTC, inclusive)").fill("2026-01-02");
+  await form.getByLabel("Audit period start").fill("2026-01-02");
   await expect(selectedItems.getByText("Observed 1 Jan 2026 · outside period", { exact: true })).toBeVisible();
   await expect(selectedItems.getByText("Observed 25 Jan 2026 · in period", { exact: true })).toBeVisible();
   await submit.click();
@@ -383,7 +384,7 @@ test("operator selects retained Prowler evidence by exact control revision, enfo
   await expect(refusedRow).toBeFocused();
   expect(refusedWrites).toHaveLength(1);
   expect(refusedWrites[0]?.prowlerEvidenceSelections).toHaveLength(2);
-  await form.getByLabel("Period start (UTC, inclusive)").fill(engagement.periodFrom);
+  await form.getByLabel("Audit period start").fill(engagement.periodFrom);
   await expect(selectedItems.getByText("Observed 1 Jan 2026 · in period", { exact: true })).toBeVisible();
   await expect(submit).toBeEnabled();
 
@@ -419,7 +420,7 @@ test("operator selects retained Prowler evidence by exact control revision, enfo
     memberId: operator.memberId,
     requestId: expect.stringMatching(/^eng-/),
     title: engagement.title,
-    reviewerMemberId: reviewer.memberId,
+    accessStartsOn: "2026-12-01", accessEndsOn: "2027-12-31",
     periodFrom: engagement.periodFrom,
     periodUntil: engagement.periodUntil,
     selections: [],
@@ -720,7 +721,7 @@ test("assigned reviewer inspects frozen Prowler projections with zero operator c
   await expect(page.getByText("secret-req-id-must-not-render")).toHaveCount(0);
   await expect(page.getByText("compliant-must-not-render")).toHaveCount(0);
   await expect(pinned.getByRole("link")).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "New engagement" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Create engagement", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Revoke engagement" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Record disposition" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Open follow-up" })).toHaveCount(0);
@@ -908,8 +909,8 @@ test("blocks Prowler catalog requests in the demo workspace and shows clean unav
   );
 
   await page.goto("/?view=engagements");
-  await page.getByRole("button", { name: "New engagement", exact: true }).click();
-  const demoForm = page.getByRole("region", { name: "Create audit engagement", exact: true });
+  await page.getByRole("button", { name: "Create engagement", exact: true }).click();
+  const demoForm = page.getByRole("dialog", { name: "Create audit engagement" });
   await demoForm.getByRole("button", { name: "Choose Prowler results", exact: true }).click();
   await expect(
     demoForm.getByText("Prowler scanner results are unavailable in the demo workspace."),

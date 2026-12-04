@@ -3,6 +3,7 @@ import type { WorkspaceAccess } from "../src/api";
 import type { CreateAuditEngagement } from "../src/audit-engagements/types";
 import type { components } from "../src/generated/schema";
 import { scanAccessibility } from "./support/accessibility";
+import { releasedTeam } from "./support/auditTeam";
 import { routeChecks } from "./support/checkRoutes";
 import { person } from "./support/people";
 
@@ -10,8 +11,7 @@ const operator = { workspaceId: "audit-scope", memberId: "operator", role: "oper
 const reviewer = { ...operator, memberId: "reviewer", role: "reviewer" } satisfies WorkspaceAccess;
 const engagement = {
   id: "audit-statement-1", workspaceId: operator.workspaceId, title: "Review the saved program statement",
-  reviewerMemberId: reviewer.memberId, createdByMemberId: operator.memberId,
-  reviewer: person(reviewer.memberId, "Daniel Okafor"), createdBy: person(operator.memberId, "Priya Shah"),
+  ...releasedTeam, createdByMemberId: operator.memberId, createdBy: person(operator.memberId, "Priya Shah"),
   periodFrom: "2026-10-01", periodUntil: "2026-11-01", periodState: "ended", createdAt: "2026-12-01T12:30:00Z",
 } satisfies components["schemas"]["AuditEngagement"];
 const statement = {
@@ -69,13 +69,13 @@ test("pins a single saved statement explicitly and retries the exact statement-o
   });
 
   await page.goto("/?view=engagements");
-  await page.getByRole("button", { name: "New engagement" }).click();
-  const form = page.getByRole("region", { name: "Create audit engagement" });
+  await page.getByRole("button", { name: "Create engagement", exact: true }).click();
+  const form = page.getByRole("dialog", { name: "Create audit engagement" });
   await form.getByLabel("Engagement title").fill(engagement.title);
-  await form.getByRole("combobox", { name: /^Reviewer/ }).click();
-  await page.getByRole("option", { name: `${reviewer.memberId} · Reviewer`, exact: true }).click();
-  await form.getByLabel("Period start (UTC, inclusive)").fill(engagement.periodFrom);
-  await form.getByLabel("Period end (UTC, exclusive)").fill(engagement.periodUntil);
+  await form.getByLabel("Audit period start").fill(engagement.periodFrom);
+  await form.getByLabel("Audit period end").fill(engagement.periodUntil);
+  await form.getByLabel("Access starts").fill("2026-12-01");
+  await form.getByLabel("Access ends").fill("2027-12-31");
   const submit = form.getByRole("button", { name: "Create engagement", exact: true });
   await expect(submit).toBeDisabled();
   expect(cursors).toEqual([]);
@@ -99,7 +99,7 @@ test("pins a single saved statement explicitly and retries the exact statement-o
   expect(writes[1]).toEqual(writes[0]);
   expect(writes[0]).toEqual({
     workspaceId: operator.workspaceId, memberId: operator.memberId, requestId: expect.stringMatching(/^eng-/),
-    title: engagement.title, reviewerMemberId: reviewer.memberId, periodFrom: engagement.periodFrom, periodUntil: engagement.periodUntil,
+    title: engagement.title, accessStartsOn: "2026-12-01", accessEndsOn: "2027-12-31", periodFrom: engagement.periodFrom, periodUntil: engagement.periodUntil,
     selections: [], applicabilityStatementId: statement.id,
   });
   expect(cursors.filter((cursor) => cursor !== null)).toEqual(["17"]);

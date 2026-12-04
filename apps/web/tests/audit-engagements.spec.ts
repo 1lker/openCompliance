@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { mockPeriodPreview } from "./periodPreviewMock";
 import { scanAccessibility } from "./support/accessibility";
+import { releasedTeam } from "./support/auditTeam";
 import { routeChecks } from "./support/checkRoutes";
 
 const scope = { workspaceId: "alpha", memberId: "operator" };
@@ -96,7 +97,7 @@ test("operator creates engagement with period checks, stable requestId retry, im
       id: "eng-older",
       workspaceId: "alpha",
       title: "Prior Q4 engagement",
-      reviewerMemberId: "auditor",
+      ...releasedTeam,
       periodFrom: "2025-10-01",
       periodUntil: "2025-12-31",
       createdByMemberId: "operator",
@@ -183,7 +184,7 @@ test("operator creates engagement with period checks, stable requestId retry, im
         id: "eng-new",
         workspaceId: "alpha",
         title: body.title,
-        reviewerMemberId: body.reviewerMemberId,
+        ...releasedTeam, accessStartsOn: body.accessStartsOn, accessEndsOn: body.accessEndsOn,
         periodFrom: body.periodFrom,
         periodUntil: body.periodUntil,
         createdByMemberId: "operator",
@@ -258,19 +259,17 @@ test("operator creates engagement with period checks, stable requestId retry, im
   });
 
   await page.goto("/?view=engagements");
-  await expect(page.getByRole("button", { name: "New engagement" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Create engagement", exact: true })).toBeVisible();
   await expectNoHorizontalOverflow(page);
 
-  await page.getByRole("button", { name: "New engagement" }).click();
-  await expect(page.getByRole("heading", { name: "Create audit engagement" })).toBeFocused();
+  await page.getByRole("button", { name: "Create engagement", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: "Create audit engagement" })).toBeVisible();
 
   await page.getByLabel("Engagement title").fill("January sample");
-  const reviewerSelector = page.getByRole("combobox", { name: /^Reviewer/ });
-  await reviewerSelector.click();
-  await page.getByRole("option", { name: "auditor · Reviewer", exact: true }).click();
-  await expect(reviewerSelector).toContainText("auditor");
-  await page.getByLabel("Period start (UTC, inclusive)").fill("2026-01-10");
-  await page.getByLabel("Period end (UTC, exclusive)").fill("2026-01-20");
+  await page.getByLabel("Audit period start").fill("2026-01-10");
+  await page.getByLabel("Audit period end").fill("2026-01-20");
+  await page.getByLabel("Access starts").fill("2026-12-01");
+  await page.getByLabel("Access ends").fill("2027-12-31");
 
   // Checks picker indicates period coverage and resolves exact digest from /api/checks/{id}/review
   await expect(page.getByText("Checked 12 Jan 2026 · in period")).toBeVisible();
@@ -286,24 +285,25 @@ test("operator creates engagement with period checks, stable requestId retry, im
 
   // Manual exact-selection input also adds & deduplicates
   await page.getByRole("radio", { name: "Manual input" }).click();
-  await page.getByLabel("Check ID").fill("check-manual");
-  await page.getByLabel("Evidence revision digest").fill(digestB);
+  const drawer = page.getByRole("dialog", { name: "Create audit engagement" });
+  await drawer.getByLabel("Check ID").fill("check-manual");
+  await drawer.getByLabel("Evidence revision digest").fill(digestB);
   await page.getByRole("button", { name: "Add exact selection" }).click();
   await expect(page.getByText("Pin evidence selections (3 / 50)")).toBeVisible();
   await page.getByRole("button", { name: "Remove Check check-manual" }).click();
   await expect(page.getByText("Pin evidence selections (2 / 50)")).toBeVisible();
 
   // First attempt fails -> retry sends identical requestId
-  await page.getByRole("button", { name: "Create engagement" }).click();
+  await page.getByRole("dialog", { name: "Create audit engagement" }).getByRole("button", { name: "Create engagement" }).click();
   await expect(page.getByText("Could not create the audit engagement. Try again.")).toBeVisible();
-  await page.getByRole("button", { name: "Create engagement" }).click();
+  await page.getByRole("dialog", { name: "Create audit engagement" }).getByRole("button", { name: "Create engagement" }).click();
 
   expect(createdRequests).toHaveLength(2);
   expect(createdRequests[0]?.requestId).toBe(createdRequests[1]?.requestId);
   expect(String(createdRequests[0]?.requestId)).toMatch(/^[a-z0-9_-]{1,64}$/);
 
   // Create form retires immediately even when the subsequent list GET refresh fails
-  await expect(page.getByRole("heading", { name: "Create audit engagement" })).toHaveCount(0);
+  await expect(page.getByRole("dialog", { name: "Create audit engagement" })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "January sample" })).toBeVisible();
   await expect(page.getByText("Engagements list could not be refreshed")).toBeVisible();
 
@@ -314,13 +314,15 @@ test("operator creates engagement with period checks, stable requestId retry, im
 
   // Export handoff & revoke engagement while retaining operator read-only inspection
   await page.getByRole("button", { name: "Export handoff" }).click();
-  await page.getByRole("button", { name: "Revoke engagement" }).click();
-  const dialog = page.getByRole("alertdialog", { name: "Revoke engagement access?" });
+  await page.getByRole("button", { name: "More engagement actions" }).click();
+  await page.getByRole("menuitem", { name: "Revoke engagement" }).click();
+  const dialog = page.getByRole("alertdialog", { name: "Revoke January sample?" });
   await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Cancel" })).toBeFocused();
   await dialog.getByRole("button", { name: "Revoke engagement" }).click();
 
   await expect(page.getByText("Engagement revoked")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Revoke engagement" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "More engagement actions" })).toHaveCount(0);
   await expectAccessible(page);
   await expectNoHorizontalOverflow(page);
 });
@@ -403,7 +405,7 @@ test("reviewer inspects pinned evidence strictly via engagement routes, handles 
               id: "eng-1",
               workspaceId: "alpha",
               title: "January audit",
-              reviewerMemberId: "auditor",
+              ...releasedTeam,
               periodFrom: "2026-01-10",
               periodUntil: "2026-01-20",
               createdByMemberId: "operator",
@@ -425,7 +427,7 @@ test("reviewer inspects pinned evidence strictly via engagement routes, handles 
           id: "eng-1",
           workspaceId: "alpha",
           title: "January audit",
-          reviewerMemberId: "auditor",
+          ...releasedTeam,
           periodFrom: "2026-01-10",
           periodUntil: "2026-01-20",
           createdByMemberId: "operator",
@@ -541,7 +543,7 @@ test("reviewer inspects pinned evidence strictly via engagement routes, handles 
   });
 
   await page.goto("/?view=engagements");
-  await expect(page.getByRole("button", { name: "New engagement" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Create engagement", exact: true })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Production change approval" })).toBeVisible();
   expect(forbiddenCalls).toBe(0);
 
@@ -612,7 +614,7 @@ test("clears stale engagement state on access mismatch, handles direct URL 404, 
           id: "eng-foreign",
           workspaceId: "beta",
           title: "Foreign engagement",
-          reviewerMemberId: "other-auditor",
+          ...releasedTeam,
           periodFrom: "2026-01-01",
           periodUntil: "2026-01-31",
           createdByMemberId: "operator",
@@ -672,7 +674,7 @@ test("withholds cached engagements until the new same-session scope is loaded", 
     id: "eng-permitted",
     workspaceId: reviewerScope.workspaceId,
     title: "Permitted engagement",
-    reviewerMemberId: reviewerScope.memberId,
+    ...releasedTeam,
     periodFrom: "2026-01-01",
     periodUntil: "2026-01-31",
     createdByMemberId: "operator",
@@ -725,7 +727,7 @@ test("displays pinned evidence 404 error without infinite refetch loop when enga
     id: "eng-404-evidence",
     workspaceId: "alpha",
     title: "Evidence 404 probe",
-    reviewerMemberId: "auditor",
+    ...releasedTeam,
     periodFrom: "2026-01-10",
     periodUntil: "2026-01-20",
     createdByMemberId: "operator",

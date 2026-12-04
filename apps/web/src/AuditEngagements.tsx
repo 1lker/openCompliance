@@ -4,10 +4,11 @@ import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { CheckTimestamp } from "./WorkspaceOverview";
-import { CreateEngagementForm } from "./audit-engagements/CreateEngagementForm";
+import { CreateEngagementDrawer } from "./audit-engagements/CreateEngagementForm";
 import { EngagementsSkeleton } from "./audit-engagements/EngagementBadges";
 import { EngagementDetailSheet } from "./audit-engagements/EngagementDetailSheet";
 import { EngagementList } from "./audit-engagements/EngagementList";
+import { ReviewerStartList } from "./audit-engagements/ReviewerStartList";
 import { buildEngagementsSearch, parseEngagementParams } from "./audit-engagements/helpers";
 import type { AuditEngagementsProps, AuditSelection } from "./audit-engagements/types";
 import { useAuditEngagements } from "./audit-engagements/useAuditEngagements";
@@ -15,13 +16,17 @@ import "./audit-engagements/audit-engagements.css";
 
 export type { AuditEngagementsProps };
 
+/** The page header's create action; focus returns to it when the create drawer closes. */
+export const CREATE_ENGAGEMENT_BUTTON_ID = "create-audit-engagement";
+
 export default function AuditEngagements({
   access,
   search,
   verifyingNavigation = false,
+  createRequest = 0,
   onNavigateSearch,
   onAccessChange,
-}: AuditEngagementsProps) {
+}: AuditEngagementsProps & { createRequest?: number }) {
   const { engagementId: requestedEngagementId, item: requestedItem, followUpId: requestedFollowUpId } = useMemo(
     () => parseEngagementParams(search),
     [search],
@@ -33,8 +38,7 @@ export default function AuditEngagements({
   const [sampleFocusSearch, setSampleFocusSearch] = useState<string>();
 
   const detailHeadingRef = useRef<HTMLHeadingElement>(null);
-  const createHeadingRef = useRef<HTMLHeadingElement>(null);
-  const newButtonRef = useRef<HTMLButtonElement>(null);
+  const seenCreateRequest = useRef(createRequest);
   const selectedRowButtonRef = useRef<HTMLButtonElement>(null);
   const focusedInitialDetail = useRef(false);
 
@@ -60,17 +64,22 @@ export default function AuditEngagements({
   }, [access.memberId, access.role, access.workspaceId]);
 
   useEffect(() => {
+    if (createRequest === seenCreateRequest.current) return;
+    seenCreateRequest.current = createRequest;
+    if (access.role === "operator") setCreating(true);
+  }, [access.role, createRequest]);
+
+  useEffect(() => {
     if (
       !verifyingNavigation
       && requestedEngagementId
       && !focusedInitialDetail.current
       && !loading
-      && !creating
     ) {
       focusedInitialDetail.current = true;
       setFocusDetailOnLoad(true);
     }
-  }, [creating, loading, requestedEngagementId, verifyingNavigation]);
+  }, [loading, requestedEngagementId, verifyingNavigation]);
 
   const handleHeadingFocused = useCallback(() => setFocusDetailOnLoad(false), []);
   const focusSelectedEvidence = useCallback((heading: HTMLHeadingElement | null) => {
@@ -118,42 +127,64 @@ export default function AuditEngagements({
 
   const emptyState = (
     <EmptyState
-      title={access.role === "operator" ? "No audit engagements yet" : "No audit engagements assigned"}
+      title={access.role === "operator" ? "No audit engagements yet" : "No audits yet"}
       description={
         access.role === "operator"
-          ? "Create a scoped engagement to share selected records with a reviewer."
-          : "An operator in this workspace shares an audit engagement with you. It appears here with its audit period and the records it covers."
+          ? "Create an engagement with the records the audit team reviews, then invite the team and release it."
+          : "An operator of this workspace invites you to an audit here. It appears with its audit period, your access dates and what needs your review."
       }
       headingLevel={2}
-      actions={
-        access.role === "operator" ? (
-          <Button label="Create engagement" variant="primary" onClick={() => setCreating(true)} />
-        ) : undefined
-      }
     />
   );
 
-  let detailPane: ReactNode;
-  if (creating && access.role === "operator") {
-    detailPane = (
-      <CreateEngagementForm
-        access={access}
-        headingRef={createHeadingRef}
-        onCreated={(created) => {
-          setCreating(false);
-          prependEngagement(created);
-          onNavigateSearch(buildEngagementsSearch({ engagementId: created.id }));
-          reloadEngagements();
-          setDetailRefreshNonce((value) => value + 1);
-        }}
-        onCancel={() => {
-          setCreating(false);
-          window.requestAnimationFrame(() => newButtonRef.current?.focus());
-        }}
-        onAuthFailure={handleAuthFailure}
-      />
+  const createDrawer = access.role === "operator" && (
+    <CreateEngagementDrawer
+      isOpen={creating}
+      access={access}
+      onCreated={(created) => {
+        setCreating(false);
+        prependEngagement(created);
+        onNavigateSearch(buildEngagementsSearch({ engagementId: created.id }));
+        reloadEngagements();
+        setDetailRefreshNonce((value) => value + 1);
+      }}
+      onCancel={() => {
+        setCreating(false);
+        window.requestAnimationFrame(() => document.getElementById(CREATE_ENGAGEMENT_BUTTON_ID)?.focus());
+      }}
+      onAuthFailure={handleAuthFailure}
+    />
+  );
+
+  // A reviewer with several engagements starts on the list of them; one engagement opens directly.
+  if (access.role === "reviewer" && !requestedEngagementId && engagements.length > 1) {
+    return (
+      <VStack gap={4} className="engagements-workspace">
+        {stale && loadedAt && (
+          <Banner
+            status="warning"
+            role="status"
+            title="Engagements list could not be refreshed"
+            description={<>Showing results loaded at <CheckTimestamp value={loadedAt} />.</>}
+            endContent={<Button label="Retry" onClick={reloadEngagements} />}
+          />
+        )}
+        <ReviewerStartList
+          engagements={engagements}
+          nextAfter={nextAfter}
+          loadingMore={loadingMore}
+          onOpen={(engagement) => {
+            setFocusDetailOnLoad(true);
+            onNavigateSearch(buildEngagementsSearch({ engagementId: engagement.id }));
+          }}
+          onLoadMore={() => void loadMoreEngagements()}
+        />
+      </VStack>
     );
-  } else if (activeEngagementId) {
+  }
+
+  let detailPane: ReactNode;
+  if (activeEngagementId) {
     detailPane = (
       <EngagementDetailSheet
         key={`${access.workspaceId}:${access.memberId}:${access.role}:${activeEngagementId}`}
@@ -207,7 +238,7 @@ export default function AuditEngagements({
   }
 
   // A reviewer with nothing assigned has no list to show: one empty state says what happens next.
-  const onlyEmptyState = !creating && !activeEngagementId && access.role !== "operator";
+  const onlyEmptyState = !activeEngagementId;
 
   return (
     <VStack gap={4} className="engagements-workspace">
@@ -236,14 +267,11 @@ export default function AuditEngagements({
             access={access}
             engagements={engagements}
             activeEngagementId={activeEngagementId}
-            creating={creating}
+            creating={false}
             nextAfter={nextAfter}
             loadingMore={loadingMore}
-            newButtonRef={newButtonRef}
             selectedRowButtonRef={selectedRowButtonRef}
-            onStartCreate={() => setCreating(true)}
             onSelectEngagement={(engagement) => {
-              setCreating(false);
               setFocusDetailOnLoad(true);
               onNavigateSearch(buildEngagementsSearch({ engagementId: engagement.id }), {
                 replace: true,
@@ -255,6 +283,7 @@ export default function AuditEngagements({
           {detailPane}
         </div>
       )}
+      {createDrawer}
     </VStack>
   );
 }

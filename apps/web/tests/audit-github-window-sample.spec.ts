@@ -5,6 +5,7 @@ import type { CollectionWindow, SampleCheck, WindowSample } from "../src/audit-e
 import type { CreateAuditEngagement } from "../src/audit-engagements/types";
 import type { components } from "../src/generated/schema";
 import { scanAccessibility } from "./support/accessibility";
+import { releasedTeam } from "./support/auditTeam";
 import { routeChecks } from "./support/checkRoutes";
 import { person } from "./support/people";
 
@@ -12,8 +13,7 @@ const operator = { workspaceId: "sample-fixture", memberId: "operator", role: "o
 const reviewer = { ...operator, memberId: "reviewer", role: "reviewer" } satisfies WorkspaceAccess;
 const engagement: components["schemas"]["AuditEngagement"] = {
   id: "window-audit", title: "Review the sampled changes", workspaceId: operator.workspaceId,
-  reviewerMemberId: reviewer.memberId, createdByMemberId: operator.memberId,
-  reviewer: person(reviewer.memberId, "Daniel Okafor"), createdBy: person(operator.memberId, "Priya Shah"),
+  ...releasedTeam, createdByMemberId: operator.memberId, createdBy: person(operator.memberId, "Priya Shah"),
   periodFrom: "2026-10-01", periodUntil: "2026-11-01", periodState: "ended", createdAt: "2026-11-02T12:30:00Z",
 };
 const check: Check = {
@@ -52,13 +52,13 @@ async function mockWorkspace(page: Page, access: WorkspaceAccess, checks: Check[
 
 async function formFor(page: Page) {
   await page.goto("/?view=engagements");
-  await page.getByRole("button", { name: "New engagement" }).click();
-  const form = page.getByRole("region", { name: "Create audit engagement" });
+  await page.getByRole("button", { name: "Create engagement", exact: true }).click();
+  const form = page.getByRole("dialog", { name: "Create audit engagement" });
   await form.getByLabel("Engagement title").fill(engagement.title);
-  await form.getByRole("combobox", { name: /^Reviewer/ }).click();
-  await page.getByRole("option", { name: `${reviewer.memberId} · Reviewer`, exact: true }).click();
-  await form.getByLabel("Period start (UTC, inclusive)").fill(engagement.periodFrom);
-  await form.getByLabel("Period end (UTC, exclusive)").fill(engagement.periodUntil);
+  await form.getByLabel("Audit period start").fill(engagement.periodFrom);
+  await form.getByLabel("Audit period end").fill(engagement.periodUntil);
+  await form.getByLabel("Access starts").fill("2026-12-01");
+  await form.getByLabel("Access ends").fill("2027-12-31");
   return form;
 }
 

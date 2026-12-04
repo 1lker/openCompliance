@@ -84,6 +84,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/audit-engagements/{id}/access": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["extendAuditAccess"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/audit-engagements/{id}/applicability-statement": {
         parameters: {
             query?: never;
@@ -110,6 +126,22 @@ export interface paths {
         get: operations["readAuditCheckRevision"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/audit-engagements/{id}/complete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["completeAuditEngagement"];
         delete?: never;
         options?: never;
         head?: never;
@@ -238,6 +270,70 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["pinAuditGitHubWindowSample"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/audit-engagements/{id}/release": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["releaseAuditEngagement"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/audit-engagements/{id}/reopen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["reopenAuditEngagement"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/audit-engagements/{id}/reviewers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["inviteAuditReviewer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/audit-engagements/{id}/reviewers/{memberId}/remove": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["removeAuditReviewer"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2424,6 +2520,30 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** @enum {string} */
+        AccessEndReason: "ended" | "completed" | "revoked" | "removed";
+        /** @description The most recently ended engagement of a reviewer whose access has ended. */
+        AccessEnded: {
+            /**
+             * Format: date
+             * @description UTC date the access ended.
+             */
+            endedOn: string;
+            /**
+             * @description Title of the engagement, only when the reviewer could open it: it was released to them
+             *     and they were not removed from its team.
+             */
+            engagementTitle: string | null;
+            /** @description Who invited the reviewer, when their profile has a name. */
+            invitedByDisplayName: string | null;
+            reason: components["schemas"]["AccessEndReason"];
+        };
+        /** @description Body of a sign-in refused because the reviewer's audit access has ended. */
+        AccessEndedRefusal: {
+            accessEnded: components["schemas"]["AccessEnded"];
+            /** @description Always `access_ended`. */
+            error: string;
+        };
         AcknowledgePolicy: {
             memberId: string;
             requestId: string;
@@ -2437,11 +2557,20 @@ export interface components {
             recordedByMemberId: string;
         };
         ActivityEvent: {
+            /** @description Reason recorded with an extension of audit team access or a reopening. */
+            accessChangeReason?: string | null;
+            /**
+             * Format: date
+             * @description New last UTC date of audit team access, for an extension.
+             */
+            accessEndsOn?: string | null;
             actor: null | components["schemas"]["PersonRef"];
             /** @description Operator who made a membership change from the app. */
             actorMemberId?: string | null;
             applicabilityStatementId?: string | null;
             auditEngagementId: string | null;
+            /** @description Title of the audit engagement the event is about. */
+            auditEngagementTitle?: string | null;
             auditItemId: string | null;
             checkId: string | null;
             controlId: string | null;
@@ -2466,6 +2595,8 @@ export interface components {
             previousRole?: null | components["schemas"]["Role"];
             /** Format: date-time */
             recordedAt: string;
+            /** @description Display name of the reviewer an audit team invitation or removal is about. */
+            reviewerDisplayName?: string | null;
             role?: null | components["schemas"]["Role"];
         };
         ActivityPage: {
@@ -2742,23 +2873,63 @@ export interface components {
             access: components["schemas"]["Member"];
         };
         AuditEngagement: {
+            /**
+             * Format: date
+             * @description Last UTC date of audit team access.
+             */
+            accessEndsOn: string | null;
+            /**
+             * Format: date
+             * @description First UTC date of audit team access. Engagements recorded before access windows have none.
+             */
+            accessStartsOn: string | null;
+            /**
+             * Format: int64
+             * @description Reviewers who currently have the engagement.
+             */
+            activeReviewers: number;
+            /** Format: date-time */
+            completedAt: string | null;
+            completedByMemberId: string | null;
             /** Format: date-time */
             createdAt: string;
             createdBy?: null | components["schemas"]["PersonRef"];
+            createdByDisplayName: string | null;
             createdByMemberId: string;
             id: string;
+            /** @description Who invited the current member, when the current member is on the audit team. */
+            invitedByDisplayName: string | null;
+            /**
+             * Format: int64
+             * @description Selected checks and reports with no disposition yet.
+             */
+            itemsToReview: number;
             /** Format: date */
             periodFrom: string;
             /** @description Whether the period has not started, is in progress or has ended, judged on the server's UTC date. Independent of revocation. */
             periodState: components["schemas"]["PeriodState"];
             /** Format: date */
             periodUntil: string;
+            /** Format: date-time */
+            releasedAt: string | null;
+            /**
+             * Format: int64
+             * @description Reviewers the operator removed.
+             */
+            removedReviewers: number;
+            /**
+             * Format: int64
+             * @description Selected checks and reports that take a reviewer disposition.
+             */
+            reviewItems: number;
             reviewer?: null | components["schemas"]["PersonRef"];
-            reviewerMemberId: string;
             /** Format: date-time */
             revokedAt?: string | null;
             revokedBy?: null | components["schemas"]["PersonRef"];
+            revokedByDisplayName: string | null;
             revokedByMemberId?: string | null;
+            /** @description Where the engagement stands for the audit team, judged on the server's UTC date. */
+            state: components["schemas"]["EngagementState"];
             title: string;
             workspaceId: string;
         };
@@ -2770,6 +2941,8 @@ export interface components {
             githubWindowSample?: null | components["schemas"]["GitHubWindowSample"];
             manualEvidenceSelections?: components["schemas"]["ManualEvidenceSelection"][];
             prowlerEvidence?: components["schemas"]["SelectedProwlerEvidence"][];
+            /** @description The audit team. Reviewers see the current team; operators also see removed reviewers. */
+            reviewers: components["schemas"]["EngagementReviewer"][];
             selections: components["schemas"]["AuditSelection"][];
             vendorIds?: string[];
         };
@@ -2802,6 +2975,8 @@ export interface components {
         };
         AuditFeedbackEvent: {
             author?: null | components["schemas"]["PersonRef"];
+            /** @description Display name of the member who recorded the entry, when their profile has one. */
+            authorDisplayName: string | null;
             authorMemberId: string;
             authorRole: components["schemas"]["Role"];
             disposition?: null | components["schemas"]["RecordedDisposition"];
@@ -3331,6 +3506,16 @@ export interface components {
             workspaceId: string;
         };
         CreateAuditEngagement: components["schemas"]["EngagementActor"] & {
+            /**
+             * Format: date
+             * @description Last UTC date the audit team may sign in to the engagement.
+             */
+            accessEndsOn: string;
+            /**
+             * Format: date
+             * @description First UTC date the audit team may sign in to the engagement.
+             */
+            accessStartsOn: string;
             /** @description Optional saved statement, counted as one selection. */
             applicabilityStatementId?: string | null;
             /** @description Document versions pinned to controls, frozen with their digest and included in the shared 50-item limit. */
@@ -3351,7 +3536,8 @@ export interface components {
             /** @description Retained Prowler results, selected by exact control revision and included in the shared 50-item limit. */
             prowlerEvidenceSelections?: components["schemas"]["ProwlerEvidenceSelection"][];
             requestId: string;
-            reviewerMemberId: string;
+            /** @description Optional lead reviewer, an existing reviewer member. More reviewers are invited from the engagement. */
+            reviewerMemberId?: string | null;
             /** @description Selected check revisions and external reports. */
             selections: components["schemas"]["AuditSelection"][];
             title: string;
@@ -3670,6 +3856,29 @@ export interface components {
             memberId: string;
             workspaceId: string;
         };
+        EngagementReviewer: {
+            displayName: string | null;
+            /** Format: date-time */
+            invitedAt: string;
+            invitedByDisplayName: string | null;
+            invitedByMemberId: string | null;
+            /** @description The lead reviewer may complete the engagement. */
+            lead: boolean;
+            memberId: string;
+            /** Format: date-time */
+            removedAt: string | null;
+            removedByDisplayName: string | null;
+            /** @description Whether the reviewer has signed in at least once. In OIDC mode the invitation completes then. */
+            signedIn: boolean;
+        };
+        /**
+         * @description Where an engagement stands for its audit team. Checked in this order: completed, access
+         *     ended (revoked or past its last access date), reviewer removed (no reviewer left after a
+         *     removal), draft (not released), access scheduled (released, but its first access date is
+         *     still ahead), in review (feedback recorded) and released.
+         * @enum {string}
+         */
+        EngagementState: "draft" | "access_scheduled" | "released" | "in_review" | "completed" | "access_ended" | "reviewer_removed";
         /** @description Requirement codes of one framework pack edition. */
         EntryMapping: {
             edition: string;
@@ -3950,6 +4159,16 @@ export interface components {
         };
         ExportStatementRequest: {
             memberId: string;
+            workspaceId: string;
+        };
+        ExtendAccess: {
+            /**
+             * Format: date
+             * @description New last UTC date of access, after the current one.
+             */
+            accessEndsOn: string;
+            memberId: string;
+            reason: string;
             workspaceId: string;
         };
         FeedbackSelection: components["schemas"]["AuditSelection"] | components["schemas"]["ManualFeedbackTarget"];
@@ -4297,6 +4516,31 @@ export interface components {
         InvalidPack: {
             error: string;
             problems: components["schemas"]["PackProblem"][];
+        };
+        InviteReviewer: {
+            /** @description Make this reviewer the lead. The first reviewer of an engagement is always the lead. */
+            lead?: boolean;
+            memberId: string;
+            person: components["schemas"]["InvitedPerson"];
+            requestId: string;
+            workspaceId: string;
+        };
+        InvitedPerson: {
+            /** @enum {string} */
+            kind: "member";
+            memberId: string;
+        } | {
+            contactEmail?: string | null;
+            displayName: string;
+            /** @enum {string} */
+            kind: "new";
+            newMemberId: string;
+            oidcSubject?: string | null;
+        };
+        InvitedReviewer: {
+            access: components["schemas"]["Member"];
+            accessCode?: null | components["schemas"]["OneTimeCode"];
+            reviewer: components["schemas"]["EngagementReviewer"];
         };
         LibraryEntry: {
             /** @description Identifier of the shipped automated rule that checks this control. */
@@ -5321,6 +5565,11 @@ export interface components {
         };
         /** @enum {string} */
         RemediationTaskStatus: "open" | "verified";
+        ReopenEngagement: {
+            memberId: string;
+            reason: string;
+            workspaceId: string;
+        };
         /** @description The original request committed. Read the current review card before another action. */
         ReplayAcknowledgement: {
             checkId: string;
@@ -6981,6 +7230,87 @@ export interface operations {
             };
         };
     };
+    extendAuditAccess: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Audit engagement ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExtendAccess"];
+            };
+        };
+        responses: {
+            /** @description Access extended; the change and its reason are recorded */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditEngagement"];
+                };
+            };
+            /** @description Invalid input, a missing reason, or an end date that is not after the current one or already past */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin or actor binding refused */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Only operators extend access; the engagement is unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The engagement is completed or revoked, or has no access window */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The window would exceed the deployment's maximum */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     getAuditApplicabilityStatement: {
         parameters: {
             query?: {
@@ -7088,6 +7418,78 @@ export interface operations {
             };
             /** @description Check revision unavailable in this scope */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    completeAuditEngagement: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Audit engagement ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EngagementActor"];
+            };
+        };
+        responses: {
+            /** @description Engagement completed, or already completed. Selections and dispositions are read-only and the audit team's access has ended. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditEngagement"];
+                };
+            };
+            /** @description Invalid input */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin or actor binding refused, or the reviewer is not the lead */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The engagement is unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The engagement is revoked */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -7281,6 +7683,15 @@ export interface operations {
             };
             /** @description Engagement or selected version unavailable in this scope */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The engagement is completed */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -7494,7 +7905,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Request ID conflict or follow-up already resolved */
+            /** @description Request ID conflict, follow-up already resolved, or the engagement is completed */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -7675,7 +8086,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Window or sample unavailable, or a different sample is pinned */
+            /** @description Window or sample unavailable, a different sample is pinned, or the engagement is completed */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -7686,6 +8097,305 @@ export interface operations {
             };
             /** @description Window sample could not be recorded */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    releaseAuditEngagement: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Audit engagement ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EngagementActor"];
+            };
+        };
+        responses: {
+            /** @description Selections released to the audit team, or already released */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditEngagement"];
+                };
+            };
+            /** @description Invalid input */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin or actor binding refused */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Only operators release; the engagement is unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The engagement is completed or revoked */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    reopenAuditEngagement: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Audit engagement ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReopenEngagement"];
+            };
+        };
+        responses: {
+            /** @description Engagement reopened; the reopening and its reason are recorded */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditEngagement"];
+                };
+            };
+            /** @description Invalid input or a missing reason */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin or actor binding refused */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Only operators reopen; the engagement is unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The engagement is not completed, or is revoked */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    inviteAuditReviewer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Audit engagement ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InviteReviewer"];
+            };
+        };
+        responses: {
+            /** @description Reviewer on the audit team. A new reviewer in access-code mode receives a one-time code, included once. Repeating a request returns the reviewer; an unused code is replaced by a new one. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvitedReviewer"];
+                };
+            };
+            /** @description Invalid input */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin or actor binding refused */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Only operators invite; the engagement or the reviewer member is unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The engagement is completed or revoked, the member ID or identity is already in use, or the request ID was used for a different request */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The reviewer could not be invited */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    removeAuditReviewer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Audit engagement ID */
+                id: string;
+                /** @description Reviewer to remove */
+                memberId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EngagementActor"];
+            };
+        };
+        responses: {
+            /** @description Reviewer removed, or already removed. Their recorded feedback stays attributed; a reviewer left with no current engagement is signed out. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EngagementReviewer"];
+                };
+            };
+            /** @description Invalid input */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin or actor binding refused */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Only operators remove reviewers; the engagement or reviewer is unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The engagement is completed (the team is locked until it is reopened) or revoked */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -14278,7 +14988,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description App session created */
+            /** @description App session created (a reviewer lands on their engagements), or no session because the reviewer's audit access has ended (redirects to the sign-in screen with `signIn=access_ended`) */
             303: {
                 headers: {
                     [name: string]: unknown;
@@ -17861,13 +18571,13 @@ export interface operations {
                     "application/json": components["schemas"]["Member"];
                 };
             };
-            /** @description A session is required */
+            /** @description A session is required, or the reviewer's audit access has ended: then the explanation is included and every session of the reviewer has ended */
             401: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ApiError"];
+                    "application/json": components["schemas"]["AccessEndedRefusal"];
                 };
             };
             /** @description Sessions are unavailable in demo mode */
@@ -17919,13 +18629,13 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Code is invalid, expired, or already used */
+            /** @description Code is invalid, expired, or already used, or the reviewer's audit access has ended: then the explanation is included and no session starts */
             401: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ApiError"];
+                    "application/json": components["schemas"]["AccessEndedRefusal"];
                 };
             };
             /** @description Request origin is not allowed */
