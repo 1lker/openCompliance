@@ -445,7 +445,7 @@ pub(crate) async fn run_now(
     .await
     .map_err(|error| match error {
         super::RunError::Disconnected => api_error(StatusCode::CONFLICT, "connector_disconnected"),
-        super::RunError::Store(_) => {
+        super::RunError::Store => {
             api_error(StatusCode::INTERNAL_SERVER_ERROR, "aws_run_unrecorded")
         }
     })?;

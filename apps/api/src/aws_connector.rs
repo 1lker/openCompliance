@@ -300,21 +300,6 @@ impl Config {
         name.truncate(SESSION_NAME_MAX);
         name
     }
-
-    #[cfg(test)]
-    pub(crate) fn fixture(workspace: &str) -> Arc<Self> {
-        Arc::new(Self {
-            workspace: workspace.to_owned(),
-            account_id: "111122223333".to_owned(),
-            role: Some(Role {
-                arn: "arn:aws:iam::111122223333:role/OpenComplianceReadOnly".to_owned(),
-                external_id: "fixture-external-id".to_owned(),
-            }),
-            profile: None,
-            regions: Some(vec!["eu-west-1".to_owned()]),
-            password: PasswordStandard::default(),
-        })
-    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
@@ -464,18 +449,19 @@ async fn read(config: &Config) -> Reading {
 pub(crate) enum RunError {
     /// The connector is disconnected in the inventory, or was disconnected during the run.
     Disconnected,
-    Store(store::StoreError),
+    /// The run's results could not be stored.
+    Store,
 }
 
 impl From<store::StoreError> for RunError {
-    fn from(error: store::StoreError) -> Self {
-        Self::Store(error)
+    fn from(_: store::StoreError) -> Self {
+        Self::Store
     }
 }
 
 impl From<sqlx::Error> for RunError {
-    fn from(error: sqlx::Error) -> Self {
-        Self::Store(error.into())
+    fn from(_: sqlx::Error) -> Self {
+        Self::Store
     }
 }
 
@@ -639,7 +625,7 @@ pub(crate) async fn schedule(pool: PgPool, config: Arc<Config>) {
             Ok(true) => {
                 match run(&pool, &config, Trigger::Scheduled, None).await {
                     Ok(_) | Err(RunError::Disconnected) => {}
-                    Err(RunError::Store(_)) => {
+                    Err(RunError::Store) => {
                         tracing::error!("Scheduled AWS run could not be recorded");
                     }
                 }
