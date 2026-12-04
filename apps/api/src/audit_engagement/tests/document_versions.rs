@@ -57,6 +57,9 @@ async fn json_request(
         body.map_or_else(Vec::new, |value| value.to_string().into_bytes()),
     )
     .await;
+    if status == StatusCode::OK && path.ends_with("/export") {
+        return (status, crate::handoff_package::tests::unpack(&bytes));
+    }
     (status, serde_json::from_slice(&bytes).unwrap())
 }
 
@@ -215,7 +218,7 @@ async fn fixture() -> Fixture {
     let store = EvidenceStore::open(root.path().to_path_buf()).unwrap();
     let workspace = access::random_token().unwrap();
     let other_workspace = access::random_token().unwrap();
-    let app = crate::app(
+    let app = crate::handoff_package::tests::signed_app(
         AppState {
             pool: pool.clone(),
             evidence_store: Some(store),

@@ -1,17 +1,17 @@
 use std::{
+    collections::BTreeSet,
     io::{self, Write},
-    ops::Range,
+    sync::Arc,
 };
 
 use axum::{
-    Json,
-    body::{Body, Bytes},
+    Extension, Json,
+    body::Body,
     extract::{Path, State, rejection::JsonRejection},
     http::{HeaderMap, HeaderValue, StatusCode, header},
     response::{IntoResponse, Response},
 };
-use base64::{Engine, engine::general_purpose::STANDARD};
-use futures_util::{StreamExt, stream};
+use chrono::{DateTime, Utc};
 use serde::Serialize;
 use utoipa::ToSchema;
 
@@ -19,23 +19,36 @@ use super::{
     AccessMode, AuditEngagement, AuditSelection, AuditTarget, EngagementActor, MAX_SELECTIONS,
     actor, applicability_statement, document_versions, engagement_in_scope, event, feedback,
     github_window_sample, invalid, manual_evidence, prowler, selected_check, selected_report,
-    selections,
+    selections, team,
 };
 use crate::{
-    ApiError, ApiFailure, AppState, access, api_error, check_review_store::Receipt,
+    ApiError, ApiFailure, AppState, access, api_error,
+    check_review_store::Receipt,
     control_register::applicability_statements::export::ApplicabilityStatementExport,
-    evidence_documents, evidence_store::EvidenceStore, external_findings::Report,
+    evidence_documents,
+    external_findings::Report,
+    handoff_package::{
+        manifest::{EngagementHeader, Exporter},
+        package::{self, Header, PackageDocument, PackageError, Selected, Signer},
+        routes::{not_configured, rotate_failure},
+        signing::{self, SigningError, SigningSecret},
+    },
 };
 
 const MAX_RECEIPT_TEXT_BYTES: i64 = 12 * 1024 * 1024;
 const MAX_DOWNLOAD_BYTES: usize = 8 * 1024 * 1024;
 const MAX_FEEDBACK_EVENTS: i64 = 1_000;
+/// Response header naming the package digest the export history records.
+const PACKAGE_DIGEST_HEADER: header::HeaderName =
+    header::HeaderName::from_static("x-package-digest");
 
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-struct Handoff {
+pub(crate) struct Handoff {
     format_version: u8,
     engagement: AuditEngagement,
+    /// The audit team as the exporter sees it: current reviewers, and for operators removed ones too.
+    audit_team: Vec<team::EngagementReviewer>,
     checks: Vec<SelectedCheck>,
     reports: Vec<Report>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -51,7 +64,7 @@ struct Handoff {
     statement_receipt_links: Vec<applicability_statement::StatementReceiptLink>,
     #[serde(skip_serializing_if = "Option::is_none")]
     github_window_sample: Option<github_window_sample::GitHubWindowSample>,
-    /// Selected document versions. Verify each offline: SHA-256 of the decoded content equals its digest.
+    /// Selected document versions. Each one's exact bytes are a file of the package, listed in its manifest.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     document_versions: Vec<HandoffDocumentVersion>,
 }
@@ -61,9 +74,9 @@ struct Handoff {
 struct HandoffDocumentVersion {
     #[serde(flatten)]
     selection: document_versions::SelectedDocumentVersion,
-    /// The exact bytes, base64-encoded. Absent once access to the version was withdrawn.
+    /// Path of the exact bytes inside the package. Absent once access to the version was withdrawn.
     #[serde(skip_serializing_if = "Option::is_none")]
-    content_base64: Option<String>,
+    file: Option<String>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -79,17 +92,19 @@ struct SelectedCheck {
     params(("id" = String, Path, description = "Audit engagement ID")),
     request_body = EngagementActor,
     responses(
-        (status = 200, description = "Download containing the exact selected evidence, reports and complete engagement feedback", body = Handoff),
+        (status = 200, description = "Signed handoff package: a ZIP archive holding manifest.json, its detached Ed25519 signature manifest.sig, handoff.json (the engagement, its audit team, the exact selected evidence, reports and complete feedback; schema Handoff) and the bytes of each selected document version. Verify it offline with verify-handoff.", content_type = "application/zip", body = Vec<u8>),
         (status = 400, description = "Invalid actor binding", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Origin or actor binding refused", body = ApiError),
         (status = 404, description = "Engagement unavailable in this scope", body = ApiError),
-        (status = 422, description = "Handoff exceeds 12 MiB of uncompressed PostgreSQL receipt text, 8 MiB of serialized JSON besides the selected document contents, or 1,000 feedback events", body = ApiError),
+        (status = 409, description = "Signing is not set up on this server (handoff_signing_not_configured), or the signing key cannot be opened with the configured secret (handoff_signing_key_unreadable)", body = ApiError),
+        (status = 422, description = "Handoff exceeds 12 MiB of uncompressed PostgreSQL receipt text, 8 MiB of serialized JSON besides the selected document contents, 1,000 feedback events, or the 4 GiB a ZIP archive holds", body = ApiError),
         (status = 500, description = "Handoff or selected evidence unavailable", body = ApiError)
     )
 )]
 pub(crate) async fn export(
     State(state): State<AppState>,
+    secret: Option<Extension<Arc<SigningSecret>>>,
     Path(id): Path<String>,
     headers: HeaderMap,
     payload: Result<Json<EngagementActor>, JsonRejection>,
@@ -100,6 +115,9 @@ pub(crate) async fn export(
     // Feedback writes and engagement revocation take an exclusive lock on
     // this row. Keep the shared lock through serialization and the audit event.
     let engagement = engagement_in_scope(&mut tx, &member, &id, false).await?;
+    let Some(Extension(secret)) = secret else {
+        return Err(not_configured());
+    };
     let mut selected = selections(
         &mut tx,
         &member.workspace_id,
@@ -196,6 +214,49 @@ pub(crate) async fn export(
     } else {
         Vec::new()
     };
+    let state_at_export = if engagement.completed_at.is_some() {
+        "completed"
+    } else if engagement.revoked_at.is_some() {
+        "revoked"
+    } else {
+        "open"
+    };
+    let audit_team = team::reviewers(&mut tx, &member, &id).await?;
+    let header = EngagementHeader {
+        id: engagement.id.clone(),
+        title: engagement.title.clone(),
+        period_from: engagement.period_from,
+        period_until: engagement.period_until,
+        state_at_export: state_at_export.to_owned(),
+    };
+    let selected_sections = Selected {
+        documents: !document_selections.is_empty(),
+        statement_of_applicability: applicability_statement.is_some(),
+    };
+    let mut documents = Vec::new();
+    let mut paths = BTreeSet::new();
+    let mut document_versions = Vec::with_capacity(document_selections.len());
+    for selection in document_selections {
+        let file = if selection.withdrawn() {
+            None
+        } else {
+            let size = selection.size_bytes().ok_or_else(unavailable)?;
+            let path = package::document_path(
+                &selection.document_id()?.to_string(),
+                selection.version(),
+                selection.file_name(),
+            );
+            if paths.insert(path.clone()) {
+                documents.push(PackageDocument {
+                    path: path.clone(),
+                    digest: selection.stored_digest().to_owned(),
+                    size: size as u64,
+                });
+            }
+            Some(path)
+        };
+        document_versions.push(HandoffDocumentVersion { selection, file });
+    }
     let handoff = Handoff {
         format_version: 1,
         engagement: AuditEngagement {
@@ -203,6 +264,7 @@ pub(crate) async fn export(
             revoked_by: None,
             ..engagement
         },
+        audit_team,
         checks,
         reports,
         manual_evidence,
@@ -211,43 +273,26 @@ pub(crate) async fn export(
         applicability_statement,
         statement_receipt_links,
         github_window_sample,
-        document_versions: Vec::new(),
+        document_versions,
     };
     // Everything but the selected documents' bytes shares the serialized JSON limit. Each
     // version's bytes are bounded by the upload limit and the count by MAX_SELECTIONS, so the
     // response streams them one at a time instead of holding the whole package.
     let mut text = BoundedBytes(Vec::new());
-    let envelope = write_json(&mut text, &handoff)?;
-    let mut entries = Vec::with_capacity(document_selections.len());
-    let mut shipped = Vec::new();
-    for selection in document_selections {
-        let content = if selection.withdrawn() {
-            None
+    serde_json::to_writer(&mut text, &handoff).map_err(|error| {
+        if error.io_error_kind() == Some(io::ErrorKind::FileTooLarge) {
+            too_large()
         } else {
-            let size = selection.size_bytes().ok_or_else(unavailable)?;
-            shipped.push((
-                selection.document_id()?,
-                selection.version(),
-                selection.stored_digest().to_owned(),
-            ));
-            Some((selection.stored_digest().to_owned(), size))
-        };
-        let metadata = write_json(
-            &mut text,
-            &HandoffDocumentVersion {
-                selection,
-                content_base64: None,
-            },
-        )?;
-        entries.push(Entry { metadata, content });
-    }
-    let store = if shipped.is_empty() {
+            unavailable()
+        }
+    })?;
+    let store = if documents.is_empty() {
         None
     } else {
         let store = evidence_documents::storage(&state)?.clone();
-        let digests = shipped
+        let digests = documents
             .iter()
-            .map(|(_, _, digest)| digest.clone())
+            .map(|document| document.digest.clone())
             .collect();
         store.verify_references(digests).await.map_err(|_| {
             tracing::error!("Selected evidence document bytes are missing");
@@ -255,10 +300,78 @@ pub(crate) async fn export(
         })?;
         Some(store)
     };
-    for (document, version, _) in &shipped {
-        evidence_documents::record_engagement_download(&mut tx, &member, &id, *document, *version)
+    for version in &handoff.document_versions {
+        if version.file.is_some() {
+            evidence_documents::record_engagement_download(
+                &mut tx,
+                &member,
+                &id,
+                version.selection.document_id()?,
+                version.selection.version(),
+            )
             .await?;
+        }
     }
+    let (exported_at, display_name) = sqlx::query_as::<_, (DateTime<Utc>, Option<String>)>(
+        "SELECT statement_timestamp(),
+                (SELECT display_name FROM workspace_member_profiles
+                 WHERE workspace_id = $1 AND member_id = $2)",
+    )
+    .bind(&member.workspace_id)
+    .bind(&member.member_id)
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(access::unavailable)?;
+    let key = signing::active(&mut tx, &secret, &member)
+        .await
+        .map_err(rotate_failure)?;
+    let signed = package::sign(
+        Header {
+            exported_at,
+            exported_by: Exporter {
+                member_id: member.member_id.clone(),
+                display_name,
+                role: serde_json::to_value(member.role)
+                    .ok()
+                    .and_then(|role| role.as_str().map(str::to_owned))
+                    .unwrap_or_default(),
+            },
+            engagement: header,
+        },
+        &selected_sections,
+        text.0,
+        documents,
+        Signer {
+            key: &key,
+            secret: &secret,
+            workspace: &member.workspace_id,
+        },
+    )
+    .map_err(|error| match error {
+        PackageError::TooLarge => too_large(),
+        PackageError::Signing(SigningError::Unreadable) => {
+            api_error(StatusCode::CONFLICT, "handoff_signing_key_unreadable")
+        }
+        PackageError::Signing(SigningError::Unavailable) | PackageError::Unavailable => {
+            unavailable()
+        }
+    })?;
+    sqlx::query(
+        "INSERT INTO audit_handoff_exports
+         (workspace_id, engagement_id, exported_by_member_id, exported_at, package_digest,
+          signing_key_id, engagement_state)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)",
+    )
+    .bind(&member.workspace_id)
+    .bind(&id)
+    .bind(&member.member_id)
+    .bind(exported_at)
+    .bind(&signed.digest)
+    .bind(key.id)
+    .bind(state_at_export)
+    .execute(&mut *tx)
+    .await
+    .map_err(access::unavailable)?;
     event(
         &mut tx,
         &member,
@@ -267,112 +380,25 @@ pub(crate) async fn export(
     )
     .await?;
     tx.commit().await.map_err(access::unavailable)?;
-    let (parts, length) = package(Bytes::from(text.0), envelope, entries);
-    let body = stream::iter(parts).then(move |part| read_part(store.clone(), part));
+    let length = signed.length;
+    let digest =
+        HeaderValue::try_from(format!("sha256:{}", signed.digest)).map_err(|_| unavailable())?;
     Ok((
         [
             (
                 header::CONTENT_TYPE,
-                HeaderValue::from_static("application/json"),
+                HeaderValue::from_static("application/zip"),
             ),
             (
                 header::CONTENT_DISPOSITION,
-                HeaderValue::from_static("attachment; filename=open-compliance-audit-handoff.json"),
+                HeaderValue::from_static("attachment; filename=open-compliance-audit-handoff.zip"),
             ),
             (header::CONTENT_LENGTH, HeaderValue::from(length)),
+            (PACKAGE_DIGEST_HEADER, digest),
         ],
-        Body::from_stream(body),
+        Body::from_stream(signed.into_stream(store)),
     )
         .into_response())
-}
-
-/// A selected version's serialized metadata and, unless access was withdrawn, its stored digest
-/// and size.
-struct Entry {
-    metadata: Range<usize>,
-    content: Option<(String, usize)>,
-}
-
-/// One piece of the handoff body, in order.
-enum Part {
-    Text(Bytes),
-    /// A selected version's bytes, written as base64 inside its `contentBase64` string.
-    Content {
-        digest: String,
-        size: usize,
-    },
-}
-
-fn write_json(text: &mut BoundedBytes, value: &impl Serialize) -> Result<Range<usize>, ApiFailure> {
-    let start = text.0.len();
-    serde_json::to_writer(&mut *text, value).map_err(|error| {
-        if error.io_error_kind() == Some(io::ErrorKind::FileTooLarge) {
-            too_large()
-        } else {
-            unavailable()
-        }
-    })?;
-    Ok(start..text.0.len())
-}
-
-/// Splices the selected versions into the serialized handoff, producing the same JSON as
-/// serializing `documentVersions` with every `contentBase64` filled in. Both the envelope and
-/// each version's metadata are JSON objects with at least one member.
-fn package(text: Bytes, envelope: Range<usize>, entries: Vec<Entry>) -> (Vec<Part>, u64) {
-    let open = |range: &Range<usize>| text.slice(range.start..range.end - 1);
-    let mut parts = Vec::with_capacity(4 * entries.len() + 3);
-    if entries.is_empty() {
-        parts.push(Part::Text(text.slice(envelope)));
-    } else {
-        parts.push(Part::Text(open(&envelope)));
-        parts.push(Part::Text(Bytes::from_static(b",\"documentVersions\":[")));
-        for (index, Entry { metadata, content }) in entries.into_iter().enumerate() {
-            if index > 0 {
-                parts.push(Part::Text(Bytes::from_static(b",")));
-            }
-            let Some((digest, size)) = content else {
-                parts.push(Part::Text(text.slice(metadata)));
-                continue;
-            };
-            parts.push(Part::Text(open(&metadata)));
-            parts.push(Part::Text(Bytes::from_static(b",\"contentBase64\":\"")));
-            parts.push(Part::Content { digest, size });
-            parts.push(Part::Text(Bytes::from_static(b"\"}")));
-        }
-        parts.push(Part::Text(Bytes::from_static(b"]}")));
-    }
-    let length = parts
-        .iter()
-        .map(|part| match part {
-            Part::Text(bytes) => bytes.len(),
-            Part::Content { size, .. } => size.div_ceil(3) * 4,
-        })
-        .sum::<usize>();
-    (parts, length as u64)
-}
-
-/// Reads one selected version from the store; the store refuses bytes that no longer match the
-/// digest. A failure ends the body early, short of its declared length.
-async fn read_part(store: Option<EvidenceStore>, part: Part) -> io::Result<Bytes> {
-    let (digest, size) = match part {
-        Part::Text(bytes) => return Ok(bytes),
-        Part::Content { digest, size } => (digest, size),
-    };
-    let store = store.ok_or_else(|| io::Error::other("document storage unavailable"))?;
-    let bytes = store
-        .read(&digest)
-        .await
-        .and_then(|bytes| {
-            if bytes.len() == size {
-                Ok(bytes)
-            } else {
-                Err(io::Error::other("selected document size changed"))
-            }
-        })
-        .inspect_err(|_| {
-            tracing::error!("Selected evidence document bytes are missing or changed")
-        })?;
-    Ok(Bytes::from(STANDARD.encode(bytes)))
 }
 
 fn unavailable() -> ApiFailure {

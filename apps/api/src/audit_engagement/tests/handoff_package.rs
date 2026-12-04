@@ -1,0 +1,407 @@
+use base64::Engine;
+use sha2::{Digest, Sha256};
+
+use super::*;
+use crate::handoff_package::{
+    signing::{KEY_CREATED, KEY_ROTATED},
+    tests::{files, manifest, signed_app},
+    verify::verify,
+};
+
+const DATABASE: &str = "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL";
+const KEYS: &str = "/api/handoff-signing-keys";
+
+struct Fixture {
+    app: Router,
+    pool: PgPool,
+    workspace: String,
+    operator: String,
+    auditor: String,
+    engagement: String,
+}
+
+fn state(pool: &PgPool) -> AppState {
+    AppState {
+        pool: pool.clone(),
+        evidence_store: None,
+        access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+        oidc: None,
+        github: None,
+    }
+}
+
+async fn name(pool: &PgPool, workspace: &str, member: &str, display_name: &str) {
+    sqlx::query(
+        "INSERT INTO workspace_member_profiles (workspace_id, member_id, display_name) VALUES ($1, $2, $3)",
+    )
+    .bind(workspace)
+    .bind(member)
+    .bind(display_name)
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
+/// An engagement released to its lead reviewer, on a server with or without signing set up.
+async fn fixture(signing: bool) -> Fixture {
+    let pool = PgPool::connect(&std::env::var(DATABASE).unwrap())
+        .await
+        .unwrap();
+    sqlx::migrate!().run(&pool).await.unwrap();
+    let workspace = access::random_token().unwrap();
+    let app = if signing {
+        signed_app(state(&pool), Path::new("unused"))
+    } else {
+        crate::app(state(&pool), Path::new("unused"))
+    };
+    let operator = sign_in(&app, &pool, &workspace, "operator", Role::Operator, None).await;
+    let auditor = sign_in(&app, &pool, &workspace, "auditor", Role::Reviewer, None).await;
+    name(&pool, &workspace, "operator", "Priya Shah").await;
+    name(&pool, &workspace, "auditor", "Daniel Okafor").await;
+    sqlx::query(
+        "INSERT INTO checks (workspace_id, id, title, description, repository, checked_at, status, rule)
+         VALUES ($1, 'approved-change', 'Approved change', 'Fixture', 'northwind/payments-api', '2026-01-09T12:00:00Z', 'passed', 'Fixture')",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let selection = check_selection(&app, &operator, "approved-change").await;
+    let (status, created) = call(
+        &app,
+        ENGAGEMENTS,
+        &operator,
+        Some(json!({
+            "workspaceId": workspace, "memberId": "operator", "requestId": "northwind",
+            "title": "Northwind SOC 2 fieldwork", "reviewerMemberId": "auditor",
+            "periodFrom": "2026-01-01", "periodUntil": "2026-02-01",
+            "accessStartsOn": "2026-01-01", "accessEndsOn": "2999-12-31",
+            "selections": [selection],
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    let engagement = created["id"].as_str().unwrap().to_owned();
+    let (status, released) = call(
+        &app,
+        &format!("{ENGAGEMENTS}/{engagement}/release"),
+        &operator,
+        Some(json!({"workspaceId": workspace, "memberId": "operator"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{released}");
+    Fixture {
+        app,
+        pool,
+        workspace,
+        operator,
+        auditor,
+        engagement,
+    }
+}
+
+impl Fixture {
+    fn binding(&self, member: &str) -> Value {
+        json!({"workspaceId": self.workspace, "memberId": member})
+    }
+
+    /// The raw package and the digest header of an export.
+    async fn export(&self, cookie: &str, member: &str) -> (StatusCode, Vec<u8>, Option<String>) {
+        let response = send(
+            &self.app,
+            &format!("{ENGAGEMENTS}/{}/export", self.engagement),
+            Some(cookie),
+            Some(self.binding(member)),
+        )
+        .await;
+        let status = response.status();
+        let digest = response
+            .headers()
+            .get("x-package-digest")
+            .map(|value| value.to_str().unwrap().to_owned());
+        let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+        (status, bytes.to_vec(), digest)
+    }
+
+    async fn history(&self, cookie: &str) -> (StatusCode, Value) {
+        call(
+            &self.app,
+            &format!("{ENGAGEMENTS}/{}/exports", self.engagement),
+            cookie,
+            None,
+        )
+        .await
+    }
+
+    async fn events(&self, kind: &str) -> i64 {
+        sqlx::query_scalar(
+            "SELECT count(*) FROM access_events WHERE workspace_id = $1 AND kind = $2",
+        )
+        .bind(&self.workspace)
+        .bind(kind)
+        .fetch_one(&self.pool)
+        .await
+        .unwrap()
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn exports_are_signed_listed_and_still_verify_after_rotation() {
+    let f = fixture(true).await;
+    let (status, keys) = call(&f.app, KEYS, &f.operator, None).await;
+    assert_eq!(status, StatusCode::OK, "{keys}");
+    assert_eq!(
+        (keys["configured"].clone(), keys["keys"].clone()),
+        (json!(true), json!([]))
+    );
+
+    let (status, first, header) = f.export(&f.auditor, "auditor").await;
+    assert_eq!(status, StatusCode::OK);
+    let first_manifest = manifest(&first);
+    let first_digest = format!("sha256:{:x}", Sha256::digest(&files(&first)[0].1));
+    assert_eq!(header.as_deref(), Some(first_digest.as_str()));
+    assert_eq!(first_manifest.exported_by.member_id, "auditor");
+    assert_eq!(
+        first_manifest.exported_by.display_name.as_deref(),
+        Some("Daniel Okafor")
+    );
+    assert_eq!(first_manifest.engagement.state_at_export, "open");
+    assert_eq!(f.events(KEY_CREATED).await, 1);
+
+    let (status, history) = f.history(&f.auditor).await;
+    assert_eq!(status, StatusCode::OK, "{history}");
+    let fingerprint = history["signingFingerprint"].as_str().unwrap().to_owned();
+    assert_eq!(fingerprint, first_manifest.signing_key.fingerprint);
+    assert!(verify(&mut std::io::Cursor::new(&first), Some(&fingerprint)).passed());
+    assert_eq!(history["exports"][0]["packageDigest"], json!(first_digest));
+    assert_eq!(
+        history["exports"][0]["exportedBy"]["displayName"],
+        "Daniel Okafor"
+    );
+    assert_eq!(history["exports"][0]["engagementState"], "open");
+
+    let rotate = |request: &str| json!({"workspaceId": f.workspace, "memberId": "operator", "requestId": request});
+    let (status, rotated) = call(
+        &f.app,
+        &format!("{KEYS}/rotate"),
+        &f.operator,
+        Some(rotate("rotate-1")),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{rotated}");
+    let (status, replayed) = call(
+        &f.app,
+        &format!("{KEYS}/rotate"),
+        &f.operator,
+        Some(rotate("rotate-1")),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(replayed["keys"], rotated["keys"]);
+    let listed = rotated["keys"].as_array().unwrap();
+    assert_eq!(listed.len(), 2);
+    assert!(listed[0]["retiredAt"].is_null());
+    assert_eq!(listed[1]["fingerprint"], json!(fingerprint));
+    assert!(listed[1]["retiredAt"].is_string());
+    assert_eq!(f.events(KEY_ROTATED).await, 1);
+
+    // The package signed before the rotation still verifies with the retired key's fingerprint.
+    assert!(verify(&mut std::io::Cursor::new(&first), Some(&fingerprint)).passed());
+
+    let (status, revoked) = call(
+        &f.app,
+        &format!("{ENGAGEMENTS}/{}/revoke", f.engagement),
+        &f.operator,
+        Some(f.binding("operator")),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{revoked}");
+    let (status, second, _) = f.export(&f.operator, "operator").await;
+    assert_eq!(status, StatusCode::OK);
+    let second_manifest = manifest(&second);
+    assert_eq!(second_manifest.engagement.state_at_export, "revoked");
+    let new_fingerprint = listed[0]["fingerprint"].as_str().unwrap();
+    assert_eq!(second_manifest.signing_key.fingerprint, new_fingerprint);
+    assert!(verify(&mut std::io::Cursor::new(&second), Some(new_fingerprint)).passed());
+    assert!(!verify(&mut std::io::Cursor::new(&second), Some(&fingerprint)).passed());
+
+    let (status, history) = f.history(&f.operator).await;
+    assert_eq!(status, StatusCode::OK);
+    let exports = history["exports"].as_array().unwrap();
+    assert_eq!(
+        exports
+            .iter()
+            .map(|export| export["engagementState"].clone())
+            .collect::<Vec<_>>(),
+        [json!("revoked"), json!("open")]
+    );
+    assert_ne!(exports[0]["packageDigest"], exports[1]["packageDigest"]);
+    assert_eq!(exports[1]["keyFingerprint"], json!(fingerprint));
+
+    // No response ever carries the sealed private key.
+    let sealed: Vec<Vec<u8>> = sqlx::query_scalar(
+        "SELECT sealed_private_key FROM handoff_signing_keys WHERE workspace_id = $1",
+    )
+    .bind(&f.workspace)
+    .fetch_all(&f.pool)
+    .await
+    .unwrap();
+    for key in sealed {
+        let encoded = base64::engine::general_purpose::STANDARD.encode(&key);
+        for body in [rotated.to_string(), history.to_string()] {
+            assert!(!body.contains(&encoded));
+        }
+        for package in [&first, &second] {
+            assert!(!package.windows(key.len()).any(|window| window == key));
+        }
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn only_the_engagement_team_and_operators_reach_its_packages_and_keys() {
+    let f = fixture(true).await;
+    let other_workspace = access::random_token().unwrap();
+    let outsider = sign_in(
+        &f.app,
+        &f.pool,
+        &f.workspace,
+        "outsider",
+        Role::Reviewer,
+        None,
+    )
+    .await;
+    let tester = sign_in(&f.app, &f.pool, &f.workspace, "tester", Role::Tester, None).await;
+    let participant = sign_in(
+        &f.app,
+        &f.pool,
+        &f.workspace,
+        "participant",
+        Role::Participant,
+        None,
+    )
+    .await;
+    let foreign = sign_in(
+        &f.app,
+        &f.pool,
+        &other_workspace,
+        "operator",
+        Role::Operator,
+        None,
+    )
+    .await;
+    let (status, _, _) = f.export(&f.operator, "operator").await;
+    assert_eq!(status, StatusCode::OK);
+
+    for (cookie, member) in [
+        (&outsider, "outsider"),
+        (&tester, "tester"),
+        (&participant, "participant"),
+    ] {
+        let (status, _, _) = f.export(cookie, member).await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{member}");
+        assert_eq!(f.history(cookie).await.0, StatusCode::NOT_FOUND, "{member}");
+    }
+    let foreign_export = send(
+        &f.app,
+        &format!("{ENGAGEMENTS}/{}/export", f.engagement),
+        Some(&foreign),
+        Some(json!({"workspaceId": other_workspace, "memberId": "operator"})),
+    )
+    .await;
+    assert_eq!(foreign_export.status(), StatusCode::NOT_FOUND);
+    assert_eq!(f.history(&foreign).await.0, StatusCode::NOT_FOUND);
+    assert_eq!(
+        send(
+            &f.app,
+            &format!("{ENGAGEMENTS}/{}/exports", f.engagement),
+            None,
+            None
+        )
+        .await
+        .status(),
+        StatusCode::UNAUTHORIZED
+    );
+
+    for (cookie, member) in [
+        (&f.auditor, "auditor"),
+        (&tester, "tester"),
+        (&participant, "participant"),
+    ] {
+        assert_eq!(
+            call(&f.app, KEYS, cookie, None).await.0,
+            StatusCode::FORBIDDEN,
+            "{member}"
+        );
+        let request =
+            json!({"workspaceId": f.workspace, "memberId": member, "requestId": "rotate"});
+        assert_eq!(
+            call(&f.app, &format!("{KEYS}/rotate"), cookie, Some(request))
+                .await
+                .0,
+            StatusCode::FORBIDDEN,
+            "{member}"
+        );
+    }
+    // Another workspace's operator sees and rotates only its own keys.
+    let (status, theirs) = call(&f.app, KEYS, &foreign, None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(theirs["keys"], json!([]));
+    let request =
+        json!({"workspaceId": f.workspace, "memberId": "operator", "requestId": "rotate"});
+    assert_eq!(
+        call(&f.app, &format!("{KEYS}/rotate"), &foreign, Some(request))
+            .await
+            .0,
+        StatusCode::NOT_FOUND
+    );
+    let ours: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM handoff_signing_keys WHERE workspace_id = $1")
+            .bind(&f.workspace)
+            .fetch_one(&f.pool)
+            .await
+            .unwrap();
+    assert_eq!(ours, 1);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn without_signing_set_up_no_package_is_exported() {
+    let f = fixture(false).await;
+    let (status, body, _) = f.export(&f.auditor, "auditor").await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(
+        serde_json::from_slice::<Value>(&body).unwrap(),
+        json!({"error": "handoff_signing_not_configured"})
+    );
+    let request =
+        json!({"workspaceId": f.workspace, "memberId": "operator", "requestId": "rotate"});
+    assert_eq!(
+        call(
+            &f.app,
+            &format!("{KEYS}/rotate"),
+            &f.operator,
+            Some(request)
+        )
+        .await,
+        (
+            StatusCode::CONFLICT,
+            json!({"error": "handoff_signing_not_configured"})
+        )
+    );
+    let (status, keys) = call(&f.app, KEYS, &f.operator, None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(keys["configured"], false);
+    let (status, history) = f.history(&f.operator).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(history["signingConfigured"], false);
+    assert_eq!(history["exports"], json!([]));
+    let recorded: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM audit_handoff_exports WHERE workspace_id = $1")
+            .bind(&f.workspace)
+            .fetch_one(&f.pool)
+            .await
+            .unwrap();
+    assert_eq!(recorded, 0);
+}

@@ -31,7 +31,7 @@ async fn scoped_retained_prowler_selections_are_exact_bounded_and_durable() {
     sqlx::migrate!().run(&pool).await.unwrap();
     let ws = access::random_token().unwrap();
     let foreign_ws = access::random_token().unwrap();
-    let app = crate::app(
+    let app = crate::handoff_package::tests::signed_app(
         AppState {
             pool: pool.clone(),
             evidence_store: None,
@@ -176,13 +176,11 @@ async fn scoped_retained_prowler_selections_are_exact_bounded_and_durable() {
     let get_bytes = async || {
         let response = send(&app, &export, Some(&rev), Some(bind(&ws, "reviewer"))).await;
         assert_eq!(response.status(), StatusCode::OK);
-        to_bytes(response.into_body(), 128 * 1024).await.unwrap()
+        let bytes = to_bytes(response.into_body(), 128 * 1024).await.unwrap();
+        crate::handoff_package::tests::unpack(&bytes)
     };
     let before = get_bytes().await;
-    assert_eq!(
-        serde_json::from_slice::<Value>(&before).unwrap()["prowlerEvidence"],
-        detail["prowlerEvidence"]
-    );
+    assert_eq!(before["prowlerEvidence"], detail["prowlerEvidence"]);
 
     // Later control revisions and even a repair of the source row cannot change the grant's retained projection.
     let mut edit = definition(&ws);

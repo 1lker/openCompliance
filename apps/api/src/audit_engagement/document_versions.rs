@@ -102,6 +102,10 @@ impl SelectedDocumentVersion {
     pub(super) fn size_bytes(&self) -> Option<usize> {
         usize::try_from(self.size_bytes).ok()
     }
+
+    pub(super) fn file_name(&self) -> &str {
+        &self.file_name
+    }
 }
 
 #[derive(Serialize, ToSchema)]

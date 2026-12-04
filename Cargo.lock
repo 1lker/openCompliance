@@ -1598,6 +1598,7 @@ dependencies = [
  "openidconnect",
  "rcgen",
  "reqwest",
+ "ring",
  "rustix",
  "rustls",
  "serde",
