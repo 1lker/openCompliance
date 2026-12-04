@@ -5,6 +5,7 @@ import { CheckDetailPending } from "../WorkspaceFeedback";
 import { CheckDetail } from "./CheckDetail";
 import { CheckTable } from "./CheckTable";
 import { evidencePageSearch } from "./route";
+import { hrefForViewSearch } from "../routes/paths";
 
 function focusNarrowDetail(heading: HTMLHeadingElement | null) {
   if (!window.matchMedia("(min-width: 48rem)").matches) heading?.focus();
@@ -75,8 +76,8 @@ export default function EvidenceWorkspace({
       <CheckTable
         checks={checks}
         selectedId={openingId ?? check?.id ?? ""}
-        newestHref={cursor ? `/${evidencePageSearch(null)}` : undefined}
-        olderHref={nextCursor ? `/${evidencePageSearch(nextCursor)}` : undefined}
+        newestHref={cursor ? hrefForViewSearch(evidencePageSearch(null)) : undefined}
+        olderHref={nextCursor ? hrefForViewSearch(evidencePageSearch(nextCursor)) : undefined}
         selectedButtonRef={selectedButtonRef}
         onSelect={(selected) => {
           onSelect(selected);

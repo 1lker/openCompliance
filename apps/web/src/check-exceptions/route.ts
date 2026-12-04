@@ -1,3 +1,5 @@
+import { workspaceHref } from "../routes/paths";
+
 /** Query parameter that opens the renewal of an exception on its check page (`?view=evidence&check=…&renew=…`). */
 export const RENEW_PARAM = "renew";
 
@@ -9,5 +11,5 @@ export function renewalTarget(search: string): string | undefined {
 
 /** The check page with the renewal of one exception open. */
 export function renewalHref(checkId: string, exceptionId: string): string {
-  return `/?${new URLSearchParams({ view: "evidence", check: checkId, [RENEW_PARAM]: exceptionId })}`;
+  return workspaceHref("evidence", { check: checkId, [RENEW_PARAM]: exceptionId });
 }
