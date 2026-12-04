@@ -294,6 +294,7 @@ async fn every_route_names_people_from_the_session_workspace_only() {
     .await["vendor"]
         .clone();
     let vendor_path = format!("/api/vendors/{}", vendor["id"].as_str().unwrap());
+    let mut vendor_finding = Value::Null;
     for (step, request, fields) in [
         (
             "tier",
@@ -309,13 +310,35 @@ async fn every_route_names_people_from_the_session_workspace_only() {
         (
             "reviews",
             "names-review",
-            json!({"reviewedOn": today, "decision": "continue"}),
+            json!({
+                "reviewedOn": today, "decision": "continue",
+                "findings": [{"title": "No breach notice window", "description": "The contract sets none."}]
+            }),
         ),
     ] {
         let mut body = with(binding("op", request), fields);
         body["expectedRevision"] = vendor["revision"].clone();
-        vendor = created(&app, &format!("{vendor_path}/{step}"), op, body).await["vendor"].clone();
+        let step_response = created(&app, &format!("{vendor_path}/{step}"), op, body).await;
+        vendor = step_response["vendor"].clone();
+        if step == "reviews" {
+            vendor_finding = step_response["review"]["findings"][0]["id"].clone();
+        }
     }
+    // The vendor finding's remediation item is owned by a member of this workspace.
+    let (status, item) = call(
+        &app,
+        "/api/remediations",
+        Some(op),
+        Some(with(
+            binding("op", "names-vendor-remediation"),
+            json!({
+                "sourceKind": "vendor_finding", "sourceId": vendor_finding,
+                "ownerMemberId": "owner", "severity": "high"
+            }),
+        )),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{item}");
     let selection = json!({"kind": "report", "findingId": finding["id"], "reportId": report["id"]});
     let engagement = created(
         &app,
@@ -517,6 +540,24 @@ async fn every_route_names_people_from_the_session_workspace_only() {
         .unwrap_or_else(|| panic!("no vendor read in {activity}"));
     assert_eq!(vendor_read["member"]["displayName"], format!("rev {here}"));
     assert_names_session_workspace_only("operator", "activity", &activity, &here);
+
+    // The vendor finding's remediation owner is named like every person, with status for
+    // operators only.
+    for (role, cookie) in [("operator", op), ("reviewer", rev)] {
+        let (status, page) = call(&app, &vendor_path, Some(cookie), None).await;
+        assert_eq!(status, StatusCode::OK, "{role}: {page}");
+        let owner = &page["reviews"][0]["findings"][0]["remediation"]["owner"];
+        assert_eq!(
+            owner["displayName"],
+            format!("owner {here}"),
+            "{role}: {page}"
+        );
+        assert_eq!(
+            owner.get("active").is_some(),
+            role == "operator",
+            "{role}: {owner}"
+        );
+    }
 }
 
 #[tokio::test]
