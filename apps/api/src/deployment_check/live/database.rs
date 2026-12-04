@@ -140,11 +140,16 @@ pub(super) async fn connector_workspaces(
         Setup::Ready(workspace) => Some(workspace.as_str()),
         _ => None,
     };
+    let azure = match &target.azure {
+        Setup::Ready(config) => Some(config.workspace.as_str()),
+        _ => None,
+    };
     let mut probes = Vec::new();
     for (id, workspace) in [
         (ProbeId::GithubWorkspace, github),
         (ProbeId::GoogleWorkspace, google),
         (ProbeId::ProwlerWorkspace, prowler),
+        (ProbeId::AzureWorkspace, azure),
     ] {
         if let Some(workspace) = workspace.filter(|workspace| scope.includes(workspace)) {
             probes.push(workspace_resolves(pool, id, workspace).await);

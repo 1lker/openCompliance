@@ -8,7 +8,7 @@ import { Theme } from "@astryxdesign/core/theme";
 import { VStack } from "@astryxdesign/core/VStack";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { RouterProvider } from "@tanstack/react-router";
-import { useState, type ReactNode } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { AppearanceMenu, useAppearance } from "./appearance";
 import { CREATE_ENGAGEMENT_BUTTON_ID } from "./AuditEngagements";
 import { NEW_CONTROL_BUTTON_ID } from "./controls/ControlRegister";
@@ -81,12 +81,19 @@ function WorkspaceApp({
   useQuerySessionScope(sessionKey, onAccessChange);
   const [memberAddRequest, setMemberAddRequest] = useState(0);
   const [controlCreateRequest, setControlCreateRequest] = useState(0);
+  const [engagementCreateRequested, setEngagementCreateRequested] = useState(false);
+  const onEngagementCreateHandled = useCallback(() => setEngagementCreateRequested(false), []);
+  // A create request belongs to the engagements view it was raised on.
+  useEffect(() => {
+    if (view !== "engagements") setEngagementCreateRequested(false);
+  }, [view]);
   const [starterRequest, setStarterRequest] = useState(0);
-  const [engagementCreateRequest, setEngagementCreateRequest] = useState(0);
   const [connectorValidateRequest, setConnectorValidateRequest] = useState(0);
   const roleSwitch = (layout: "rail" | "collapsed" | "topbar") => access && <ExampleRoleMenu access={access} layout={layout} />;
   const [googleHeaderAction, setGoogleHeaderAction] = useState<ReactNode>(null);
   const [googleCloudHeaderAction, setGoogleCloudHeaderAction] = useState<ReactNode>(null);
+  const [slackHeaderAction, setSlackHeaderAction] = useState<ReactNode>(null);
+  const [emailDomainsHeaderAction, setEmailDomainsHeaderAction] = useState<ReactNode>(null);
 
   const setupCheck = useSetupCheck(
     view === "setup-check" && access?.role === "operator" ? access : undefined,
@@ -101,13 +108,16 @@ function WorkspaceApp({
   const shellActions = {
     memberAddRequest,
     controlCreateRequest,
+    engagementCreateRequested,
+    onEngagementCreateHandled,
     starterRequest,
-    engagementCreateRequest,
     connectorValidateRequest,
     setupCheck,
     notifications,
     onGoogleHeaderAction: setGoogleHeaderAction,
     onGoogleCloudHeaderAction: setGoogleCloudHeaderAction,
+    onSlackHeaderAction: setSlackHeaderAction,
+    onEmailDomainsHeaderAction: setEmailDomainsHeaderAction,
   };
 
   if ((!sessionResolved || (protectedView && state.kind === "loading")) && !access) {
@@ -222,6 +232,10 @@ function WorkspaceApp({
           googleHeaderAction
         ) : access?.role === "operator" && view === "google-cloud" && !roleRestricted && !verifyingNavigation ? (
           googleCloudHeaderAction
+        ) : access?.role === "operator" && view === "slack" && !roleRestricted && !verifyingNavigation ? (
+          slackHeaderAction
+        ) : access?.role === "operator" && view === "email-domains" && !roleRestricted && !verifyingNavigation ? (
+          emailDomainsHeaderAction
         ) : view === "my-work" && (access?.role === "operator" || access?.role === "reviewer") && !roleRestricted ? (
           <Button label="Program overview" href={views.overview.href} variant="secondary" />
         ) : access?.role === "operator" && view === "controls" && parseControlsRoute(search).kind === "catalogue"
@@ -232,7 +246,7 @@ function WorkspaceApp({
           <Button id={ADD_MEMBER_BUTTON_ID} label="Add member" variant="primary" onClick={() => setMemberAddRequest((count) => count + 1)} />
         ) : access?.role === "operator" && view === "engagements" && !roleRestricted && !verifyingNavigation ? (
           <Button id={CREATE_ENGAGEMENT_BUTTON_ID} label="Create engagement" variant="primary"
-            onClick={() => setEngagementCreateRequest((count) => count + 1)} />
+            onClick={() => setEngagementCreateRequested(true)} />
         ) : access?.role === "operator" && view === "connectors" && !roleRestricted && !verifyingNavigation ? (
           <Button id={VALIDATE_CONNECTORS_BUTTON_ID} label="Validate GitHub" variant="primary"
             onClick={() => setConnectorValidateRequest((count) => count + 1)} />

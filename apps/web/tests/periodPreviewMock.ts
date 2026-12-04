@@ -13,16 +13,20 @@ export async function mockPeriodPreview(
 ) {
   await page.route("**/api/audit-engagements/period-preview", async (route) => {
     const body = route.request().postDataJSON() as {
-      periodFrom: string;
-      periodUntil: string;
+      periodFrom?: string;
+      periodUntil?: string;
+      asOfOn?: string;
       records: Array<Record<string, string>>;
     };
     requests.push(body);
     const records = body.records.map((record) => {
-      const id = record.checkId ?? record.reportId ?? record.manualEvidenceId ?? record.prowlerEvidenceId ?? record.pinId ?? "";
+      const id = record.checkId ?? record.reportId ?? record.manualEvidenceId ?? record.prowlerEvidenceId ?? record.pinId
+        ?? record.policyId ?? "";
       const entry = governing[id];
       if (!entry || entry === "unavailable") return { record, status: "unavailable" };
-      const inside = entry.date >= body.periodFrom && entry.date < body.periodUntil;
+      const inside = body.asOfOn !== undefined
+        ? entry.date <= body.asOfOn
+        : entry.date >= body.periodFrom! && entry.date < body.periodUntil!;
       return {
         record,
         status: inside ? "in_period" : "outside_period",

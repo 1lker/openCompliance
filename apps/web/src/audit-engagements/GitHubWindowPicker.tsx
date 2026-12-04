@@ -18,7 +18,8 @@ import { loadOperatorCheckReview } from "./transport";
 
 type PickerProps = {
   access: WorkspaceAccess;
-  periodFrom: string;
+  /** Absent for a point-in-time engagement: a window may start any time before its as-of date. */
+  periodFrom: string | undefined;
   periodUntil: string;
   existingChecks?: SampleCheck[];
   disabled: boolean;

@@ -803,6 +803,7 @@ pub(crate) async fn verify(
             connection.installation_id(),
             repository_id,
             &name,
+            Some(&member.member_id),
         )
         .await
         .map_err(access::unavailable)?;

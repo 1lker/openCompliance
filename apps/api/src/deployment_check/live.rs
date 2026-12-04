@@ -18,6 +18,7 @@ use crate::{
     oidc_routes::{self, ProviderSettings, setting},
 };
 
+mod azure;
 mod database;
 mod evidence;
 mod github;
@@ -53,6 +54,8 @@ pub(crate) enum ProbeId {
     GoogleWorkspace,
     GoogleCloud,
     ProwlerWorkspace,
+    AzureConnection,
+    AzureWorkspace,
     TlsCertificate,
     EvidenceDirectory,
     ClockSkew,
@@ -217,6 +220,7 @@ pub(crate) struct Target {
     pub(crate) google: Setup<Arc<google_routes::Config>>,
     pub(crate) google_cloud: Setup<Arc<crate::google_cloud::Config>>,
     pub(crate) prowler_workspace: Setup<String>,
+    pub(crate) azure: Setup<Arc<crate::azure::Config>>,
     pub(crate) evidence_directory: Option<PathBuf>,
     pub(crate) thresholds: Thresholds,
 }
@@ -236,6 +240,7 @@ impl Target {
             prowler_workspace: prowler::configure()
                 .map(|scope| scope.map(|scope| scope.workspace().to_owned()))
                 .into(),
+            azure: crate::azure::Config::load(policy, shared_oidc).into(),
             evidence_directory: setting("OPEN_COMPLIANCE_EVIDENCE_DIRECTORY").map(PathBuf::from),
             thresholds: Thresholds::from_environment(),
         }
@@ -249,11 +254,12 @@ pub(crate) async fn run(target: &Target, pool: Option<&PgPool>, scope: Scope<'_>
         _ => None,
     };
     let shared_oidc = matches!(target.oidc, Setup::Ready(_));
-    let (oidc, github, google, cloud, tls, evidence, clock, operator, workspaces) = tokio::join!(
+    let (oidc, github, google, cloud, azure, tls, evidence, clock, operator, workspaces) = tokio::join!(
         oidc::probes(&target.oidc),
         github::probes(&target.github, pool, scope),
         google::probes(&target.google, scope),
         google_cloud::probes(&target.google_cloud, scope, target.public_demo, shared_oidc),
+        azure::probes(&target.azure, scope),
         tls::certificate(&target.origin, target.thresholds.tls_warning_days),
         evidence::directory(
             target.evidence_directory.as_deref(),
@@ -269,6 +275,7 @@ pub(crate) async fn run(target: &Target, pool: Option<&PgPool>, scope: Scope<'_>
     probes.extend(github);
     probes.extend(google);
     probes.extend(cloud);
+    probes.extend(azure);
     probes.extend(workspaces);
     probes.push(evidence);
     probes.push(clock);

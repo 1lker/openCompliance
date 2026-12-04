@@ -66,6 +66,9 @@ ALTER TABLE access_events ADD CHECK (kind IN (
     'google_workspace_consented', 'google_workspace_collected', 'google_workspace_disconnected',
     'google_schedule_configured', 'google_roster_changed',
     'google_cloud_schedule_configured',
+    'email_domain_added', 'email_domain_removed', 'email_domain_schedule_changed',
+    'audit_engagement_assurance_set',
+    'azure_schedule_configured',
     'policy_control_linked', 'policy_control_unlinked'
 ));
 

@@ -4,6 +4,7 @@ import { mockPeriodPreview } from "./periodPreviewMock";
 import { scanAccessibility } from "./support/accessibility";
 import { person } from "./support/people";
 import { releasedTeam } from "./support/auditTeam";
+import { chooseAuditType } from "./support/engagementAssurance";
 
 const operator = { workspaceId: "northwind", memberId: "priya-shah", role: "operator" } as const;
 const reviewer = { workspaceId: "northwind", memberId: "marco-ruiz", role: "reviewer" } as const;
@@ -186,6 +187,7 @@ test("the create form selects a pinned version inside the period and sends it as
   await page.getByRole("button", { name: "Create engagement", exact: true }).click();
   const form = page.getByRole("dialog", { name: "Create audit engagement" });
   await form.getByLabel("Engagement title").fill(engagement.title);
+  await chooseAuditType(page);
   await form.getByLabel("Audit period start").fill(engagement.periodFrom);
   await form.getByLabel("Audit period end").fill(engagement.periodUntil);
   await form.getByLabel("Access starts").fill("2026-12-01");
@@ -300,6 +302,7 @@ test("the create form reaches controls and pinned documents beyond the first pag
   await page.goto("/?view=engagements");
   await page.getByRole("button", { name: "Create engagement", exact: true }).click();
   const form = page.getByRole("dialog", { name: "Create audit engagement" });
+  await chooseAuditType(page);
   await form.getByLabel("Audit period start").fill(engagement.periodFrom);
   await form.getByLabel("Audit period end").fill(engagement.periodUntil);
   await form.getByLabel("Access starts").fill("2026-12-01");

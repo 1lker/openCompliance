@@ -13,7 +13,12 @@ use super::{Coverage, CoverageReason, CoverageState, Outcome, Provider, github, 
 pub(crate) const FORMAT: &str = "open-compliance.connector-check.v1";
 
 /// Rules whose recorded checks can be replayed offline.
-const RULES: [super::RuleIdentity; 3] = [github::RULE, google::RULE, google::ADMIN_RULE];
+fn rules() -> impl Iterator<Item = super::RuleIdentity> {
+    [github::RULE, google::RULE, google::ADMIN_RULE]
+        .into_iter()
+        .chain(crate::email_domain::CATALOG.iter().map(|entry| entry.rule))
+        .chain(crate::azure::rules::RULES)
+}
 
 #[derive(Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -119,8 +124,7 @@ impl Bundle {
     /// the outcome obeys the coverage rule.
     pub(crate) fn replay(&self) -> io::Result<Verification> {
         let record: Record = serde_json::from_value(self.record.clone()).map_err(|_| invalid())?;
-        let rule = RULES
-            .into_iter()
+        let rule = rules()
             .find(|rule| {
                 rule.id == record.rule.id
                     && rule.version == record.rule.version

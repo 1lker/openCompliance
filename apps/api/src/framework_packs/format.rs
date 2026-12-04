@@ -7,8 +7,8 @@ use sha2::{Digest, Sha256};
 use utoipa::ToSchema;
 
 pub(crate) const FORMAT_VERSION: u32 = 1;
-const IDENTIFIER_MAX: usize = 64;
-const EDITION_MAX: usize = 32;
+pub(crate) const IDENTIFIER_MAX: usize = 64;
+pub(crate) const EDITION_MAX: usize = 32;
 const TITLE_MAX: usize = 160;
 const NOTE_MAX: usize = 2000;
 const CSV_HEADER: [&str; 3] = ["identifier", "title", "parent"];

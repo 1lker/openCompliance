@@ -241,6 +241,12 @@ pub(crate) fn validate(mut library: Library, packs: &[ValidPack]) -> Result<Libr
                 Err(_) => problems.push(format!("{id}: invalid text")),
             }
         }
+        let mut connector_tests = HashSet::new();
+        if entry.connector_tests.iter().any(|rule| {
+            !connector_tests.insert(rule.as_str()) || entry.automated_rule.as_deref() == Some(rule)
+        }) {
+            problems.push(format!("{id}: repeated connector test"));
+        }
         match (&entry.automated_rule, entry.evidence_type) {
             (Some(_), EvidenceType::AutomatedRule) => {}
             (None, evidence) if evidence != EvidenceType::AutomatedRule => {}

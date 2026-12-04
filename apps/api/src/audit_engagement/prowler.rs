@@ -90,7 +90,7 @@ pub(super) async fn attach(
         date: evidence.observed_at.date_naive(),
         kind: GoverningDateKind::Observed,
     };
-    if !governing.inside(engagement.period_from, engagement.period_until) {
+    if !governing.inside(engagement.window()) {
         return Err(selection_unavailable());
     }
     sqlx::query(

@@ -29,6 +29,9 @@ pub(crate) enum Provider {
     Github,
     GoogleWorkspace,
     GoogleCloud,
+    Slack,
+    EmailDomain,
+    Azure,
 }
 
 impl Provider {
@@ -37,6 +40,9 @@ impl Provider {
             Self::Github => "github",
             Self::GoogleWorkspace => "google_workspace",
             Self::GoogleCloud => "google_cloud",
+            Self::Slack => "slack",
+            Self::EmailDomain => "email_domain",
+            Self::Azure => "azure",
         }
     }
 

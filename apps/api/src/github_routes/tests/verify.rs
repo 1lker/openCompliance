@@ -343,7 +343,23 @@ async fn verifies_only_configured_read_scope_and_rechecks_access_without_recordi
     assert_eq!(verified_locally["freshness"], "unknown");
     assert!(verified_locally["lastVerifiedAt"].as_str().is_some());
     assert_eq!(upstream.metadata.load(Ordering::SeqCst), 1);
-    assert_eq!(workspace_snapshot(&pool, &workspace).await, snapshot);
+    // The verification records no evidence; its only audit event is the bootstrap selection.
+    let mut selected = snapshot.clone();
+    selected["auditEvents"] = json!(snapshot["auditEvents"].as_i64().unwrap() + 1);
+    assert_eq!(workspace_snapshot(&pool, &workspace).await, selected);
+    let selection: Value = sqlx::query_scalar(
+        "SELECT jsonb_build_object('kind', kind, 'memberId', member_id,
+                                   'repositoryId', github_repository_id::text)
+         FROM access_events WHERE workspace_id = $1 ORDER BY id DESC LIMIT 1",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        selection,
+        json!({"kind":"github_repository_selected","memberId":"operator","repositoryId":"51"})
+    );
 
     let installed = NonZeroU64::new(2).unwrap();
     let repository_id = NonZeroU64::new(51).unwrap();

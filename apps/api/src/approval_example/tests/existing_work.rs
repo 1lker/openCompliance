@@ -18,7 +18,9 @@ use super::{
     },
     get, items, member_call, seeded_counts, state, switch_to,
 };
-use crate::{AppState, access, evidence_store::EvidenceStore};
+use crate::{
+    AppState, access, control_register::starter_controls::library, evidence_store::EvidenceStore,
+};
 
 /// A database of its own that the test drops when it ends, pass or fail.
 struct ScratchDatabase {
@@ -228,13 +230,23 @@ impl Example {
                 "{table}"
             );
         }
+        let soc_2 = library::require_valid()
+            .unwrap()
+            .entries
+            .iter()
+            .filter(|entry| {
+                entry.mappings.iter().any(|mapping| {
+                    mapping.framework == text::FRAMEWORK && mapping.edition == text::EDITION
+                })
+            })
+            .count();
         assert_eq!(
             self.count(
                 "SELECT count(*) FROM control_adoption_entries
                  WHERE workspace_id = $1 AND control_id IS NOT NULL"
             )
             .await,
-            soc2_starter_controls(),
+            i64::try_from(soc_2).unwrap(),
             "every SOC 2 starter control is adopted exactly once"
         );
     }
@@ -451,16 +463,4 @@ async fn an_interrupted_program_start_resumes_without_repeating_its_writes() {
 
     example.start_twice().await;
     example.assert_program_complete().await;
-}
-
-/// Starter library entries mapped to SOC 2, the pack the example adopts.
-fn soc2_starter_controls() -> i64 {
-    let Ok(library) = crate::control_register::starter_controls::library::shipped() else {
-        panic!("shipped library failed validation");
-    };
-    library
-        .entries
-        .iter()
-        .filter(|entry| !entry.codes("aicpa-soc2-security", "2017").is_empty())
-        .count() as i64
 }

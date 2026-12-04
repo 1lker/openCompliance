@@ -11,12 +11,14 @@ use crate::{
     connector_contract::{
         Provider, RuleIdentity,
         health::{self, HealthChange, HealthState},
+        store as checks,
     },
     control_register::starter_controls::library::{
         self, EntryMapping, EvidenceType, Library, LibraryEntry, ReviewInterval,
     },
     framework_packs::Origin,
     github_approval,
+    slack_connector::{rules as slack_rules, tests::contract::results_of_a_run},
     test_catalog::{
         CatalogRule, RuleVersion, SHIPPED,
         tests::{
@@ -300,7 +302,10 @@ fn a_catalog_lists_exactly_the_connectors_of_its_rules_in_catalog_order() {
         [
             Provider::Github,
             Provider::GoogleWorkspace,
-            Provider::GoogleCloud
+            Provider::GoogleCloud,
+            Provider::Slack,
+            Provider::EmailDomain,
+            Provider::Azure
         ]
     );
     let google_only = assembled(
@@ -322,9 +327,18 @@ fn a_catalog_lists_exactly_the_connectors_of_its_rules_in_catalog_order() {
 #[test]
 fn a_connector_the_release_does_not_ship_is_not_listed_or_counted() {
     // A planned connector exists only as a library entry that names a rule the catalog does not
-    // describe: it adds no connector and no requirement to any count.
-    let mut library = library::require_valid().unwrap().clone();
-    library.entries.push(LibraryEntry {
+    // describe: it adds no connector and no requirement to any count. The planned entry maps
+    // every SOC 2 requirement the library maps, so a count it reached would differ.
+    let shipped = library::require_valid().unwrap();
+    let requirements: BTreeSet<String> = shipped
+        .entries
+        .iter()
+        .flat_map(|entry| &entry.mappings)
+        .filter(|mapping| (mapping.framework.as_str(), mapping.edition.as_str()) == SOC2)
+        .flat_map(|mapping| mapping.requirements.iter().cloned())
+        .collect();
+    let mut with_planned = shipped.clone();
+    with_planned.entries.push(LibraryEntry {
         id: "planned-cloud-logging".to_owned(),
         title: "Cloud logging".to_owned(),
         objective: "Logging is on.".to_owned(),
@@ -336,24 +350,24 @@ fn a_connector_the_release_does_not_ship_is_not_listed_or_counted() {
         mappings: vec![EntryMapping {
             framework: SOC2.0.to_owned(),
             edition: SOC2.1.to_owned(),
-            requirements: vec!["CC7.2".to_owned()],
+            requirements: requirements.iter().cloned().collect(),
         }],
     });
-    let result = assembled(
-        SHIPPED,
-        &library,
-        &[pack(SOC2)],
-        &progress(SHIPPED, HealthState::Verified, &[GITHUB, GOOGLE]),
+    let progress = progress(SHIPPED, HealthState::Verified, &[GITHUB, GOOGLE]);
+    let without = assembled(SHIPPED, shipped, &[pack(SOC2)], &progress);
+    let with = assembled(SHIPPED, &with_planned, &[pack(SOC2)], &progress);
+    assert_eq!(
+        serde_json::to_value(&with.connectors).unwrap(),
+        serde_json::to_value(&without.connectors).unwrap()
     );
-    let mut providers: Vec<Provider> = Vec::new();
-    for rule in SHIPPED {
-        if !providers.contains(&rule.rule.provider) {
-            providers.push(rule.rule.provider);
-        }
-    }
-    assert_eq!(result.connectors.len(), providers.len());
-    assert!(!identifiers(&result.codes[0].with_test).contains("CC7.2"));
-    assert!(!identifiers(&result.codes[0].covered).contains("CC7.2"));
+    assert_eq!(with.codes[0].with_test, without.codes[0].with_test);
+    assert_eq!(with.codes[0].covered, without.codes[0].covered);
+    // The comparison can tell: some requirement the planned entry maps has no shipped test.
+    assert!(
+        requirements
+            .iter()
+            .any(|code| !identifiers(&without.codes[0].with_test).contains(code.as_str()))
+    );
 }
 
 #[test]
@@ -537,6 +551,15 @@ async fn record_health(
     tx.commit().await.unwrap();
 }
 
+/// One Slack run's results, recorded as the scheduled run records them.
+async fn record_slack_run(pool: &sqlx::PgPool, workspace: &str, rate_limited: bool) {
+    let mut tx = pool.begin().await.unwrap();
+    for result in results_of_a_run(rate_limited).await {
+        checks::record(&mut tx, workspace, &result).await.unwrap();
+    }
+    tx.commit().await.unwrap();
+}
+
 /// One completed scheduled GitHub run over a passed pull request.
 async fn complete_github_run(pool: &sqlx::PgPool, workspace: &str) {
     let check = record_github(
@@ -607,7 +630,17 @@ async fn with_nothing_connected_every_connector_is_not_set_up_and_nothing_is_cov
         .iter()
         .map(|connector| connector["provider"].as_str().unwrap())
         .collect();
-    assert_eq!(providers, ["github", "google_workspace", "google_cloud"]);
+    assert_eq!(
+        providers,
+        [
+            "github",
+            "google_workspace",
+            "google_cloud",
+            "slack",
+            "email_domain",
+            "azure"
+        ]
+    );
     for provider in providers {
         assert_eq!(connector(&view, provider)["state"], "not_set_up");
         assert_eq!(connector(&view, provider)["lastCompleteRunAt"], Value::Null);
@@ -869,6 +902,68 @@ async fn a_google_workspace_test_counts_only_while_its_latest_result_read_the_wh
     assert!(test["lastCompleteRunAt"].is_string());
     assert_eq!(test["partialReasons"], json!(["missing_permission"]));
     assert_eq!(framework(&view, SOC2.0)["covered"], 0);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_slack_test_counts_only_while_its_latest_run_read_the_whole_scope() {
+    let pool = database().await;
+    let workspace = access::random_token().unwrap();
+    let app = app(&pool, None);
+    let operator = sign_in(&pool, &app, &workspace, "operator", Role::Operator).await;
+    activate(&app, &operator, &workspace, SOC2, true).await;
+    adopt_starter_set(&app, &operator, &workspace, &[SOC2]).await;
+    let slack_rules = [
+        slack_rules::ADMINS_TWO_FACTOR.id,
+        slack_rules::MEMBERS_TWO_FACTOR.id,
+        slack_rules::OWNER_ADMIN_COUNT.id,
+    ];
+
+    // A connected workspace whose tests have not run covers nothing.
+    record_health(&pool, &workspace, Provider::Slack, HealthState::Verified).await;
+    let (_, view) = get(&app, ENDPOINT, &operator).await;
+    assert_eq!(connector(&view, "slack")["state"], "never_run");
+    assert_eq!(framework(&view, SOC2.0)["covered"], 0);
+    for rule in slack_rules {
+        assert_eq!(test_of(&view, "slack", rule)["covers"], false);
+    }
+
+    // A run that read every page counts each of its tests once, and no more than the
+    // requirements those tests name.
+    record_slack_run(&pool, &workspace, false).await;
+    let (_, view) = get(&app, ENDPOINT, &operator).await;
+    let mut reached = BTreeSet::new();
+    for rule in slack_rules {
+        let test = test_of(&view, "slack", rule);
+        assert_eq!(test["covers"], true, "{rule}");
+        reached.extend(codes(test, SOC2.0));
+    }
+    assert!(!reached.is_empty());
+    assert_eq!(framework(&view, SOC2.0)["covered"], reached.len());
+    assert!(connector(&view, "slack")["lastCompleteRunAt"].is_string());
+
+    // The next run was rate limited part-way: the connector is degraded, its tests count
+    // nothing, and the reason is named.
+    record_slack_run(&pool, &workspace, true).await;
+    record_health(&pool, &workspace, Provider::Slack, HealthState::Degraded).await;
+    let (_, view) = get(&app, ENDPOINT, &operator).await;
+    assert_eq!(connector(&view, "slack")["state"], "degraded");
+    for rule in slack_rules {
+        let test = test_of(&view, "slack", rule);
+        assert_eq!(test["covers"], false, "{rule}");
+        assert!(test["lastCompleteRunAt"].is_string());
+        assert_eq!(test["partialReasons"], json!(["rate_limit"]));
+    }
+    assert_eq!(framework(&view, SOC2.0)["covered"], 0);
+
+    // A later run that read every page counts again.
+    record_slack_run(&pool, &workspace, false).await;
+    record_health(&pool, &workspace, Provider::Slack, HealthState::Verified).await;
+    let (_, view) = get(&app, ENDPOINT, &operator).await;
+    for rule in slack_rules {
+        assert_eq!(test_of(&view, "slack", rule)["covers"], true, "{rule}");
+    }
+    assert_eq!(framework(&view, SOC2.0)["covered"], reached.len());
 }
 
 #[tokio::test]

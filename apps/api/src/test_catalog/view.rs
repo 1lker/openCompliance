@@ -34,6 +34,10 @@ pub(crate) struct Sources {
     pub(crate) health: Vec<(Provider, HealthState)>,
     pub(crate) github_interval_hours: Option<i32>,
     pub(crate) google_cloud_interval_hours: Option<i32>,
+    pub(crate) email_domain_interval_hours: Option<i32>,
+    /// The interval of the Azure schedule, when the connector is configured and connected and
+    /// an operator turned the schedule on.
+    pub(crate) azure_interval_hours: Option<i32>,
 }
 
 impl Sources {
@@ -462,7 +466,9 @@ fn entry(
     let interval = match provider {
         Provider::Github => sources.github_interval_hours,
         Provider::GoogleCloud => sources.google_cloud_interval_hours,
-        Provider::GoogleWorkspace => None,
+        Provider::Azure => sources.azure_interval_hours,
+        Provider::EmailDomain => sources.email_domain_interval_hours,
+        Provider::GoogleWorkspace | Provider::Slack => None,
     };
     let cadence = match interval {
         Some(interval_hours) => Cadence::Scheduled { interval_hours },

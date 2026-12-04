@@ -6,7 +6,7 @@ use crate::{
     control_register::starter_controls::library,
     test_catalog::{
         SHIPPED,
-        routes::{GoogleCloudConfig, sources},
+        routes::{AzureConfig, GoogleCloudConfig, sources},
     },
 };
 
@@ -25,11 +25,12 @@ use crate::{
 pub(crate) async fn read(
     State(state): State<AppState>,
     google_cloud: GoogleCloudConfig,
+    azure: AzureConfig,
     headers: HeaderMap,
 ) -> Result<Json<Coverage>, ApiFailure> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let library = library::shipped()?;
-    let sources = sources(&state, &google_cloud, &mut tx, &member.workspace_id).await?;
+    let sources = sources(&state, &google_cloud, azure, &mut tx, &member.workspace_id).await?;
     let coverage = store::read(&mut tx, member, &sources, SHIPPED, library)
         .await
         .map_err(access::unavailable)?;
