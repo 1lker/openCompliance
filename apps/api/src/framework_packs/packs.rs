@@ -15,7 +15,7 @@ use sqlx::{FromRow, PgConnection};
 use utoipa::ToSchema;
 
 use super::{
-    Origin, PackPath, WriteBinding, catalogue,
+    Origin, PackPath, REQUIREMENT_IS_SECTION, WriteBinding, catalogue,
     format::{self, CsvHeader, PackProblem, ValidPack},
     recorded_pack,
 };
@@ -26,15 +26,22 @@ use crate::{
     control_register::{ControlQuery, PAGE_SIZE, invalid, not_found, operator, positive_id},
 };
 
-const SUMMARY: &str =
-    "SELECT p.id, p.origin, p.framework, p.edition, p.name, p.source_note, p.licence_note,
+/// The columns and joins every pack summary reads; a caller appends its `WHERE` clause. Both counts
+/// are over requirements, never sections, so they agree with the gap view's `counts`.
+fn summary_select() -> String {
+    format!(
+        "SELECT p.id, p.origin, p.framework, p.edition, p.name, p.source_note, p.licence_note,
            p.recorded_by_member_id, p.recorded_at,
            (SELECT count(*) FROM framework_pack_requirements r
             WHERE (r.workspace_id, r.pack_id) = (p.workspace_id, p.id)
-              AND NOT EXISTS (
-                  SELECT 1 FROM framework_pack_requirements child
-                  WHERE (child.workspace_id, child.pack_id, child.parent_identifier) = (r.workspace_id, r.pack_id, r.identifier)
-              )) AS requirement_count,
+              AND NOT {REQUIREMENT_IS_SECTION}) AS requirement_count,
+           (SELECT count(*) FROM framework_pack_requirements r
+            WHERE (r.workspace_id, r.pack_id) = (p.workspace_id, p.id)
+              AND NOT {REQUIREMENT_IS_SECTION}
+              AND EXISTS (
+                  SELECT 1 FROM framework_requirement_mappings m
+                  WHERE (m.workspace_id, m.requirement_id) = (r.workspace_id, r.id)
+              )) AS mapped_requirement_count,
            latest.active AS activation_active,
            latest.recorded_by_member_id AS activation_member_id,
            latest.recorded_at AS activation_recorded_at
@@ -43,7 +50,9 @@ const SUMMARY: &str =
         SELECT a.active, a.recorded_by_member_id, a.recorded_at FROM framework_pack_activations a
         WHERE (a.workspace_id, a.pack_id) = (p.workspace_id, p.id)
         ORDER BY a.id DESC LIMIT 1
-    ) latest ON TRUE";
+    ) latest ON TRUE"
+    )
+}
 
 #[derive(FromRow)]
 struct SummaryRow {
@@ -57,6 +66,7 @@ struct SummaryRow {
     recorded_by_member_id: String,
     recorded_at: DateTime<Utc>,
     requirement_count: i64,
+    mapped_requirement_count: i64,
     activation_active: Option<bool>,
     activation_member_id: Option<String>,
     activation_recorded_at: Option<DateTime<Utc>>,
@@ -87,6 +97,8 @@ pub(crate) struct PackSummary {
     source_note: String,
     licence_note: String,
     requirement_count: i64,
+    /// Requirements with at least one mapped control, out of `requirementCount`.
+    mapped_requirement_count: i64,
     active: bool,
     /// Latest activation change in this workspace, if the pack was ever activated.
     #[schema(required = true)]
@@ -118,6 +130,7 @@ impl From<SummaryRow> for PackSummary {
             source_note: row.source_note,
             licence_note: row.licence_note,
             requirement_count: row.requirement_count,
+            mapped_requirement_count: row.mapped_requirement_count,
             active: activation
                 .as_ref()
                 .is_some_and(|activation| activation.active),
@@ -139,6 +152,7 @@ fn unrecorded(pack: &ValidPack) -> PackSummary {
         source_note: pack.file.source_note.clone(),
         licence_note: pack.file.licence_note.clone(),
         requirement_count: pack.requirement_count(),
+        mapped_requirement_count: 0,
         active: false,
         activation: None,
         recorded: None,
@@ -151,7 +165,8 @@ pub(super) async fn summary(
     path: &PackPath,
 ) -> Result<PackSummary, ApiFailure> {
     let row = sqlx::query_as::<_, SummaryRow>(&format!(
-        "{SUMMARY} WHERE p.workspace_id = $1 AND p.origin = $2 AND p.framework = $3 AND p.edition = $4"
+        "{} WHERE p.workspace_id = $1 AND p.origin = $2 AND p.framework = $3 AND p.edition = $4",
+        summary_select()
     ))
     .bind(&member.workspace_id)
     .bind(path.origin)
@@ -201,7 +216,8 @@ pub(crate) async fn list(
     let mut packs = Vec::new();
     if before.is_none() {
         let shipped = sqlx::query_as::<_, SummaryRow>(&format!(
-            "{SUMMARY} WHERE p.workspace_id = $1 AND p.origin = 'shipped'"
+            "{} WHERE p.workspace_id = $1 AND p.origin = 'shipped'",
+            summary_select()
         ))
         .bind(&member.workspace_id)
         .fetch_all(&mut *tx)
@@ -221,8 +237,9 @@ pub(crate) async fn list(
         }
     }
     let mut custom = sqlx::query_as::<_, SummaryRow>(&format!(
-        "{SUMMARY} WHERE p.workspace_id = $1 AND p.origin = 'custom' AND ($2::bigint IS NULL OR p.id < $2)
-         ORDER BY p.id DESC LIMIT $3"
+        "{} WHERE p.workspace_id = $1 AND p.origin = 'custom' AND ($2::bigint IS NULL OR p.id < $2)
+         ORDER BY p.id DESC LIMIT $3",
+        summary_select()
     ))
     .bind(&member.workspace_id)
     .bind(before)

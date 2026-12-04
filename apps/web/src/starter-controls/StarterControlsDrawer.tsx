@@ -4,6 +4,7 @@ import { CheckboxList, CheckboxListItem } from "@astryxdesign/core/CheckboxList"
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { FileInput } from "@astryxdesign/core/FileInput";
 import { HStack } from "@astryxdesign/core/HStack";
+import { Link } from "@astryxdesign/core/Link";
 import { List, ListItem } from "@astryxdesign/core/List";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
@@ -14,10 +15,14 @@ import { VStack } from "@astryxdesign/core/VStack";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { AssignmentMemberSelector } from "../assignment-members/AssignmentMemberSelector";
+import { listAssignmentMembers } from "../assignment-members/transport";
 import { evidenceLabel } from "../controls/evidenceType";
 import { ControlApiError } from "../controls/transport";
+import { ActivateFrameworksDialog } from "../framework-packs/ActivateFrameworksDialog";
+import { FrameworkCoverage } from "../framework-packs/FrameworkCoverage";
 import { problemText } from "../framework-packs/ImportPackDrawer";
-import { newRequestId } from "../framework-packs/transport";
+import { packHref } from "../framework-packs/pack-display";
+import { activatePacks, listPacks, newRequestId, type PackSummary } from "../framework-packs/transport";
 import { useIsNarrow } from "../framework-packs/useFrameworkPacks";
 import { bounded } from "../program-scope/useScopeRecords";
 import {
@@ -27,6 +32,7 @@ import {
 import "./starter-controls.css";
 import { useActionToast } from "../ui/feedback";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
+import { Person, type PersonRecord } from "../ui/Person";
 
 type Mode = "starter" | "import";
 
@@ -43,7 +49,11 @@ const listProblemText: Record<ControlListProblem["code"], string> = {
   malformed_row: "Row does not have the title, objective, scope, review interval and requirements columns",
 };
 
-const steps = ["Frameworks", "Controls", "Owner"] as const;
+const steps = ["Frameworks", "Controls", "Owner", "Review"] as const;
+const CONTROLS_STEP = 1;
+const OWNER_STEP = 2;
+const REVIEW_STEP = 3;
+const CONTROLS_SEARCH = "?view=controls";
 
 /** Conflicts that a retry with the same request cannot clear: the library or workspace moved on. */
 const staleSelection: Record<string, string> = {
@@ -73,12 +83,18 @@ function CodeGroups({ groups }: { groups: CodeGroup[] }) {
   ));
 }
 
-export default function StarterControlsDrawer({ access, isOpen, onClose, onScopeFailure, onAccessChange }: {
+type Created = { count: number; ownerMemberId: string; packKeys: string[] };
+
+export default function StarterControlsDrawer({ access, isOpen, onClose, onScopeFailure, onAccessChange, onNavigateSearch, onAdopted }: {
   access: WorkspaceAccess;
   isOpen: boolean;
   onClose: () => void;
   onScopeFailure: (failure: unknown) => boolean;
   onAccessChange: (error?: ApiError) => void;
+  /** Moves to another view of the workspace, as the Review step's `Open controls` does. */
+  onNavigateSearch: (nextSearch: string, options?: { replace?: boolean }) => void;
+  /** Runs once the controls exist, so the screen behind the drawer can read them. */
+  onAdopted?: () => void;
 }) {
   const narrow = useIsNarrow();
   const toast = useActionToast();
@@ -97,8 +113,16 @@ export default function StarterControlsDrawer({ access, isOpen, onClose, onScope
   const [error, setError] = useState("");
   const [reviewingMappings, setReviewingMappings] = useState(false);
   const [updateIds, setUpdateIds] = useState<string[]>([]);
+  const [confirmingActivation, setConfirmingActivation] = useState(false);
+  const [activationError, setActivationError] = useState("");
+  const [justActivated, setJustActivated] = useState<string[]>([]);
+  const [created, setCreated] = useState<Created>();
+  const [coverage, setCoverage] = useState<PackSummary[]>([]);
+  const [ownerPerson, setOwnerPerson] = useState<PersonRecord>();
   const requestId = useRef(newRequestId());
   const updateRequestIds = useRef(new Map<string, string>());
+  const activationRequestIds = useRef(new Map<string, string>());
+  const seeded = useRef(false);
   const lifetime = useRef<AbortController | null>(null);
 
   useEffect(() => {
@@ -109,7 +133,11 @@ export default function StarterControlsDrawer({ access, isOpen, onClose, onScope
     readLibrary(access, bounded(controller.signal))
       .then((loaded) => {
         setLibrary(loaded);
-        setPacks(loaded.packs.filter((pack) => pack.active).map(libraryPackKey));
+        // The frameworks that are active when the drawer opens start chosen; a reload keeps what was chosen since.
+        if (!seeded.current) {
+          seeded.current = true;
+          setPacks(loaded.packs.filter((pack) => pack.active).map(libraryPackKey));
+        }
         setUpdateIds(loaded.mappingUpdates.map((update) => update.controlId));
         if (loaded.mappingUpdates.length === 0) setReviewingMappings(false);
       })
@@ -120,10 +148,24 @@ export default function StarterControlsDrawer({ access, isOpen, onClose, onScope
     return () => controller.abort();
   }, [access, isOpen, onScopeFailure, attempt]);
 
+  // The owner is shown by name, in the picker before it opens and in the review.
+  useEffect(() => {
+    if (!isOpen || !owner) return;
+    const controller = new AbortController();
+    listAssignmentMembers({ workspaceId: access.workspaceId, memberId: access.memberId, role: "operator", prefix: owner }, controller.signal)
+      .then((page) => {
+        const member = page.members?.find((candidate) => candidate.memberId === owner);
+        setOwnerPerson(member ? { id: member.memberId, displayName: member.displayName } : undefined);
+      })
+      .catch(() => setOwnerPerson(undefined));
+    return () => controller.abort();
+  }, [access, isOpen, owner]);
+
   const offered = useMemo(() => (library ? offeredEntries(library, packs) : []), [library, packs]);
-  const activePacks = library?.packs.filter((pack) => pack.active) ?? [];
+  const chosenPacks = library?.packs.filter((pack) => packs.includes(libraryPackKey(pack))) ?? [];
+  const toActivate = chosenPacks.filter((pack) => !pack.active);
   const adoptedCount = library?.entries.filter((entry) => entry.status === "adopted").length ?? 0;
-  const packNames = activePacks.filter((pack) => packs.includes(libraryPackKey(pack))).map((pack) => pack.name);
+  const packNames = chosenPacks.map((pack) => pack.name);
   const mappingUpdates = library?.mappingUpdates ?? [];
   const updateFrameworks = library
     ? [...new Set(mappingUpdates.flatMap((update) => groupCodes(library, update.requirements).map((group) => group.name)))]
@@ -134,12 +176,19 @@ export default function StarterControlsDrawer({ access, isOpen, onClose, onScope
     setError("");
   }
 
-  function close() {
+  function close(options: { viewedControls?: boolean } = {}) {
+    if (created && !options.viewedControls) toast.done(`${created.count} controls created from the starter set.`, { href: CONTROLS_SEARCH.replace("?", "/?") });
     setStep(0);
     setReviewingMappings(false);
     setProblems([]);
     setFile(null);
     setError("");
+    setActivationError("");
+    setJustActivated([]);
+    setConfirmingActivation(false);
+    setCreated(undefined);
+    setCoverage([]);
+    seeded.current = false;
     onClose();
   }
 
@@ -148,7 +197,7 @@ export default function StarterControlsDrawer({ access, isOpen, onClose, onScope
   }
 
   function goTo(next: number) {
-    if (next === 1 && step === 0) {
+    if (next === CONTROLS_STEP && step === 0) {
       setEntryIds(offered.filter((entry) => entry.status !== "not_adopted").map((entry) => entry.id));
       changed();
     }
@@ -161,6 +210,31 @@ export default function StarterControlsDrawer({ access, isOpen, onClose, onScope
       .flatMap((mapping) => mapping.requirements.map((identifier) => ({ ...mapping, identifier }))));
   }
 
+  /** Step 1's one write: activates the chosen frameworks that are not active yet, then moves on to the controls. */
+  async function activateChosen() {
+    const signal = lifetime.current?.signal;
+    if (!signal || !library || busy) return;
+    setBusy(true);
+    setActivationError("");
+    try {
+      const activated = await activatePacks(access, toActivate.map((pack) => ({ origin: "shipped", framework: pack.framework, edition: pack.edition })),
+        activationRequestIds.current, bounded(signal));
+      const fresh = await readLibrary(access, bounded(signal));
+      setLibrary(fresh);
+      setJustActivated(activated.map((pack) => pack.name));
+      setEntryIds(offeredEntries(fresh, packs).filter((entry) => entry.status !== "not_adopted").map((entry) => entry.id));
+      changed();
+      setConfirmingActivation(false);
+      setStep(CONTROLS_STEP);
+    } catch (failure) {
+      if (onScopeFailure(failure)) return;
+      setActivationError("Could not activate every framework. Nothing else was changed.");
+      reload();
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function create() {
     const signal = lifetime.current?.signal;
     if (!signal || !library || busy) return;
@@ -170,8 +244,13 @@ export default function StarterControlsDrawer({ access, isOpen, onClose, onScope
       const adoption = await adopt(access, {
         libraryVersion: library.version, packs, entryIds, ownerMemberId: owner, requestId: requestId.current,
       }, bounded(signal));
-      toast.done(`${adoption.created.length} controls created from the starter set.`);
-      close();
+      const chosen = [...packs];
+      setCreated({ count: adoption.created.length, ownerMemberId: owner, packKeys: chosen });
+      setStep(REVIEW_STEP);
+      onAdopted?.();
+      listPacks(access, bounded(signal))
+        .then((all) => setCoverage(all.filter((pack) => chosen.includes(libraryPackKey(pack)))))
+        .catch(() => setCoverage([]));
     } catch (failure) {
       if (onScopeFailure(failure)) return;
       const stale = failure instanceof ControlApiError && failure.status === 409 && failure.code ? staleSelection[failure.code] : undefined;

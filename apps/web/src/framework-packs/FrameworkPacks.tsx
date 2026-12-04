@@ -12,9 +12,11 @@ import { useCallback, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import { WorkspacePending } from "../WorkspaceFeedback";
+import { ActivateFrameworksDialog } from "./ActivateFrameworksDialog";
+import { FrameworkCoverage } from "./FrameworkCoverage";
 import GapView from "./GapView";
 import { ActiveSince, OriginLabel, PackStatus, packHref } from "./pack-display";
-import { listPacks, newRequestId, packKey, parsePackKey, setActivation, type PackSummary } from "./transport";
+import { activatePacks, listPacks, newRequestId, packKey, parsePackKey, setActivation, type PackSummary } from "./transport";
 import { useFrameworkResource, useIsNarrow } from "./useFrameworkPacks";
 import "./framework-packs.css";
 import { useActionToast } from "../ui/feedback";
@@ -37,7 +39,7 @@ export default function FrameworkPacks({ access, search, onNavigateSearch, onAcc
         onNavigateSearch={onNavigateSearch} onAccessChange={onAccessChange} />
     );
   }
-  return <PackCatalogue access={access} onNavigateSearch={onNavigateSearch} onAccessChange={onAccessChange} />;
+  return <PackCatalogue access={access} onAccessChange={onAccessChange} />;
 }
 
 function resultCount(shown: number, total: number) {
@@ -45,38 +47,60 @@ function resultCount(shown: number, total: number) {
   return shown === total ? `${total} ${noun}` : `${shown} of ${total} ${noun}`;
 }
 
-function PackCatalogue({ access, onNavigateSearch, onAccessChange }: Omit<Props, "search">) {
+/** What the page says about the frameworks as they stand, so it never tells someone to activate one they already did. */
+export function frameworksSummary(all: readonly Pick<PackSummary, "active">[]) {
+  const active = all.filter((pack) => pack.active).length;
+  if (active === 0) return "No framework is active. Activate one to see which requirements have no control.";
+  const noun = all.length === 1 ? "framework" : "frameworks";
+  return `${active} of ${all.length} ${noun} active. Open one to see which requirements have no control.`;
+}
+
+function PackCatalogue({ access, onAccessChange }: Omit<Props, "search" | "onNavigateSearch">) {
   const read = useCallback((signal: AbortSignal) => listPacks(access, signal), [access]);
   const packs = useFrameworkResource(read, onAccessChange);
   const narrow = useIsNarrow();
   const [query, setQuery] = useState("");
   const [stateFilter, setStateFilter] = useState<StateFilter>("all");
   const [busyKey, setBusyKey] = useState<string>();
+  const [activating, setActivating] = useState<{ pack: PackSummary; error?: string }>();
   const toast = useActionToast();
   const requests = useRef(new Map<string, string>());
+  const activationRequests = useRef(new Map<string, string>());
 
-  /** Activating opens the framework unless `stay` is set, as for Undo, which leaves the person where they were. */
-  async function toggle(pack: PackSummary, stay = false) {
+  /** Activation stays on the list: the toast links to the framework, and nobody is moved into its requirement tree. */
+  async function activate(pack: PackSummary) {
     const signal = packs.signal();
     if (!signal || busyKey) return;
-    const key = `${packKey(pack)}:${!pack.active}`;
+    setBusyKey(packKey(pack));
+    try {
+      const [updated] = await activatePacks(access, [pack], activationRequests.current, signal);
+      setActivating(undefined);
+      toast.done(`${updated.name} activated.`, { href: packHref(updated) });
+      await packs.load();
+    } catch (failure) {
+      if (!packs.rejectScope(failure)) {
+        setActivating((current) => current && { ...current, error: `Could not activate ${pack.name}. Nothing was changed.` });
+      }
+    } finally {
+      setBusyKey(undefined);
+    }
+  }
+
+  async function deactivate(pack: PackSummary) {
+    const signal = packs.signal();
+    if (!signal || busyKey) return;
+    const key = `${packKey(pack)}:false`;
     const requestId = requests.current.get(key) ?? newRequestId();
     requests.current.set(key, requestId);
     setBusyKey(packKey(pack));
     try {
-      const updated = await setActivation(access, pack, !pack.active, requestId, signal);
+      const updated = await setActivation(access, pack, false, requestId, signal);
       requests.current.delete(key);
-      if (updated.active) {
-        toast.done(`${updated.name} activated.`);
-        if (stay) await packs.load();
-        else onNavigateSearch(packHref(updated).slice(1));
-      } else {
-        toast.done(`${updated.name} deactivated.`, { undo: () => void toggle(updated, true) });
-        await packs.load();
-      }
+      toast.done(`${updated.name} deactivated.`, { undo: () => void activate(updated) });
+      await packs.load();
     } catch (failure) {
       if (!packs.rejectScope(failure)) {
-        toast.failed(`Could not ${pack.active ? "deactivate" : "activate"} ${pack.name}.`, { retry: () => void toggle(pack, stay) });
+        toast.failed(`Could not deactivate ${pack.name}.`, { retry: () => void deactivate(pack) });
       }
     } finally {
       setBusyKey(undefined);
@@ -108,12 +132,13 @@ function PackCatalogue({ access, onNavigateSearch, onAccessChange }: Omit<Props,
       <OriginLabel pack={pack} />
       {narrow && <Text type="supporting">{pack.edition} edition · {pack.requirementCount} requirements</Text>}
       {narrow && <PackStatus pack={pack} />}
+      {narrow && <FrameworkCoverage pack={pack} />}
     </VStack>
   );
   const actionCell = (pack: PackSummary) => (
     <Button label={pack.active ? "Deactivate" : "Activate"} aria-label={`${pack.active ? "Deactivate" : "Activate"} ${pack.name}`}
       variant="secondary" size="sm" isLoading={busyKey === packKey(pack)} isDisabled={busyKey !== undefined}
-      onClick={() => void toggle(pack)} />
+      onClick={() => (pack.active ? void deactivate(pack) : setActivating({ pack }))} />
   );
   const columns = narrow
     ? [
@@ -133,12 +158,13 @@ function PackCatalogue({ access, onNavigateSearch, onAccessChange }: Omit<Props,
           </VStack>
         ),
       },
+      { key: "coverage", header: "Coverage", renderCell: (pack: PackSummary) => <FrameworkCoverage pack={pack} /> },
       { key: "action", header: "Action", renderCell: actionCell },
     ];
 
   return (
     <VStack gap={4} className="framework-packs">
-      <Text type="supporting">Activate a framework to see which requirements have no control.</Text>
+      <Text type="supporting">{frameworksSummary(all)}</Text>
       {packs.status === "error" && (
         <Banner status="error" role="alert" title="Could not refresh frameworks."
           description={<>Showing results loaded <CheckTimestamp value={packs.data.loadedAt.toISOString()} />.</>}
@@ -160,6 +186,10 @@ function PackCatalogue({ access, onNavigateSearch, onAccessChange }: Omit<Props,
         emptyState={<EmptyState title="No frameworks match" isCompact
           actions={<Button label="Clear filters" variant="secondary" onClick={clearFilters} />} />}
       />
+      {activating && (
+        <ActivateFrameworksDialog names={[activating.pack.name]} isBusy={busyKey !== undefined} error={activating.error}
+          onConfirm={() => void activate(activating.pack)} onCancel={() => setActivating(undefined)} />
+      )}
     </VStack>
   );
 }
