@@ -26,15 +26,6 @@
   border: 1px solid var(--color-border);
 }
 
-.gws-code {
-  display: inline-block;
-  max-inline-size: 100%;
-  overflow-wrap: anywhere;
-  word-break: break-word;
-  font-size: var(--font-size-sm);
-  line-height: var(--text-supporting-leading);
-}
-
 .gws-table-scroll {
   inline-size: 100%;
   min-inline-size: 0;

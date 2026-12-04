@@ -14,7 +14,7 @@ pub(crate) const FORMAT: &str = "open-compliance.connector-check.v1";
 
 /// Rules whose recorded checks can be replayed offline.
 fn rules() -> impl Iterator<Item = super::RuleIdentity> {
-    [github::RULE, google::RULE]
+    [github::RULE, google::RULE, google::ADMIN_RULE]
         .into_iter()
         .chain(crate::email_domain::CATALOG.iter().map(|entry| entry.rule))
 }

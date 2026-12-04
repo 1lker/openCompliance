@@ -15,6 +15,8 @@ use crate::{
 const PAGE_SIZE: usize = 30;
 /// A claimed run must record its result within this lease; it is the run budget.
 pub(crate) const LEASE_SECONDS: i32 = 180;
+/// The hours a schedule may wait between runs.
+pub(crate) const INTERVAL_HOURS: std::ops::RangeInclusive<i32> = 1..=168;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Scope {
@@ -96,7 +98,7 @@ pub(crate) async fn configure(
     enabled: bool,
 ) -> Result<(), sqlx::Error> {
     if workspace == DEMO_WORKSPACE
-        || !(1..=168).contains(&interval_hours)
+        || !INTERVAL_HOURS.contains(&interval_hours)
         || (enabled && scope.is_none())
     {
         return Err(sqlx::Error::Protocol(

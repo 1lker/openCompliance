@@ -164,6 +164,9 @@ export default function ConnectorInventory({ access, validateRequest, onAccessCh
           description={[
             task.error,
             "No new run starts, including scheduled runs. Every earlier run, check and receipt stays readable and exportable. You can reconnect later.",
+            task.connector.provider === "google_workspace"
+              ? "Open Compliance also revokes the stored Google token and deletes it; reconnecting asks an operator to approve access in Google again."
+              : "",
           ].filter(Boolean).join(" ")}
           actionLabel="Disconnect" isActionLoading={vm.busy}
           onAction={() => void save(() => vm.setConnected(task.connector.provider, false),
