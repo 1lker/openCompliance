@@ -1,6 +1,6 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { DateText } from "../ui/DateText";
-import type { AccessEnded } from "./accessEnded";
+import { accessReturnAsk, type AccessEnded } from "./accessEnded";
 
 const REASON_TEXT: Record<AccessEnded["reason"], string> = {
   ended: "Your access to this audit ended",
@@ -24,9 +24,6 @@ export function AccessEndedBanner({ accessEnded }: { accessEnded: AccessEnded | 
       />
     );
   }
-  const ask = accessEnded.invitedByDisplayName
-    ? `Ask ${accessEnded.invitedByDisplayName} to extend it.`
-    : "Ask the operator who invited you to extend it.";
   return (
     <Banner
       status="warning"
@@ -34,7 +31,7 @@ export function AccessEndedBanner({ accessEnded }: { accessEnded: AccessEnded | 
       title={accessEnded.engagementTitle
         ? `Your access to ${accessEnded.engagementTitle} has ended`
         : "Your audit access has ended"}
-      description={<>{REASON_TEXT[accessEnded.reason]} on <DateText value={accessEnded.endedOn} />. {ask}</>}
+      description={<>{REASON_TEXT[accessEnded.reason]} on <DateText value={accessEnded.endedOn} />. {accessReturnAsk(accessEnded)}</>}
     />
   );
 }

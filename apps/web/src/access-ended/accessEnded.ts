@@ -10,6 +10,27 @@ const SIGN_IN_PARAM = "signIn";
 
 const REASONS: ReadonlySet<unknown> = new Set<AccessEnded["reason"]>(["ended", "completed", "revoked", "removed"]);
 
+/** What brings a reviewer's access back, by the reason it ended. */
+export type AccessReturn = "extend" | "reopen" | "ask_again";
+
+export const ACCESS_RETURN: Record<AccessEnded["reason"], AccessReturn> = {
+  ended: "extend",
+  completed: "reopen",
+  removed: "ask_again",
+  revoked: "ask_again",
+};
+
+const ASK: Record<AccessReturn, (who: string) => string> = {
+  extend: (who) => `Ask ${who} to extend it.`,
+  reopen: (who) => `Ask ${who} to reopen it.`,
+  ask_again: (who) => `Ask ${who} if you need access again.`,
+};
+
+/** The sentence that tells a reviewer whom to ask, and for what, to get access back. */
+export function accessReturnAsk({ reason, invitedByDisplayName }: AccessEnded): string {
+  return ASK[ACCESS_RETURN[reason]](invitedByDisplayName ?? "the operator who invited you");
+}
+
 /** What the sign-in screen says about ended access: the engagement's details, or only that it ended. */
 export type AccessEndedNotice = { accessEnded: AccessEnded | null };
 
