@@ -74,10 +74,11 @@ export default function PolicyControls({ access, policy, canWrite, onAccessChang
     </VStack>
   );
   const linked = (link: PolicyControlLink) => (
-    <Text as="span" type="supporting">
-      <DateText value={link.linkedAt} /> by <MemberPerson person={link.linkedBy} memberId={link.linkedByMemberId} />
-      {" · "}revision {link.policyRevision}
-    </Text>
+    <HStack gap={1} wrap="wrap" vAlign="center">
+      <Text as="span" type="supporting"><DateText value={link.linkedAt} /> by</Text>
+      <MemberPerson person={link.linkedBy} memberId={link.linkedByMemberId} />
+      <Text as="span" type="supporting">at revision {link.policyRevision}</Text>
+    </HStack>
   );
   const menu = (link: PolicyControlLink) => (
     <MoreMenu label={`More actions for ${link.controlTitle}`}
@@ -128,10 +129,12 @@ export default function PolicyControls({ access, policy, canWrite, onAccessChang
               <li key={link.id}>
                 <VStack gap={1}>
                   <Text as="span" dir="auto">{link.controlTitle}</Text>
-                  <Text as="span" type="supporting" color="secondary">
-                    Linked <DateText value={link.linkedAt} />, unlinked {link.unlinkedAt && <DateText value={link.unlinkedAt} />} by{" "}
+                  <HStack gap={1} wrap="wrap" vAlign="center">
+                    <Text as="span" type="supporting" color="secondary">
+                      Linked <DateText value={link.linkedAt} />, unlinked {link.unlinkedAt && <DateText value={link.unlinkedAt} />} by
+                    </Text>
                     <MemberPerson person={link.unlinkedBy} memberId={link.unlinkedByMemberId ?? ""} />
-                  </Text>
+                  </HStack>
                 </VStack>
               </li>
             ))}
