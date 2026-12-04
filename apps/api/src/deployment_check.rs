@@ -380,6 +380,7 @@ mod tests {
             notifications: OptionalConfiguration::Disabled,
             google_workspace: OptionalConfiguration::Disabled,
             google_cloud,
+            slack: OptionalConfiguration::Disabled,
             evidence_store: OptionalConfiguration::Disabled,
             database: Database::Current,
         };
