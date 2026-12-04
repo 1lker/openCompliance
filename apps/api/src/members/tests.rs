@@ -13,6 +13,7 @@ use super::{store, types::NewMember, types::SignInSetup};
 use crate::{
     AppState,
     access::{self, AccessPolicy, Role},
+    github_routes::tests::harness::{backend, waiting_for},
 };
 
 const ORIGIN: &str = "http://127.0.0.1:3000";
@@ -521,6 +522,49 @@ async fn concurrent_removals_of_each_other_keep_one_operator() {
             1,
             "round {removal}"
         );
+    }
+}
+
+/// A role change commits while the member's own request waits for their membership row. The
+/// change ended the member's sessions in the same commit, so the request is refused for its
+/// session, never admitted or refused under the new role.
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_member_whose_role_changes_mid_request_must_sign_in_again() {
+    let pool = database().await;
+    let app = app(&pool);
+    for (method, path, write) in [
+        ("POST", "/api/members/first/deactivate", true),
+        ("GET", "/api/session", false),
+    ] {
+        let workspace = access::random_token().unwrap();
+        sign_in(&pool, &app, &workspace, "first", Role::Operator).await;
+        let second = sign_in(&pool, &app, &workspace, "second", Role::Operator).await;
+
+        let mut demotion = pool.begin().await.unwrap();
+        let demotion_pid = backend(&mut demotion).await;
+        store::change_role(&mut demotion, &workspace, "second", Role::Tester, "first")
+            .await
+            .unwrap();
+        let request = tokio::spawn({
+            let (app, body) = (app.clone(), write.then(|| binding(&workspace, "second")));
+            async move { call(&app, method, path, &second, body).await }
+        });
+        assert!(
+            waiting_for(&pool, demotion_pid, &request).await.is_some(),
+            "{method} {path} did not wait for the role change"
+        );
+        demotion.commit().await.unwrap();
+
+        assert_eq!(
+            request.await.unwrap(),
+            (
+                StatusCode::UNAUTHORIZED,
+                json!({"error": "sign_in_required"})
+            ),
+            "{method} {path}"
+        );
+        assert_eq!(operator_count(&pool, &workspace).await, 1);
     }
 }
 
