@@ -15,7 +15,7 @@ const coveredControls = {
   earlierEvidenceOnly: 0,
   noEvidence: 0,
   earlierScopeOnly: 0,
-  firstLinkedHref: "/?view=controls&control=701&revision=2",
+  firstLinkedHref: "/controls?control=701&revision=2",
 } as const;
 
 function baseWorkflowInput(overrides: Partial<WorkflowDerivationInput> = {}): WorkflowDerivationInput {
@@ -83,7 +83,7 @@ test.describe("Workflow navigation and path derivations", () => {
     );
     expect(opGroups.map((g) => ({ title: g.title, keys: g.items.map((i) => i.key) }))).toEqual([
       { title: "Your work", keys: ["my-work"] },
-      { title: "Monitoring & evidence", keys: ["overview", "evidence", "github", "google-workspace", "connectors", "tests"] },
+      { title: "Monitoring & evidence", keys: ["overview", "evidence", "github", "google-workspace", "email-domains", "connectors", "tests"] },
       {
         title: "Controls & governance",
         keys: [
@@ -129,10 +129,10 @@ test.describe("Workflow navigation and path derivations", () => {
   test("derives aligned and gap next-action stages along the operator path", () => {
     const aligned = deriveOperatorWorkflowStages(baseWorkflowInput());
     expect(aligned.map((s) => ({ id: s.id, statusLabel: s.statusLabel, actionHref: s.actionHref }))).toEqual([
-      { id: "source", statusLabel: "Coverage current", actionHref: "/?view=github" },
-      { id: "checks", statusLabel: "Passed", actionHref: "/?view=evidence&check=chk-1" },
-      { id: "controls", statusLabel: "Current evidence", actionHref: "/?view=controls&control=701&revision=2" },
-      { id: "audit", statusLabel: "Ready to scope", actionHref: "/?view=engagements" },
+      { id: "source", statusLabel: "Coverage current", actionHref: "/github" },
+      { id: "checks", statusLabel: "Passed", actionHref: "/evidence?check=chk-1" },
+      { id: "controls", statusLabel: "Current evidence", actionHref: "/controls?control=701&revision=2" },
+      { id: "audit", statusLabel: "Ready to scope", actionHref: "/audit-engagements" },
     ]);
 
     const gaps = deriveOperatorWorkflowStages(
@@ -166,13 +166,13 @@ test.describe("Workflow navigation and path derivations", () => {
           phase: "ready",
           scope: "mine",
           totalOverdue: 2,
-          firstRequestHref: "/?view=controls&control=88&request=99",
+          firstRequestHref: "/controls?control=88&request=99",
         },
       }),
     );
-    expect(gaps[0]?.actionHref).toBe("/?view=github");
-    expect(gaps[1]?.actionHref).toBe("/?view=evidence&check=chk-fail-9");
-    expect(gaps[2]?.actionHref).toBe("/?view=controls&control=88&request=99");
+    expect(gaps[0]?.actionHref).toBe("/github");
+    expect(gaps[1]?.actionHref).toBe("/evidence?check=chk-fail-9");
+    expect(gaps[2]?.actionHref).toBe("/controls?control=88&request=99");
     expect(gaps[3]?.statusLabel).toBe("Review gaps first");
   });
 
@@ -788,20 +788,20 @@ test("surfaces clear next actions across missing/failing relationships and drill
 
   await expect(workflow.getByRole("link", { name: "Verify GitHub scope", exact: true })).toHaveAttribute(
     "href",
-    "/?view=github",
+    "/github",
   );
   const failedAction = workflow.getByRole("link", { name: "Inspect failed check", exact: true });
-  await expect(failedAction).toHaveAttribute("href", `/?view=evidence&check=${failedCheck.id}`);
+  await expect(failedAction).toHaveAttribute("href", `/evidence?check=${failedCheck.id}`);
   await expect(workflow.getByRole("link", { name: "Create program scope", exact: true })).toHaveAttribute(
     "href",
-    "/?view=program-scope",
+    "/program-scope",
   );
   await expect(
     workflow.getByRole("link", { name: "Prepare audit engagement", exact: true }),
-  ).toHaveAttribute("href", "/?view=engagements");
+  ).toHaveAttribute("href", "/audit-engagements");
 
   await failedAction.click();
-  await expect(page).toHaveURL(`/?view=evidence&check=${failedCheck.id}`);
+  await expect(page).toHaveURL(`/evidence?check=${failedCheck.id}`);
   await expect(page.getByRole("article", { name: failedCheck.title, exact: true })).toBeVisible();
   await expectNoOverflowAndAccessible(page);
 });

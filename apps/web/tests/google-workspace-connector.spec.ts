@@ -212,6 +212,9 @@ async function expectZeroAxeViolations(page: Page) {
   ).toEqual([]);
 }
 
+/** What TanStack Router writes to `history.state` for every entry it creates. */
+const routerHistoryKeys = ["key", "__TSR_key", "__TSR_index", "__hashScrollIntoViewOptions"];
+
 async function expectZeroBrowserSecretOrConsentPersistence(page: Page) {
   const snapshot = await page.evaluate(() => ({
     localStorageKeys: Object.keys(window.localStorage),
@@ -231,7 +234,8 @@ async function expectZeroBrowserSecretOrConsentPersistence(page: Page) {
   expect(snapshot.sessionStorageKeys).toEqual([]);
   expect(snapshot.sessionStorageValues).toEqual([]);
   expect(snapshot.cookie).not.toMatch(/google|oauth|pkce|state|code|verifier/i);
-  expect(snapshot.historyState).toBeNull();
+  // The router keeps its own navigation keys in history state; nothing else may be stored there.
+  expect(Object.keys(snapshot.historyState ?? {}).filter((key) => !routerHistoryKeys.includes(key))).toEqual([]);
 }
 
 async function expectMobileTapTargets(page: Page, selector: string) {
@@ -467,7 +471,7 @@ test.describe("Google Workspace Directory operator screen", () => {
     await expect(gwsLink).toBeVisible();
     await gwsLink.click();
 
-    await expect(page).toHaveURL("/?view=google-workspace");
+    await expect(page).toHaveURL("/google-workspace");
     await expect(
       page.getByRole("heading", { name: "Google Workspace", exact: true, level: 1 }),
     ).toBeVisible();
@@ -539,7 +543,7 @@ test.describe("Google Workspace Directory operator screen", () => {
 
     item = disconnected("google_workspace");
     await page.reload();
-    await expect(link).toHaveAttribute("href", "/?view=connectors");
+    await expect(link).toHaveAttribute("href", "/connectors");
     const notice = page.getByRole("status").filter({ has: link });
     await expect(notice).toContainText("Priya Shah");
     await expect(notice.locator('time[datetime="2026-12-03T09:10:00Z"]')).toHaveCount(1);

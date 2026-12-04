@@ -1,0 +1,273 @@
+import {
+  createRootRouteWithContext,
+  createRoute,
+  createRouter,
+  lazyRouteComponent,
+  redirect,
+  useRouter,
+  type ParsedLocation,
+  type RouteComponent,
+} from "@tanstack/react-router";
+import { useEffect } from "react";
+import type { WorkspaceAccess } from "../api";
+import { isEvidenceDocumentsRoute } from "../evidence-documents/route";
+import { isFocusedExceptionRoute } from "../evidence/exceptionRoute";
+import { WorkspacePending } from "../WorkspaceFeedback";
+import { isRouteRestricted } from "../workspace-session/selectors";
+import type { WorkspaceView } from "../workspace-session/types";
+import { homePath, hrefForViewSearch, isLegacyViewSearch, viewPaths, viewSearchForLocation } from "./paths";
+import { parseUrlSearch, searchParams, stringifyUrlSearch } from "./search";
+import { ViewRestrictedError, WorkspaceRouteError } from "./WorkspaceRouteOutlet";
+
+/** The verified session access the routes check before they load; the workspace shell keeps it current. */
+export type WorkspaceRouterContext = { session: { access?: WorkspaceAccess } };
+
+function guardView(view: WorkspaceView) {
+  return ({ context, location }: { context: WorkspaceRouterContext; location: ParsedLocation }) => {
+    const search = viewSearchForLocation(location.pathname, location.searchStr);
+    const evidenceSessionRoute = view === "evidence"
+      && (isFocusedExceptionRoute(search) || isEvidenceDocumentsRoute(search));
+    if (isRouteRestricted(context.session.access, view, evidenceSessionRoute)) throw new ViewRestrictedError(view);
+  };
+}
+
+/**
+ * Loads a screen's code. A failed load becomes the route's error state (the shared failure
+ * banner with Retry) instead of `lazyRouteComponent`'s reload of the page on a module-load
+ * error: WebKit cancels a screen's pending module load as soon as the user starts leaving the
+ * page, and that reload would cancel the user's navigation and bring back the page they left.
+ */
+function screenModule(view: WorkspaceView, load: () => Promise<{ default: RouteComponent }>) {
+  return () => load().catch((cause: unknown) => {
+    throw new Error(`The ${view} view could not be loaded`, { cause });
+  });
+}
+
+function screenOptions(view: WorkspaceView, load: () => Promise<{ default: RouteComponent }>) {
+  return {
+    beforeLoad: guardView(view),
+    component: lazyRouteComponent(screenModule(view, load)),
+    pendingComponent: () => <WorkspacePending view={view} />,
+    errorComponent: WorkspaceRouteError,
+  };
+}
+
+const loadOverview = () => import("./screens/OverviewScreen");
+
+/** Builds the workspace router: one route per workspace view, rendered inside `layout`. */
+export function createWorkspaceRouter(layout: RouteComponent) {
+  const rootRoute = createRootRouteWithContext<WorkspaceRouterContext>()({ component: layout });
+
+  const homeRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: homePath,
+    validateSearch: searchParams("signIn"),
+    ...screenOptions("overview", loadOverview),
+    beforeLoad: (options) => {
+      if (isLegacyViewSearch(options.location.searchStr)) {
+        throw redirect({ href: hrefForViewSearch(options.location.searchStr), replace: true });
+      }
+      guardView("overview")(options);
+    },
+  });
+  const overviewRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.overview,
+    validateSearch: searchParams(),
+    ...screenOptions("overview", loadOverview),
+  });
+  const evidenceRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.evidence,
+    validateSearch: searchParams("check", "revision", "exception", "afterCheckedAt", "afterId", "renew", "section", "document"),
+    ...screenOptions("evidence", () => import("./screens/EvidenceScreen")),
+  });
+  const engagementsRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.engagements,
+    validateSearch: searchParams("engagement", "item", "check", "revision", "finding", "report", "followUp"),
+    ...screenOptions("engagements", () => import("./screens/EngagementsScreen")),
+  });
+  const findingsRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.findings,
+    validateSearch: searchParams("finding"),
+    ...screenOptions("findings", () => import("./screens/FindingsScreen")),
+  });
+  const controlsRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.controls,
+    validateSearch: searchParams("control", "request", "revision", "evidence"),
+    ...screenOptions("controls", () => import("./screens/ControlsScreen")),
+  });
+  const programScopeRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths["program-scope"],
+    validateSearch: searchParams("show", "entry"),
+    ...screenOptions("program-scope", () => import("./screens/ProgramScopeScreen")),
+  });
+  const riskRegisterRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths["risk-register"],
+    validateSearch: searchParams(),
+    ...screenOptions("risk-register", () => import("./screens/RiskRegisterScreen")),
+  });
+  const applicabilityRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths["applicability-statements"],
+    validateSearch: searchParams(),
+    ...screenOptions("applicability-statements", () => import("./screens/ApplicabilityStatementsScreen")),
+  });
+  const policiesRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.policies,
+    validateSearch: searchParams(),
+    ...screenOptions("policies", () => import("./screens/PoliciesScreen")),
+  });
+  const assignedPoliciesRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths["assigned-policies"],
+    validateSearch: searchParams(),
+    ...screenOptions("assigned-policies", () => import("./screens/AssignedPoliciesScreen")),
+  });
+  const membersRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.members,
+    validateSearch: searchParams(),
+    ...screenOptions("members", () => import("./screens/MembersScreen")),
+  });
+  const activityRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.activity,
+    validateSearch: searchParams(),
+    ...screenOptions("activity", () => import("./screens/ActivityScreen")),
+  });
+  const roadmapRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.roadmap,
+    validateSearch: searchParams(),
+    ...screenOptions("roadmap", () => import("./screens/RoadmapScreen")),
+  });
+  const githubRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.github,
+    validateSearch: searchParams(),
+    ...screenOptions("github", () => import("./screens/GitHubScreen")),
+  });
+  const myWorkRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths["my-work"],
+    validateSearch: searchParams(),
+    ...screenOptions("my-work", () => import("./screens/MyWorkScreen")),
+  });
+  const vendorsRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.vendors,
+    validateSearch: searchParams("list", "q", "vendor", "tab", "item"),
+    ...screenOptions("vendors", () => import("./screens/VendorsScreen")),
+  });
+  const frameworksRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.frameworks,
+    validateSearch: searchParams("pack", "requirement"),
+    ...screenOptions("frameworks", () => import("./screens/FrameworksScreen")),
+  });
+  const googleWorkspaceRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths["google-workspace"],
+    validateSearch: searchParams(),
+    ...screenOptions("google-workspace", () => import("./screens/GoogleWorkspaceScreen")),
+  });
+  const emailDomainsRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths["email-domains"],
+    validateSearch: searchParams(),
+    ...screenOptions("email-domains", () => import("./screens/EmailDomainsScreen")),
+  });
+  const setupCheckRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths["setup-check"],
+    validateSearch: searchParams(),
+    ...screenOptions("setup-check", () => import("./screens/SetupCheckScreen")),
+  });
+  const connectorsRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.connectors,
+    validateSearch: searchParams(),
+    ...screenOptions("connectors", () => import("./screens/ConnectorsScreen")),
+  });
+  const notificationsRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.notifications,
+    validateSearch: searchParams(),
+    ...screenOptions("notifications", () => import("./screens/NotificationsScreen")),
+  });
+  const testsRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.tests,
+    validateSearch: searchParams("rule"),
+    ...screenOptions("tests", () => import("./screens/TestsScreen")),
+  });
+  const unknownPathRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: "$",
+    beforeLoad: ({ location }) => {
+      throw redirect({ href: hrefForViewSearch(location.searchStr), replace: true });
+    },
+  });
+
+  return createRouter({
+    routeTree: rootRoute.addChildren([
+      homeRoute,
+      overviewRoute,
+      evidenceRoute,
+      engagementsRoute,
+      findingsRoute,
+      controlsRoute,
+      programScopeRoute,
+      riskRegisterRoute,
+      applicabilityRoute,
+      policiesRoute,
+      assignedPoliciesRoute,
+      membersRoute,
+      activityRoute,
+      roadmapRoute,
+      githubRoute,
+      myWorkRoute,
+      vendorsRoute,
+      frameworksRoute,
+      googleWorkspaceRoute,
+      emailDomainsRoute,
+      setupCheckRoute,
+      connectorsRoute,
+      notificationsRoute,
+      testsRoute,
+      unknownPathRoute,
+    ]),
+    context: { session: {} },
+    parseSearch: parseUrlSearch,
+    stringifySearch: stringifyUrlSearch,
+    // The companion skeleton replaces the screen for exactly as long as its code loads.
+    defaultPendingMs: 0,
+    defaultPendingMinMs: 0,
+  });
+}
+
+export type WorkspaceRouter = ReturnType<typeof createWorkspaceRouter>;
+
+/**
+ * Keeps the routes' access check on the session the shell verified. Routes check it on their
+ * next navigation; the shell itself withholds a restricted view as soon as the session changes.
+ */
+export function useRouteSessionAccess(access: WorkspaceAccess | undefined) {
+  const router = useRouter();
+  useEffect(() => {
+    router.options.context.session.access = access;
+  }, [access, router]);
+}
+
+declare module "@tanstack/react-router" {
+  interface Register {
+    router: WorkspaceRouter;
+  }
+}

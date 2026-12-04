@@ -6,6 +6,7 @@ import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { views } from "../workspace-nav";
 import type { CoverageReason, TestCadence, TestCatalogEntry, TestRequirement, TestScopeState } from "./transport";
+import { workspaceHref } from "../routes/paths";
 
 type Provider = TestCatalogEntry["provider"];
 
@@ -17,7 +18,7 @@ export const PROVIDER_LABELS: Record<Provider, string> = {
 
 /** Where an operator connects each source. */
 export const PROVIDER_SETUP: Record<Provider, { href: string; label: string }> = {
-  github: { href: "/?view=github", label: "Open GitHub connection" },
+  github: { href: workspaceHref("github"), label: "Open GitHub connection" },
   google_workspace: { href: views["google-workspace"].href, label: "Open Google Workspace" },
   email_domain: { href: views["email-domains"].href, label: "Open Email domains" },
 };
@@ -32,7 +33,7 @@ const REASON_LABELS: Record<CoverageReason, string> = {
 };
 
 export function testHref(ruleId?: string) {
-  return ruleId ? `/?${new URLSearchParams({ view: "tests", rule: ruleId })}` : "/?view=tests";
+  return workspaceHref("tests", ruleId ? { rule: ruleId } : undefined);
 }
 
 /** `github.change-approval@1` reads as `Version 1`; any other form is shown whole. */
