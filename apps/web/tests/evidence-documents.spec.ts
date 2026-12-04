@@ -193,7 +193,7 @@ test("opens no upload form from Evidence when storage is not set up", async ({ p
   expect(posts).toEqual([]);
 });
 
-test("keeps existing documents readable and offers no new version while storage is not set up", async ({ page }) => {
+test("keeps existing documents readable and offers no new version or download while storage is not set up", async ({ page }) => {
   await sessions(page, operator);
   await page.route(documentsPath, (route) =>
     route.fulfill({ json: { access: operator, limits: null, documents: [reviewedDocument], total: 1, nextBefore: null } }));
@@ -203,7 +203,9 @@ test("keeps existing documents readable and offers no new version while storage 
   await expectNotSetUp(page.getByRole("group", { name: "Document storage" }), { isOperator: true });
   const detail = page.getByRole("region", { name: "Access review" });
   await expect(detail.getByRole("heading", { name: "Access review" })).toBeVisible();
+  await expect(detail.getByRole("table", { name: "Versions" })).toBeVisible();
   await expect(detail.getByRole("button", { name: "Upload new version" })).toHaveCount(0);
+  await expect(detail.getByRole("link", { name: /^Download version/ })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Upload document" })).toHaveCount(0);
 });
 

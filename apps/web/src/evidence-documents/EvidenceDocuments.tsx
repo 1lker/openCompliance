@@ -111,7 +111,7 @@ function DocumentList({ documents, selectedId, onSelect }: {
   );
 }
 
-function VersionTable({ detail }: { detail: DocumentDetail }) {
+function VersionTable({ detail, isStorageSetUp }: { detail: DocumentDetail; isStorageSetUp: boolean }) {
   return (
     <Table
       aria-label="Versions"
@@ -139,7 +139,7 @@ function VersionTable({ detail }: { detail: DocumentDetail }) {
           key: "download",
           header: "File",
           width: pixel(104),
-          renderCell: (version) => (
+          renderCell: (version) => isStorageSetUp ? (
             <Link
               href={downloadHref(detail.document.id, version.version)}
               download
@@ -148,17 +148,17 @@ function VersionTable({ detail }: { detail: DocumentDetail }) {
             >
               Download
             </Link>
-          ),
+          ) : <Text color="secondary">Not available</Text>,
         },
       ]}
     />
   );
 }
 
-function DocumentDetailPanel({ detail, canUpload, isLoadingMoreVersions, onBack, onRetry, onLoadMoreVersions, onNewVersion }: {
+function DocumentDetailPanel({ detail, isStorageSetUp, isLoadingMoreVersions, onBack, onRetry, onLoadMoreVersions, onNewVersion }: {
   detail: DetailState;
-  /** False while private storage is not set up: no version can be added. */
-  canUpload: boolean;
+  /** False while private storage is not set up: no version can be added or downloaded. */
+  isStorageSetUp: boolean;
   isLoadingMoreVersions: boolean;
   onBack: () => void;
   onRetry: () => void;
@@ -203,11 +203,11 @@ function DocumentDetailPanel({ detail, canUpload, isLoadingMoreVersions, onBack,
             </Text>
           </HStack>
         </VStack>
-        {canUpload && (
+        {isStorageSetUp && (
           <Button label="Upload new version" variant="secondary" onClick={() => onNewVersion(document.id, document.title)} />
         )}
       </HStack>
-      <VersionTable detail={detail.value} />
+      <VersionTable detail={detail.value} isStorageSetUp={isStorageSetUp} />
       {detail.value.nextBefore !== null && (
         <Button label="Show more" variant="secondary" isLoading={isLoadingMoreVersions} onClick={onLoadMoreVersions} />
       )}
@@ -304,7 +304,7 @@ export default function EvidenceDocuments({ access, search, onNavigateSearch, on
         </VStack>
         <DocumentDetailPanel
           detail={vm.detail}
-          canUpload={storageSetUp !== false}
+          isStorageSetUp={storageSetUp !== false}
           isLoadingMoreVersions={vm.loadingMoreVersions}
           onBack={() => vm.select(null)}
           onRetry={vm.reloadDetail}
