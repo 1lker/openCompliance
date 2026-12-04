@@ -18,7 +18,7 @@ use utoipa::ToSchema;
 
 use crate::{
     ApiError, ApiFailure, AppState,
-    access::{self, AccessPolicy, Member, Role},
+    access::{self, AccessPolicy, Member},
     api_error,
     connector_inventory::{
         SecretProblem,

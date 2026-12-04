@@ -13,7 +13,7 @@ use utoipa::ToSchema;
 use super::{invalid_request, not_found, scoped_finding};
 use crate::{
     ApiError, ApiFailure, AppState,
-    access::{self, Member, Role},
+    access::{self, Member},
     api_error,
     evidence_documents::{self, Received, settings::DocumentLimits},
 };

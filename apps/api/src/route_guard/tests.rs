@@ -14,7 +14,7 @@ use sqlx::{PgPool, postgres::PgPoolOptions};
 use tower::ServiceExt;
 use utoipa::OpenApi;
 
-use super::{Declared, Requirement, WRONG_ROLE};
+use super::{Declared, Requirement, WRONG_ROLE, with_parameters};
 use crate::{
     AppState,
     access::{self, AccessPolicy, Role},
@@ -51,11 +51,22 @@ fn lazy_pool() -> PgPool {
         .unwrap()
 }
 
+/// The path with each parameter's name dropped: the router and the contract may name the same
+/// parameter differently (`{draft_id}` and `{draftId}`).
+fn unnamed_parameters(path: &str) -> String {
+    with_parameters(path, "{}")
+}
+
 #[tokio::test]
 async fn every_registered_route_is_in_the_contract_and_every_contract_route_is_registered() {
     let registered: BTreeSet<(String, String)> = declared(&state(lazy_pool()))
         .into_iter()
-        .map(|route| (route.method.to_string(), format!("/api{}", route.path)))
+        .map(|route| {
+            (
+                route.method.to_string(),
+                unnamed_parameters(&format!("/api{}", route.path)),
+            )
+        })
         .collect();
     let mut documented = BTreeSet::new();
     for (path, item) in crate::Api::openapi().paths.paths {
@@ -67,7 +78,7 @@ async fn every_registered_route_is_in_the_contract_and_every_contract_route_is_r
             ("PATCH", &item.patch),
         ] {
             if operation.is_some() {
-                documented.insert((method.to_owned(), path.clone()));
+                documented.insert((method.to_owned(), unnamed_parameters(&path)));
             }
         }
     }
@@ -109,20 +120,7 @@ async fn every_route_states_a_requirement_and_public_routes_say_why() {
 
 /// A sample value for every path parameter; the guard answers before the handler reads them.
 fn concrete(path: &str) -> String {
-    let mut concrete = String::with_capacity(path.len());
-    let mut in_parameter = false;
-    for character in path.chars() {
-        match character {
-            '{' => {
-                in_parameter = true;
-                concrete.push('1');
-            }
-            '}' => in_parameter = false,
-            _ if in_parameter => {}
-            _ => concrete.push(character),
-        }
-    }
-    concrete
+    with_parameters(path, "1")
 }
 
 async fn sign_in(pool: &PgPool, app: &Router, workspace: &str, role: Role) -> String {
@@ -261,9 +259,27 @@ fn source_files(directory: &Path, files: &mut Vec<PathBuf>) {
 /// Whether a line compares a member's role: `x.role == …`, `… != x.role`, `matches!(x.role, …)`
 /// or `match x.role {`.
 fn compares_a_role(line: &str) -> bool {
-    let line: String = line.chars().filter(|c| !c.is_whitespace()).collect();
-    let bytes = line.as_bytes();
     let word = |byte: u8| byte.is_ascii_alphanumeric() || byte == b'_';
+    // Whitespace goes, except one space between two words, so `match member.role` stays apart.
+    let mut compact = String::with_capacity(line.len());
+    let mut pending_space = false;
+    for character in line.chars() {
+        if character.is_whitespace() {
+            pending_space = true;
+            continue;
+        }
+        if pending_space
+            && compact.bytes().last().is_some_and(word)
+            && character.is_ascii()
+            && word(character as u8)
+        {
+            compact.push(' ');
+        }
+        pending_space = false;
+        compact.push(character);
+    }
+    let line = compact;
+    let bytes = line.as_bytes();
     let mut from = 0;
     while let Some(found) = line[from..].find(".role") {
         let start = from + found;
@@ -286,7 +302,7 @@ fn compares_a_role(line: &str) -> bool {
             || before.ends_with("==")
             || before.ends_with("!=")
             || before.ends_with("matches!(")
-            || (before.ends_with("match") && after.starts_with('{'))
+            || (before.ends_with("match ") && after.starts_with('{'))
         {
             return true;
         }
@@ -295,7 +311,7 @@ fn compares_a_role(line: &str) -> bool {
 }
 
 #[test]
-fn handlers_hold_no_role_comparison_and_no_session_lookup_of_their_own() {
+fn handlers_hold_no_role_comparison_no_session_lookup_and_no_undeclared_route() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
     let mut files = Vec::new();
     source_files(&root, &mut files);
@@ -324,14 +340,16 @@ fn handlers_hold_no_role_comparison_and_no_session_lookup_of_their_own() {
             let session_lookup = ["session_member(", "session_holder(", "access::member("]
                 .iter()
                 .any(|lookup| trimmed.contains(lookup));
-            if session_lookup || compares_a_role(trimmed) {
+            // A route built with axum's own routing would skip its declaration.
+            let undeclared_route = trimmed.contains("routing::");
+            if session_lookup || undeclared_route || compares_a_role(trimmed) {
                 found.push(format!("{relative}:{}: {trimmed}", number + 1));
             }
         }
     }
     assert!(
         found.is_empty(),
-        "authorize through access::guard and the route's declared requirement instead:\n{}",
+        "register routes through route_guard and authorize through access::guard instead:\n{}",
         found.join("\n")
     );
 }

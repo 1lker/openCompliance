@@ -730,10 +730,6 @@ fn not_found() -> ReviewFailure {
     api_error(StatusCode::NOT_FOUND, "not_found").into()
 }
 
-fn sign_in_required() -> ReviewFailure {
-    api_error(StatusCode::UNAUTHORIZED, "sign_in_required").into()
-}
-
 fn unavailable() -> ReviewFailure {
     api_error(StatusCode::INTERNAL_SERVER_ERROR, "review_unavailable").into()
 }

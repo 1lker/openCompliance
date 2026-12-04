@@ -19,7 +19,7 @@ use period::{
 
 use crate::{
     ApiError, ApiFailure, AppState,
-    access::{self, Member, Role},
+    access::{self, Member},
     api_error, check_review,
     check_review_store::{self as reviews, Receipt},
     control_register::{applicability_statements::StatementHeader, positive_id},

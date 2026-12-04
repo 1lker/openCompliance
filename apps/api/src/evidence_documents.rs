@@ -759,18 +759,20 @@ async fn documents_operator(
         Guarded::Admitted(tx, member) => return Ok((tx, member)),
         Guarded::WrongRole(tx, member) => (tx, member),
     };
+    // The refusal is the same whether or not the document exists; the record names it only when
+    // it is one of the workspace's documents.
+    let mut named = None;
     if let Some(id) = document {
-        sqlx::query_scalar::<_, bool>(
-            "SELECT true FROM evidence_documents WHERE workspace_id = $1 AND id = $2",
+        named = sqlx::query_scalar::<_, i64>(
+            "SELECT id FROM evidence_documents WHERE workspace_id = $1 AND id = $2",
         )
         .bind(&member.workspace_id)
         .bind(id)
         .fetch_optional(&mut *tx)
         .await
-        .map_err(access::unavailable)?
-        .ok_or_else(not_found)?;
+        .map_err(access::unavailable)?;
     }
-    Err(deny(tx, &member, document, None).await)
+    Err(deny(tx, &member, named, None).await)
 }
 
 /// Records the refused attempt and returns the refusal.

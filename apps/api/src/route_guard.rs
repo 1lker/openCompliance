@@ -273,6 +273,25 @@ pub(crate) async fn serving<F: std::future::Future>(
     ADMISSION.scope(admission, future).await
 }
 
+/// The path with every parameter replaced by `value`: the router and the contract may name the
+/// same parameter differently (`{draft_id}` and `{draftId}`).
+fn with_parameters(path: &str, value: &str) -> String {
+    let mut replaced = String::with_capacity(path.len());
+    let mut in_parameter = false;
+    for character in path.chars() {
+        match character {
+            '{' => {
+                in_parameter = true;
+                replaced.push_str(value);
+            }
+            '}' => in_parameter = false,
+            _ if in_parameter => {}
+            _ => replaced.push(character),
+        }
+    }
+    replaced
+}
+
 /// Adds to the contract the refusals the guard gives on each declared route: 401 without a
 /// current session and [`WRONG_ROLE`] for a role the route does not admit.
 pub(crate) fn document(contract: &mut utoipa::openapi::OpenApi, declared: &[Declared]) {
@@ -306,11 +325,20 @@ pub(crate) fn document(contract: &mut utoipa::openapi::OpenApi, declared: &[Decl
             }
         }
     };
+    let documented: std::collections::HashMap<String, String> = contract
+        .paths
+        .paths
+        .keys()
+        .map(|path| (with_parameters(path, "{}"), path.clone()))
+        .collect();
     for route in declared {
         if route.requirement.roles().is_none() {
             continue;
         }
-        let Some(item) = contract.paths.paths.get_mut(&format!("/api{}", route.path)) else {
+        let Some(item) = documented
+            .get(&with_parameters(&format!("/api{}", route.path), "{}"))
+            .and_then(|path| contract.paths.paths.get_mut(path))
+        else {
             continue;
         };
         let operation = match route.method {
