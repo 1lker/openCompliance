@@ -18,25 +18,38 @@ ALTER TABLE audit_engagements
         END
     );
 
--- Program scope entries the engagement covers, from its own workspace only.
+-- Program scope entries the engagement covers, from its own workspace only. Closing the
+-- engagement records the revision of each entry, so its name stays as it was at close.
 CREATE TABLE audit_engagement_scope_entries (
     workspace_id text NOT NULL,
     engagement_id text NOT NULL,
     scope_entry_id bigint NOT NULL,
+    revision integer CHECK (revision > 0),
     PRIMARY KEY (workspace_id, engagement_id, scope_entry_id),
     FOREIGN KEY (workspace_id, engagement_id) REFERENCES audit_engagements (workspace_id, id),
     FOREIGN KEY (workspace_id, scope_entry_id) REFERENCES program_scope_entries (workspace_id, id)
 );
 
--- Published policy revisions selected for the engagement: those in force on the as-of date, or
--- in force at any time during the operating period.
+-- Policies selected for the engagement. While it is open, the revisions it pins are those in
+-- force on the as-of date or at any time during the operating period, as published so far.
 CREATE TABLE audit_engagement_policies (
+    workspace_id text NOT NULL,
+    engagement_id text NOT NULL,
+    policy_id bigint NOT NULL,
+    PRIMARY KEY (workspace_id, engagement_id, policy_id),
+    FOREIGN KEY (workspace_id, engagement_id) REFERENCES audit_engagements (workspace_id, id),
+    FOREIGN KEY (workspace_id, policy_id) REFERENCES program_policies (workspace_id, id)
+);
+
+-- The revisions pinned when the engagement was last closed. They stay fixed while it is closed.
+CREATE TABLE audit_engagement_policy_pins (
     workspace_id text NOT NULL,
     engagement_id text NOT NULL,
     policy_id bigint NOT NULL,
     revision integer NOT NULL,
     PRIMARY KEY (workspace_id, engagement_id, policy_id, revision),
-    FOREIGN KEY (workspace_id, engagement_id) REFERENCES audit_engagements (workspace_id, id),
+    FOREIGN KEY (workspace_id, engagement_id, policy_id)
+        REFERENCES audit_engagement_policies (workspace_id, engagement_id, policy_id),
     FOREIGN KEY (workspace_id, policy_id, revision)
         REFERENCES program_policy_publications (workspace_id, policy_id, revision)
 );

@@ -664,6 +664,8 @@ pub(crate) async fn complete(
     .execute(&mut *tx)
     .await
     .map_err(access::unavailable)?;
+    super::policies::freeze(&mut tx, &engagement).await?;
+    super::assurance::freeze_scope(&mut tx, &engagement).await?;
     event(
         &mut tx,
         &member,

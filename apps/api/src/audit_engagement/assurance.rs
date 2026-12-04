@@ -112,7 +112,8 @@ pub(crate) struct FrameworkPackRef {
     name: String,
 }
 
-/// A program scope entry the engagement covers, by its current name.
+/// A program scope entry the engagement covers, by its current name, or by the name it had when
+/// the engagement was closed.
 #[derive(Deserialize, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct ScopeEntryRef {
@@ -126,10 +127,34 @@ pub(crate) struct ScopeEntryRef {
 pub(super) const ASSURANCE_SQL: &str = "
     (SELECT json_build_object('origin', p.origin, 'framework', p.framework, 'edition', p.edition, 'name', p.name)
      FROM framework_packs p WHERE (p.workspace_id, p.id) = (e.workspace_id, e.framework_pack_id)) AS framework_pack,
-    (SELECT json_agg(json_build_object('id', s.id::text, 'kind', s.kind, 'name', s.name) ORDER BY s.name, s.id)
+    (SELECT json_agg(json_build_object('id', s.id::text, 'kind', s.kind, 'name', COALESCE(closed.name, s.name))
+                     ORDER BY COALESCE(closed.name, s.name), s.id)
      FROM audit_engagement_scope_entries a
      JOIN program_scope_current_entries s ON (s.workspace_id, s.id) = (a.workspace_id, a.scope_entry_id)
+     LEFT JOIN program_scope_entry_snapshots closed
+       ON e.completed_at IS NOT NULL
+      AND (closed.workspace_id, closed.scope_entry_id, closed.revision) = (a.workspace_id, a.scope_entry_id, a.revision)
      WHERE (a.workspace_id, a.engagement_id) = (e.workspace_id, e.id)) AS scope_entries";
+
+/// Records the revision of each scope entry of an engagement being closed, so the names it shows
+/// while closed are the names at close.
+pub(super) async fn freeze_scope(
+    connection: &mut PgConnection,
+    engagement: &AuditEngagement,
+) -> Result<(), ApiFailure> {
+    sqlx::query(
+        "UPDATE audit_engagement_scope_entries a SET revision = s.revision
+         FROM program_scope_current_entries s
+         WHERE (s.workspace_id, s.id) = (a.workspace_id, a.scope_entry_id)
+           AND a.workspace_id = $1 AND a.engagement_id = $2",
+    )
+    .bind(&engagement.workspace_id)
+    .bind(&engagement.id)
+    .execute(connection)
+    .await
+    .map_err(access::unavailable)?;
+    Ok(())
+}
 
 /// Validated assurance attributes, ready to store.
 pub(super) struct Attributes {
