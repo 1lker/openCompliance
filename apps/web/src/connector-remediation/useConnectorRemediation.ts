@@ -19,7 +19,7 @@ export type WriteFailure =
 /** What the operator chose in the drawer; a due date other than the default carries a reason. */
 export type Assignment = { ownerMemberId: string; severity: Severity; dueOn?: string; dueReason?: string };
 
-function failureOf(error: unknown): WriteFailure {
+export function failureOf(error: unknown): WriteFailure {
   if (!(error instanceof RemediationApiError)) return "failed";
   if (error.code === "due_date_fixed") return "due_date_fixed";
   if (error.code === "severity_fixed") return "severity_fixed";

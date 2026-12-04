@@ -50,12 +50,20 @@ pub(crate) enum SourceKind {
     ReviewDisposition,
     /// A tester's external finding.
     ExternalFinding,
+    /// A finding recorded in a vendor review.
+    VendorFinding,
 }
 
 impl SourceKind {
-    /// Automated sources close by a later complete passing run, never by a recorded fix.
-    fn automated(self) -> bool {
-        matches!(self, Self::GithubScheduledCheck | Self::ConnectorCheck)
+    /// How a task of this source closes: automated sources by a later complete passing run,
+    /// findings and noted exceptions by a recorded fix with evidence, vendor findings by an
+    /// operator's decision with a note.
+    fn closed_by(self) -> ClosedBy {
+        match self {
+            Self::GithubScheduledCheck | Self::ConnectorCheck => ClosedBy::Run,
+            Self::ReviewDisposition | Self::ExternalFinding => ClosedBy::Evidence,
+            Self::VendorFinding => ClosedBy::Decision,
+        }
     }
 }
 
@@ -131,7 +139,7 @@ pub(crate) enum Filter<'a> {
     Source(SourceKind, &'a str),
 }
 
-#[derive(Serialize, ToSchema, sqlx::Type)]
+#[derive(Deserialize, Serialize, ToSchema, sqlx::Type)]
 #[serde(rename_all = "snake_case")]
 #[sqlx(type_name = "text", rename_all = "snake_case")]
 pub(crate) enum RemediationTaskStatus {
@@ -139,7 +147,7 @@ pub(crate) enum RemediationTaskStatus {
     Verified,
 }
 
-#[derive(Serialize, ToSchema, sqlx::Type)]
+#[derive(Clone, Copy, PartialEq, Serialize, ToSchema, sqlx::Type)]
 #[serde(rename_all = "snake_case")]
 #[sqlx(type_name = "text", rename_all = "snake_case")]
 pub(crate) enum ClosedBy {
@@ -147,6 +155,8 @@ pub(crate) enum ClosedBy {
     Run,
     /// An operator recorded the fix with an evidence document.
     Evidence,
+    /// An operator recorded the decision to close with a note.
+    Decision,
 }
 
 #[derive(FromRow, Serialize, ToSchema)]
@@ -185,6 +195,12 @@ pub(crate) struct RemediationTask {
     proof_checked_at: Option<DateTime<Utc>>,
     #[sqlx(json)]
     fix_document: Option<FixDocument>,
+    /// Why the task was closed, for a task closed by decision.
+    closure_note: Option<String>,
+    /// The vendor, review and finding a vendor finding's task was opened from.
+    #[schema(required = true)]
+    #[sqlx(json(nullable))]
+    vendor: Option<VendorSource>,
     verified_at: Option<DateTime<Utc>>,
     /// The operator who recorded the closure; absent when a run closed the task.
     #[sqlx(json)]
@@ -200,6 +216,38 @@ pub(crate) struct FixDocument {
     id: String,
     version: i32,
     title: String,
+}
+
+/// The vendor review finding a task was opened from.
+#[derive(Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct VendorSource {
+    vendor_id: String,
+    vendor_name: String,
+    review_id: String,
+    reviewed_on: NaiveDate,
+    finding_id: String,
+    finding_title: String,
+}
+
+/// The task a vendor finding opened, as the finding shows it.
+#[derive(Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct FindingRemediation {
+    id: String,
+    status: RemediationTaskStatus,
+    #[schema(required = true)]
+    owner: Option<RemediationPerson>,
+    /// True when the owner is no longer a current operator, so the item needs a new owner.
+    unowned: bool,
+    /// Fixed when the item was opened; a new owner is recorded under the same severity.
+    #[schema(required = true)]
+    severity: Option<Severity>,
+    #[schema(required = true)]
+    due_on: Option<NaiveDate>,
+    overdue: bool,
+    #[schema(required = true)]
+    closure_note: Option<String>,
 }
 
 #[derive(Deserialize, Serialize, ToSchema)]
@@ -226,6 +274,9 @@ pub(crate) struct RemediationHistoryEntry {
     due_on: Option<NaiveDate>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     due_reason: Option<String>,
+    /// On a closure by decision: the note recorded with it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    note: Option<String>,
 }
 
 /// A member by name; `active` is false once they left the workspace or its operator role.
@@ -246,21 +297,48 @@ pub(crate) const TASK_OPEN: &str =
     "(task.verified_at IS NULL AND (task.source_kind <> 'connector_check'
     OR connector_check_fixed_by(task.workspace_id, task.failure_check_id) IS NULL))";
 
+/// SQL: serializes the tasks of one subject. `$1` is the workspace, `$2` the source kind and `$3`
+/// the subject key.
+pub(crate) const SUBJECT_LOCK: &str = "SELECT pg_advisory_xact_lock(hashtextextended(
+         jsonb_build_array('remediation-subject'::text, $1::text, $2::text, $3::text)::text, 0
+     ))";
+
+/// The unique index that gives a vendor finding at most one task, ever.
+pub(crate) const ONE_TASK_PER_VENDOR_FINDING: &str = "remediation_tasks_one_per_vendor_finding";
+
+/// SQL: the task a vendor finding `finding` opened, as [`FindingRemediation`] JSON, or SQL null
+/// when it opened none. `$1` is the workspace.
+pub(crate) fn finding_remediation_json(finding: &str) -> String {
+    format!(
+        "(SELECT jsonb_build_object(
+             'id', task.id::text,
+             'status', CASE WHEN {TASK_OPEN} THEN 'open' ELSE 'verified' END,
+             'owner', {owner}, 'unowned', NOT {OPERATOR_MEMBER}, 'severity', task.severity,
+             'dueOn', task.due_on, 'overdue', COALESCE({TASK_OPEN} AND {overdue}, false),
+             'closureNote', task.closure_note)
+          FROM remediation_tasks task
+          WHERE (task.workspace_id, task.id) = ({finding}.workspace_id, {finding}.remediation_task_id))",
+        owner = person_json("task.owner_member_id"),
+        overdue = date_overdue("task.due_on"),
+    )
+}
+
 /// Task columns for the workspace `$1`; the overdue and owner rules are the program's own.
 fn task_select() -> String {
     format!(
         "SELECT task.id::text AS id, task.source_kind,
                 COALESCE(task.failure_check_id, task.source_id) AS source_id, subject.id AS check_id,
-                COALESCE(subject.title, finding.title, task.source_id) AS title,
+                COALESCE(subject.title, finding.title, vendor_finding.title, task.source_id) AS title,
                 subject.repository AS target_name,
                 COALESCE(record.provider, CASE WHEN subject.id IS NOT NULL THEN 'github' END) AS provider,
-                COALESCE(first_failure.checked_at, subject.checked_at, finding.created_at, task.opened_at)
-                    AS failed_at,
+                COALESCE(first_failure.checked_at, subject.checked_at, finding.created_at,
+                         vendor_review.reviewed_on::timestamp AT TIME ZONE 'UTC', task.opened_at) AS failed_at,
                 {owner} AS owner, NOT {OPERATOR_MEMBER} AS unowned, task.severity, task.default_due_on,
                 task.due_on, task.due_reason,
                 COALESCE(closure.proof_id IS NULL AND task.verified_at IS NULL AND {overdue}, false) AS overdue,
                 CASE WHEN task.verified_at IS NULL AND closure.proof_id IS NULL THEN 'open' ELSE 'verified' END AS status,
-                CASE WHEN task.fix_document_id IS NOT NULL THEN 'evidence'
+                CASE WHEN task.closure_note IS NOT NULL THEN 'decision'
+                     WHEN task.fix_document_id IS NOT NULL THEN 'evidence'
                      WHEN task.verified_at IS NOT NULL OR closure.proof_id IS NOT NULL THEN 'run' END AS closed_by,
                 proof.id AS proof_check_id, proof.checked_at AS proof_checked_at,
                 COALESCE((
@@ -269,6 +347,16 @@ fn task_select() -> String {
                     FROM evidence_documents document
                     WHERE (document.workspace_id, document.id) = (task.workspace_id, task.fix_document_id)
                 ), 'null'::jsonb) AS fix_document,
+                task.closure_note,
+                CASE WHEN vendor_finding.id IS NOT NULL THEN jsonb_build_object(
+                    'vendorId', vendor_review.vendor_id::text,
+                    'vendorName', (SELECT revision.name FROM vendor_revisions revision
+                                   WHERE (revision.workspace_id, revision.vendor_id)
+                                       = (vendor_review.workspace_id, vendor_review.vendor_id)
+                                   ORDER BY revision.revision DESC LIMIT 1),
+                    'reviewId', vendor_review.id::text, 'reviewedOn', vendor_review.reviewed_on,
+                    'findingId', vendor_finding.id::text, 'findingTitle', vendor_finding.title
+                ) END AS vendor,
                 COALESCE(task.verified_at, proof.checked_at) AS verified_at,
                 {verifier} AS verified_by,
                 COALESCE((
@@ -276,7 +364,7 @@ fn task_select() -> String {
                         'kind', entry.kind, 'actor', {actor}, 'owner', {entry_owner}, 'recordedAt', entry.recorded_at
                     ) || jsonb_strip_nulls(jsonb_build_object(
                         'severity', entry.severity, 'defaultDueOn', entry.default_due_on, 'dueOn', entry.due_on,
-                        'dueReason', entry.due_reason
+                        'dueReason', entry.due_reason, 'note', entry.note
                     )) ORDER BY entry.recorded_at, entry.id)
                     FROM remediation_task_history entry
                     WHERE (entry.workspace_id, entry.task_id) = (task.workspace_id, task.id)
@@ -292,6 +380,10 @@ fn task_select() -> String {
            ON (record.workspace_id, record.check_id) = (subject.workspace_id, subject.id)
          LEFT JOIN external_findings finding
            ON task.source_kind = 'external_finding' AND (finding.workspace_id, finding.id) = (task.workspace_id, task.source_id)
+         LEFT JOIN vendor_findings vendor_finding
+           ON (vendor_finding.workspace_id, vendor_finding.remediation_task_id) = (task.workspace_id, task.id)
+         LEFT JOIN vendor_reviews vendor_review
+           ON (vendor_review.workspace_id, vendor_review.id) = (vendor_finding.workspace_id, vendor_finding.review_id)
          LEFT JOIN checks proof
            ON (proof.workspace_id, proof.id) = (task.workspace_id, COALESCE(task.proof_check_id, closure.proof_id))
          WHERE task.workspace_id = $1",
@@ -355,14 +447,17 @@ struct Source {
 /// failed connector check that no later run has proved fixed (discovered on the first failing run
 /// of its rule and target since the last complete pass, whichever run the task is opened from), a
 /// check whose newest disposition notes an exception (discovered when that disposition was
-/// recorded), or a finding whose newest report does not say it is resolved (discovered on the
-/// assessment date of its first report, or the day it was recorded before any report).
+/// recorded), a finding whose newest report does not say it is resolved (discovered on the
+/// assessment date of its first report, or the day it was recorded before any report), or a
+/// vendor finding that opened no task yet or whose task is still open (discovered on the review
+/// date; a closed task stays closed).
 async fn source(
     tx: &mut Transaction<'_, Postgres>,
     workspace: &str,
     kind: SourceKind,
     source: &str,
 ) -> Result<Source, Error> {
+    let vendor_finding;
     let sql = match kind {
         SourceKind::GithubScheduledCheck => return Err(Error::NotEligible),
         // The failing runs no complete pass has fixed are the current failure; the earliest is
@@ -410,6 +505,31 @@ async fn source(
              FROM external_findings finding
              WHERE finding.workspace_id = $1 AND finding.id = $2
              FOR SHARE OF finding"
+        }
+        SourceKind::VendorFinding => {
+            let finding = source.parse::<i64>().map_err(|_| Error::NotFound)?;
+            // Every write to a finding's task takes the finding row first and the task row after.
+            // The lock is its own statement: the eligibility below is read after it, so it sees
+            // what the previous holder of the lock committed, such as a close.
+            sqlx::query(
+                "SELECT 1 FROM vendor_findings WHERE workspace_id = $1 AND id = $2 FOR UPDATE",
+            )
+            .bind(workspace)
+            .bind(finding)
+            .fetch_optional(&mut **tx)
+            .await?
+            .ok_or(Error::NotFound)?;
+            vendor_finding = format!(
+                "SELECT finding.id::text, review.reviewed_on, NULL::text,
+                        finding.remediation_task_id IS NULL OR EXISTS (
+                            SELECT 1 FROM remediation_tasks task
+                            WHERE (task.workspace_id, task.id) = (finding.workspace_id, finding.remediation_task_id)
+                              AND {TASK_OPEN})
+                 FROM vendor_findings finding
+                 JOIN vendor_reviews review ON (review.workspace_id, review.id) = (finding.workspace_id, finding.review_id)
+                 WHERE finding.workspace_id = $1 AND finding.id = $2::bigint"
+            );
+            vendor_finding.as_str()
         }
     };
     let (subject, discovered_on, first_failure, eligible) =
@@ -546,16 +666,12 @@ pub(crate) async fn open(
     {
         return Err(Error::InvalidOwner);
     }
-    sqlx::query(
-        "SELECT pg_advisory_xact_lock(hashtextextended(
-             jsonb_build_array('remediation-subject'::text, $1::text, $2::text, $3::text)::text, 0
-         ))",
-    )
-    .bind(workspace)
-    .bind(input.source_kind)
-    .bind(&found.subject)
-    .execute(&mut **tx)
-    .await?;
+    sqlx::query(SUBJECT_LOCK)
+        .bind(workspace)
+        .bind(input.source_kind)
+        .bind(&found.subject)
+        .execute(&mut **tx)
+        .await?;
     let existing = sqlx::query_as::<
         _,
         (
@@ -606,8 +722,28 @@ pub(crate) async fn open(
             .bind(input.due_reason.as_deref())
             .bind(found.first_failure.as_deref())
             .fetch_optional(&mut **tx)
-            .await?
+            .await
+            .map_err(|error| match &error {
+                // A finding that already has its one item, closed, is not eligible for another.
+                sqlx::Error::Database(database)
+                    if database.constraint() == Some(ONE_TASK_PER_VENDOR_FINDING) =>
+                {
+                    Error::NotEligible
+                }
+                _ => Error::Storage(error),
+            })?
             .ok_or(Error::InvalidDueDate)?;
+            if input.source_kind == SourceKind::VendorFinding {
+                sqlx::query(
+                    "UPDATE vendor_findings SET remediation_task_id = $3
+                     WHERE workspace_id = $1 AND id = $2::bigint AND remediation_task_id IS NULL",
+                )
+                .bind(workspace)
+                .bind(&found.subject)
+                .bind(id)
+                .execute(&mut **tx)
+                .await?;
+            }
             let terms = OpeningTerms {
                 severity: input.severity,
                 default_due_on,
@@ -723,7 +859,7 @@ pub(crate) async fn fix(
             Err(Error::Conflict)
         };
     }
-    if kind.automated() {
+    if kind.closed_by() != ClosedBy::Evidence {
         return Err(Error::NotEligible);
     }
     sqlx::query_scalar::<_, i32>(
@@ -758,6 +894,64 @@ pub(crate) async fn fix(
     .bind(&member.member_id)
     .bind(document_id)
     .bind(document_version)
+    .execute(&mut **tx)
+    .await?;
+    task(tx, workspace, id).await
+}
+
+/// Closes a task whose source closes by decision, with the operator's note. A replay with the
+/// same note returns the task; a different note, or a task of any other source, is refused.
+pub(crate) async fn close(
+    tx: &mut Transaction<'_, Postgres>,
+    member: &Member,
+    id: i64,
+    note: &str,
+) -> Result<RemediationTask, Error> {
+    let workspace = member.workspace_id.as_str();
+    // The finding row before the task row, the order `open` takes them in.
+    sqlx::query(
+        "SELECT 1 FROM vendor_findings WHERE workspace_id = $1 AND remediation_task_id = $2 FOR UPDATE",
+    )
+    .bind(workspace)
+    .bind(id)
+    .fetch_optional(&mut **tx)
+    .await?;
+    let (kind, recorded) = sqlx::query_as::<_, (SourceKind, Option<String>)>(
+        "SELECT source_kind, closure_note FROM remediation_tasks WHERE workspace_id = $1 AND id = $2 FOR UPDATE",
+    )
+    .bind(workspace)
+    .bind(id)
+    .fetch_optional(&mut **tx)
+    .await?
+    .ok_or(Error::NotFound)?;
+    if let Some(recorded) = recorded {
+        return if recorded == note {
+            task(tx, workspace, id).await
+        } else {
+            Err(Error::Conflict)
+        };
+    }
+    if kind.closed_by() != ClosedBy::Decision {
+        return Err(Error::NotEligible);
+    }
+    sqlx::query(
+        "UPDATE remediation_tasks SET closure_note = $3, verified_by = $4, verified_at = statement_timestamp()
+         WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(workspace)
+    .bind(id)
+    .bind(note)
+    .bind(&member.member_id)
+    .execute(&mut **tx)
+    .await?;
+    sqlx::query(
+        "INSERT INTO remediation_task_history (workspace_id, task_id, kind, actor_member_id, note)
+         VALUES ($1, $2, 'verified', $3, $4)",
+    )
+    .bind(workspace)
+    .bind(id)
+    .bind(&member.member_id)
+    .bind(note)
     .execute(&mut **tx)
     .await?;
     task(tx, workspace, id).await

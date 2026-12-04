@@ -79,6 +79,7 @@ export const LIFECYCLES = {
     needs_owner: attention("Needs a new owner"),
     open: progress("Open"),
     verified: done("Verified"),
+    closed: done("Closed"),
   },
   exception: {
     pending: progress("Pending decision"),

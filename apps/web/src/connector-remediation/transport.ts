@@ -13,7 +13,8 @@ export type RemediationSourceKind =
   | "connector_check"
   | "prowler_finding"
   | "external_finding"
-  | "review_disposition";
+  | "review_disposition"
+  | "vendor_finding";
 
 export type Severity = "critical" | "high" | "medium" | "low";
 
@@ -29,6 +30,18 @@ export type RemediationHistoryEntry = {
   defaultDueOn?: string;
   dueOn?: string;
   dueReason?: string;
+  /** On a closure by decision: the note recorded with it. */
+  note?: string;
+};
+
+/** The vendor review finding a task was opened from. */
+export type VendorSource = {
+  vendorId: string;
+  vendorName: string;
+  reviewId: string;
+  reviewedOn: string;
+  findingId: string;
+  findingTitle: string;
 };
 
 /** The default due date of each severity for one source, from the day it was discovered. */
@@ -56,16 +69,19 @@ export type RemediationTask = {
   dueReason: string | null;
   overdue: boolean;
   status: "open" | "verified";
-  closedBy: "run" | "evidence" | null;
+  closedBy: "run" | "evidence" | "decision" | null;
   proofCheckId: string | null;
   proofCheckedAt: string | null;
   fixDocument: { id: string; version: number; title: string } | null;
+  closureNote: string | null;
+  vendor: VendorSource | null;
   verifiedAt: string | null;
   verifiedBy: PersonRecord | null;
   history: RemediationHistoryEntry[];
 };
 
 const tasksPath = "/api/remediations";
+const closedBy = ["run", "evidence", "decision"] as const;
 const dueDatesPath = "/api/remediations/due-dates";
 const isoDay = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -90,7 +106,14 @@ function isOptionalPerson(value: unknown): value is PersonRecord | null | undefi
 function isHistoryEntry(value: unknown): value is RemediationHistoryEntry {
   return isRecord(value) && (value.kind === "assigned" || value.kind === "verified")
     && isOptionalPerson(value.actor) && isOptionalPerson(value.owner) && typeof value.recordedAt === "string"
-    && (value.severity === undefined || isSeverity(value.severity));
+    && (value.severity === undefined || isSeverity(value.severity))
+    && (value.note === undefined || typeof value.note === "string");
+}
+
+function isVendorSource(value: unknown): value is VendorSource {
+  return isRecord(value) && typeof value.vendorId === "string" && typeof value.vendorName === "string"
+    && typeof value.reviewId === "string" && typeof value.reviewedOn === "string"
+    && typeof value.findingId === "string" && typeof value.findingTitle === "string";
 }
 
 function decodeTask(value: unknown): RemediationTask {
@@ -120,11 +143,13 @@ function decodeTask(value: unknown): RemediationTask {
     dueReason: text(value.dueReason),
     overdue: value.overdue === true,
     status: value.status,
-    closedBy: value.closedBy === "run" || value.closedBy === "evidence" ? value.closedBy : null,
+    closedBy: closedBy.find((item) => item === value.closedBy) ?? null,
     proofCheckId: text(value.proofCheckId),
     proofCheckedAt: text(value.proofCheckedAt),
     fixDocument: isRecord(value.fixDocument) && typeof value.fixDocument.id === "string"
       ? value.fixDocument as RemediationTask["fixDocument"] : null,
+    closureNote: text(value.closureNote),
+    vendor: isVendorSource(value.vendor) ? value.vendor : null,
     verifiedAt: text(value.verifiedAt),
     verifiedBy: value.verifiedBy ?? null,
     history,
@@ -181,6 +206,21 @@ export function assignTask(
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ workspaceId: access.workspaceId, memberId: access.memberId, ...input }),
+      signal: fetchSignal,
+    }));
+    return decodeTask(body);
+  });
+}
+
+/** Closes a task whose source closes by decision (a vendor finding), with the operator's note. */
+export function closeTask(
+  access: WorkspaceAccess, taskId: string, note: string, signal?: AbortSignal,
+): Promise<RemediationTask> {
+  return withRequestTimeout(signal, defaultMutationTimeoutMs, undefined, async (fetchSignal) => {
+    const body = await json(await fetch(`${tasksPath}/${encodeURIComponent(taskId)}/close`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ workspaceId: access.workspaceId, memberId: access.memberId, note }),
       signal: fetchSignal,
     }));
     return decodeTask(body);
