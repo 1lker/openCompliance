@@ -161,10 +161,11 @@ async fn a_token_file_install_runs_every_test_and_disconnect_revokes_the_token()
     .unwrap();
     assert_eq!(recorded, 3);
 
-    routes::disconnect(State(state.clone()), extension(), operator.clone())
+    let disconnected = routes::disconnect(State(state.clone()), extension(), operator.clone())
         .await
         .map_err(|error| error.0)
         .unwrap();
+    assert!(disconnected.0.connection.is_none());
     assert!(
         fake.calls
             .lock()

@@ -77,7 +77,7 @@ pub(crate) struct SlackConnection {
     install_method: Option<InstallMethod>,
     required_scopes: Vec<String>,
     #[schema(required = true)]
-    connection: Option<ConnectionDetails>,
+    pub(crate) connection: Option<ConnectionDetails>,
     #[schema(required = true)]
     pub(crate) latest_run: Option<Run>,
     /// Connection health, recorded separately from every test outcome.
