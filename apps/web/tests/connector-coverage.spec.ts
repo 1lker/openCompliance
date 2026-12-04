@@ -1,7 +1,10 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import { scanAccessibility } from "./support/accessibility";
-import { coverage, githubDegraded, githubNotCounted, mockConnectorCoverage, nothingConnected, operator } from "./support/connectorCoverage";
+import { COMPLETE_RUN_COUNT_LABEL, COUNTED_TEST, COUNTING_RULE } from "../src/connector-coverage/counting";
+import {
+  coverage, githubDegraded, githubNotCounted, mockConnectorCoverage, nothingConnected, operator,
+} from "./support/connectorCoverage";
 
 const reviewer = { workspaceId: "northwind", memberId: "daniel-okafor", role: "reviewer" } satisfies WorkspaceAccess;
 const tester = { workspaceId: "northwind", memberId: "mara-lindqvist", role: "tester" } satisfies WorkspaceAccess;
@@ -15,6 +18,8 @@ const scanPage = (page: Page) => scanAccessibility(page, (axe) => axe.withTags([
 const heading = (page: Page) => page.getByRole("heading", { name: "Connector coverage", level: 1 });
 const connectorRow = (page: Page, name: string) =>
   page.getByRole("table", { name: "Connectors" }).getByRole("row").filter({ hasText: name });
+const testOf = (panel: Locator, page: Page, title: string) =>
+  panel.getByRole("listitem").filter({ has: page.getByRole("link", { name: title, exact: true }) }).first();
 
 test("an operator sees the counts of each active framework and each connector's state", async ({ page }) => {
   await mockSession(page);
@@ -28,7 +33,9 @@ test("an operator sees the counts of each active framework and each connector's 
     await expect(frameworks).toContainText(count);
   }
   await expect(frameworks.getByRole("link", { name: "GDPR" })).toHaveAttribute("href", "/frameworks?pack=shipped%2Feu-gdpr%2F2016-679");
-  await expect(frameworks.getByRole("link", { name: "Frameworks", exact: true })).toHaveAttribute("href", "/frameworks");
+  await expect(frameworks).toContainText(COUNTING_RULE);
+  await expect(frameworks).toContainText(COMPLETE_RUN_COUNT_LABEL);
+  await expect(frameworks.locator('a[href="/frameworks"]')).toHaveCount(1);
   await expect(frameworks).not.toContainText(/covered/i);
 
   await expect(connectorRow(page, "GitHub")).toContainText("Connected");
@@ -49,7 +56,9 @@ test("a connector opens its tests, controls and requirements in a side panel the
 
   const panel = page.getByRole("dialog", { name: "GitHub" });
   await expect(panel.getByRole("link", { name: "Change approval" })).toHaveAttribute("href", "/tests?rule=github.change-approval");
-  await expect(panel.getByText("Counts as coverage.")).toBeVisible();
+  const counted = testOf(panel, page, "Change approval");
+  await expect(counted).toContainText(COUNTED_TEST);
+  await expect(counted.locator("time")).toHaveAttribute("datetime", "2026-12-03T09:05:00Z");
   for (const code of ["CC5.2", "CC8.1", "A.8.32"]) await expect(panel.getByText(code, { exact: true }).first()).toBeVisible();
   await expect(panel.getByRole("link", { name: "Independent approval of production changes" }))
     .toHaveAttribute("href", "/controls?control=15");
@@ -74,7 +83,7 @@ test("a connector that is not set up lists what it would test and says none of i
   await page.goto("/connector-coverage?connector=google_workspace");
   const panel = page.getByRole("dialog", { name: "Google Workspace" });
   await expect(panel.getByText("Not connected, so none of its tests has run yet.")).toBeVisible();
-  await expect(panel.getByText("Counts as coverage.")).toHaveCount(0);
+  await expect(panel).not.toContainText(COUNTED_TEST);
   await expect(panel.getByText("ART-32", { exact: true }).first()).toBeVisible();
   await expect(panel.getByText(/Adopt Two-step verification for administrators on/)).toBeVisible();
   await expect(panel.getByRole("link", { name: "Frameworks" })).toHaveAttribute("href", "/frameworks");
@@ -90,13 +99,13 @@ for (const [state, reason] of [
   ["never_run", "Connected, and none of its tests has completed a run yet."],
   ["failing", "Needs attention, so its earlier runs are not counted."],
 ] as const) {
-  test(`a ${state.replace("_", " ")} connector's tests are not counted as coverage`, async ({ page }) => {
+  test(`a ${state.replace("_", " ")} connector's tests do not count`, async ({ page }) => {
     await mockSession(page);
     await mockConnectorCoverage(page, githubNotCounted(state));
     await page.goto("/connector-coverage?connector=github");
     const panel = page.getByRole("dialog", { name: "GitHub" });
     await expect(panel.getByText(reason)).toBeVisible();
-    await expect(panel.getByText("Counts as coverage.")).toHaveCount(0);
+    await expect(panel).not.toContainText(COUNTED_TEST);
   });
 }
 
@@ -107,15 +116,16 @@ test("a degraded connector still counts a test whose latest run read its whole s
   await expect(connectorRow(page, "GitHub")).toContainText("Needs attention");
   await page.goto("/connector-coverage?connector=github");
   const panel = page.getByRole("dialog", { name: "GitHub" });
-  const test = (title: string) => panel.getByRole("listitem").filter({ has: page.getByRole("link", { name: title, exact: true }) });
-  await expect(test("Change approval").getByText("Counts as coverage.")).toBeVisible();
+  const test = (title: string) => testOf(panel, page, title);
+  await expect(test("Change approval")).toContainText(COUNTED_TEST);
   await expect(test("Branch protection").getByText("Its latest run did not read its whole scope: GitHub rate limited collection."))
     .toBeVisible();
-  await expect(test("Branch protection").getByText("Counts as coverage.")).toHaveCount(0);
+  await expect(test("Branch protection")).not.toContainText(COUNTED_TEST);
+  await expect(test("Branch protection").locator("time")).toHaveCount(0);
   expect((await scanPage(page)).violations).toEqual([]);
 });
 
-test("before any framework is active the view says so and links to Frameworks, and the connectors stay listed", async ({ page }) => {
+test("before any framework is active the view says so and links to Frameworks once, and the connectors stay listed", async ({ page }) => {
   await mockSession(page);
   const view = nothingConnected();
   await mockConnectorCoverage(page, {
@@ -128,7 +138,9 @@ test("before any framework is active the view says so and links to Frameworks, a
   await page.goto("/connector-coverage");
   const frameworks = page.getByRole("region", { name: "Frameworks" });
   await expect(frameworks.getByRole("heading", { name: "No framework is active" })).toBeVisible();
-  await expect(frameworks.getByRole("link", { name: "Open Frameworks" })).toHaveAttribute("href", "/frameworks");
+  await expect(frameworks.getByRole("link")).toHaveCount(1);
+  await expect(frameworks.getByRole("link")).toHaveAttribute("href", "/frameworks");
+  await expect(frameworks).not.toContainText(COUNTING_RULE);
   await expect(connectorRow(page, "GitHub")).toBeVisible();
   await expect(connectorRow(page, "Google Workspace")).toBeVisible();
 

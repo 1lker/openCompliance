@@ -12,6 +12,7 @@ import { InfoDrawer } from "../ui/overlay/InfoDrawer";
 import { Region } from "../ui/Region";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { workspaceHref } from "../routes/paths";
+import { COUNTED_TEST } from "./counting";
 import { CONNECTOR_STATES, notCountedReason, RequirementCodes, setupGuideHref } from "./display";
 import type { CoverageConnector, CoverageTest } from "./transport";
 
@@ -41,7 +42,7 @@ function TestCoverage({ connector, test }: { connector: CoverageConnector; test:
   if (reason) return <Text type="supporting" color="secondary">{reason}</Text>;
   return (
     <Text type="supporting" color="secondary">
-      Counts as coverage. Last complete run {test.lastCompleteRunAt && <DateText value={test.lastCompleteRunAt} withTime />}.
+      {COUNTED_TEST} Last complete run {test.lastCompleteRunAt && <DateText value={test.lastCompleteRunAt} withTime />}.
     </Text>
   );
 }
