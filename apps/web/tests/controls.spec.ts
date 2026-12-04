@@ -120,7 +120,7 @@ test("creates a definition with an active operator owner and retries the exact r
   await form.getByLabel("Objective").fill(first.objective);
   await form.getByLabel("Scope").fill(first.scope);
   await form.getByRole("combobox", { name: "Control owner" }).click();
-  const search = page.getByLabel("Filter operator member IDs");
+  const search = page.getByLabel("Filter operator members");
   await expect(page.getByRole("option", { name: "alpha-operator" })).toBeVisible();
   await search.press("ArrowDown");
   await expect(page.getByRole("option", { name: "alpha-operator" })).toBeFocused();
