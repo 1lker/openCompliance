@@ -24,7 +24,7 @@ export async function routeContinuity(
 
 export const socPack = {
   origin: "custom", framework: "soc2", edition: "2017", name: "SOC 2 Trust Services Criteria",
-  sourceNote: "Northwind import", licenceNote: "Internal use", requirementCount: 33, active: true,
+  sourceNote: "Northwind import", licenceNote: "Internal use", requirementCount: 33, mappedRequirementCount: 20, active: true,
   activation: null, recorded: { recordedByMemberId: "ilker-yoru", recordedAt: "2026-11-24T09:30:00Z" },
 };
 
