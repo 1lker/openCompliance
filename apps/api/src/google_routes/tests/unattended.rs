@@ -86,6 +86,12 @@ impl Client {
     }
 
     pub(super) async fn consent(&self, cookie: &str) -> (StatusCode, Value) {
+        let state = self.start_consent(cookie).await;
+        self.complete_consent(cookie, &state).await
+    }
+
+    /// Starts a consent and returns the state Google would send back.
+    pub(super) async fn start_consent(&self, cookie: &str) -> String {
         let (status, start) = self
             .send("POST", &format!("{BASE}/start"), cookie, None)
             .await;
@@ -96,7 +102,12 @@ impl Client {
         assert_eq!(params["scope"], SCOPES.join(" "));
         assert_eq!(params["access_type"], "offline");
         assert_eq!(params["prompt"], "consent");
-        let form = format!("state={}&code=consent-code", params["state"]);
+        params["state"].clone()
+    }
+
+    /// Completes a consent Google answered with `state`.
+    pub(super) async fn complete_consent(&self, cookie: &str, state: &str) -> (StatusCode, Value) {
+        let form = format!("state={state}&code=consent-code");
         let response = self
             .app
             .clone()

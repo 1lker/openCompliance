@@ -76,6 +76,11 @@ pub(crate) struct DifferenceView {
     /// The earlier exclusion a role the account gained since reopened; null otherwise.
     #[schema(required = true)]
     pub(crate) exclusion: Option<roster::Entry>,
+    /// Why a new difference is new; null for a removed or unexpected one.
+    #[schema(required = true)]
+    pub(crate) cause: Option<roster::NewCause>,
+    /// Every decision kept for this account, newest first.
+    pub(crate) decisions: Vec<roster::DecisionRecord>,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -144,14 +149,23 @@ async fn read_status(
         .map(|grant| collect::missing_scopes(&grant.granted_scopes))
         .unwrap_or_default();
     let snapshot = roster::read(&mut *connection, workspace).await?;
-    let entries = roster::entries(&mut *connection, workspace).await?;
+    let mut entries = roster::entries(&mut *connection, workspace).await?;
     let mut accounts = roster::accounts(&mut *connection, workspace).await?;
+    let history = roster::decisions(&mut *connection, workspace).await?;
+    for entry in &mut entries {
+        entry.decisions = history.get(&entry.user_id).cloned().unwrap_or_default();
+    }
     let differences = snapshot
         .differences(None)
         .into_iter()
         .map(|difference| {
             let (email, name) = accounts.remove(&difference.user_id).unwrap_or_default();
             DifferenceView {
+                cause: snapshot.cause(&difference),
+                decisions: history
+                    .get(&difference.user_id)
+                    .cloned()
+                    .unwrap_or_default(),
                 email,
                 name,
                 administrator: snapshot.discovered.as_ref().and_then(|found| {
@@ -331,6 +345,10 @@ pub(crate) struct DecisionRequest {
     decision: roster::Decision,
     /// Why, as Activity and the roster record it.
     reason: String,
+    /// The roles the operator was shown for the difference, null for a removed administrator.
+    /// An exclusion is refused when discovery found other roles since.
+    #[serde(default)]
+    shown_roles: Option<Roles>,
 }
 
 #[utoipa::path(
@@ -345,7 +363,7 @@ pub(crate) struct DecisionRequest {
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Origin refused", body = ApiError),
         (status = 404, description = "Operator access required, or the connector is not set up for this workspace", body = ApiError),
-        (status = 409, description = "No open difference for this account, and it is not an excluded account to return", body = ApiError)
+        (status = 409, description = "No open difference for this account, and it is not an excluded account to return; or, for an exclusion, the account's roles changed since they were shown", body = ApiError)
     )
 )]
 pub(crate) async fn decide(
@@ -374,15 +392,18 @@ pub(crate) async fn decide(
         .into_iter()
         .find(|difference| difference.user_id == user_id);
     let subject = match &difference {
-        Some(difference) => roster::Subject::Difference(
-            difference,
-            snapshot.discovered.as_ref().and_then(|found| {
+        Some(difference) => {
+            let found = snapshot.discovered.as_ref().and_then(|found| {
                 found
                     .iter()
                     .find(|admin| admin.user_id == difference.user_id)
                     .map(Roles::of)
-            }),
-        ),
+            });
+            if payload.decision == roster::Decision::Exclude && payload.shown_roles != found {
+                return Err(api_error(StatusCode::CONFLICT, "roster_roles_changed"));
+            }
+            roster::Subject::Difference(difference, found)
+        }
         None if snapshot.excluded.contains_key(&user_id) => roster::Subject::Excluded(&user_id),
         None => return Err(not_found()),
     };
@@ -443,28 +464,25 @@ pub(crate) async fn disconnect(
     headers: HeaderMap,
 ) -> Result<Json<Disconnect>, ApiFailure> {
     let (mut tx, member, config) = operator_write(&state, config.clone(), &headers).await?;
-    let stored = grant::read(&mut tx, &member.workspace_id, false)
+    let resources = [config.customer().to_owned()];
+    let started = begin_ending(&mut tx, &member.workspace_id, &resources, &member.member_id)
         .await
-        .map_err(access::unavailable)?
-        .ok_or_else(|| api_error(StatusCode::CONFLICT, "google_not_connected"))?;
+        .map_err(access::unavailable)?;
+    if started.stored.is_none() {
+        return Err(api_error(StatusCode::CONFLICT, "google_not_connected"));
+    }
     tx.commit().await.map_err(access::unavailable)?;
 
-    let ending = revoke(Some(&config), &member.workspace_id, Some(stored)).await;
+    let ending = revoke(Some(&config), &member.workspace_id, started).await;
 
     let (mut tx, current, _) =
         operator_write(&state, Some(Extension(config.clone())), &headers).await?;
     if current.workspace_id != member.workspace_id || current.member_id != member.member_id {
         return Err(hidden());
     }
-    forget(
-        &mut tx,
-        &member.workspace_id,
-        &[config.customer().to_owned()],
-        &member.member_id,
-        &ending,
-    )
-    .await
-    .map_err(access::unavailable)?;
+    forget(&mut tx, &member.workspace_id, &member.member_id, &ending)
+        .await
+        .map_err(access::unavailable)?;
     let status = read_status(&mut tx, &config, &member.workspace_id)
         .await
         .map_err(access::unavailable)?;
@@ -475,23 +493,72 @@ pub(crate) async fn disconnect(
     }))
 }
 
+/// A disconnect that has stopped collection and still has to end the stored grant.
+pub(crate) struct Started {
+    stored: Option<grant::StoredGrant>,
+    /// Whether this disconnect stopped a connected connector.
+    stopped: bool,
+}
+
+/// Starts ending Google Workspace collection in the caller's transaction, under the lock of the
+/// workspace's connector row that consent also takes: marks the connector disconnected, stops the
+/// schedule, ends every consent still waiting for Google's answer and reads the stored grant. A
+/// consent that completes after this commits is refused and stores nothing. The Connectors
+/// screen and the Google Workspace screen both disconnect through it, then [`revoke`] and
+/// [`forget`].
+pub(crate) async fn begin_ending(
+    connection: &mut PgConnection,
+    workspace: &str,
+    inventory_resources: &[String],
+    member: &str,
+) -> Result<Started, sqlx::Error> {
+    let inventory = crate::connector_inventory::store::lock(
+        &mut *connection,
+        workspace,
+        Provider::GoogleWorkspace,
+        inventory_resources,
+        member,
+    )
+    .await?;
+    let stopped = inventory.disconnected_at.is_none();
+    if stopped {
+        crate::connector_inventory::store::set_connected(
+            &mut *connection,
+            workspace,
+            Provider::GoogleWorkspace,
+            false,
+            member,
+        )
+        .await?;
+    }
+    sqlx::query(
+        "UPDATE google_workspace_schedules
+         SET enabled = false, lease_expires_at = NULL, claim_fence = claim_fence + 1
+         WHERE workspace_id = $1 AND enabled",
+    )
+    .bind(workspace)
+    .execute(&mut *connection)
+    .await?;
+    super::end_pending_consents(&mut *connection, workspace).await?;
+    let stored = grant::read(&mut *connection, workspace, true).await?;
+    Ok(Started { stored, stopped })
+}
+
 /// The stored grant a disconnect ends, after Google was asked to revoke it.
 pub(crate) struct Ending {
     connection_id: Option<String>,
+    stopped: bool,
     pub(crate) revoked_at_google: bool,
 }
 
-/// Asks Google to revoke the stored token. Runs outside any transaction, after the caller read
-/// `stored` under its own authorization; whether Google answers or not, [`forget`] then deletes
-/// the sealed token.
-pub(crate) async fn revoke(
-    config: Option<&Config>,
-    workspace: &str,
-    stored: Option<grant::StoredGrant>,
-) -> Ending {
+/// Asks Google to revoke the grant [`begin_ending`] read. Runs outside any transaction; whether
+/// Google answers or not, [`forget`] then deletes the sealed token.
+pub(crate) async fn revoke(config: Option<&Config>, workspace: &str, started: Started) -> Ending {
+    let Started { stored, stopped } = started;
     let Some(stored) = stored else {
         return Ending {
             connection_id: None,
+            stopped,
             revoked_at_google: false,
         };
     };
@@ -508,51 +575,22 @@ pub(crate) async fn revoke(
     drop(token);
     Ending {
         connection_id: Some(stored.connection_id),
+        stopped,
         revoked_at_google,
     }
 }
 
-/// Ends Google Workspace collection in the caller's transaction: deletes the sealed token
-/// `ending` names, stops the schedule, marks the connector disconnected in the inventory and
-/// records `google_workspace_disconnected` once. The Connectors screen and the Google Workspace
-/// screen both disconnect through it.
+/// Finishes a disconnect in the caller's transaction: deletes the sealed token `ending` names
+/// and records `google_workspace_disconnected` once.
 pub(crate) async fn forget(
     connection: &mut PgConnection,
     workspace: &str,
-    inventory_resources: &[String],
     member: &str,
     ending: &Ending,
 ) -> Result<(), sqlx::Error> {
-    let mut changed = false;
+    let mut changed = ending.stopped;
     if let Some(connection_id) = &ending.connection_id {
         changed |= grant::delete(&mut *connection, workspace, connection_id).await?;
-    }
-    sqlx::query(
-        "UPDATE google_workspace_schedules
-         SET enabled = false, lease_expires_at = NULL, claim_fence = claim_fence + 1
-         WHERE workspace_id = $1 AND enabled",
-    )
-    .bind(workspace)
-    .execute(&mut *connection)
-    .await?;
-    let inventory = crate::connector_inventory::store::lock(
-        &mut *connection,
-        workspace,
-        Provider::GoogleWorkspace,
-        inventory_resources,
-        member,
-    )
-    .await?;
-    if inventory.disconnected_at.is_none() {
-        crate::connector_inventory::store::set_connected(
-            &mut *connection,
-            workspace,
-            Provider::GoogleWorkspace,
-            false,
-            member,
-        )
-        .await?;
-        changed = true;
     }
     if changed {
         access::event(connection, workspace, member, DISCONNECTED, None).await?;

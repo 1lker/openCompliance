@@ -536,16 +536,22 @@ async fn set_connected(
 ) -> Result<Json<Change>, ApiFailure> {
     let provider = provider(&provider_name)?;
     // Disconnecting Google Workspace also ends its stored access, as the Google Workspace screen
-    // does: Google is asked to revoke the token before the transaction that forgets it.
+    // does: collection stops first, then Google is asked to revoke the token, then it is deleted.
     let ending = if !connected && provider == Provider::GoogleWorkspace {
         let (mut tx, first) = access::member_manager(&state, &headers, true).await?;
-        bootstrap_for(&mut tx, &state, &google, &first.workspace_id, provider).await?;
-        let stored = google_routes::grant::read(&mut tx, &first.workspace_id, false)
-            .await
-            .map_err(access::unavailable)?;
+        let bootstrap =
+            bootstrap_for(&mut tx, &state, &google, &first.workspace_id, provider).await?;
+        let started = google_routes::screen::begin_ending(
+            &mut tx,
+            &first.workspace_id,
+            &bootstrap.resources,
+            &first.member_id,
+        )
+        .await
+        .map_err(access::unavailable)?;
         tx.commit().await.map_err(access::unavailable)?;
         let config = google.as_ref().map(|Extension(config)| config.as_ref());
-        let ending = google_routes::screen::revoke(config, &first.workspace_id, stored).await;
+        let ending = google_routes::screen::revoke(config, &first.workspace_id, started).await;
         Some((first, ending))
     } else {
         None
@@ -567,15 +573,9 @@ async fn set_connected(
     .await
     .map_err(access::unavailable)?;
     if let Some((_, ending)) = &ending {
-        google_routes::screen::forget(
-            &mut tx,
-            &member.workspace_id,
-            &bootstrap.resources,
-            &member.member_id,
-            ending,
-        )
-        .await
-        .map_err(access::unavailable)?;
+        google_routes::screen::forget(&mut tx, &member.workspace_id, &member.member_id, ending)
+            .await
+            .map_err(access::unavailable)?;
     } else if row.disconnected_at.is_none() != connected {
         store::set_connected(
             &mut tx,

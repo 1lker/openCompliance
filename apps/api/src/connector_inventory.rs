@@ -78,6 +78,24 @@ pub(crate) async fn require_connected(
     Ok(())
 }
 
+/// When the provider's inventory row last changed, read `FOR SHARE` as [`require_connected`]
+/// reads it; `None` while the workspace has no row. Two reads that differ across an upstream
+/// call tell the caller a disconnect or a reconnect happened in between.
+pub(crate) async fn changed_at(
+    connection: &mut PgConnection,
+    workspace: &str,
+    provider: Provider,
+) -> Result<Option<DateTime<Utc>>, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT updated_at FROM connector_inventory
+         WHERE workspace_id = $1 AND provider = $2 FOR SHARE",
+    )
+    .bind(workspace)
+    .bind(provider.as_str())
+    .fetch_optional(connection)
+    .await
+}
+
 async fn disconnected(
     connection: &mut PgConnection,
     workspace: &str,

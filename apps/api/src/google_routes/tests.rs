@@ -132,7 +132,7 @@ async fn session_bound_consent_is_single_use_and_receipts_are_scoped() {
     let take = || consume(&state, Some(Extension(config.clone())), &owner, &input);
     let (first, second) = tokio::join!(take(), take());
     assert_ne!(first.is_ok(), second.is_ok());
-    let (_, member, _) = first.or(second).ok().unwrap();
+    let (_, member, _, _) = first.or(second).ok().unwrap();
     let run = record_consent(
         &pool,
         &member,

@@ -452,4 +452,31 @@ mod administrators {
             ]
         );
     }
+
+    #[test]
+    fn an_exclusion_made_for_a_direct_role_reopens_when_the_account_also_holds_it_through_a_group()
+    {
+        let direct_super_admin = admins::Roles {
+            super_admin: true,
+            ..admins::Roles::default()
+        };
+        let excluded: BTreeMap<String, admins::Roles> =
+            [("5".to_owned(), direct_super_admin)].into();
+        let found = |via_group| Administrator {
+            user_id: "5".into(),
+            super_admin: true,
+            delegated: false,
+            via_group,
+        };
+        let expected = BTreeSet::new();
+        assert!(admins::differences(&expected, &excluded, &[found(false)], |_| false).is_empty());
+        let differences = admins::differences(&expected, &excluded, &[found(true)], |_| false);
+        assert_eq!(
+            differences
+                .iter()
+                .map(|difference| (difference.user_id.as_str(), difference.kind))
+                .collect::<Vec<_>>(),
+            [("5", DifferenceKind::New)]
+        );
+    }
 }

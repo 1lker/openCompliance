@@ -98,6 +98,9 @@ struct ActivityEvent {
     /// The roster decision: added, removed, excluded or returned.
     #[serde(skip_serializing_if = "Option::is_none")]
     google_roster_decision: Option<String>,
+    /// The reason the operator gave for the roster decision.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    google_roster_reason: Option<String>,
     /// Current `owner/name` of the GitHub repository a repository decision is about.
     #[serde(skip_serializing_if = "Option::is_none")]
     github_repository_name: Option<String>,
@@ -183,6 +186,7 @@ pub(crate) async fn list(
                 COALESCE(google_account.primary_email, roster_decision.user_id)
                     AS google_administrator,
                 roster_decision.decision AS google_roster_decision,
+                roster_decision.reason AS google_roster_reason,
                 (SELECT repo.full_name FROM github_repositories repo
                  WHERE (repo.workspace_id, repo.repository_id) = (a.workspace_id, a.github_repository_id)
                  ORDER BY repo.observed_at DESC NULLS LAST, repo.installation_id DESC

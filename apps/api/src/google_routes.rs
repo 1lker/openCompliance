@@ -198,6 +198,23 @@ pub(crate) async fn lock_session(
     Ok(())
 }
 
+/// Ends every consent of the workspace still waiting for Google's answer: its state can no
+/// longer complete. A disconnect calls it under the connector row lock.
+pub(crate) async fn end_pending_consents(
+    connection: &mut sqlx::PgConnection,
+    workspace: &str,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "UPDATE sessions SET google_pkce_verifier=NULL,google_state_digest=NULL,
+                google_consent_scope=NULL,google_consent_expires_at=NULL
+         WHERE workspace_id=$1 AND google_state_digest IS NOT NULL",
+    )
+    .bind(workspace)
+    .execute(connection)
+    .await?;
+    Ok(())
+}
+
 pub(crate) fn hidden() -> ApiFailure {
     api_error(StatusCode::NOT_FOUND, "not_found")
 }
@@ -344,7 +361,8 @@ pub(crate) async fn complete(
     headers: HeaderMap,
     Form(input): Form<Callback>,
 ) -> Result<Json<GoogleRun>, ApiFailure> {
-    let (config, member, verifier) = consume(&state, config, &headers, &input).await?;
+    let (config, member, verifier, connector_changed_at) =
+        consume(&state, config, &headers, &input).await?;
     let grant = config
         .oauth
         .exchange(
@@ -375,14 +393,27 @@ pub(crate) async fn complete(
     if current.workspace_id != member.workspace_id || current.member_id != member.member_id {
         return Err(hidden());
     }
-    lock_session(&state, &headers, &mut tx).await?;
-    // A disconnect since the consent started stops the run it would have stored.
+    // A disconnect since the consent started stops the run it would have stored, even when
+    // the connector was reconnected since: the connector row, locked before the session as a
+    // disconnect locks it, must be the one this consent was consumed under.
     crate::connector_inventory::require_connected(
         &mut tx,
         &current.workspace_id,
         Provider::GoogleWorkspace,
     )
     .await?;
+    if crate::connector_inventory::changed_at(
+        &mut tx,
+        &current.workspace_id,
+        Provider::GoogleWorkspace,
+    )
+    .await
+    .map_err(access::unavailable)?
+        != connector_changed_at
+    {
+        return Err(api_error(StatusCode::CONFLICT, "connector_disconnected"));
+    }
+    lock_session(&state, &headers, &mut tx).await?;
     // A grant this consent replaces is not revoked at Google: revoking removes the client's
     // whole grant for that Google account, which would also end the token just stored.
     if let (Some(seal), Some(refresh)) = (config.seal.as_ref(), refresh.as_ref()) {
@@ -445,13 +476,29 @@ async fn consume(
     config: Option<Extension<Arc<Config>>>,
     headers: &HeaderMap,
     input: &Callback,
-) -> Result<(Arc<Config>, access::Member, String), ApiFailure> {
+) -> Result<
+    (
+        Arc<Config>,
+        access::Member,
+        String,
+        Option<chrono::DateTime<chrono::Utc>>,
+    ),
+    ApiFailure,
+> {
     state.access.require_origin(headers)?;
     let (mut tx, member) = access::workspace_operator(state, headers).await?;
     let config = config
         .filter(|c| c.workspace == member.workspace_id)
         .ok_or_else(hidden)?;
     lock_policy(state, &mut tx).await?;
+    // Read before the session row, in the order a disconnect locks them.
+    let connector_changed_at = crate::connector_inventory::changed_at(
+        &mut tx,
+        &member.workspace_id,
+        Provider::GoogleWorkspace,
+    )
+    .await
+    .map_err(access::unavailable)?;
     let session = state.access.session_digest(headers).ok_or_else(hidden)?;
     let digest = access::digest_token(&input.state).ok_or_else(invalid)?;
     if input.code.is_empty() || input.code.len() > 2048 {
@@ -474,7 +521,7 @@ async fn consume(
         .bind(session.as_slice())
         .execute(&mut *tx).await.map_err(access::unavailable)?;
     tx.commit().await.map_err(access::unavailable)?;
-    Ok((config.0, member, verifier))
+    Ok((config.0, member, verifier, connector_changed_at))
 }
 
 #[utoipa::path(get,path="/api/connectors/google-workspace/latest",operation_id="getLatestGoogleWorkspaceRun",

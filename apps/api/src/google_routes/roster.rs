@@ -28,6 +28,8 @@ pub(crate) struct Snapshot {
     removed: BTreeSet<String>,
     /// Discovered after the first complete discovery.
     new_since_baseline: BTreeSet<String>,
+    /// On an upgraded install, the accounts the first complete discovery found.
+    found_at_upgrade: BTreeSet<String>,
     pub(crate) discovered: Option<Vec<Administrator>>,
     pub(crate) discovered_at: Option<DateTime<Utc>>,
     pub(crate) seeded_at: Option<DateTime<Utc>>,
@@ -47,6 +49,36 @@ impl Snapshot {
             self.new_since_baseline.contains(id) || self.removed.contains(id)
         })
     }
+
+    /// Why a new difference is new; `None` for a removed or unexpected one.
+    pub(crate) fn cause(&self, difference: &Difference) -> Option<NewCause> {
+        if difference.kind != DifferenceKind::New {
+            return None;
+        }
+        let id = difference.user_id.as_str();
+        Some(match self.excluded.get(id) {
+            Some(roles) if *roles != Roles::default() => NewCause::RolesChanged,
+            Some(_) => NewCause::Returned,
+            None if self.removed.contains(id) => NewCause::Returned,
+            None if self.found_at_upgrade.contains(id) => NewCause::FoundAtUpgrade,
+            None => NewCause::BecameAdministrator,
+        })
+    }
+}
+
+/// Why an administrator is a new difference.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[schema(as = GoogleNewAdministratorCause)]
+pub(crate) enum NewCause {
+    /// Became an administrator after the roster was set up.
+    BecameAdministrator,
+    /// Excluded earlier, and now holds a role the exclusion did not cover.
+    RolesChanged,
+    /// Excluded or removed earlier, left the administrators discovery finds, and came back.
+    Returned,
+    /// Not in the retired list the upgrade started the roster from.
+    FoundAtUpgrade,
 }
 
 /// Takes the workspace's roster lock, creating its state row first. Collection and roster
@@ -122,6 +154,19 @@ pub(crate) async fn read(
         "SELECT seen.user_id FROM google_admin_discoveries seen
          JOIN google_roster_state state ON state.workspace_id = seen.workspace_id
          WHERE seen.workspace_id = $1 AND seen.first_seen_at > state.baseline_at",
+    )
+    .bind(workspace)
+    .fetch_all(&mut *connection)
+    .await?
+    .into_iter()
+    .collect();
+    snapshot.found_at_upgrade = sqlx::query_scalar::<_, String>(
+        "SELECT seen.user_id FROM google_admin_discoveries seen
+         JOIN google_roster_state state ON state.workspace_id = seen.workspace_id
+         WHERE seen.workspace_id = $1 AND state.seeded_at IS NOT NULL
+           AND seen.first_seen_at = (SELECT min(first.first_seen_at)
+                                     FROM google_admin_discoveries first
+                                     WHERE first.workspace_id = $1)",
     )
     .bind(workspace)
     .fetch_all(connection)
@@ -394,6 +439,61 @@ pub(crate) struct Entry {
     pub(crate) decided_by: Option<PersonRef>,
     #[schema(required = true)]
     pub(crate) reason: Option<String>,
+    /// Every decision kept for this account, newest first.
+    #[sqlx(skip)]
+    pub(crate) decisions: Vec<DecisionRecord>,
+}
+
+/// What a kept roster decision did.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, sqlx::Type, ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[sqlx(type_name = "text", rename_all = "snake_case")]
+#[schema(as = GoogleRosterDecisionRecord)]
+pub(crate) enum Recorded {
+    Added,
+    Removed,
+    Excluded,
+    Returned,
+}
+
+/// One kept roster decision: what was decided, why, who decided and when.
+#[derive(Clone, Debug, FromRow, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = GoogleRosterDecisionEntry)]
+pub(crate) struct DecisionRecord {
+    #[serde(skip)]
+    pub(crate) user_id: String,
+    pub(crate) decision: Recorded,
+    pub(crate) reason: String,
+    #[sqlx(json)]
+    pub(crate) decided_by: PersonRef,
+    pub(crate) decided_at: DateTime<Utc>,
+}
+
+/// Every kept decision of the workspace by Google user ID, newest first.
+pub(crate) async fn decisions(
+    connection: &mut PgConnection,
+    workspace: &str,
+) -> Result<BTreeMap<String, Vec<DecisionRecord>>, sqlx::Error> {
+    let mut by_account: BTreeMap<String, Vec<DecisionRecord>> = BTreeMap::new();
+    for record in sqlx::query_as::<_, DecisionRecord>(concat!(
+        "SELECT d.user_id, d.decision, d.reason, d.decided_at, ",
+        person_sql!("d.workspace_id", "d.decided_by_member_id"),
+        " AS decided_by
+         FROM google_roster_decisions d
+         WHERE d.workspace_id = $1
+         ORDER BY d.id DESC"
+    ))
+    .bind(workspace)
+    .fetch_all(connection)
+    .await?
+    {
+        by_account
+            .entry(record.user_id.clone())
+            .or_default()
+            .push(record);
+    }
+    Ok(by_account)
 }
 
 pub(crate) async fn entries(

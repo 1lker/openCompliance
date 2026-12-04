@@ -20,7 +20,7 @@ use super::{
 use crate::{
     AppState,
     access::{self, AccessPolicy, Role},
-    google_routes::{Config, grant::TokenSeal, roster},
+    google_routes::{Config, grant::TokenSeal, roster, screen},
     google_schedule,
     server_secret::EncryptionSecret,
 };
@@ -101,15 +101,51 @@ impl Setup {
         status
     }
 
+    /// Decides about `user` with the roles the screen shows for its open difference.
     async fn decide(&self, user: &str, decision: &str, reason: &str) -> (StatusCode, Value) {
+        let status = self.status().await;
+        let shown = status["roster"]["differences"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|difference| difference["userId"] == user)
+            .map(|difference| roles_shown(&difference["administrator"]))
+            .unwrap_or(Value::Null);
+        self.decide_seeing(user, decision, reason, shown).await
+    }
+
+    async fn decide_seeing(
+        &self,
+        user: &str,
+        decision: &str,
+        reason: &str,
+        shown_roles: Value,
+    ) -> (StatusCode, Value) {
         self.client
             .send(
                 "POST",
                 &format!("{BASE}/roster/{user}"),
                 &self.operator,
-                Some(json!({"decision": decision, "reason": reason})),
+                Some(json!({"decision": decision, "reason": reason, "shownRoles": shown_roles})),
             )
             .await
+    }
+
+    async fn enable_schedule(&self) {
+        let (code, body) = self
+            .client
+            .send(
+                "PUT",
+                &format!("{BASE}/schedule"),
+                &self.operator,
+                Some(json!({"intervalHours": 24, "enabled": true})),
+            )
+            .await;
+        assert_eq!(code, StatusCode::OK, "{body}");
+    }
+
+    fn revoke_calls(&self) -> usize {
+        self.directory.lock().unwrap().revoked.len()
     }
 
     /// Runs the schedule once and returns the receipt it recorded.
@@ -142,9 +178,10 @@ impl Setup {
              WHERE workspace_id = $1 AND provider = 'google_workspace'",
         )
         .bind(&self.workspace)
-        .fetch_one(&self.pool)
+        .fetch_optional(&self.pool)
         .await
         .unwrap()
+        .unwrap_or(false)
     }
 }
 
@@ -154,6 +191,18 @@ fn without_2sv() -> User {
         enforced: false,
         suspended: false,
     }
+}
+
+/// The role facts of a difference's administrator as the screen shows them; null when none.
+fn roles_shown(administrator: &Value) -> Value {
+    if administrator.is_null() {
+        return Value::Null;
+    }
+    json!({
+        "superAdmin": administrator["superAdmin"],
+        "delegated": administrator["delegated"],
+        "viaGroup": administrator["viaGroup"],
+    })
 }
 
 fn difference<'a>(status: &'a Value, user: &str) -> &'a Value {
@@ -221,9 +270,30 @@ async fn an_exclusion_covers_only_its_roles_and_every_roster_decision_is_kept() 
         "admin-2001@northwind.example"
     );
     assert_eq!(difference(&status, "2001")["name"], "Administrator 2001");
+    assert_eq!(difference(&status, "1002")["cause"], "found_at_upgrade");
+    assert_eq!(difference(&status, "2001")["cause"], "found_at_upgrade");
     assert_eq!(
         entry(&status, "1001")["email"],
         "admin-1001@northwind.example"
+    );
+
+    // An exclusion carries the roles the operator was shown: another set is refused and
+    // nothing is kept.
+    let (code, body) = setup
+        .decide_seeing(
+            "2001",
+            "exclude",
+            "Help desk",
+            json!({"superAdmin": true, "delegated": false, "viaGroup": false}),
+        )
+        .await;
+    assert_eq!(code, StatusCode::CONFLICT, "{body}");
+    assert_eq!(body["error"], "roster_roles_changed");
+    assert_eq!(
+        setup
+            .count("SELECT count(*) FROM google_roster_decisions WHERE workspace_id = $1")
+            .await,
+        0
     );
 
     // Accept 1002, exclude the delegated help-desk administrator 2001.
@@ -280,6 +350,12 @@ async fn an_exclusion_covers_only_its_roles_and_every_roster_decision_is_kept() 
     let status = setup.status().await;
     let reopened = difference(&status, "2001");
     assert_eq!(reopened["kind"], "new");
+    assert_eq!(reopened["cause"], "roles_changed");
+    assert_eq!(reopened["decisions"][0]["decision"], "excluded");
+    assert_eq!(
+        reopened["decisions"][0]["reason"],
+        "Help desk, no admin console"
+    );
     assert_eq!(
         reopened["exclusion"]["reason"],
         "Help desk, no admin console"
@@ -326,6 +402,7 @@ async fn an_exclusion_covers_only_its_roles_and_every_roster_decision_is_kept() 
     setup.scheduled_run().await;
     let status = setup.status().await;
     assert_eq!(difference(&status, "1002")["kind"], "new");
+    assert_eq!(difference(&status, "1002")["cause"], "returned");
     assert_eq!(
         difference(&status, "1002")["exclusion"]["reason"],
         "Left the admin team"
@@ -367,6 +444,31 @@ async fn an_exclusion_covers_only_its_roles_and_every_roster_decision_is_kept() 
     assert_eq!(removed["state"], "removed");
     assert_eq!(removed["reason"], "Offboarded");
     assert_eq!(removed["decidedBy"]["id"], "owner");
+    // The roster keeps every earlier decision of the account, newest first, each with its
+    // reason, who decided and when.
+    let earlier: Vec<(&str, &str)> = removed["decisions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|decision| {
+            assert_eq!(decision["decidedBy"]["id"], "owner");
+            assert!(decision["decidedAt"].is_string());
+            (
+                decision["decision"].as_str().unwrap(),
+                decision["reason"].as_str().unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        earlier,
+        [
+            ("removed", "Offboarded"),
+            ("returned", "Back on the admin team"),
+            ("excluded", "Contractor"),
+            ("excluded", "Left the admin team"),
+            ("added", "Platform admin"),
+        ]
+    );
 
     // Every decision is kept, and Activity names the account and the decision.
     let decisions: Vec<(String, String)> = sqlx::query_as(
@@ -408,6 +510,264 @@ async fn an_exclusion_covers_only_its_roles_and_every_roster_decision_is_kept() 
         "admin-1002@northwind.example"
     );
     assert_eq!(latest["googleRosterDecision"], "removed");
+    assert_eq!(latest["googleRosterReason"], "Offboarded");
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn an_excluded_administrator_who_leaves_and_comes_back_or_gains_a_group_role_is_new_again() {
+    let setup = setup(None).await;
+    {
+        let mut google = setup.directory.lock().unwrap();
+        google.add_admin("1001", User::default());
+        google.add_admin("2001", without_2sv());
+    }
+    let (code, _) = setup.client.consent(&setup.operator).await;
+    assert_eq!(code, StatusCode::OK);
+    assert_eq!(
+        setup.decide("1001", "accept", "Owner").await.0,
+        StatusCode::OK
+    );
+    assert_eq!(
+        setup
+            .decide("2001", "exclude", "Contractor, no console use")
+            .await
+            .0,
+        StatusCode::OK
+    );
+    setup.enable_schedule().await;
+    let receipt = setup.scheduled_run().await;
+    assert_eq!(receipt["coverage"], "complete");
+    assert_eq!(receipt["check"]["outcome"], "passed");
+
+    // 2001 leaves discovery for one run, then comes back as the same super admin without
+    // 2-Step Verification: the exclusion no longer covers it.
+    setup
+        .directory
+        .lock()
+        .unwrap()
+        .direct
+        .retain(|id| id != "2001");
+    let receipt = setup.scheduled_run().await;
+    assert_eq!(receipt["coverage"], "complete");
+    setup.directory.lock().unwrap().direct.push("2001".into());
+    let receipt = setup.scheduled_run().await;
+    assert_ne!(receipt["coverage"], "complete");
+    assert_ne!(receipt["check"]["outcome"], "passed");
+    assert_eq!(
+        receipt["differences"],
+        json!([{"userId": "2001", "kind": "new"}])
+    );
+    let status = setup.status().await;
+    let returned = difference(&status, "2001");
+    assert_eq!(returned["cause"], "returned");
+    assert_eq!(
+        returned["exclusion"]["reason"],
+        "Contractor, no console use"
+    );
+    assert_eq!(returned["decisions"][0]["decision"], "excluded");
+
+    // Excluded again for the super admin role it holds directly, it then also holds that role
+    // through a group: a role fact the exclusion did not cover.
+    assert_eq!(
+        setup
+            .decide("2001", "exclude", "Contractor, still no console use")
+            .await
+            .0,
+        StatusCode::OK
+    );
+    let receipt = setup.scheduled_run().await;
+    assert_eq!(receipt["coverage"], "complete");
+    setup.directory.lock().unwrap().group.push("2001".into());
+    let receipt = setup.scheduled_run().await;
+    assert_ne!(receipt["coverage"], "complete");
+    assert_eq!(
+        receipt["differences"],
+        json!([{"userId": "2001", "kind": "new"}])
+    );
+    let status = setup.status().await;
+    assert_eq!(difference(&status, "2001")["cause"], "roles_changed");
+    assert_eq!(
+        difference(&status, "2001")["administrator"]["viaGroup"],
+        true
+    );
+
+    // An administrator Google reports for the first time after the roster was set up.
+    setup
+        .directory
+        .lock()
+        .unwrap()
+        .add_admin("4001", User::default());
+    setup.scheduled_run().await;
+    let status = setup.status().await;
+    assert_eq!(difference(&status, "4001")["kind"], "new");
+    assert_eq!(difference(&status, "4001")["cause"], "became_administrator");
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_consent_issued_before_a_disconnect_completed_stores_nothing() {
+    let setup = setup(None).await;
+    setup
+        .directory
+        .lock()
+        .unwrap()
+        .add_admin("1001", User::default());
+    let (code, _) = setup.client.consent(&setup.operator).await;
+    assert_eq!(code, StatusCode::OK);
+    assert_eq!(setup.grants().await, 1);
+
+    // A consent still waiting for Google's answer when a disconnect completes cannot complete,
+    // even after the connector is reconnected.
+    let waiting = setup.client.start_consent(&setup.operator).await;
+    let (code, body) = setup
+        .client
+        .send(
+            "POST",
+            &format!("{INVENTORY}/disconnect"),
+            &setup.operator,
+            None,
+        )
+        .await;
+    assert_eq!(code, StatusCode::OK, "{body}");
+    let (code, _) = setup
+        .client
+        .send(
+            "POST",
+            &format!("{INVENTORY}/reconnect"),
+            &setup.operator,
+            None,
+        )
+        .await;
+    assert_eq!(code, StatusCode::OK);
+    let (code, _) = setup
+        .client
+        .complete_consent(&setup.operator, &waiting)
+        .await;
+    assert_eq!(code, StatusCode::BAD_REQUEST);
+    assert_eq!(setup.grants().await, 0);
+    // Reconnecting needs a new consent before the schedule can run.
+    let (code, body) = setup
+        .client
+        .send(
+            "PUT",
+            &format!("{BASE}/schedule"),
+            &setup.operator,
+            Some(json!({"intervalHours": 24, "enabled": true})),
+        )
+        .await;
+    assert_eq!(code, StatusCode::CONFLICT);
+    assert_eq!(body["error"], "google_not_connected");
+
+    // A consent that Google answers while a disconnect waits for its revocation is refused, and
+    // the disconnect leaves no token behind.
+    let (code, _) = setup.client.consent(&setup.operator).await;
+    assert_eq!(code, StatusCode::OK);
+    assert_eq!(setup.grants().await, 1);
+    let racing = setup.client.start_consent(&setup.operator).await;
+    let started = {
+        let mut tx = setup.pool.begin().await.unwrap();
+        let started = screen::begin_ending(
+            &mut tx,
+            &setup.workspace,
+            &[setup.config.customer().to_owned()],
+            "owner",
+        )
+        .await
+        .unwrap();
+        tx.commit().await.unwrap();
+        started
+    };
+    let ending = screen::revoke(Some(&setup.config), &setup.workspace, started).await;
+    let (code, _) = setup
+        .client
+        .complete_consent(&setup.operator, &racing)
+        .await;
+    assert!(code.is_client_error(), "{code}");
+    let mut tx = setup.pool.begin().await.unwrap();
+    screen::forget(&mut tx, &setup.workspace, "owner", &ending)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    assert_eq!(setup.grants().await, 0);
+    assert!(setup.inventory_disconnected().await);
+    assert!(setup.directory.lock().unwrap().valid_refresh.is_none());
+    assert_eq!(
+        setup
+            .count(
+                "SELECT count(*) FROM access_events
+                 WHERE workspace_id = $1 AND kind = 'google_workspace_disconnected'"
+            )
+            .await,
+        2
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn only_an_operator_of_the_workspace_disconnects_google_from_the_connectors_screen() {
+    let setup = setup(None).await;
+    setup
+        .directory
+        .lock()
+        .unwrap()
+        .add_admin("1001", User::default());
+    let (code, _) = setup.client.consent(&setup.operator).await;
+    assert_eq!(code, StatusCode::OK);
+    setup.enable_schedule().await;
+    let app = setup.client.app.clone();
+    let other = access::random_token().unwrap()[..32].to_owned();
+    let refused = [
+        (
+            sign_in(
+                &setup.pool,
+                &app,
+                &setup.workspace,
+                "auditor",
+                Role::Reviewer,
+            )
+            .await,
+            StatusCode::FORBIDDEN,
+        ),
+        (
+            sign_in(
+                &setup.pool,
+                &app,
+                &setup.workspace,
+                "pentester",
+                Role::Tester,
+            )
+            .await,
+            StatusCode::FORBIDDEN,
+        ),
+        (
+            sign_in(
+                &setup.pool,
+                &app,
+                &setup.workspace,
+                "staff",
+                Role::Participant,
+            )
+            .await,
+            StatusCode::FORBIDDEN,
+        ),
+        (
+            sign_in(&setup.pool, &app, &other, "owner", Role::Operator).await,
+            StatusCode::NOT_FOUND,
+        ),
+        (String::new(), StatusCode::UNAUTHORIZED),
+    ];
+    for (cookie, expected) in &refused {
+        let (code, _) = setup
+            .client
+            .send("POST", &format!("{INVENTORY}/disconnect"), cookie, None)
+            .await;
+        assert_eq!(code, *expected);
+        assert_eq!(setup.grants().await, 1);
+        assert_eq!(setup.revoke_calls(), 0);
+        assert!(!setup.inventory_disconnected().await);
+        assert_eq!(setup.status().await["schedule"]["enabled"], true);
+    }
 }
 
 #[tokio::test]
@@ -554,4 +914,42 @@ async fn a_refused_token_keeps_the_schedule_recording_insufficient_evidence() {
     assert_eq!(status["health"], "revoked");
     assert!(status["grant"].is_null());
     assert_eq!(status["schedule"]["enabled"], true);
+
+    // Only an operator turns it off, and Activity records it; turning it on again needs a new
+    // consent.
+    let schedule_events = || {
+        setup.count(
+            "SELECT count(*) FROM access_events
+             WHERE workspace_id = $1 AND kind = 'google_schedule_configured'",
+        )
+    };
+    let before = schedule_events().await;
+    let (code, body) = setup
+        .client
+        .send(
+            "PUT",
+            &format!("{BASE}/schedule"),
+            &setup.operator,
+            Some(json!({"intervalHours": 24, "enabled": false})),
+        )
+        .await;
+    assert_eq!(code, StatusCode::OK, "{body}");
+    assert_eq!(body["schedule"]["enabled"], false);
+    assert_eq!(schedule_events().await, before + 1);
+    let (code, body) = setup
+        .client
+        .send(
+            "PUT",
+            &format!("{BASE}/schedule"),
+            &setup.operator,
+            Some(json!({"intervalHours": 24, "enabled": true})),
+        )
+        .await;
+    assert_eq!(code, StatusCode::CONFLICT);
+    assert_eq!(body["error"], "google_not_connected");
+    let (code, _) = setup.client.consent(&setup.operator).await;
+    assert_eq!(code, StatusCode::OK);
+    setup.enable_schedule().await;
+    assert_eq!(setup.status().await["schedule"]["enabled"], true);
+    assert_eq!(schedule_events().await, before + 2);
 }
