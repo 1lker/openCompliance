@@ -23,7 +23,7 @@ use crate::{
     slack_connector::{
         Config, TokenSeal,
         client::{Listing, Slack, SlackError, UserToken},
-        rules::{Parameters, Plan, Reading},
+        rules::{Parameters, Plan, REQUIRED_SCOPES, Reading},
     },
 };
 
@@ -397,4 +397,24 @@ fn configuration_needs_shared_sign_in_a_private_workspace_an_https_origin_and_th
             .unwrap()
             .is_none()
     );
+}
+
+#[test]
+fn the_app_manifest_and_the_install_ask_for_the_read_scope_only() {
+    let manifest: Value = serde_json::from_str(include_str!(
+        "../../../../../deploy/slack/app-manifest.json"
+    ))
+    .unwrap();
+    let scopes = &manifest["oauth_config"]["scopes"];
+    assert!(scopes.get("bot").is_none());
+    let user: Vec<&str> = scopes["user"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|scope| scope.as_str().unwrap())
+        .collect();
+    assert_eq!(user, REQUIRED_SCOPES);
+    assert!(REQUIRED_SCOPES.iter().all(|scope| scope.ends_with(":read")));
+    assert!(manifest.get("features").is_none());
+    assert_eq!(manifest["settings"].get("event_subscriptions"), None);
 }
