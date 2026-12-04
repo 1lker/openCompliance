@@ -140,6 +140,21 @@ async fn downloads(
     .unwrap()
 }
 
+/// The operator releases a drafted engagement to its audit team.
+async fn release(app: &Router, workspace: &str, cookie: &str, engagement: &Value) {
+    let (status, released) = call(
+        app,
+        &format!(
+            "{ENGAGEMENTS}/{}/release",
+            engagement["id"].as_str().unwrap()
+        ),
+        cookie,
+        Some(json!({"workspaceId":workspace, "memberId":"operator"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{released}");
+}
+
 fn sql_state(error: sqlx::Error) -> String {
     error
         .as_database_error()
@@ -527,7 +542,7 @@ async fn tester_attaches_the_report_file_and_the_server_fingerprints_it() {
         json!({
             "workspaceId":workspace, "memberId":"operator", "requestId":request,
             "title":"Penetration test sample", "periodFrom":"2026-01-01", "periodUntil":"2026-12-31",
-            "reviewerMemberId":"auditor",
+            "accessStartsOn":"2026-01-01", "accessEndsOn":"2999-12-31", "reviewerMemberId":"auditor",
             "selections":[{"kind":"report","findingId":finding,"reportId":report}]
         })
     };
@@ -547,6 +562,9 @@ async fn tester_attaches_the_report_file_and_the_server_fingerprints_it() {
     )
     .await;
     assert_eq!(status, StatusCode::CREATED, "{unselected}");
+    for drafted in [&selected, &unselected] {
+        release(&app, &workspace, &operator, drafted).await;
+    }
     let through = |engagement: &Value| {
         format!(
             "{ENGAGEMENTS}/{}/findings/{finding}/reports/{report_id}/file",
@@ -603,6 +621,56 @@ async fn tester_attaches_the_report_file_and_the_server_fingerprints_it() {
     for cookie in [&participant, &foreign] {
         assert_eq!(call(&app, &through(&selected), cookie, None).await, hidden);
     }
+
+    // The file route follows the audit team's rule for every engagement route: once an engagement
+    // is completed or its access window has passed, its file reads like a missing one and records
+    // no download, while another open engagement keeps the reviewer signed in.
+    let (status, windowed) = call(
+        &app,
+        ENGAGEMENTS,
+        &operator,
+        Some(engagement("windowed", &report_id)),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{windowed}");
+    release(&app, &workspace, &operator, &windowed).await;
+    let (status, body, _) = download(&app, &through(&windowed), &auditor).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body, bytes);
+    let recorded = downloads(&pool, &workspace, "auditor").await;
+    assert_eq!(recorded.len(), 2);
+    sqlx::query(
+        "UPDATE audit_engagements SET access_ends_on = (now() AT TIME ZONE 'UTC')::date - 1
+         WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(&workspace)
+    .bind(windowed["id"].as_str().unwrap())
+    .execute(&pool)
+    .await
+    .unwrap();
+    let (status, completed) = call(
+        &app,
+        &format!(
+            "{ENGAGEMENTS}/{}/complete",
+            selected["id"].as_str().unwrap()
+        ),
+        &operator,
+        Some(json!({"workspaceId":workspace, "memberId":"operator"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{completed}");
+    for closed in [&selected, &windowed] {
+        assert_eq!(call(&app, &through(closed), &auditor, None).await, hidden);
+    }
+    assert_eq!(downloads(&pool, &workspace, "auditor").await, recorded);
+    let (status, open) = call(
+        &app,
+        &format!("{ENGAGEMENTS}/{}", unselected["id"].as_str().unwrap()),
+        &auditor,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{open}");
 
     // Without private storage the details say so, the upload is refused and nothing changes.
     let unconfigured = crate::app(
