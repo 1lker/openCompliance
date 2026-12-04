@@ -3,6 +3,7 @@ import type { WorkspaceAccess } from "../src/api";
 import type { Control } from "../src/controls/transport";
 import type { components } from "../src/generated/schema";
 import { scanAccessibility } from "./support/accessibility";
+import { mockConnectorCoverage } from "./support/connectorCoverage";
 import { notifications } from "./support/toast";
 
 type Pack = components["schemas"]["PackSummary"];
@@ -13,7 +14,7 @@ const operator = { workspaceId: "northwind", memberId: "priya-shah", role: "oper
 const recordedAt = "2026-12-03T10:00:00Z";
 const iso: Pack = {
   origin: "shipped", framework: "iso-iec-27001", edition: "2022", name: "ISO/IEC 27001",
-  sourceNote: "Identifiers only.", licenceNote: "Titles are paraphrased.", requirementCount: 10, active: false,
+  sourceNote: "Identifiers only.", licenceNote: "Titles are paraphrased.", requirementCount: 10, mappedRequirementCount: 0, active: false,
   activation: null, recorded: null,
 };
 const soc2: Pack = { ...iso, framework: "aicpa-soc2-security", edition: "2017", name: "SOC 2 Security", requirementCount: 33 };
@@ -120,6 +121,12 @@ test("activates a shipped pack, lists requirements with no control and maps a co
   await expect(page.getByRole("button", { name: /^Import custom pack/ })).toHaveCount(1);
   await expect(page.getByText("Custom pack", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Activate ISO/IEC 27001" }).click();
+  const confirm = page.getByRole("alertdialog", { name: "Activate ISO/IEC 27001?" });
+  await expect(confirm).toBeVisible();
+  expect(state.writes).toHaveLength(0);
+  await confirm.getByRole("button", { name: "Activate framework" }).click();
+  expect(new URL(page.url()).searchParams.get("pack")).toBeNull();
+  await notifications(page).getByRole("link", { name: "View" }).click();
   await expect(page).toHaveURL(/pack=shipped%2Fiso-iec-27001%2F2022/);
   expect(state.writes[0]).toMatchObject({ workspaceId: operator.workspaceId, memberId: operator.memberId, active: true });
 
@@ -178,6 +185,30 @@ test("lists frameworks as a register with search, a status filter and a result c
   await expect(page.getByRole("heading", { name: "No frameworks match" })).toBeVisible();
   await page.getByRole("button", { name: "Clear filters" }).click();
   await expect(page.getByRole("status").filter({ hasText: "4 frameworks" })).toBeVisible();
+});
+
+test("the list links to what each connector would test", async ({ page }) => {
+  await mockSession(page);
+  await mockPackRoutes(page, { isoActive: false, mapped: false, writes: [] });
+  await page.goto("/?view=frameworks");
+  await expect(page.getByRole("link", { name: "What each connector would test" })).toHaveAttribute("href", "/connector-coverage");
+});
+
+test("a requirement names the connectors whose tests would provide its evidence, or says it stays manual", async ({ page }) => {
+  await mockSession(page);
+  await mockPackRoutes(page, { isoActive: true, mapped: false, writes: [] });
+  await mockConnectorCoverage(page);
+  await page.goto("/frameworks?pack=shipped%2Fiso-iec-27001%2F2022&requirement=A.8.5");
+  const tests = page.getByRole("region", { name: "Automated tests" });
+  await expect(tests.getByRole("link", { name: "Google Workspace" })).toHaveAttribute("href", "/connector-coverage?connector=google_workspace");
+  await expect(tests.getByText("Administrator 2-Step Verification", { exact: false })).toBeVisible();
+  await expect(tests.getByText("Not connected", { exact: true })).toBeVisible();
+
+  await page.goto("/frameworks?pack=shipped%2Fiso-iec-27001%2F2022&requirement=A.6.1");
+  await expect(page.getByRole("region", { name: "Automated tests" }).getByText("No connector in this release tests this requirement, so it stays manual evidence."))
+    .toBeVisible();
+  const results = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
+  expect(results.violations).toEqual([]);
 });
 
 test("gives every navigation item its own icon", async ({ page }) => {
@@ -241,6 +272,13 @@ test("shows the unavailable state when the workspace refuses framework packs", a
   await expect(page.getByRole("heading", { name: "Frameworks unavailable" })).toBeVisible();
 });
 
+async function failDeactivation(page: Page) {
+  await page.route(/\/api\/framework-packs(?:\?|$)/, (route) => route.fulfill({
+    json: { access: operator, packs: [iso, custom], nextBefore: null },
+  }));
+  await page.route("**/api/framework-packs/custom/northwind-vendor-security/2026/activation", (route) => route.fulfill({ status: 500, json: { error: "unexpected" } }));
+}
+
 async function failActivation(page: Page, writes: unknown[], failures: number) {
   await page.route(/\/api\/framework-packs(?:\?|$)/, (route) => route.fulfill({
     json: { access: operator, packs: [iso, custom], nextBefore: null },
@@ -256,30 +294,31 @@ function toastCount(page: Page) {
   return notifications(page).getByRole("button", { name: "Dismiss notification" });
 }
 
-test("a failure repeated shows one toast, whose Retry sends the same request again", async ({ page }) => {
+test("a failed activation stays in the confirmation, and Try again sends the same request", async ({ page }) => {
   await mockSession(page);
   const writes: unknown[] = [];
   await failActivation(page, writes, 2);
   await page.goto("/?view=frameworks");
-  const activate = page.getByRole("button", { name: "Activate ISO/IEC 27001" });
-  await activate.click();
-  await expect(toastCount(page)).toHaveCount(1);
-  await activate.click();
+  await page.getByRole("button", { name: "Activate ISO/IEC 27001" }).click();
+  const confirm = page.getByRole("alertdialog", { name: "Activate ISO/IEC 27001?" });
+  await confirm.getByRole("button", { name: "Activate framework" }).click();
+  await expect(confirm).toContainText("Could not activate ISO/IEC 27001. Nothing was changed.");
+  await confirm.getByRole("button", { name: "Try again" }).click();
   await expect.poll(() => writes.length).toBe(2);
-  await expect(activate).toBeEnabled();
-  await expect(toastCount(page)).toHaveCount(1);
-  await notifications(page).getByRole("button", { name: "Retry" }).click();
+  await expect(confirm).toContainText("Could not activate ISO/IEC 27001. Nothing was changed.");
+  await confirm.getByRole("button", { name: "Try again" }).click();
   await expect.poll(() => writes.length).toBe(3);
   expect(writes[2]).toEqual(writes[0]);
-  await expect(page).toHaveURL(/pack=shipped%2Fiso-iec-27001%2F2022/);
+  await expect(confirm).toBeHidden();
+  expect(new URL(page.url()).searchParams.get("pack")).toBeNull();
   await expect(toastCount(page)).toHaveCount(1);
 });
 
 test("opening a form closes a lasting error toast, so the form's own buttons are not covered", async ({ page }) => {
   await mockSession(page);
-  await failActivation(page, [], Number.POSITIVE_INFINITY);
+  await failDeactivation(page);
   await page.goto("/?view=frameworks");
-  await page.getByRole("button", { name: "Activate ISO/IEC 27001" }).click();
+  await page.getByRole("button", { name: `Deactivate ${custom.name}` }).click();
   await expect(toastCount(page)).toHaveCount(1);
   await page.getByRole("button", { name: "Import custom pack" }).click();
   const drawer = page.getByRole("dialog", { name: "Import custom pack" });
@@ -298,10 +337,10 @@ test("opening a form closes a lasting error toast, so the form's own buttons are
 
 test("an error toast closes with the screen that raised it", async ({ page }) => {
   await mockSession(page);
-  await failActivation(page, [], Number.POSITIVE_INFINITY);
+  await failDeactivation(page);
   await page.route("**/api/framework-packs/custom/northwind-vendor-security/2026/requirements", (route) => route.fulfill({ json: gaps(false) }));
   await page.goto("/?view=frameworks");
-  await page.getByRole("button", { name: "Activate ISO/IEC 27001" }).click();
+  await page.getByRole("button", { name: `Deactivate ${custom.name}` }).click();
   await expect(notifications(page).getByRole("button", { name: "Retry" })).toBeVisible();
   await page.getByRole("link", { name: custom.name }).click();
   await expect(page).toHaveURL(/pack=custom/);

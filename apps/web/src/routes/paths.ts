@@ -23,10 +23,12 @@ export const viewPaths = {
   vendors: "/vendors",
   frameworks: "/frameworks",
   "google-workspace": "/google-workspace",
+  "google-cloud": "/google-cloud",
   "setup-check": "/setup-check",
   connectors: "/connectors",
   notifications: "/notifications",
   tests: "/tests",
+  "connector-coverage": "/connector-coverage",
 } as const satisfies Record<WorkspaceView, `/${string}`>;
 
 const viewSearchKey = "view";

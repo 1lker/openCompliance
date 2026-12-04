@@ -65,6 +65,7 @@ ALTER TABLE access_events ADD CHECK (kind IN (
     'github_repository_selected', 'github_repository_out_of_scope',
     'google_workspace_consented', 'google_workspace_collected', 'google_workspace_disconnected',
     'google_schedule_configured', 'google_roster_changed',
+    'google_cloud_schedule_configured',
     'policy_control_linked', 'policy_control_unlinked'
 ));
 

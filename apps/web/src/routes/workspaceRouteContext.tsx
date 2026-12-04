@@ -26,11 +26,13 @@ export function useWorkspaceRoute(): WorkspaceRouteSession {
 export type ShellActions = {
   memberAddRequest: number;
   controlCreateRequest: number;
+  starterRequest: number;
   engagementCreateRequest: number;
   connectorValidateRequest: number;
   setupCheck: ReturnType<typeof useSetupCheck>;
   notifications: NotificationsController;
   onGoogleHeaderAction: (action: ReactNode) => void;
+  onGoogleCloudHeaderAction: (action: ReactNode) => void;
 };
 
 export const ShellActionsContext = createContext<ShellActions | null>(null);

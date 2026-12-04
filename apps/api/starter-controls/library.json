@@ -1,6 +1,6 @@
 {
   "formatVersion": 1,
-  "version": 2,
+  "version": 3,
   "name": "Open Compliance starter controls",
   "note": "Written by the Open Compliance project in its own words. Requirements are named only by their codes in the shipped framework packs; no standard text is reproduced. Review intervals are suggestions for the team to change.",
   "entries": [
@@ -378,6 +378,11 @@
       "scope": "Every system in program scope.",
       "evidenceType": "policy",
       "reviewInterval": "yearly",
+      "connectorTests": [
+        "google-cloud.iam-basic-roles-not-used@1",
+        "google-cloud.bucket-not-public@1",
+        "google-cloud.bucket-uniform-access@1"
+      ],
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -455,6 +460,9 @@
       "scope": "Production systems and the code and infrastructure that run them.",
       "evidenceType": "recurring_manual_evidence",
       "reviewInterval": "quarterly",
+      "connectorTests": [
+        "google-cloud.iam-basic-roles-not-used@1"
+      ],
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -514,6 +522,9 @@
       "scope": "Every system in program scope.",
       "evidenceType": "policy",
       "reviewInterval": "yearly",
+      "connectorTests": [
+        "google-cloud.iam-sa-keys-rotated@1"
+      ],
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -845,6 +856,9 @@
       "scope": "Production systems and the code and infrastructure that run them.",
       "evidenceType": "record",
       "reviewInterval": "quarterly",
+      "connectorTests": [
+        "google-cloud.no-default-network@1"
+      ],
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -930,6 +944,9 @@
       "scope": "Production systems and the code and infrastructure that run them.",
       "evidenceType": "record",
       "reviewInterval": "yearly",
+      "connectorTests": [
+        "google-cloud.sql-ssl-enforced@1"
+      ],
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -995,6 +1012,9 @@
       "scope": "Production systems and the code and infrastructure that run them.",
       "evidenceType": "record",
       "reviewInterval": "yearly",
+      "connectorTests": [
+        "google-cloud.bucket-not-public@1"
+      ],
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -1117,6 +1137,12 @@
       "scope": "Production systems and the code and infrastructure that run them.",
       "evidenceType": "record",
       "reviewInterval": "yearly",
+      "connectorTests": [
+        "google-cloud.no-default-network@1",
+        "google-cloud.fw-no-public-ssh@1",
+        "google-cloud.fw-no-public-rdp@1",
+        "google-cloud.sql-not-open-to-internet@1"
+      ],
       "mappings": [
         {
           "framework": "aicpa-soc2-security",

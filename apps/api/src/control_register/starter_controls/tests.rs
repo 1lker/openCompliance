@@ -608,7 +608,7 @@ async fn a_newer_library_never_overwrites_operator_edits() {
     assert_eq!(same["entryId"], "change-approval");
     assert_eq!(same["adoptedVersion"], shipped().version);
 
-    // A synthetic version 2 changes the title and objective and maps one more requirement.
+    // A synthetic next version changes the title and objective and maps one more requirement.
     let mut v2 = shipped().clone();
     v2.version += 1;
     let entry = v2

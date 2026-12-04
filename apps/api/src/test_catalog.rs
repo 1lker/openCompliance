@@ -15,13 +15,14 @@ use crate::{
     connector_contract::{Provider, RuleIdentity, github, google},
     control_register::starter_controls::library::{self, Library, LibraryEntry},
     framework_packs::catalogue,
+    google_cloud::rules as gcp,
 };
 
 pub(crate) mod routes;
-mod view;
+pub(crate) mod view;
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
 /// What one version of a rule checks and how its outcomes are decided.
 #[derive(Clone, Copy, Debug, Serialize, ToSchema)]
@@ -87,6 +88,114 @@ pub(crate) const SHIPPED: &[CatalogRule] = &[
                 insufficient_when: "One or more selected accounts could not be read, for example because consent was withdrawn, a permission is missing or Google was unavailable.",
             },
         ],
+    },
+    CatalogRule {
+        rule: gcp::BASIC_ROLES,
+        resource_scope: "The allow policy of each Google Cloud project the connector reads. When the connector reads an organization, also the allow policies of the organization and of each folder above the project.",
+        how_to_fix: "Replace basic roles with predefined or custom roles. When evidence is insufficient, grant the connector's service account Security Reviewer on the project, or on the organization when the connector reads one, and run the tests again.",
+        versions: &[RuleVersion {
+            version: gcp::BASIC_ROLES.version,
+            checks: "Reads the project's allow policy and, when the connector reads an organization, the allow policies of the organization and of each folder above the project. Looks for bindings of roles/owner, roles/editor and roles/viewer, which grant broad access across all services. With a list of projects the inherited policies are not read, and the result says so.",
+            passes_when: "No binding in any policy read grants roles/owner, roles/editor or roles/viewer.",
+            fails_when: "At least one binding grants a basic role; each principal, role and the resource that grants it is listed.",
+            insufficient_when: "The service account lacks getIamPolicy on the project, or on the organization or a folder above it when the connector reads an organization, or one of them could not be read; the result says what was not read.",
+        }],
+    },
+    CatalogRule {
+        rule: gcp::KEYS_ROTATED,
+        resource_scope: "User-managed keys of the service accounts in each Google Cloud project the connector reads.",
+        how_to_fix: "Rotate or delete keys older than the limit, and prefer short-lived credentials over keys. When evidence is insufficient, grant the connector's service account Security Reviewer on the project and run the tests again.",
+        versions: &[RuleVersion {
+            version: gcp::KEYS_ROTATED.version,
+            checks: "Compares the validity start of every user-managed service account key with the run time. The key-age limit is an operator parameter; its default is 90 days, the limit Google's finding and the CIS item use.",
+            passes_when: "Every user-managed key became valid within the key-age limit, or the project has no such keys.",
+            fails_when: "At least one user-managed key is older than the key-age limit; each key and its age are listed.",
+            insufficient_when: "A project could not be read: the API is not enabled, the service account lacks a permission, Google limited requests or a listing could not be read to its last page. The result names what was not read and does not pass.",
+        }],
+    },
+    CatalogRule {
+        rule: gcp::BUCKET_NOT_PUBLIC,
+        resource_scope: "Cloud Storage buckets of each Google Cloud project the connector reads.",
+        how_to_fix: "Remove the public grants and enforce public access prevention. A bucket served publicly on purpose can be listed in the intentionally public buckets parameter. When evidence is insufficient, grant the connector's service account Security Reviewer on the project and run the tests again.",
+        versions: &[RuleVersion {
+            version: gcp::BUCKET_NOT_PUBLIC.version,
+            checks: "Lists the buckets of the project and reads each bucket's allow policy, ACL and default object ACL for grants to allUsers or allAuthenticatedUsers.",
+            passes_when: "No bucket outside the intentionally public list grants access to allUsers or allAuthenticatedUsers.",
+            fails_when: "At least one bucket outside the intentionally public list grants public access; each bucket and grant is listed.",
+            insufficient_when: "A project could not be read: the API is not enabled, the service account lacks a permission, Google limited requests or a listing could not be read to its last page. The result names what was not read and does not pass.",
+        }],
+    },
+    CatalogRule {
+        rule: gcp::BUCKET_UNIFORM_ACCESS,
+        resource_scope: "Cloud Storage buckets of each Google Cloud project the connector reads.",
+        how_to_fix: "Turn on uniform bucket-level access, or enforce the storage.uniformBucketLevelAccess organization policy. When evidence is insufficient, grant the connector's service account Security Reviewer on the project and run the tests again.",
+        versions: &[RuleVersion {
+            version: gcp::BUCKET_UNIFORM_ACCESS.version,
+            checks: "Reads whether uniform bucket-level access is enabled on every bucket of the project.",
+            passes_when: "Every bucket has uniform bucket-level access enabled.",
+            fails_when: "At least one bucket uses fine-grained ACLs; each bucket is listed.",
+            insufficient_when: "A project could not be read: the API is not enabled, the service account lacks a permission, Google limited requests or a listing could not be read to its last page. The result names what was not read and does not pass.",
+        }],
+    },
+    CatalogRule {
+        rule: gcp::NO_DEFAULT_NETWORK,
+        resource_scope: "VPC networks of each Google Cloud project the connector reads.",
+        how_to_fix: "Delete the default network and set the compute.skipDefaultNetworkCreation organization policy. When evidence is insufficient, enable the Compute Engine API or grant the connector's service account Security Reviewer on the project and run the tests again.",
+        versions: &[RuleVersion {
+            version: gcp::NO_DEFAULT_NETWORK.version,
+            checks: "Lists the VPC networks of the project and looks for a network named default.",
+            passes_when: "The project has no VPC network named default.",
+            fails_when: "The project has the default network.",
+            insufficient_when: "A project could not be read: the API is not enabled, the service account lacks a permission, Google limited requests or a listing could not be read to its last page. The result names what was not read and does not pass.",
+        }],
+    },
+    CatalogRule {
+        rule: gcp::NO_PUBLIC_SSH,
+        resource_scope: "Firewall rules of each Google Cloud project the connector reads.",
+        how_to_fix: "Narrow the source ranges or remove the rule, and reach instances through Identity-Aware Proxy or a bastion. When evidence is insufficient, enable the Compute Engine API or grant the connector's service account Security Reviewer on the project and run the tests again.",
+        versions: &[RuleVersion {
+            version: gcp::NO_PUBLIC_SSH.version,
+            checks: "Reads every enabled ingress firewall rule and looks for an allow entry covering TCP or SCTP port 22 from a public source range (by default 0.0.0.0/0). An entry with no ports covers every port of its protocol, and port ranges are expanded.",
+            passes_when: "No enabled ingress rule allows TCP or SCTP port 22 from a public source range.",
+            fails_when: "At least one such rule exists; each rule, network, matching port and target is listed.",
+            insufficient_when: "A project could not be read: the API is not enabled, the service account lacks a permission, Google limited requests or a listing could not be read to its last page. The result names what was not read and does not pass.",
+        }],
+    },
+    CatalogRule {
+        rule: gcp::NO_PUBLIC_RDP,
+        resource_scope: "Firewall rules of each Google Cloud project the connector reads.",
+        how_to_fix: "Narrow the source ranges or remove the rule. When evidence is insufficient, enable the Compute Engine API or grant the connector's service account Security Reviewer on the project and run the tests again.",
+        versions: &[RuleVersion {
+            version: gcp::NO_PUBLIC_RDP.version,
+            checks: "Reads every enabled ingress firewall rule and looks for an allow entry covering TCP or UDP port 3389 from a public source range (by default 0.0.0.0/0). An entry with no ports covers every port of its protocol, and port ranges are expanded.",
+            passes_when: "No enabled ingress rule allows TCP or UDP port 3389 from a public source range.",
+            fails_when: "At least one such rule exists; each rule, network, matching port and target is listed.",
+            insufficient_when: "A project could not be read: the API is not enabled, the service account lacks a permission, Google limited requests or a listing could not be read to its last page. The result names what was not read and does not pass.",
+        }],
+    },
+    CatalogRule {
+        rule: gcp::SQL_NOT_OPEN,
+        resource_scope: "Cloud SQL instances of each Google Cloud project the connector reads.",
+        how_to_fix: "Replace the 0.0.0.0/0 authorized network with specific addresses or ranges, or use private IP or the Cloud SQL Auth Proxy. When evidence is insufficient, grant the connector's service account Security Reviewer on the project and run the tests again.",
+        versions: &[RuleVersion {
+            version: gcp::SQL_NOT_OPEN.version,
+            checks: "Reads the authorized networks of every Cloud SQL instance in the project and looks for 0.0.0.0/0 or ::/0, which accept connections from any address.",
+            passes_when: "No instance has an authorized network of 0.0.0.0/0 or ::/0.",
+            fails_when: "At least one instance authorizes 0.0.0.0/0 or ::/0; each instance is listed.",
+            insufficient_when: "A project could not be read: the API is not enabled, the service account lacks a permission, Google limited requests, a listing could not be read to its last page or Google marked the instance listing incomplete, for example because a region could not be reached. The result names what was not read and does not pass.",
+        }],
+    },
+    CatalogRule {
+        rule: gcp::SQL_SSL_ENFORCED,
+        resource_scope: "Cloud SQL instances of each Google Cloud project the connector reads.",
+        how_to_fix: "Set the instance to allow only SSL/TLS connections (SSL mode ENCRYPTED_ONLY or stricter). When evidence is insufficient, grant the connector's service account Security Reviewer on the project and run the tests again.",
+        versions: &[RuleVersion {
+            version: gcp::SQL_SSL_ENFORCED.version,
+            checks: "Reads the SSL mode of every Cloud SQL instance in the project, and the older requireSsl setting when the SSL mode is unspecified.",
+            passes_when: "Every instance has SSL mode ENCRYPTED_ONLY or TRUSTED_CLIENT_CERTIFICATE_REQUIRED, or, with the SSL mode unspecified, requires SSL.",
+            fails_when: "At least one instance allows unencrypted connections; each instance and its SSL mode are listed.",
+            insufficient_when: "A project could not be read: the API is not enabled, the service account lacks a permission, Google limited requests, a listing could not be read to its last page or Google marked the instance listing incomplete, for example because a region could not be reached. The result names what was not read and does not pass.",
+        }],
     },
 ];
 
@@ -197,15 +306,14 @@ pub(crate) fn validate(
         }
     }
     for entry in &library.entries {
-        let Some(rule) = entry.automated_rule.as_deref() else {
-            continue;
-        };
-        if find_version(rules, rule).is_none() {
-            problems.push(CatalogProblem::UnknownRule {
-                rule: rule.to_owned(),
-                entry: entry.id.clone(),
-                codes: entry_requirements(entry).iter().map(code).collect(),
-            });
+        for rule in entry.named_rules() {
+            if find_version(rules, rule).is_none() {
+                problems.push(CatalogProblem::UnknownRule {
+                    rule: rule.to_owned(),
+                    entry: entry.id.clone(),
+                    codes: entry_requirements(entry).iter().map(code).collect(),
+                });
+            }
         }
     }
     if problems.is_empty() {
@@ -272,7 +380,9 @@ fn entry_requirements(entry: &LibraryEntry) -> Vec<RequirementRef<'_>> {
 }
 
 /// The shipped framework's name and the requirement's title.
-fn requirement_names(requirement: &RequirementRef<'_>) -> Option<(&'static str, &'static str)> {
+pub(crate) fn requirement_names(
+    requirement: &RequirementRef<'_>,
+) -> Option<(&'static str, &'static str)> {
     let pack = &catalogue::find(requirement.framework, requirement.edition)?.file;
     pack.requirements
         .iter()
@@ -310,12 +420,10 @@ impl CatalogRule {
         &self,
         library: &'a Library,
     ) -> impl Iterator<Item = &'a LibraryEntry> {
-        library.entries.iter().filter(|entry| {
-            entry
-                .automated_rule
-                .as_deref()
-                .is_some_and(|named| self.knows_version(named))
-        })
+        library
+            .entries
+            .iter()
+            .filter(|entry| entry.named_rules().any(|named| self.knows_version(named)))
     }
 
     /// The requirements the rule can support: the union of the codes of the starter library

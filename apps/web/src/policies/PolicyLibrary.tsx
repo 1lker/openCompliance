@@ -38,8 +38,10 @@ function PolicyRecordPending() {
   );
 }
 
-export default function PolicyLibrary({ access, onAccessChange }: {
+export default function PolicyLibrary({ access, search, onNavigateSearch, onAccessChange }: {
   access: WorkspaceAccess;
+  search: string;
+  onNavigateSearch: (nextSearch: string, options?: { replace?: boolean }) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
   const vm = usePolicyLibrary(access, onAccessChange);
@@ -138,9 +140,9 @@ export default function PolicyLibrary({ access, onAccessChange }: {
           toast.done(`${links[0]?.policy.title ?? "Policy"} linked to ${links.length === 1 ? links[0]?.controlTitle : `${links.length} controls`}.`);
         }} />
       {starterEntry !== undefined && (
-        <StarterControlsDrawer access={access} isOpen entryId={starterEntry}
+        <StarterControlsDrawer access={access} search={search} openOn="controls" entryId={starterEntry}
           onClose={() => { setStarterEntry(undefined); starterOpener.current?.focus(); required.refetch(); }}
-          onScopeFailure={required.rejectScope} onAccessChange={onAccessChange} />
+          onNavigateSearch={onNavigateSearch} onAccessChange={onAccessChange} />
       )}
       {panel.kind === "new" && (
         <PolicyDraftForm busy={vm.writing} error={vm.error} onCancel={vm.cancel} onSave={(draft) => vm.submit({ kind: "create", draft })} />
