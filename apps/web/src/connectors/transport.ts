@@ -12,19 +12,6 @@ export type Validation = { connector: Connector; resources: ResourceCheck[] };
 
 export const INVENTORY_PATH = "/api/connectors/inventory";
 
-export const providerLabels: Record<ConnectorProvider, string> = {
-  github: "GitHub",
-  google_workspace: "Google Workspace",
-  google_cloud: "Google Cloud",
-};
-
-/** What a provider's selected resources are, in the operator's words. */
-export const resourceLabels: Record<ConnectorProvider, string> = {
-  github: "Repositories",
-  google_workspace: "Customer and users",
-  google_cloud: "Projects",
-};
-
 const healthStates: readonly ConnectorHealth[] = ["unchecked", "healthy", "degraded", "failing", "disconnected"];
 const secretProblems: readonly SecretProblem[] = ["unreadable", "refused", "invalid_key"];
 

@@ -3,6 +3,7 @@ import type { WorkspaceAccess } from "../src/api";
 import type { Control } from "../src/controls/transport";
 import type { components } from "../src/generated/schema";
 import { scanAccessibility } from "./support/accessibility";
+import { mockConnectorCoverage } from "./support/connectorCoverage";
 import { notifications } from "./support/toast";
 
 type Pack = components["schemas"]["PackSummary"];
@@ -184,6 +185,30 @@ test("lists frameworks as a register with search, a status filter and a result c
   await expect(page.getByRole("heading", { name: "No frameworks match" })).toBeVisible();
   await page.getByRole("button", { name: "Clear filters" }).click();
   await expect(page.getByRole("status").filter({ hasText: "4 frameworks" })).toBeVisible();
+});
+
+test("the list links to what each connector would test", async ({ page }) => {
+  await mockSession(page);
+  await mockPackRoutes(page, { isoActive: false, mapped: false, writes: [] });
+  await page.goto("/?view=frameworks");
+  await expect(page.getByRole("link", { name: "What each connector would test" })).toHaveAttribute("href", "/connector-coverage");
+});
+
+test("a requirement names the connectors whose tests would provide its evidence, or says it stays manual", async ({ page }) => {
+  await mockSession(page);
+  await mockPackRoutes(page, { isoActive: true, mapped: false, writes: [] });
+  await mockConnectorCoverage(page);
+  await page.goto("/frameworks?pack=shipped%2Fiso-iec-27001%2F2022&requirement=A.8.5");
+  const tests = page.getByRole("region", { name: "Automated tests" });
+  await expect(tests.getByRole("link", { name: "Google Workspace" })).toHaveAttribute("href", "/connector-coverage?connector=google_workspace");
+  await expect(tests.getByText("Administrator 2-Step Verification", { exact: false })).toBeVisible();
+  await expect(tests.getByText("Not connected", { exact: true })).toBeVisible();
+
+  await page.goto("/frameworks?pack=shipped%2Fiso-iec-27001%2F2022&requirement=A.6.1");
+  await expect(page.getByRole("region", { name: "Automated tests" }).getByText("No connector in this release tests this requirement, so it stays manual evidence."))
+    .toBeVisible();
+  const results = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
+  expect(results.violations).toEqual([]);
 });
 
 test("gives every navigation item its own icon", async ({ page }) => {

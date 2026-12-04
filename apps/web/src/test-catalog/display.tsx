@@ -4,24 +4,9 @@ import { VStack } from "@astryxdesign/core/VStack";
 import { RUN_REASONS } from "../collection-coverage/coverageText";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { LifecycleText } from "../ui/status/LifecycleText";
-import { views } from "../workspace-nav";
+import { providerDisplay } from "../connectors/providerDisplay";
 import type { CoverageReason, TestCadence, TestCatalogEntry, TestRequirement, TestScopeState } from "./transport";
 import { workspaceHref } from "../routes/paths";
-
-type Provider = TestCatalogEntry["provider"];
-
-export const PROVIDER_LABELS: Record<Provider, string> = {
-  github: "GitHub",
-  google_workspace: "Google Workspace",
-  google_cloud: "Google Cloud",
-};
-
-/** Where an operator connects each source. */
-export const PROVIDER_SETUP: Record<Provider, { href: string; label: string }> = {
-  github: { href: workspaceHref("github"), label: "Open GitHub connection" },
-  google_workspace: { href: views["google-workspace"].href, label: "Open Google Workspace" },
-  google_cloud: { href: views["google-cloud"].href, label: "Open Google Cloud" },
-};
 
 const REASON_LABELS: Record<CoverageReason, string> = {
   missing_permission: "A permission is missing",
@@ -51,11 +36,17 @@ export function reasonText(reasons: CoverageReason[]) {
   return reasons.map((reason) => REASON_LABELS[reason]).join(", ");
 }
 
+/** Why a run read only part of its scope, in the GitHub schedule's words when it recorded a reason. */
+export function partialReadReason(runReason: string | null, coverageReasons: CoverageReason[]) {
+  const scheduled = runReason ? RUN_REASONS.get(runReason) : undefined;
+  if (scheduled) return scheduled;
+  return coverageReasons.length > 0 ? reasonText(coverageReasons) : undefined;
+}
+
 /** Why a scope's latest run could not decide, in the same words as the GitHub schedule. */
 function scopeReason(scope: TestScopeState) {
-  const scheduled = scope.runReason ? RUN_REASONS.get(scope.runReason) : undefined;
-  if (scheduled) return scheduled;
-  if (scope.coverageReasons.length > 0) return reasonText(scope.coverageReasons);
+  const reason = partialReadReason(scope.runReason, scope.coverageReasons);
+  if (reason) return reason;
   return scope.coverage === "complete" ? undefined : "Coverage incomplete";
 }
 
@@ -99,7 +90,7 @@ export function EntryState({ entry }: { entry: TestCatalogEntry }) {
     return (
       <VStack gap={1}>
         <LifecycleText kind="test" state="disabled" />
-        <Text type="supporting" color="secondary">{PROVIDER_LABELS[entry.provider]} is not connected</Text>
+        <Text type="supporting" color="secondary">{providerDisplay[entry.provider].label} is not connected</Text>
       </VStack>
     );
   }

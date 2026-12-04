@@ -1,7 +1,7 @@
 import type { IconName } from "@astryxdesign/core/Icon";
 import type { ComponentType, SVGProps } from "react";
 import type { WorkspaceAccess } from "./api";
-import { ApplicabilityIcon, ConnectorsIcon, FrameworksIcon, GoogleCloudIcon, GoogleWorkspaceIcon, MembersIcon, NotificationsIcon, PoliciesIcon, SetupCheckIcon, TestsIcon, VendorsIcon } from "./nav-icons";
+import { ApplicabilityIcon, ConnectorCoverageIcon, ConnectorsIcon, FrameworksIcon, GoogleCloudIcon, GoogleWorkspaceIcon, MembersIcon, NotificationsIcon, PoliciesIcon, SetupCheckIcon, TestsIcon, VendorsIcon } from "./nav-icons";
 import { workspaceHref } from "./routes/paths";
 import { isRoleRestricted } from "./workspace-session/selectors";
 
@@ -35,6 +35,7 @@ export const views = {
   connectors: { label: "Connectors", href: workspaceHref("connectors") },
   notifications: { label: "Notifications", href: workspaceHref("notifications") },
   tests: { label: "Tests", href: workspaceHref("tests") },
+  "connector-coverage": { label: "Connector coverage", href: workspaceHref("connector-coverage") },
 } as const;
 
 export type ViewKey = keyof typeof views;
@@ -66,6 +67,7 @@ export const viewIcons: Record<View, NavIcon> = {
   connectors: ConnectorsIcon,
   notifications: NotificationsIcon,
   tests: TestsIcon,
+  "connector-coverage": ConnectorCoverageIcon,
 };
 
 export const publicViewKeys: readonly ViewKey[] = ["overview", "evidence", "roadmap"];
@@ -92,6 +94,7 @@ export const roleViewKeys: Record<WorkspaceAccess["role"], readonly ViewKey[]> =
     "notifications",
     "setup-check",
     "connectors",
+    "connector-coverage",
     "tests",
   ],
   reviewer: ["my-work", "overview", "evidence", "engagements", "vendors", "roadmap", "tests"],
@@ -112,7 +115,7 @@ export const workflowNavGroups: readonly {
   {
     id: "monitoring",
     title: "Monitoring & evidence",
-    items: ["overview", "evidence", "github", "google-workspace", "google-cloud", "connectors", "tests"],
+    items: ["overview", "evidence", "github", "google-workspace", "google-cloud", "connectors", "connector-coverage", "tests"],
   },
   {
     id: "controls",
