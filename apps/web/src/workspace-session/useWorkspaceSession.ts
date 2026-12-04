@@ -4,7 +4,6 @@ import { useWorkspaceSignOut } from "../EvidenceAccess";
 import { isEvidenceDocumentsRoute } from "../evidence-documents/route";
 import { isFocusedExceptionRoute } from "../evidence/exceptionRoute";
 import { withoutPageCursor } from "../evidence/route";
-import { views } from "../workspace-nav";
 import {
   accessFailure,
   hasProtectedStateScope,
@@ -14,13 +13,13 @@ import {
   isReadyWorkspaceState,
   isRoleRestricted,
   isSessionView,
-  parseView,
   resolveConfirmedReview404,
   selectWorkspaceChecks,
 } from "./selectors";
 import type { PendingSessionDenial, WorkspaceState, WorkspaceView } from "./types";
 import { useDataViewLifecycle } from "./useDataViewLifecycle";
 import { useReviewScopeState } from "./useReviewScopeState";
+import { useSignInLanding } from "./useSignInLanding";
 import { useSessionViewAccess } from "./useSessionViewAccess";
 import { useWorkspaceNavigation } from "./useWorkspaceNavigation";
 
@@ -175,20 +174,12 @@ export function useWorkspaceSession() {
   const searchRef = useRef(search);
   searchRef.current = search;
 
-  // A reviewer who signs in with a code on the start page lands on their engagements, as the identity sign-in
-  // redirect does. A link to a specific view keeps that view.
-  const landingAfterSignIn = useRef(false);
-  const signedIn = useCallback(() => {
-    landingAfterSignIn.current = true;
-    refresh();
-  }, [refresh]);
-  useEffect(() => {
-    if (!access || !landingAfterSignIn.current) return;
-    landingAfterSignIn.current = false;
-    if (access.role === "reviewer" && parseView(searchRef.current) === "overview") {
-      onNavigateSearch(new URL(views.engagements.href, window.location.origin).search, { replace: true });
-    }
-  }, [access, onNavigateSearch]);
+  const { signedIn, land: landAfterSignIn, consumeLanding } = useSignInLanding({
+    access,
+    searchRef,
+    onNavigateSearch,
+    refresh,
+  });
   const dropInvalidEvidenceCursor = useCallback(
     () => onNavigateSearch(withoutPageCursor(searchRef.current), { replace: true }),
     [onNavigateSearch],
@@ -221,6 +212,7 @@ export function useWorkspaceSession() {
     discardScope,
     onFailure,
     onInvalidEvidenceCursor: dropInvalidEvidenceCursor,
+    landAfterSignIn,
     setAccess,
     setSessionResolved,
     setVerifiedNavRevision,
@@ -237,6 +229,7 @@ export function useWorkspaceSession() {
     latestSession200SeqRef,
     accessRef,
     verifiedNavRevisionRef,
+    consumeLanding,
     discardScope,
     setAccess,
     setSessionResolved,

@@ -139,9 +139,11 @@ test("a reviewer with one engagement lands on it, with several on a list that co
   await expect(several.getByRole("heading", { name: "PCI DSS readiness review" })).toBeVisible();
 });
 
-test("a reviewer who signs in with a code at the start page lands on their engagement", async ({ page }) => {
+/** Signs a reviewer in with a one-time code at `start`, counting what the browser reads once the code is accepted. */
+async function signInWithCode(page: Page, start: string) {
   await mockReviewerWorld(page, reviewerEngagements(1));
   let signedIn = false;
+  const reads = { session: 0, overview: 0 };
   const refused = { status: 401, json: { error: "sign_in_required" } };
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
   await page.route("**/api/session", (route) => {
@@ -153,15 +155,39 @@ test("a reviewer who signs in with a code at the start page lands on their engag
   });
   await page.route("**/api/overview", (route) => signedIn ? route.fallback() : route.fulfill(refused));
   await routeChecks(page, (route) => signedIn ? route.fallback() : route.fulfill(refused));
+  page.on("request", (request) => {
+    if (!signedIn || request.method() !== "GET") return;
+    const { pathname } = new URL(request.url());
+    if (pathname === "/api/session") reads.session += 1;
+    if (pathname === "/api/overview") reads.overview += 1;
+  });
 
-  await page.goto("/");
+  await page.goto(start);
   await page.getByLabel("Access code").fill("one-time-code-for-priya");
   await page.getByRole("button", { name: "Sign in" }).click();
+  return reads;
+}
 
-  await expect(page).toHaveURL(/\/\?view=engagements$/);
-  await expect(page.getByRole("heading", { name: "FY2026 SOC 2 Type II" })).toBeVisible();
-  await expect(page.getByText("No checks yet")).toHaveCount(0);
-});
+/** Long enough for a second read, if the page were going to make one, to show up. */
+const READS_SETTLE_MS = 750;
+
+for (const { start, view, lands } of [
+  { start: "/", view: "engagements", lands: "the start page" },
+  { start: "/?view=engagements", view: "engagements", lands: "the engagements page" },
+  { start: "/?view=evidence", view: "evidence", lands: "a link to Evidence" },
+]) {
+  test(`a reviewer who signs in with a code at ${lands} reads the session once, never loads Overview and ends on ${view}`, async ({ page }) => {
+    const reads = await signInWithCode(page, start);
+
+    await expect(page).toHaveURL(new RegExp(`[?&]view=${view}(&|$)`));
+    if (view === "engagements") {
+      await expect(page.getByRole("heading", { name: "FY2026 SOC 2 Type II" })).toBeVisible();
+      await expect(page.getByText("No checks yet")).toHaveCount(0);
+    }
+    await page.waitForTimeout(READS_SETTLE_MS);
+    expect(reads).toEqual({ session: 1, overview: 0 });
+  });
+}
 
 test("activity names the engagement, the reviewer and the recorded reason", async ({ page }) => {
   await mockOperatorWorld(page, northwindWorld());
