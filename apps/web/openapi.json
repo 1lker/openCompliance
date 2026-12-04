@@ -4933,6 +4933,16 @@
               }
             }
           },
+          "409": {
+            "description": "No repository is selected, and the bootstrap repository no longer stands in because repositories were decided",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "429": {
             "description": "GitHub rate limited scope verification",
             "content": {
@@ -18646,6 +18656,13 @@
               "null"
             ]
           },
+          "githubRepositoryName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Current `owner/name` of the GitHub repository a repository decision is about."
+          },
           "id": {
             "type": "string"
           },
@@ -25384,6 +25401,7 @@
         "enum": [
           "undecided",
           "no_scope_entry",
+          "scope_entry_retired",
           "no_longer_accessible",
           "renamed",
           "transferred",

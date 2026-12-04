@@ -2788,6 +2788,8 @@ export interface components {
             /** Format: int32 */
             documentVersion?: number | null;
             externalFindingId: string | null;
+            /** @description Current `owner/name` of the GitHub repository a repository decision is about. */
+            githubRepositoryName?: string | null;
             id: string;
             kind: string;
             /** @description The recorded member by display name. */
@@ -4719,7 +4721,7 @@ export interface components {
          * @description What changed for a repository that is not covered.
          * @enum {string}
          */
-        GitHubRepositoryChange: "undecided" | "no_scope_entry" | "no_longer_accessible" | "renamed" | "transferred" | "archived";
+        GitHubRepositoryChange: "undecided" | "no_scope_entry" | "scope_entry_retired" | "no_longer_accessible" | "renamed" | "transferred" | "archived";
         /**
          * @description Source coverage of one selected repository, separate from its health and check results.
          * @enum {string}
@@ -11373,6 +11375,15 @@ export interface operations {
             };
             /** @description Connection unavailable for enabling */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description No repository is selected, and the bootstrap repository no longer stands in because repositories were decided */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
