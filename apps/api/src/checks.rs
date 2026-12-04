@@ -137,6 +137,16 @@ struct Observation {
     detail: String,
     recorded_at: DateTime<Utc>,
     source: String,
+    /// What names this observation's record at its source (a GitHub account and review number),
+    /// for the check's Details. Absent on an observation recorded without any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    identifiers: Option<Vec<ObservationIdentifier>>,
+}
+
+#[derive(Deserialize, Serialize, ToSchema)]
+struct ObservationIdentifier {
+    label: String,
+    value: String,
 }
 
 fn scope(member: Option<&Member>) -> Option<(&str, Option<&str>)> {
@@ -218,7 +228,9 @@ async fn read_scoped(
                     'detail', detail,
                     'recordedAt', recorded_at,
                     'source', source
-                ) ORDER BY recorded_at, id
+                ) || CASE WHEN identifiers IS NULL THEN '{}'::jsonb
+                          ELSE jsonb_build_object('identifiers', identifiers) END
+                ORDER BY recorded_at, id
             ) AS observations
             FROM observations
             WHERE workspace_id = checks.workspace_id AND check_id = checks.id

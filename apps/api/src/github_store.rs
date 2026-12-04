@@ -216,6 +216,15 @@ struct Observation {
     detail: String,
     recorded_at: DateTime<Utc>,
     source: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    identifiers: Option<[Identifier; 2]>,
+}
+
+/// A number GitHub gave a record, kept for the check's Details.
+#[derive(Serialize)]
+struct Identifier {
+    label: &'static str,
+    value: String,
 }
 
 impl Observation {
@@ -377,10 +386,12 @@ async fn store(
 
         let facts = observations(&record, recorded_at);
         sqlx::query(
-            "INSERT INTO observations (workspace_id, id, check_id, label, detail, recorded_at, source)
-             SELECT $1, $2 || ':' || facts.id, $2, facts.label, facts.detail, facts.recorded_at, facts.source
+            "INSERT INTO observations (workspace_id, id, check_id, label, detail, recorded_at, source, identifiers)
+             SELECT $1, $2 || ':' || facts.id, $2, facts.label, facts.detail, facts.recorded_at, facts.source,
+                    facts.identifiers
              FROM jsonb_to_recordset($3::jsonb)
-                  AS facts(id text, label text, detail text, recorded_at timestamptz, source text)",
+                  AS facts(id text, label text, detail text, recorded_at timestamptz, source text,
+                           identifiers jsonb)",
         )
         .bind(workspace)
         .bind(&check_id)
@@ -502,6 +513,7 @@ fn observations(record: &Record, recorded_at: DateTime<Utc>) -> Vec<Observation>
         detail: coverage_detail,
         recorded_at,
         source: source("GitHub REST collection"),
+        identifiers: None,
     }];
 
     if let Some(merged_at) = snapshot.merged_at {
@@ -518,12 +530,13 @@ fn observations(record: &Record, recorded_at: DateTime<Utc>) -> Vec<Observation>
             detail,
             recorded_at: merged_at,
             source: source("GitHub REST pull request"),
+            identifiers: None,
         });
     }
 
     if let Some(reviews) = &snapshot.reviews {
         for (index, review) in reviews.iter().enumerate() {
-            let (Some(_), Some(_), Some(submitted_at), Some(state)) = (
+            let (Some(review_id), Some(reviewer_id), Some(submitted_at), Some(state)) = (
                 review.id,
                 review.reviewer_id,
                 review.submitted_at,
@@ -548,6 +561,10 @@ fn observations(record: &Record, recorded_at: DateTime<Utc>) -> Vec<Observation>
                 detail,
                 recorded_at: submitted_at,
                 source: source("GitHub REST pull request reviews"),
+                identifiers: Some([
+                    Identifier { label: "GitHub account", value: reviewer_id.to_string() },
+                    Identifier { label: "Review", value: review_id.to_string() },
+                ]),
             });
         }
     }
@@ -575,6 +592,7 @@ fn observations(record: &Record, recorded_at: DateTime<Utc>) -> Vec<Observation>
                 ),
                 recorded_at: dismissed_at,
                 source: source("GitHub REST pull request issue events"),
+                identifiers: None,
             });
         }
     }

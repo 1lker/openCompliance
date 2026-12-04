@@ -107,7 +107,9 @@ async fn a_capture_made_before_logins_were_stored_keeps_its_bytes_revision_and_d
 
     // The capture as the previous release left it: no login in its record, and its sentence.
     let before = capture(&pool, &workspace, 7, None).await;
-    sqlx::query("UPDATE observations SET detail = $3 WHERE workspace_id = $1 AND id = $2")
+    sqlx::query(
+        "UPDATE observations SET detail = $3, identifiers = NULL WHERE workspace_id = $1 AND id = $2",
+    )
         .bind(&workspace)
         .bind(format!("{before}:review-0"))
         .bind(BEFORE_LOGINS)
@@ -179,6 +181,24 @@ async fn a_capture_made_before_logins_were_stored_keeps_its_bytes_revision_and_d
     let sentence = format!("GitHub records a review by octocat as approved. Reviewed commit {HEAD}.");
     assert!(details.contains(&sentence.as_str()), "{details:?}");
     assert!(details.iter().all(|detail| !detail.contains("actor #")));
+    // The account and the review number are kept for the check's Details, never in the sentence.
+    let review_observation = |read: &Value| {
+        read["check"]["observations"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|observation| observation["label"] == "Pull request review")
+            .unwrap()
+            .clone()
+    };
+    assert_eq!(
+        review_observation(&current)["identifiers"],
+        json!([{"label":"GitHub account","value":"2"},{"label":"Review","value":"3"}])
+    );
+    // The earlier capture is served as it was: its observation carries no identifiers.
+    let (status, earlier) = call(&app, &format!("/api/checks/{before}"), &operator, None).await;
+    assert_eq!(status, StatusCode::OK, "{earlier}");
+    assert!(review_observation(&earlier).get("identifiers").is_none());
 
     // The earlier capture exports the same bytes, under the same revision and disposition.
     assert_eq!(export(&app, &workspace, &operator, &before).await, exported);

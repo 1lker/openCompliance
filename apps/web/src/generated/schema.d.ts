@@ -5555,10 +5555,15 @@ export interface components {
         Observation: {
             detail: string;
             id: string;
+            identifiers?: components["schemas"]["ObservationIdentifier"][] | null;
             label: string;
             /** Format: date-time */
             recordedAt: string;
             source: string;
+        };
+        ObservationIdentifier: {
+            label: string;
+            value: string;
         };
         OffboardVendor: components["schemas"]["VendorRevisionBinding"] & {
             /** @description How the return or deletion of data was confirmed, up to 2,000 characters. */

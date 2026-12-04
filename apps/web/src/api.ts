@@ -104,6 +104,18 @@ function decodeCheckSummary(value: unknown): CheckSummary {
   };
 }
 
+/** The identifiers an observation names its source record by; none for an older observation. */
+export function decodeObservationIdentifiers(value: unknown): Observation["identifiers"] {
+  if (value === undefined || value === null) return undefined;
+  if (!Array.isArray(value)) throw new Error("Invalid check observation payload");
+  return value.map((item: unknown) => {
+    if (!isRecord(item) || typeof item.label !== "string" || typeof item.value !== "string") {
+      throw new Error("Invalid check observation payload");
+    }
+    return { label: item.label, value: item.value };
+  });
+}
+
 function decodeObservation(value: unknown): Observation {
   if (
     !isRecord(value)
@@ -122,6 +134,9 @@ function decodeObservation(value: unknown): Observation {
     detail: value.detail,
     recordedAt: value.recordedAt,
     source: value.source,
+    ...(value.identifiers !== undefined && value.identifiers !== null
+      ? { identifiers: decodeObservationIdentifiers(value.identifiers) }
+      : {}),
   };
 }
 

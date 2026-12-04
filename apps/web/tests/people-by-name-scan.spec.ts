@@ -3,6 +3,7 @@ import type { WorkspaceAccess } from "../src/api";
 import type { Control } from "../src/controls/transport";
 import type { Finding, Report } from "../src/external-findings/transport";
 import type { PersonRecord } from "../src/ui/Person";
+import { exampleStartHrefs } from "../src/example-roles/transport";
 import { roleViewKeys, views, type ViewKey } from "../src/workspace-nav";
 import { person } from "./support/people";
 
@@ -55,7 +56,9 @@ for (const role of roles) {
     await page.goto("/");
     const chooser = page.getByRole("region", { name: "Example workspace" });
     await chooser.getByRole("button", { name: new RegExp(`^${role}`) }).click();
-    await page.waitForURL((url) => url.pathname === "/" || url.search.length > 0);
+    // The role's start screen is a path of its own (/audit-engagements, /external-findings, ...).
+    await expect(chooser).toHaveCount(0);
+    await page.waitForURL((url) => url.pathname === exampleStartHrefs[roleKeys[role]]);
     const found = await memberIdLines(page, `${role} start`);
     const keys: readonly ViewKey[] = role === "Participant"
       ? ["assigned-policies"]

@@ -1,4 +1,4 @@
-import { decodeCheckSource, type Check, type CheckStatus, type Observation, type WorkspaceAccess } from "../api";
+import { decodeCheckSource, decodeObservationIdentifiers, type Check, type CheckStatus, type Observation, type WorkspaceAccess } from "../api";
 import {
   ReviewApiError,
   type CheckReview,
@@ -81,6 +81,9 @@ function parseObservation(value: unknown): Observation {
     detail: value.detail,
     recordedAt: value.recordedAt,
     source: value.source,
+    ...(value.identifiers !== undefined && value.identifiers !== null
+      ? { identifiers: decodeObservationIdentifiers(value.identifiers) }
+      : {}),
   };
 }
 

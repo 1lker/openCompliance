@@ -41,6 +41,7 @@ export function CheckDetail({
   onAccessChange?: (error?: ApiError) => void;
 }) {
   const canReviewCheck = access !== undefined && (access.role === "operator" || access.role === "reviewer");
+  const withIdentifiers = check.observations.filter((observation) => observation.identifiers !== undefined);
   const [shownRevision, setShownRevision] = useState<{ checkId: string; digest: string }>();
   const syncEvidence = useCallback((evidence: Check, digest: string) => {
     setShownRevision({ checkId: evidence.id, digest });
@@ -113,6 +114,21 @@ export function CheckDetail({
         <Heading level={3} id="check-details-heading">Details</Heading>
         <MetadataList label={{ position: "top" }}>
           <MetadataListItem label="Check"><Identifier value={check.id} label="check" /></MetadataListItem>
+          {withIdentifiers.map((observation, index) => (
+            <MetadataListItem
+              key={observation.id}
+              label={withIdentifiers.length > 1 ? `${observation.label} ${index + 1}` : observation.label}
+            >
+              <VStack gap={1}>
+                {observation.identifiers?.map(({ label, value }) => (
+                  <HStack key={label} gap={2} vAlign="center">
+                    <Text type="supporting">{label}</Text>
+                    <Identifier value={value} label={label.toLowerCase()} />
+                  </HStack>
+                ))}
+              </VStack>
+            </MetadataListItem>
+          ))}
           {shownRevision?.checkId === check.id && (
             <MetadataListItem label="Revision fingerprint">
               <Identifier value={shownRevision.digest} label="revision fingerprint" />
