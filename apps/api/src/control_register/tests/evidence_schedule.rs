@@ -1,9 +1,13 @@
+use std::time::Duration;
+
 use chrono::{Days, Months};
 
 use super::*;
 use crate::control_register::evidence_schedule::job;
 
 const READINESS: &str = "/api/workspace/readiness/control-evidence";
+/// How long a job run is given to finish while another transaction holds the control it works on.
+const JOB_BLOCKED_FOR: Duration = Duration::from_millis(1500);
 
 struct Fixture {
     pool: PgPool,
@@ -127,21 +131,45 @@ impl Fixture {
 
     /// Records manual evidence on revision 1 dated `on`, covering `covers` when given.
     async fn evidence(&self, control: i64, on: NaiveDate, covers: Option<(NaiveDate, NaiveDate)>) {
+        self.evidence_valid_until(control, on, covers, None).await;
+    }
+
+    /// [`Self::evidence`] that stops counting as current after `valid_until` when given.
+    async fn evidence_valid_until(
+        &self,
+        control: i64,
+        on: NaiveDate,
+        covers: Option<(NaiveDate, NaiveDate)>,
+        valid_until: Option<NaiveDate>,
+    ) {
+        self.insert_evidence(control, on, covers, valid_until)
+            .execute(&self.pool)
+            .await
+            .unwrap();
+    }
+
+    /// The statement that records manual evidence on revision 1, for a caller that runs it in its
+    /// own transaction.
+    fn insert_evidence(
+        &self,
+        control: i64,
+        on: NaiveDate,
+        covers: Option<(NaiveDate, NaiveDate)>,
+        valid_until: Option<NaiveDate>,
+    ) -> sqlx::query::Query<'_, sqlx::Postgres, sqlx::postgres::PgArguments> {
         sqlx::query(
             "INSERT INTO control_manual_evidence
                 (workspace_id,control_id,control_revision,title,document_reference,document_digest,
-                 evidence_on,covers_from,covers_to,submitted_by_member_id,request_id)
+                 evidence_on,covers_from,covers_to,valid_until,submitted_by_member_id,request_id)
              VALUES ($1,$2,1,'Access review','access-review','sha256:' || repeat('b',64),
-                     $3,$4,$5,'operator',gen_random_uuid()::text)",
+                     $3,$4,$5,$6,'operator',gen_random_uuid()::text)",
         )
         .bind(&self.workspace)
         .bind(control)
         .bind(on)
         .bind(covers.map(|period| period.0))
         .bind(covers.map(|period| period.1))
-        .execute(&self.pool)
-        .await
-        .unwrap();
+        .bind(valid_until)
     }
 
     /// Records manual evidence dated today through the route, on the control's `revision`.
@@ -1549,4 +1577,87 @@ async fn a_revised_control_is_asked_for_a_period_only_its_earlier_revision_cover
         periods["periods"][0]["request"].is_object(),
         "the month shows its request: {periods}"
     );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn evidence_recorded_while_the_job_waits_for_the_control_is_seen_and_no_request_is_made() {
+    let fixture = fixture().await;
+    let control = fixture
+        .control(
+            "recorded-meanwhile",
+            "periodic_manual",
+            Some("monthly"),
+            None,
+            None,
+        )
+        .await;
+    // The record is written but not committed. The job finds the month uncovered, then waits for
+    // the control's row that the write holds.
+    let mut writing = fixture.pool.begin().await.unwrap();
+    fixture
+        .insert_evidence(control, fixture.today, None, None)
+        .execute(&mut *writing)
+        .await
+        .unwrap();
+    let (pool, workspace) = (fixture.pool.clone(), fixture.workspace.clone());
+    let run = tokio::spawn(async move { job::run_for(&pool, None, Some(&workspace)).await });
+    tokio::time::sleep(JOB_BLOCKED_FOR).await;
+    assert!(
+        !run.is_finished(),
+        "the job went ahead while evidence was being written"
+    );
+    writing.commit().await.unwrap();
+    // Once the write commits, the job looks again and finds the month covered.
+    assert_eq!(run.await.unwrap().unwrap(), 0);
+    assert_eq!(fixture.request_rows(control).await, 0);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn an_expired_record_does_not_cover_a_period() {
+    let fixture = fixture().await;
+    let (first_day, last_day) = fixture.period("monthly", previous(fixture.today, 1)).await;
+    let expired = fixture
+        .control(
+            "expired-record",
+            "periodic_manual",
+            Some("monthly"),
+            None,
+            None,
+        )
+        .await;
+    let valid = fixture
+        .control(
+            "valid-record",
+            "periodic_manual",
+            Some("monthly"),
+            None,
+            None,
+        )
+        .await;
+    // Both records are dated the first day of last month. One stops counting that day, the other
+    // after the month's last day.
+    fixture
+        .evidence_valid_until(expired, first_day, None, Some(first_day))
+        .await;
+    fixture
+        .evidence_valid_until(valid, first_day, None, Some(last_day))
+        .await;
+    for (control, state) in [(expired, "gap"), (valid, "covered")] {
+        let periods = fixture.periods(control, "").await;
+        let month = periods["periods"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|period| period["start"] == first_day.to_string())
+            .unwrap();
+        assert_eq!(month["state"], state, "{month}");
+    }
+    let created = job::run_for(&fixture.pool, Some(first_day), Some(&fixture.workspace))
+        .await
+        .unwrap();
+    assert_eq!(created, 1);
+    assert_eq!(fixture.request_rows(expired).await, 1);
+    assert_eq!(fixture.request_rows(valid).await, 0);
 }
