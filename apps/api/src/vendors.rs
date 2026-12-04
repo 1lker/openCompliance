@@ -30,8 +30,10 @@ use crate::{
     my_work::DueSoonWindow,
     valid_id,
 };
+use reviewer_reads::ReviewerRead;
 
 pub(crate) mod attention;
+mod reviewer_reads;
 pub(crate) mod reviews;
 pub(crate) mod selection;
 pub(crate) mod tiering;
@@ -671,8 +673,9 @@ fn selected_for(reviewer: &str) -> String {
     )
 }
 
-/// The vendor in the member's workspace, readable by this reader. Another workspace's vendor is
-/// reported exactly like a missing one; an unselected vendor is refused for a reviewer.
+/// The vendor in the member's workspace, readable by this reader. Another workspace's vendor, and
+/// for a reviewer a vendor no open engagement of theirs selects, is reported exactly like a
+/// missing one.
 async fn readable_vendor(
     connection: &mut PgConnection,
     member: &Member,
@@ -691,7 +694,7 @@ async fn readable_vendor(
     .map_err(access::unavailable)?
     .ok_or_else(not_found)?;
     if reader == Reader::Reviewer && !selected {
-        return Err(denied());
+        return Err(not_found());
     }
     Ok(())
 }
@@ -781,11 +784,11 @@ pub(crate) async fn list(
     get, path = "/api/vendors/{id}", operation_id = "getVendor",
     params(("id" = String, Path, description = "Vendor ID")),
     responses(
-        (status = 200, description = "The vendor with its latest reviews and revisions", body = VendorDetail),
+        (status = 200, description = "The vendor with its latest reviews and revisions; a reviewer's read is recorded in workspace activity for each open engagement that selects the vendor", body = VendorDetail),
         (status = 400, description = "Invalid vendor ID", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
-        (status = 403, description = "This role cannot read the vendor, or the vendor is not selected in the reviewer's engagement", body = ApiError),
-        (status = 404, description = "Vendor not found in this workspace", body = ApiError),
+        (status = 403, description = "This role cannot read the vendor register", body = ApiError),
+        (status = 404, description = "Vendor not found in this workspace, or not selected in an open engagement of the reviewer", body = ApiError),
         (status = 500, description = "Vendor could not be read", body = ApiError)
     )
 )]
@@ -798,6 +801,7 @@ pub(crate) async fn detail(
     let (mut tx, member, reader) = vendor_member(&state, &headers, false).await?;
     let id = positive_id(&id)?;
     readable_vendor(&mut tx, &member, reader, id).await?;
+    reviewer_reads::record(&mut tx, &member, reader, id, ReviewerRead::Vendor).await?;
     let due = due_soon_days(window);
     let vendor = current(&mut tx, &member, id, due).await?;
     let (revisions, revisions_next_before) = revision_page(&mut tx, &member, id, None, due).await?;
@@ -853,11 +857,11 @@ async fn revision_page(
         ("before" = Option<String>, Query, description = "Use revisionsNextBefore from the vendor, or nextBefore from the preceding history page")
     ),
     responses(
-        (status = 200, description = "Up to 30 vendor revisions, newest first", body = VendorRevisionPage),
+        (status = 200, description = "Up to 30 vendor revisions, newest first; a reviewer's read is recorded in workspace activity for each open engagement that selects the vendor", body = VendorRevisionPage),
         (status = 400, description = "Invalid vendor ID or revision cursor", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
-        (status = 403, description = "This role cannot read the vendor, or the vendor is not selected in the reviewer's engagement", body = ApiError),
-        (status = 404, description = "Vendor not found in this workspace", body = ApiError),
+        (status = 403, description = "This role cannot read the vendor register", body = ApiError),
+        (status = 404, description = "Vendor not found in this workspace, or not selected in an open engagement of the reviewer", body = ApiError),
         (status = 500, description = "Vendor revisions could not be read", body = ApiError)
     )
 )]
@@ -877,6 +881,7 @@ pub(crate) async fn revisions(
         .map(|value| i32::try_from(positive_id(value)?).map_err(|_| invalid()))
         .transpose()?;
     readable_vendor(&mut tx, &member, reader, id).await?;
+    reviewer_reads::record(&mut tx, &member, reader, id, ReviewerRead::Revisions).await?;
     let (revisions, next_before) =
         revision_page(&mut tx, &member, id, before, due_soon_days(window)).await?;
     tx.commit().await.map_err(access::unavailable)?;

@@ -255,12 +255,12 @@ function VendorRecord({ route, state, access, onTask, onRetry, onSaved, onBack, 
       <BreadcrumbItem isCurrent>{detail?.vendor.name ?? "Vendor"}</BreadcrumbItem>
     </Breadcrumbs>
   );
-  if (state.status === "missing" || state.status === "denied") {
+  if (state.status === "missing") {
     return (
       <VStack gap={4}>
         {crumbs}
-        <EmptyState headingLevel={1} title={state.status === "denied" ? "This vendor is not shared with you" : "Vendor not found"}
-          description={state.status === "denied" ? "Reviewers see the vendors selected in their audit engagement." : "It may belong to another workspace."}
+        <EmptyState headingLevel={1} title="Vendor not found"
+          description="It may not exist, or it may not be shared with you."
           actions={<Button label="Back to vendors" variant="secondary" onClick={onBack} />} />
       </VStack>
     );
@@ -269,15 +269,15 @@ function VendorRecord({ route, state, access, onTask, onRetry, onSaved, onBack, 
     return (
       <VStack gap={4} aria-busy="true" aria-label="Loading vendor">
         {crumbs}
-        {state.status === "failed" ? (
-          <Banner status="error" role="alert" title="The vendor could not be loaded."
-            endContent={<Button label="Retry" variant="secondary" onClick={onRetry} />} />
-        ) : (
+        {state.status === "loading" ? (
           <>
             <Skeleton height={40} width="40%" />
             <Skeleton height={88} />
             <Skeleton height={200} />
           </>
+        ) : (
+          <Banner status="error" role="alert" title="The vendor could not be loaded."
+            endContent={<Button label="Retry" variant="secondary" onClick={onRetry} />} />
         )}
       </VStack>
     );

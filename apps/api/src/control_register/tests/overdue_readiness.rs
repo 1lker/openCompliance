@@ -113,9 +113,9 @@ async fn overdue_readiness_counts_open_pinned_work_and_pages_across_control_ties
         .bind(&workspace).bind(first_number).bind(yesterday).bind(historical_ids.as_slice()).execute(&pool).await.unwrap();
 
     sqlx::query(
-        "INSERT INTO control_evidence_requests (workspace_id,control_id,id,control_revision,assignee_member_id,prompt,due_on,requested_by_member_id,request_id)
-         OVERRIDING SYSTEM VALUE SELECT $1,$2,n,1,'operator','Due queue fixture ' || n,$3,'operator','queue-' || n
-         FROM generate_series(100,126) n",
+        "INSERT INTO control_evidence_requests (workspace_id,control_id,control_revision,assignee_member_id,prompt,due_on,requested_by_member_id,request_id)
+         SELECT $1,$2,1,'operator','Due queue fixture ' || n,$3,'operator','queue-' || n
+         FROM generate_series(1,27) n",
     ).bind(&workspace).bind(first_number).bind(yesterday).execute(&pool).await.unwrap();
     // The primary key is workspace/control/id, so the cursor must retain control ID at an exact tie.
     sqlx::query(

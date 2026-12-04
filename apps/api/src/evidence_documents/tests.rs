@@ -660,7 +660,10 @@ async fn a_failed_version_write_removes_its_object_unless_a_version_names_it() {
     let _ = sign_in(&pool, &app, &workspace, "accountable", Role::Operator).await;
 
     let stored = b"%PDF-1.7 synthetic stored document".to_vec();
-    let unstored = b"%PDF-1.7 synthetic document whose write fails".to_vec();
+    // The bytes carry the workspace: a stored version of the same bytes left in the shared
+    // database by an earlier run would keep the object of the failed write.
+    let unstored =
+        format!("%PDF-1.7 synthetic document whose write fails {workspace}").into_bytes();
     let (status, created) = upload(
         &app,
         &new_document(&workspace, "stored", "Stored", &digest(&stored)),
