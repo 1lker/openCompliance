@@ -197,6 +197,42 @@ async fn every_route_names_people_from_the_session_workspace_only() {
         ),
     )
     .await;
+    let today: String = sqlx::query_scalar("SELECT (now() AT TIME ZONE 'UTC')::date::text")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let mut vendor = created(
+        &app,
+        "/api/vendors",
+        op,
+        with(
+            binding("op", "names-vendor"),
+            json!({
+                "name": "Courier Mail", "service": "Transactional email", "ownerMemberId": "owner",
+                "dataShared": "none", "processingRole": "none", "country": "Ireland"
+            }),
+        ),
+    )
+    .await["vendor"]
+        .clone();
+    let vendor_path = format!("/api/vendors/{}", vendor["id"].as_str().unwrap());
+    for (step, request, fields) in [
+        (
+            "approval",
+            "names-approve",
+            json!({"approvedOn": today, "conditions": "Annual report on file"}),
+        ),
+        ("use", "names-use", json!({})),
+        (
+            "reviews",
+            "names-review",
+            json!({"reviewedOn": today, "decision": "continue"}),
+        ),
+    ] {
+        let mut body = with(binding("op", request), fields);
+        body["expectedRevision"] = vendor["revision"].clone();
+        vendor = created(&app, &format!("{vendor_path}/{step}"), op, body).await["vendor"].clone();
+    }
     let selection = json!({"kind": "report", "findingId": finding["id"], "reportId": report["id"]});
     let engagement = created(
         &app,
@@ -206,7 +242,7 @@ async fn every_route_names_people_from_the_session_workspace_only() {
             binding("op", "names-engagement"),
             json!({
                 "title": "January sample", "periodFrom": "2026-01-01", "periodUntil": "2026-02-01",
-                "reviewerMemberId": "rev", "selections": [selection]
+                "reviewerMemberId": "rev", "selections": [selection], "vendorIds": [vendor["id"]]
             }),
         ),
     )
@@ -281,6 +317,9 @@ async fn every_route_names_people_from_the_session_workspace_only() {
                 "/api/program/risks".into(),
                 "/api/program/policies".into(),
                 picker,
+                "/api/vendors".into(),
+                vendor_path.clone(),
+                format!("{vendor_path}/revisions"),
             ],
         ),
         (
@@ -296,6 +335,9 @@ async fn every_route_names_people_from_the_session_workspace_only() {
                 engagement_path.clone(),
                 format!("{engagement_path}/feedback"),
                 report_path,
+                "/api/vendors".into(),
+                vendor_path.clone(),
+                format!("{vendor_path}/revisions"),
             ],
         ),
     ];
