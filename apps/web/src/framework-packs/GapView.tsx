@@ -3,7 +3,6 @@ import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Heading } from "@astryxdesign/core/Heading";
 import { HStack } from "@astryxdesign/core/HStack";
-import { Icon } from "@astryxdesign/core/Icon";
 import { Link } from "@astryxdesign/core/Link";
 import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
@@ -186,11 +185,7 @@ export default function GapView({ access, pack, requirement, onNavigateSearch, o
               <MetadataListItem label="Active since"><Text><CheckTimestamp value={view.pack.activation.recordedAt} compact /></Text></MetadataListItem>
             )}
             <MetadataListItem label="Requirements"><Text className="framework-count">{total}</Text></MetadataListItem>
-            <MetadataListItem label="No control">
-              {view.counts.noControl > 0
-                ? <HStack gap={1} vAlign="center"><Icon icon="warning" color="warning" size="sm" /><Text className="framework-count">{view.counts.noControl}</Text></HStack>
-                : <Text className="framework-count">0</Text>}
-            </MetadataListItem>
+            <MetadataListItem label="No control"><Text className="framework-count">{view.counts.noControl}</Text></MetadataListItem>
             <MetadataListItem label="Mapped"><Text className="framework-count">{view.counts.mapped}</Text></MetadataListItem>
           </MetadataList>
         </VStack>

@@ -55,10 +55,7 @@ export default function EvidenceRequestFacts({ request, hideSubmission }: { requ
       {request.review && (
         <VStack as="section" aria-labelledby={headingId} gap={1}>
           <Heading level={4} id={headingId}>Internal review</Heading>
-          <DispositionText
-            disposition={request.review.decision === "accepted" ? "accepted" : "follow_up_requested"}
-            reviewer={request.review.reviewedBy?.displayName}
-          />
+          <DispositionText disposition={request.review.decision === "accepted" ? "accepted" : "follow_up_requested"} />
           <Text as="p" type="supporting" style={{ whiteSpace: "pre-wrap" }}>{request.review.reason}</Text>
           <RecordedBy label="Reviewed" person={request.review.reviewedBy} member={request.review.reviewedByMemberId}
             timestamp={request.review.reviewedAt} />

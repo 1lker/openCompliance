@@ -73,10 +73,10 @@ function SourceCoverage({ run }: { run: NarrowedGoogleRecordedRun }) {
   const { receipt } = run;
   const selected = receipt.selectedUserIds.length;
   const read = receipt.observations.length;
-  const covered = receipt.coverage === "complete";
+  const coverage = receipt.coverage === "complete" ? "covered" : read > 0 ? "partial" : "not_covered";
   return (
     <VStack gap={1}>
-      <CoverageText coverage={covered ? "covered" : "not_covered"} detail={`${read} of ${selected} accounts read`} />
+      <CoverageText coverage={coverage} detail={`${read} of ${selected} accounts read`} />
       {receipt.coverage === "incomplete" && (
         <Text as="p" type="supporting" color="secondary">
           {SOURCE_ERROR_DESCRIPTIONS[receipt.sourceError]}
