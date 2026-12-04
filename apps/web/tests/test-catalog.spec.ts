@@ -168,7 +168,10 @@ test("a test no control names yet points the operator to the starter control mea
   await mockCatalog(page, operator);
   await page.goto("/?view=tests");
   const googleRow = page.getByRole("row").filter({ has: page.getByRole("link", { name: "Super admin 2-Step Verification" }) });
-  await expect(googleRow.getByText("ART-32", { exact: true })).toBeVisible();
+  await expect(googleRow).toBeVisible();
+  // Narrow screens leave the Supports column to the record.
+  const wide = (page.viewportSize()?.width ?? 1440) >= 768;
+  await expect(googleRow.getByText("ART-32", { exact: true })).toHaveCount(wide ? 1 : 0);
 
   await page.goto("/?view=tests&rule=google-workspace.selected-super-admin-2sv");
   await page.getByRole("button", { name: "Mappings", exact: true }).click();
