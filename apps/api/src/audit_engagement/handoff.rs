@@ -231,9 +231,7 @@ pub(crate) async fn export(
     } else {
         Vec::new()
     };
-    let github_repositories = match state
-        .github
-        .as_deref()
+    let github_repositories = match crate::github_routes::connection(&state)
         .filter(|connection| connection.workspace() == member.workspace_id)
     {
         Some(connection) => Some(

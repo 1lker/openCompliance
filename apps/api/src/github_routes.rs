@@ -55,6 +55,14 @@ pub(crate) struct ActiveKey {
     pub(crate) reference: Option<String>,
 }
 
+/// The deployment's GitHub connection, held in `AppState::github`.
+pub(crate) fn connection(state: &AppState) -> Option<&Connection> {
+    state
+        .github
+        .as_deref()
+        .and_then(|github| github.downcast_ref::<Connection>())
+}
+
 pub(crate) struct Connection {
     workspace: String,
     /// `OPEN_COMPLIANCE_GITHUB_REPOSITORY` of a deployment that collected one repository
@@ -558,9 +566,7 @@ pub(crate) async fn connection_for<'a>(
     if member.workspace_id != workspace_id {
         return Err(denied());
     }
-    let connection = state
-        .github
-        .as_deref()
+    let connection = connection(state)
         .filter(|item| item.workspace == member.workspace_id)
         .ok_or_else(|| api_error(StatusCode::NOT_FOUND, "not_found"))?;
     if connection.key_unreadable() {
@@ -725,10 +731,7 @@ pub(crate) async fn status(
     headers: HeaderMap,
 ) -> Result<Json<ConnectionStatus>, ApiFailure> {
     let member = access::current_member(&state, &headers).await?;
-    let connection = state
-        .github
-        .as_ref()
-        .filter(|item| item.workspace == member.workspace_id);
+    let connection = connection(&state).filter(|item| item.workspace == member.workspace_id);
     Ok(Json(ConnectionStatus {
         workspace_id: member.workspace_id,
         member_id: member.member_id,

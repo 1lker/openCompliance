@@ -55,6 +55,7 @@ mod vendors;
 mod workspace_activity;
 
 use std::{
+    any::Any,
     env,
     error::Error,
     fs::{self, File},
@@ -608,12 +609,12 @@ async fn main() -> Result<(), Box<dyn Error>> {
         evidence_store,
         access,
         oidc,
-        github,
+        github: github.map(|connection| connection as Arc<dyn Any + Send + Sync>),
     };
     if seed_example {
         approval_example::content::seed(&state).await?;
     }
-    let scheduler = if state.github.is_some() {
+    let scheduler = if github_routes::connection(&state).is_some() {
         let catch_up = github_schedule::settings()?;
         Some(tokio::spawn(github_schedule::run(state.clone(), catch_up)))
     } else {

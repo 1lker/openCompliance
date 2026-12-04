@@ -23,7 +23,7 @@ use crate::{
     access::{self, Member},
     api_error, azure,
     connector_contract::{Provider, health},
-    github_routes::{ActiveKey, Connection},
+    github_routes::{self, ActiveKey, Connection},
     google_routes,
 };
 
@@ -159,10 +159,7 @@ fn bootstraps(
 }
 
 fn github_connection<'a>(state: &'a AppState, workspace: &str) -> Option<&'a Connection> {
-    state
-        .github
-        .as_deref()
-        .filter(|connection| connection.workspace() == workspace)
+    github_routes::connection(state).filter(|connection| connection.workspace() == workspace)
 }
 
 fn provider(value: &str) -> Result<Provider, ApiFailure> {

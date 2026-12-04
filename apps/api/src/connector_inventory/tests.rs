@@ -131,7 +131,7 @@ async fn fixture() -> Fixture {
         evidence_store: None,
         access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
         oidc: None,
-        github: Some(Arc::clone(&connection)),
+        github: Some(Arc::clone(&connection) as Arc<dyn std::any::Any + Send + Sync>),
     };
     let router = crate::app(state, Path::new("unused")).layer(Extension(
         google_routes::Config::fixture(workspace.clone(), "/run/secrets/google_client_secret"),
@@ -950,7 +950,7 @@ async fn start(
         evidence_store: None,
         access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
         oidc: None,
-        github: Some(Arc::clone(&connection)),
+        github: Some(Arc::clone(&connection) as Arc<dyn std::any::Any + Send + Sync>),
     };
     (connection, crate::app(state, Path::new("unused")))
 }

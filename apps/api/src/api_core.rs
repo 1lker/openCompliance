@@ -1,14 +1,14 @@
 //! The items every module shares: the application state, the error body and its constructor, and
 //! the identifier rule.
 
-use std::sync::Arc;
+use std::{any::Any, sync::Arc};
 
 use axum::{Json, http::StatusCode};
 use serde::Serialize;
 use sqlx::PgPool;
 use utoipa::ToSchema;
 
-use crate::{access::AccessPolicy, evidence_store::EvidenceStore, github_routes, oidc_provider};
+use crate::{access::AccessPolicy, evidence_store::EvidenceStore, oidc_provider};
 
 #[derive(Clone)]
 pub(crate) struct AppState {
@@ -16,7 +16,8 @@ pub(crate) struct AppState {
     pub(crate) evidence_store: Option<EvidenceStore>,
     pub(crate) access: AccessPolicy,
     pub(crate) oidc: Option<Arc<oidc_provider::Provider>>,
-    pub(crate) github: Option<Arc<github_routes::Connection>>,
+    /// The GitHub connection; `github_routes::connection` reads it.
+    pub(crate) github: Option<Arc<dyn Any + Send + Sync>>,
 }
 
 #[derive(Serialize, ToSchema)]
