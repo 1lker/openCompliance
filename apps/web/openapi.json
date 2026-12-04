@@ -13325,7 +13325,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Up to 30 policies the active shipped frameworks list, each on the adopted starter control that carries it, oldest control first, with their linked policies",
+            "description": "Up to 30 policies the active shipped frameworks list, each on the adopted starter control that carries it, oldest control first, with their linked policies; the first page also lists the policies whose starter control is not adopted",
             "content": {
               "application/json": {
                 "schema": {
@@ -33268,7 +33268,7 @@
             "items": {
               "$ref": "#/components/schemas/LinkedRequirement"
             },
-            "description": "Requirements of active frameworks the control is mapped to."
+            "description": "Requirements each need's pack lists for the policy, in need order."
           },
           "status": {
             "$ref": "#/components/schemas/RequiredPolicyStatus"
@@ -33348,6 +33348,7 @@
         "required": [
           "access",
           "required",
+          "notAdopted",
           "nextAfter"
         ],
         "properties": {
@@ -33359,6 +33360,13 @@
               "string",
               "null"
             ]
+          },
+          "notAdopted": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UnadoptedRequiredPolicy"
+            },
+            "description": "Listed policies with no adopted starter control, by title; on the first page only."
           },
           "required": {
             "type": "array",
@@ -36648,6 +36656,40 @@
           },
           "link": {
             "$ref": "#/components/schemas/TreatmentControlLink"
+          }
+        }
+      },
+      "UnadoptedRequiredPolicy": {
+        "type": "object",
+        "description": "A policy an active framework's pack lists whose starter control the workspace has not\nadopted, including one it declined when the control was offered.",
+        "required": [
+          "title",
+          "needs",
+          "starterEntryId",
+          "requirements"
+        ],
+        "properties": {
+          "needs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RequiredPolicyNeed"
+            },
+            "description": "One entry per active framework that lists the policy, in pack order."
+          },
+          "requirements": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LinkedRequirement"
+            },
+            "description": "Requirements each need's pack lists for the policy, in need order."
+          },
+          "starterEntryId": {
+            "type": "string",
+            "description": "The starter library entry that carries the policy once adopted."
+          },
+          "title": {
+            "type": "string",
+            "description": "The policy's name in the pack list."
           }
         }
       },

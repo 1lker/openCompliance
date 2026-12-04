@@ -6631,7 +6631,7 @@ export interface components {
             needs: components["schemas"]["RequiredPolicyNeed"][];
             /** @description Current links; the policy the status comes from is first. */
             policies: components["schemas"]["RequiredPolicyLink"][];
-            /** @description Requirements of active frameworks the control is mapped to. */
+            /** @description Requirements each need's pack lists for the policy, in need order. */
             requirements: components["schemas"]["LinkedRequirement"][];
             status: components["schemas"]["RequiredPolicyStatus"];
             /** @description The policy's name in the pack list. */
@@ -6656,6 +6656,8 @@ export interface components {
         RequiredPolicyPage: {
             access: components["schemas"]["Member"];
             nextAfter: string | null;
+            /** @description Listed policies with no adopted starter control, by title; on the first page only. */
+            notAdopted: components["schemas"]["UnadoptedRequiredPolicy"][];
             required: components["schemas"]["RequiredPolicy"][];
         };
         /**
@@ -7618,6 +7620,20 @@ export interface components {
         TreatmentControlResponse: {
             access: components["schemas"]["Member"];
             link: components["schemas"]["TreatmentControlLink"];
+        };
+        /**
+         * @description A policy an active framework's pack lists whose starter control the workspace has not
+         *     adopted, including one it declined when the control was offered.
+         */
+        UnadoptedRequiredPolicy: {
+            /** @description One entry per active framework that lists the policy, in pack order. */
+            needs: components["schemas"]["RequiredPolicyNeed"][];
+            /** @description Requirements each need's pack lists for the policy, in need order. */
+            requirements: components["schemas"]["LinkedRequirement"][];
+            /** @description The starter library entry that carries the policy once adopted. */
+            starterEntryId: string;
+            /** @description The policy's name in the pack list. */
+            title: string;
         };
         /** @description Stored results whose rule this release does not describe. */
         UnknownTestRule: {
@@ -18681,7 +18697,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Up to 30 policies the active shipped frameworks list, each on the adopted starter control that carries it, oldest control first, with their linked policies */
+            /** @description Up to 30 policies the active shipped frameworks list, each on the adopted starter control that carries it, oldest control first, with their linked policies; the first page also lists the policies whose starter control is not adopted */
             200: {
                 headers: {
                     [name: string]: unknown;
