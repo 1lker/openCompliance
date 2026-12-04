@@ -95,7 +95,7 @@ function DocumentList({ documents, selectedId, onSelect }: {
       key: "uploadedAt",
       header: "Last uploaded",
       width: pixel(180),
-      renderCell: (document) => <Text><CheckTimestamp value={document.currentVersion.uploadedAt} compact /></Text>,
+      renderCell: (document) => <Text><CheckTimestamp value={document.currentVersion.uploadedAt} /></Text>,
     },
   ];
   return (
@@ -128,7 +128,7 @@ function VersionTable({ detail }: { detail: DocumentDetail }) {
               <Text weight="semibold">Version {version.version}</Text>
               <Text><bdi>{version.fileName}</bdi> · {formatBytes(version.sizeBytes)}</Text>
               <Text type="supporting" color="secondary">
-                Uploaded by <bdi>{personInSentence(version.uploadedBy ?? version.uploadedByMemberId)}</bdi>, <CheckTimestamp value={version.uploadedAt} compact />
+                Uploaded by <bdi>{personInSentence(version.uploadedBy ?? version.uploadedByMemberId)}</bdi>, <CheckTimestamp value={version.uploadedAt} />
               </Text>
               <DigestValue digest={version.digest} />
             </VStack>
@@ -308,7 +308,7 @@ export default function EvidenceDocuments({ access, search, onNavigateSearch, on
           status="warning"
           role="status"
           title="Documents could not be refreshed"
-          description={<>Showing results loaded at <CheckTimestamp value={list.loadedAt} compact />.</>}
+          description={<>Showing results loaded at <CheckTimestamp value={list.loadedAt} />.</>}
           endContent={<Button label="Retry" onClick={vm.reload} />}
         />
       )}

@@ -58,7 +58,7 @@ export default function ProwlerEvidenceMetadata({
         <MetadataListItem label="Scanner check">
           <Code className="engagements-code"><bdi>{evidence.checkId}</bdi></Code>
         </MetadataListItem>
-        <MetadataListItem label="Observed (UTC)">
+        <MetadataListItem label="Observed">
           <CheckTimestamp value={evidence.observedAt} />
         </MetadataListItem>
         <MetadataListItem label="AWS account">
@@ -73,7 +73,7 @@ export default function ProwlerEvidenceMetadata({
         <MetadataListItem label="Submitted by">
           <Code className="engagements-code"><bdi>{evidence.submittedByMemberId}</bdi></Code>
         </MetadataListItem>
-        <MetadataListItem label="Recorded (UTC)">
+        <MetadataListItem label="Recorded">
           <CheckTimestamp value={evidence.recordedAt} />
         </MetadataListItem>
       </MetadataList>

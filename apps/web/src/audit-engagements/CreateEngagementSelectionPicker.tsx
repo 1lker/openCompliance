@@ -12,6 +12,7 @@ import { TextInput } from "@astryxdesign/core/TextInput";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useMemo, useState, type ReactNode } from "react";
 import type { ApiError, CheckSummary } from "../api";
+import { formatDate } from "../ui/format";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { DigestCell } from "./DigestCell";
 import { LifecycleText, lifecycleEntry } from "../ui/status/LifecycleText";
@@ -335,7 +336,7 @@ export function CreateEngagementSelectionPicker({
                         return (
                           <HStack key={report.id} gap={2} justify="between" vAlign="start" wrap="wrap">
                             <CheckboxInput
-                              label={`Revision ${report.revisionNumber} · ${report.assessedOn}`}
+                              label={`Revision ${report.revisionNumber} · ${formatDate(report.assessedOn)}`}
                               description={`${report.file?.fileName ?? report.documentReference} · ${lifecycleEntry("finding", report.outcome).label}`}
                               value={checked}
                               isDisabled={submitting || (!checked && atLimit)}

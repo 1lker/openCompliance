@@ -17,12 +17,12 @@ export function personInSentence(member: PersonRecord | string, operator?: boole
 }
 
 /** Who recorded something and when, by name. */
-export function ScopeRecordTime({ member, timestamp, label, compact = false }: {
-  member: PersonRecord | string; timestamp: string; label: string; compact?: boolean;
+export function ScopeRecordTime({ member, timestamp, label }: {
+  member: PersonRecord | string; timestamp: string; label: string;
 }) {
   return (
     <Text type="supporting">
-      {label} <bdi>{personInSentence(member)}</bdi> on <CheckTimestamp value={timestamp} compact={compact} />
+      {label} <bdi>{personInSentence(member)}</bdi> on <CheckTimestamp value={timestamp} />
     </Text>
   );
 }

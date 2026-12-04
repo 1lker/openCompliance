@@ -262,10 +262,9 @@ test("binds CheckDetail to same-response review evidence and records/revises dis
   await expect(
     reviewRegion.locator(".auditor-review-card-header").getByText("Follow-up requested", { exact: true }),
   ).toBeVisible();
-  await expect(reviewRegion.locator(".auditor-review-metadata").getByText(/08:10:00\.111111/)).toHaveAttribute(
-    "datetime",
-    "2026-10-16T08:10:00.111111Z",
-  );
+  const recorded = reviewRegion.locator('.auditor-review-metadata time[datetime="2026-10-16T08:10:00.111111Z"]');
+  await expect(recorded).toContainText("08:10 UTC");
+  await expect(recorded).not.toContainText("08:10:00");
   expect(capturedPayloads[0]).toEqual({
     workspaceId: "approval-example",
     memberId: "auditor-external",
@@ -286,10 +285,9 @@ test("binds CheckDetail to same-response review evidence and records/revises dis
   await expect(
     reviewRegion.locator(".auditor-review-card-header").getByText("Accepted", { exact: true }),
   ).toBeVisible();
-  await expect(reviewRegion.locator(".auditor-review-metadata").getByText(/09:45:12\.222222/)).toHaveAttribute(
-    "datetime",
-    "2026-10-16T09:45:12.222222Z",
-  );
+  const revised = reviewRegion.locator('.auditor-review-metadata time[datetime="2026-10-16T09:45:12.222222Z"]');
+  await expect(revised).toContainText("09:45 UTC");
+  await expect(revised).not.toContainText("09:45:12");
   expect(capturedPayloads[1]?.requestId).not.toBe(capturedPayloads[0]?.requestId);
 
   const historyToggle = reviewRegion.getByRole("button", { name: /Disposition history \(2 revisions\)/ });

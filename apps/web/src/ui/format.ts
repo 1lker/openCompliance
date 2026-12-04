@@ -2,10 +2,17 @@
  * The one date format of the product. Dates read "3 Dec 2026", times read
  * "3 Dec 2026, 09:00 UTC". Always UTC, never seconds, never ISO. The month
  * names are fixed here so every browser prints the same text.
+ *
+ * A time says "UTC" itself, so a label beside it never repeats the zone. A
+ * value the API sends as a calendar date (OpenAPI `format: date`, written
+ * `2026-12-20`) has no time to show and reads as the date alone. An instant
+ * that merely falls at midnight keeps its time: its type does not say it is a
+ * date.
  */
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"] as const;
 const MS_PER_DAY = 86_400_000;
 const ZONELESS_DATE_TIME = /^\d{4}-\d{2}-\d{2}T[\d:.]+$/;
+const CALENDAR_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 /** Shown where a date cannot be read; never a guessed or raw value. */
 export const UNAVAILABLE_DATE_TEXT = "Not available";
@@ -34,10 +41,11 @@ export function formatDate(value: string): string {
   return date ? dayText(date) : UNAVAILABLE_DATE_TEXT;
 }
 
-/** "3 Dec 2026, 09:00 UTC" */
+/** "3 Dec 2026, 09:00 UTC"; a calendar date with no time reads "3 Dec 2026". */
 export function formatDateTime(value: string): string {
   const date = parseInstant(value);
   if (!date) return UNAVAILABLE_DATE_TEXT;
+  if (CALENDAR_DATE.test(value)) return dayText(date);
   return `${dayText(date)}, ${twoDigits(date.getUTCHours())}:${twoDigits(date.getUTCMinutes())} UTC`;
 }
 

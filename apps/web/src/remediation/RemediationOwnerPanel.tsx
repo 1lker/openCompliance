@@ -82,10 +82,10 @@ export function RemediationOwnerPanel({
               <MetadataListItem label="Owner">
                 {ownerId && <RemediationOwner memberId={ownerId} viewer={access} left={ownerRemoved} />}
               </MetadataListItem>
-              <MetadataListItem label="Opened (UTC)">
+              <MetadataListItem label="Opened">
                 <TabularTimestamp value={task.openedAt} />
               </MetadataListItem>
-              <MetadataListItem label="Assigned (UTC)">
+              <MetadataListItem label="Assigned">
                 <TabularTimestamp value={task.assignedAt} />
               </MetadataListItem>
               <MetadataListItem label="Task ID">

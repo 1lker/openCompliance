@@ -88,7 +88,7 @@ function Loaded({ state: { detail: { entry, periods }, revisions }, headingRef, 
           {entry.linkedRisks === 1 ? "risk" : "risks"} (current revisions)
         </MetadataListItem>
         <MetadataListItem label="Current revision">
-          <ScopeRecordTime compact member={entry.revisedBy ?? entry.revisedByMemberId} timestamp={entry.revisedAt} label={`Revision ${entry.revision}, recorded by`} />
+          <ScopeRecordTime member={entry.revisedBy ?? entry.revisedByMemberId} timestamp={entry.revisedAt} label={`Revision ${entry.revision}, recorded by`} />
         </MetadataListItem>
       </MetadataList>
       <VStack as="section" gap={2} aria-labelledby="scope-periods-heading">
@@ -98,12 +98,12 @@ function Loaded({ state: { detail: { entry, periods }, revisions }, headingRef, 
             <ListItem key={period.id} label={<Text type="label"><ScopeDates from={period.inScopeFrom} retiredOn={period.retiredOn} /></Text>}
               description={(
                 <VStack gap={1}>
-                  <ScopeRecordTime compact member={period.enteredBy ?? period.enteredByMemberId} timestamp={period.enteredAt} label="Entered by" />
+                  <ScopeRecordTime member={period.enteredBy ?? period.enteredByMemberId} timestamp={period.enteredAt} label="Entered by" />
                   {period.entryReason && <Text type="supporting">Reason: {period.entryReason}</Text>}
                   {period.retiredOn && period.retiredAt && period.retiredByMemberId && (
                     <>
                       <Text type="supporting">Out of scope from <ScopeDay value={period.retiredOn} /></Text>
-                      <ScopeRecordTime compact member={period.retiredBy ?? period.retiredByMemberId} timestamp={period.retiredAt} label="Retired by" />
+                      <ScopeRecordTime member={period.retiredBy ?? period.retiredByMemberId} timestamp={period.retiredAt} label="Retired by" />
                     </>
                   )}
                   {period.retirementReason && <Text type="supporting">Reason: {period.retirementReason}</Text>}
@@ -120,7 +120,7 @@ function Loaded({ state: { detail: { entry, periods }, revisions }, headingRef, 
               description={(
                 <VStack gap={1}>
                   <Text type="supporting">{revision.description}</Text>
-                  <ScopeRecordTime compact member={revision.revisedBy ?? revision.revisedByMemberId} timestamp={revision.revisedAt} label="Recorded by" />
+                  <ScopeRecordTime member={revision.revisedBy ?? revision.revisedByMemberId} timestamp={revision.revisedAt} label="Recorded by" />
                 </VStack>
               )} />
           ))}

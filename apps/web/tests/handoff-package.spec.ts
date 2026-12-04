@@ -88,6 +88,7 @@ test("lists every exported package with who exported it, when and its digest, be
   await expect(past.getByRole("listitem")).toHaveCount(2);
   await expect(past.getByRole("listitem").first()).toContainText("Daniel Okafor");
   await expect(past.getByRole("listitem").first()).toContainText("Open at export");
+  await expect(past.getByRole("listitem").first()).toContainText("1 Dec 2026, 15:42 UTC");
   await expect(past.getByRole("button", { name: "Copy manifest digest" })).toHaveCount(2);
   await expect(panel.getByRole("button", { name: "Copy signing key fingerprint" })).toBeVisible();
   await expect(panel.getByText(activeFingerprint, { exact: true })).toBeVisible();
@@ -151,6 +152,8 @@ test("rotates the signing key after a confirmation, keeps the retired key listed
   await expect(list.getByRole("listitem")).toHaveCount(2);
   await expect(list.getByRole("listitem").first()).toContainText("Active");
   await expect(list.getByRole("listitem").nth(1)).toContainText("Retired");
+  await expect(list.getByRole("listitem").first()).toContainText("since 24 Nov 2026, 08:30 UTC");
+  await expect(list.getByRole("listitem").nth(1)).toContainText("signed from 2 Nov 2026, 09:00 UTC to 24 Nov 2026, 08:30 UTC");
   await expect(list.getByText(retiredFingerprint, { exact: true })).toBeVisible();
 
   await page.getByRole("button", { name: "Rotate key", exact: true }).click();
