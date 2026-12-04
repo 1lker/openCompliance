@@ -1,4 +1,7 @@
 import type { WorkspaceAccess } from "../api";
+import { allowedTypesText } from "../evidence-documents/DocumentUploadDrawer";
+import { declaredContentType, formatBytes, type DocumentLimits } from "../evidence-documents/transport";
+import { formatDate } from "../ui/format";
 import {
   ExternalFindingApiError,
   isValidIsoDate,
@@ -182,8 +185,11 @@ export function reportErrorMessage(failure: unknown): string {
           return "Could not record report due to a state conflict. Refreshing finding details.";
       }
     }
+    if (failure.status === 400 && failure.reason === "report_file_unavailable") {
+      return "The attached file is no longer available for this finding. Choose it again.";
+    }
     if (failure.status === 400) {
-      return "Check the assessment date, document reference, SHA-256 digest, and summary, then try again.";
+      return "Check the assessment date, report document, and summary, then try again.";
     }
   }
   return "Could not record report. Try again.";
@@ -247,27 +253,52 @@ export function validateCreateFinding(
   };
 }
 
+/** Where the original report's bytes go: stored by the server, or kept by the custodian. */
+export type ReportDocumentMode = "file" | "custodian";
+
 export interface RecordReportValidation {
   normalizedAssessedOn: string;
   normalizedDocRef: string;
   normalizedDocDigest: string;
   normalizedSummary: string;
   assessedOnError?: string;
+  fileError?: string;
   docRefError?: string;
   docDigestError?: string;
   summaryError?: string;
   isValid: boolean;
 }
 
+export interface ReportDocumentInput {
+  mode: ReportDocumentMode;
+  file: File | null;
+  /** Null when private storage is not configured; the server checks size and type either way. */
+  limits: DocumentLimits | null;
+  documentReference: string;
+  documentDigest: string;
+}
+
+function reportFileError(file: File | null, limits: DocumentLimits | null): string | undefined {
+  if (file === null) return "Choose the report file.";
+  if (file.size === 0) return "This file is empty.";
+  if (limits !== null && file.size > limits.maxBytes) {
+    return `This file is ${formatBytes(file.size)}; the limit is ${formatBytes(limits.maxBytes)}.`;
+  }
+  if (limits !== null && !limits.contentTypes.includes(declaredContentType(file))) {
+    return `Attach ${allowedTypesText(limits)}.`;
+  }
+  return undefined;
+}
+
 /** Normalize and validate fields for RecordReport. */
 export function validateRecordReport(
   assessedOn: string,
-  documentReference: string,
-  documentDigest: string,
+  document: ReportDocumentInput,
   summary: string,
   isRetest: boolean,
   latestAssessedOn?: string,
 ): RecordReportValidation {
+  const { mode, documentReference, documentDigest } = document;
   const normalizedAssessedOn = assessedOn.trim();
   const normalizedDocRef = documentReference.trim();
   const normalizedDocDigest = documentDigest.trim();
@@ -276,12 +307,13 @@ export function validateRecordReport(
   const assessedOnError = !isValidIsoDate(normalizedAssessedOn)
     ? "Enter a valid UTC assessment date (YYYY-MM-DD)."
     : isRetest && latestAssessedOn && normalizedAssessedOn < latestAssessedOn
-      ? `Retest date must be on or after ${latestAssessedOn}.`
+      ? `Retest date must be on or after ${formatDate(latestAssessedOn)}.`
       : undefined;
-  const docRefError = !isValidDocumentReference(normalizedDocRef)
+  const fileError = mode === "file" ? reportFileError(document.file, document.limits) : undefined;
+  const docRefError = mode === "custodian" && !isValidDocumentReference(normalizedDocRef)
     ? "Use 1 to 160 characters from A-Z, a-z, 0-9, period, underscore, or hyphen."
     : undefined;
-  const docDigestError = !isValidDocumentDigest(normalizedDocDigest)
+  const docDigestError = mode === "custodian" && !isValidDocumentDigest(normalizedDocDigest)
     ? "Enter sha256: followed by 64 lowercase hexadecimal characters."
     : undefined;
   const summaryError = normalizedSummary.length === 0 || normalizedSummary.includes("\0")
@@ -296,9 +328,10 @@ export function validateRecordReport(
     normalizedDocDigest,
     normalizedSummary,
     assessedOnError,
+    fileError,
     docRefError,
     docDigestError,
     summaryError,
-    isValid: !assessedOnError && !docRefError && !docDigestError && !summaryError,
+    isValid: !assessedOnError && !fileError && !docRefError && !docDigestError && !summaryError,
   };
 }

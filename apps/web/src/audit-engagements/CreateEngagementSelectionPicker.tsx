@@ -336,7 +336,7 @@ export function CreateEngagementSelectionPicker({
                           <HStack key={report.id} gap={2} justify="between" vAlign="start" wrap="wrap">
                             <CheckboxInput
                               label={`Revision ${report.revisionNumber} · ${report.assessedOn}`}
-                              description={`${report.documentReference} · ${lifecycleEntry("finding", report.outcome).label}`}
+                              description={`${report.file?.fileName ?? report.documentReference} · ${lifecycleEntry("finding", report.outcome).label}`}
                               value={checked}
                               isDisabled={submitting || (!checked && atLimit)}
                               onChange={(nextChecked) => {

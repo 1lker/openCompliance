@@ -392,6 +392,7 @@ export function EngagementDetailSheet({
         )}
 
         {(selections.length > 0 || isInvalidItem || (!manualSelections.length && !prowlerEvidence.length && !documentVersions.length)) && <PinnedEvidencePanel
+          engagementId={engagementId}
           selection={activeSelection}
           checkEvidence={checkEvidence}
           reportEvidence={reportEvidence}

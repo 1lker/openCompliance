@@ -31,7 +31,8 @@ const typeNames: Record<string, string> = {
   "text/csv": "CSV",
 };
 
-const serverMessages: Record<string, string> = {
+/** What each upload refusal means, by the server's reason code. */
+export const uploadFailureMessages: Record<string, string> = {
   document_type_not_allowed: "This file type is not accepted.",
   document_too_large: "This file is larger than the upload limit.",
   document_hash_mismatch: "The file changed while uploading. Choose it again.",
@@ -122,7 +123,7 @@ export function DocumentUploadDrawer({ access, limits, target, onClose, onUpload
         return;
       }
       const reason = failure instanceof DocumentApiError ? failure.reason : undefined;
-      setError((reason && serverMessages[reason]) ?? "The document could not be uploaded. Try again.");
+      setError((reason && uploadFailureMessages[reason]) ?? "The document could not be uploaded. Try again.");
     } finally {
       setBusy(false);
     }
