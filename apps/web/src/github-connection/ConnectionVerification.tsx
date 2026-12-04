@@ -10,6 +10,7 @@ import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import {
   collectionFailureMessage,
+  VERIFICATION_TIMEOUT_MS,
   verificationFailureMessage,
   verifyConnection,
   type VerificationResult,
@@ -64,7 +65,7 @@ export default function ConnectionVerification({
     pending.current = true;
     setState({ kind: "checking" });
     try {
-      const result = await verifyConnection(scope, AbortSignal.any([signal, AbortSignal.timeout(35_000)]));
+      const result = await verifyConnection(scope, AbortSignal.any([signal, AbortSignal.timeout(VERIFICATION_TIMEOUT_MS)]));
       if (!signal.aborted) {
         setState({ kind: "ready", result });
         toast.done("Connection verified.");

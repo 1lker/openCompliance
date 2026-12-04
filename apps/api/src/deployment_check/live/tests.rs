@@ -342,7 +342,7 @@ async fn an_app_that_cannot_see_the_repository_is_scope_denied_not_an_invalid_ke
         ),
     ] {
         let (_server, transport) = github(fixture).await;
-        let probe = github::app(&transport, &credentials, &REPOSITORY).await;
+        let probe = github::app(&transport, &credentials, Some(&REPOSITORY)).await;
         assert_probe(&probe, ProbeId::GithubApp, status, code);
     }
 }
@@ -745,13 +745,13 @@ async fn no_probe_output_or_log_line_contains_a_key_secret_or_token() {
         let (discovery, provider) = oidc::discovery(oidc_config(&base)).await;
         probes.push(discovery);
         probes.push(oidc::acr(&provider.unwrap()));
-        probes.push(github::app(&transport, &credentials, &REPOSITORY).await);
+        probes.push(github::app(&transport, &credentials, Some(&REPOSITORY)).await);
         let (_failing_github, failing) = github(Installation {
             mint: StatusCode::UNAUTHORIZED,
             ..Installation::healthy()
         })
         .await;
-        probes.push(github::app(&failing, &credentials, &REPOSITORY).await);
+        probes.push(github::app(&failing, &credentials, Some(&REPOSITORY)).await);
         serde_json::to_string(&Report::new(probes)).unwrap()
     }
     .with_subscriber(subscriber)

@@ -24,18 +24,25 @@ use crate::{
 /// The permissions a repository-scoped installation token needs for every GitHub rule.
 pub(crate) const REQUIRED_PERMISSIONS: [&str; 2] = ["metadata:read", "pull_requests:read"];
 
-pub(crate) fn bootstrap(connection: &Connection) -> Bootstrap {
-    let repository = connection.repository();
-    let configured = format!("{}/{}", repository.owner, repository.name);
+/// GitHub's bootstrap. Once repositories are selected by ID, `selected` names them and is the
+/// selection; before that the deployment's bootstrap repository is.
+pub(crate) fn bootstrap(connection: &Connection, selected: Vec<String>) -> Bootstrap {
+    let configured = connection.bootstrap_name();
+    let by_id = !selected.is_empty();
     Bootstrap {
         provider: Provider::Github,
-        resources: vec![configured.clone()],
+        resources: if by_id {
+            selected
+        } else {
+            configured.clone().into_iter().collect()
+        },
+        selected_by_id: by_id,
         secret: match connection.key_source() {
             KeySource::Setting(name) => SecretReference::setting(name),
             KeySource::File(path) => SecretReference::file(path.clone()),
         },
         runtime_changes: true,
-        collected: Some(configured),
+        collected: configured.filter(|_| !by_id),
         rotatable: connection.secret_directory().is_some(),
         secret_problem: connection.active().credentials.err(),
     }
@@ -46,12 +53,13 @@ pub(crate) fn bootstrap(connection: &Connection) -> Bootstrap {
 pub(crate) enum Gate {
     Collect,
     Disconnected,
-    /// The selection leaves out the repository the deployment collects.
+    /// Before any repository is selected by ID, the selection leaves out the deployment's
+    /// bootstrap repository.
     NotSelected,
 }
 
-/// Checks the inventory before work starts: connected, and the configured repository
-/// selected. The row is held `FOR SHARE` until the caller's transaction ends, so a
+/// Checks the inventory before work starts: connected and, until repositories are selected by
+/// ID, the bootstrap repository selected. The row is held `FOR SHARE` until the caller's transaction ends, so a
 /// disconnect or scope change waits for the work it would have stopped to be recorded.
 pub(crate) async fn gate(
     database: &mut PgConnection,
@@ -73,20 +81,33 @@ async fn read_gate(
     connection: &Connection,
     locking: &str,
 ) -> Result<Gate, sqlx::Error> {
-    let row = sqlx::query_as::<_, (bool, Vec<String>)>(&format!(
-        "SELECT disconnected_at IS NOT NULL, resources FROM connector_inventory
-         WHERE workspace_id = $1 AND provider = $2 {locking}"
+    // Once a repository is selected by ID, the selection is the repositories table and the
+    // inventory row only says whether GitHub is connected.
+    let row = sqlx::query_as::<_, (bool, Vec<String>, bool)>(&format!(
+        "SELECT inventory.disconnected_at IS NOT NULL, inventory.resources,
+                EXISTS (SELECT 1 FROM github_repositories repo
+                        WHERE repo.workspace_id = inventory.workspace_id
+                          AND repo.installation_id = $3::text::numeric
+                          AND repo.decision = 'selected')
+         FROM connector_inventory inventory
+         WHERE inventory.workspace_id = $1 AND inventory.provider = $2 {locking}"
     ))
     .bind(connection.workspace())
     .bind(Provider::Github.as_str())
+    .bind(connection.installation_id().to_string())
     .fetch_optional(database)
     .await?;
-    let repository = connection.repository();
-    let configured = format!("{}/{}", repository.owner, repository.name);
+    let configured = connection.bootstrap_name();
     Ok(match row {
         None => Gate::Collect,
-        Some((true, _)) => Gate::Disconnected,
-        Some((false, resources)) if !selects(&resources, &configured) => Gate::NotSelected,
+        Some((true, _, _)) => Gate::Disconnected,
+        Some((false, resources, false))
+            if configured
+                .as_deref()
+                .is_some_and(|configured| !selects(&resources, configured)) =>
+        {
+            Gate::NotSelected
+        }
         Some(_) => Gate::Collect,
     })
 }
@@ -319,24 +340,38 @@ pub(crate) fn run_health(complete: bool, reason: Option<&str>) -> HealthChange {
     HealthChange { state, reason }
 }
 
-/// Records the health of a finished run inside its transaction. A complete run that read its
-/// key from the current reference retires the reference the last rotation replaced; `used`
-/// is None for a run that used the environment bootstrap.
-pub(crate) async fn finish_run(
+/// Records the health of a finished job over several repositories inside its transaction:
+/// healthy when every repository completed, degraded when only some did, otherwise as the
+/// first incomplete repository left it. A job in which any repository completed with the
+/// current reference proves that reference, and retires the one the last rotation replaced.
+pub(crate) async fn finish_job(
     transaction: &mut PgConnection,
     workspace: &str,
-    complete: bool,
-    reason: Option<&str>,
+    finished: &[(bool, Option<&str>)],
     used: Option<&str>,
 ) -> Result<(), sqlx::Error> {
-    health::record(
-        transaction,
-        workspace,
-        Provider::Github,
-        run_health(complete, reason),
-    )
-    .await?;
-    if complete && let Some(used) = used {
+    let complete = finished.iter().filter(|(complete, _)| *complete).count();
+    let first_incomplete = finished
+        .iter()
+        .find(|(complete, _)| !complete)
+        .and_then(|(_, reason)| *reason);
+    let change = if complete == finished.len() {
+        run_health(true, None)
+    } else {
+        let failing = run_health(false, first_incomplete);
+        if complete > 0 && failing.state == HealthState::Revoked {
+            HealthChange {
+                state: HealthState::Degraded,
+                reason: failing.reason,
+            }
+        } else {
+            failing
+        }
+    };
+    health::record(transaction, workspace, Provider::Github, change).await?;
+    if complete > 0
+        && let Some(used) = used
+    {
         store::retire_previous_reference(transaction, workspace, Provider::Github, used).await?;
     }
     Ok(())

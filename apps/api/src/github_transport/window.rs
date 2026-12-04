@@ -7,8 +7,9 @@ use serde_json::json;
 use crate::github_source::has_required_facts;
 
 use super::{
-    AppCredentials, GRAPHQL_PATH, GitHubTransport, InstallationToken, PAGE_SIZE, Repository,
-    SourceError, WindowCaptures, WindowSource, decode, next_page, rate_limit_wait,
+    AppCredentials, GRAPHQL_PATH, GitHubTransport, InstallationToken, InstalledRepository,
+    PAGE_SIZE, Repository, SourceError, TokenScope, WindowCaptures, WindowSource, decode,
+    next_page, rate_limit_wait,
 };
 
 const MAX_WINDOW_CAPTURES: usize = 50;
@@ -41,6 +42,8 @@ fn names(full_name: &str, repository: &Repository<'_>) -> bool {
 struct RepositoryMetadata {
     id: NonZeroU64,
     full_name: String,
+    #[serde(default)]
+    archived: bool,
 }
 
 #[derive(Deserialize)]
@@ -222,8 +225,102 @@ impl GitHubTransport {
         if !repository.valid() {
             return Err(SourceError::Configuration);
         }
-        self.installation_token(credentials, repository.name, true)
+        self.installation_token(credentials, TokenScope::Name(repository.name), true)
             .await
+    }
+
+    /// Prepares a window of one selected repository by its immutable ID: the token reaches
+    /// that repository only, and its current name is read from the installation.
+    pub(crate) async fn prepare_selected(
+        &self,
+        credentials: &AppCredentials,
+        repository_id: NonZeroU64,
+    ) -> Result<WindowSource, SourceError> {
+        let token = self
+            .installation_token(credentials, TokenScope::Ids(&[repository_id]), true)
+            .await?;
+        let full_name = self.scoped_repository(&token.token, repository_id).await?;
+        Ok(WindowSource {
+            repository_id,
+            repository_name: full_name,
+            token: token.token,
+        })
+    }
+
+    /// The current name of the one repository an ID-scoped token reaches.
+    async fn scoped_repository(
+        &self,
+        token: &str,
+        repository_id: NonZeroU64,
+    ) -> Result<String, SourceError> {
+        let endpoint = self.url(&["installation", "repositories"]);
+        let response = self
+            .send(self.client.get(endpoint.clone()).bearer_auth(token), true)
+            .await?;
+        let next = next_page(response.headers(), &endpoint, 1, &mut None)?;
+        let scope: InstallationRepositories = decode(response).await?;
+        let [metadata] = scope.repositories.as_slice() else {
+            return Err(SourceError::ScopeDenied);
+        };
+        let valid = metadata
+            .full_name
+            .split_once('/')
+            .is_some_and(|(owner, name)| Repository { owner, name }.valid());
+        if next || scope.total_count != 1 || metadata.id != repository_id || !valid {
+            return Err(SourceError::ScopeDenied);
+        }
+        Ok(metadata.full_name.clone())
+    }
+
+    /// Every repository the installation reaches, read to the last page with a token that
+    /// holds metadata permission only.
+    /// https://docs.github.com/en/rest/apps/installations#list-repositories-accessible-to-the-app-installation
+    pub(crate) async fn list_installation(
+        &self,
+        credentials: &AppCredentials,
+    ) -> Result<Vec<InstalledRepository>, SourceError> {
+        let token = self
+            .installation_token(credentials, TokenScope::Listing, true)
+            .await?;
+        let endpoint = self.url(&["installation", "repositories"]);
+        let mut listed: Vec<InstalledRepository> = Vec::new();
+        let mut last_page = None;
+        let mut page = 0;
+        loop {
+            page += 1;
+            let request = self
+                .client
+                .get(endpoint.clone())
+                .bearer_auth(&token.token)
+                .query(&[("per_page", PAGE_SIZE), ("page", page)]);
+            let response = self.send(request, true).await?;
+            let next = next_page(response.headers(), &endpoint, page, &mut last_page)?;
+            let scope: InstallationRepositories = decode(response).await?;
+            if scope.repositories.len() > PAGE_SIZE {
+                return Err(SourceError::InvalidResponse);
+            }
+            for metadata in scope.repositories {
+                let valid = metadata
+                    .full_name
+                    .split_once('/')
+                    .is_some_and(|(owner, name)| Repository { owner, name }.valid());
+                if !valid || listed.iter().any(|known| known.id == metadata.id) {
+                    return Err(SourceError::InvalidResponse);
+                }
+                listed.push(InstalledRepository {
+                    id: metadata.id,
+                    full_name: metadata.full_name,
+                    archived: metadata.archived,
+                });
+            }
+            if !next {
+                return if scope.total_count == listed.len() {
+                    Ok(listed)
+                } else {
+                    Err(SourceError::InvalidResponse)
+                };
+            }
+        }
     }
 
     async fn prepare_source(
@@ -263,6 +360,22 @@ impl GitHubTransport {
                 until,
             )
             .await)
+    }
+
+    /// Captures a window of the repository the source was prepared for, under the name GitHub
+    /// reported for its ID.
+    pub(crate) async fn capture_prepared_window(
+        &self,
+        source: WindowSource,
+        from: DateTime<Utc>,
+        until: DateTime<Utc>,
+    ) -> Result<WindowCaptures, SourceError> {
+        let full_name = source.repository_name.clone();
+        let (owner, name) = full_name
+            .split_once('/')
+            .ok_or(SourceError::InvalidResponse)?;
+        self.capture_window(source, Repository { owner, name }, from, until)
+            .await
     }
 
     async fn read_window(

@@ -8,7 +8,10 @@ import { providerLabels, type Connector } from "./transport";
 
 export const collectionRefusals = new Map([
   ["connector_disconnected", "This connector is disconnected. Reconnect it on Connectors to collect."],
-  ["connector_repository_not_selected", "The configured repository is not selected on Connectors. Select it there to collect."],
+  ["connector_repository_not_selected", "This repository is not selected for collection. Select it under Repositories, or on Connectors."],
+  ["repository_required", "More than one repository is selected. Choose which one to use."],
+  ["repository_not_accessible", "GitHub no longer lists this repository. Verify repositories again, or choose another."],
+  ["invalid_scope_entry", "The Program scope entry is not in scope today. Choose another entry."],
 ]);
 
 /** Why a connector refuses a new collection, from the inventory. */

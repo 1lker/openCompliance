@@ -111,7 +111,7 @@ pub(crate) enum Health {
 }
 
 impl Health {
-    fn from_recorded(state: HealthState) -> Self {
+    pub(crate) fn from_recorded(state: HealthState) -> Self {
         match state {
             HealthState::Verified => Self::Healthy,
             HealthState::Degraded => Self::Degraded,
@@ -248,6 +248,9 @@ pub(crate) struct Connector {
 pub(crate) struct Bootstrap {
     pub(crate) provider: Provider,
     pub(crate) resources: Vec<String>,
+    /// GitHub repositories selected by ID: then they are the selection, which the
+    /// repository decisions change and the inventory only shows.
+    pub(crate) selected_by_id: bool,
     pub(crate) secret: SecretReference,
     pub(crate) runtime_changes: bool,
     /// The one resource runs read, when the provider reads only one of its selection.
@@ -267,7 +270,10 @@ pub(crate) fn selects(resources: &[String], resource: &str) -> bool {
 impl Bootstrap {
     /// The selection and secret reference in force: the inventory's, else the bootstrap's.
     pub(crate) fn effective(&self, row: Option<&store::Row>) -> (Vec<String>, SecretReference) {
-        let resources = row.map_or_else(|| self.resources.clone(), |row| row.resources.clone());
+        let resources = match row {
+            Some(row) if !self.selected_by_id => row.resources.clone(),
+            _ => self.resources.clone(),
+        };
         let secret = row
             .and_then(|row| row.secret_reference.clone())
             .map_or_else(|| self.secret.clone(), SecretReference::file);

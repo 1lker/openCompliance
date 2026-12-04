@@ -98,6 +98,9 @@ struct ActivityEvent {
     /// The roster decision: added, removed, excluded or returned.
     #[serde(skip_serializing_if = "Option::is_none")]
     google_roster_decision: Option<String>,
+    /// Current `owner/name` of the GitHub repository a repository decision is about.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    github_repository_name: Option<String>,
 }
 
 impl ActivityEvent {
@@ -179,7 +182,11 @@ pub(crate) async fn list(
                 END AS vendor_name,
                 COALESCE(google_account.primary_email, roster_decision.user_id)
                     AS google_administrator,
-                roster_decision.decision AS google_roster_decision
+                roster_decision.decision AS google_roster_decision,
+                (SELECT repo.full_name FROM github_repositories repo
+                 WHERE (repo.workspace_id, repo.repository_id) = (a.workspace_id, a.github_repository_id)
+                 ORDER BY repo.observed_at DESC NULLS LAST, repo.installation_id DESC
+                 LIMIT 1) AS github_repository_name
          FROM access_events a
          LEFT JOIN audit_engagements engagement
            ON (engagement.workspace_id, engagement.id) = (a.workspace_id, a.audit_engagement_id)

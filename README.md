@@ -275,6 +275,8 @@ python3 scripts/test-oidc.py
 
 See the [self-hosted connector setup guide](docs/connector-setup.md) for bring-your-own Google credentials and optional Doppler injection. Google Workspace collects on a schedule from an operator's one-time consent: Open Compliance keeps an encrypted refresh token, never the token in clear, and disconnecting revokes it at Google.
 
+The GitHub connector collects the repositories an operator selects in the app, not a configured one. `OPEN_COMPLIANCE_GITHUB_REPOSITORY` is read only to upgrade a deployment that collected one repository: the first verification or scheduled job selects that repository by its ID, and collection no longer reads the variable after that. See [Select repositories](docs/connector-setup.md#select-repositories).
+
 ## Roadmap
 
 Edit `apps/web/public/roadmap.json` to update scope and delivery status. Use `relatedPullRequests` to track additional pull requests for the same item. Completion counts use the items marked `done` in that file. The live feed updates PR state, draft labels, and CI summaries. Mark an item done after it ships to the intended release or deployment, including work that passes through intermediate branches in a PR stack.

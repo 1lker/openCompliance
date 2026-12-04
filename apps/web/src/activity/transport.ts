@@ -27,6 +27,8 @@ export type ActivityEvent = Omit<components["schemas"]["ActivityEvent"], "member
   vendorName: string | null;
   googleAdministrator: string | null;
   googleRosterDecision: GoogleRosterDecisionRecord | null;
+  /** The current `owner/name` of the GitHub repository a repository decision is about. */
+  githubRepositoryName: string | null;
 };
 /** What an operator decided about a Google Workspace administrator. */
 export type GoogleRosterDecisionRecord = "added" | "removed" | "excluded" | "returned";
@@ -148,7 +150,7 @@ function optionalText(value: unknown): string | null {
 }
 
 /** Names and the recorded reason the server adds to audit engagement and vendor read events. */
-function decodeAuditDetails({ auditEngagementTitle, reviewerDisplayName, accessChangeReason, accessEndsOn, vendorName }: Record<string, unknown>) {
+function decodeAuditDetails({ auditEngagementTitle, reviewerDisplayName, accessChangeReason, accessEndsOn, vendorName, githubRepositoryName }: Record<string, unknown>) {
   const endsOn = optionalText(accessEndsOn);
   if (endsOn !== null && !/^\d{4}-\d{2}-\d{2}$/.test(endsOn)) throw new Error("Invalid activity detail");
   return {
@@ -157,6 +159,7 @@ function decodeAuditDetails({ auditEngagementTitle, reviewerDisplayName, accessC
     accessChangeReason: optionalText(accessChangeReason),
     accessEndsOn: endsOn,
     vendorName: optionalText(vendorName),
+    githubRepositoryName: optionalText(githubRepositoryName),
   };
 }
 

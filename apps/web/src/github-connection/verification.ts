@@ -6,6 +6,9 @@ export type VerificationScope = VerifyConnection["requestBody"]["content"]["appl
 export type VerificationResult = VerifyConnection["responses"][200]["content"]["application/json"];
 type CoverageWindow = components["schemas"]["CoverageWindow"];
 
+/** Upper bound for one verification request: a little above the server's own limit on the GitHub calls. */
+export const VERIFICATION_TIMEOUT_MS = 35_000;
+
 const providerMessages = new Map([
   ["source_rate_limited", "GitHub rate limited the request. Try again later."],
   ["source_scope_unavailable", "The GitHub App could not verify access to the configured repository with the required read permissions."],
@@ -27,7 +30,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function isTimestamp(value: unknown): value is string {
+export function isTimestamp(value: unknown): value is string {
   return typeof value === "string"
     && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|[+-]\d{2}:\d{2})$/.test(value)
     && Number.isFinite(Date.parse(value));

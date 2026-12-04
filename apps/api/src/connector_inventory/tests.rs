@@ -269,7 +269,7 @@ async fn finish(pool: &sqlx::PgPool, workspace: &str, complete: bool, used: Opti
         "source_authentication_failed"
     };
     let mut tx = pool.begin().await.unwrap();
-    github::finish_run(&mut tx, workspace, complete, Some(reason), used)
+    github::finish_job(&mut tx, workspace, &[(complete, Some(reason))], used)
         .await
         .unwrap();
     tx.commit().await.unwrap();
@@ -400,11 +400,10 @@ async fn partial_collection_is_degraded_and_does_not_advance_the_last_complete_r
     )
     .await;
     let mut tx = test.pool.begin().await.unwrap();
-    github::finish_run(
+    github::finish_job(
         &mut tx,
         &test.workspace,
-        false,
-        Some("source_rate_limited"),
+        &[(false, Some("source_rate_limited"))],
         None,
     )
     .await
