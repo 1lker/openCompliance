@@ -13,8 +13,8 @@ import type { CoverageFramework } from "./transport";
 
 const FRAMEWORKS_HEADING_ID = "connector-coverage-frameworks";
 
-function Count({ framework, count }: { framework: CoverageFramework; count: number }) {
-  return <Text hasTabularNumbers>{countOf(count, framework.requirementCount)}</Text>;
+function Count({ framework, count, isSupporting }: { framework: CoverageFramework; count: number; isSupporting?: boolean }) {
+  return <Text as="span" type={isSupporting ? "supporting" : undefined} hasTabularNumbers>{countOf(count, framework.requirementCount)}</Text>;
 }
 
 function frameworkName(framework: CoverageFramework) {
@@ -38,9 +38,9 @@ export default function FrameworkCounts({ frameworks, isNarrow }: { frameworks: 
       renderCell: (framework) => (
         <VStack gap={1}>
           {frameworkName(framework)}
-          <Text type="supporting">With an automated test: <Count framework={framework} count={framework.withTest} /></Text>
-          <Text type="supporting">Manual evidence only: <Count framework={framework} count={framework.manualOnly} /></Text>
-          <Text type="supporting">Covered by a test that has run: <Count framework={framework} count={framework.covered} /></Text>
+          <Text type="supporting">With an automated test: <Count framework={framework} count={framework.withTest} isSupporting /></Text>
+          <Text type="supporting">Manual evidence only: <Count framework={framework} count={framework.manualOnly} isSupporting /></Text>
+          <Text type="supporting">Covered by a test that has run: <Count framework={framework} count={framework.covered} isSupporting /></Text>
         </VStack>
       ),
     }]
