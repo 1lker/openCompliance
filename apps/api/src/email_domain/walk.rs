@@ -193,7 +193,7 @@ pub(crate) fn dmarc_candidates(domain: &str) -> Vec<String> {
 }
 
 pub(crate) fn dmarc_name(candidate: &str) -> String {
-    format!("_dmarc.{candidate}")
+    format!("{}{candidate}", records::DMARC_PREFIX)
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

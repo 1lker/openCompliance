@@ -759,6 +759,17 @@ fn domains_and_selectors_are_checked_as_dns_names() {
     assert!(records::selector_valid("s1.mail", "example.com"));
     assert!(!records::selector_valid("go ogle", "example.com"));
     assert!(!records::selector_valid("", "example.com"));
+    // DNS names are at most 253 characters, and the domain's DMARC name adds "_dmarc.".
+    let longest = [
+        "a".repeat(63),
+        "b".repeat(63),
+        "c".repeat(63),
+        "d".repeat(50),
+    ]
+    .join(".")
+        + ".com";
+    assert!(records::domain_valid(&longest));
+    assert!(!records::domain_valid(&format!("e.{longest}")));
 }
 
 #[test]

@@ -26,9 +26,13 @@ fn labels_valid(name: &str) -> bool {
         })
 }
 
-/// A lowercase domain of at least two labels whose last label is not a number.
+/// The prefix of the longest name read for a domain itself: its DMARC record.
+pub(super) const DMARC_PREFIX: &str = "_dmarc.";
+
+/// A lowercase domain of at least two labels whose last label is not a number, short enough
+/// that its DMARC name still fits a DNS name.
 pub(crate) fn domain_valid(name: &str) -> bool {
-    name.len() <= DOMAIN_MAX
+    DMARC_PREFIX.len() + name.len() <= DOMAIN_MAX
         && name.contains('.')
         && labels_valid(name)
         && !name

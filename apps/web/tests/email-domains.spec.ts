@@ -167,6 +167,28 @@ test("starts no schedule until the operator enables it, and offers 24 hours", as
   expect(writes).toEqual([{ method: "PUT", path: "/api/email-domains/schedule", body: { intervalHours: 24 } }]);
 });
 
+test("asks for an international name in its xn-- form and refuses a name too long for its DMARC record", async ({ page }) => {
+  const writes: Array<{ method: string; path: string; body: unknown }> = [];
+  await open(page, empty, writes);
+  await page.getByRole("button", { name: "Add domain" }).click();
+  const drawer = page.getByRole("dialog", { name: "Add domain" });
+  const field = drawer.getByRole("textbox", { name: "Domain" });
+  const add = drawer.getByRole("button", { name: "Add domain" });
+  await field.fill("bücher.de");
+  await expect(add).toBeDisabled();
+  await expect(drawer.getByText("xn--bcher-kva.de", { exact: false })).toBeVisible();
+  await field.fill("xn--bcher-kva.de");
+  await expect(drawer.getByText("xn--bcher-kva.de", { exact: false })).toHaveCount(0);
+  await expect(add).toBeEnabled();
+  // DNS names are at most 253 characters, and the domain's DMARC name adds "_dmarc.".
+  const longest = ["a".repeat(63), "b".repeat(63), "c".repeat(63), "d".repeat(50), "com"].join(".");
+  await field.fill(longest);
+  await expect(add).toBeEnabled();
+  await field.fill(`e.${longest}`);
+  await expect(add).toBeDisabled();
+  expect(writes).toEqual([]);
+});
+
 test("reads in the dark appearance", async ({ page }) => {
   await page.addInitScript(() => {
     window.localStorage.setItem("open-compliance.appearance", JSON.stringify({ mode: "dark", accent: "monochrome" }));
