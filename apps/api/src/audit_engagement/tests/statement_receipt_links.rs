@@ -121,7 +121,7 @@ async fn statement_receipt_links_require_both_frozen_membership_and_exact_engage
     let before = to_bytes(before.into_body(), 128 * 1024).await.unwrap();
     let engagement = |request: &str, checks: Vec<Value>| {
         json!({"workspaceId":workspace,"memberId":"operator",
-        "requestId":request,"title":"Audit","reviewerMemberId":"auditor","periodFrom":"2026-01-01","periodUntil":"2026-02-01",
+        "requestId":request,"title":"Audit","reviewerMemberId":"auditor","periodFrom":"2026-01-01","accessStartsOn":"2026-01-01", "accessEndsOn":"2999-12-31", "periodUntil":"2026-02-01",
         "applicabilityStatementId":statement,"selections":checks})
     };
     let handoff =
@@ -134,6 +134,7 @@ async fn statement_receipt_links_require_both_frozen_membership_and_exact_engage
     )
     .await;
     assert_eq!(status, StatusCode::CREATED, "{granted}");
+    release(&app, &operator, &granted).await;
     let granted_path = handoff(&granted);
     let (status, original) = call(
         &app,
@@ -205,6 +206,7 @@ async fn statement_receipt_links_require_both_frozen_membership_and_exact_engage
     )
     .await;
     assert_eq!(status, StatusCode::CREATED, "{other_revision}");
+    release(&app, &operator, &other_revision).await;
     let (status, scoped) = call(
         &app,
         &handoff(&other_revision),

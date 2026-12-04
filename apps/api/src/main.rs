@@ -218,6 +218,12 @@ pub(crate) struct AppState {
         audit_engagement::github_window_sample::detail,
         audit_engagement::github_window_sample::attach,
         audit_engagement::revoke,
+        audit_engagement::team::invite,
+        audit_engagement::team::remove,
+        audit_engagement::team::release,
+        audit_engagement::team::extend,
+        audit_engagement::team::complete,
+        audit_engagement::team::reopen,
         audit_engagement::read_check,
         audit_engagement::read_report,
         audit_engagement::manual_evidence::read,
@@ -402,6 +408,11 @@ async fn main() -> Result<(), Box<dyn Error>> {
     } else {
         None
     };
+    let audit_access_window = if command.is_none() {
+        audit_engagement::team::configure()?
+    } else {
+        None
+    };
     if command.is_none() {
         vendors::tiering::require_valid()?;
     }
@@ -576,6 +587,9 @@ async fn main() -> Result<(), Box<dyn Error>> {
     }
     if let Some(limit) = control_import {
         router = router.layer(Extension(limit));
+    }
+    if let Some(window) = audit_access_window {
+        router = router.layer(Extension(window));
     }
     let result = axum::serve(listener, router)
         .with_graceful_shutdown(shutdown())
@@ -962,6 +976,30 @@ fn app(state: AppState, web_dist: &Path) -> Router {
         .route(
             "/audit-engagements/{id}/revoke",
             post(audit_engagement::revoke).layer(DefaultBodyLimit::max(1024)),
+        )
+        .route(
+            "/audit-engagements/{id}/reviewers",
+            post(audit_engagement::team::invite).layer(DefaultBodyLimit::max(2 * 1024)),
+        )
+        .route(
+            "/audit-engagements/{id}/reviewers/{memberId}/remove",
+            post(audit_engagement::team::remove).layer(DefaultBodyLimit::max(1024)),
+        )
+        .route(
+            "/audit-engagements/{id}/release",
+            post(audit_engagement::team::release).layer(DefaultBodyLimit::max(1024)),
+        )
+        .route(
+            "/audit-engagements/{id}/access",
+            post(audit_engagement::team::extend).layer(DefaultBodyLimit::max(16 * 1024)),
+        )
+        .route(
+            "/audit-engagements/{id}/complete",
+            post(audit_engagement::team::complete).layer(DefaultBodyLimit::max(1024)),
+        )
+        .route(
+            "/audit-engagements/{id}/reopen",
+            post(audit_engagement::team::reopen).layer(DefaultBodyLimit::max(16 * 1024)),
         )
         .route(
             "/audit-engagements/{id}/checks/{check_id}/revisions/{digest}",

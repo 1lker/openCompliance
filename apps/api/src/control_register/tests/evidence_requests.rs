@@ -223,11 +223,20 @@ async fn assigned_evidence_requests_preserve_old_scope_and_accept_one_custody_su
 
     let evidence_id = submitted["submission"]["evidence"]["id"].as_str().unwrap();
     let audit = json!({"workspaceId":workspace,"memberId":"issuer","requestId":"review-custody","title":"Custody review",
-        "reviewerMemberId":"reviewer","periodFrom":"2026-01-01","periodUntil":"2026-02-01","selections":[],
+        "reviewerMemberId":"reviewer","periodFrom":"2026-01-01","accessStartsOn":"2026-01-01", "accessEndsOn":"2999-12-31", "periodUntil":"2026-02-01","selections":[],
         "manualEvidenceSelections":[{"controlId":control,"manualEvidenceId":evidence_id}]});
     let (status, engagement) =
         call(&app, "/api/audit-engagements", Some(&issuer), Some(audit)).await;
     assert_eq!(status, StatusCode::CREATED, "{engagement}");
+    let release = format!(
+        "/api/audit-engagements/{}/release",
+        engagement["id"].as_str().unwrap()
+    );
+    let binding = json!({"workspaceId":workspace,"memberId":"issuer"});
+    assert_eq!(
+        call(&app, &release, Some(&issuer), Some(binding)).await.0,
+        StatusCode::OK
+    );
     assert_eq!(call(&app, &path, Some(&reviewer), None).await, hidden);
     let export = format!(
         "/api/audit-engagements/{}/export",

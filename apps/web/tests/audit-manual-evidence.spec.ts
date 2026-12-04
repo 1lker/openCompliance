@@ -2,12 +2,13 @@ import { mockPeriodPreview } from "./periodPreviewMock";
 import { expect, test, type Page } from "@playwright/test";
 import type { components } from "../src/generated/schema";
 import { scanAccessibility } from "./support/accessibility";
+import { releasedTeam } from "./support/auditTeam";
 import { routeChecks } from "./support/checkRoutes";
 
 const operator = { workspaceId: "alpha", memberId: "operator", role: "operator" } as const;
 const reviewer = { workspaceId: "alpha", memberId: "auditor", role: "reviewer" } as const;
 const engagement = {
-  id: "audit-1", workspaceId: "alpha", title: "Access review assessment", reviewerMemberId: "auditor",
+  id: "audit-1", workspaceId: "alpha", title: "Access review assessment", ...releasedTeam,
   createdByMemberId: "operator", periodFrom: "2026-11-01", periodUntil: "2026-12-01", periodState: "ended", createdAt: "2026-12-02T12:00:00Z",
 } satisfies components["schemas"]["AuditEngagement"];
 const control = {
@@ -68,13 +69,13 @@ test("operator pins scoped manual evidence explicitly and preserves the exact cr
   }));
 
   await page.goto("/?view=engagements");
-  await page.getByRole("button", { name: "New engagement", exact: true }).click();
-  const form = page.getByRole("region", { name: "Create audit engagement", exact: true });
+  await page.getByRole("button", { name: "Create engagement", exact: true }).click();
+  const form = page.getByRole("dialog", { name: "Create audit engagement" });
   await form.getByLabel("Engagement title").fill(engagement.title);
-  await form.getByRole("combobox", { name: "Reviewer member ID" }).click();
-  await page.getByRole("option", { name: reviewer.memberId, exact: true }).click();
-  await form.getByLabel("Period start (UTC, inclusive)").fill(engagement.periodFrom);
-  await form.getByLabel("Period end (UTC, exclusive)").fill(engagement.periodUntil);
+  await form.getByLabel("Audit period start").fill(engagement.periodFrom);
+  await form.getByLabel("Audit period end").fill(engagement.periodUntil);
+  await form.getByLabel("Access starts").fill("2026-12-01");
+  await form.getByLabel("Access ends").fill("2027-12-31");
   expect(controlsReads).toBe(0);
   await form.getByRole("radio", { name: "Manual evidence", exact: true }).click();
   const choices = form.getByRole("region", { name: "Manual evidence choices", exact: true });
@@ -99,7 +100,7 @@ test("operator pins scoped manual evidence explicitly and preserves the exact cr
   expect(writes[1]).toEqual(writes[0]);
   expect(writes[1]).toEqual({
     workspaceId: operator.workspaceId, memberId: operator.memberId,
-    requestId: expect.stringMatching(/^eng-/), reviewerMemberId: reviewer.memberId,
+    requestId: expect.stringMatching(/^eng-/), accessStartsOn: "2026-12-01", accessEndsOn: "2027-12-31",
     title: engagement.title, periodFrom: engagement.periodFrom, periodUntil: engagement.periodUntil,
     selections: [], manualEvidenceSelections: [{ controlId: "12", manualEvidenceId: "23" }],
   });
@@ -200,10 +201,12 @@ test("a failed period check keeps Review disabled with a retry, then enables it"
   }));
 
   await page.goto("/?view=engagements");
-  await page.getByRole("button", { name: "New engagement", exact: true }).click();
-  const form = page.getByRole("region", { name: "Create audit engagement", exact: true });
-  await form.getByLabel("Period start (UTC, inclusive)").fill(engagement.periodFrom);
-  await form.getByLabel("Period end (UTC, exclusive)").fill(engagement.periodUntil);
+  await page.getByRole("button", { name: "Create engagement", exact: true }).click();
+  const form = page.getByRole("dialog", { name: "Create audit engagement" });
+  await form.getByLabel("Audit period start").fill(engagement.periodFrom);
+  await form.getByLabel("Audit period end").fill(engagement.periodUntil);
+  await form.getByLabel("Access starts").fill("2026-12-01");
+  await form.getByLabel("Access ends").fill("2027-12-31");
   await form.getByRole("radio", { name: "Manual evidence", exact: true }).click();
   const choices = form.getByRole("region", { name: "Manual evidence choices", exact: true });
   await choices.getByRole("button", { name: `Browse manual evidence for ${control.title}` }).click();

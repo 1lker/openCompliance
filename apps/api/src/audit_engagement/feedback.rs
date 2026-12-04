@@ -15,6 +15,7 @@ use utoipa::ToSchema;
 use super::{
     AccessMode, AuditEngagement, AuditSelection, AuditTarget, EngagementActor, PAGE_SIZE, actor,
     conflict, engagement_in_scope, event, invalid, not_found, selected_check, selected_report,
+    team,
 };
 use crate::{
     ApiError, ApiFailure, AppState,
@@ -26,6 +27,9 @@ use crate::{
 const EVENT_FIELDS: &str = "
     id::text AS id, follow_up_id::text AS follow_up_id, kind, disposition, message,
     author_member_id, author_role, recorded_at,
+    (SELECT p.display_name FROM workspace_member_profiles p
+     WHERE p.workspace_id = audit_engagement_feedback.workspace_id
+       AND p.member_id = audit_engagement_feedback.author_member_id) AS author_display_name,
     CASE WHEN check_id IS NOT NULL THEN
         jsonb_build_object('kind', 'check', 'checkId', check_id, 'evidenceRevisionDigest', evidence_revision_digest)
     WHEN finding_id IS NOT NULL THEN
@@ -171,6 +175,9 @@ pub(crate) struct AuditFeedbackEvent {
     disposition: Option<Disposition>,
     message: Option<String>,
     author_member_id: String,
+    /// Display name of the member who recorded the entry, when their profile has one.
+    #[schema(required = true)]
+    author_display_name: Option<String>,
     author_role: Role,
     recorded_at: DateTime<Utc>,
 }
@@ -285,7 +292,7 @@ pub(crate) async fn thread(
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Origin or actor binding refused", body = ApiError),
         (status = 404, description = "Engagement, selection, or follow-up unavailable in this scope", body = ApiError),
-        (status = 409, description = "Request ID conflict or follow-up already resolved", body = ApiError)
+        (status = 409, description = "Request ID conflict, follow-up already resolved, or the engagement is completed", body = ApiError)
     )
 )]
 pub(crate) async fn record(
@@ -308,6 +315,7 @@ pub(crate) async fn record(
     if engagement.revoked_at.is_some() {
         return Err(not_found());
     }
+    team::require_not_completed(&engagement)?;
     let encoded = serde_json::to_vec(&input.action).map_err(|_| invalid())?;
     let digest: [u8; 32] = Sha256::digest(encoded).into();
     let prior = sqlx::query_as::<_, (i64, Vec<u8>)>(

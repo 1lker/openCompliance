@@ -9,6 +9,7 @@ import {
   isAuditEngagement,
   isAuditFeedbackEvent,
   isAuditSelection,
+  isEngagementReviewer,
   isExternalFinding,
   isExternalReport,
   isMember,
@@ -85,7 +86,7 @@ function isManualSelection(value: unknown): value is ManualEvidenceSelection {
     && typeof value.manualEvidenceId === "string" && id.test(value.manualEvidenceId);
 }
 
-async function parseErrorResponse(response: Response): Promise<EngagementApiError> {
+export async function parseErrorResponse(response: Response): Promise<EngagementApiError> {
   let code: string | undefined;
   let refused: RecordPeriod[] = [];
   try {
@@ -102,7 +103,7 @@ async function parseErrorResponse(response: Response): Promise<EngagementApiErro
   return new EngagementApiError(response.status, code, refused);
 }
 
-async function fetchJson(path: string, init: RequestInit): Promise<unknown> {
+export async function fetchJson(path: string, init: RequestInit): Promise<unknown> {
   const response = await fetch(path, { ...init, cache: "no-store" });
   if (!response.ok) {
     throw await parseErrorResponse(response);
@@ -146,8 +147,9 @@ export async function createAuditEngagement(
     throw new Error("Invalid created audit engagement");
   }
   if (payload.workspaceId !== input.workspaceId || payload.createdByMemberId !== input.memberId
-    || payload.reviewerMemberId !== input.reviewerMemberId || payload.title !== input.title
-    || payload.periodFrom !== input.periodFrom || payload.periodUntil !== input.periodUntil) throw new ControlScopeError();
+    || payload.title !== input.title || payload.periodFrom !== input.periodFrom || payload.periodUntil !== input.periodUntil) {
+    throw new ControlScopeError();
+  }
   return payload;
 }
 
@@ -169,7 +171,9 @@ export async function getAuditEngagement(
     || (payload.manualEvidenceSelections !== undefined
       && (!Array.isArray(payload.manualEvidenceSelections)
         || payload.selections.length + payload.manualEvidenceSelections.length > 50
-        || !payload.manualEvidenceSelections.every(isManualSelection)))) {
+        || !payload.manualEvidenceSelections.every(isManualSelection)))
+    || (payload.reviewers !== undefined
+      && (!Array.isArray(payload.reviewers) || !payload.reviewers.every(isEngagementReviewer)))) {
     throw new Error("Invalid audit engagement detail");
   }
   const githubWindowSample = payload.githubWindowSample == null ? undefined : decodeSavedWindowSample(
@@ -196,6 +200,7 @@ export async function getAuditEngagement(
     access: payload.access,
     engagement: payload.engagement,
     selections: payload.selections,
+    reviewers: payload.reviewers ?? [],
     manualEvidenceSelections: payload.manualEvidenceSelections,
     ...(prowlerEvidence && { prowlerEvidence }),
     ...(payload.applicabilityStatement == null ? {} : { applicabilityStatement: decodeStatement(payload.applicabilityStatement) }),

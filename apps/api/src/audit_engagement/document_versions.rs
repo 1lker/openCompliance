@@ -191,7 +191,8 @@ pub(crate) async fn download(
         (status = 400, description = "Invalid input", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Origin or actor binding refused", body = ApiError),
-        (status = 404, description = "Engagement or selected version unavailable in this scope", body = ApiError)
+        (status = 404, description = "Engagement or selected version unavailable in this scope", body = ApiError),
+        (status = 409, description = "The engagement is completed", body = ApiError)
     )
 )]
 pub(crate) async fn withdraw(
@@ -206,6 +207,7 @@ pub(crate) async fn withdraw(
     let document = positive_id(&document_id)?;
     let version = i32::try_from(positive_id(&version)?).map_err(|_| invalid())?;
     let engagement = engagement_in_scope(&mut tx, &member, &id, true).await?;
+    super::team::require_not_completed(&engagement)?;
     sqlx::query(
         "UPDATE audit_engagement_document_versions
          SET withdrawn_at = statement_timestamp(), withdrawn_by_member_id = $5

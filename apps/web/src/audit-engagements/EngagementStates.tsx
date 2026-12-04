@@ -1,12 +1,32 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
+import { formatDate } from "../ui/format";
+import { DateText } from "../ui/DateText";
 import { DueText, TimeNoteText } from "../ui/status/DueText";
-import { LifecycleText } from "../ui/status/LifecycleText";
-import type { GoverningDateKind, PeriodState, RecordPeriod } from "./types";
+import { lifecycleEntry, LifecycleText } from "../ui/status/LifecycleText";
+import type { AuditEngagement, GoverningDateKind, PeriodState, RecordPeriod } from "./types";
 
-/** Whether the engagement is open to its reviewer. Independent of where its period stands. */
-export function EngagementAccessState({ revoked }: { revoked: boolean }) {
-  return <LifecycleText kind="engagement" state={revoked ? "revoked" : "active"} />;
+type StatedEngagement = Pick<AuditEngagement, "state" | "accessStartsOn">;
+
+/** The engagement's state as words, for labels that cannot hold a `<time>`. */
+export function engagementStateText({ state, accessStartsOn }: StatedEngagement) {
+  const { label } = lifecycleEntry("engagement", state);
+  return state === "access_scheduled" && accessStartsOn ? `${label} · access from ${formatDate(accessStartsOn)}` : label;
+}
+
+/**
+ * Where the engagement stands for its audit team, as the server judged it. A released engagement
+ * whose access has not started yet says when it starts.
+ */
+export function EngagementLifecycleState({ engagement }: { engagement: StatedEngagement }) {
+  const scheduled = engagement.state === "access_scheduled" && engagement.accessStartsOn;
+  return (
+    <LifecycleText
+      kind="engagement"
+      state={engagement.state}
+      detail={scheduled ? <>access from <DateText value={scheduled} /></> : undefined}
+    />
+  );
 }
 
 /**

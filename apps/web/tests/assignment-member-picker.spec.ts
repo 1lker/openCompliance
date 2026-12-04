@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { MemberPage } from "../src/assignment-members/transport";
 import { scanAccessibility } from "./support/accessibility";
+import { releasedTeam } from "./support/auditTeam";
 import { routeChecks } from "./support/checkRoutes";
 
 const operatorAccess: WorkspaceAccess = {
@@ -426,7 +427,7 @@ test("enforces returned-member-only submission, requestId idempotency, immediate
         id: "eng-new",
         workspaceId: "alpha",
         title: body.title,
-        reviewerMemberId: body.reviewerMemberId,
+        ...releasedTeam, accessStartsOn: body.accessStartsOn, accessEndsOn: body.accessEndsOn,
         periodFrom: body.periodFrom,
         periodUntil: body.periodUntil,
         createdByMemberId: "alpha-operator",
@@ -444,7 +445,7 @@ test("enforces returned-member-only submission, requestId idempotency, immediate
         id: "eng-new",
         workspaceId: "alpha",
         title: "Picker engagement",
-        reviewerMemberId: "alpha-auditor",
+        ...releasedTeam,
         periodFrom: "2026-01-10",
         periodUntil: "2026-01-20",
         createdByMemberId: "alpha-operator",
@@ -478,28 +479,22 @@ test("enforces returned-member-only submission, requestId idempotency, immediate
   expect(findingRequests[0]?.requestId).toBe(findingRequests[1]?.requestId);
   await expect(page.getByRole("heading", { name: "Assign external finding", exact: true })).toHaveCount(0);
 
-  // 2. New engagement blocks operator-as-reviewer, requires returned reviewer, preserves requestId & retires immediately.
+  // 2. A new engagement preserves its requestId across a retry and retires its drawer immediately.
   await page.goto("/?view=engagements");
-  await page.getByRole("button", { name: "New engagement", exact: true }).click();
-  await page.getByLabel("Engagement title").fill("Picker engagement");
-  await page.getByLabel("Period start (UTC, inclusive)").fill("2026-01-10");
-  await page.getByLabel("Period end (UTC, exclusive)").fill("2026-01-20");
-  await page.getByRole("button", { name: "Select Production change approval" }).click();
-
-  const reviewerTrigger = page.getByRole("combobox", { name: /Reviewer member ID/i });
-  await reviewerTrigger.click();
-  await page.getByRole("option", { name: "alpha-operator", exact: true }).click();
-  await expect(page.getByText("Reviewer must be a different member from the operator.").first()).toBeVisible();
-  await expect(page.getByRole("button", { name: "Create engagement", exact: true })).toBeDisabled();
-
-  await reviewerTrigger.click();
-  await page.getByRole("option", { name: "alpha-auditor", exact: true }).click();
   await page.getByRole("button", { name: "Create engagement", exact: true }).click();
-  await expect(page.getByText("Could not create the audit engagement. Try again.")).toBeVisible();
-  await page.getByRole("button", { name: "Create engagement", exact: true }).click();
+  const drawer = page.getByRole("dialog", { name: "Create audit engagement" });
+  await drawer.getByLabel("Engagement title").fill("Picker engagement");
+  await drawer.getByLabel("Audit period start").fill("2026-01-10");
+  await drawer.getByLabel("Audit period end").fill("2026-01-20");
+  await drawer.getByLabel("Access starts").fill("2026-12-01");
+  await drawer.getByLabel("Access ends").fill("2027-12-31");
+  await drawer.getByRole("button", { name: "Select Production change approval" }).click();
+  await drawer.getByRole("button", { name: "Create engagement", exact: true }).click();
+  await expect(drawer.getByText("Could not create the audit engagement. Try again.")).toBeVisible();
+  await drawer.getByRole("button", { name: "Create engagement", exact: true }).click();
   expect(engagementRequests).toHaveLength(2);
   expect(engagementRequests[0]?.requestId).toBe(engagementRequests[1]?.requestId);
-  await expect(page.getByRole("heading", { name: "Create audit engagement", exact: true })).toHaveCount(0);
+  await expect(drawer).toHaveCount(0);
 });
 
 test("discards cached records and clears selections on 401, 403, and access mismatch", async ({ page }) => {

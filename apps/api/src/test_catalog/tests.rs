@@ -282,9 +282,9 @@ async fn select_for_reviewer(pool: &PgPool, workspace: &str, reviewer: &str, che
     for statement in [
         "INSERT INTO audit_engagements
              (workspace_id, id, title, period_from, period_until, reviewer_member_id,
-              created_by_member_id, request_id, request_digest)
+              created_by_member_id, request_id, request_digest, released_at, released_by_member_id)
          VALUES ($1, $2, 'Northwind 2026 SOC 2 audit', '2026-01-01', '2027-01-01', $3,
-                 'operator', $2, decode(repeat('a', 64), 'hex'))",
+                 'operator', $2, decode(repeat('a', 64), 'hex'), statement_timestamp(), 'operator')",
         "INSERT INTO audit_engagement_reviewers (workspace_id, engagement_id, member_id)
          VALUES ($1, $2, $3)",
     ] {
@@ -1081,8 +1081,11 @@ async fn reviewers_see_only_selected_records_and_testers_and_participants_are_re
     .execute(&pool)
     .await
     .unwrap();
-    let (_, catalog) = get(&app, "/api/test-catalog", &reviewer).await;
-    assert_eq!(catalog["entries"], json!([]));
+    // The reviewer's only engagement is revoked, so their audit access has ended.
+    assert_eq!(
+        get(&app, "/api/test-catalog", &reviewer).await,
+        (StatusCode::UNAUTHORIZED, json!({"error":"access_ended"}))
+    );
 }
 
 #[tokio::test]
