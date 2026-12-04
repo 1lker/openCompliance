@@ -1,12 +1,7 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { Drawer, DrawerHeader } from "@astryxdesign/core/Drawer";
-import { FormLayout } from "@astryxdesign/core/FormLayout";
-import { HStack } from "@astryxdesign/core/HStack";
-import { Layout, LayoutContent, LayoutFooter } from "@astryxdesign/core/Layout";
-import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { useEffect, useState } from "react";
+import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { CitationWarning, DraftSources } from "./DraftSources";
 import type { CheckDraft, DraftDecision } from "./transport";
 import type { DraftFailure } from "./useCheckDraft";
@@ -49,40 +44,23 @@ export function ReviewDraftDrawer({
   };
 
   return (
-    <Drawer isOpen={isOpen} onOpenChange={(open) => { if (!open) close(); }} label="Review follow-up request" purpose="form"
-      experimental={{ isFullWidthOnMobile: true }}>
-      <Layout
-        header={(
-          <DrawerHeader title="Review follow-up request"
-            subtitle="Edit the request, then approve or dismiss it. The check result and the auditor's review do not change."
-            onOpenChange={(open) => { if (!open) close(); }} />
-        )}
-        content={(
-          <LayoutContent>
-            <FormLayout defaultOptionality="required">
-              {failure && <Banner status="error" role="alert" title={FAILURE_TEXT[failure]} />}
-              <TextArea label="Request" value={text} onChange={setText} rows={6} isDisabled={working}
-                description="The text the evidence owner receives. Saving keeps every earlier version." />
-              <CitationWarning draft={draft} />
-              <DraftSources draft={draft} />
-            </FormLayout>
-          </LayoutContent>
-        )}
-        footer={(
-          <LayoutFooter hasDivider>
-            <HStack gap={2} wrap="wrap" vAlign="center">
-              <Button label="Approve" variant="primary" isDisabled={missing !== "" || working} isLoading={busy === "approve"}
-                onClick={() => onDecide("approve", changed ? trimmed : undefined)} />
-              <Button label="Save changes" variant="secondary" isDisabled={!changed || !trimmed || working} isLoading={busy === "edit"}
-                onClick={() => onDecide("edit", trimmed)} />
-              <Button label="Dismiss" variant="secondary" isDisabled={working} isLoading={busy === "dismiss"}
-                onClick={() => onDecide("dismiss")} />
-              <Button label="Cancel" variant="ghost" isDisabled={working} onClick={close} />
-              {missing && <Text type="supporting">{missing}</Text>}
-            </HStack>
-          </LayoutFooter>
-        )}
-      />
-    </Drawer>
+    <FormDrawer isOpen={isOpen} title="Review follow-up request"
+      subtitle="Edit the request, then approve or dismiss it. The check result and the auditor's review do not change."
+      onClose={close} onSubmit={() => onDecide("approve", changed ? trimmed : undefined)} submitLabel="Approve"
+      isSubmitting={busy === "approve"} isSubmitDisabled={working} disabledReason={missing || undefined}
+      error={failure ? FAILURE_TEXT[failure] : undefined}
+      secondaryActions={(
+        <>
+          <Button label="Save changes" variant="secondary" isDisabled={!changed || !trimmed || working} isLoading={busy === "edit"}
+            onClick={() => onDecide("edit", trimmed)} />
+          <Button label="Dismiss" variant="secondary" isDisabled={working} isLoading={busy === "dismiss"}
+            onClick={() => onDecide("dismiss")} />
+        </>
+      )}>
+      <TextArea label="Request" value={text} onChange={setText} rows={6} isDisabled={working}
+        description="The text the evidence owner receives. Saving keeps every earlier version." />
+      <CitationWarning draft={draft} />
+      <DraftSources draft={draft} />
+    </FormDrawer>
   );
 }

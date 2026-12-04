@@ -1,9 +1,5 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { Drawer, DrawerHeader } from "@astryxdesign/core/Drawer";
-import { FormLayout } from "@astryxdesign/core/FormLayout";
 import { HStack } from "@astryxdesign/core/HStack";
-import { Layout, LayoutContent, LayoutFooter } from "@astryxdesign/core/Layout";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { VStack } from "@astryxdesign/core/VStack";
@@ -15,6 +11,7 @@ import {
 } from "../connector-remediation/transport";
 import { failureOf, type Assignment, type WriteFailure } from "../connector-remediation/useConnectorRemediation";
 import { createRequestId } from "../external-findings/helpers";
+import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { Person } from "../ui/Person";
 import { DueText } from "../ui/status/DueText";
 import { LifecycleText } from "../ui/status/LifecycleText";
@@ -187,32 +184,12 @@ function CloseItemDrawer({ taskId, access, onClose, onClosed, onAccessChange }: 
     }
   }
 
-  const dismiss = (next: boolean) => { if (!next && !busy) onClose(); };
   return (
-    <Drawer isOpen onOpenChange={dismiss} label="Close item" purpose="form" experimental={{ isFullWidthOnMobile: true }}>
-      <Layout
-        header={<DrawerHeader title="Close item" subtitle="No check run can close a vendor finding. Record why it can close."
-          onOpenChange={dismiss} />}
-        content={(
-          <LayoutContent>
-            <FormLayout defaultOptionality="required">
-              {failure && <Banner status="error" role="alert" title={CLOSE_FAILURE[failure]} />}
-              <TextArea label="Note" value={note} onChange={setNote} rows={4} isRequired isDisabled={busy}
-                description="Kept with the item and shown on the finding." />
-            </FormLayout>
-          </LayoutContent>
-        )}
-        footer={(
-          <LayoutFooter hasDivider>
-            <HStack gap={2} justify="end" vAlign="center" wrap="wrap">
-              {missing && <Text type="supporting" color="secondary">{missing}</Text>}
-              <Button label="Cancel" variant="ghost" isDisabled={busy} onClick={onClose} />
-              <Button label="Close item" variant="primary" isDisabled={missing !== null || busy} isLoading={busy}
-                onClick={() => void submit()} />
-            </HStack>
-          </LayoutFooter>
-        )}
-      />
-    </Drawer>
+    <FormDrawer title="Close item" subtitle="No check run can close a vendor finding. Record why it can close."
+      onClose={onClose} onSubmit={() => void submit()} submitLabel="Close item" isSubmitting={busy}
+      disabledReason={missing ?? undefined} error={failure ? CLOSE_FAILURE[failure] : undefined}>
+      <TextArea label="Note" value={note} onChange={setNote} rows={4} isRequired isDisabled={busy}
+        description="Kept with the item and shown on the finding." />
+    </FormDrawer>
   );
 }

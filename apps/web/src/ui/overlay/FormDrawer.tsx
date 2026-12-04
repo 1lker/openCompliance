@@ -8,15 +8,18 @@ import { Layout, LayoutContent, LayoutFooter } from "@astryxdesign/core/Layout";
 import { SizeProvider, type ElementSize } from "@astryxdesign/core/SizeContext";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
-import { useState, type ReactNode, type RefObject, type SyntheticEvent } from "react";
+import { useEffect, useState, type ReactNode, type RefObject, type SyntheticEvent } from "react";
+import { clearToasts } from "../feedback";
+import { WIDE_DRAWER_MIN_WIDTH_REM } from "./widths";
 
 /** Our own checks and messages run on submit, so the browser's native bubbles stay out of the way. VStack types no form attributes. */
 const noValidate: Record<string, unknown> = { noValidate: true };
 
 /**
  * The drawer every create and edit uses (DESIGN.md 1.6). `default` keeps the Astryx width, `wide` is
- * half the viewport. The footer is the same everywhere: end-aligned, the reason the primary is
- * disabled, a ghost Cancel, any secondary actions, then the one primary.
+ * half the viewport and never narrower than `default`. The footer is the same everywhere: the reason the
+ * primary is disabled on its own line, then one end-aligned row: a ghost Cancel, any secondary actions,
+ * the one primary.
  */
 export function FormDrawer({
   title, subtitle, size = "default", isOpen = true, onClose, onSubmit, submitLabel, isSubmitting,
@@ -35,7 +38,7 @@ export function FormDrawer({
   isDirty?: boolean;
   /** A failure that belongs to no field. */
   error?: string;
-  /** What is missing. It shows beside the buttons and keeps the primary from submitting. */
+  /** What is missing. It shows above the buttons and keeps the primary from submitting. */
   disabledReason?: string;
   /** Keeps the primary from submitting while something loads and nothing is missing. */
   isSubmitDisabled?: boolean;
@@ -50,6 +53,7 @@ export function FormDrawer({
 }) {
   const [confirming, setConfirming] = useState(false);
   const blocked = Boolean(disabledReason) || isSubmitDisabled;
+  useEffect(() => { if (isOpen) clearToasts(); }, [isOpen]);
 
   function requestClose() {
     if (isSubmitting) return;
@@ -63,7 +67,7 @@ export function FormDrawer({
   }
 
   return (
-    <Drawer isOpen={isOpen} label={title} purpose="form" side="end" width={size === "wide" ? "50%" : undefined}
+    <Drawer isOpen={isOpen} label={title} purpose="form" side="end" width={size === "wide" ? `max(50%, ${WIDE_DRAWER_MIN_WIDTH_REM}rem)` : undefined}
       experimental={{ isFullWidthOnMobile: true }} onOpenChange={(open) => { if (!open) requestClose(); }}>
       <VStack as="form" ref={formRef} height="100%" onSubmit={submit} onChange={onFormChange} {...noValidate}>
         <SizeProvider value={controlSize ?? null}>
@@ -79,14 +83,16 @@ export function FormDrawer({
             )}
             footer={(
               <LayoutFooter hasDivider>
-                <HStack gap={2} justify="end" vAlign="center" wrap="wrap">
-                  {disabledReason && <Text type="supporting">{disabledReason}</Text>}
-                  <Button label="Cancel" variant="ghost" isDisabled={isSubmitting} onClick={requestClose} />
-                  {secondaryActions}
-                  {onSubmit && submitLabel && (
-                    <Button type="submit" label={submitLabel} variant="primary" isLoading={isSubmitting} isDisabled={blocked} />
-                  )}
-                </HStack>
+                <VStack gap={2}>
+                  {disabledReason && <Text type="supporting" role="status">{disabledReason}</Text>}
+                  <HStack gap={2} justify="end" vAlign="center" wrap="wrap">
+                    <Button label="Cancel" variant="ghost" isDisabled={isSubmitting} onClick={requestClose} />
+                    {secondaryActions}
+                    {onSubmit && submitLabel && (
+                      <Button type="submit" label={submitLabel} variant="primary" isLoading={isSubmitting} isDisabled={blocked} />
+                    )}
+                  </HStack>
+                </VStack>
               </LayoutFooter>
             )}
           />

@@ -2,17 +2,14 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import type { ISODateString } from "@astryxdesign/core/Calendar";
 import { Divider } from "@astryxdesign/core/Divider";
-import { Drawer, DrawerHeader } from "@astryxdesign/core/Drawer";
-import { HStack } from "@astryxdesign/core/HStack";
 import { Selector } from "@astryxdesign/core/Selector";
-import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { VStack } from "@astryxdesign/core/VStack";
-import { useCallback, useMemo, useRef, useState, type FormEvent } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import type { Statement } from "../applicability-statements/transport";
 import { ControlScopeError } from "../controls/transport";
 import { DateField } from "../ui/DateField";
+import { FormDrawer } from "../ui/overlay/FormDrawer";
 import CreateEngagementWindow from "./CreateEngagementWindow";
 import { CreateEngagementSelectionPicker } from "./CreateEngagementSelectionPicker";
 import EngagementStatementPicker from "./EngagementStatementPicker";
@@ -86,17 +83,7 @@ export function CreateEngagementDrawer({ isOpen, ...props }: {
   onCancel: () => void;
   onAuthFailure: (error?: ApiError) => void;
 }) {
-  return (
-    <Drawer isOpen={isOpen} onOpenChange={(open) => { if (!open) props.onCancel(); }} purpose="form"
-      label="Create audit engagement" width={720}>
-      <DrawerHeader
-        title="Create audit engagement"
-        subtitle="The audit team sees it after you release it, during its access window."
-        onOpenChange={(open) => { if (!open) props.onCancel(); }}
-      />
-      {isOpen && <CreateEngagementForm {...props} />}
-    </Drawer>
-  );
+  return isOpen ? <CreateEngagementForm {...props} /> : null;
 }
 
 function CreateEngagementForm({
@@ -288,8 +275,7 @@ function CreateEngagementForm({
   );
   const { getRequestId, rotateRequestId } = useStableRequestId(normalizedKey);
 
-  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  async function handleSubmit() {
     if (!signal || signal.aborted || scopeInvalid.current || submittingRef.current || !canSubmit) return;
 
     submittingRef.current = true;
@@ -369,220 +355,196 @@ function CreateEngagementForm({
   }
 
   return (
-    <VStack gap={0} className="engagements-form-section">
-      <form ref={formRef} onSubmit={(event) => void handleSubmit(event)}>
-        <VStack gap={4} padding={4}>
-          {refused.length > 0 && (
-            <div ref={refusalBannerRef} tabIndex={-1}>
-              <Banner
-                status="warning"
-                role="alert"
-                title={refusalSummary(refused.length)}
-                description="Each refused row is marked with the date that put it outside the period, or as unavailable. Your other input is kept."
-                endContent={(
-                  <Button
-                    label="Go to first refused row"
-                    variant="secondary"
-                    onClick={() => formRef.current?.querySelector<HTMLElement>("[data-refused-row]")?.focus()}
-                  />
-                )}
-              />
-            </div>
-          )}
-          <TextInput
-            label="Engagement title"
-            description="Up to 160 characters."
-            value={title}
-            onChange={setTitle}
-            isRequired
-            isDisabled={submitting}
-            status={
-              title.trim().length > 0 && !titleValid
-                ? { type: "error", message: "Title must be 1 to 160 printable characters." }
-                : undefined
-            }
-          />
-
-          <div className="engagements-period-grid">
-            <DateField
-              label="Audit period start"
-              description="UTC, first included day."
-              value={asDate(periodFrom)}
-              onChange={(next) => setPeriodFrom(next ?? "")}
-              isRequired
-              isDisabled={submitting}
-            />
-            <DateField
-              label="Audit period end"
-              description="UTC, first excluded day."
-              value={asDate(periodUntil)}
-              onChange={(next) => setPeriodUntil(next ?? "")}
-              isRequired
-              isDisabled={submitting}
-              status={
-                isValidIsoDate(periodFrom) && isValidIsoDate(periodUntil) && periodFrom >= periodUntil
-                  ? { type: "error", message: "Period end must be after period start." }
-                  : undefined
-              }
-            />
-          </div>
-
-          <div className="engagements-period-grid">
-            <DateField
-              label="Access starts"
-              description="UTC. The audit team can sign in from this day."
-              value={asDate(accessStartsOn)}
-              onChange={(next) => setAccessStartsOn(next ?? "")}
-              isRequired
-              isDisabled={submitting}
-            />
-            <DateField
-              label="Access ends"
-              description="UTC, last day included. It cannot be in the past."
-              value={asDate(accessEndsOn)}
-              onChange={(next) => setAccessEndsOn(next ?? "")}
-              isRequired
-              isDisabled={submitting}
-              status={
-                isValidIsoDate(accessStartsOn) && isValidIsoDate(accessEndsOn) && accessStartsOn > accessEndsOn
-                  ? { type: "error", message: "Access must end on or after the day it starts." }
-                  : undefined
-              }
-            />
-          </div>
-
-          <Selector
-            label="Lead reviewer"
-            description={reviewerDirectory.status === "error"
-              ? "Reviewers could not be loaded. You can invite the audit team after creating the engagement."
-              : "The lead reviewer can complete the engagement. Invite more reviewers from the engagement."}
-            placeholder={reviewerOptions.length > 0 ? "Choose by name" : "No reviewers in this workspace yet"}
-            options={reviewerOptions}
-            value={leadMemberId}
-            onChange={(value) => setLeadMemberId(value ?? undefined)}
-            isOptional
-            isDisabled={submitting || reviewerOptions.length === 0}
-            width="100%"
-          />
-
-          <Divider />
-
-          <CreateEngagementSelectionPicker
-            periodFrom={periodFrom}
-            periodUntil={periodUntil}
-            selections={canonicalSelections}
-            canonicalSelections={canonicalSelections}
-            manualEvidence={manualEvidence}
-            prowlerEvidence={prowlerEvidence}
-            statementSelected={Boolean(statement)}
-            windowSelected={Boolean(windowSample)}
-            manualEvidencePicker={(
-              <ManualEvidencePicker
-                access={access}
-                periodFrom={periodFrom}
-                periodUntil={periodUntil}
-                selected={manualEvidence}
-                atLimit={selectionCount >= 50}
-                disabled={submitting}
-                onPin={pinManualEvidence}
-                onAuthFailure={guardAccess}
+    <FormDrawer title="Create audit engagement" size="wide"
+      subtitle="The audit team sees it after you release it, during its access window."
+      onClose={onCancel} onSubmit={() => void handleSubmit()} submitLabel="Create engagement" isSubmitting={submitting}
+      isSubmitDisabled={!canSubmit}
+      disabledReason={!canSubmit && missing.length > 0 ? `Add ${missing.join(", ")} to create the engagement.` : undefined}
+      error={submitError || undefined} formRef={formRef}>
+      {refused.length > 0 && (
+        <div ref={refusalBannerRef} tabIndex={-1}>
+          <Banner
+            status="warning"
+            role="alert"
+            title={refusalSummary(refused.length)}
+            description="Each refused row is marked with the date that put it outside the period, or as unavailable. Your other input is kept."
+            endContent={(
+              <Button
+                label="Go to first refused row"
+                variant="secondary"
+                onClick={() => formRef.current?.querySelector<HTMLElement>("[data-refused-row]")?.focus()}
               />
             )}
-            checkState={checkState}
-            findingState={findingState}
-            submitting={submitting}
-            onToggleCheck={(check) => void toggleCheckSelection(check)}
-            onSearchChecks={searchChecks}
-            onLoadMoreChecks={() => void loadMoreChecks()}
-            onLoadFindingReports={(findingId, beforeRevision) => void loadFindingReports(findingId, beforeRevision)}
-            onLoadMoreFindings={() => void loadMoreFindings()}
-            onAddSelection={addSelection}
-            onRemoveSelection={removeSelection}
-            onRemoveManualEvidence={(item) => setPinned((prev) => ({
-              ...prev, manualEvidence: prev.manualEvidence.filter((entry) => entry !== item),
-            }))}
-            onRemoveProwlerEvidence={removeProwlerEvidence}
-            refusals={refusals}
-            onAuthFailure={guardAccess}
           />
+        </div>
+      )}
+      <TextInput
+        label="Engagement title"
+        description="Up to 160 characters."
+        value={title}
+        onChange={setTitle}
+        isRequired
+        isDisabled={submitting}
+        status={
+          title.trim().length > 0 && !titleValid
+            ? { type: "error", message: "Title must be 1 to 160 printable characters." }
+            : undefined
+        }
+      />
 
-          <DocumentVersionPicker
+      <div className="engagements-period-grid">
+        <DateField
+          label="Audit period start"
+          description="UTC, first included day."
+          value={asDate(periodFrom)}
+          onChange={(next) => setPeriodFrom(next ?? "")}
+          isRequired
+          isDisabled={submitting}
+        />
+        <DateField
+          label="Audit period end"
+          description="UTC, first excluded day."
+          value={asDate(periodUntil)}
+          onChange={(next) => setPeriodUntil(next ?? "")}
+          isRequired
+          isDisabled={submitting}
+          status={
+            isValidIsoDate(periodFrom) && isValidIsoDate(periodUntil) && periodFrom >= periodUntil
+              ? { type: "error", message: "Period end must be after period start." }
+              : undefined
+          }
+        />
+      </div>
+
+      <div className="engagements-period-grid">
+        <DateField
+          label="Access starts"
+          description="UTC. The audit team can sign in from this day."
+          value={asDate(accessStartsOn)}
+          onChange={(next) => setAccessStartsOn(next ?? "")}
+          isRequired
+          isDisabled={submitting}
+        />
+        <DateField
+          label="Access ends"
+          description="UTC, last day included. It cannot be in the past."
+          value={asDate(accessEndsOn)}
+          onChange={(next) => setAccessEndsOn(next ?? "")}
+          isRequired
+          isDisabled={submitting}
+          status={
+            isValidIsoDate(accessStartsOn) && isValidIsoDate(accessEndsOn) && accessStartsOn > accessEndsOn
+              ? { type: "error", message: "Access must end on or after the day it starts." }
+              : undefined
+          }
+        />
+      </div>
+
+      <Selector
+        label="Lead reviewer"
+        description={reviewerDirectory.status === "error"
+          ? "Reviewers could not be loaded. You can invite the audit team after creating the engagement."
+          : "The lead reviewer can complete the engagement. Invite more reviewers from the engagement."}
+        placeholder={reviewerOptions.length > 0 ? "Choose by name" : "No reviewers in this workspace yet"}
+        options={reviewerOptions}
+        value={leadMemberId}
+        onChange={(value) => setLeadMemberId(value ?? undefined)}
+        isOptional
+        isDisabled={submitting || reviewerOptions.length === 0}
+        width="100%"
+      />
+
+      <Divider />
+
+      <CreateEngagementSelectionPicker
+        periodFrom={periodFrom}
+        periodUntil={periodUntil}
+        selections={canonicalSelections}
+        canonicalSelections={canonicalSelections}
+        manualEvidence={manualEvidence}
+        prowlerEvidence={prowlerEvidence}
+        statementSelected={Boolean(statement)}
+        windowSelected={Boolean(windowSample)}
+        manualEvidencePicker={(
+          <ManualEvidencePicker
             access={access}
             periodFrom={periodFrom}
             periodUntil={periodUntil}
-            selected={documents}
+            selected={manualEvidence}
             atLimit={selectionCount >= 50}
             disabled={submitting}
-            onSelect={(item) => setPinned((prev) => prev.documents.some(({ pin }) => pin.id === item.pin.id)
-              ? prev : { ...prev, documents: [...prev.documents, item] })}
-            onRemove={(item) => setPinned((prev) => ({ ...prev, documents: prev.documents.filter((entry) => entry !== item) }))}
+            onPin={pinManualEvidence}
             onAuthFailure={guardAccess}
           />
+        )}
+        checkState={checkState}
+        findingState={findingState}
+        submitting={submitting}
+        onToggleCheck={(check) => void toggleCheckSelection(check)}
+        onSearchChecks={searchChecks}
+        onLoadMoreChecks={() => void loadMoreChecks()}
+        onLoadFindingReports={(findingId, beforeRevision) => void loadFindingReports(findingId, beforeRevision)}
+        onLoadMoreFindings={() => void loadMoreFindings()}
+        onAddSelection={addSelection}
+        onRemoveSelection={removeSelection}
+        onRemoveManualEvidence={(item) => setPinned((prev) => ({
+          ...prev, manualEvidence: prev.manualEvidence.filter((entry) => entry !== item),
+        }))}
+        onRemoveProwlerEvidence={removeProwlerEvidence}
+        refusals={refusals}
+        onAuthFailure={guardAccess}
+      />
 
-          <CreateEngagementProwler
-            access={access}
-            periodFrom={periodFrom}
-            periodUntil={periodUntil}
-            selected={prowlerEvidence}
-            atLimit={selectionCount >= 50}
-            disabled={submitting}
-            onPin={pinProwlerEvidence}
-            onRemove={removeProwlerEvidence}
-            onAuthFailure={guardAccess}
-          />
+      <DocumentVersionPicker
+        access={access}
+        periodFrom={periodFrom}
+        periodUntil={periodUntil}
+        selected={documents}
+        atLimit={selectionCount >= 50}
+        disabled={submitting}
+        onSelect={(item) => setPinned((prev) => prev.documents.some(({ pin }) => pin.id === item.pin.id)
+          ? prev : { ...prev, documents: [...prev.documents, item] })}
+        onRemove={(item) => setPinned((prev) => ({ ...prev, documents: prev.documents.filter((entry) => entry !== item) }))}
+        onAuthFailure={guardAccess}
+      />
 
-          <EngagementStatementPicker
-            access={access} pinned={statement} disabled={submitting} atLimit={selectionCount >= 50}
-            onAuthFailure={guardAccess}
-            onPin={(selected) => setPinned((previous) =>
-              !previous.statement && countSelections(previous) < 50
-                ? { ...previous, statement: selected } : previous)}
-            onRemove={() => setPinned((previous) => ({ ...previous, statement: undefined }))}
-          />
+      <CreateEngagementProwler
+        access={access}
+        periodFrom={periodFrom}
+        periodUntil={periodUntil}
+        selected={prowlerEvidence}
+        atLimit={selectionCount >= 50}
+        disabled={submitting}
+        onPin={pinProwlerEvidence}
+        onRemove={removeProwlerEvidence}
+        onAuthFailure={guardAccess}
+      />
 
-          <CreateEngagementWindow
-            access={access} pinned={windowSample} disabled={submitting} atLimit={selectionCount >= 50}
-            periodFrom={periodFrom} periodUntil={periodUntil} onAuthFailure={guardAccess}
-            canPin={(samples) =>
-              effectiveSelections(selections, samples).length
-              + manualEvidence.length
-              + prowlerEvidence.length
-              + documents.length
-              + Number(Boolean(statement))
-              < 50}
-            onPin={(sample) => setPinned((previous) => {
-              const next = { ...previous, windowSample: sample };
-              return previous.windowSample || countSelections(next) > 50 ? previous : next;
-            })}
-            onRemove={() => setPinned((previous) => ({ ...previous, windowSample: undefined }))}
-          />
+      <EngagementStatementPicker
+        access={access} pinned={statement} disabled={submitting} atLimit={selectionCount >= 50}
+        onAuthFailure={guardAccess}
+        onPin={(selected) => setPinned((previous) =>
+          !previous.statement && countSelections(previous) < 50
+            ? { ...previous, statement: selected } : previous)}
+        onRemove={() => setPinned((previous) => ({ ...previous, statement: undefined }))}
+      />
 
-          {submitError && <Banner status="error" role="alert" title={submitError} />}
-
-          <HStack gap={2} wrap="wrap" justify="end" vAlign="center">
-            {!canSubmit && missing.length > 0 && (
-              <Text type="supporting" color="secondary" role="status">
-                {`Add ${missing.join(", ")} to create the engagement.`}
-              </Text>
-            )}
-            <Button
-              label="Cancel"
-              variant="ghost"
-              className="engagements-touch-action"
-              isDisabled={submitting}
-              onClick={onCancel}
-            />
-            <Button
-              type="submit"
-              label="Create engagement"
-              variant="primary"
-              className="engagements-touch-action"
-              isLoading={submitting}
-              isDisabled={!canSubmit}
-            />
-          </HStack>
-        </VStack>
-      </form>
-    </VStack>
+      <CreateEngagementWindow
+        access={access} pinned={windowSample} disabled={submitting} atLimit={selectionCount >= 50}
+        periodFrom={periodFrom} periodUntil={periodUntil} onAuthFailure={guardAccess}
+        canPin={(samples) =>
+          effectiveSelections(selections, samples).length
+          + manualEvidence.length
+          + prowlerEvidence.length
+          + documents.length
+          + Number(Boolean(statement))
+          < 50}
+        onPin={(sample) => setPinned((previous) => {
+          const next = { ...previous, windowSample: sample };
+          return previous.windowSample || countSelections(next) > 50 ? previous : next;
+        })}
+        onRemove={() => setPinned((previous) => ({ ...previous, windowSample: undefined }))}
+      />
+    </FormDrawer>
   );
 }

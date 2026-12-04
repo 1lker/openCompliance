@@ -2,16 +2,12 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import type { ISODateString } from "@astryxdesign/core/Calendar";
 import { DateInput } from "@astryxdesign/core/DateInput";
-import { Drawer, DrawerHeader } from "@astryxdesign/core/Drawer";
-import { HStack } from "@astryxdesign/core/HStack";
-import { Layout, LayoutContent } from "@astryxdesign/core/Layout";
 import { NumberInput } from "@astryxdesign/core/NumberInput";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { Selector } from "@astryxdesign/core/Selector";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { VStack } from "@astryxdesign/core/VStack";
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { AssignmentMemberSelector } from "../assignment-members/AssignmentMemberSelector";
 import { isValidMemberId } from "../assignment-members/transport";
@@ -19,6 +15,7 @@ import { useFrameworkResource } from "../framework-packs/useFrameworkPacks";
 import { versionLabel } from "../test-catalog/display";
 import { readCatalog } from "../test-catalog/transport";
 import { fieldStatus, type FieldProblem } from "../ui/feedback";
+import { FormDrawer } from "../ui/overlay/FormDrawer";
 import type { EvidenceInterval } from "./evidencePeriodsTransport";
 import { EVIDENCE_TYPES, INTERVAL_LABELS, isEvidenceType, NOT_SET, NOT_SET_OPTION, type EvidenceType } from "./evidenceType";
 import { ControlApiError, isControlDate, type Control, type ControlDefinition, type ControlWriteResult } from "./transport";
@@ -152,8 +149,7 @@ export default function ControlDefinitionForm({
     return () => controller.abort();
   }, []);
 
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  async function submit() {
     const signal = lifetime.current?.signal;
     if (!signal || signal.aborted || pending.current || conflict) return;
     const definition = {
@@ -260,124 +256,105 @@ export default function ControlDefinitionForm({
 
   const heading = initial ? "Edit control definition" : "New control definition";
   return (
-    <Drawer isOpen onOpenChange={(open) => { if (!open && !busy) onCancel(); }} label={heading} purpose="form" side="end"
-      experimental={{ isFullWidthOnMobile: true }}>
-      <Layout
-        header={<DrawerHeader title={heading} hasDivider onOpenChange={busy ? undefined : () => onCancel()} />}
-        content={(
-          <LayoutContent>
-      <form noValidate onSubmit={(event) => void submit(event)} onChange={() => setError("")}>
-        <VStack gap={4}>
-          <TextInput label="Title" value={title} onChange={setTitle} hasAutoFocus isRequired isDisabled={locked}
-            status={fieldStatus(problem, "title")} />
-          <TextArea label="Objective" value={objective} onChange={setObjective} rows={3} isRequired isDisabled={locked}
-            status={fieldStatus(problem, "objective")} />
-          <TextArea label="Scope" value={scope} onChange={setScope} rows={3} isRequired isDisabled={locked}
-            status={fieldStatus(problem, "scope")} />
+    <FormDrawer title={heading} onClose={onCancel} onSubmit={() => void (conflict ? loadLatest() : submit())}
+      submitLabel={conflict ? "Load latest revision" : initial ? "Save revision" : "Save control"} isSubmitting={busy}
+      error={error && !problem ? error : undefined} onFormChange={() => setError("")}>
+      <TextInput label="Title" value={title} onChange={setTitle} hasAutoFocus isRequired isDisabled={locked}
+        status={fieldStatus(problem, "title")} />
+      <TextArea label="Objective" value={objective} onChange={setObjective} rows={3} isRequired isDisabled={locked}
+        status={fieldStatus(problem, "objective")} />
+      <TextArea label="Scope" value={scope} onChange={setScope} rows={3} isRequired isDisabled={locked}
+        status={fieldStatus(problem, "scope")} />
+      <AssignmentMemberSelector
+        access={access}
+        role="operator"
+        label="Control owner"
+        value={ownerMemberId}
+        onChange={setOwnerMemberId}
+        onAuthFailure={(failure) => onAccessChange(failure?.status === 404 ? undefined : failure)}
+        status={fieldStatus(problem, "owner")}
+        isRequired
+        isDisabled={locked}
+        knownPeople={initial?.owner ? [initial.owner] : undefined}
+      />
+      <RadioList
+        label="Applicability"
+        value={applicability}
+        onChange={(value) => { if (value === "applicable" || value === "excluded") setApplicability(value); }}
+        isDisabled={locked}
+      >
+        <RadioListItem value="applicable" label="Applicable" />
+        <RadioListItem value="excluded" label="Excluded" />
+      </RadioList>
+      <TextArea
+        label="Applicability rationale"
+        description="Required when the control is excluded."
+        value={rationale}
+        onChange={setRationale}
+        rows={3}
+        isRequired={applicability === "excluded"}
+        status={fieldStatus(problem, "rationale")}
+        isDisabled={locked}
+      />
+      <DateInput label="Next review date" presentation="native" value={reviewDate} onChange={setReviewDate} isRequired isDisabled={locked}
+        status={fieldStatus(problem, "reviewDate")} />
+      <Selector
+        label="Evidence type"
+        description="How this control is evidenced. Changing it records a new revision."
+        value={cadence ?? NOT_SET}
+        onChange={(value) => chooseType(isEvidenceType(value) ? value : null)}
+        options={EVIDENCE_TYPE_OPTIONS}
+        width="100%"
+        isDisabled={locked}
+      />
+      {cadence === "continuous_automated" && (
+        <AutomatedRuleField access={access} value={rule} onChange={setRule} onAccessChange={onAccessChange} isDisabled={locked} />
+      )}
+      {cadence === "periodic_manual" && (
+        <>
+          <Selector
+            label="Collection interval"
+            description="Calendar months, quarters, half years or years."
+            value={interval ?? undefined}
+            onChange={(value) => setEvidenceInterval(value && isInterval(value) ? value : null)}
+            options={INTERVAL_OPTIONS}
+            width="100%"
+            status={fieldStatus(problem, "interval")}
+            isRequired
+            isDisabled={locked}
+          />
+          <NumberInput
+            label="Grace window"
+            description="Days after a period starts while the previous period's evidence still counts. Leave empty for none."
+            units="days"
+            value={graceDays ?? undefined}
+            onChange={(days) => {
+              setGraceDays(days);
+              setGraceTooLong(false);
+            }}
+            status={graceTooLong ? { type: "error", message: "Use fewer days than one collection period." } : fieldStatus(problem, "graceDays")}
+            hasClear
+            min={0}
+            isIntegerOnly
+            isOptional
+            isDisabled={locked}
+          />
           <AssignmentMemberSelector
             access={access}
             role="operator"
-            label="Control owner"
-            value={ownerMemberId}
-            onChange={setOwnerMemberId}
+            label="Evidence assignee"
+            description="Asked for each period's evidence. The control owner is asked when empty."
+            knownPeople={initial?.evidenceAssignee ? [initial.evidenceAssignee] : undefined}
+            value={assigneeMemberId}
+            onChange={setAssigneeMemberId}
             onAuthFailure={(failure) => onAccessChange(failure?.status === 404 ? undefined : failure)}
-            status={fieldStatus(problem, "owner")}
-            isRequired
-            isDisabled={locked}
-            knownPeople={initial?.owner ? [initial.owner] : undefined}
-          />
-          <RadioList
-            label="Applicability"
-            value={applicability}
-            onChange={(value) => { if (value === "applicable" || value === "excluded") setApplicability(value); }}
-            isDisabled={locked}
-          >
-            <RadioListItem value="applicable" label="Applicable" />
-            <RadioListItem value="excluded" label="Excluded" />
-          </RadioList>
-          <TextArea
-            label="Applicability rationale"
-            description="Required when the control is excluded."
-            value={rationale}
-            onChange={setRationale}
-            rows={3}
-            isRequired={applicability === "excluded"}
-            status={fieldStatus(problem, "rationale")}
             isDisabled={locked}
           />
-          <DateInput label="Next review date" presentation="native" value={reviewDate} onChange={setReviewDate} isRequired isDisabled={locked}
-            status={fieldStatus(problem, "reviewDate")} />
-          <Selector
-            label="Evidence type"
-            description="How this control is evidenced. Changing it records a new revision."
-            value={cadence ?? NOT_SET}
-            onChange={(value) => chooseType(isEvidenceType(value) ? value : null)}
-            options={EVIDENCE_TYPE_OPTIONS}
-            width="100%"
-            isDisabled={locked}
-          />
-          {cadence === "continuous_automated" && (
-            <AutomatedRuleField access={access} value={rule} onChange={setRule} onAccessChange={onAccessChange} isDisabled={locked} />
-          )}
-          {cadence === "periodic_manual" && (
-            <>
-              <Selector
-                label="Collection interval"
-                description="Calendar months, quarters, half years or years."
-                value={interval ?? undefined}
-                onChange={(value) => setEvidenceInterval(value && isInterval(value) ? value : null)}
-                options={INTERVAL_OPTIONS}
-                width="100%"
-                status={fieldStatus(problem, "interval")}
-                isRequired
-                isDisabled={locked}
-              />
-              <NumberInput
-                label="Grace window"
-                description="Days after a period starts while the previous period's evidence still counts. Leave empty for none."
-                units="days"
-                value={graceDays ?? undefined}
-                onChange={(days) => {
-                  setGraceDays(days);
-                  setGraceTooLong(false);
-                }}
-                status={graceTooLong ? { type: "error", message: "Use fewer days than one collection period." } : fieldStatus(problem, "graceDays")}
-                hasClear
-                min={0}
-                isIntegerOnly
-                isOptional
-                isDisabled={locked}
-              />
-              <AssignmentMemberSelector
-                access={access}
-                role="operator"
-                label="Evidence assignee"
-                description="Asked for each period's evidence. The control owner is asked when empty."
-                knownPeople={initial?.evidenceAssignee ? [initial.evidenceAssignee] : undefined}
-                value={assigneeMemberId}
-                onChange={setAssigneeMemberId}
-                onAuthFailure={(failure) => onAccessChange(failure?.status === 404 ? undefined : failure)}
-                isDisabled={locked}
-              />
-            </>
-          )}
-          {conflict && (
-            <Banner status="error" role="alert" title="This control has a newer revision. Load the latest revision to replace this draft before editing again." />
-          )}
-          {error && !problem && <Banner status="error" role="alert" title={error} />}
-          <HStack gap={2} wrap="wrap">
-            {conflict ? (
-              <Button type="button" label="Load latest revision" variant="primary" isLoading={busy} onClick={() => void loadLatest()} />
-            ) : (
-              <Button type="submit" label={initial ? "Save revision" : "Save control"} variant="primary" isLoading={busy} isDisabled={busy} />
-            )}
-            <Button type="button" label="Cancel" variant="ghost" isDisabled={busy} onClick={onCancel} />
-          </HStack>
-        </VStack>
-      </form>
-          </LayoutContent>
-        )}
-      />
-    </Drawer>
+        </>
+      )}
+      {conflict && (
+        <Banner status="error" role="alert" title="This control has a newer revision. Load the latest revision to replace this draft before editing again." />
+      )}
+    </FormDrawer>
   );
 }
