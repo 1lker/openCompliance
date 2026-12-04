@@ -23030,6 +23030,7 @@
           "evidenceRevisionDigest",
           "pinnedCheckResult",
           "ownerMemberId",
+          "owner",
           "ownerActive",
           "expiresAt",
           "state",
@@ -23055,6 +23056,10 @@
           },
           "hasVerifiedRetest": {
             "type": "boolean"
+          },
+          "owner": {
+            "$ref": "#/components/schemas/PersonRef",
+            "description": "The owner by display name. Whether they are still a member of the workspace is\n`owner.active`; `ownerActive` is whether they are still an operator."
           },
           "ownerActive": {
             "type": "boolean"

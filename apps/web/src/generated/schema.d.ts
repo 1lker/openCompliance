@@ -4163,6 +4163,11 @@ export interface components {
             /** Format: date-time */
             expiresAt: string;
             hasVerifiedRetest: boolean;
+            /**
+             * @description The owner by display name. Whether they are still a member of the workspace is
+             *     `owner.active`; `ownerActive` is whether they are still an operator.
+             */
+            owner: components["schemas"]["PersonRef"];
             ownerActive: boolean;
             ownerMemberId: string;
             pinnedCheckResult: components["schemas"]["PinnedExceptionCheckResult"];
