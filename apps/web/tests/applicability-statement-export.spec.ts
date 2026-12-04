@@ -167,7 +167,9 @@ test("shows statement export activity with a canonical target alongside legacy e
   const list = page.getByRole("list", { name: "Activity events" });
   const exported = list.getByRole("listitem").filter({ hasText: "Statement exported" });
   await expect(exported).toContainText("Statement: 48");
-  await expect(exported).toContainText("fixture-operator");
+  // The event names no person, so the member is "Unknown member" and the ID is not the label.
+  await expect(exported).toContainText("Unknown member");
+  await expect(exported).not.toContainText(operator.memberId);
   await expect(list.getByRole("listitem").filter({ hasText: "Signed in" })).not.toContainText("Statement:");
   await expect(list.getByRole("link")).toHaveCount(0);
 });
