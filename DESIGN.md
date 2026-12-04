@@ -242,7 +242,7 @@ Seven kinds of fact. They are different facts and are never merged into one word
 | Connection health | `ConnectorHealthText` | Connected → On; Needs attention, Not configured → Attention (warning); Last run failed, Delivery failed → Attention (error); Not connected, Paused → Plain |
 | Source coverage | `CoverageText` (new) | Covered → Done; Partly covered, Not covered, Not assessed, No control → Attention (warning) |
 | Reviewer disposition | `DispositionText` (new) | Pending review, Follow-up requested → In progress; Accepted, Exception noted, Follow-up resolved → Done. The reviewer's name follows as text: `Accepted · Daniel Okafor` |
-| Record lifecycle and work state | `LifecycleText` | Active, In force, Enabled → On; Draft, Not active, Disabled, Superseded, Ended, Revoked, Retired, Withdrawn, Dismissed → Plain; In review, Open, Awaiting original report, Waiting for retest → In progress; Approved, Resolved, Verified, Closed, Acknowledged, Submitted → Done; Finding confirmed, Still open → Attention (warning) |
+| Record lifecycle and work state | `LifecycleText` | Active, In force, In use, Enabled → On; Draft, Not active, Disabled, Superseded, Ended, Revoked, Retired, Withdrawn, Dismissed → Plain; Proposed, In review, Open, Awaiting original report, Waiting for retest → In progress; Approved, Resolved, Verified, Closed, Acknowledged, Submitted → Done; Finding confirmed, Still open → Attention (warning) |
 | Time state | `DueText` | `Due 20 Dec 2026`, `Waiting since …`, `Period ended …` → Plain with a clock icon; `Overdue · due …`, `Expired …`, `Stale …` → Attention (warning) |
 | Ownership | `Person` | A person → avatar and name; `No owner` → Attention (warning); `Left the workspace` → supporting text |
 

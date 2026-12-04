@@ -36,6 +36,8 @@ const actions: Record<WorkKind, WorkAction> = {
   policy_acknowledgement: "acknowledge_policy",
   finding: "record_report",
   engagement: "review_audit",
+  vendor_review: "record_vendor_review",
+  vendor_certificate: "record_vendor_review",
 };
 
 function item(overrides: Partial<WorkItem> & Pick<WorkItem, "kind" | "id" | "title">): WorkItem {
@@ -330,7 +332,7 @@ test("omits Due soon when the deployment sets no window and shows how many items
 });
 
 for (const [access, text] of [
-  [operator, "Control reviews, evidence requests, remediation tasks and expired exceptions assigned to you appear here."],
+  [operator, "Control reviews, evidence requests, remediation tasks, expired exceptions and reviews of vendors you own appear here."],
   [reviewer, "Audit engagements and exception decisions waiting for you appear here."],
   [tester, "Findings assigned to you appear here."],
   [participant, "Policies assigned to you for acknowledgement appear here."],

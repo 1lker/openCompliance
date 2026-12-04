@@ -6,6 +6,7 @@ import { exceptionHref } from "../needs-attention/transport";
 import { evidenceRequestHref } from "../overdue-evidence/transport";
 import { evidenceHref } from "../overview-workflow/workflowState";
 import { scopedControlHref } from "../scoped-control-evidence/transport";
+import { vendorHref } from "../vendors/route";
 import { views } from "../workspace-nav";
 
 type Schemas = components["schemas"];
@@ -27,6 +28,7 @@ const workActions: readonly WorkAction[] = [
   "acknowledge_policy",
   "record_report",
   "review_audit",
+  "record_vendor_review",
 ];
 const datePattern = /^\d{4}-\d{2}-\d{2}$/;
 const datedGroups: readonly WorkGroupKey[] = ["overdue", "dueSoon", "upcoming"];
@@ -49,6 +51,8 @@ const workKinds: readonly WorkKind[] = [
   "policy_acknowledgement",
   "finding",
   "engagement",
+  "vendor_review",
+  "vendor_certificate",
 ];
 
 /** The response does not describe the signed-in member's own queue. */
@@ -192,5 +196,8 @@ export function workItemHref(item: WorkItem): string {
       return `/${buildFindingsSearch(item.id)}`;
     case "engagement":
       return `/${buildEngagementsSearch({ engagementId: item.id })}`;
+    case "vendor_review":
+    case "vendor_certificate":
+      return vendorHref(item.id);
   }
 }
