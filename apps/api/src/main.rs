@@ -1,4 +1,5 @@
 mod access;
+mod api_core;
 mod approval_example;
 mod assignment_members;
 mod audit_engagement;
@@ -72,7 +73,7 @@ use axum::{
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use sqlx::{
-    PgPool, Postgres, Transaction,
+    Postgres, Transaction,
     migrate::Migrator,
     postgres::{PgConnectOptions, PgPoolOptions},
 };
@@ -80,6 +81,7 @@ use tokio::net::TcpListener;
 use utoipa::{OpenApi, ToSchema};
 
 use access::{AccessPolicy, Role};
+use api_core::{ApiError, ApiFailure, AppState, api_error, valid_id};
 use checks::{Check, CheckCursor, CheckDetail, CheckSummaries, Overview};
 use evidence_store::EvidenceStore;
 use route_guard::{
@@ -91,15 +93,6 @@ use route_guard::{
 static MIGRATIONS: Migrator = sqlx::migrate!();
 
 const DEFAULT_BIND: &str = "127.0.0.1:3000";
-
-#[derive(Clone)]
-pub(crate) struct AppState {
-    pool: PgPool,
-    evidence_store: Option<EvidenceStore>,
-    access: AccessPolicy,
-    oidc: Option<Arc<oidc_provider::Provider>>,
-    github: Option<Arc<github_routes::Connection>>,
-}
 
 #[derive(OpenApi)]
 #[openapi(
@@ -363,13 +356,6 @@ enum Health {
 struct HealthResponse {
     status: Health,
 }
-
-#[derive(Serialize, ToSchema)]
-struct ApiError {
-    error: &'static str,
-}
-
-type ApiFailure = (StatusCode, Json<ApiError>);
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn Error>> {
@@ -846,14 +832,6 @@ enum AccessCommand<'a> {
         role: Role,
         check: Option<&'a str>,
     },
-}
-
-fn valid_id(value: &str) -> bool {
-    !value.is_empty()
-        && value.len() <= 64
-        && value
-            .bytes()
-            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-' || b == b'_')
 }
 
 fn access_command(arguments: &[String]) -> io::Result<Option<AccessCommand<'_>>> {
@@ -2353,10 +2331,6 @@ async fn finish_export(
     .await
     .map_err(access::unavailable)?;
     tx.commit().await.map_err(access::unavailable)
-}
-
-fn api_error(status: StatusCode, error: &'static str) -> ApiFailure {
-    (status, Json(ApiError { error }))
 }
 
 async fn shutdown() {
