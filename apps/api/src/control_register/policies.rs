@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, PgConnection};
 use utoipa::ToSchema;
 
-use super::{ControlQuery, PAGE_SIZE, invalid, not_found, operator, positive_id, text};
+use super::{ControlQuery, PAGE_SIZE, invalid, not_found, positive_id, text};
 use crate::{
     ApiError, ApiFailure, AppState,
     access::{self, Member},
@@ -297,7 +297,7 @@ pub(crate) async fn list(
     headers: HeaderMap,
     query: Result<Query<ControlQuery>, QueryRejection>,
 ) -> Result<Json<PolicyPage>, ApiFailure> {
-    let (mut tx, member) = operator(&state, &headers, false).await?;
+    let (mut tx, member) = crate::access::guard(&state, &headers).await?;
     let Query(query) = query.map_err(|_| invalid())?;
     let before = query.before.as_deref().map(positive_id).transpose()?;
     let page = summaries(&mut tx, &member, before, false).await?;
@@ -366,7 +366,7 @@ pub(crate) async fn detail(
     Path(id): Path<String>,
     headers: HeaderMap,
 ) -> Result<Json<PolicyDetail>, ApiFailure> {
-    let (mut tx, member) = operator(&state, &headers, false).await?;
+    let (mut tx, member) = crate::access::guard(&state, &headers).await?;
     let id = positive_id(&id)?;
     require_policy(&mut tx, &member, id, false).await?;
     let policy = summary(&mut tx, &member, id).await?;
@@ -406,7 +406,7 @@ pub(crate) async fn history(
     headers: HeaderMap,
     query: Result<Query<ControlQuery>, QueryRejection>,
 ) -> Result<Json<PolicyRevisionPage>, ApiFailure> {
-    let (mut tx, member) = operator(&state, &headers, false).await?;
+    let (mut tx, member) = crate::access::guard(&state, &headers).await?;
     let id = positive_id(&id)?;
     let Query(query) = query.map_err(|_| invalid())?;
     let before = query.before.as_deref().map(revision_number).transpose()?;
@@ -447,7 +447,7 @@ pub(crate) async fn create(
     headers: HeaderMap,
     payload: Result<Json<CreatePolicy>, JsonRejection>,
 ) -> Result<(StatusCode, Json<PolicyRevisionResponse>), ApiFailure> {
-    let (mut tx, member) = operator(&state, &headers, true).await?;
+    let (mut tx, member) = crate::access::guard(&state, &headers).await?;
     let Json(input) = payload.map_err(|_| invalid())?;
     bind_actor(
         &member,
@@ -505,7 +505,7 @@ pub(crate) async fn revise(
     headers: HeaderMap,
     payload: Result<Json<RevisePolicy>, JsonRejection>,
 ) -> Result<(StatusCode, Json<PolicyRevisionResponse>), ApiFailure> {
-    let (mut tx, member) = operator(&state, &headers, true).await?;
+    let (mut tx, member) = crate::access::guard(&state, &headers).await?;
     let id = positive_id(&id)?;
     let Json(input) = payload.map_err(|_| invalid())?;
     bind_actor(

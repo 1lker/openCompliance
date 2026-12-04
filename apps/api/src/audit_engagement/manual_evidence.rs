@@ -9,8 +9,7 @@ use sqlx::{FromRow, PgConnection};
 use utoipa::ToSchema;
 
 use super::{
-    AccessMode, AuditEngagement, AuditTarget, MAX_SELECTIONS, actor, engagement_in_scope, event,
-    not_found,
+    AuditEngagement, AuditTarget, MAX_SELECTIONS, engagement_in_scope, event, not_found,
     period::{Governing, GoverningDateKind},
     selection_unavailable,
 };
@@ -85,7 +84,7 @@ pub(crate) async fn read(
     Path((id, control_id, manual_evidence_id)): Path<(String, String, String)>,
     headers: HeaderMap,
 ) -> Result<Json<AuditManualEvidence>, ApiFailure> {
-    let (mut tx, member) = actor(&state, &headers, AccessMode::Read).await?;
+    let (mut tx, member) = access::guard(&state, &headers).await?;
     let engagement = engagement_in_scope(&mut tx, &member, &id, false).await?;
     let selection = ManualEvidenceSelection {
         control_id,

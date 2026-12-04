@@ -4,7 +4,7 @@ use sqlx::{PgConnection, PgPool, types::Json};
 use utoipa::ToSchema;
 
 use crate::{
-    access::{DEMO_WORKSPACE, Member, Role},
+    access::{DEMO_WORKSPACE, Member},
     connector_contract::{CoverageReason, CoverageState, Provider, health::HealthState},
 };
 
@@ -141,11 +141,10 @@ struct Observation {
 
 fn scope(member: Option<&Member>) -> Option<(&str, Option<&str>)> {
     match member {
-        Some(member) => match member.role {
-            Role::Operator => Some((&member.workspace_id, None)),
-            Role::Reviewer => Some((&member.workspace_id, Some(&member.member_id))),
-            Role::Tester | Role::Participant => None,
-        },
+        Some(member) if member.is_operator() => Some((&member.workspace_id, None)),
+        Some(member) => member
+            .reviewer_scope()
+            .map(|reviewer| (member.workspace_id.as_str(), Some(reviewer))),
         None => Some((DEMO_WORKSPACE, None)),
     }
 }

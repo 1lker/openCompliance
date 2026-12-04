@@ -20,7 +20,7 @@ use super::{
 };
 use crate::{
     AppState,
-    access::{Member, Role},
+    access::Member,
     check_review_store as reviews, checks,
     control_register::{PAGE_SIZE, positive_id},
     people::{self, NamesPeople, PersonRef, person_json},
@@ -242,10 +242,13 @@ pub(crate) async fn covering(
     member: &Member,
     check_id: &str,
 ) -> Result<Option<CoveringException>, ReviewFailure> {
-    let reviewer = match member.role {
-        Role::Operator => None,
-        Role::Reviewer => Some(member.member_id.as_str()),
-        Role::Tester | Role::Participant => return Ok(None),
+    let reviewer = if member.is_operator() {
+        None
+    } else {
+        match member.reviewer_scope() {
+            Some(reviewer) => Some(reviewer),
+            None => return Ok(None),
+        }
     };
     sqlx::query_as(&format!(
         "SELECT p.id::text AS exception_id, p.check_id, {owner} AS owner, p.reason, p.expires_at,
@@ -294,9 +297,6 @@ pub(crate) async fn list(
     query: Result<Query<CoveredRunQuery>, QueryRejection>,
 ) -> Result<Json<CoveredRunPage>, ReviewFailure> {
     let (mut tx, member) = authorize(&state, &headers, &id, false).await?;
-    if !matches!(member.role, Role::Operator | Role::Reviewer) {
-        return Err(not_found());
-    }
     let Query(query) = query.map_err(|_| invalid("invalid_request"))?;
     let exception = positive_id(&exception_id).map_err(|_| invalid("invalid_request"))?;
     sqlx::query_scalar::<_, i64>(

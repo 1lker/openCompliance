@@ -9,7 +9,7 @@ use axum::{
 use chrono::{DateTime, Datelike, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use sqlx::{FromRow, PgConnection, Postgres, Transaction};
+use sqlx::{FromRow, PgConnection};
 use utoipa::ToSchema;
 
 use super::{
@@ -20,7 +20,7 @@ use super::{
         EvidenceDates, ManualEvidence, StoredEvidenceFile, evidence_fields,
         require_dated_by_upload, stored_file_json, validate_metadata,
     },
-    not_found, operator, positive_id, record_activity,
+    not_found, positive_id, record_activity,
     revisions::{current_revision, require_control},
     text,
 };
@@ -438,30 +438,6 @@ pub(crate) struct EvidenceRequestPage {
     next_before: Option<String>,
 }
 
-/// A signed-in member of a private workspace in a role that may be asked for evidence. Any other
-/// role, and the demo workspace, read as not found.
-pub(crate) async fn assignee_actor(
-    state: &AppState,
-    headers: &HeaderMap,
-    write: bool,
-) -> Result<(Transaction<'static, Postgres>, Member), ApiFailure> {
-    state.access.require_private_mode()?;
-    if write {
-        state.access.require_origin(headers)?;
-    }
-    let mut tx = state.pool.begin().await.map_err(access::unavailable)?;
-    let member = access::session_member(&mut tx, &state.access, headers)
-        .await?
-        .ok_or_else(|| api_error(StatusCode::UNAUTHORIZED, "sign_in_required"))?;
-    if !roles::assignable(member.role) || member.workspace_id == access::DEMO_WORKSPACE {
-        return Err(not_found());
-    }
-    if write {
-        access::require_current_sign_in(&mut tx, &state.access).await?;
-    }
-    Ok((tx, member))
-}
-
 /// The request as the member may open it: an operator opens any request of the workspace; any
 /// other member only one assigned to them now, and every other request reads as not found.
 async fn visible_request(
@@ -471,7 +447,7 @@ async fn visible_request(
     request_id: i64,
 ) -> Result<EvidenceRequest, ApiFailure> {
     let request = by_id(connection, member, control_id, request_id).await?;
-    if member.role != Role::Operator && request.assignee_member_id != member.member_id {
+    if !member.is_operator() && request.assignee_member_id != member.member_id {
         return Err(not_found());
     }
     Ok(request)
@@ -538,7 +514,7 @@ pub(crate) async fn list(
     headers: HeaderMap,
     query: Result<Query<ControlQuery>, QueryRejection>,
 ) -> Result<Json<EvidenceRequestPage>, ApiFailure> {
-    let (mut tx, member) = operator(&state, &headers, false).await?;
+    let (mut tx, member) = crate::access::guard(&state, &headers).await?;
     let id = positive_id(&id)?;
     let Query(query) = query.map_err(|_| invalid())?;
     let before = query.before.as_deref().map(positive_id).transpose()?;
@@ -584,7 +560,7 @@ pub(crate) async fn detail(
     Path((id, request_id)): Path<(String, String)>,
     headers: HeaderMap,
 ) -> Result<Json<EvidenceRequestResponse>, ApiFailure> {
-    let (mut tx, member) = assignee_actor(&state, &headers, false).await?;
+    let (mut tx, member) = access::guard(&state, &headers).await?;
     let request = visible_request(
         &mut tx,
         &member,
@@ -617,7 +593,7 @@ pub(crate) async fn create(
     headers: HeaderMap,
     payload: Result<Json<CreateEvidenceRequest>, JsonRejection>,
 ) -> Result<(StatusCode, Json<EvidenceRequestResponse>), ApiFailure> {
-    let (mut tx, member) = operator(&state, &headers, true).await?;
+    let (mut tx, member) = crate::access::guard(&state, &headers).await?;
     let id = positive_id(&id)?;
     let Json(mut input) = payload.map_err(|_| invalid())?;
     bind_actor(
@@ -709,7 +685,7 @@ pub(crate) async fn submit(
     headers: HeaderMap,
     payload: Result<Json<SubmitEvidenceRequest>, JsonRejection>,
 ) -> Result<(StatusCode, Json<EvidenceRequestResponse>), ApiFailure> {
-    let (mut tx, member) = assignee_actor(&state, &headers, true).await?;
+    let (mut tx, member) = access::guard(&state, &headers).await?;
     let control_id = positive_id(&id)?;
     let request_id = positive_id(&request_id)?;
     let Json(mut input) = payload.map_err(|_| invalid())?;
@@ -770,7 +746,7 @@ pub(crate) async fn submit(
     };
     let proposed = match input.submission {
         SubmissionInput::Existing { manual_evidence_id } => {
-            if member.role != Role::Operator {
+            if !member.is_operator() {
                 return Err(not_found());
             }
             let evidence = sqlx::query_as::<_, ManualEvidence>(&format!(

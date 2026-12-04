@@ -267,7 +267,7 @@ pub(crate) async fn list(
     headers: HeaderMap,
     query: Result<Query<ControlListQuery>, QueryRejection>,
 ) -> Result<Json<ControlPage>, ApiFailure> {
-    let (mut tx, member) = operator(&state, &headers, false).await?;
+    let (mut tx, member) = crate::access::guard(&state, &headers).await?;
     let Query(query) = query.map_err(|_| invalid())?;
     let before = query.before.as_deref().map(positive_id).transpose()?;
     let cadence =
@@ -338,7 +338,7 @@ pub(crate) async fn create(
     headers: HeaderMap,
     payload: Result<Json<CreateControl>, JsonRejection>,
 ) -> Result<(StatusCode, Json<ControlResponse>), ApiFailure> {
-    let (mut tx, member) = operator(&state, &headers, true).await?;
+    let (mut tx, member) = crate::access::guard(&state, &headers).await?;
     let Json(mut input) = payload.map_err(|_| invalid())?;
     input.validate(&member)?;
     if let Some(control) = by_request(&mut tx, &member, &input.request_id).await? {
@@ -496,29 +496,6 @@ async fn by_request(
     .fetch_optional(connection)
     .await
     .map_err(access::unavailable)
-}
-
-pub(crate) async fn operator(
-    state: &AppState,
-    headers: &HeaderMap,
-    write: bool,
-) -> Result<(Transaction<'static, Postgres>, Member), ApiFailure> {
-    state.access.require_private_mode()?;
-    if write {
-        state.access.require_origin(headers)?;
-    }
-    let mut tx = state.pool.begin().await.map_err(access::unavailable)?;
-    let sign_in_required = || api_error(StatusCode::UNAUTHORIZED, "sign_in_required");
-    let member = access::member(&mut tx, &state.access, headers)
-        .await?
-        .ok_or_else(sign_in_required)?;
-    if member.role != Role::Operator || member.workspace_id == access::DEMO_WORKSPACE {
-        return Err(not_found());
-    }
-    if write {
-        access::require_current_sign_in(&mut tx, &state.access).await?;
-    }
-    Ok((tx, member))
 }
 
 pub(crate) fn text(value: &str, maximum: usize) -> Result<String, ApiFailure> {

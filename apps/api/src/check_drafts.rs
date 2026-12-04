@@ -11,7 +11,7 @@ use sqlx::{Postgres, Transaction};
 
 use crate::{
     ApiError, AppState,
-    access::{self, Member, Role},
+    access::{self, Member},
     api_error,
     check_review::{self, FOLLOW_UP_TEXT_LIMIT, ReviewFailure},
 };
@@ -65,7 +65,6 @@ pub(crate) async fn read(
     headers: HeaderMap,
 ) -> DraftResult<Json<CheckDraftState>> {
     let (mut tx, member) = check_review::authorize(&state, &headers, &id, false).await?;
-    require_operator(&member)?;
     let drafts = drafts(&mut tx, &member, &id, provider.as_ref()).await?;
     access::event(
         &mut tx,
@@ -317,7 +316,6 @@ async fn authorize_write(
     if member.workspace_id != binding.workspace_id {
         return Err(not_found());
     }
-    require_operator(&member)?;
     if member.member_id != binding.member_id {
         return Err(api_error(StatusCode::FORBIDDEN, "session_changed").into());
     }
@@ -489,14 +487,6 @@ fn parse(content: &str) -> DraftResult<ModelDraft> {
         .filter(|citation| seen.insert(citation.clone()))
         .collect();
     Ok(ModelDraft { request, citations })
-}
-
-fn require_operator(member: &Member) -> DraftResult<()> {
-    if member.role == Role::Operator {
-        Ok(())
-    } else {
-        Err(api_error(StatusCode::FORBIDDEN, "operator_role_required").into())
-    }
 }
 
 fn request_digest(value: &impl serde::Serialize) -> Vec<u8> {

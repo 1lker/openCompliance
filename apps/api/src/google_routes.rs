@@ -236,7 +236,7 @@ pub(crate) async fn start(
     headers: HeaderMap,
 ) -> Result<Json<GoogleConsentStart>, ApiFailure> {
     state.access.require_origin(&headers)?;
-    let (mut tx, member) = access::workspace_operator(&state, &headers).await?;
+    let (mut tx, member) = access::guard(&state, &headers).await?;
     let config = config
         .filter(|c| c.workspace == member.workspace_id)
         .ok_or_else(hidden)?;
@@ -389,7 +389,7 @@ pub(crate) async fn complete(
         .collect_admins(&config.directory, &config.customer, &expected, &scopes)
         .await;
 
-    let (mut tx, current) = access::workspace_operator(&state, &headers).await?;
+    let (mut tx, current) = access::guard(&state, &headers).await?;
     if current.workspace_id != member.workspace_id || current.member_id != member.member_id {
         return Err(hidden());
     }
@@ -486,7 +486,7 @@ async fn consume(
     ApiFailure,
 > {
     state.access.require_origin(headers)?;
-    let (mut tx, member) = access::workspace_operator(state, headers).await?;
+    let (mut tx, member) = access::guard(state, headers).await?;
     let config = config
         .filter(|c| c.workspace == member.workspace_id)
         .ok_or_else(hidden)?;
@@ -530,7 +530,7 @@ pub(crate) async fn latest(
     State(state): State<AppState>,
     headers: HeaderMap,
 ) -> Result<Json<GoogleLatestRun>, ApiFailure> {
-    let (mut tx, member) = access::workspace_operator(&state, &headers).await?;
+    let (mut tx, member) = access::guard(&state, &headers).await?;
     let latest=sqlx::query_as::<_,GoogleRecordedRun>("SELECT id::text, recorded_at, receipt, check_id FROM google_directory_runs WHERE workspace_id=$1 ORDER BY id DESC LIMIT 1")
         .bind(&member.workspace_id).fetch_optional(&mut *tx).await.map_err(access::unavailable)?;
     let health = health::current(&mut tx, &member.workspace_id, Provider::GoogleWorkspace)
@@ -554,7 +554,7 @@ pub(crate) async fn export(
 ) -> Result<Response, ApiFailure> {
     use open_compliance_api::google_workspace::portable::{self, Bundle};
     state.access.require_origin(&headers)?;
-    let (mut tx, member) = access::workspace_operator(&state, &headers).await?;
+    let (mut tx, member) = access::guard(&state, &headers).await?;
     lock_session(&state, &headers, &mut tx).await?;
     let number = id
         .parse::<i64>()

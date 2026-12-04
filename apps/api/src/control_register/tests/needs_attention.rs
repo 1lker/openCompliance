@@ -268,10 +268,11 @@ async fn needs_attention_reports_time_based_gaps_across_every_scope() {
         assert_eq!(group["total"], 0);
         assert_eq!(group["rows"], json!([]));
     }
+    let wrong_role = (StatusCode::FORBIDDEN, json!({"error":"role_not_allowed"}));
     for cookie in [&reviewer, &tester, &participant] {
         assert_eq!(
             call(&app, NEEDS_ATTENTION, Some(cookie), None).await,
-            (StatusCode::NOT_FOUND, json!({"error":"not_found"}))
+            wrong_role
         );
     }
     assert_eq!(

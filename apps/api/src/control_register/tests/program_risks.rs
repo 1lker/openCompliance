@@ -71,11 +71,12 @@ async fn program_risks_retain_owner_scope_and_normalized_requests() {
             json!({"error":"sign_in_required"})
         )
     );
+    let wrong_role = (StatusCode::FORBIDDEN, json!({"error":"role_not_allowed"}));
     for cookie in [&reviewer, &tester] {
-        assert_eq!(call(&app, RISKS, Some(cookie), None).await, hidden);
+        assert_eq!(call(&app, RISKS, Some(cookie), None).await, wrong_role);
         assert_eq!(
             call(&app, RISKS, Some(cookie), Some(body.clone())).await,
-            hidden
+            wrong_role
         );
     }
     assert_eq!(
@@ -223,7 +224,7 @@ async fn program_risks_retain_owner_scope_and_normalized_requests() {
     let reissued_reviewer = sign_in(&pool, &app, &workspace, "owner", Role::Reviewer).await;
     assert_eq!(
         call(&app, RISKS, Some(&reissued_reviewer), None).await,
-        hidden
+        wrong_role
     );
     let (_, reviewer_owner) = call(&app, &path, Some(&operator), None).await;
     let mut reviewer = original.clone();

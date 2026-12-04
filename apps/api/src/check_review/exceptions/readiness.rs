@@ -126,7 +126,7 @@ pub(crate) async fn list(
     headers: HeaderMap,
     query: Result<Query<ExceptionReadinessQuery>, QueryRejection>,
 ) -> Result<Json<ExceptionReadinessPage>, ApiFailure> {
-    let (mut tx, member) = access::workspace_operator(&state, &headers).await?;
+    let (mut tx, member) = access::guard(&state, &headers).await?;
     let invalid = || api_error(StatusCode::BAD_REQUEST, "invalid_request");
     let Query(query) = query.map_err(|_| invalid())?;
     let cursor = match (

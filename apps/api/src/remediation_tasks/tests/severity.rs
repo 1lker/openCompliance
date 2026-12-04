@@ -444,7 +444,7 @@ async fn due_dates_refuse_other_roles_and_workspaces() {
     for (cookie, refused) in [
         (&reviewer, StatusCode::FORBIDDEN),
         (&tester, StatusCode::FORBIDDEN),
-        (&participant, StatusCode::NOT_FOUND),
+        (&participant, StatusCode::FORBIDDEN),
         (&foreign, StatusCode::NOT_FOUND),
     ] {
         assert_eq!(f.call(&route, cookie, None).await.0, refused);

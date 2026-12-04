@@ -11,10 +11,10 @@ use axum::{
 use serde::Deserialize;
 use sqlx::{PgConnection, Postgres, Transaction};
 
-use super::{answerable_request, assignee_actor};
+use super::answerable_request;
 use crate::{
     ApiError, ApiFailure, AppState,
-    access::{self, Member, Role},
+    access::{self, Member},
     api_error,
     control_register::{invalid, not_found, positive_id, revisions::require_control, text},
     evidence_documents::{
@@ -137,7 +137,7 @@ async fn scope(
     request_id: i64,
     input: Option<&RequestFile>,
 ) -> Result<(Transaction<'static, Postgres>, Member, String), ApiFailure> {
-    let (mut tx, member) = assignee_actor(state, headers, true).await?;
+    let (mut tx, member) = access::guard(state, headers).await?;
     require_control(&mut tx, &member, control_id, false).await?;
     let request = answerable_request(&mut tx, &member, control_id, request_id).await?;
     let input = input.ok_or_else(invalid)?;
@@ -188,7 +188,7 @@ pub(super) async fn submittable_version(
     .bind(&member.workspace_id)
     .bind(document)
     .bind(version)
-    .bind(member.role == Role::Operator)
+    .bind(member.is_operator())
     .bind(&member.member_id)
     .bind(control)
     .bind(request)

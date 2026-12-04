@@ -11,7 +11,7 @@ use tower::ServiceExt;
 
 use super::*;
 use crate::{
-    access::AccessPolicy,
+    access::{AccessPolicy, Role},
     github_transport::{Capture, Repository},
 };
 
@@ -287,10 +287,11 @@ async fn engagement_shares_exact_evidence_and_period_with_effective_revocation()
         "selections":[manual, github, report_selection(0)]
     });
     let hidden = (StatusCode::NOT_FOUND, json!({"error":"not_found"}));
-    assert_eq!(call(&app, ENGAGEMENTS, &tester, None).await, hidden);
+    let wrong_role = (StatusCode::FORBIDDEN, json!({"error":"role_not_allowed"}));
+    assert_eq!(call(&app, ENGAGEMENTS, &tester, None).await, wrong_role);
     assert_eq!(
         call(&app, ENGAGEMENTS, &reviewer, Some(input.clone())).await,
-        hidden
+        wrong_role
     );
     for bad in [earlier, excluded, undated, report_selection(2)] {
         let mut invalid = input.clone();
@@ -373,7 +374,7 @@ async fn engagement_shares_exact_evidence_and_period_with_effective_revocation()
     );
     assert_eq!(
         call(&app, &format!("{FINDINGS}/{finding_id}"), &reviewer, None).await,
-        hidden
+        wrong_role
     );
     let selected_path = |selection: &Value| {
         format!(
@@ -422,8 +423,13 @@ async fn engagement_shares_exact_evidence_and_period_with_effective_revocation()
             .extend(action.as_object().unwrap().clone());
         body
     };
-    for denied in [&outsider, &foreign, &legacy, &tester] {
-        assert_eq!(call(&app, &feedback, denied, None).await, hidden);
+    for (denied, refused) in [
+        (&outsider, &hidden),
+        (&foreign, &hidden),
+        (&legacy, &hidden),
+        (&tester, &wrong_role),
+    ] {
+        assert_eq!(call(&app, &feedback, denied, None).await, *refused);
     }
     for unselected in [current, report_selection(1)] {
         let payload = feedback_body(
@@ -447,7 +453,7 @@ async fn engagement_shares_exact_evidence_and_period_with_effective_revocation()
             Some(feedback_body("operator", "wrong-role", request.clone()))
         )
         .await,
-        hidden
+        wrong_role
     );
     let (status, question) = call(
         &app,
@@ -651,10 +657,10 @@ async fn engagement_shares_exact_evidence_and_period_with_effective_revocation()
     assert_eq!(repeated.status(), StatusCode::OK);
     let repeated = to_bytes(repeated.into_body(), 128 * 1024).await.unwrap();
     assert_eq!(crate::handoff_package::tests::unpack(&repeated), handoff);
-    for (cookie, actor) in [
-        (&outsider, "outsider"),
-        (&legacy, "legacy"),
-        (&tester, "tester"),
+    for (cookie, actor, refused) in [
+        (&outsider, "outsider", &hidden),
+        (&legacy, "legacy", &hidden),
+        (&tester, "tester", &wrong_role),
     ] {
         assert_eq!(
             call(
@@ -664,7 +670,7 @@ async fn engagement_shares_exact_evidence_and_period_with_effective_revocation()
                 Some(json!({"workspaceId":workspace,"memberId":actor}))
             )
             .await,
-            hidden
+            *refused
         );
     }
     assert_eq!(
@@ -1070,9 +1076,10 @@ async fn engagements_pin_manual_evidence_and_export_only_selected_records() {
             "title":"Custodian report", "controlTitle":"Release review", "controlRevision":1
         }])
     );
+    let wrong_role = (StatusCode::FORBIDDEN, json!({"error":"role_not_allowed"}));
     assert_eq!(
         call(&app, &manual_path(control), &auditor, None).await,
-        hidden
+        wrong_role
     );
 
     let inspect = |control_id, item: &Value| {
@@ -1167,17 +1174,17 @@ async fn engagements_pin_manual_evidence_and_export_only_selected_records() {
             .0,
         StatusCode::BAD_REQUEST
     );
-    for (cookie, ws, member) in [
-        (&operator, &workspace, "operator"),
-        (&outsider, &workspace, "outsider"),
-        (&foreign, &other_workspace, "operator"),
+    for (cookie, ws, member, refused) in [
+        (&operator, &workspace, "operator", &wrong_role),
+        (&outsider, &workspace, "outsider", &hidden),
+        (&foreign, &other_workspace, "operator", &wrong_role),
     ] {
         let mut wrong = ask.clone();
         wrong["workspaceId"] = json!(ws);
         wrong["memberId"] = json!(member);
         assert_eq!(
             call(&app, &feedback_path, cookie, Some(wrong)).await,
-            hidden
+            *refused
         );
     }
     let mut disposition = ask.clone();
@@ -1203,7 +1210,7 @@ async fn engagements_pin_manual_evidence_and_export_only_selected_records() {
     wrong_actor["memberId"] = json!("auditor");
     assert_eq!(
         call(&app, &feedback_path, &auditor, Some(wrong_actor)).await,
-        hidden
+        wrong_role
     );
     let (status, replied) = call(&app, &feedback_path, &operator, Some(response.clone())).await;
     assert_eq!(status, StatusCode::CREATED);

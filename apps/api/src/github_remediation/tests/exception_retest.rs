@@ -155,10 +155,7 @@ async fn verified_retest_pins_archived_failure_and_passing_proof_without_grantin
     unauthorized["memberId"] = json!("reviewer");
     assert_eq!(
         call(&app, &link, &reviewer, Some(unauthorized)).await,
-        (
-            StatusCode::FORBIDDEN,
-            json!({"error":"operator_role_required"})
-        )
+        (StatusCode::FORBIDDEN, json!({"error":"role_not_allowed"}))
     );
     sqlx::query(
         "UPDATE checks SET description='Later failure metadata' WHERE workspace_id=$1 AND id=$2",

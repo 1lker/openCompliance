@@ -154,7 +154,7 @@ export const reasonMessages: Record<string, string> = {
   vendor_not_proposed: "This vendor already has an approval decision.",
   approval_required: "Approve the vendor before marking it in use.",
   tier_required: "Answer the tier questions before recording a review.",
-  vendor_access_denied: "Your role cannot change vendors.",
+  role_not_allowed: "Your role cannot change vendors.",
   review_date_in_future: "The review date cannot be after today.",
   review_evidence_required: "The review must examine what this vendor's tier requires.",
 };
