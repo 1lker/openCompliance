@@ -176,7 +176,9 @@ test("asks for an international name in its xn-- form and refuses a name too lon
   const add = drawer.getByRole("button", { name: "Add domain" });
   await field.fill("bücher.de");
   await expect(add).toBeDisabled();
-  await expect(drawer.getByText("xn--bcher-kva.de", { exact: false }).first()).toBeVisible();
+  const hint = drawer.getByText("xn--bcher-kva.de", { exact: false });
+  await expect(hint).toHaveCount(1);
+  await expect(hint).toBeVisible();
   await field.fill("xn--bcher-kva.de");
   await expect(add).toBeEnabled();
   // DNS names are at most 253 characters, and the domain's DMARC name adds "_dmarc.".

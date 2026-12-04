@@ -71,7 +71,7 @@ export default function AddDomainDrawer({ isOpen, busy, error, onSave, onClose }
   const domain = parseDomain(name);
   const listed = parseSelectors(selectors, domain);
   const international = internationalHint(name);
-  const reason = domain === null ? international ?? DOMAIN_RULE : listed === null ? SELECTOR_RULE : undefined;
+  const reason = domain === null ? DOMAIN_RULE : listed === null ? SELECTOR_RULE : undefined;
 
   function submit() {
     if (domain !== null && listed !== null && !busy) onSave({ name: domain, sendsMail: !parked, selectors: parked ? [] : listed });
