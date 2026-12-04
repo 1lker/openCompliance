@@ -23,7 +23,7 @@ use crate::{
     ApiError, ApiFailure, AppState,
     access::{self, Member},
     api_error,
-    control_register::{ControlQuery, PAGE_SIZE, invalid, not_found, operator, positive_id},
+    control_register::{ControlQuery, PAGE_SIZE, invalid, not_found, positive_id},
 };
 
 /// The columns and joins every pack summary reads; a caller appends its `WHERE` clause. Both counts
@@ -210,7 +210,7 @@ pub(crate) async fn list(
     headers: HeaderMap,
     query: Result<Query<ControlQuery>, QueryRejection>,
 ) -> Result<Json<PackList>, ApiFailure> {
-    let (mut tx, member) = operator(&state, &headers, false).await?;
+    let (mut tx, member) = crate::access::guard(&state, &headers).await?;
     let Query(query) = query.map_err(|_| invalid())?;
     let before = query.before.as_deref().map(positive_id).transpose()?;
     let mut packs = Vec::new();
@@ -359,7 +359,7 @@ pub(crate) async fn preview(
     headers: HeaderMap,
     payload: Result<Json<ImportPack>, JsonRejection>,
 ) -> Result<Json<ImportPreview>, ApiFailure> {
-    let (mut tx, member) = operator(&state, &headers, true).await?;
+    let (mut tx, member) = crate::access::guard(&state, &headers).await?;
     let Json(input) = payload.map_err(|_| invalid())?;
     input.binding.authorize(&member)?;
     let preview = match input.source.parse() {
@@ -447,7 +447,7 @@ pub(crate) async fn import(
     headers: HeaderMap,
     payload: Result<Json<ImportPack>, JsonRejection>,
 ) -> Result<Response, ApiFailure> {
-    let (mut tx, member) = operator(&state, &headers, true).await?;
+    let (mut tx, member) = crate::access::guard(&state, &headers).await?;
     let Json(input) = payload.map_err(|_| invalid())?;
     input.binding.authorize(&member)?;
     let request_id = input.binding.request_id;
@@ -657,7 +657,7 @@ pub(crate) async fn set_activation(
     path: Result<Path<PackPath>, PathRejection>,
     payload: Result<Json<SetActivation>, JsonRejection>,
 ) -> Result<Response, ApiFailure> {
-    let (mut tx, member) = operator(&state, &headers, true).await?;
+    let (mut tx, member) = crate::access::guard(&state, &headers).await?;
     let Path(path) = path.map_err(|_| not_found())?;
     let Json(input) = payload.map_err(|_| invalid())?;
     input.binding.authorize(&member)?;

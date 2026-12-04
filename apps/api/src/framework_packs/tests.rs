@@ -121,10 +121,11 @@ async fn framework_packs_activate_map_import_and_refuse_other_roles() {
             call(&app, path, None, body.clone()).await.0,
             StatusCode::UNAUTHORIZED
         );
+        let wrong_role = (StatusCode::FORBIDDEN, json!({"error":"role_not_allowed"}));
         for cookie in [&reviewer, &tester, &participant] {
             assert_eq!(
                 call(&app, path, Some(cookie), body.clone()).await,
-                hidden,
+                wrong_role,
                 "{path}"
             );
         }

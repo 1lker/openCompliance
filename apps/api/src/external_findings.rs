@@ -283,7 +283,7 @@ pub(crate) async fn list(
     page: Result<Query<AfterQuery>, QueryRejection>,
     headers: HeaderMap,
 ) -> Result<Json<FindingPage>, ApiFailure> {
-    let (mut tx, member) = authorize(&state, &headers, None).await?;
+    let (mut tx, member) = access::guard(&state, &headers).await?;
     let after = after_cursor(page)?;
     let query = format!(
         "SELECT f.*, {FINDING_PEOPLE} FROM external_findings f WHERE {FINDING_SCOPE}
@@ -291,7 +291,7 @@ pub(crate) async fn list(
     );
     let mut findings = sqlx::query_as::<_, Finding>(&query)
         .bind(&member.workspace_id)
-        .bind(member.role == Role::Operator)
+        .bind(member.is_operator())
         .bind(&member.member_id)
         .bind(after)
         .bind(PAGE_SIZE as i64 + 1)
@@ -331,7 +331,7 @@ pub(crate) async fn create(
     headers: HeaderMap,
     payload: Result<Json<CreateFinding>, JsonRejection>,
 ) -> Result<(StatusCode, Json<Finding>), ApiFailure> {
-    let (mut tx, member) = authorize(&state, &headers, Some(Role::Operator)).await?;
+    let (mut tx, member) = access::guard(&state, &headers).await?;
     let Json(mut input) = payload.map_err(|_| invalid_request())?;
     input.binding.authorize(&member)?;
     input.title = required_text(input.title, 160)?;
@@ -447,7 +447,7 @@ pub(crate) async fn read(
     page: Result<Query<ReportPageQuery>, QueryRejection>,
     headers: HeaderMap,
 ) -> Result<Json<FindingDetails>, ApiFailure> {
-    let (mut tx, member) = authorize(&state, &headers, None).await?;
+    let (mut tx, member) = access::guard(&state, &headers).await?;
     let mut finding = scoped_finding(&mut tx, &member, &id, false).await?;
     let Query(page) = page.map_err(|_| invalid_request())?;
     if page.before_revision.is_some_and(|revision| revision <= 0) {
@@ -505,7 +505,7 @@ pub(crate) async fn record_report(
     headers: HeaderMap,
     payload: Result<Json<RecordReport>, JsonRejection>,
 ) -> Result<(StatusCode, Json<Report>), ApiFailure> {
-    let (mut tx, member) = authorize(&state, &headers, Some(Role::Tester)).await?;
+    let (mut tx, member) = access::guard(&state, &headers).await?;
     let Json(mut input) = payload.map_err(|_| invalid_request())?;
     input.binding.authorize(&member)?;
     input.summary = required_text(input.summary, 2000)?;
@@ -610,36 +610,13 @@ async fn scoped_finding(
     );
     sqlx::query_as(&query)
         .bind(&member.workspace_id)
-        .bind(member.role == Role::Operator)
+        .bind(member.is_operator())
         .bind(&member.member_id)
         .bind(id)
         .fetch_optional(connection)
         .await
         .map_err(access::unavailable)?
         .ok_or_else(not_found)
-}
-
-async fn authorize(
-    state: &AppState,
-    headers: &HeaderMap,
-    mutation_role: Option<Role>,
-) -> Result<(Transaction<'static, Postgres>, Member), ApiFailure> {
-    state.access.require_private_mode()?;
-    if mutation_role.is_some() {
-        state.access.require_origin(headers)?;
-    }
-    let mut tx = state.pool.begin().await.map_err(access::unavailable)?;
-    let sign_in_required = || api_error(StatusCode::UNAUTHORIZED, "sign_in_required");
-    let member = access::member(&mut tx, &state.access, headers)
-        .await?
-        .ok_or_else(sign_in_required)?;
-    if member.role == Role::Reviewer || mutation_role.is_some_and(|role| role != member.role) {
-        return Err(not_found());
-    }
-    if mutation_role.is_some() {
-        access::require_current_sign_in(&mut tx, &state.access).await?;
-    }
-    Ok((tx, member))
 }
 
 async fn event(

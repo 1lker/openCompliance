@@ -79,11 +79,12 @@ async fn risk_reassessments_preserve_scoped_history_and_replay_original_revision
     update["treatment"] =
         json!({"strategy":"mitigate","rationale":" Add a secondary settlement path. "});
     let hidden = (StatusCode::NOT_FOUND, json!({"error":"not_found"}));
-    for cookie in [&reviewer, &foreign] {
-        assert_eq!(call(&app, &path, Some(cookie), None).await, hidden);
+    let wrong_role = (StatusCode::FORBIDDEN, json!({"error":"role_not_allowed"}));
+    for (cookie, refused) in [(&reviewer, &wrong_role), (&foreign, &hidden)] {
+        assert_eq!(call(&app, &path, Some(cookie), None).await, *refused);
         assert_eq!(
             call(&app, &path, Some(cookie), Some(update.clone())).await,
-            hidden
+            *refused
         );
     }
     let mut denial = update.clone();

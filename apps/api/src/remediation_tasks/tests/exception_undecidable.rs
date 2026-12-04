@@ -314,12 +314,19 @@ async fn earlier_exceptions_page_by_cursor_with_no_repeats_and_no_gaps() {
     assert!(page["nextBefore"].is_null());
 
     let route = format!("/api/checks/{current}/exceptions/earlier");
-    for outsider in [&tester, &participant, &foreign_operator] {
+    for (outsider, expected) in [
+        (&tester, (StatusCode::FORBIDDEN, Some("role_not_allowed"))),
+        (
+            &participant,
+            (StatusCode::FORBIDDEN, Some("role_not_allowed")),
+        ),
+        (
+            &foreign_operator,
+            (StatusCode::NOT_FOUND, Some("not_found")),
+        ),
+    ] {
         let (status, refused) = f.call(&route, outsider, None).await;
-        assert_eq!(
-            (status, refused["error"].as_str()),
-            (StatusCode::NOT_FOUND, Some("not_found"))
-        );
+        assert_eq!((status, refused["error"].as_str()), expected);
     }
     let (status, _) = f.call(&route, "", None).await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);

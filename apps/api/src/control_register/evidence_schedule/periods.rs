@@ -22,7 +22,7 @@ use crate::{
     control_register::{
         ControlActivity, LATEST_CONTROL_REVISION, ORIGINAL_DEFINITION, PAGE_SIZE, TODAY_UTC,
         date_overdue, evidence_requests::REQUEST_AWAITING_SUBMISSION, invalid,
-        manual_evidence::EvidenceDates, not_found, operator, positive_id, record_activity,
+        manual_evidence::EvidenceDates, not_found, positive_id, record_activity,
         revisions::require_control,
     },
     valid_id,
@@ -195,7 +195,7 @@ pub(crate) async fn list(
     headers: HeaderMap,
     query: Result<Query<PeriodQuery>, QueryRejection>,
 ) -> Result<Json<EvidencePeriodPage>, ApiFailure> {
-    let (mut tx, member) = operator(&state, &headers, false).await?;
+    let (mut tx, member) = crate::access::guard(&state, &headers).await?;
     let id = positive_id(&id)?;
     let Query(query) = query.map_err(|_| invalid())?;
     for day in [query.from, query.to, query.before] {
@@ -337,7 +337,7 @@ pub(crate) async fn request(
     headers: HeaderMap,
     payload: Result<Json<RequestPeriodEvidence>, JsonRejection>,
 ) -> Result<(StatusCode, Json<PeriodRequestResponse>), ApiFailure> {
-    let (mut tx, member) = operator(&state, &headers, true).await?;
+    let (mut tx, member) = crate::access::guard(&state, &headers).await?;
     let id = positive_id(&id)?;
     let Json(input) = payload.map_err(|_| invalid())?;
     if input.workspace_id != member.workspace_id {

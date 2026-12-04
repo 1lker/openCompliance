@@ -1150,7 +1150,7 @@ async fn remediation_routes_refuse_other_roles_and_workspaces() {
     for (cookie, member, refused) in [
         (&reviewer, "reviewer", StatusCode::FORBIDDEN),
         (&tester, "tester", StatusCode::FORBIDDEN),
-        (&participant, "participant", StatusCode::NOT_FOUND),
+        (&participant, "participant", StatusCode::FORBIDDEN),
     ] {
         let mut body = assignment(&w, "other", &failed, "operator", &due);
         body["memberId"] = json!(member);
