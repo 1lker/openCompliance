@@ -173,6 +173,8 @@ fn google_result(
             archived: false,
             enrolled: true,
             enforced: *enforced,
+            primary_email: None,
+            name: None,
         })
         .collect();
     google::result(&scope, finished, finished, &observations, error)

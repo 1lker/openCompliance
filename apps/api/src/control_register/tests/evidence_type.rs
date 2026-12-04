@@ -13,7 +13,7 @@ const ISO: &str = "/api/framework-packs/shipped/iso-iec-27001/2022";
 const PACKS: [(&str, &str); 2] = [("aicpa-soc2-security", "2017"), ("iso-iec-27001", "2022")];
 const AUTOMATED: &str = "continuous_automated";
 const GITHUB_RULE: &str = "github.change-approval@1";
-const GOOGLE_RULE: &str = "google-workspace.selected-super-admin-2sv@1";
+const GOOGLE_RULE: &str = "google-workspace.selected-super-admin-2sv@2";
 const TYPES: [&str; 5] = [
     AUTOMATED,
     "periodic_manual",

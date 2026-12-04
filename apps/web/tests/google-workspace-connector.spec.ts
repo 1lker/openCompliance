@@ -9,12 +9,18 @@ import {
   GOOGLE_DIRECTORY_EXPORT_FORMAT,
   GOOGLE_DIRECTORY_READ_SCOPE,
   GOOGLE_DIRECTORY_RULE_VERSION,
+  GOOGLE_SCOPES,
 } from "../src/google-workspace/transport";
 import type { NarrowedGoogleRecordedRun } from "../src/google-workspace/types";
 import { scanAccessibility } from "./support/accessibility";
 import { connector, disconnected, routeInventory } from "./support/connectorInventory";
 import { routeChecks } from "./support/checkRoutes";
-import { contractProperties, contractValues, googleLatestReply } from "./support/google-contract";
+import {
+  contractProperties,
+  contractValues,
+  googleLatestReply,
+  googleStatusReply,
+} from "./support/google-contract";
 import { dismissToasts } from "./support/toast";
 
 const operatorAccess: WorkspaceAccess = {
@@ -180,6 +186,11 @@ function buildExportPayload(run: NarrowedGoogleRecordedRun, workspaceId = operat
   });
   const sha256 = `sha256:${createHash("sha256").update(body, "utf8").digest("hex")}`;
   return { body, sha256 };
+}
+
+/** Answers the connector status read; later routes take precedence over a catch-all registered before. */
+async function routeGoogleStatus(page: Page, reply: () => Record<string, unknown> = () => googleStatusReply()) {
+  await page.route("**/api/connectors/google-workspace/status", (route) => route.fulfill({ json: reply() }));
 }
 
 async function expectNoHorizontalOverflow(page: Page) {
@@ -447,6 +458,7 @@ test.describe("Google Workspace Directory operator screen", () => {
       connectorRequests += 1;
       return route.fulfill({ json: googleLatestReply(null, "not_configured") });
     });
+    await routeGoogleStatus(page);
 
     await page.goto("/");
     await expect(page.getByRole("heading", { name: "Overview", exact: true, level: 1 })).toBeVisible();
@@ -513,6 +525,7 @@ test.describe("Google Workspace Directory operator screen", () => {
     await page.route("**/api/connectors/google-workspace/latest", (route) =>
       route.fulfill({ json: googleLatestReply(completePassedRun, "verified") }),
     );
+    await routeGoogleStatus(page);
     const reads = await routeInventory(page, operatorAccess, () => [item]);
     const start = page.getByRole("button", { name: "Start collection", exact: true });
     const link = page.getByRole("link", { name: "Open Connectors" });
@@ -556,6 +569,7 @@ test.describe("Google Workspace Directory operator screen", () => {
     await page.route("**/api/connectors/google-workspace/start", (route) =>
       route.fulfill({ status: 404, json: { error: "not_found" } }),
     );
+    await routeGoogleStatus(page);
     await page.route("**/api/connectors/google-workspace/runs/41/export", (route) =>
       route.fulfill({
         status: 200,
@@ -580,13 +594,16 @@ test.describe("Google Workspace Directory operator screen", () => {
     await expect(
       page.getByText(`${expectedOrigin}${GOOGLE_DIRECTORY_CALLBACK_PATH}`, { exact: true }),
     ).toBeVisible();
-    await expect(page.getByText(GOOGLE_DIRECTORY_READ_SCOPE, { exact: true })).toBeVisible();
+    const setup = page.getByRole("region", { name: "Self-hosted setup", exact: true });
+    for (const scope of GOOGLE_SCOPES) {
+      await expect(setup.getByText(scope, { exact: true })).toBeVisible();
+    }
     for (const envVar of [
       "OPEN_COMPLIANCE_GOOGLE_WORKSPACE",
       "OPEN_COMPLIANCE_GOOGLE_CUSTOMER",
-      "OPEN_COMPLIANCE_GOOGLE_USER_IDS",
       "OPEN_COMPLIANCE_GOOGLE_CLIENT_ID",
       "OPEN_COMPLIANCE_GOOGLE_CLIENT_SECRET_FILE",
+      "OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE",
     ]) {
       await expect(page.getByText(envVar, { exact: true })).toBeVisible();
     }
@@ -623,6 +640,7 @@ test.describe("Google Workspace Directory operator screen", () => {
     const startButton = page.getByRole("button", { name: "Start collection", exact: true });
     await expect(startButton).toBeVisible();
     await startButton.click();
+    await page.getByRole("button", { name: "Continue to Google", exact: true }).click();
     await expect(
       page.getByRole("alert").filter({
         hasText: "Google Workspace is not set up for this workspace",
@@ -647,6 +665,7 @@ test.describe("Google Workspace Directory operator screen", () => {
     await page.route("**/api/connectors/google-workspace/latest", (route) =>
       route.fulfill({ json: googleLatestReply(activeRun, "verified") }),
     );
+    await routeGoogleStatus(page);
 
     // 1. Complete coverage, failed outcome
     await page.goto("/?view=google-workspace");
@@ -675,7 +694,7 @@ test.describe("Google Workspace Directory operator screen", () => {
     await page.reload();
     await expect(run.getByText("Passed", { exact: true })).toBeVisible();
     await expect(run.getByText("Failed", { exact: true })).toHaveCount(0);
-    await expect(page.getByRole("alert")).toHaveCount(0);
+    await expect(page.getByRole("main").getByRole("alert")).toHaveCount(0);
 
     // 3. Incomplete coverage keeps the recorded outcome and shows no partial observations
     activeRun = incompleteScopeDeniedRun;
@@ -704,6 +723,7 @@ test.describe("Google Workspace Directory operator screen", () => {
     await page.route("**/api/session", (route) => route.fulfill({ json: operatorAccess }));
     await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: true } }));
     await page.route("**/api/connectors/google-workspace/latest", (route) => route.fulfill({ json: reply }));
+    await routeGoogleStatus(page, () => googleStatusReply({ health: reply.health }));
 
     const main = page.getByRole("main");
     const loadError = page.getByRole("heading", { name: "Could not load Google Workspace", exact: true });
@@ -761,6 +781,7 @@ test.describe("Google Workspace Directory operator screen", () => {
     await page.route("**/api/connectors/google-workspace/latest", (route) =>
       route.fulfill({ json: googleLatestReply(null, "configured") }),
     );
+    await routeGoogleStatus(page, () => googleStatusReply({ health: "configured" }));
     await page.route("**/api/connectors/google-workspace/start", (route) => {
       startCalls += 1;
       expect(route.request().method()).toBe("POST");
@@ -817,8 +838,10 @@ test.describe("Google Workspace Directory operator screen", () => {
     expect(callbackPrevented).toBe(false);
 
     await page.getByRole("button", { name: "Start collection", exact: true }).click();
-    expect(startCalls).toBe(1);
+    expect(startCalls).toBe(0);
+    await page.getByRole("button", { name: "Continue to Google", exact: true }).click();
     await expect(page).toHaveURL(googleAuthUrl);
+    expect(startCalls).toBe(1);
     await page.getByRole("link", { name: "Approve Directory read scope", exact: true }).click();
     await expect(
       page.getByRole("button", { name: "Collect selected admin evidence", exact: true }),
@@ -854,6 +877,7 @@ test.describe("Google Workspace Directory operator screen", () => {
       }
       return route.fulfill({ status: latestMode, json: { error: "refused" } });
     });
+    await routeGoogleStatus(page);
     await page.route("**/api/connectors/google-workspace/runs/41/export", (route) => {
       if (exportMode === 404 || exportMode === 422 || exportMode === 403 || exportMode === 401) {
         return route.fulfill({ status: exportMode, json: { error: "refused" } });

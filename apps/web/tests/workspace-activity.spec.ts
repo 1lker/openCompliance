@@ -601,3 +601,26 @@ test("names the GitHub repository each repository decision is about", async ({ p
   await expect(rows.nth(1).locator("code")).toHaveText("northwind/payments-api");
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
 });
+
+test("names the Google administrator, the roster decision and its reason", async ({ page }) => {
+  await mockSession(page, () => operator);
+  const decision = {
+    ...first, kind: "google_roster_changed", memberId: "fixture-operator", auditItemId: "41",
+    member: person("fixture-operator", "Priya Shah"), actor: null, previousMember: null,
+  };
+  await page.route(activityPath, (route) => route.fulfill({ json: { access: operator, events: [
+    { ...decision, googleAdministrator: "it-helpdesk@northwind.example", googleRosterDecision: "excluded",
+      googleRosterReason: "Break-glass account kept offline" },
+    { ...decision, id: "9007199254740994", googleAdministrator: "marcus.chen@northwind.example",
+      googleRosterDecision: "added" },
+  ], nextBefore: null } }));
+
+  await page.goto("/?view=activity");
+  const rows = activityList(page).getByRole("listitem");
+  await expect(rows).toHaveCount(2);
+  await expect(rows.nth(0)).toContainText("it-helpdesk@northwind.example");
+  await expect(rows.nth(0).getByText("Break-glass account kept offline")).toBeVisible();
+  await expect(rows.nth(1)).toContainText("marcus.chen@northwind.example");
+  await expect(rows.nth(1)).not.toContainText("Break-glass account kept offline");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
+});

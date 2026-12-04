@@ -5,9 +5,11 @@
 use std::io;
 
 use ring::{
-    aead::{AES_256_GCM, LessSafeKey, UnboundKey},
+    aead::{AES_256_GCM, Aad, LessSafeKey, NONCE_LEN, Nonce, UnboundKey},
     digest::SHA256_OUTPUT_LEN,
+    error::Unspecified,
     hkdf::{HKDF_SHA256, Prk, Salt},
+    rand::{SecureRandom, SystemRandom},
 };
 
 use crate::{
@@ -23,6 +25,8 @@ pub(crate) const SETTING: &str = "OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE";
 pub(crate) enum Purpose {
     /// The workspaces' private handoff signing keys.
     HandoffSigningKey,
+    /// The Google Workspace refresh tokens that unattended collection uses.
+    GoogleRefreshToken,
 }
 
 impl Purpose {
@@ -30,6 +34,7 @@ impl Purpose {
     fn info(self) -> &'static [u8] {
         match self {
             Self::HandoffSigningKey => b"open-compliance/handoff-signing-key/v1",
+            Self::GoogleRefreshToken => b"open-compliance/google-refresh-token/v1",
         }
     }
 }
@@ -57,6 +62,44 @@ impl EncryptionSecret {
             .expect("an AES-256 key length is a valid HKDF-SHA256 output length");
         LessSafeKey::new(key)
     }
+}
+
+/// Seals `plain` under `key` and `aad` with a fresh random nonce. The result is the nonce
+/// followed by the ciphertext and its tag.
+pub(crate) fn seal(key: &LessSafeKey, aad: &[u8], plain: &[u8]) -> Result<Vec<u8>, Unspecified> {
+    let mut nonce = [0; NONCE_LEN];
+    SystemRandom::new().fill(&mut nonce)?;
+    let mut sealed = plain.to_vec();
+    key.seal_in_place_append_tag(
+        Nonce::assume_unique_for_key(nonce),
+        Aad::from(aad),
+        &mut sealed,
+    )?;
+    let mut out = nonce.to_vec();
+    out.append(&mut sealed);
+    Ok(out)
+}
+
+/// Opens what [`seal`] produced under the same key and `aad`, hands the plaintext to `read`, then
+/// wipes it. `None` when the bytes do not open.
+pub(crate) fn open<T>(
+    key: &LessSafeKey,
+    aad: &[u8],
+    sealed: &[u8],
+    read: impl FnOnce(&[u8]) -> Option<T>,
+) -> Option<T> {
+    if sealed.len() < NONCE_LEN {
+        return None;
+    }
+    let (nonce, ciphertext) = sealed.split_at(NONCE_LEN);
+    let nonce = Nonce::try_assume_unique_for_key(nonce).ok()?;
+    let mut buffer = ciphertext.to_vec();
+    let value = key
+        .open_in_place(nonce, Aad::from(aad), &mut buffer)
+        .ok()
+        .and_then(|plain| read(plain));
+    buffer.fill(0);
+    value
 }
 
 /// Reads the secret at startup. `None` when unset: what needs it then answers that it is not set
