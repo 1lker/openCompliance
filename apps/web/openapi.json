@@ -4,7 +4,8 @@
     "title": "Open Compliance API",
     "description": "",
     "license": {
-      "name": ""
+      "name": "Apache-2.0",
+      "identifier": "Apache-2.0"
     },
     "version": "0.1.0"
   },
@@ -17490,7 +17491,8 @@
                 "type": "null"
               },
               {
-                "$ref": "#/components/schemas/DocumentVersionRef"
+                "$ref": "#/components/schemas/DocumentVersionRef",
+                "description": "The certificate's document version; without it the certificate does not count towards\nwhat the tier requires a review to examine."
               }
             ]
           },
@@ -29164,8 +29166,7 @@
           "title",
           "description",
           "riskId",
-          "riskTitle",
-          "remediationTaskId"
+          "riskTitle"
         ],
         "properties": {
           "description": {
@@ -29176,13 +29177,6 @@
           },
           "id": {
             "type": "string"
-          },
-          "remediationTaskId": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "Remediation task opened for this finding; null when none, or when the reader is not an operator."
           },
           "riskId": {
             "type": [
@@ -29264,6 +29258,7 @@
           "report",
           "questionnaire",
           "certificate",
+          "documentsNotShared",
           "decision",
           "decisionNotes",
           "findings",
@@ -29288,6 +29283,11 @@
               "string",
               "null"
             ]
+          },
+          "documentsNotShared": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Examined document versions left out above because they are not shared with an open\nengagement of the reviewer reading; always 0 for operators."
           },
           "findings": {
             "type": "array",

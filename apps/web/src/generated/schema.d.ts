@@ -5963,8 +5963,6 @@ export interface components {
         VendorFinding: {
             description: string | null;
             id: string;
-            /** @description Remediation task opened for this finding; null when none, or when the reader is not an operator. */
-            remediationTaskId: string | null;
             /** @description Linked risk; null when none, or when the reader cannot open the risk register. */
             riskId: string | null;
             riskTitle: string | null;
@@ -5989,6 +5987,12 @@ export interface components {
             certificate: null | components["schemas"]["VendorCertificate"];
             decision: components["schemas"]["VendorReviewDecision"];
             decisionNotes: string | null;
+            /**
+             * Format: int32
+             * @description Examined document versions left out above because they are not shared with an open
+             *     engagement of the reviewer reading; always 0 for operators.
+             */
+            documentsNotShared: number;
             findings: components["schemas"]["VendorFinding"][];
             id: string;
             questionnaire: null | components["schemas"]["ExaminedDocument"];
