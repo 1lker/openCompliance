@@ -44,6 +44,7 @@ function recorded(input: RecordEvidence) {
     documentDigest: input.documentDigest,
     recordedAt: "2026-12-02T12:30:00Z",
     submittedByMemberId: input.memberId,
+    acceptance: null,
   };
 }
 
@@ -216,4 +217,27 @@ test("discards a held write on control switch and makes no manual evidence reque
   } finally {
     release();
   }
+});
+
+test("an accepted upload reads as its file with a download; a reference reads as reference only", async ({ page }) => {
+  await mockWorkspace(page);
+  const file = { documentId: "81", version: 2, digest: metadata.documentDigest, fileName: "access-register.pdf",
+    contentType: "application/pdf", sizeBytes: 4096 };
+  const base = { ...metadata, controlRevision: 2, recordedAt: "2026-12-02T12:30:00Z", submittedByMemberId: operator.memberId };
+  await page.route(manualPath, (route) => route.fulfill({ json: { access: operator, nextBefore: null, evidence: [
+    { ...base, id: "32", title: "Uploaded access register", document: file, acceptance: { evidenceRequestId: "5",
+      reviewedAt: "2026-12-03T09:00:00Z", reviewedBy: { id: "priya-shah", displayName: "Priya Shah" }, independent: true } },
+    { ...base, id: "31", document: null, acceptance: null },
+  ] } }));
+  await page.goto("/?view=controls");
+  const section = await openManualEvidence(page);
+  const uploaded = section.getByRole("listitem").filter({ hasText: "Uploaded access register" });
+  await expect(uploaded.getByText(file.fileName, { exact: true })).toBeVisible();
+  await expect(uploaded.getByRole("link", { name: `Download ${file.fileName}, version ${file.version}` }))
+    .toHaveAttribute("href", `/api/documents/${file.documentId}/versions/${file.version}/download`);
+  const referenceOnly = '[data-status-form="plain"]';
+  await expect(uploaded.locator(referenceOnly, { hasText: "Reference only, no stored file" })).toHaveCount(0);
+  const reference = section.getByRole("listitem").filter({ hasText: metadata.title });
+  await expect(reference.locator(referenceOnly, { hasText: "Reference only, no stored file" })).toBeVisible();
+  await expect(reference.getByRole("link")).toHaveCount(0);
 });

@@ -170,6 +170,8 @@ pub(crate) struct AppState {
         control_register::evidence_requests::submit,
         control_register::evidence_requests::detail,
         control_register::evidence_requests::review::record,
+        control_register::evidence_requests::reassign::record,
+        control_register::evidence_requests::files::upload,
         control_register::evidence_schedule::periods::list,
         control_register::evidence_schedule::periods::request,
         access::sign_in,
@@ -1218,6 +1220,15 @@ fn app(state: AppState, web_dist: &Path) -> Router {
             "/controls/{id}/evidence-requests/{evidence_request_id}/review",
             post(control_register::evidence_requests::review::record)
                 .layer(DefaultBodyLimit::max(32 * 1024)),
+        )
+        .route(
+            "/controls/{id}/evidence-requests/{evidence_request_id}/reassign",
+            post(control_register::evidence_requests::reassign::record)
+                .layer(DefaultBodyLimit::max(16 * 1024)),
+        )
+        .route(
+            "/controls/{id}/evidence-requests/{evidence_request_id}/documents",
+            post(control_register::evidence_requests::files::upload),
         )
         .route(
             "/program/policies",

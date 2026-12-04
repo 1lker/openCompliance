@@ -1072,6 +1072,8 @@ mod evidence_requests;
 
 mod evidence_request_review;
 
+mod member_evidence_requests;
+
 mod policies;
 
 mod policy_acknowledgements;

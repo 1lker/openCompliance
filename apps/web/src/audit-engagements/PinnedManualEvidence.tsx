@@ -104,7 +104,7 @@ export default function PinnedManualEvidence({
         ))}
       </div>
       {active?.result.kind === "loading" && <Spinner label="Loading pinned manual evidence" />}
-      {active?.result.kind === "ready" && <ManualEvidenceMetadata evidence={active.result.evidence} />}
+      {active?.result.kind === "ready" && <ManualEvidenceMetadata evidence={active.result.evidence} canDownload={access.role === "operator"} />}
       {active?.result.kind === "error" && (
         <Banner status="error" role="alert" title={active.result.message}
           endContent={<Button label="Retry manual evidence" variant="secondary" onClick={() => void inspect(active.selection, active.target)} />} />

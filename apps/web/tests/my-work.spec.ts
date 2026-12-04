@@ -185,7 +185,7 @@ test("shows the member's own work in groups, most urgent first, with a link to w
   const requestRow = overdue.getByRole("row").filter({ hasText: "Production change approval" });
   const requestHref = "/?view=controls&control=701&request=301";
   await expect(requestRow.getByRole("link", { name: "Production change approval" })).toHaveAttribute("href", requestHref);
-  await expect(requestRow.getByRole("link", { name: "Upload evidence" })).toHaveAttribute("href", requestHref);
+  await expect(requestRow.getByRole("button", { name: "Upload evidence" })).toBeVisible();
   await expect(requestRow.getByText("Overdue · due 28 Nov 2026 · 5 days late")).toBeVisible();
   await expect(requestRow.getByText("Evidence request", { exact: true })).toBeVisible();
   await expect(requestRow.locator('time[datetime="2026-11-28"]')).toHaveText("28 Nov 2026");
