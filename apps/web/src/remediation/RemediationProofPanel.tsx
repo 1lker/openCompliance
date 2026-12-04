@@ -10,7 +10,8 @@ import { Selector } from "@astryxdesign/core/Selector";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
-import { CheckResult, CheckTimestamp, evidenceHref } from "../WorkspaceOverview";
+import { CheckTimestamp, evidenceHref } from "../WorkspaceOverview";
+import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { TabularTimestamp } from "./RemediationPrimitives";
 import type {
   EligibleProofCandidate,
@@ -106,7 +107,7 @@ export function RemediationProofPanel({
           <VStack gap={3} className="remediation-comparison-pane">
             <HStack gap={2} justify="between" vAlign="center" wrap="wrap">
               <Text type="label" weight="semibold">Original failure</Text>
-              <CheckResult status="failed" />
+              <CheckResultBadge result="failed" />
             </HStack>
             <MetadataList label={{ position: "top" }} orientation="vertical">
               <MetadataListItem label="Failed check ID">
@@ -163,7 +164,7 @@ export function RemediationProofPanel({
             <VStack gap={3} className="remediation-comparison-pane">
               <HStack gap={2} justify="between" vAlign="center" wrap="wrap">
                 <Text type="label" weight="semibold">Later passing proof</Text>
-                <CheckResult status="passed" />
+                <CheckResultBadge result="passed" />
               </HStack>
               <MetadataList label={{ position: "top" }} orientation="vertical">
                 <MetadataListItem label="Passing check ID">
@@ -191,7 +192,7 @@ export function RemediationProofPanel({
             <VStack gap={3} className="remediation-comparison-pane">
               <HStack gap={2} justify="between" vAlign="center" wrap="wrap">
                 <Text type="label" weight="semibold">Selected proof candidate</Text>
-                <CheckResult status="passed" />
+                <CheckResultBadge result="passed" />
               </HStack>
               <MetadataList label={{ position: "top" }} orientation="vertical">
                 <MetadataListItem label="Passing check ID">

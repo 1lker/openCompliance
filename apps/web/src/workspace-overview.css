@@ -279,36 +279,6 @@
   justify-content: flex-start;
 }
 
-.result-badge {
-  block-size: auto;
-  border: 1px solid transparent;
-  font-weight: var(--font-weight-medium);
-}
-
-.result-badge-failed {
-  background-color: var(--color-background-red);
-  color: var(--color-text-red);
-  border-color: light-dark(
-    color-mix(in srgb, var(--color-border-red) 75%, transparent),
-    color-mix(in srgb, var(--color-border-red) 40%, transparent)
-  );
-}
-
-.result-badge-insufficient {
-  background-color: var(--color-background-yellow);
-  color: var(--color-text-yellow);
-  border-color: light-dark(
-    color-mix(in srgb, var(--color-border-yellow) 80%, transparent),
-    color-mix(in srgb, var(--color-border-yellow) 45%, transparent)
-  );
-}
-
-.result-badge-passed {
-  background-color: var(--color-background-gray);
-  color: var(--color-text-gray);
-  border-color: var(--color-border);
-}
-
 #overview-workflow-heading,
 #overdue-evidence-heading,
 #scoped-control-evidence-heading,

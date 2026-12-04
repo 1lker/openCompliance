@@ -1,11 +1,9 @@
 import { HStack } from "@astryxdesign/core/HStack";
-import { Icon } from "@astryxdesign/core/Icon";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { RUN_REASONS } from "../collection-coverage/coverageText";
-import type { OcIconName } from "../ui/icons";
-import "../ui/icons";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
+import { LifecycleText } from "../ui/status/LifecycleText";
 import { views } from "../workspace-nav";
 import type { CoverageReason, TestCadence, TestCatalogEntry, TestRequirement, TestScopeState } from "./transport";
 
@@ -49,15 +47,6 @@ export function reasonText(reasons: CoverageReason[]) {
   return reasons.map((reason) => REASON_LABELS[reason]).join(", ");
 }
 
-function StatusText({ icon, label }: { icon: OcIconName; label: string }) {
-  return (
-    <HStack gap={1.5} vAlign="center" className="oc-status-text">
-      <Icon icon={icon} size="sm" color="secondary" />
-      <Text type="body">{label}</Text>
-    </HStack>
-  );
-}
-
 /** Why a scope's latest run could not decide, in the same words as the GitHub schedule. */
 function scopeReason(scope: TestScopeState) {
   const scheduled = scope.runReason ? RUN_REASONS.get(scope.runReason) : undefined;
@@ -83,7 +72,7 @@ export function ScopeResult({ scope, showTarget, ruleKnown = true }: {
         {showTarget && <Text type="supporting" className="test-catalog-mono">{scope.targetName}</Text>}
       </HStack>
       {reason && <Text type="supporting" color="secondary">{reason}</Text>}
-      {ruleKnown && !scope.versionKnown && <StatusText icon="oc:needsAttention" label="Unknown rule version" />}
+      {ruleKnown && !scope.versionKnown && <LifecycleText kind="test_rule" state="unknown_version" />}
     </VStack>
   );
 }
@@ -105,7 +94,7 @@ export function EntryState({ entry }: { entry: TestCatalogEntry }) {
   if (entry.state === "disabled") {
     return (
       <VStack gap={1}>
-        <StatusText icon="oc:notConnected" label="Disabled" />
+        <LifecycleText kind="test" state="disabled" />
         <Text type="supporting" color="secondary">{PROVIDER_LABELS[entry.provider]} is not connected</Text>
       </VStack>
     );

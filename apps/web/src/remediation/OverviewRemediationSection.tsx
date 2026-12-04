@@ -1,4 +1,3 @@
-import { Badge } from "@astryxdesign/core/Badge";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Code } from "@astryxdesign/core/Code";
@@ -12,11 +11,12 @@ import { VStack } from "@astryxdesign/core/VStack";
 import { useEffect } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import type { RemediationSnapshot } from "../overview-workflow/workflowState";
-import { CheckResult, evidenceHref } from "../WorkspaceOverview";
+import { evidenceHref } from "../WorkspaceOverview";
+import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { OverviewAssignPanel } from "./OverviewAssignPanel";
-import { RemediationStatusBadge, TabularTimestamp } from "./RemediationPrimitives";
+import { RemediationOwner, RemediationStatusText, TabularTimestamp } from "./RemediationPrimitives";
 import { RemediationProofPanel } from "./RemediationProofPanel";
-import { selectEligibleProofCandidates } from "./selectors";
+import { selectEligibleProofCandidates, taskOwnerId } from "./selectors";
 import type { RemediationCheckRef } from "./types";
 import { useOverviewRemediations } from "./useOverviewRemediations";
 import "./remediation.css";
@@ -190,6 +190,7 @@ export function OverviewRemediationSection({
               {ready.page.tasks.map((task) => {
                 const isVerified = task.proof != null;
                 const ownerRemoved = !task.ownerMemberId;
+                const ownerId = taskOwnerId(task);
                 const failureRun = runs?.find((run) => run.id === task.failureRunId) ?? null;
                 const proofCandidates = runs
                   ? selectEligibleProofCandidates(task, failureRun, runs, checks)
@@ -200,11 +201,10 @@ export function OverviewRemediationSection({
                   <VStack key={task.id} gap={3} className="remediation-card overview-remediation-row">
                     <HStack gap={2} justify="between" vAlign="center" wrap="wrap">
                       <HStack gap={2} wrap="wrap" vAlign="center">
-                        <CheckResult status="failed" />
-                        <RemediationStatusBadge status={isVerified ? "verified" : "open"} />
-                        {ownerRemoved && <Badge variant="neutral" label="Owner removed" />}
+                        <CheckResultBadge result="failed" />
+                        <RemediationStatusText status={isVerified ? "verified" : "open"} />
                         {task.historyTruncated && (
-                          <Badge variant="neutral" label="Latest 30 history entries" />
+                          <Text type="supporting" color="secondary">Latest 30 history entries</Text>
                         )}
                         <Code color="secondary" className="remediation-code-wrap">
                           Task {task.id}
@@ -235,13 +235,14 @@ export function OverviewRemediationSection({
                         <TabularTimestamp value={task.observedAt} />
                       </MetadataListItem>
                       <MetadataListItem label="Owner">
-                        {task.ownerMemberId ? (
-                          <Code className="remediation-code-wrap">{task.ownerMemberId}</Code>
-                        ) : (
-                          <Text type="supporting" color="secondary">
-                            Former operator removed
-                          </Text>
-                        )}
+                        <VStack gap={0.5}>
+                          {ownerId && <RemediationOwner memberId={ownerId} currentMemberId={access.memberId} />}
+                          {ownerRemoved && (
+                            <Text type="supporting" color="secondary">
+                              Former operator removed
+                            </Text>
+                          )}
+                        </VStack>
                       </MetadataListItem>
                       <MetadataListItem label="History entries">
                         <Text type="supporting" hasTabularNumbers>
@@ -258,7 +259,7 @@ export function OverviewRemediationSection({
                           <Text type="supporting" weight="semibold">
                             Later passing proof
                           </Text>
-                          <CheckResult status="passed" />
+                          <CheckResultBadge result="passed" />
                         </HStack>
                         <HStack gap={2} wrap="wrap" vAlign="center">
                           <Link href={evidenceHref(task.proof.checkId)} hasUnderline>

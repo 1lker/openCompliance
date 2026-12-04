@@ -1,16 +1,14 @@
 import { Code } from "@astryxdesign/core/Code";
-import { HStack } from "@astryxdesign/core/HStack";
-import { Icon, type IconName } from "@astryxdesign/core/Icon";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import type { Check, CheckSource } from "../api";
-import "../ui/icons";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
+import { CoverageText, type Coverage } from "../ui/status/CoverageText";
 
-const coverage: Record<CheckSource["coverage"], { label: string; icon: IconName | `oc:${string}`; gap: boolean }> = {
-  complete: { label: "Covered", icon: "success", gap: false },
-  partial: { label: "Partly covered", icon: "warning", gap: true },
-  unknown: { label: "Not assessed", icon: "info", gap: true },
+const coverage: Record<CheckSource["coverage"], Coverage> = {
+  complete: "covered",
+  partial: "partial",
+  unknown: "not_assessed",
 };
 
 const reasons: Record<CheckSource["coverageReasons"][number], string> = {
@@ -42,7 +40,6 @@ export function CheckSourceFacts({ check }: { check: Check }) {
     </MetadataListItem>
   );
   if (!source) return location;
-  const state = coverage[source.coverage];
   const gaps = source.coverageReasons.map((reason) => reasons[reason]).join(", ");
   return (
     <>
@@ -51,10 +48,7 @@ export function CheckSourceFacts({ check }: { check: Check }) {
         {source.health ? <ConnectorHealthText state={source.health} /> : <Text color="secondary">{UNAVAILABLE}</Text>}
       </MetadataListItem>
       <MetadataListItem label="Coverage">
-        <HStack as="span" gap={1} vAlign="center">
-          <Icon icon={state.icon} color={state.gap ? "warning" : undefined} />
-          <Text>{gaps ? `${state.label}: ${gaps}` : state.label}</Text>
-        </HStack>
+        <CoverageText coverage={coverage[source.coverage]} detail={gaps || undefined} />
       </MetadataListItem>
     </>
   );

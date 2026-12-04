@@ -70,7 +70,7 @@ function DraftSummary({ draft }: { draft: CheckDraft }) {
   return (
     <>
       <HStack gap={3} wrap="wrap" vAlign="center">
-        <LifecycleText state={STATUS[draft.status]} />
+        <LifecycleText kind="record" state={STATUS[draft.status]} />
         <Text type="supporting" color="secondary">{`Model ${draft.model}`}</Text>
       </HStack>
       <div className="check-draft-text">

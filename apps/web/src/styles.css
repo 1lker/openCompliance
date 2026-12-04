@@ -114,12 +114,8 @@ html, body {
   overflow-wrap: anywhere;
 }
 
-.check-trigger, .result-label {
+.check-trigger {
   white-space: normal;
-}
-
-.result-badge {
-  block-size: auto;
 }
 
 #selected-check {

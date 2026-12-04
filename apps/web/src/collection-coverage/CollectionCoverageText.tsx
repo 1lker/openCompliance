@@ -1,10 +1,7 @@
-import { HStack } from "@astryxdesign/core/HStack";
-import { Icon } from "@astryxdesign/core/Icon";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { DateText } from "../ui/DateText";
-import "../ui/icons";
-import "../ui/ui.css";
+import { CoverageText } from "../ui/status/CoverageText";
 import { type CoverageLag, formatBehind, RUN_REASONS } from "./coverageText";
 
 /**
@@ -28,26 +25,15 @@ export function CollectionCoverageText({ coverage }: { coverage: CoverageLag }) 
   );
   return (
     <VStack gap={1}>
-      <HStack gap={1.5} vAlign="center" className="oc-status-text" data-coverage-state={coverage.state}>
-        <Icon
-          icon={
-            behind ? "oc:coverageBehind" : coverage.state === "current" ? "oc:coverageCurrent" : "oc:coverageNotStarted"
-          }
-          size="sm"
-          color={behind ? "warning" : "secondary"}
-        />
-        <Text type="body">
-          {behind ? (
-            <>
-              Behind · {covered} · {formatBehind(coverage.behindSince, coverage.asOf)}
-            </>
-          ) : coverage.state === "current" ? (
-            <>Current · {covered}</>
-          ) : (
-            <>Not collected yet</>
-          )}
-        </Text>
-      </HStack>
+      <VStack gap={0} data-coverage-state={coverage.state}>
+        {behind ? (
+          <CoverageText coverage="behind" detail={<>{covered} · {formatBehind(coverage.behindSince, coverage.asOf)}</>} />
+        ) : coverage.state === "current" ? (
+          <CoverageText coverage="current" detail={covered} />
+        ) : (
+          <CoverageText coverage="not_started" />
+        )}
+      </VStack>
       {reason && coverage.incompleteRuns > 0 && (
         <Text type="supporting" color="secondary">
           {coverage.incompleteRuns === 1

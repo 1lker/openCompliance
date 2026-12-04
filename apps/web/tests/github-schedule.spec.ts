@@ -113,7 +113,8 @@ test("manages the schedule and pages one UTC run history page at a time", async 
 
   const history = panel.getByRole("region", { name: "Run history" });
   await expect(history.getByText("Failed", { exact: true })).toBeVisible();
-  await expect(history.getByText("Complete", { exact: true })).toBeVisible();
+  // Run coverage is a coverage fact: a complete run is done, an incomplete one asks for attention.
+  await expect(history.locator('[data-status-form="done"]').first()).toBeVisible();
   await expect(history.locator(`time[datetime="${observed}"]`)).toContainText("UTC");
   await expect(history.getByRole("link", { name: `Check ${evidenceId}` }))
     .toHaveAttribute("href", `/?view=evidence&check=${evidenceId}`);
@@ -126,7 +127,7 @@ test("manages the schedule and pages one UTC run history page at a time", async 
   await history.getByRole("button", { name: "Older runs" }).click();
   await expect(history.getByText("Failed", { exact: true })).toHaveCount(0);
   await expect(history.getByText("Insufficient evidence", { exact: true })).toBeVisible();
-  await expect(history.getByText("Incomplete", { exact: true })).toBeVisible();
+  await expect(history.locator('[data-status-form="attention"]').first()).toBeVisible();
   await expect(history.getByText("GitHub denied a permission needed for collection.")).toBeVisible();
   await history.getByRole("button", { name: "Latest runs" }).click();
   await expect(history.getByText("Failed", { exact: true })).toBeVisible();

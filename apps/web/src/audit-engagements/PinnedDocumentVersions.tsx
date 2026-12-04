@@ -29,7 +29,7 @@ function SelectedVersionFacts({ item }: { item: SelectedDocumentVersion }) {
       </HStack>
       {item.withdrawnAt && item.withdrawnByMemberId && (
         <HStack gap={2} vAlign="center" wrap="wrap">
-          <LifecycleText state="withdrawn" />
+          <LifecycleText kind="record" state="withdrawn" />
           <Text type="supporting">by</Text>
           <Person person={{ id: item.withdrawnByMemberId, displayName: item.withdrawnByName ?? "", active: true }} />
           <Text type="supporting">on <DateText value={item.withdrawnAt} withTime /></Text>

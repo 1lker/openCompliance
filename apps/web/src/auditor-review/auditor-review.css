@@ -142,48 +142,6 @@
   border: 1px dashed var(--color-border-emphasized);
 }
 
-/* Accent-invariant follow-up status badges */
-.review-badge {
-  block-size: auto;
-  border: 1px solid transparent;
-  font-weight: var(--font-weight-medium);
-}
-
-.review-badge-label {
-  white-space: normal;
-}
-
-.followup-badge-open {
-  background-color: var(--color-background-orange);
-  color: var(--color-text-orange);
-  border-color: light-dark(
-    color-mix(in srgb, var(--color-border-orange) 80%, transparent),
-    color-mix(in srgb, var(--color-border-orange) 45%, transparent)
-  );
-}
-
-.followup-badge-responded {
-  background-color: var(--color-background-blue);
-  color: var(--color-text-blue);
-  border-color: light-dark(
-    color-mix(in srgb, var(--color-border-blue) 80%, transparent),
-    color-mix(in srgb, var(--color-border-blue) 45%, transparent)
-  );
-}
-
-.followup-badge-resolved {
-  background-color: var(--color-background-gray);
-  color: var(--color-text-gray);
-  border-color: var(--color-border);
-}
-
-.followup-badge-superseded {
-  background-color: var(--color-background-gray);
-  color: var(--color-text-secondary);
-  border-color: var(--color-border-emphasized);
-  border-style: dashed;
-}
-
 .auditor-action-bar > * {
   min-inline-size: 0;
 }

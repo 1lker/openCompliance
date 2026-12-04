@@ -14,8 +14,9 @@ import { formatBytes } from "../evidence-documents/transport";
 import { useMemberPeople } from "../people/useMemberPeople";
 import { DateText } from "../ui/DateText";
 import { Identifier } from "../ui/Identifier";
-import { CheckResult, CheckTimestamp } from "../WorkspaceOverview";
-import { ReportOutcomeBadge } from "./EngagementBadges";
+import { CheckTimestamp } from "../WorkspaceOverview";
+import { CheckResultBadge } from "../ui/status/CheckResultBadge";
+import { LifecycleText } from "../ui/status/LifecycleText";
 import { parsePinnedCheckEvidence } from "./helpers";
 import type { AuditCheckEvidence, AuditReportEvidence, AuditSelection } from "./types";
 
@@ -98,7 +99,7 @@ export function PinnedEvidencePanel({
         <VStack gap={2}>
           <Heading level={4} id="pinned-check-heading">{parsedCheck.title}</Heading>
           <HStack gap={2} wrap="wrap" vAlign="center">
-            <CheckResult status={parsedCheck.status} />
+            <CheckResultBadge result={parsedCheck.status} />
           </HStack>
           <Text as="p" color="secondary">{parsedCheck.description}</Text>
         </VStack>
@@ -169,7 +170,7 @@ export function PinnedEvidencePanel({
             <Heading level={4} id="pinned-report-heading">
               External report · Revision {report.revisionNumber}
             </Heading>
-            <ReportOutcomeBadge outcome={report.outcome} />
+            <LifecycleText kind="finding" state={report.outcome} />
           </HStack>
         </VStack>
 

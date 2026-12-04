@@ -176,7 +176,8 @@ test("without private storage the tester sees why up front and records the custo
   expect(uploads).toBe(0);
   expect(records[0]).toMatchObject({ documentReference: "NORTHWIND-RPT-2026-001.pdf", documentDigest: digest });
   expect(records[0]).not.toHaveProperty("reportFileId");
-  await expect(page.getByRole("region", { name: "Report history" }).getByText("Reference only, no stored file")).toBeVisible();
+  const history = page.getByRole("region", { name: "Report history" });
+  await expect(history.locator('[data-status-form="plain"]', { hasText: "Reference only, no stored file" })).toBeVisible();
 });
 
 test("an operator reads the recorded report file from the finding", async ({ page }) => {
