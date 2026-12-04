@@ -22,7 +22,7 @@ use url::Url;
 
 use crate::{
     access::AccessPolicy,
-    connector_contract::{CoverageReason, CoverageState, Outcome},
+    connector_contract::{CheckResult, CoverageReason, CoverageState, Outcome},
     server_secret::EncryptionSecret,
     slack_connector::{
         ClientSecret, Config, Install, TokenSeal,
@@ -272,6 +272,24 @@ fn two_pages(
             ),
         ),
     ]
+}
+
+/// The shipped Slack tests' results for one run over the two member pages. With `rate_limited`
+/// Slack refuses the second page, so the run reads only part of its scope.
+pub(crate) async fn results_of_a_run(rate_limited: bool) -> Vec<CheckResult> {
+    let mut pages = two_pages(Some(true), Some(true));
+    if rate_limited {
+        pages[1] = (
+            "users.list",
+            429,
+            json!({"ok": false, "error": "ratelimited"}),
+        );
+    }
+    let fake = FakeSlack::start(pages).await;
+    let listing = fake.slack.members(&token(), None, deadline()).await;
+    reading(&listing, Some(Plan::NotEnterprise)).results(Parameters {
+        max_owners_and_admins: Some(5),
+    })
 }
 
 #[tokio::test]
