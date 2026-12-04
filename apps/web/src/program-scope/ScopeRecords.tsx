@@ -3,13 +3,17 @@ import { Button } from "@astryxdesign/core/Button";
 import { Spinner } from "@astryxdesign/core/Spinner";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
-import { INACTIVE_PERSON_LABEL, personName, type PersonRecord } from "../ui/Person";
+import { personName, personStatus, type PersonRecord } from "../ui/Person";
 import { CheckTimestamp } from "../WorkspaceOverview";
 
-/** "<name> (left the workspace)" inside a sentence; a bare member ID when the server sent no name. */
-export function personInSentence(member: PersonRecord | string): string {
+/**
+ * "<name>", "<name> (left the workspace)" or "<name> (no longer an operator)" inside a sentence,
+ * by the rule of `personStatus`; a bare member ID when the server sent no name.
+ */
+export function personInSentence(member: PersonRecord | string, operator?: boolean): string {
   if (typeof member === "string") return member;
-  return member.active ? personName(member) : `${personName(member)} (${INACTIVE_PERSON_LABEL.toLowerCase()})`;
+  const status = personStatus(member, operator);
+  return status ? `${personName(member)} (${status.toLowerCase()})` : personName(member);
 }
 
 /** Who recorded something and when, by name. */

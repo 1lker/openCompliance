@@ -4,14 +4,16 @@ import type { PersonRecord } from "../ui/Person";
 export function isPersonOf(value: unknown, memberId: string | null): value is PersonRecord {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
   const { id, displayName, active } = value as Record<string, unknown>;
-  return id === memberId && typeof displayName === "string" && typeof active === "boolean";
+  return id === memberId && typeof displayName === "string" && (active === undefined || typeof active === "boolean");
 }
 
 /** The person a response names next to `memberId`; null when it sent none, undefined when it is not that member. */
 export function personOf(value: unknown, memberId: string | null): PersonRecord | null | undefined {
   if (value === undefined || value === null) return null;
   if (!isPersonOf(value, memberId)) return undefined;
-  return { id: value.id, displayName: value.displayName, active: value.active };
+  return value.active === undefined
+    ? { id: value.id, displayName: value.displayName }
+    : { id: value.id, displayName: value.displayName, active: value.active };
 }
 
 /** A record type whose person objects (`K`) may be missing, as on a server that sends only member IDs. */

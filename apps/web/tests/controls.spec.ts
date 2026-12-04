@@ -3,6 +3,7 @@ import type { WorkspaceAccess } from "../src/api";
 import type { Control } from "../src/controls/transport";
 import type { components } from "../src/generated/schema";
 import { scanAccessibility } from "./support/accessibility";
+import { person } from "./support/people";
 
 const controlsPath = /\/api\/controls(?:\?|$)/;
 const operator: WorkspaceAccess = { workspaceId: "alpha", memberId: "alpha-operator", role: "operator" };
@@ -13,6 +14,7 @@ const first: Control = {
   scope: "Production repositories",
   ownerMemberId: "former-owner",
   ownerActive: false,
+  owner: person("former-owner", "Marco Alvarez", false),
   applicability: "excluded",
   applicabilityRationale: "Production releases are managed by the hosting partner.",
   nextReviewOn: "2027-02-12",

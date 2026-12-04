@@ -245,3 +245,21 @@ test("reveals nothing to other roles", async ({ page }) => {
   await expect(section(page)).toHaveCount(0);
   expect(requested).toBe(false);
 });
+
+test("tells an owner who left the workspace from one who is no longer an operator", async ({ page }) => {
+  const json = attention({
+    missingOwners: {
+      total: 2,
+      partial: false,
+      rows: [
+        row({ id: "702", label: "Access review", ownerActive: false }),
+        row({ id: "703", label: "Vendor review", ownerActive: false, owner: person("ops-lead", "Priya Shah") }),
+      ],
+    },
+  });
+  await routeWorkspace(page, async () => ({ status: 200, json }));
+  await page.goto("/");
+  const attentionSection = section(page);
+  await expect(attentionSection.getByRole("link", { name: /Access review/ })).toContainText("Priya Shah (left the workspace)");
+  await expect(attentionSection.getByRole("link", { name: /Vendor review/ })).toContainText("Priya Shah (no longer an operator)");
+});

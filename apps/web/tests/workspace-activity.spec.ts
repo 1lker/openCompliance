@@ -218,8 +218,10 @@ test("names who acted and the member each event concerns", async ({ page }) => {
   const revoked = list.getByRole("listitem").filter({ hasText: "Access revoked" });
   await expect(revoked).toContainText("Marco Alvarez");
   await expect(revoked).toContainText("Left the workspace");
-  await expect(list.getByRole("listitem").filter({ hasText: "Signed in" })).toContainText("Name not set");
-  for (const memberId of [operator.memberId, "lena-fischer", "marco-alvarez", "unnamed-member"]) {
+  const signedIn = list.getByRole("listitem").filter({ hasText: "Signed in" });
+  await expect(signedIn).toContainText("Name not set");
+  await expect(signedIn).toContainText("unnamed-member");
+  for (const memberId of [operator.memberId, "lena-fischer", "marco-alvarez"]) {
     await expect(list).not.toContainText(memberId);
   }
 });

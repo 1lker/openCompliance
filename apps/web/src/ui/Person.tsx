@@ -6,12 +6,16 @@ import { VStack } from "@astryxdesign/core/VStack";
 import "./icons";
 import "./ui.css";
 
-/** A person as the API returns them: always with a display name. */
-export type PersonRecord = { id: string; displayName: string; active: boolean };
+/**
+ * A person as the API returns them: always with a display name. `active` (still a member of the
+ * workspace) is sent to operators only; other roles never learn whether someone left.
+ */
+export type PersonRecord = { id: string; displayName: string; active?: boolean };
 
 export const NO_OWNER_LABEL = "No owner";
 export const UNNAMED_PERSON_LABEL = "Name not set";
 export const INACTIVE_PERSON_LABEL = "Left the workspace";
+export const FORMER_OPERATOR_LABEL = "No longer an operator";
 
 /** The name a person is shown by inside a sentence: the display name, or "Name not set". */
 export function personName(person: PersonRecord): string {
@@ -19,19 +23,33 @@ export function personName(person: PersonRecord): string {
 }
 
 /**
- * A person is always a name. The ID is secondary text, shown only where people
- * can share a name (`showId`), and it never becomes the label. `null` is an
- * empty owner slot and says so; `emptyLabel` names the role ("No reviewer").
+ * Why a named person can no longer act here: they left the workspace, or (when the record says
+ * whether they may still own or be assigned work) they are a member but no longer an operator.
+ */
+export function personStatus(person: PersonRecord | null | undefined, operator?: boolean): string | null {
+  if (person?.active === false) return INACTIVE_PERSON_LABEL;
+  if (operator === false) return FORMER_OPERATOR_LABEL;
+  return null;
+}
+
+/**
+ * A person is always a name. The ID is secondary text, shown where people can
+ * share a name (`showId`) or have none, and it never becomes the label. `null`
+ * is an empty owner slot and says so; `emptyLabel` names the role ("No
+ * reviewer"). `operator` is whether the record lets them still own or be
+ * assigned work.
  */
 export function Person({
   person,
   secondary,
   showId = false,
+  operator,
   emptyLabel = NO_OWNER_LABEL,
 }: {
   person: PersonRecord | null;
   secondary?: string;
   showId?: boolean;
+  operator?: boolean;
   emptyLabel?: string;
 }) {
   if (!person) {
@@ -44,7 +62,7 @@ export function Person({
   }
   const displayName = person.displayName.trim();
   const name = personName(person);
-  const supporting = [secondary, person.active ? null : INACTIVE_PERSON_LABEL, showId ? person.id : null]
+  const supporting = [secondary, personStatus(person, operator), showId || !displayName ? person.id : null]
     .filter((part): part is string => Boolean(part))
     .join(" · ");
   return (

@@ -38,7 +38,7 @@ export function ControlFields({ control }: { control: Control }) {
     <MetadataList label={{ position: "top" }}>
       <MetadataListItem label="Objective"><Text as="span" style={{ whiteSpace: "pre-wrap" }}>{control.objective}</Text></MetadataListItem>
       <MetadataListItem label="Scope"><Text as="span" style={{ whiteSpace: "pre-wrap" }}>{control.scope}</Text></MetadataListItem>
-      <MetadataListItem label="Owner"><MemberPerson person={control.owner} memberId={control.ownerMemberId} active={control.ownerActive} /></MetadataListItem>
+      <MetadataListItem label="Owner"><MemberPerson person={control.owner} memberId={control.ownerMemberId} operator={control.ownerActive} /></MetadataListItem>
       <MetadataListItem label="Applicability">{applicabilityLabel(control)}</MetadataListItem>
       {control.applicabilityRationale && (
         <MetadataListItem label="Applicability rationale">

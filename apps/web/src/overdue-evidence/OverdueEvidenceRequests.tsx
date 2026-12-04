@@ -12,7 +12,8 @@ import { ApiError, type WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
 import type { OverdueSnapshot } from "../overview-workflow/workflowState";
 import { bounded } from "../program-scope/useScopeRecords";
-import { personName } from "../ui/Person";
+import { personInSentence } from "../program-scope/ScopeRecords";
+import { FORMER_OPERATOR_LABEL } from "../ui/Person";
 import { CalendarDate } from "../WorkspaceOverview";
 import {
   evidenceRequestHref,
@@ -217,8 +218,8 @@ export default function OverdueEvidenceRequests({
                         <CalendarDate value={item.dueOn} /> (UTC)
                       </Text>
                       <Text type="supporting" color="secondary">
-                        Assignee <bdi>{item.assignee ? personName(item.assignee) : item.assigneeMemberId}</bdi>
-                        {item.assigneeActive ? "" : " (inactive)"}
+                        Assignee <bdi>{item.assignee ? personInSentence(item.assignee, item.assigneeActive) : item.assigneeMemberId}</bdi>
+                        {item.assignee || item.assigneeActive ? "" : ` (${FORMER_OPERATOR_LABEL.toLowerCase()})`}
                       </Text>
                     </VStack>
                   }

@@ -11,7 +11,8 @@ import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { VStack } from "@astryxdesign/core/VStack";
 import type { ApiError, WorkspaceAccess } from "../api";
 import type { NeedsAttentionSnapshot } from "../overview-workflow/workflowState";
-import { personName } from "../ui/Person";
+import { personInSentence } from "../program-scope/ScopeRecords";
+import { FORMER_OPERATOR_LABEL } from "../ui/Person";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import {
   attentionGroupKeys,
@@ -75,8 +76,8 @@ function Owner({ row }: { row: AttentionRow }) {
   if (!row.ownerMemberId) return <>No owner</>;
   return (
     <>
-      Owner <bdi>{row.owner ? personName(row.owner) : row.ownerMemberId}</bdi>
-      {row.ownerActive ? "" : " (inactive)"}
+      Owner <bdi>{row.owner ? personInSentence(row.owner, row.ownerActive) : row.ownerMemberId}</bdi>
+      {row.owner || row.ownerActive ? "" : ` (${FORMER_OPERATOR_LABEL.toLowerCase()})`}
     </>
   );
 }

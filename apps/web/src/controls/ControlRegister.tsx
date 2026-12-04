@@ -152,7 +152,7 @@ export default function ControlRegister({
                   />
                 ),
               },
-              { key: "owner", header: "Owner", width: proportional(1, { minWidth: 132 }), renderCell: (control) => <MemberPerson person={control.owner} memberId={control.ownerMemberId} active={control.ownerActive} /> },
+              { key: "owner", header: "Owner", width: proportional(1, { minWidth: 132 }), renderCell: (control) => <MemberPerson person={control.owner} memberId={control.ownerMemberId} operator={control.ownerActive} /> },
               { key: "applicability", header: "Applicability", width: pixel(112), renderCell: applicabilityLabel },
               {
                 key: "nextReview",
