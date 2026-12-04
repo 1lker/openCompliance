@@ -165,6 +165,30 @@ test("adopts the previewed starter set for the active frameworks with one owner"
   });
 });
 
+test("names the owner as an unknown member, never by ID, when no member list names them", async ({ page }) => {
+  await mockWorkspace(page);
+  await page.route("**/api/workspace/members?*", (route) => route.fulfill({
+    json: {
+      access: operator, memberIds: ["daniel-okafor"], nextAfter: null,
+      members: [{ memberId: "daniel-okafor", displayName: "Daniel Okafor" }],
+    },
+  }));
+  await page.route("**/api/starter-controls/adoptions", (route) => {
+    const body = route.request().postDataJSON() as { entryIds: string[] };
+    return route.fulfill({ status: 201, json: { access: operator, adoption: adoption(body.entryIds) } });
+  });
+  await page.goto("/?view=frameworks");
+  await page.locator("header.workspace-page-header").getByRole("button", { name: "Add starter controls" }).click();
+  const drawer = page.getByRole("dialog", { name: "Add starter controls" });
+  await drawer.getByRole("button", { name: "Continue" }).click();
+  await drawer.getByRole("button", { name: "Continue" }).click();
+  await drawer.getByRole("button", { name: "Create 5 controls" }).click();
+
+  await expect(drawer.getByText("5 controls created")).toBeVisible();
+  await expect(drawer.getByText("Unknown member")).toBeVisible();
+  await expect(drawer).not.toContainText(operator.memberId);
+});
+
 test("keeps the same request ID when creation is retried after a failure", async ({ page }) => {
   await mockWorkspace(page);
   const requestIds: string[] = [];
