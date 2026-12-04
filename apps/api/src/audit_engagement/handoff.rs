@@ -296,7 +296,8 @@ pub(crate) async fn export(
             revoked_by: None,
             completed_by: None,
             lifecycle: None,
-            ..engagement
+            assurance_changes: None,
+            ..engagement.without_scope_dates()
         },
         audit_team,
         checks,

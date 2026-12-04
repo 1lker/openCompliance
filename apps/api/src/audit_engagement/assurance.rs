@@ -7,13 +7,16 @@ use axum::{
     extract::{Path, State, rejection::JsonRejection},
     http::HeaderMap,
 };
+use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use sqlx::PgConnection;
 use utoipa::ToSchema;
 
 use super::{
     AuditEngagement, AuditTarget, EngagementActor, conflict, engagement_in_scope, event, invalid,
-    not_found, team,
+    not_found,
+    period::{CreateConflict, CreateFailure},
+    team,
 };
 use crate::{
     ApiError, ApiFailure, AppState, access,
@@ -22,7 +25,12 @@ use crate::{
         Origin,
         format::{EDITION_MAX, IDENTIFIER_MAX},
     },
+    people::{PersonRef, person_sql},
 };
+
+/// The refusal of a scope entry the scope register does not hold in scope on any of the
+/// engagement's days, the code a control assignment answers for an entry out of scope.
+const SCOPE_ENTRY_NOT_IN_SCOPE: &str = "scope_entry_not_in_scope";
 
 /// Longest auditor firm name, the same bound as an engagement title.
 const MAX_FIRM_CHARS: usize = 160;
@@ -109,7 +117,7 @@ pub(crate) struct FrameworkPackKey {
 }
 
 /// The framework pack and edition the engagement is judged against.
-#[derive(Deserialize, Serialize, ToSchema)]
+#[derive(Clone, Deserialize, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct FrameworkPackRef {
     origin: Origin,
@@ -120,27 +128,121 @@ pub(crate) struct FrameworkPackRef {
 
 /// A program scope entry the engagement covers, by its current name, or by the name it had when
 /// the engagement was closed.
-#[derive(Deserialize, Serialize, ToSchema)]
+#[derive(Clone, Deserialize, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct ScopeEntryRef {
     id: String,
     /// system, entity or environment.
     kind: String,
     name: String,
+    /// Every stretch of days the scope register holds the entry in scope, oldest first. Left out
+    /// of the handoff export and of a change record.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    in_scope: Vec<InScopeDates>,
+}
+
+impl ScopeEntryRef {
+    pub(super) fn without_dates(self) -> Self {
+        Self {
+            in_scope: Vec::new(),
+            ..self
+        }
+    }
+}
+
+/// One stretch of days a scope entry is in scope, as the scope register states it.
+#[derive(Clone, Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct InScopeDates {
+    /// First UTC day in scope.
+    in_scope_from: NaiveDate,
+    /// First UTC day out of scope; null while the entry stays in scope.
+    #[schema(required = true)]
+    retired_on: Option<NaiveDate>,
+}
+
+/// The type, framework pack, scope entries and auditor firm of an engagement at one moment, with
+/// names as they read then.
+#[derive(Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct AssuranceValues {
+    assurance_type: AssuranceType,
+    #[schema(required = true)]
+    framework_pack: Option<FrameworkPackRef>,
+    scope_entries: Vec<ScopeEntryRef>,
+    #[schema(required = true)]
+    auditor_firm: Option<String>,
+}
+
+impl AssuranceValues {
+    fn of(engagement: &AuditEngagement) -> Self {
+        Self {
+            assurance_type: engagement.assurance_type,
+            framework_pack: engagement.framework_pack.clone(),
+            scope_entries: engagement
+                .scope_entries
+                .iter()
+                .flatten()
+                .cloned()
+                .map(ScopeEntryRef::without_dates)
+                .collect(),
+            auditor_firm: engagement.auditor_firm.clone(),
+        }
+    }
+}
+
+/// A change to what the engagement assures, made after it was released to its audit team.
+#[derive(Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct AssuranceChange {
+    id: String,
+    reason: String,
+    changed_by: PersonRef,
+    changed_at: DateTime<Utc>,
+    previous: AssuranceValues,
+    current: AssuranceValues,
+}
+
+impl AssuranceChange {
+    pub(super) fn person(&mut self) -> &mut PersonRef {
+        &mut self.changed_by
+    }
+}
+
+/// The in-scope stretches of the scope entry `a.scope_entry_id` of workspace `a.workspace_id`.
+macro_rules! in_scope_sql {
+    () => {
+        "COALESCE((SELECT json_agg(json_build_object('inScopeFrom', p.in_scope_from, 'retiredOn', p.retired_on)
+                                   ORDER BY p.in_scope_from, p.id)
+                   FROM program_scope_periods p
+                   WHERE (p.workspace_id, p.scope_entry_id) = (a.workspace_id, a.scope_entry_id)), '[]'::json)"
+    };
 }
 
 /// Selected next to the columns of `audit_engagements e`.
-pub(super) const ASSURANCE_SQL: &str = "
+pub(super) const ASSURANCE_SQL: &str = concat!(
+    "
     (SELECT json_build_object('origin', p.origin, 'framework', p.framework, 'edition', p.edition, 'name', p.name)
      FROM framework_packs p WHERE (p.workspace_id, p.id) = (e.workspace_id, e.framework_pack_id)) AS framework_pack,
-    (SELECT json_agg(json_build_object('id', s.id::text, 'kind', s.kind, 'name', COALESCE(closed.name, s.name))
+    (SELECT json_agg(json_build_object('id', s.id::text, 'kind', s.kind, 'name', COALESCE(closed.name, s.name),
+                                       'inScope', ",
+    in_scope_sql!(),
+    ")
                      ORDER BY COALESCE(closed.name, s.name), s.id)
      FROM audit_engagement_scope_entries a
      JOIN program_scope_current_entries s ON (s.workspace_id, s.id) = (a.workspace_id, a.scope_entry_id)
      LEFT JOIN program_scope_entry_snapshots closed
        ON e.completed_at IS NOT NULL
       AND (closed.workspace_id, closed.scope_entry_id, closed.revision) = (a.workspace_id, a.scope_entry_id, a.revision)
-     WHERE (a.workspace_id, a.engagement_id) = (e.workspace_id, e.id)) AS scope_entries";
+     WHERE (a.workspace_id, a.engagement_id) = (e.workspace_id, e.id)) AS scope_entries,
+    (SELECT json_agg(json_build_object('id', c.id::text, 'reason', c.reason, 'changedBy', ",
+    person_sql!("c.workspace_id", "c.member_id"),
+    ",
+                                       'changedAt', c.recorded_at, 'previous', c.previous_values,
+                                       'current', c.new_values) ORDER BY c.id)
+     FROM audit_engagement_assurance_changes c
+     WHERE (c.workspace_id, c.engagement_id) = (e.workspace_id, e.id)) AS assurance_changes"
+);
 
 /// Records the revision of each scope entry of an engagement being closed, so the names it shows
 /// while closed are the names at close.
@@ -207,14 +309,16 @@ pub(super) fn attributes(
 }
 
 /// Stores the pack, firm and scope of an engagement. A pack or scope entry of another workspace
-/// is reported like a missing one.
+/// is reported like a missing one. A scope entry the scope register does not hold in scope on any
+/// day of the period, or on the as-of date, is refused with every stretch it is in scope.
 pub(super) async fn store(
     connection: &mut PgConnection,
-    workspace_id: &str,
-    engagement_id: &str,
+    engagement: &AuditEngagement,
     assurance_type: AssuranceType,
     attributes: &Attributes,
-) -> Result<(), ApiFailure> {
+) -> Result<(), CreateFailure> {
+    let workspace_id = engagement.workspace_id.as_str();
+    let engagement_id = engagement.id.as_str();
     let framework_pack_id = match &attributes.framework_pack {
         Some(pack) => Some(
             sqlx::query_scalar::<_, i64>(
@@ -242,7 +346,31 @@ pub(super) async fn store(
     .await
     .map_err(access::unavailable)?;
     if found != attributes.scope_entry_ids.len() as i64 {
-        return Err(not_found());
+        return Err(not_found().into());
+    }
+    // The period's end is exclusive and the register's bounds inclusive, so the last day is the one
+    // before it; a point-in-time engagement's period is its as-of date alone.
+    let refused = sqlx::query_scalar::<_, Option<sqlx::types::Json<Vec<ScopeEntryRef>>>>(concat!(
+        "SELECT json_agg(json_build_object('id', s.id::text, 'kind', s.kind, 'name', s.name, 'inScope', ",
+        in_scope_sql!(),
+        ") ORDER BY s.name, s.id)
+         FROM (SELECT workspace_id, id AS scope_entry_id FROM program_scope_entries
+               WHERE workspace_id = $1 AND id = ANY($2)) a
+         JOIN program_scope_current_entries s ON (s.workspace_id, s.id) = (a.workspace_id, a.scope_entry_id)
+         WHERE NOT program_scope_entry_in_scope(a.workspace_id, a.scope_entry_id, $3, $4::date - 1)"
+    ))
+    .bind(workspace_id)
+    .bind(&attributes.scope_entry_ids)
+    .bind(engagement.period_from)
+    .bind(engagement.period_until)
+    .fetch_one(&mut *connection)
+    .await
+    .map_err(access::unavailable)?;
+    if let Some(sqlx::types::Json(entries)) = refused {
+        return Err(CreateFailure::Refused(CreateConflict::scope(
+            SCOPE_ENTRY_NOT_IN_SCOPE,
+            entries,
+        )));
     }
     sqlx::query(
         "UPDATE audit_engagements SET assurance_type = $3, framework_pack_id = $4, auditor_firm = $5
@@ -296,6 +424,10 @@ pub(crate) struct SetAssurance {
     /// An omitted firm is cleared.
     #[serde(default)]
     auditor_firm: Option<String>,
+    /// Why the assurance changes. Required once the engagement is released to its audit team,
+    /// and kept with the values before and after; not asked before release.
+    #[serde(default)]
+    reason: Option<String>,
 }
 
 #[utoipa::path(
@@ -303,12 +435,12 @@ pub(crate) struct SetAssurance {
     params(("id" = String, Path, description = "Audit engagement ID")),
     request_body = SetAssurance,
     responses(
-        (status = 200, description = "Type, framework pack, scope and auditor firm recorded", body = AuditEngagement),
-        (status = 400, description = "Invalid input", body = ApiError),
+        (status = 200, description = "Type, framework pack, scope and auditor firm recorded; after release, the change and its reason are recorded too", body = AuditEngagement),
+        (status = 400, description = "Invalid input, or no reason for a change after release (reason_required)", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Origin or actor binding refused", body = ApiError),
         (status = 404, description = "The engagement, framework pack or a scope entry is unavailable in this scope", body = ApiError),
-        (status = 409, description = "The engagement is closed or revoked, or the type does not take the engagement's dates (assurance_type_dates_mismatch)", body = ApiError)
+        (status = 409, description = "The engagement is closed or revoked, the type does not take the engagement's dates (assurance_type_dates_mismatch), or a scope entry is not in scope on the engagement's dates (scope_entry_not_in_scope, listed in scopeEntries)", body = super::period::CreateConflict)
     )
 )]
 pub(crate) async fn set(
@@ -316,7 +448,7 @@ pub(crate) async fn set(
     Path(id): Path<String>,
     headers: HeaderMap,
     payload: Result<Json<SetAssurance>, JsonRejection>,
-) -> Result<Json<AuditEngagement>, ApiFailure> {
+) -> Result<Json<AuditEngagement>, CreateFailure> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Json(input) = payload.map_err(|_| invalid())?;
     input.actor.validate(&member)?;
@@ -326,31 +458,68 @@ pub(crate) async fn set(
         input.auditor_firm.as_deref(),
     )?;
     if input.assurance_type.is_unspecified() {
-        return Err(invalid());
+        return Err(invalid().into());
     }
     let engagement = engagement_in_scope(&mut tx, &member, &id, true).await?;
     team::require_changeable(&engagement)?;
+    let reason = match engagement.lifecycle {
+        Some(Lifecycle::Fieldwork) => Some(team::window::reason(
+            input.reason.as_deref().unwrap_or_default(),
+        )?),
+        _ => None,
+    };
     if input.assurance_type.point_in_time() != engagement.as_of_on.is_some() {
-        return Err(conflict("assurance_type_dates_mismatch"));
+        return Err(conflict("assurance_type_dates_mismatch").into());
     }
-    store(
-        &mut tx,
-        &member.workspace_id,
-        &id,
-        input.assurance_type,
-        &attributes,
-    )
-    .await?;
+    store(&mut tx, &engagement, input.assurance_type, &attributes).await?;
+    let change = match reason {
+        Some(reason) => {
+            let changed = engagement_in_scope(&mut tx, &member, &id, false).await?;
+            Some(record_change(&mut tx, &member, &engagement, &changed, &reason).await?)
+        }
+        None => None,
+    };
     event(
         &mut tx,
         &member,
         "audit_engagement_assurance_set",
-        AuditTarget::Engagement(&id),
+        match &change {
+            Some(change) => AuditTarget::TeamRecord(&id, change),
+            None => AuditTarget::Engagement(&id),
+        },
     )
     .await?;
     let engagement = engagement_in_scope(&mut tx, &member, &id, false).await?;
     tx.commit().await.map_err(access::unavailable)?;
     Ok(Json(engagement))
+}
+
+/// Records a change made during fieldwork with its reason and the values before and after, and
+/// returns its ID for the activity event.
+async fn record_change(
+    connection: &mut PgConnection,
+    member: &crate::access::Member,
+    before: &AuditEngagement,
+    after: &AuditEngagement,
+    reason: &str,
+) -> Result<String, ApiFailure> {
+    let values = |engagement: &AuditEngagement| {
+        serde_json::to_value(AssuranceValues::of(engagement)).map_err(|_| invalid())
+    };
+    sqlx::query_scalar::<_, String>(
+        "INSERT INTO audit_engagement_assurance_changes
+             (workspace_id, engagement_id, reason, member_id, previous_values, new_values)
+         VALUES ($1, $2, $3, $4, $5, $6) RETURNING id::text",
+    )
+    .bind(&member.workspace_id)
+    .bind(&before.id)
+    .bind(reason)
+    .bind(&member.member_id)
+    .bind(values(before)?)
+    .bind(values(after)?)
+    .fetch_one(connection)
+    .await
+    .map_err(access::unavailable)
 }
 
 #[cfg(test)]

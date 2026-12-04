@@ -55,6 +55,22 @@ CREATE TABLE audit_engagement_policy_pins (
         REFERENCES program_policy_publications (workspace_id, policy_id, revision)
 );
 
+-- A change to the type, framework pack, scope or auditor firm made after the engagement was
+-- released to its audit team: the reason, who made it and when, and the values before and after,
+-- each as {assuranceType, frameworkPack, scopeEntries, auditorFirm} with names as they read then.
+CREATE TABLE audit_engagement_assurance_changes (
+    workspace_id text NOT NULL,
+    engagement_id text NOT NULL,
+    id bigint GENERATED ALWAYS AS IDENTITY,
+    reason text NOT NULL CHECK (length(reason) BETWEEN 1 AND 2000),
+    member_id text NOT NULL,
+    recorded_at timestamptz NOT NULL DEFAULT statement_timestamp(),
+    previous_values jsonb NOT NULL,
+    new_values jsonb NOT NULL,
+    PRIMARY KEY (workspace_id, engagement_id, id),
+    FOREIGN KEY (workspace_id, engagement_id) REFERENCES audit_engagements (workspace_id, id)
+);
+
 ALTER TABLE access_events DROP CONSTRAINT access_events_kind_check;
 ALTER TABLE access_events ADD CHECK (kind IN (
     'access_issued', 'access_revoked', 'signed_in', 'signed_out',

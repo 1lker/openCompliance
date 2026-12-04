@@ -178,12 +178,14 @@ pub(super) async fn freeze(
     connection: &mut PgConnection,
     engagement: &AuditEngagement,
 ) -> Result<(), ApiFailure> {
-    sqlx::query("DELETE FROM audit_engagement_policy_pins WHERE workspace_id = $1 AND engagement_id = $2")
-        .bind(&engagement.workspace_id)
-        .bind(&engagement.id)
-        .execute(&mut *connection)
-        .await
-        .map_err(access::unavailable)?;
+    sqlx::query(
+        "DELETE FROM audit_engagement_policy_pins WHERE workspace_id = $1 AND engagement_id = $2",
+    )
+    .bind(&engagement.workspace_id)
+    .bind(&engagement.id)
+    .execute(&mut *connection)
+    .await
+    .map_err(access::unavailable)?;
     let policy_ids = selected_ids(&mut *connection, engagement).await?;
     let (policies, revisions): (Vec<i64>, Vec<i32>) = in_force(
         &mut *connection,
@@ -236,8 +238,10 @@ pub(super) async fn selected(
     engagement: &AuditEngagement,
     with_content: bool,
 ) -> Result<Vec<SelectedPolicy>, ApiFailure> {
-    let (policies, revisions): (Vec<i64>, Vec<i32>) =
-        pins(&mut *connection, engagement).await?.into_iter().unzip();
+    let (policies, revisions): (Vec<i64>, Vec<i32>) = pins(&mut *connection, engagement)
+        .await?
+        .into_iter()
+        .unzip();
     sqlx::query_as(
         "SELECT pin.policy_id::text AS policy_id, pin.revision, r.title, p.effective_from,
                 CASE WHEN $4 THEN r.content END AS content

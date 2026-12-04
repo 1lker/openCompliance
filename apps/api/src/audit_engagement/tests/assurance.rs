@@ -114,8 +114,14 @@ impl Workspace {
         check_selection(&self.app, &self.operator, id).await
     }
 
+    /// A scope entry in scope since before every period these tests audit.
     async fn scope_entry(&self, name: &str) -> String {
-        sqlx::query_scalar::<_, i64>(
+        self.scope_entry_from(name, "2020-01-01").await
+    }
+
+    /// A scope entry recorded today whose first in-scope day is `from`.
+    async fn scope_entry_from(&self, name: &str, from: &str) -> String {
+        let id = sqlx::query_scalar::<_, i64>(
             "INSERT INTO program_scope_entries (workspace_id, kind, name, description, created_by_member_id, request_id)
              VALUES ($1, 'system', $2, 'Customer payments', 'operator', $2) RETURNING id",
         )
@@ -123,8 +129,34 @@ impl Workspace {
         .bind(name)
         .fetch_one(&self.pool)
         .await
-        .unwrap()
-        .to_string()
+        .unwrap();
+        sqlx::query(
+            "UPDATE program_scope_periods SET in_scope_from = $3::date
+             WHERE workspace_id = $1 AND scope_entry_id = $2",
+        )
+        .bind(&self.id)
+        .bind(id)
+        .bind(from)
+        .execute(&self.pool)
+        .await
+        .unwrap();
+        id.to_string()
+    }
+
+    /// Retires a scope entry: `on` is its first day out of scope.
+    async fn retire(&self, entry: &str, on: &str) {
+        sqlx::query(
+            "UPDATE program_scope_periods SET retired_on = $3::date, retired_at = statement_timestamp(),
+                 retired_by_member_id = 'operator', retirement_reason = 'Decommissioned',
+                 retirement_request_id = 'retire-' || scope_entry_id
+             WHERE workspace_id = $1 AND scope_entry_id = $2::bigint AND retired_on IS NULL",
+        )
+        .bind(&self.id)
+        .bind(entry)
+        .bind(on)
+        .execute(&self.pool)
+        .await
+        .unwrap();
     }
 
     async fn framework_pack(&self, edition: &str) -> Value {
@@ -220,17 +252,31 @@ impl Workspace {
 
     /// The policy revisions an engagement's detail pins, in order.
     async fn pinned(&self, id: &str) -> Vec<i64> {
-        let (status, detail) = call(&self.app, &format!("{ENGAGEMENTS}/{id}"), &self.operator, None).await;
+        let (status, detail) = call(
+            &self.app,
+            &format!("{ENGAGEMENTS}/{id}"),
+            &self.operator,
+            None,
+        )
+        .await;
         assert_eq!(status, StatusCode::OK, "{detail}");
         detail["policies"]
             .as_array()
-            .map(|rows| rows.iter().map(|row| row["revision"].as_i64().unwrap()).collect())
+            .map(|rows| {
+                rows.iter()
+                    .map(|row| row["revision"].as_i64().unwrap())
+                    .collect()
+            })
             .unwrap_or_default()
     }
 
     async fn sql(&self, statements: &[&str]) {
         for statement in statements {
-            if let Err(error) = sqlx::query(statement).bind(&self.id).execute(&self.pool).await {
+            if let Err(error) = sqlx::query(statement)
+                .bind(&self.id)
+                .execute(&self.pool)
+                .await
+            {
                 panic!("{error} in {statement}");
             }
         }
@@ -355,7 +401,12 @@ async fn an_engagement_recorded_before_types_exports_the_same_handoff_after_the_
 const LEGACY_HANDOFF: &str = r#"{"formatVersion":1,"engagement":{"id":"legacy-audit","workspaceId":"legacy","title":"Northwind SOC 2 fieldwork","periodFrom":"2025-01-01","periodUntil":"2025-07-01","periodState":"ended","state":"released","accessStartsOn":"2025-07-02","accessEndsOn":"2999-12-31","releasedAt":"2025-07-02T09:30:00Z","completedAt":null,"completedByMemberId":null,"activeReviewers":1,"removedReviewers":0,"reviewItems":0,"itemsToReview":0,"invitedByDisplayName":null,"createdByMemberId":"operator","createdByDisplayName":"Priya Shah","createdAt":"2025-07-02T09:00:00Z","revokedByMemberId":null,"revokedByDisplayName":null,"revokedAt":null},"auditTeam":[{"memberId":"auditor","displayName":"Daniel Okafor","lead":true,"invitedAt":"2025-07-02T09:00:00Z","invitedByMemberId":"operator","invitedByDisplayName":"Priya Shah","removedAt":null,"removedByDisplayName":null,"signedIn":false}],"checks":[],"reports":[],"feedback":[]}"#;
 
 const POINT_IN_TIME: [&str; 2] = ["soc2_type1", "iso27001_stage1"];
-const PERIOD: [&str; 4] = ["soc2_type2", "iso27001_stage2", "iso27001_surveillance", "gdpr_review"];
+const PERIOD: [&str; 4] = [
+    "soc2_type2",
+    "iso27001_stage2",
+    "iso27001_surveillance",
+    "gdpr_review",
+];
 
 /// Each type takes its own dates and states its framework pack, scope and auditor firm; each one
 /// exports. Only an operator states them, from the same workspace only, while the engagement is open.
@@ -522,14 +573,24 @@ async fn each_type_takes_its_dates_and_only_an_operator_states_them_from_this_wo
     assert_eq!(w.events(type2, "audit_engagement_assurance_set").await, 1);
     let type1_path = format!("{ENGAGEMENTS}/{type1}/assurance");
     let (status, body) = w
-        .post(&w.operator, "operator", &type1_path, json!({"assuranceType": "gdpr_review"}))
+        .post(
+            &w.operator,
+            "operator",
+            &type1_path,
+            json!({"assuranceType": "gdpr_review"}),
+        )
         .await;
     assert_eq!(
         (status, body["error"].as_str()),
         (StatusCode::CONFLICT, Some("assurance_type_dates_mismatch"))
     );
     let (status, engagement) = w
-        .post(&w.operator, "operator", &type1_path, json!({"assuranceType": "iso27001_stage1"}))
+        .post(
+            &w.operator,
+            "operator",
+            &type1_path,
+            json!({"assuranceType": "iso27001_stage1"}),
+        )
         .await;
     assert_eq!(status, StatusCode::OK, "{engagement}");
     assert_eq!(engagement["asOfOn"], "2026-03-31");
@@ -860,7 +921,10 @@ async fn an_open_engagement_pins_the_revisions_in_force_as_they_are_published_un
     let w = Workspace::new().await;
     let policy = w.policy("change-management", &["2026-01-01"]).await;
     let (status, type1) = w
-        .create("type1", json!({"assuranceType": "soc2_type1", "asOfOn": "2026-03-15", "policyIds": [policy]}))
+        .create(
+            "type1",
+            json!({"assuranceType": "soc2_type1", "asOfOn": "2026-03-15", "policyIds": [policy]}),
+        )
         .await;
     assert_eq!(status, StatusCode::CREATED, "{type1}");
     let type1 = type1["id"].as_str().unwrap().to_owned();
@@ -875,24 +939,42 @@ async fn an_open_engagement_pins_the_revisions_in_force_as_they_are_published_un
     assert_eq!(w.pinned(&type1).await, [1]);
 
     w.revise(&policy, 2, "2026-03-01").await;
-    assert_eq!(w.pinned(&type1).await, [2], "a revision in force on the as-of date replaces the pin");
-    let handoff: Value =
-        serde_json::from_slice(&handoff_bytes(&w.app, &w.operator, &w.id, "operator", &type1).await)
-            .unwrap();
+    assert_eq!(
+        w.pinned(&type1).await,
+        [2],
+        "a revision in force on the as-of date replaces the pin"
+    );
+    let handoff: Value = serde_json::from_slice(
+        &handoff_bytes(&w.app, &w.operator, &w.id, "operator", &type1).await,
+    )
+    .unwrap();
     assert_eq!(handoff["policies"][0]["revision"], 2);
     assert_eq!(handoff["policies"][0]["content"], "Revision 2");
 
     w.revise(&policy, 3, "2026-04-01").await;
-    assert_eq!(w.pinned(&type1).await, [2], "a revision in force after the as-of date is not pinned");
+    assert_eq!(
+        w.pinned(&type1).await,
+        [2],
+        "a revision in force after the as-of date is not pinned"
+    );
     assert_eq!(w.pinned(&type2).await, [1, 2, 3]);
 
     let close = |id: &str| format!("{ENGAGEMENTS}/{id}/complete");
-    let (status, closed) = w.post(&w.operator, "operator", &close(&type1), json!({})).await;
+    let (status, closed) = w
+        .post(&w.operator, "operator", &close(&type1), json!({}))
+        .await;
     assert_eq!(status, StatusCode::OK, "{closed}");
     let first = handoff_bytes(&w.app, &w.operator, &w.id, "operator", &type1).await;
     w.revise(&policy, 4, "2026-03-10").await;
-    assert_eq!(w.pinned(&type1).await, [2], "a closed engagement keeps its pins");
-    assert_eq!(first, handoff_bytes(&w.app, &w.operator, &w.id, "operator", &type1).await);
+    assert_eq!(
+        w.pinned(&type1).await,
+        [2],
+        "a closed engagement keeps its pins"
+    );
+    assert_eq!(
+        first,
+        handoff_bytes(&w.app, &w.operator, &w.id, "operator", &type1).await
+    );
     assert_eq!(w.pinned(&type2).await, [1, 2, 3, 4]);
 }
 
@@ -969,21 +1051,34 @@ async fn continuity_names_github_and_the_connectors_it_does_not_check() {
             "selections": [selection],
         }))
         .await;
-    let path = format!("{ENGAGEMENTS}/{}/continuity", engagement["id"].as_str().unwrap());
+    let path = format!(
+        "{ENGAGEMENTS}/{}/continuity",
+        engagement["id"].as_str().unwrap()
+    );
     let coverage = || async {
         let (status, continuity) = call(&w.app, &path, &w.operator, None).await;
         assert_eq!(status, StatusCode::OK, "{continuity}");
-        (continuity["githubConnected"].clone(), continuity["uncheckedConnectors"].clone())
+        (
+            continuity["githubConnected"].clone(),
+            continuity["uncheckedConnectors"].clone(),
+        )
     };
     assert_eq!(coverage().await, (json!(false), json!([])));
-    w.sql(&["INSERT INTO connector_health_events (workspace_id, provider, state, recorded_at)
-             VALUES ($1, 'google_workspace', 'verified', '2026-01-05T00:00:00Z')"])
-        .await;
-    assert_eq!(coverage().await, (json!(false), json!(["google_workspace"])));
-    w.sql(&["INSERT INTO connector_health_events (workspace_id, provider, state, recorded_at)
+    w.sql(&[
+        "INSERT INTO connector_health_events (workspace_id, provider, state, recorded_at)
+             VALUES ($1, 'google_workspace', 'verified', '2026-01-05T00:00:00Z')",
+    ])
+    .await;
+    assert_eq!(
+        coverage().await,
+        (json!(false), json!(["google_workspace"]))
+    );
+    w.sql(&[
+        "INSERT INTO connector_health_events (workspace_id, provider, state, recorded_at)
              VALUES ($1, 'github', 'verified', '2026-01-05T00:00:00Z'),
-                    ($1, 'google_workspace', 'revoked', '2026-01-06T00:00:00Z')"])
-        .await;
+                    ($1, 'google_workspace', 'revoked', '2026-01-06T00:00:00Z')",
+    ])
+    .await;
     assert_eq!(coverage().await, (json!(true), json!([])));
 }
 
@@ -1003,15 +1098,35 @@ async fn only_an_operator_changes_the_assurance_and_continuity_follows_the_engag
         }))
         .await;
     let id = engagement["id"].as_str().unwrap().to_owned();
-    let (status, _) = w.post(&w.operator, "operator", &format!("{ENGAGEMENTS}/{id}/release"), json!({})).await;
+    let (status, _) = w
+        .post(
+            &w.operator,
+            "operator",
+            &format!("{ENGAGEMENTS}/{id}/release"),
+            json!({}),
+        )
+        .await;
     assert_eq!(status, StatusCode::OK);
     let tester = sign_in(&w.app, &w.pool, &w.id, "tester", Role::Tester, None).await;
-    let participant = sign_in(&w.app, &w.pool, &w.id, "participant", Role::Participant, None).await;
+    let participant = sign_in(
+        &w.app,
+        &w.pool,
+        &w.id,
+        "participant",
+        Role::Participant,
+        None,
+    )
+    .await;
     let outsider = sign_in(&w.app, &w.pool, &w.id, "outsider", Role::Reviewer, None).await;
     let continuity = format!("{ENGAGEMENTS}/{id}/continuity");
     let assurance = format!("{ENGAGEMENTS}/{id}/assurance");
     let change = json!({"assuranceType": "iso27001_stage2"});
-    for (cookie, member) in [(&tester, "tester"), (&participant, "participant"), (&outsider, "outsider"), (&w.auditor, "auditor")] {
+    for (cookie, member) in [
+        (&tester, "tester"),
+        (&participant, "participant"),
+        (&outsider, "outsider"),
+        (&w.auditor, "auditor"),
+    ] {
         let (status, body) = w.post(cookie, member, &assurance, change.clone()).await;
         assert_eq!(
             (status, body["error"].as_str()),
@@ -1028,15 +1143,32 @@ async fn only_an_operator_changes_the_assurance_and_continuity_follows_the_engag
     }
     let (status, _) = call(&w.app, &continuity, &other.operator, None).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
-    let (status, _) = call(&w.app, &format!("{ENGAGEMENTS}/missing/continuity"), &w.operator, None).await;
+    let (status, _) = call(
+        &w.app,
+        &format!("{ENGAGEMENTS}/missing/continuity"),
+        &w.operator,
+        None,
+    )
+    .await;
     assert_eq!(status, StatusCode::NOT_FOUND);
     assert_eq!(w.events(&id, "audit_engagement_assurance_set").await, 0);
 
-    let (status, revoked) = w.post(&w.operator, "operator", &format!("{ENGAGEMENTS}/{id}/revoke"), json!({})).await;
+    let (status, revoked) = w
+        .post(
+            &w.operator,
+            "operator",
+            &format!("{ENGAGEMENTS}/{id}/revoke"),
+            json!({}),
+        )
+        .await;
     assert_eq!(status, StatusCode::OK, "{revoked}");
     let (status, detail) = call(&w.app, &format!("{ENGAGEMENTS}/{id}"), &w.operator, None).await;
     assert_eq!(status, StatusCode::OK, "{detail}");
-    assert_eq!(detail["engagement"].get("lifecycle"), None, "a revoked engagement has no stage: {detail}");
+    assert_eq!(
+        detail["engagement"].get("lifecycle"),
+        None,
+        "a revoked engagement has no stage: {detail}"
+    );
 }
 
 /// A retry that names the same scope entries in another order, or pads the firm name, replays the
@@ -1048,16 +1180,24 @@ async fn a_retry_that_only_reorders_the_scope_replays_the_engagement() {
     let selection = w.check("approved-change", "2026-02-10T12:00:00Z").await;
     let a = w.scope_entry("Payments API").await;
     let b = w.scope_entry("Ledger").await;
-    let body = |kind: &str, scope: Value, firm: &str| json!({
-        "assuranceType": kind, "periodFrom": "2026-01-01", "periodUntil": "2026-07-01",
-        "selections": [selection], "scopeEntryIds": scope, "auditorFirm": firm,
-    });
-    let (status, first) = w.create("same", body("soc2_type2", json!([a, b]), "Ledger LLP")).await;
+    let body = |kind: &str, scope: Value, firm: &str| {
+        json!({
+            "assuranceType": kind, "periodFrom": "2026-01-01", "periodUntil": "2026-07-01",
+            "selections": [selection], "scopeEntryIds": scope, "auditorFirm": firm,
+        })
+    };
+    let (status, first) = w
+        .create("same", body("soc2_type2", json!([a, b]), "Ledger LLP"))
+        .await;
     assert_eq!(status, StatusCode::CREATED, "{first}");
-    let (status, replay) = w.create("same", body("soc2_type2", json!([b, a]), " Ledger LLP ")).await;
+    let (status, replay) = w
+        .create("same", body("soc2_type2", json!([b, a]), " Ledger LLP "))
+        .await;
     assert_eq!(status, StatusCode::OK, "{replay}");
     assert_eq!(replay["id"], first["id"]);
-    let (status, reused) = w.create("same", body("iso27001_stage2", json!([a, b]), "Ledger LLP")).await;
+    let (status, reused) = w
+        .create("same", body("iso27001_stage2", json!([a, b]), "Ledger LLP"))
+        .await;
     assert_eq!(
         (status, reused["error"].as_str()),
         (StatusCode::CONFLICT, Some("request_id_reused"))
@@ -1086,14 +1226,27 @@ async fn a_closed_engagement_keeps_the_scope_names_it_had_at_close() {
         )
     };
     w.sql(&[&rename(2, "Payments service")]).await;
-    let (status, closed) = w.post(&w.operator, "operator", &format!("{ENGAGEMENTS}/{id}/complete"), json!({})).await;
+    let (status, closed) = w
+        .post(
+            &w.operator,
+            "operator",
+            &format!("{ENGAGEMENTS}/{id}/complete"),
+            json!({}),
+        )
+        .await;
     assert_eq!(status, StatusCode::OK, "{closed}");
     assert_eq!(closed["scopeEntries"][0]["name"], "Payments service");
     let first = handoff_bytes(&w.app, &w.operator, &w.id, "operator", &id).await;
     w.sql(&[&rename(3, "Payments platform")]).await;
     let (_, detail) = call(&w.app, &format!("{ENGAGEMENTS}/{id}"), &w.operator, None).await;
-    assert_eq!(detail["engagement"]["scopeEntries"][0]["name"], "Payments service", "{detail}");
-    assert_eq!(first, handoff_bytes(&w.app, &w.operator, &w.id, "operator", &id).await);
+    assert_eq!(
+        detail["engagement"]["scopeEntries"][0]["name"], "Payments service",
+        "{detail}"
+    );
+    assert_eq!(
+        first,
+        handoff_bytes(&w.app, &w.operator, &w.id, "operator", &id).await
+    );
 }
 
 /// A point-in-time engagement takes a GitHub window that ends on or before its as-of date,
@@ -1103,9 +1256,11 @@ async fn a_closed_engagement_keeps_the_scope_names_it_had_at_close() {
 async fn a_type_1_pins_a_github_window_that_ends_by_its_as_of_date() {
     let w = Workspace::new().await;
     let selection = w.check("approved-change", "2026-01-01T12:00:00Z").await;
-    w.sql(&["INSERT INTO github_collection_checkpoints (workspace_id, installation_id, repository_id)
-             VALUES ($1, 7, 800)"])
-        .await;
+    w.sql(&[
+        "INSERT INTO github_collection_checkpoints (workspace_id, installation_id, repository_id)
+             VALUES ($1, 7, 800)",
+    ])
+    .await;
     let mut runs = Vec::new();
     for (from, until) in [
         ("2025-12-01T00:00:00Z", "2026-01-03T00:00:00Z"),
@@ -1131,17 +1286,332 @@ async fn a_type_1_pins_a_github_window_that_ends_by_its_as_of_date() {
     let id = engagement["id"].as_str().unwrap();
     let pin = format!("{ENGAGEMENTS}/{id}/github-window-sample");
     let (status, body) = w
-        .post(&w.operator, "operator", &pin, json!({"collectionRunId": runs[1], "samples": []}))
+        .post(
+            &w.operator,
+            "operator",
+            &pin,
+            json!({"collectionRunId": runs[1], "samples": []}),
+        )
         .await;
     assert_eq!(
         (status, body["error"].as_str()),
-        (StatusCode::CONFLICT, Some("github_window_outside_engagement_period"))
+        (
+            StatusCode::CONFLICT,
+            Some("github_window_outside_engagement_period")
+        )
     );
     let (status, body) = w
-        .post(&w.operator, "operator", &pin, json!({"collectionRunId": runs[0], "samples": []}))
+        .post(
+            &w.operator,
+            "operator",
+            &pin,
+            json!({"collectionRunId": runs[0], "samples": []}),
+        )
         .await;
     assert!(status.is_success(), "{status}: {body}");
     let (status, detail) = call(&w.app, &format!("{ENGAGEMENTS}/{id}"), &w.operator, None).await;
     assert_eq!(status, StatusCode::OK, "{detail}");
-    assert_eq!(detail["githubWindowSample"]["window"]["collectionRunId"], runs[0]);
+    assert_eq!(
+        detail["githubWindowSample"]["window"]["collectionRunId"],
+        runs[0]
+    );
+}
+
+/// The IDs of the scope entries a refusal names.
+fn refused_ids(body: &Value) -> Vec<&str> {
+    body["scopeEntries"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|entry| entry["id"].as_str().unwrap())
+        .collect()
+}
+
+/// A scope entry is named on an engagement only when the scope register holds it in scope on a day
+/// of the period: one retired before the period is refused with its dates, one that enters
+/// mid-period is accepted and shows its dates, and one recorded today with an earlier first day is
+/// accepted for a past period. Restating the assurance applies the same rule.
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn scope_entries_are_judged_by_the_days_the_register_holds_them_in_scope() {
+    let w = Workspace::new().await;
+    let selection = w.check("approved-change", "2026-02-10T12:00:00Z").await;
+    let retired = w.scope_entry_from("Legacy billing", "2025-01-01").await;
+    w.retire(&retired, "2025-12-01").await;
+    let entering = w.scope_entry_from("Payments API", "2026-04-15").await;
+    let (status, recorded) = w
+        .post(
+            &w.operator,
+            "operator",
+            "/api/program/scope",
+            json!({
+                "requestId": "ledger", "kind": "system", "name": "Ledger",
+                "description": "General ledger", "inScopeFrom": "2025-06-01",
+            }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{recorded}");
+    let backdated = recorded["entry"]["id"].as_str().unwrap().to_owned();
+    let period = |scope: Value| {
+        json!({
+            "assuranceType": "soc2_type2", "periodFrom": "2026-01-01", "periodUntil": "2026-07-01",
+            "selections": [selection], "scopeEntryIds": scope,
+        })
+    };
+
+    let (status, refused) = w
+        .create("retired", period(json!([retired, entering, backdated])))
+        .await;
+    assert_eq!(
+        (status, refused["error"].as_str()),
+        (StatusCode::CONFLICT, Some("scope_entry_not_in_scope")),
+        "{refused}"
+    );
+    assert_eq!(refused_ids(&refused), [retired.as_str()]);
+    assert_eq!(
+        refused["scopeEntries"][0]["inScope"],
+        json!([{"inScopeFrom": "2025-01-01", "retiredOn": "2025-12-01"}])
+    );
+    let saved: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM audit_engagements WHERE workspace_id = $1")
+            .bind(&w.id)
+            .fetch_one(&w.pool)
+            .await
+            .unwrap();
+    assert_eq!(saved, 0);
+
+    let (status, engagement) = w
+        .create("in-scope", period(json!([entering, backdated])))
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{engagement}");
+    let dates: Vec<(&str, &Value)> = engagement["scopeEntries"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|entry| (entry["name"].as_str().unwrap(), &entry["inScope"]))
+        .collect();
+    assert_eq!(
+        dates,
+        [
+            (
+                "Ledger",
+                &json!([{"inScopeFrom": "2025-06-01", "retiredOn": null}])
+            ),
+            (
+                "Payments API",
+                &json!([{"inScopeFrom": "2026-04-15", "retiredOn": null}])
+            ),
+        ]
+    );
+    let id = engagement["id"].as_str().unwrap().to_owned();
+    let handoff: Value =
+        serde_json::from_slice(&handoff_bytes(&w.app, &w.operator, &w.id, "operator", &id).await)
+            .unwrap();
+    assert_eq!(
+        handoff["engagement"]["scopeEntries"][0].get("inScope"),
+        None
+    );
+
+    let (status, body) = w
+        .post(
+            &w.operator,
+            "operator",
+            &format!("{ENGAGEMENTS}/{id}/assurance"),
+            json!({"assuranceType": "soc2_type2", "scopeEntryIds": [entering, retired]}),
+        )
+        .await;
+    assert_eq!(
+        (status, body["error"].as_str()),
+        (StatusCode::CONFLICT, Some("scope_entry_not_in_scope")),
+        "{body}"
+    );
+    assert_eq!(refused_ids(&body), [retired.as_str()]);
+}
+
+/// A point-in-time engagement is judged on its as-of date: an entry whose first in-scope day is
+/// that date is accepted, and one retired on it, its first day out of scope, is refused. A period's
+/// end is its first excluded day, so an entry that enters on it is refused.
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn the_as_of_date_and_the_period_end_bound_the_scope_entries() {
+    let w = Workspace::new().await;
+    let selection = w.check("approved-change", "2026-02-10T12:00:00Z").await;
+    let entering = w.scope_entry_from("Payments API", "2026-03-31").await;
+    let retiring = w.scope_entry_from("Legacy billing", "2025-01-01").await;
+    w.retire(&retiring, "2026-03-31").await;
+    let after = w.scope_entry_from("Ledger", "2026-07-01").await;
+    let as_of = |request: &'static str, scope: Value| {
+        w.create(
+            request,
+            json!({
+                "assuranceType": "soc2_type1", "asOfOn": "2026-03-31",
+                "selections": [selection], "scopeEntryIds": scope,
+            }),
+        )
+    };
+
+    let (status, body) = as_of("first-day", json!([entering])).await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    let (status, body) = as_of("retirement-day", json!([entering, retiring])).await;
+    assert_eq!(
+        (status, body["error"].as_str()),
+        (StatusCode::CONFLICT, Some("scope_entry_not_in_scope")),
+        "{body}"
+    );
+    assert_eq!(refused_ids(&body), [retiring.as_str()]);
+    let (status, body) = w
+        .create(
+            "period-end",
+            json!({
+                "assuranceType": "soc2_type2", "periodFrom": "2026-01-01", "periodUntil": "2026-07-01",
+                "selections": [selection], "scopeEntryIds": [after],
+            }),
+        )
+        .await;
+    assert_eq!(
+        (status, body["error"].as_str()),
+        (StatusCode::CONFLICT, Some("scope_entry_not_in_scope")),
+        "{body}"
+    );
+    assert_eq!(refused_ids(&body), [after.as_str()]);
+}
+
+/// Once the engagement is released, a change to its type, pack, scope or firm needs a reason. The
+/// reason, who made the change, when, and the values before and after are kept, the event points at
+/// that record, and the audit team reads it on the engagement. Before release no reason is asked;
+/// after close the change stays refused.
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_change_during_fieldwork_keeps_its_reason_and_the_values_before_and_after() {
+    let w = Workspace::new().await;
+    let selection = w.check("approved-change", "2026-02-10T12:00:00Z").await;
+    let pack = w.framework_pack("2017").await;
+    let payments = w.scope_entry("Payments API").await;
+    let ledger = w.scope_entry("Ledger").await;
+    let (status, engagement) = w
+        .create("fieldwork", json!({
+            "assuranceType": "soc2_type2", "periodFrom": "2026-01-01", "periodUntil": "2026-07-01",
+            "selections": [selection], "frameworkPack": pack, "scopeEntryIds": [payments],
+            "auditorFirm": "Ledger & Partners LLP",
+        }))
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{engagement}");
+    let id = engagement["id"].as_str().unwrap().to_owned();
+    let path = format!("{ENGAGEMENTS}/{id}/assurance");
+    let changes = || async {
+        sqlx::query_scalar::<_, i64>(
+            "SELECT count(*) FROM audit_engagement_assurance_changes WHERE workspace_id = $1 AND engagement_id = $2",
+        )
+        .bind(&w.id)
+        .bind(&id)
+        .fetch_one(&w.pool)
+        .await
+        .unwrap()
+    };
+
+    let (status, planned) = w
+        .post(&w.operator, "operator", &path, json!({
+            "assuranceType": "iso27001_stage2", "frameworkPack": pack, "scopeEntryIds": [payments],
+            "auditorFirm": "Ledger & Partners LLP",
+        }))
+        .await;
+    assert_eq!(status, StatusCode::OK, "{planned}");
+    assert_eq!(changes().await, 0);
+    assert_eq!(planned.get("assuranceChanges"), None);
+
+    let (status, _) = w
+        .post(
+            &w.operator,
+            "operator",
+            &format!("{ENGAGEMENTS}/{id}/release"),
+            json!({}),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let change = json!({
+        "assuranceType": "soc2_type2", "frameworkPack": pack, "scopeEntryIds": [payments, ledger],
+        "auditorFirm": "Ledger & Partners LLP",
+    });
+    for reason in [None, Some("  ")] {
+        let mut body = change.clone();
+        if let Some(reason) = reason {
+            body["reason"] = json!(reason);
+        }
+        let (status, refused) = w.post(&w.operator, "operator", &path, body).await;
+        assert_eq!(
+            (status, refused["error"].as_str()),
+            (StatusCode::BAD_REQUEST, Some("reason_required")),
+            "{refused}"
+        );
+    }
+    assert_eq!(changes().await, 0);
+    assert_eq!(w.events(&id, "audit_engagement_assurance_set").await, 1);
+
+    let mut body = change.clone();
+    body["reason"] = json!("The client added the ledger to the audit scope.");
+    let (status, changed) = w.post(&w.operator, "operator", &path, body).await;
+    assert_eq!(status, StatusCode::OK, "{changed}");
+    assert_eq!(changed["assuranceType"], "soc2_type2");
+    assert_eq!(changes().await, 1);
+    let change_id: String = sqlx::query_scalar(
+        "SELECT id::text FROM audit_engagement_assurance_changes WHERE workspace_id = $1 AND engagement_id = $2",
+    )
+    .bind(&w.id)
+    .bind(&id)
+    .fetch_one(&w.pool)
+    .await
+    .unwrap();
+    let pointed: Option<String> = sqlx::query_scalar(
+        "SELECT audit_item_id FROM access_events
+         WHERE workspace_id = $1 AND audit_engagement_id = $2 AND kind = 'audit_engagement_assurance_set'
+         ORDER BY id DESC LIMIT 1",
+    )
+    .bind(&w.id)
+    .bind(&id)
+    .fetch_one(&w.pool)
+    .await
+    .unwrap();
+    assert_eq!(pointed.as_deref(), Some(change_id.as_str()));
+
+    let (status, detail) = call(&w.app, &format!("{ENGAGEMENTS}/{id}"), &w.auditor, None).await;
+    assert_eq!(status, StatusCode::OK, "{detail}");
+    let recorded = &detail["engagement"]["assuranceChanges"];
+    assert_eq!(recorded.as_array().map(Vec::len), Some(1), "{detail}");
+    let recorded = &recorded[0];
+    assert_eq!(
+        recorded["reason"],
+        "The client added the ledger to the audit scope."
+    );
+    assert_eq!(recorded["changedBy"]["displayName"], "Priya Shah");
+    assert_eq!(recorded["changedBy"].get("active"), None);
+    assert!(recorded["changedAt"].is_string());
+    assert_eq!(recorded["previous"]["assuranceType"], "iso27001_stage2");
+    assert_eq!(recorded["current"]["assuranceType"], "soc2_type2");
+    let names = |values: &Value| -> Vec<String> {
+        values["scopeEntries"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|entry| entry["name"].as_str().unwrap().to_owned())
+            .collect()
+    };
+    assert_eq!(names(&recorded["previous"]), ["Payments API"]);
+    assert_eq!(names(&recorded["current"]), ["Ledger", "Payments API"]);
+    assert_eq!(recorded["previous"]["frameworkPack"]["edition"], "2017");
+    assert_eq!(recorded["current"]["auditorFirm"], "Ledger & Partners LLP");
+
+    let (status, _) = w
+        .post(
+            &w.operator,
+            "operator",
+            &format!("{ENGAGEMENTS}/{id}/complete"),
+            json!({}),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let mut body = change;
+    body["reason"] = json!("A late change.");
+    let (status, closed) = w.post(&w.operator, "operator", &path, body).await;
+    assert_eq!(status, StatusCode::CONFLICT, "{closed}");
+    assert_eq!(changes().await, 1);
 }

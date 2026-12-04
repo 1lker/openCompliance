@@ -13,7 +13,9 @@ use sha2::{Digest, Sha256};
 use sqlx::{PgConnection, Postgres, Transaction};
 use utoipa::ToSchema;
 
-use assurance::{ASSURANCE_SQL, AssuranceType, FrameworkPackRef, Lifecycle, ScopeEntryRef};
+use assurance::{
+    ASSURANCE_SQL, AssuranceChange, AssuranceType, FrameworkPackRef, Lifecycle, ScopeEntryRef,
+};
 use period::{
     CreateFailure, EvidenceWindow, Governing, GoverningDateKind, PERIOD_STATE_SQL, PeriodRecord,
     PeriodState,
@@ -325,6 +327,11 @@ pub(crate) struct AuditEngagement {
     scope_entries: Option<Vec<ScopeEntryRef>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     auditor_firm: Option<String>,
+    /// Changes to the type, framework pack, scope or auditor firm made after the engagement was
+    /// released, oldest first, each with its reason. Left out of the handoff export.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[sqlx(json(nullable))]
+    assurance_changes: Option<Vec<AssuranceChange>>,
 }
 
 impl AuditEngagement {
@@ -337,6 +344,17 @@ impl AuditEngagement {
             },
             None => EvidenceWindow::period(self.period_from, self.period_until),
         }
+    }
+
+    /// The engagement without the scope register's dates, as the handoff export states it.
+    fn without_scope_dates(mut self) -> Self {
+        self.scope_entries = self.scope_entries.map(|entries| {
+            entries
+                .into_iter()
+                .map(ScopeEntryRef::without_dates)
+                .collect()
+        });
+        self
     }
 
     fn with_lifecycle(mut self) -> Self {
@@ -354,6 +372,12 @@ impl NamesPeople for AuditEngagement {
         ]
         .into_iter()
         .flatten()
+        .chain(
+            self.assurance_changes
+                .iter_mut()
+                .flatten()
+                .map(AssuranceChange::person),
+        )
         .collect()
     }
 }
@@ -560,14 +584,7 @@ pub(crate) async fn create(
     if let Some(reviewer) = &input.reviewer_member_id {
         team::require_reviewer_member(&mut tx, &member.workspace_id, reviewer).await?;
     }
-    assurance::store(
-        &mut tx,
-        &member.workspace_id,
-        &engagement.id,
-        input.assurance_type,
-        &attributes,
-    )
-    .await?;
+    assurance::store(&mut tx, &engagement, input.assurance_type, &attributes).await?;
     let records = input
         .selections
         .iter()
@@ -1207,7 +1224,8 @@ enum AuditTarget<'a> {
     Feedback(&'a str, &'a str),
     ManualEvidence(&'a str, &'a str),
     ApplicabilityStatement(&'a str, i64),
-    /// A member of the audit team or a logged change to the access window, by its ID.
+    /// A member of the audit team, or a logged change to the access window or the assurance, by
+    /// its ID.
     TeamRecord(&'a str, &'a str),
 }
 

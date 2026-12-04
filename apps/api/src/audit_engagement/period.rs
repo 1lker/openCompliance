@@ -14,8 +14,8 @@ use sqlx::{PgConnection, Postgres, Transaction};
 use utoipa::ToSchema;
 
 use super::{
-    AuditSelection, MAX_SELECTIONS, check_digest, document_versions, invalid, manual_evidence,
-    pin_check, policies, prowler,
+    AuditSelection, MAX_SELECTIONS, assurance::ScopeEntryRef, check_digest, document_versions,
+    invalid, manual_evidence, pin_check, policies, prowler,
 };
 use crate::{
     ApiError, ApiFailure, AppState,
@@ -276,13 +276,27 @@ pub(crate) struct PeriodPreview {
     records: Vec<RecordPeriod>,
 }
 
-/// Body of a 409 from engagement creation.
+/// Body of a 409 from engagement creation or a change of its assurance.
 #[derive(Serialize, ToSchema)]
 pub(crate) struct CreateConflict {
     error: &'static str,
     /// Present with `selection_unavailable` only: every refused record with its reason. Accepted records are not listed.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     refused: Vec<RecordPeriod>,
+    /// Present with `scope_entry_not_in_scope` only: every refused scope entry with the days the
+    /// scope register holds it in scope. Accepted entries are not listed.
+    #[serde(rename = "scopeEntries", skip_serializing_if = "Vec::is_empty")]
+    scope_entries: Vec<ScopeEntryRef>,
+}
+
+impl CreateConflict {
+    pub(super) fn scope(error: &'static str, scope_entries: Vec<ScopeEntryRef>) -> Self {
+        Self {
+            error,
+            refused: Vec::new(),
+            scope_entries,
+        }
+    }
 }
 
 pub(crate) enum CreateFailure {
@@ -489,6 +503,7 @@ pub(super) async fn refusals(
         Err(CreateFailure::Refused(CreateConflict {
             error: SELECTION_UNAVAILABLE,
             refused,
+            scope_entries: Vec::new(),
         }))
     }
 }

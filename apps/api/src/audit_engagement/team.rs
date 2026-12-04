@@ -28,7 +28,7 @@ use crate::{
 };
 
 pub(crate) mod access_ended;
-mod window;
+pub(super) mod window;
 
 pub(crate) use window::{MaxAccessWindow, configure};
 
