@@ -91,7 +91,7 @@ export default function VerifiedRetestPicker({ access, checkId, busy, error, onA
       {state.kind === "unavailable" && <Text as="p" type="supporting">Verified retest lookup is unavailable.</Text>}
       {state.kind === "absent" && <Text as="p" type="supporting">No verified scheduled retest was found for this check.</Text>}
       {state.kind === "incomplete" && (
-        <Banner status="info" title="Remediation lookup incomplete"
+        <Banner status="info" isDismissable title="Remediation lookup incomplete"
           endContent={<Button label="Search older remediations" variant="secondary" className="exception-action"
             isDisabled={busy} onClick={() => void load(state.before)} />} />
       )}
@@ -110,7 +110,7 @@ export default function VerifiedRetestPicker({ access, checkId, busy, error, onA
           <MetadataListItem label="Verified"><CheckTimestamp value={state.candidate.proof.verifiedAt} /></MetadataListItem>
         </MetadataList>
       )}
-      {error && <Text as="p" role="alert">{error}</Text>}
+      {error && <Banner status="error" role="alert" title={error} />}
       <HStack gap={2} wrap="wrap">
         <Button label="Link verified retest" className="exception-action"
           isLoading={busy} isDisabled={busy || state.kind !== "ready"}

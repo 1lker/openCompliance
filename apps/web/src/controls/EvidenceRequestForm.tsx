@@ -1,3 +1,4 @@
+import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import type { ISODateString } from "@astryxdesign/core/Calendar";
 import { DateInput } from "@astryxdesign/core/DateInput";
@@ -55,7 +56,7 @@ export default function EvidenceRequestForm({ access, control, busy, error, onCa
             onChange={setAssignee} onReturnedIdsChange={setReturned} onAuthFailure={onAuthFailure} isRequired isDisabled={busy} />
           <TextArea label="Evidence requested" value={prompt} onChange={setPrompt} isRequired isDisabled={busy} />
           <DateInput label="Due date (UTC)" presentation="native" value={dueOn} onChange={setDueOn} isRequired isDisabled={busy} />
-          {(validation || error) && <Text as="p" role="alert">{validation || error}</Text>}
+          {(validation || error) && <Banner status="error" role="alert" title={validation || error} />}
           <HStack gap={2} wrap="wrap">
             <Button type="submit" label="Send request" variant="primary" isLoading={busy} />
             <Button type="button" label="Cancel" variant="ghost" isDisabled={busy} onClick={onCancel} />

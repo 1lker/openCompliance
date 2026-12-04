@@ -17,6 +17,7 @@ import { ActiveSince, OriginLabel, PackStatus, packHref } from "./pack-display";
 import { listPacks, newRequestId, packKey, parsePackKey, setActivation, type PackSummary } from "./transport";
 import { useFrameworkResource, useIsNarrow } from "./useFrameworkPacks";
 import "./framework-packs.css";
+import { useActionToast } from "../ui/feedback";
 
 type Props = {
   access: WorkspaceAccess;
@@ -51,7 +52,7 @@ function PackCatalogue({ access, onNavigateSearch, onAccessChange }: Omit<Props,
   const [query, setQuery] = useState("");
   const [stateFilter, setStateFilter] = useState<StateFilter>("all");
   const [busyKey, setBusyKey] = useState<string>();
-  const [actionError, setActionError] = useState("");
+  const toast = useActionToast();
   const requests = useRef(new Map<string, string>());
 
   async function toggle(pack: PackSummary) {
@@ -61,14 +62,20 @@ function PackCatalogue({ access, onNavigateSearch, onAccessChange }: Omit<Props,
     const requestId = requests.current.get(key) ?? newRequestId();
     requests.current.set(key, requestId);
     setBusyKey(packKey(pack));
-    setActionError("");
     try {
       const updated = await setActivation(access, pack, !pack.active, requestId, signal);
       requests.current.delete(key);
-      if (updated.active) onNavigateSearch(packHref(updated).slice(1));
-      else await packs.load();
+      if (updated.active) {
+        toast.done(`${updated.name} activated.`);
+        onNavigateSearch(packHref(updated).slice(1));
+      } else {
+        toast.done(`${updated.name} deactivated.`, { undo: () => void toggle(updated) });
+        await packs.load();
+      }
     } catch (failure) {
-      if (!packs.rejectScope(failure)) setActionError(`Could not ${pack.active ? "deactivate" : "activate"} ${pack.name}. Try again.`);
+      if (!packs.rejectScope(failure)) {
+        toast.failed(`Could not ${pack.active ? "deactivate" : "activate"} ${pack.name}.`, { retry: () => void toggle(pack) });
+      }
     } finally {
       setBusyKey(undefined);
     }
@@ -135,7 +142,6 @@ function PackCatalogue({ access, onNavigateSearch, onAccessChange }: Omit<Props,
           description={<>Showing results loaded <CheckTimestamp value={packs.data.loadedAt.toISOString()} compact />.</>}
           endContent={<Button label="Retry" variant="secondary" onClick={() => void packs.load()} />} />
       )}
-      {actionError && <Banner status="error" role="alert" title={actionError} />}
       <HStack gap={3} wrap="wrap" vAlign="end" className="framework-filters">
         <TextInput label="Search frameworks" value={query} onChange={setQuery} />
         <SegmentedControl label="Framework status" value={stateFilter} onChange={(value) => setStateFilter(value as StateFilter)}>

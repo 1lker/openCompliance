@@ -3,11 +3,10 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { useMediaQuery } from "@astryxdesign/core/hooks";
-import { Text } from "@astryxdesign/core/Text";
-import { useToast } from "@astryxdesign/core/Toast";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useEffect, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
+import { useActionToast } from "../ui/feedback";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import AddMemberDialog from "./AddMemberDialog";
 import ChangeRoleDialog from "./ChangeRoleDialog";
@@ -53,7 +52,7 @@ export default function MembersView({ access, addRequest, onAccessChange }: {
   onAccessChange: (error?: ApiError) => void;
 }) {
   const vm = useMembers(access, onAccessChange);
-  const showToast = useToast();
+  const toast = useActionToast();
   const isNarrow = useMediaQuery(NARROW_QUERY);
   const [adding, setAdding] = useState(false);
   const [addError, setAddError] = useState("");
@@ -90,18 +89,21 @@ export default function MembersView({ access, addRequest, onAccessChange }: {
     else if (action === "code") void reissue(member);
   }
 
-  /** The list has already reloaded; the open dialog closes and a toast says why the action did not apply. */
-  function memberChanged(result: MutationFailure, close: () => void) {
+  /**
+   * The list has already reloaded; the open dialog closes and an error toast says why the action did not
+   * apply. Retry runs the same action again with the same input against the reloaded list.
+   */
+  function memberChanged(result: MutationFailure, close: () => void, retry: () => void) {
     if (result.code !== MEMBER_CHANGED) return false;
     close();
-    showToast({ body: result.message });
+    toast.failed(result.message, { retry });
     return true;
   }
 
   async function reissue(member: MemberRow) {
     const result = await vm.reissue(member.memberId);
     if (isFailure(result)) {
-      if (!memberChanged(result, () => setFocusTarget({ kind: "heading" }))) setError(result.message);
+      if (!memberChanged(result, () => setFocusTarget({ kind: "heading" }), () => void reissue(member))) setError(result.message);
       return;
     }
     if (result.accessCode) {
@@ -112,10 +114,10 @@ export default function MembersView({ access, addRequest, onAccessChange }: {
   async function changeRole(member: MemberRow & { role: MemberRole }, role: MemberRole) {
     const result = await vm.changeRole(member.memberId, role);
     if (isFailure(result)) {
-      if (!memberChanged(result, () => closeTask({ kind: "heading" }))) setRoleError(result.message);
+      if (!memberChanged(result, () => closeTask({ kind: "heading" }), () => void changeRole(member, role))) setRoleError(result.message);
       return;
     }
-    showToast({ body: `${memberName(member)} is now ${role === "operator" ? "an" : "a"} ${memberRoles[role].toLowerCase()}.` });
+    toast.done(`${memberName(member)} is now ${role === "operator" ? "an" : "a"} ${memberRoles[role].toLowerCase()}.`);
     closeTask({ kind: "menu", memberId: member.memberId });
     if (member.memberId === access.memberId) onAccessChange();
   }
@@ -123,22 +125,22 @@ export default function MembersView({ access, addRequest, onAccessChange }: {
   async function deactivate(member: MemberRow) {
     const result = await vm.deactivate(member.memberId);
     if (isFailure(result)) {
-      if (memberChanged(result, () => closeTask({ kind: "heading" }))) return;
+      if (memberChanged(result, () => closeTask({ kind: "heading" }), () => void deactivate(member))) return;
       if (result.message) setTask({ kind: "deactivate", member, error: result.message });
       return;
     }
-    showToast({ body: `${memberName(member)} was deactivated.` });
+    toast.done(`${memberName(member)} was deactivated.`);
     closeTask(nextMenuTarget(members ?? [], member.memberId));
   }
 
   async function add(input: Parameters<typeof vm.add>[0]) {
     const result = await vm.add(input);
     if (isFailure(result)) {
-      if (!memberChanged(result, () => { setAdding(false); setFocusTarget({ kind: "add" }); })) setAddError(result.message);
+      if (!memberChanged(result, () => { setAdding(false); setFocusTarget({ kind: "add" }); }, () => void add(input))) setAddError(result.message);
       return;
     }
     setAdding(false);
-    showToast({ body: `${memberName(result.member)} was added.` });
+    toast.done(`${memberName(result.member)} was added.`);
     if (result.accessCode) {
       setTask({ kind: "code", member: result.member, code: result.accessCode, returnTo: { kind: "add" } });
     } else {
@@ -168,7 +170,7 @@ export default function MembersView({ access, addRequest, onAccessChange }: {
         <VStack as="section" aria-label="Workspace members" gap={3}>
           <MemberTable members={directory.members} method={directory.signInMethod} selfId={access.memberId}
             isNarrow={isNarrow} onAction={act} />
-          {vm.paging === "error" && <Text as="p" role="alert">Could not load more members.</Text>}
+          {vm.paging === "error" && <Banner status="error" role="alert" title="Could not load more members." />}
           {directory.nextAfter && (
             <VStack hAlign="start">
               <Button label={vm.paging === "error" ? "Retry loading more members" : "Load more members"} variant="secondary"

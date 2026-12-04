@@ -221,7 +221,7 @@ export default function WorkspaceActivity({ access, onAccessChange }: {
       <List aria-label="Activity events" hasDividers>
         {state.events.map((event) => <ActivityRow key={event.id} event={event} people={people} />)}
       </List>
-      {state.paging === "error" && <Text as="p" role="alert">Could not load older activity.</Text>}
+      {state.paging === "error" && <Banner status="error" role="alert" title="Could not load older activity." />}
       {state.nextBefore !== null && (
         <VStack hAlign="start">
           <Button

@@ -437,11 +437,7 @@ export default function GitHubSchedule({
               )}
             </MetadataList>
           )}
-          {error && !editing && (
-            <Text as="p" role="alert">
-              {error}
-            </Text>
-          )}
+          {error && !editing && <Banner status="error" role="alert" title={error} />}
           {canBackfill && backfill && backfillSignal && (
             <VStack gap={3} maxWidth="34rem" hAlign="start">
               <GitHubWindow

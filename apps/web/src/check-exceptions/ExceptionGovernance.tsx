@@ -211,7 +211,6 @@ export default function ExceptionGovernance({
             label={vm.conflict === "revision" ? "Reload latest revision" : "Reload exception"}
             isDisabled={vm.status === "loading"} onClick={vm.conflict === "revision" ? reloadEvidence : () => void vm.reload()} />} />
       )}
-      {vm.confirmation && <Text as="p" role="status">{vm.confirmation}</Text>}
       {proposal && <ExceptionRecord proposal={proposal} />}
       {proposal?.verifiedRetest && <RetestSummary retest={proposal.verifiedRetest} />}
       {vm.data?.coveredBy && !proposal && <CoveredBy covering={vm.data.coveredBy} />}

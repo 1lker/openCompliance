@@ -1,3 +1,4 @@
+import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import type { ISODateString } from "@astryxdesign/core/Calendar";
 import { DateInput } from "@astryxdesign/core/DateInput";
@@ -7,7 +8,6 @@ import { Layout, LayoutContent } from "@astryxdesign/core/Layout";
 import { NumberInput } from "@astryxdesign/core/NumberInput";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { Selector } from "@astryxdesign/core/Selector";
-import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { VStack } from "@astryxdesign/core/VStack";
@@ -85,10 +85,8 @@ function AutomatedRuleField({ access, value, onChange, onAccessChange, isDisable
   })));
   if (catalog.status === "error" && !catalog.data) {
     return (
-      <Text as="p" role="alert">
-        Could not load the tests this release runs.{" "}
-        <Button type="button" label="Retry" variant="ghost" onClick={() => void catalog.load()} />
-      </Text>
+      <Banner status="error" role="alert" title="Could not load the tests this release runs."
+        endContent={<Button type="button" label="Retry" variant="secondary" onClick={() => void catalog.load()} />} />
     );
   }
   return (
@@ -352,11 +350,9 @@ export default function ControlDefinitionForm({
             </>
           )}
           {conflict && (
-            <Text as="p" role="alert">
-              This control has a newer revision. Load the latest revision to replace this draft before editing again.
-            </Text>
+            <Banner status="error" role="alert" title="This control has a newer revision. Load the latest revision to replace this draft before editing again." />
           )}
-          {error && <Text as="p" role="alert">{error}</Text>}
+          {error && <Banner status="error" role="alert" title={error} />}
           <HStack gap={2} wrap="wrap">
             {conflict ? (
               <Button type="button" label="Load latest revision" variant="primary" isLoading={busy} onClick={() => void loadLatest()} />

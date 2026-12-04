@@ -1,3 +1,4 @@
+import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import type { ISODateString } from "@astryxdesign/core/Calendar";
 import { Code } from "@astryxdesign/core/Code";
@@ -86,7 +87,7 @@ export default function EvidenceRequestReviewForm({ access, evidence, busy, erro
                 <DateInput label="Due date (UTC)" presentation="native" value={dueOn} onChange={setDueOn} isRequired isDisabled={busy} />
               </VStack>
             )}
-            {(validation || error) && <Text as="p" role="alert">{validation || error}</Text>}
+            {(validation || error) && <Banner status="error" role="alert" title={validation || error} />}
             <HStack gap={2} wrap="wrap">
               <Button type="submit" label={decision === "accepted" ? "Record acceptance" : "Send follow-up"} variant="primary" isLoading={busy} />
               <Button label="Back to review options" variant="ghost" isDisabled={busy}

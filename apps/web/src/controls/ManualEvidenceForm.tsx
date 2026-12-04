@@ -1,8 +1,8 @@
+import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import type { ISODateString } from "@astryxdesign/core/Calendar";
 import { Heading } from "@astryxdesign/core/Heading";
 import { HStack } from "@astryxdesign/core/HStack";
-import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useId, useState, type FormEvent } from "react";
@@ -70,7 +70,7 @@ export default function ManualEvidenceForm({
             isRequired
             isDisabled={busy}
           />
-          {(validation || error) && <Text as="p" role="alert">{validation || error}</Text>}
+          {(validation || error) && <Banner status="error" role="alert" title={validation || error} />}
           <HStack gap={2} wrap="wrap">
             <Button type="submit" label={submitLabel} variant="primary" isDisabled={busy} isLoading={busy} />
             <Button type="button" label="Cancel" variant="ghost" isDisabled={busy} onClick={onCancel} />

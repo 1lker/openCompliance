@@ -1,9 +1,9 @@
+import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Field } from "@astryxdesign/core/Field";
 import { Heading } from "@astryxdesign/core/Heading";
 import { HStack } from "@astryxdesign/core/HStack";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
-import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useId, useLayoutEffect, useRef, useState, type FormEvent } from "react";
@@ -117,7 +117,7 @@ export default function ExceptionForm({
           {!deciding && (
             <RiskPicker access={access} value={risk} disabled={busy} onChange={setRisk} onAccessError={onOwnerAccessError} />
           )}
-          {(validation || error) && <Text as="p" role="alert">{validation || error}</Text>}
+          {(validation || error) && <Banner status="error" role="alert" title={validation || error} />}
           <HStack gap={2} wrap="wrap">
             <Button type="submit" label={deciding ? "Save exception decision" : renewsExceptionId ? "Submit renewal proposal" : "Submit exception proposal"}
               className="exception-action" isDisabled={busy} isLoading={busy} />

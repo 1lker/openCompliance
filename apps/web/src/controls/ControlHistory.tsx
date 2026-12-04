@@ -50,7 +50,7 @@ export default function ControlHistory({
               </VStack>
             </Collapsible>
           ))}
-          {paging === "error" && <Text as="p" role="alert">Could not load older revisions.</Text>}
+          {paging === "error" && <Banner status="error" role="alert" title="Could not load older revisions." />}
           {state.nextBefore && (
             <VStack hAlign="start">
               <Button

@@ -5,6 +5,7 @@ import { RemediationApiError } from "../remediation/transport";
 import {
   assignTask, loadCheckTasks, loadDueDates, type DueDateDefaults, type RemediationTask, type Severity,
 } from "./transport";
+import { useActionToast } from "../ui/feedback";
 
 export type TaskState =
   | { phase: "loading" }
@@ -38,6 +39,7 @@ export function useConnectorRemediation({ access, checkId, onAccessChange }: {
   const [state, setState] = useState<TaskState>({ phase: "loading" });
   const lifetime = useRef<AbortController | null>(null);
   const assignRequest = useRef<{ key: string; id: string } | null>(null);
+  const toast = useActionToast();
 
   const authFailure = useCallback((error: unknown) => {
     if (error instanceof ApiError && (error.status === 401 || error.status === 403)) {
@@ -88,12 +90,13 @@ export function useConnectorRemediation({ access, checkId, onAccessChange }: {
         const others = current.phase === "loading" ? [] : (current.tasks ?? []).filter((item) => item.id !== task.id);
         return { phase: "ready", tasks: [task, ...others] };
       });
+      toast.done("Owner assigned.");
       return null;
     } catch (error) {
       if (authFailure(error)) return "failed";
       return failureOf(error);
     }
-  }, [access, authFailure, checkId]);
+  }, [access, authFailure, checkId, toast]);
 
   return { state, reload: load, assign, dueDates };
 }

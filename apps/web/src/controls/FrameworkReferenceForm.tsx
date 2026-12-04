@@ -1,3 +1,4 @@
+import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Heading } from "@astryxdesign/core/Heading";
 import { HStack } from "@astryxdesign/core/HStack";
@@ -46,7 +47,7 @@ export default function FrameworkReferenceForm({
             placeholder="Select a framework" width="100%" isRequired isDisabled={busy} />
           <TextInput label="Edition" value={edition} onChange={setEdition} isRequired isDisabled={busy} autoCapitalize="none" />
           <TextInput label="Reference code" value={referenceCode} onChange={setReferenceCode} isRequired isDisabled={busy} autoCapitalize="none" />
-          {(validation || error) && <Text as="p" role="alert">{validation || error}</Text>}
+          {(validation || error) && <Banner status="error" role="alert" title={validation || error} />}
           <HStack gap={2} wrap="wrap">
             <Button type="submit" label="Save framework reference" variant="primary" isDisabled={busy} isLoading={busy} />
             <Button type="button" label="Cancel" variant="ghost" isDisabled={busy} onClick={onCancel} />

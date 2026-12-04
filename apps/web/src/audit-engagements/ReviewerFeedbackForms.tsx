@@ -1,3 +1,4 @@
+import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Divider } from "@astryxdesign/core/Divider";
 import { Heading } from "@astryxdesign/core/Heading";
@@ -227,7 +228,7 @@ export function ReviewerFeedbackForms({
               isDisabled={dispositionBusy}
               rows={3}
             />
-            {dispositionError && <Text as="p" role="alert">{dispositionError}</Text>}
+            {dispositionError && <Banner status="error" role="alert" title={dispositionError} />}
             <Button
               type="submit"
               label="Record disposition"
@@ -267,7 +268,7 @@ export function ReviewerFeedbackForms({
               isDisabled={followUpBusy}
               rows={3}
             />
-            {followUpError && <Text as="p" role="alert">{followUpError}</Text>}
+            {followUpError && <Banner status="error" role="alert" title={followUpError} />}
             <Button
               type="submit"
               label="Open follow-up"

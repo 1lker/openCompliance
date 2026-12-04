@@ -14,6 +14,7 @@ import type {
   GoogleWorkspaceViewState,
   NarrowedGoogleRecordedRun,
 } from "./types";
+import { useActionToast } from "../ui/feedback";
 
 const REQUEST_TIMEOUT_MS = 10_000;
 const EXPORT_TIMEOUT_MS = 20_000;
@@ -59,6 +60,7 @@ export function useGoogleWorkspaceConnector(
   );
   const [consentState, setConsentState] = useState<GoogleConsentState>({ kind: "idle" });
   const [exportState, setExportState] = useState<GoogleExportState>({ kind: "idle" });
+  const toast = useActionToast();
   const [attempt, setAttempt] = useState(0);
 
   const lifetimeRef = useRef<AbortController | null>(null);
@@ -252,6 +254,7 @@ export function useGoogleWorkspaceConnector(
           sha256: verified.sha256,
           filename: verified.filename,
         });
+        toast.done(`Downloaded ${verified.filename}. The file matched its fingerprint.`);
       } catch (failure) {
         if (lifetime.signal.aborted || controller.signal.aborted) return;
         if (isAuthError(failure)) {
@@ -279,7 +282,7 @@ export function useGoogleWorkspaceConnector(
         }
       }
     },
-    [access, cancelMutations],
+    [access, cancelMutations, toast],
   );
 
   return {

@@ -105,7 +105,6 @@ export default function ControlEvidence({
           <Button ref={linkButton} label="Link evidence" style={touchTarget} onClick={() => void vm.choose()} />
         )}
       </HStack>
-      {vm.saved && <Text as="p" role="status">Evidence linked.</Text>}
       {vm.stage !== "closed" && (
         <VStack as="section" aria-labelledby="link-evidence-step" gap={3}>
           <Heading id="link-evidence-step" level={4} tabIndex={-1} ref={actionHeading}>

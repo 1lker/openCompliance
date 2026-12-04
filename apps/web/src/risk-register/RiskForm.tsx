@@ -90,7 +90,7 @@ export default function RiskForm({
               <TextArea label="Treatment rationale" value={rationale} onChange={setRationale} rows={3} isRequired isDisabled={locked} />
             )}
           </VStack>
-          {!conflict && (validation || error) && <Text as="p" role="alert">{validation || error}</Text>}
+          {!conflict && (validation || error) && <Banner status="error" role="alert" title={validation || error} />}
           <HStack gap={2} wrap="wrap">
             <Button type="submit" label={initial ? "Save reassessment" : "Save risk"} isDisabled={locked} isLoading={busy && !conflict} />
             <Button type="button" label="Cancel" variant="ghost" isDisabled={busy} onClick={cancel} />

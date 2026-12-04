@@ -14,6 +14,7 @@ import { bounded, useScopeRecords } from "../program-scope/useScopeRecords";
 import TreatmentControlForm from "./TreatmentControlForm";
 import { attachTreatmentControl, listTreatmentControls } from "./treatmentControlTransport";
 import type { Risk } from "./transport";
+import { useActionToast } from "../ui/feedback";
 
 export default function TreatmentControls({ access, risk, needsReload, onAccessError, onStaleRisk, onReloadRisk }: {
   access: WorkspaceAccess; risk: Risk; needsReload: boolean; onAccessError: (failure: unknown) => void;
@@ -24,7 +25,7 @@ export default function TreatmentControls({ access, risk, needsReload, onAccessE
   const links = useScopeRecords(read, onAccessError);
   const [formOpen, setFormOpen] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [confirmation, setConfirmation] = useState("");
+  const toast = useActionToast();
   const [error, setError] = useState("");
   const pending = useRef(false);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -65,7 +66,7 @@ export default function TreatmentControls({ access, risk, needsReload, onAccessE
       if (signal.aborted) return;
       links.remember(result.link);
       setFormOpen(false);
-      setConfirmation(result.status === 200 ? "Treatment control already linked." : "Treatment control linked.");
+      toast.done(result.status === 200 ? "Treatment control already linked." : "Treatment control linked.");
     }, (failure) => {
       if (failure instanceof ControlApiError && failure.status === 409 && failure.code === "revision_changed") {
         onStaleRisk();
@@ -82,7 +83,7 @@ export default function TreatmentControls({ access, risk, needsReload, onAccessE
         <Heading id="treatment-controls-heading" level={3} ref={heading} tabIndex={-1}>Treatment controls</Heading>
         {!needsReload && links.page && !formOpen && (
           <Button ref={addButton} label="Add treatment control" isDisabled={loading}
-            onClick={() => { setError(""); setConfirmation(""); setFormOpen(true); }} />
+            onClick={() => { setError(""); setFormOpen(true); }} />
         )}
       </HStack>
       {needsReload && (
@@ -95,7 +96,6 @@ export default function TreatmentControls({ access, risk, needsReload, onAccessE
         <TreatmentControlForm access={access} riskRevision={risk.revision} busy={busy} error={error}
           onAccessError={onAccessError} save={save} cancel={() => setFormOpen(false)} />
       )}
-      {confirmation && <Text as="p" role="status">{confirmation}</Text>}
       {links.page?.items.length ? (
         <List aria-label="Linked treatment controls" hasDividers>
           {links.page.items.map((link) => (

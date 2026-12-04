@@ -12,6 +12,7 @@ import { useLayoutEffect, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { DateText } from "../ui/DateText";
+import { useActionToast } from "../ui/feedback";
 import ControlDefinitionForm from "./ControlDefinitionForm";
 import ControlDetailSection, { type ControlDetailPanel, useStaleControlPins } from "./ControlDetailSection";
 import { MemberPerson } from "../people/useMemberPeople";
@@ -43,7 +44,7 @@ export default function ControlRegister({
   const [selectedId, setSelectedId] = useState<string>();
   const stalePins = useStaleControlPins();
   const [panels, setPanels] = useState<ReadonlySet<ControlDetailPanel>>(() => new Set());
-  const [announcement, setAnnouncement] = useState("");
+  const toast = useActionToast();
   const newControl = useRef<HTMLButtonElement>(null);
   const editControl = useRef<HTMLButtonElement>(null);
   const detailHeading = useRef<HTMLHeadingElement>(null);
@@ -72,7 +73,7 @@ export default function ControlRegister({
 
   function loadSavedControl(receipt: Control) {
     void refreshReplayed(receipt, (current) => {
-      setAnnouncement(receipt.revision === 1 ? "Control saved." : "Control revision saved.");
+      toast.done(receipt.revision === 1 ? "Control saved." : "Control revision saved.");
       openDetail(current);
     });
   }
@@ -115,7 +116,7 @@ export default function ControlRegister({
   return (
     <VStack gap={5} style={{ overflowWrap: "anywhere" }}>
       <VStack hAlign="start">
-        <Button ref={newControl} label="New control" onClick={() => { setAnnouncement(""); setForm("new"); }} />
+        <Button ref={newControl} label="New control" onClick={() => setForm("new")} />
       </VStack>
       {form && (
         <ControlDefinitionForm
@@ -134,7 +135,7 @@ export default function ControlRegister({
               setPanels((previous) => new Set([...previous].filter((panel) => panel !== "history")));
               loadSavedControl(control);
             } else {
-              setAnnouncement(editing ? "Control revision saved." : "Control saved.");
+              toast.done(editing ? "Control revision saved." : "Control saved.");
               openDetail(control);
             }
           }}
@@ -144,7 +145,6 @@ export default function ControlRegister({
           }}
         />
       )}
-      {announcement && <Text as="p" role="status">{announcement}</Text>}
       {(state.controls.length > 0 || evidenceType) && (
         <HStack gap={3} wrap="wrap" vAlign="end">
           <Selector
@@ -200,7 +200,7 @@ export default function ControlRegister({
               },
             ]}
           />
-          {paging === "error" && <Text as="p" role="alert">Could not load older controls.</Text>}
+          {paging === "error" && <Banner status="error" role="alert" title="Could not load older controls." />}
           {state.nextBefore && (
             <VStack hAlign="start">
               <Button
@@ -240,7 +240,7 @@ export default function ControlRegister({
                 label="Edit control"
                 variant="secondary"
                 isDisabled={Boolean(form)}
-                onClick={() => { setAnnouncement(""); setForm(selected); }}
+                onClick={() => setForm(selected)}
               />
             )}
           />

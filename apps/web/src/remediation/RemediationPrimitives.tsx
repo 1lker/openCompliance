@@ -78,6 +78,7 @@ export function RemediationTimeline({
         {historyTruncated && (
           <Banner
             status="info"
+            isDismissable
             title="Showing the latest 30 remediation history entries"
             description="Earlier assignment events remain retained in the workspace audit database."
           />

@@ -1,3 +1,4 @@
+import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Heading } from "@astryxdesign/core/Heading";
 import { HStack } from "@astryxdesign/core/HStack";
@@ -116,7 +117,7 @@ export default function StatementForm({ access, busy, error, onAccessError, save
           </VStack>
           <StatementControlCatalog access={access} disabled={busy} selected={selected} onAccessError={onAccessError}
             onPin={pin} onBulkPin={bulkPin} />
-          {(validation || error) && <Text as="p" role="alert">{validation || error}</Text>}
+          {(validation || error) && <Banner status="error" role="alert" title={validation || error} />}
           <HStack gap={2} wrap="wrap">
             <Button type="submit" label="Save statement" isDisabled={busy} isLoading={busy} />
             <Button type="button" label="Cancel" variant="ghost" isDisabled={busy} onClick={cancel} />

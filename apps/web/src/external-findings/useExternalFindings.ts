@@ -49,7 +49,6 @@ export function useExternalFindings({
   const [detailAttempt, setDetailAttempt] = useState(0);
   const [loadingOlderReports, setLoadingOlderReports] = useState(false);
   const [loadOlderReportsError, setLoadOlderReportsError] = useState("");
-  const [statusAnnouncement, setStatusAnnouncement] = useState("");
 
   const revalidationRef = useRef<SessionCheck | null>(null);
   const scopeEpochRef = useRef(0);
@@ -122,7 +121,6 @@ export function useExternalFindings({
     setDetailState,
     refreshList,
     refreshDetail,
-    setStatusAnnouncement,
   });
   const { resetCreateForm, resetReportForm } = mutations;
 
@@ -135,7 +133,6 @@ export function useExternalFindings({
     setDetailState({ kind: "idle" });
     setLoadingOlderReports(false);
     setLoadOlderReportsError("");
-    setStatusAnnouncement("");
     resetCreateForm(true);
     resetReportForm();
   }, [accessKey, resetCreateForm, resetReportForm]);
@@ -149,7 +146,6 @@ export function useExternalFindings({
       setListState({ kind: "loading" });
       setLoadingMoreFindings(false);
       setLoadMoreFindingsError("");
-      setStatusAnnouncement("");
     }
     setDetailState({ kind: "idle" });
     setLoadingOlderReports(false);
@@ -372,8 +368,6 @@ export function useExternalFindings({
     loadMoreFindingsError,
     loadingOlderReports,
     loadOlderReportsError,
-    statusAnnouncement,
-    setStatusAnnouncement,
     newFindingButtonRef,
     listHeadingRef,
     detailHeadingRef,

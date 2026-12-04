@@ -12,6 +12,7 @@ import { WorkspacePending } from "../WorkspaceFeedback";
 import StatementDetail from "./StatementDetail";
 import StatementForm from "./StatementForm";
 import { createStatement, listStatements, type Statement, type StatementInput } from "./transport";
+import { useActionToast } from "../ui/feedback";
 
 export default function ApplicabilityStatements({ access, onAccessChange }: {
   access: WorkspaceAccess; onAccessChange: (error?: ApiError) => void;
@@ -24,7 +25,7 @@ export default function ApplicabilityStatements({ access, onAccessChange }: {
   const [selected, setSelected] = useState<Statement>();
   const [formOpen, setFormOpen] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [confirmation, setConfirmation] = useState(false);
+  const toast = useActionToast();
   const [error, setError] = useState("");
   const pending = useRef(false);
   const requests = useRef(new Map<string, string>());
@@ -56,7 +57,7 @@ export default function ApplicabilityStatements({ access, onAccessChange }: {
       statements.remember(saved);
       setFormOpen(false);
       setSelected(saved);
-      setConfirmation(true);
+      toast.done("Statement saved.");
     } catch (failure) {
       if (signal.aborted || statements.rejectScope(failure)) return;
       if (failure instanceof ControlApiError && failure.status === 409 && failure.code === "request_id_reused") {
@@ -87,7 +88,6 @@ export default function ApplicabilityStatements({ access, onAccessChange }: {
         <VStack hAlign="start">
           <Button ref={addButton} label="New statement" isDisabled={statements.status === "loading"} onClick={() => {
             setSelected(undefined);
-            setConfirmation(false);
             setError("");
             setFormOpen(true);
           }} />
@@ -95,7 +95,6 @@ export default function ApplicabilityStatements({ access, onAccessChange }: {
       )}
       {formOpen && <StatementForm access={access} busy={busy} error={error} onAccessError={statements.rejectScope}
         save={(input) => void save(input)} cancel={() => setFormOpen(false)} />}
-      {confirmation && <Text as="p" role="status">Statement saved.</Text>}
       {statements.page && !formOpen && (
         statements.page.items.length ? (
           <List aria-label="Applicability statements" density="compact" hasDividers>

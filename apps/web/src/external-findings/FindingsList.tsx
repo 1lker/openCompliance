@@ -1,3 +1,4 @@
+import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Heading } from "@astryxdesign/core/Heading";
 import { pixel, proportional, Table } from "@astryxdesign/core/Table";
@@ -89,11 +90,7 @@ export function FindingsList({
       </div>
       {(nextAfter !== null || loadMoreError) && (
         <VStack gap={2} className="findings-list-footer">
-          {loadMoreError && (
-            <Text as="p" role="alert" type="supporting" className="workspace-action-error">
-              {loadMoreError}
-            </Text>
-          )}
+          {loadMoreError && <Banner status="error" role="alert" title={loadMoreError} />}
           {nextAfter !== null && (
             <Button
               label="Load more findings"
