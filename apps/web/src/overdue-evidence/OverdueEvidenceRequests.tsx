@@ -13,6 +13,7 @@ import { ControlScopeError } from "../controls/transport";
 import type { OverdueSnapshot } from "../overview-workflow/workflowState";
 import { bounded } from "../program-scope/useScopeRecords";
 import { personInSentence } from "../program-scope/ScopeRecords";
+import { Panel } from "../ui/Panel";
 import { FORMER_OPERATOR_LABEL } from "../ui/Person";
 import { CalendarDate } from "../WorkspaceOverview";
 import {
@@ -193,7 +194,7 @@ export default function OverdueEvidenceRequests({
       )}
       {shown &&
         (shown.requests.length ? (
-          <VStack gap={0} className="overview-surface overview-surface-list">
+          <Panel layout="flush" className="overview-panel-list">
             <List aria-label="Overdue requests" density="compact" hasDividers>
               {shown.requests.map((item) => (
                 <ListItem
@@ -226,13 +227,15 @@ export default function OverdueEvidenceRequests({
                 />
               ))}
             </List>
-          </VStack>
+          </Panel>
         ) : (
-          <Text as="p" color="secondary" className="overview-quiet-empty">
-            {scope === "mine"
-              ? "No overdue evidence requests assigned to you."
-              : "No overdue evidence requests in this workspace."}
-          </Text>
+          <Panel>
+            <Text as="p" color="secondary">
+              {scope === "mine"
+                ? "No overdue evidence requests assigned to you."
+                : "No overdue evidence requests in this workspace."}
+            </Text>
+          </Panel>
         ))}
       {shown?.nextAfter && status !== "error" && (
         <VStack hAlign="start">

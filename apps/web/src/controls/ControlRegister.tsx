@@ -8,7 +8,7 @@ import { Spinner } from "@astryxdesign/core/Spinner";
 import { pixel, proportional, Table } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
-import { useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { DateText } from "../ui/DateText";
@@ -21,6 +21,9 @@ import { controlsSearch, evidenceTypeFilterOptions, evidenceTypeLabel, parseEvid
 import type { Control } from "./transport";
 import { useControlRegister } from "./useControlRegister";
 
+/** The page header's "New control" button; cancelling the form returns focus to it. */
+export const NEW_CONTROL_BUTTON_ID = "new-control";
+
 function controlCount(shown: number, more: boolean) {
   const noun = shown === 1 ? "control" : "controls";
   return more ? `${shown} ${noun} shown, more to load` : `${shown} ${noun}`;
@@ -29,11 +32,14 @@ function controlCount(shown: number, more: boolean) {
 export default function ControlRegister({
   access,
   search,
+  createRequest,
   onNavigateSearch,
   onAccessChange,
 }: {
   access: WorkspaceAccess;
   search: string;
+  /** Counts presses of the page header's "New control"; each new value opens the form. */
+  createRequest: number;
   onNavigateSearch: (nextSearch: string, options?: { replace?: boolean }) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
@@ -45,7 +51,7 @@ export default function ControlRegister({
   const stalePins = useStaleControlPins();
   const [panels, setPanels] = useState<ReadonlySet<ControlDetailPanel>>(() => new Set());
   const toast = useActionToast();
-  const newControl = useRef<HTMLButtonElement>(null);
+  const seenCreateRequest = useRef(createRequest);
   const editControl = useRef<HTMLButtonElement>(null);
   const detailHeading = useRef<HTMLHeadingElement>(null);
   const pendingFocus = useRef<"new" | "edit" | "detail" | undefined>(undefined);
@@ -78,11 +84,17 @@ export default function ControlRegister({
     });
   }
 
+  useEffect(() => {
+    if (createRequest === seenCreateRequest.current) return;
+    seenCreateRequest.current = createRequest;
+    setForm("new");
+  }, [createRequest]);
+
   useLayoutEffect(() => {
     const target = pendingFocus.current;
     const element = target === "detail" ? detailHeading.current
       : target === "edit" ? editControl.current
-      : target === "new" ? newControl.current
+      : target === "new" ? document.getElementById(NEW_CONTROL_BUTTON_ID)
       : null;
     if (element) {
       pendingFocus.current = undefined;
@@ -115,9 +127,6 @@ export default function ControlRegister({
 
   return (
     <VStack gap={5} style={{ overflowWrap: "anywhere" }}>
-      <VStack hAlign="start">
-        <Button ref={newControl} label="New control" onClick={() => setForm("new")} />
-      </VStack>
       {form && (
         <ControlDefinitionForm
           key={editing ? `${editing.id}:${editing.revision}` : "new"}
@@ -177,7 +186,7 @@ export default function ControlRegister({
                   <Button
                     label={control.title}
                     aria-current={control.id === selectedId ? "true" : undefined}
-                    variant={control.id === selectedId ? "secondary" : "ghost"}
+                    variant="ghost"
                     onClick={() => openDetail(control)}
                   />
                 ),

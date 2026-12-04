@@ -22860,7 +22860,15 @@
             "$ref": "#/components/schemas/Document"
           },
           "limits": {
-            "$ref": "#/components/schemas/DocumentLimits"
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/DocumentLimits",
+                "description": "Upload limits; null when private document storage is not configured."
+              }
+            ]
           },
           "nextBefore": {
             "type": [
@@ -22917,7 +22925,15 @@
             }
           },
           "limits": {
-            "$ref": "#/components/schemas/DocumentLimits"
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/DocumentLimits",
+                "description": "Upload limits; null when private document storage is not configured, so nothing can be\nuploaded or downloaded."
+              }
+            ]
           },
           "nextBefore": {
             "type": [

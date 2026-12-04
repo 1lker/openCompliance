@@ -14,6 +14,7 @@ import { type ApiError, type WorkspaceAccess } from "../api";
 import type { ScopedControlsSnapshot } from "../overview-workflow/workflowState";
 import { MemberPerson } from "../people/useMemberPeople";
 import { scopeKinds } from "../program-scope/transport";
+import { Panel } from "../ui/Panel";
 import { FreshnessText } from "../ui/status/FreshnessText";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import {
@@ -174,13 +175,16 @@ export default function ScopedControlEvidence({
         />
       )}
       {scopePage && scopePage.items.length === 0 && (
-        <Text as="p" color="secondary" className="overview-quiet-empty">
-          No program scope entries recorded yet.
-        </Text>
+        <Panel>
+          <Text as="p" color="secondary">
+            No program scope entries recorded yet.
+          </Text>
+        </Panel>
       )}
 
       {scopePage && scopePage.items.length > 0 && (
-        <VStack gap={3} className="overview-surface overview-surface-padded">
+        <Panel>
+          <VStack gap={3}>
           <VStack gap={2} maxWidth="38rem">
             <Selector
               ref={selectorRef}
@@ -375,7 +379,8 @@ export default function ScopedControlEvidence({
               )}
             </>
           )}
-        </VStack>
+          </VStack>
+        </Panel>
       )}
     </VStack>
   );

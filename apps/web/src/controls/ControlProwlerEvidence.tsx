@@ -12,6 +12,7 @@ import { useLayoutEffect, useRef } from "react";
 import type { WorkspaceAccess } from "../api";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import ProwlerEvidenceForm from "./ProwlerEvidenceForm";
+import { NotSetUp } from "../ui/NotSetUp";
 import { ImportFreshnessText, ScannerCoverageText, ScannerVerdictText } from "../ui/status/ScannerReportText";
 import { PROWLER_CHECK_ID, PROWLER_SCANNER_VERSION } from "./prowlerEvidenceTransport";
 import type { Control } from "./transport";
@@ -200,11 +201,11 @@ export default function ControlProwlerEvidence({
       )}
 
       {vm.attachAvailability?.kind === "disabled_scope" && (
-        <Banner
-          status="warning"
-          role="status"
-          title="Prowler report import is not configured for this workspace."
-          description="Set OPEN_COMPLIANCE_PROWLER_WORKSPACE and OPEN_COMPLIANCE_PROWLER_AWS_ACCOUNT for a 12-digit commercial AWS account to enable imports. Previously retained results remain readable below."
+        <NotSetUp
+          capability="Prowler report import"
+          consequence="Prowler reports cannot be attached to this control yet. Results already kept stay readable below."
+          access={access}
+          headingLevel={4}
         />
       )}
 
