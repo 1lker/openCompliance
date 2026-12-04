@@ -1,5 +1,6 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
+import { Code } from "@astryxdesign/core/Code";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { HStack } from "@astryxdesign/core/HStack";
 import { List, ListItem } from "@astryxdesign/core/List";
@@ -214,7 +215,9 @@ function ActivityRow({ event, people }: { event: ActivityEvent; people: ReturnTy
             )}
           </HStack>
           {namedTargets(event).map(({ label, value }) => <ActivityText key={label} label={label} value={value} />)}
-          {event.githubRepositoryName !== null && <ActivityId label="Repository" value={event.githubRepositoryName} />}
+          {event.githubRepositoryName !== null && (
+            <Text type="supporting">Repository: <Code size="inherit" style={{ overflowWrap: "anywhere" }}><bdi>{event.githubRepositoryName}</bdi></Code></Text>
+          )}
           {ids.length > 0 && (
             <HStack gap={3} wrap="wrap">
               {ids.map(({ field, label, value }) => numbered.has(field)
