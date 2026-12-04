@@ -244,6 +244,11 @@ pub(crate) struct ExceptionResponse {
     /// The approved exception that covered this failed run when it arrived, if one did.
     #[schema(required = true)]
     covered_by: Option<coverage::CoveringException>,
+    /// The exception, proposed on another run of the check's rule and target, that a proposal or
+    /// renewal on this check waits for while a reviewer can still decide it. Set on the read, not
+    /// on write responses, and only when that exception is listed in `earlier`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    proposal_waits_for: Option<String>,
 }
 
 #[utoipa::path(
@@ -300,9 +305,23 @@ pub(crate) async fn read(
     .fetch_all(&mut *tx)
     .await
     .map_err(database_error)?;
+    let waits_for = match newest_of_subject(&mut tx, &member, &id).await? {
+        Some(newest)
+            if newest.check_id != id
+                && awaits_decision(&state, &mut tx, &member, &newest).await =>
+        {
+            let newest = newest.id.to_string();
+            earlier
+                .iter()
+                .any(|item| item.id == newest)
+                .then_some(newest)
+        }
+        _ => None,
+    };
     let bounds = ExpiryBounds::read(&mut tx).await?;
     let mut out = respond(tx, member, id, digest, current, exception).await?;
     out.earlier = earlier;
+    out.proposal_waits_for = waits_for;
     out.latest_expires_at = Some(bounds.latest);
     out.maximum_months = Some(EXCEPTION_MAX_MONTHS);
     Ok(Json(out))
@@ -444,18 +463,14 @@ pub(crate) async fn propose(
         None if by_revision(&mut tx, &member, &id, &digest).await?.is_some() => {
             return Err(conflict("exception_already_exists"));
         }
-        // A proposal pending on another run of the subject is decided first; one pending on an
-        // earlier revision of this check can no longer be decided and does not hold it up.
-        None if newest_of_subject(&mut tx, &member, &id)
-            .await?
-            .is_some_and(|newest| {
-                newest.check_id != id && matches!(newest.state, ExceptionState::Pending)
-            }) =>
-        {
-            return Err(conflict("exception_pending"));
-        }
-        None => None,
-        Some(renewed) => Some(require_renewable(&mut tx, &member, &id, renewed).await?),
+        // A proposal pending on another run of the subject is decided first.
+        None => match newest_of_subject(&mut tx, &member, &id).await? {
+            Some(newest) if awaits_decision(&state, &mut tx, &member, &newest).await => {
+                return Err(conflict("exception_pending"));
+            }
+            _ => None,
+        },
+        Some(renewed) => Some(require_renewable(&state, &mut tx, &member, &id, renewed).await?),
     };
     if let Some(risk) = risk
         && !risk_available(&mut tx, &member, risk).await?
@@ -747,27 +762,27 @@ async fn lock_control_revision(
 /// renewal may be proposed on a later run than the one the renewed exception was decided on.
 /// Returns the check of the renewed exception.
 async fn require_renewable(
-    connection: &mut PgConnection,
+    state: &AppState,
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     member: &Member,
     id: &str,
     renewed: i64,
 ) -> Result<String, ReviewFailure> {
-    let target =
-        sqlx::query_as::<_, CheckException>(&format!("{SUBJECT_EXCEPTION_SELECT} AND p.id=$3"))
-            .bind(&member.workspace_id)
-            .bind(id)
-            .bind(renewed)
-            .fetch_optional(&mut *connection)
-            .await
-            .map_err(database_error)?
-            .ok_or_else(not_found)?;
-    let newest = newest_of_subject(connection, member, id)
+    sqlx::query_as::<_, CheckException>(&format!("{SUBJECT_EXCEPTION_SELECT} AND p.id=$3"))
+        .bind(&member.workspace_id)
+        .bind(id)
+        .bind(renewed)
+        .fetch_optional(&mut **tx)
+        .await
+        .map_err(database_error)?
+        .ok_or_else(not_found)?;
+    let newest = newest_of_subject(tx, member, id)
         .await?
         .ok_or_else(not_found)?;
     if newest.id != renewed {
         return Err(conflict("exception_already_renewed"));
     }
-    if matches!(target.state, ExceptionState::Pending) {
+    if awaits_decision(state, tx, member, &newest).await {
         return Err(conflict("exception_pending"));
     }
     Ok(newest.check_id)
@@ -776,7 +791,28 @@ async fn require_renewable(
 struct NewestException {
     check_id: String,
     id: i64,
+    evidence_revision_digest: String,
     state: ExceptionState,
+}
+
+/// Whether a reviewer can still decide the exception: it is pending and its run is still at the
+/// evidence revision it was proposed on. Once that revision moves, a decision is refused
+/// (`revision_changed`), so the exception no longer holds up proposals and renewals.
+async fn awaits_decision(
+    state: &AppState,
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    member: &Member,
+    exception: &NewestException,
+) -> bool {
+    matches!(exception.state, ExceptionState::Pending)
+        && current_eligible(
+            state,
+            tx,
+            member,
+            &exception.check_id,
+            &exception.evidence_revision_digest,
+        )
+        .await
 }
 
 /// The newest exception of the subject of the check `id`, whichever run it was recorded on.
@@ -785,8 +821,8 @@ async fn newest_of_subject(
     member: &Member,
     id: &str,
 ) -> Result<Option<NewestException>, ReviewFailure> {
-    let newest = sqlx::query_as::<_, (String, i64, ExceptionState)>(&format!(
-        "SELECT p.check_id,p.id,{EXCEPTION_STATE}
+    let newest = sqlx::query_as::<_, (String, i64, String, ExceptionState)>(&format!(
+        "SELECT p.check_id,p.id,p.evidence_revision_digest,{EXCEPTION_STATE}
          FROM check_exception_proposals p
          LEFT JOIN check_exception_decisions d ON (d.workspace_id,d.check_id,d.exception_id)=(p.workspace_id,p.check_id,p.id)
          WHERE p.workspace_id=$1 AND (p.check_id=$2
@@ -798,11 +834,14 @@ async fn newest_of_subject(
     .fetch_optional(connection)
     .await
     .map_err(database_error)?;
-    Ok(newest.map(|(check_id, id, state)| NewestException {
-        check_id,
-        id,
-        state,
-    }))
+    Ok(newest.map(
+        |(check_id, id, evidence_revision_digest, state)| NewestException {
+            check_id,
+            id,
+            evidence_revision_digest,
+            state,
+        },
+    ))
 }
 
 async fn risk_available(
@@ -860,6 +899,7 @@ async fn respond(
         latest_expires_at: None,
         maximum_months: None,
         covered_by,
+        proposal_waits_for: None,
     })
 }
 

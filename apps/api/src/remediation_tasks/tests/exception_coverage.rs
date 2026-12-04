@@ -529,6 +529,7 @@ async fn a_proposal_waits_while_another_run_of_its_subject_has_one_pending() {
         .await;
     assert_eq!(read["earlier"][0]["id"], pending.as_str());
     assert_eq!(read["earlier"][0]["state"], "pending");
+    assert_eq!(read["proposalWaitsFor"], pending.as_str());
     let (status, refused) = f.call(&route, &operator, Some(proposal("early"))).await;
     assert_eq!(
         (status, refused["error"].as_str()),
@@ -546,5 +547,109 @@ async fn a_proposal_waits_while_another_run_of_its_subject_has_one_pending() {
         .await;
     assert_eq!(status, StatusCode::OK, "{decided}");
     let (status, proposed) = f.call(&route, &operator, Some(proposal("after"))).await;
+    assert_eq!(status, StatusCode::CREATED, "{proposed}");
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_pending_exception_that_can_no_longer_be_decided_does_not_hold_up_other_runs() {
+    let f = fixture().await;
+    let w = f.workspace.clone();
+    let operator = f.login(&w, "operator", Role::Operator, None).await;
+    f.login(&w, "owner", Role::Operator, None).await;
+    let now = Utc::now();
+    let first = f
+        .google_run("C03northwind", now - Duration::hours(10), &[false], None)
+        .await;
+    let reviewer = f.login(&w, "reviewer", Role::Reviewer, Some(&first)).await;
+    let proposed_at = f.digest(&first, &operator).await;
+    let pending = f.exception(&first, &operator, &reviewer, None, 0).await;
+    // The provider's newest health is part of every run's evidence revision.
+    let health = |state: &'static str, reason: Option<&'static str>| {
+        sqlx::query(
+            "INSERT INTO connector_health_events (workspace_id, provider, state, reason)
+             VALUES ($1, 'google_workspace', $2, $3)",
+        )
+        .bind(&w)
+        .bind(state)
+        .bind(reason)
+        .execute(&f.pool)
+    };
+    health("degraded", Some("rate_limit")).await.unwrap();
+    let moved = f.digest(&first, &operator).await;
+    assert_ne!(moved, proposed_at);
+    let decide = |digest: &str| {
+        json!({"workspaceId":w,"memberId":"reviewer","requestId":format!("decide-{}", &digest[7..15]),
+               "evidenceRevisionDigest":digest,"decision":"rejected","reason":"Not enough."})
+    };
+    let decision = format!("/api/checks/{first}/exceptions/{pending}/decision");
+    for digest in [&proposed_at, &moved] {
+        let (status, refused) = f.call(&decision, &reviewer, Some(decide(digest))).await;
+        assert_eq!(
+            (status, refused["error"].as_str()),
+            (StatusCode::CONFLICT, Some("revision_changed"))
+        );
+    }
+
+    let expires = (Utc::now() + Duration::days(30)).to_rfc3339();
+    let proposal = |digest: &str, request: &str, renews: Option<&str>| {
+        let mut body = json!({"workspaceId":w,"memberId":"operator","requestId":request,
+            "evidenceRevisionDigest":digest,"ownerMemberId":"owner","reason":"Hardware keys ship next month.",
+            "expiresAt":expires});
+        if let Some(renews) = renews {
+            body["renewsExceptionId"] = json!(renews);
+        }
+        body
+    };
+    let later = f
+        .google_run("C03northwind", now - Duration::hours(2), &[false], None)
+        .await;
+    let later_digest = f.digest(&later, &operator).await;
+    let route = format!("/api/checks/{later}/exceptions");
+    let (status, read) = f
+        .call(
+            &format!("{route}?evidenceRevisionDigest={later_digest}"),
+            &operator,
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{read}");
+    assert_eq!(read["earlier"][0]["id"], pending.as_str());
+    assert!(read["proposalWaitsFor"].is_null(), "{read}");
+    // A later run may renew it, and that renewal holds up other runs while it can be decided.
+    let (status, renewal) = f
+        .call(
+            &route,
+            &operator,
+            Some(proposal(&later_digest, "renew", Some(&pending))),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{renewal}");
+    let latest = f
+        .google_run("C03northwind", now - Duration::hours(1), &[false], None)
+        .await;
+    let latest_route = format!("/api/checks/{latest}/exceptions");
+    let latest_digest = f.digest(&latest, &operator).await;
+    let (status, refused) = f
+        .call(
+            &latest_route,
+            &operator,
+            Some(proposal(&latest_digest, "held", None)),
+        )
+        .await;
+    assert_eq!(
+        (status, refused["error"].as_str()),
+        (StatusCode::CONFLICT, Some("exception_pending"))
+    );
+    // Once the renewal's run has moved as well, a fresh proposal on another run is recorded.
+    health("verified", None).await.unwrap();
+    let latest_digest = f.digest(&latest, &operator).await;
+    let (status, proposed) = f
+        .call(
+            &latest_route,
+            &operator,
+            Some(proposal(&latest_digest, "fresh", None)),
+        )
+        .await;
     assert_eq!(status, StatusCode::CREATED, "{proposed}");
 }
