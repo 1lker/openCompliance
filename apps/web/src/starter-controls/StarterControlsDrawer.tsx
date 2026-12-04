@@ -112,7 +112,8 @@ export default function StarterControlsDrawer({ access, search, onNavigateSearch
   const [error, setError] = useState("");
   const [reviewingMappings, setReviewingMappings] = useState(false);
   const [updateIds, setUpdateIds] = useState<string[]>([]);
-  const [confirmingActivation, setConfirmingActivation] = useState(false);
+  /** The frameworks the open confirmation is about, kept as they were when it opened: they are active once it succeeds. */
+  const [confirming, setConfirming] = useState<string[]>();
   const [created, setCreated] = useState<Created>();
   const requestId = useRef(newRequestId());
   const updateRequestIds = useRef(new Map<string, string>());
@@ -191,7 +192,7 @@ export default function StarterControlsDrawer({ access, search, onNavigateSearch
     setProblems([]);
     setFile(null);
     setError("");
-    setConfirmingActivation(false);
+    setConfirming(undefined);
     setEntryIds(undefined);
     setCreated(undefined);
     setMode("starter");
@@ -231,7 +232,7 @@ export default function StarterControlsDrawer({ access, search, onNavigateSearch
   function activateChosen() {
     activate.mutate(toActivate.map((pack) => ({ origin: "shipped" as const, framework: pack.framework, edition: pack.edition })), {
       onSuccess: () => {
-        setConfirmingActivation(false);
+        setConfirming(undefined);
         setEntryIds(undefined);
         changed();
         goTo("controls");
@@ -334,6 +335,7 @@ export default function StarterControlsDrawer({ access, search, onNavigateSearch
   const ownerPicker = (
     <AssignmentMemberSelector access={access} role="operator" label="Owner" value={owner}
       description="Owns every created control. You can change owners on each control later."
+      knownPeople={ownerRead.data ? [ownerRead.data] : undefined}
       onChange={(value) => { setOwner(value); changed(); }} onAuthFailure={onAccessChange} isRequired isDisabled={busy}
       width="100%" />
   );
@@ -502,7 +504,7 @@ export default function StarterControlsDrawer({ access, search, onNavigateSearch
 
   const action = mode === "import" ? { label: "Import controls", run: () => runImport.mutate() }
     : reviewingMappings ? { label: "Add mappings", run: () => addMappings.mutate() }
-      : step === "frameworks" ? { label: "Continue", run: () => (toActivate.length > 0 ? setConfirmingActivation(true) : goTo("controls")) }
+      : step === "frameworks" ? { label: "Continue", run: () => (toActivate.length > 0 ? setConfirming(toActivate.map((pack) => pack.name)) : goTo("controls")) }
         : step === "controls" ? { label: "Continue", run: () => goTo("owner") }
           : step === "owner" ? { label: `Create ${selectedIds.length} controls`, run: () => create.mutate() }
             : { label: "Open controls", run: openControls };
@@ -529,10 +531,10 @@ export default function StarterControlsDrawer({ access, search, onNavigateSearch
         )}
         {mode === "starter" ? starterContent : importContent}
       </FormDrawer>
-      {confirmingActivation && (
-        <ActivateFrameworksDialog names={toActivate.map((pack) => pack.name)} isBusy={activate.isPending}
+      {confirming && (
+        <ActivateFrameworksDialog names={confirming} isBusy={activate.isPending}
           error={activate.isError && !isScopeFailure(activate.error) ? "Could not activate every framework. Nothing else was changed." : undefined}
-          onConfirm={activateChosen} onCancel={() => { setConfirmingActivation(false); activate.reset(); }} />
+          onConfirm={activateChosen} onCancel={() => { setConfirming(undefined); activate.reset(); }} />
       )}
     </>
   );
