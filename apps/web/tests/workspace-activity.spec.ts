@@ -624,3 +624,16 @@ test("names the Google administrator, the roster decision and its reason", async
   await expect(rows.nth(1)).not.toContainText("Break-glass account kept offline");
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
 });
+
+test("an Azure schedule change reads as its own event, not as unnamed activity", async ({ page }) => {
+  await mockSession(page, () => operator);
+  const changed = {
+    ...first, id: "9007199254740998", kind: "azure_schedule_configured", memberId: operator.memberId,
+    member: person(operator.memberId, "Priya Shah"), actor: null, previousMember: null,
+  };
+  await page.route(activityPath, (route) => route.fulfill({ json: { access: operator, events: [changed], nextBefore: null } }));
+  await page.goto("/activity");
+  const list = activityList(page);
+  await expect(list.getByRole("listitem")).toHaveCount(1);
+  await expect(list.getByRole("listitem").filter({ hasText: "Recorded activity" })).toHaveCount(0);
+});
