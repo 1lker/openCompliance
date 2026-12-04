@@ -288,7 +288,7 @@ pub(super) async fn pin(
     engagement: &AuditEngagement,
     input: PinGitHubWindowSample,
 ) -> Result<GitHubWindowSample, ApiFailure> {
-    if super::pinned_records(&mut **tx, engagement).await? >= MAX_SELECTIONS {
+    if super::pinned_records(tx, engagement).await? >= MAX_SELECTIONS {
         return Err(conflict("audit_selection_limit"));
     }
     let run_id = positive_id(&input.collection_run_id)?;
