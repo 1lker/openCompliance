@@ -542,6 +542,8 @@ mod tests {
         EmptyContinuation,
         GitHubUpdateOrder,
         MergedAfterListedUpdate,
+        EndedBeforeStartLastOnPage,
+        BreakOnSecondPage,
         MissingMergeField,
         DetailChanged,
         MergeChanged,
@@ -721,6 +723,13 @@ mod tests {
                     rows[2] = pull(5, Some(WITHIN), LATER);
                     rows.splice(0..0, rows_listed_out_of_update_order());
                 }
+                if fixture.mode == Mode::EndedBeforeStartLastOnPage {
+                    // The page ends with a pull request merged before the window that
+                    // reports a later update, as GitHub lists #144295. The window's own
+                    // merges follow on the next page.
+                    rows.truncate(2);
+                    rows.push(pull(9, Some("2026-01-01T00:00:00Z"), LATER));
+                }
                 if fixture.mode == Mode::MergedAfterListedUpdate {
                     // #5 merged after #2's reported update but is listed after it.
                     rows.swap(2, 3);
@@ -736,6 +745,16 @@ mod tests {
                 }
                 rows
             }
+            2 if fixture.mode == Mode::BreakOnSecondPage => vec![
+                // Closed after #2's reported update on the previous page.
+                pull(4, None, "2026-01-03T00:00:00Z"),
+                pull(6, Some("2026-01-01T00:00:00Z"), "2026-01-01T00:00:00Z"),
+            ],
+            2 if fixture.mode == Mode::EndedBeforeStartLastOnPage => vec![
+                pull(5, Some(WITHIN), WITHIN),
+                pull(2, Some("2026-01-02T03:00:00+03:00"), "2026-01-02T00:00:00Z"),
+                pull(4, Some("2026-01-01T00:00:00Z"), "2026-01-01T00:00:00Z"),
+            ],
             2 if fixture.mode == Mode::EmptyContinuation => {
                 return Json(fake_listing::page(page, vec![], true)).into_response();
             }
@@ -1030,6 +1049,48 @@ mod tests {
             order.admit(&serde_json::from_value(late).unwrap()),
             Err(OrderBreak {
                 earlier: NonZeroU64::new(143975).unwrap(),
+                later: NonZeroU64::new(7).unwrap(),
+            })
+        );
+    }
+
+    #[tokio::test]
+    async fn the_listing_goes_on_past_a_last_row_merged_before_the_window_but_updated_since() {
+        let (window, fixture) = capture(Mode::EndedBeforeStartLastOnPage).await;
+        assert_eq!(window.failure, None);
+        assert_eq!(
+            window
+                .captures
+                .iter()
+                .map(|(number, _)| number.get())
+                .collect::<Vec<_>>(),
+            vec![5, 2]
+        );
+        assert_eq!(fixture.listing_passes.load(Ordering::Relaxed), 2);
+    }
+
+    #[tokio::test]
+    async fn a_row_ended_after_an_update_reported_on_an_earlier_page_refuses_the_listing() {
+        let (window, fixture) = capture(Mode::BreakOnSecondPage).await;
+        assert_eq!(window.failure, Some(SourceError::InvalidResponse));
+        // The first page's merges are read before the refusal, as when a later page fails.
+        assert_eq!(window.captures.len(), 2);
+        assert_eq!(fixture.listing_passes.load(Ordering::Relaxed), 1);
+    }
+
+    #[test]
+    fn the_order_rule_holds_against_the_earliest_update_and_not_the_previous_row() {
+        let mut order = ListingOrder::default();
+        for row in rows_listed_out_of_update_order().into_iter().take(4) {
+            assert_eq!(order.admit(&serde_json::from_value(row).unwrap()), Ok(()));
+        }
+        // The previous row, #144295, reports an update on 27 Nov; the earliest update so far
+        // is #137477's. This row merged one second after it.
+        let late = pull(7, Some("2026-11-19T20:18:06Z"), "2026-11-19T20:18:06Z");
+        assert_eq!(
+            order.admit(&serde_json::from_value(late).unwrap()),
+            Err(OrderBreak {
+                earlier: NonZeroU64::new(137477).unwrap(),
                 later: NonZeroU64::new(7).unwrap(),
             })
         );
