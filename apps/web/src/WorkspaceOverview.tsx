@@ -1,13 +1,12 @@
-import { Code } from "@astryxdesign/core/Code";
-import { Heading } from "@astryxdesign/core/Heading";
-import { HStack } from "@astryxdesign/core/HStack";
-import { Icon, type IconName } from "@astryxdesign/core/Icon";
+import { Icon, type IconColor, type IconName } from "@astryxdesign/core/Icon";
 import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import type { Overview } from "./api";
 import { evidenceHref } from "./overview-workflow/workflowState";
 import { DateText } from "./ui/DateText";
+import { Panel } from "./ui/Panel";
+import { Region } from "./ui/Region";
 import { CheckResultBadge } from "./ui/status/CheckResultBadge";
 import "./ui/icons";
 import "./workspace-overview.css";
@@ -33,6 +32,14 @@ type MetricSpec = {
   icon: IconName;
   tone: "total" | "failed" | "insufficient" | "passed";
   meta: string;
+};
+
+/** A count's icon carries the tone of a result worth stopping for; the others stay secondary. */
+const METRIC_ICON_COLOR: Record<MetricSpec["tone"], IconColor> = {
+  total: "secondary",
+  failed: "error",
+  insufficient: "warning",
+  passed: "secondary",
 };
 
 function shareLabel(total: number) {
@@ -85,36 +92,27 @@ export default function WorkspaceOverview({ overview }: { overview: Overview }) 
   ];
 
   return (
-    <VStack gap={5} className="workspace-overview">
-      <VStack as="section" gap={2} aria-labelledby="check-results-heading">
-        <HStack gap={2} justify="between" vAlign="center" wrap="wrap" className="overview-section-header">
-          <Heading level={2} id="check-results-heading">
-            Check results
-          </Heading>
-          {latestCheckedAt && (
-            <Text as="p" type="supporting" color="secondary" hasTabularNumbers>
-              Latest observation · <CheckTimestamp value={latestCheckedAt} />
-            </Text>
-          )}
-        </HStack>
-
-        <dl className="overview-metrics">
+    <VStack gap={6} className="workspace-overview">
+      <Region
+        title="Check results"
+        headingId="check-results-heading"
+        meta={latestCheckedAt && <>Latest observation · <CheckTimestamp value={latestCheckedAt} /></>}
+      >
+        <Panel as="dl" layout="columns" className="overview-metrics">
           {metrics.map(({ label, count, icon, tone, meta }) => (
             <div
-              className={`overview-metric-card overview-metric-${tone}`}
+              className={`overview-metric overview-metric-${tone}`}
               data-nonzero={count > 0 ? "true" : undefined}
               key={label}
             >
               <dt className="overview-metric-term">
-                <span className={`overview-metric-icon overview-metric-icon-${tone}`} aria-hidden="true">
-                  <Icon icon={icon} size="xsm" color="inherit" />
-                </span>
+                <Icon icon={icon} size="sm" color={METRIC_ICON_COLOR[tone]} />
                 <Text type="label" color="secondary" className="overview-metric-label">
                   {label}
                 </Text>
               </dt>
               <dd className="overview-metric-value">
-                <Text type="display-3" weight="semibold" hasTabularNumbers className="overview-metric-count">
+                <Text type="large" hasTabularNumbers className="overview-metric-count">
                   {count}
                 </Text>
               </dd>
@@ -125,65 +123,49 @@ export default function WorkspaceOverview({ overview }: { overview: Overview }) 
               </dd>
             </div>
           ))}
-        </dl>
-      </VStack>
+        </Panel>
+      </Region>
 
-      <VStack as="section" gap={2} aria-labelledby="recent-checks-heading">
-        <HStack gap={2} justify="between" vAlign="center" wrap="wrap" className="overview-section-header">
-          <Heading level={2} id="recent-checks-heading">
-            Recent checks
-          </Heading>
-          <HStack gap={3} vAlign="center" wrap="wrap">
-            <Text as="span" type="supporting" color="secondary" hasTabularNumbers>
-              Showing {recentChecks.length} of {total}
-            </Text>
-            <Link href="/?view=evidence" hasUnderline>
-              View all checks
-            </Link>
-          </HStack>
-        </HStack>
-
-        <div className="overview-ledger">
-          <div className="overview-ledger-header" aria-hidden="true">
-            <span>Check &amp; source</span>
-            <span>Checked</span>
-            <span className="overview-ledger-header-end">Outcome</span>
-          </div>
-          <ul className="overview-ledger-list">
-            {recentChecks.map((check) => (
-              <li key={check.id} className="overview-ledger-row">
-                <div className="overview-ledger-primary">
-                  <Link
-                    href={evidenceHref(check.id)}
-                    label={`${check.title} ${check.repository}`}
-                    hasUnderline
-                    className="overview-ledger-link"
-                  >
-                    {check.title}
-                  </Link>
-                  {check.provider === "google_workspace" ? (
-                    <Text type="supporting" color="secondary" className="overview-ledger-repo">
-                      <bdi>{check.repository}</bdi>
-                    </Text>
-                  ) : (
-                    <Code size="inherit" color="secondary" className="overview-ledger-repo">
-                      <bdi>{check.repository}</bdi>
-                    </Code>
-                  )}
-                </div>
-                <div className="overview-ledger-time">
-                  <Text type="supporting" color="secondary" hasTabularNumbers>
-                    <CheckTimestamp value={check.checkedAt} />
-                  </Text>
-                </div>
-                <div className="overview-ledger-outcome">
-                  <CheckResultBadge result={check.status} />
-                </div>
-              </li>
-            ))}
-          </ul>
-        </div>
-      </VStack>
+      <Region
+        title="Recent checks"
+        headingId="recent-checks-heading"
+        className="overview-ledger-region"
+        meta={`Showing ${recentChecks.length} of ${total}`}
+        actions={<Link href="/?view=evidence" hasUnderline>View all checks</Link>}
+      >
+        <Panel as="ul" layout="rows" className="overview-ledger">
+          <li className="overview-ledger-header" aria-hidden="true">
+            <Text type="supporting" color="secondary">Check &amp; source</Text>
+            <Text type="supporting" color="secondary">Checked</Text>
+            <Text type="supporting" color="secondary" className="overview-ledger-header-end">Outcome</Text>
+          </li>
+          {recentChecks.map((check) => (
+            <li key={check.id} className="overview-ledger-row">
+              <div className="overview-ledger-primary">
+                <Link
+                  href={evidenceHref(check.id)}
+                  label={`${check.title} ${check.repository}`}
+                  hasUnderline
+                  className="overview-ledger-link"
+                >
+                  {check.title}
+                </Link>
+                <Text type={check.provider === "google_workspace" ? "supporting" : "code"} color="secondary">
+                  <bdi>{check.repository}</bdi>
+                </Text>
+              </div>
+              <div className="overview-ledger-time">
+                <Text type="supporting" color="secondary" hasTabularNumbers>
+                  <CheckTimestamp value={check.checkedAt} />
+                </Text>
+              </div>
+              <div className="overview-ledger-outcome">
+                <CheckResultBadge result={check.status} />
+              </div>
+            </li>
+          ))}
+        </Panel>
+      </Region>
     </VStack>
   );
 }

@@ -1,7 +1,6 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Code } from "@astryxdesign/core/Code";
-import { Heading } from "@astryxdesign/core/Heading";
 import { HStack } from "@astryxdesign/core/HStack";
 import { Link } from "@astryxdesign/core/Link";
 import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
@@ -12,6 +11,8 @@ import { useEffect } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import type { RemediationSnapshot } from "../overview-workflow/workflowState";
 import { evidenceHref } from "../WorkspaceOverview";
+import { Panel } from "../ui/Panel";
+import { Region } from "../ui/Region";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { OverviewAssignPanel } from "./OverviewAssignPanel";
 import { RemediationOwner, RemediationStatusText, TabularTimestamp } from "./RemediationPrimitives";
@@ -89,21 +90,16 @@ export function OverviewRemediationSection({
   if (state.kind === "unavailable") return null;
 
   return (
-    <VStack
-      as="section"
-      gap={2}
+    <Region
+      title="GitHub remediations"
+      headingId="github-remediations-heading"
+      isFocusTarget
       className="workspace-overview remediation-section overview-workflow-section"
-      aria-labelledby="github-remediations-heading"
-    >
-      <HStack gap={2} justify="between" vAlign="center" wrap="wrap" className="overview-section-header">
-        <Heading level={2} id="github-remediations-heading" tabIndex={-1}>
-          GitHub remediations
-        </Heading>
+      actions={(
         <HStack gap={2} wrap="wrap">
           <Button
             label="Refresh"
-            variant="ghost"
-            size="sm"
+            variant="secondary"
             className="remediation-action-button"
             isLoading={reloading}
             isDisabled={state.kind === "loading" || reloading || busyAction !== undefined}
@@ -113,14 +109,14 @@ export function OverviewRemediationSection({
             <Button
               label={showAssignForm ? "Close assignment" : "Assign failed run"}
               variant="secondary"
-              size="sm"
               className="remediation-action-button"
               isDisabled={busyAction !== undefined || reloading}
               onClick={toggleAssignForm}
             />
           )}
         </HStack>
-      </HStack>
+      )}
+    >
 
       {state.kind === "loading" && <Spinner label="Loading GitHub remediations" />}
 
@@ -181,12 +177,14 @@ export function OverviewRemediationSection({
 
       {ready &&
         (ready.page.tasks.length === 0 ? (
-          <Text as="p" color="secondary" className="overview-quiet-empty">
-            Assigned GitHub remediation tasks will appear here.
-          </Text>
+          <Panel>
+            <Text as="p" color="secondary">
+              Assigned GitHub remediation tasks will appear here.
+            </Text>
+          </Panel>
         ) : (
           <VStack gap={3}>
-            <VStack gap={0} className="overview-surface">
+            <Panel layout="rows">
               {ready.page.tasks.map((task) => {
                 const isVerified = task.proof != null;
                 const ownerRemoved = !task.ownerMemberId;
@@ -198,7 +196,7 @@ export function OverviewRemediationSection({
                 const verifyingThis = activeVerifyTaskId === task.id;
 
                 return (
-                  <VStack key={task.id} gap={3} className="remediation-card overview-remediation-row">
+                  <VStack key={task.id} gap={3} className="remediation-card">
                     <HStack gap={2} justify="between" vAlign="center" wrap="wrap">
                       <HStack gap={2} wrap="wrap" vAlign="center">
                         <CheckResultBadge result="failed" />
@@ -306,7 +304,7 @@ export function OverviewRemediationSection({
                   </VStack>
                 );
               })}
-            </VStack>
+            </Panel>
 
             {(ready.older || ready.page.nextBefore) && (
               <HStack gap={2} wrap="wrap">
@@ -334,6 +332,6 @@ export function OverviewRemediationSection({
             )}
           </VStack>
         ))}
-    </VStack>
+    </Region>
   );
 }

@@ -1,6 +1,4 @@
-import { Code } from "@astryxdesign/core/Code";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { Heading } from "@astryxdesign/core/Heading";
 import { HStack } from "@astryxdesign/core/HStack";
 import { Icon, type IconColor } from "@astryxdesign/core/Icon";
 import { Link } from "@astryxdesign/core/Link";
@@ -16,7 +14,8 @@ import NeedsAttention from "../needs-attention/NeedsAttention";
 import { OverviewRemediationSection } from "../remediation";
 import ScopedControlEvidence from "../scoped-control-evidence/ScopedControlEvidence";
 import WorkspaceOverview from "../WorkspaceOverview";
-import "../ui/ui.css";
+import { Panel } from "../ui/Panel";
+import { Region } from "../ui/Region";
 import {
   deriveOperatorWorkflowStages,
   type CoverageSnapshot,
@@ -105,29 +104,20 @@ export default function OperatorOverviewWorkflow({
 
   return (
     <VStack gap={6} className="operator-overview-root">
-      <VStack
-        as="section"
-        gap={2}
-        aria-labelledby="overview-workflow-heading"
+      <Region
+        title="Compliance workflow"
+        headingId="overview-workflow-heading"
+        meta={workflowHeaderSummary(stages)}
         className="overview-workflow-section"
       >
-        <HStack gap={2} justify="between" vAlign="center" wrap="wrap" className="overview-section-header">
-          <Heading level={2} id="overview-workflow-heading">
-            Compliance workflow
-          </Heading>
-          <Text as="p" type="supporting" color="secondary" hasTabularNumbers>
-            {workflowHeaderSummary(stages)}
-          </Text>
-        </HStack>
-
-        <ol className="overview-workflow-strip" aria-label="Operator workflow path">
+        <Panel as="ol" layout="columns" aria-label="Operator workflow path">
           {stages.map((stage) => (
             <li
               key={stage.id}
               className={`overview-workflow-step overview-workflow-step-${stage.statusTone}`}
             >
               <VStack gap={1.5} className="overview-workflow-step-top">
-                <Text as="span" type="label" weight="semibold" className="overview-workflow-step-title">
+                <Text as="span" type="label" weight="semibold">
                   {stage.title}
                 </Text>
                 <HStack gap={1.5} wrap="wrap" vAlign="center">
@@ -136,24 +126,22 @@ export default function OperatorOverviewWorkflow({
                     <Text type="body">{stage.statusLabel}</Text>
                   </HStack>
                   {stage.scopeCode && (
-                    <Code size="inherit" color="secondary" className="overview-workflow-scope">
-                      <bdi>{stage.scopeCode}</bdi>
-                    </Code>
+                    <Text type="code" color="secondary"><bdi>{stage.scopeCode}</bdi></Text>
                   )}
                 </HStack>
-                <Text as="p" type="supporting" color="secondary" className="overview-workflow-summary">
+                <Text as="p" type="supporting" color="secondary">
                   {stage.summary}
                 </Text>
               </VStack>
               <HStack vAlign="center" className="overview-workflow-action">
-                <Link href={stage.actionHref} hasUnderline className="overview-ledger-link">
+                <Link href={stage.actionHref} hasUnderline>
                   {stage.actionLabel}
                 </Link>
               </HStack>
             </li>
           ))}
-        </ol>
-      </VStack>
+        </Panel>
+      </Region>
 
       {overview && overview.total > 0 ? (
         <WorkspaceOverview overview={overview} />
