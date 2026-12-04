@@ -1425,20 +1425,22 @@ mod routes {
     };
     use sqlx::PgPool;
 
-    use super::{SUBSCRIPTION, compliant, config, parameters};
+    use super::{STORAGE, SUBSCRIPTION, compliant, config, parameters};
     use crate::{
         ApiFailure, AppState,
         access::{self, AccessPolicy, Role},
         azure::{
             Config, Credentials,
             auth::AuthError,
+            collect,
             routes::{
                 Connection, CredentialState, RunStarted, ScheduleRequest, Verification,
                 configure_schedule, read, run_now, verify, verify_reading, verify_with,
             },
-            rules::RULES,
+            rules::{KEY_VAULT_RECOVERABLE, RULES, STORAGE_SECURE_TRANSFER},
             run::{self, Lease, RunError},
             schedule,
+            source::SourceError,
         },
         connector_contract::Provider,
         github_schedule_store::LEASE_SECONDS,
@@ -2237,6 +2239,101 @@ mod routes {
         set_connected(&pool, &workspace, true).await;
         assert_eq!(verify_counting().await, None);
         assert_eq!(reads.load(std::sync::atomic::Ordering::SeqCst), 1);
+    }
+
+    /// The Azure connector as Connector coverage shows it to the operator.
+    async fn azure_coverage(
+        state: &AppState,
+        settings: Settings,
+        operator: &HeaderMap,
+    ) -> serde_json::Value {
+        let call = crate::connector_coverage::routes::read(
+            State(state.clone()),
+            None,
+            settings,
+            operator.clone(),
+        );
+        let Json(coverage) = serving(&state.access, Method::GET, "/connector-coverage", call)
+            .await
+            .map_err(|(status, _)| status)
+            .unwrap();
+        serde_json::to_value(coverage).unwrap()["connectors"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|connector| connector["provider"] == "azure")
+            .unwrap()
+            .clone()
+    }
+
+    fn coverage_of<'a>(connector: &'a serde_json::Value, rule: &str) -> &'a serde_json::Value {
+        connector["tests"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|test| test["ruleId"] == rule)
+            .unwrap_or_else(|| panic!("{rule} is missing"))
+    }
+
+    #[tokio::test]
+    #[ignore = "requires OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL for disposable PostgreSQL"]
+    async fn connector_coverage_counts_an_azure_test_while_its_latest_run_read_its_whole_scope() {
+        let (pool, state) = setup().await;
+        let workspace = access::random_token().unwrap();
+        let operator = session(&pool, &workspace, "priya", Role::Operator).await;
+        let settings = settings_for(&workspace);
+        let with = || Some(Extension(settings.clone()));
+        assert_eq!(
+            azure_coverage(&state, None, &operator).await["state"],
+            "not_set_up"
+        );
+        let unrun = azure_coverage(&state, with(), &operator).await;
+        assert_eq!(unrun["state"], "never_run");
+        assert_eq!(unrun["tests"].as_array().unwrap().len(), RULES.len());
+        assert!(
+            unrun["tests"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|test| test["covers"] == false)
+        );
+
+        let first = requested(&pool, &settings).await;
+        let complete = run::collect(&compliant(), &settings, None).await.unwrap();
+        run::record_run(&pool, &settings, &first, &complete, false)
+            .await
+            .unwrap();
+        let read_whole = azure_coverage(&state, with(), &operator).await;
+        assert_eq!(read_whole["state"], "healthy");
+        assert!(read_whole["lastCompleteRunAt"].is_string());
+        for test in read_whole["tests"].as_array().unwrap() {
+            assert_eq!(test["covers"], true, "{test}");
+            assert!(test["lastCompleteRunAt"].is_string(), "{test}");
+        }
+
+        // The next run cannot list storage accounts: only the storage tests stop counting.
+        let mut storage_refused = compliant();
+        storage_refused.fail(STORAGE, collect::STORAGE_API, SourceError::PermissionDenied);
+        let second = requested(&pool, &settings).await;
+        let partial = run::collect(&storage_refused, &settings, None)
+            .await
+            .unwrap();
+        run::record_run(&pool, &settings, &second, &partial, false)
+            .await
+            .unwrap();
+        let read_part = azure_coverage(&state, with(), &operator).await;
+        assert_eq!(read_part["state"], "degraded");
+        let storage = coverage_of(&read_part, STORAGE_SECURE_TRANSFER.id);
+        assert_eq!(storage["covers"], false);
+        assert!(storage["lastCompleteRunAt"].is_string());
+        assert_eq!(
+            storage["partialReasons"],
+            serde_json::json!(["missing_permission"])
+        );
+        assert_eq!(
+            coverage_of(&read_part, KEY_VAULT_RECOVERABLE.id)["covers"],
+            true
+        );
     }
 
     #[tokio::test]
