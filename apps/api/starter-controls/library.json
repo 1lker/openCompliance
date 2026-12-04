@@ -1,6 +1,6 @@
 {
   "formatVersion": 1,
-  "version": 2,
+  "version": 3,
   "name": "Open Compliance starter controls",
   "note": "Written by the Open Compliance project in its own words. Requirements are named only by their codes in the shipped framework packs; no standard text is reproduced. Review intervals are suggestions for the team to change.",
   "entries": [
@@ -857,7 +857,19 @@
       "evidenceType": "record",
       "reviewInterval": "quarterly",
       "connectorTests": [
-        "google-cloud.no-default-network@1"
+        "google-cloud.no-default-network@1",
+        "email-domain-spf-record-published@1",
+        "email-domain-spf-fails-unapproved-senders@1",
+        "email-domain-spf-within-dns-lookup-limit@1",
+        "email-domain-dkim-key-published@1",
+        "email-domain-dkim-key-strength@1",
+        "email-domain-dmarc-record-published@1",
+        "email-domain-dmarc-policy-reject@1",
+        "email-domain-dmarc-subdomain-policy@1",
+        "email-domain-dmarc-aggregate-report-address@1",
+        "email-domain-dmarc-failure-report-address@1",
+        "email-domain-dmarc-report-destination-authorised@1",
+        "email-domain-parked-domains-reject-mail@1"
       ],
       "mappings": [
         {
@@ -920,6 +932,20 @@
       "scope": "Every system in program scope.",
       "evidenceType": "policy",
       "reviewInterval": "yearly",
+      "connectorTests": [
+        "email-domain-spf-record-published@1",
+        "email-domain-spf-fails-unapproved-senders@1",
+        "email-domain-spf-within-dns-lookup-limit@1",
+        "email-domain-dkim-key-published@1",
+        "email-domain-dkim-key-strength@1",
+        "email-domain-dmarc-record-published@1",
+        "email-domain-dmarc-policy-reject@1",
+        "email-domain-dmarc-subdomain-policy@1",
+        "email-domain-dmarc-aggregate-report-address@1",
+        "email-domain-dmarc-failure-report-address@1",
+        "email-domain-dmarc-report-destination-authorised@1",
+        "email-domain-parked-domains-reject-mail@1"
+      ],
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -1853,378 +1879,6 @@
             "ART-24",
             "ART-40",
             "ART-42"
-          ]
-        }
-      ]
-    },
-    {
-      "id": "email-spf-published",
-      "title": "SPF record on every sending domain",
-      "objective": "Every domain that sends company mail publishes exactly one SPF record, checked automatically in public DNS.",
-      "scope": "Domains that send company mail, as listed on the Email domains screen.",
-      "evidenceType": "automated_rule",
-      "reviewInterval": "monthly",
-      "automatedRule": "email-domain-spf-record-published@1",
-      "mappings": [
-        {
-          "framework": "aicpa-soc2-security",
-          "edition": "2017",
-          "requirements": [
-            "CC6.7",
-            "CC5.2",
-            "CC6.8",
-            "CC7.1"
-          ]
-        },
-        {
-          "framework": "iso-iec-27001",
-          "edition": "2022",
-          "requirements": [
-            "A.5.14",
-            "A.5.37",
-            "A.8.9",
-            "A.8.19"
-          ]
-        }
-      ]
-    },
-    {
-      "id": "email-spf-fails-unapproved",
-      "title": "SPF rejects unapproved senders",
-      "objective": "The SPF record of every sending domain ends in -all or ~all, so mail from a sender it does not list fails, checked automatically in public DNS.",
-      "scope": "Domains that send company mail, as listed on the Email domains screen.",
-      "evidenceType": "automated_rule",
-      "reviewInterval": "monthly",
-      "automatedRule": "email-domain-spf-fails-unapproved-senders@1",
-      "mappings": [
-        {
-          "framework": "aicpa-soc2-security",
-          "edition": "2017",
-          "requirements": [
-            "CC6.7",
-            "CC5.2",
-            "CC6.8",
-            "CC7.1"
-          ]
-        },
-        {
-          "framework": "iso-iec-27001",
-          "edition": "2022",
-          "requirements": [
-            "A.5.14",
-            "A.5.37",
-            "A.8.9",
-            "A.8.19"
-          ]
-        }
-      ]
-    },
-    {
-      "id": "email-spf-lookup-limit",
-      "title": "SPF within the DNS lookup limit",
-      "objective": "The SPF record of every sending domain needs no more than 10 DNS lookups, so receivers can evaluate it, checked automatically in public DNS.",
-      "scope": "Domains that send company mail, as listed on the Email domains screen.",
-      "evidenceType": "automated_rule",
-      "reviewInterval": "monthly",
-      "automatedRule": "email-domain-spf-within-dns-lookup-limit@1",
-      "mappings": [
-        {
-          "framework": "aicpa-soc2-security",
-          "edition": "2017",
-          "requirements": [
-            "CC6.7",
-            "CC5.2",
-            "CC6.8",
-            "CC7.1"
-          ]
-        },
-        {
-          "framework": "iso-iec-27001",
-          "edition": "2022",
-          "requirements": [
-            "A.5.14",
-            "A.5.37",
-            "A.8.9",
-            "A.8.19"
-          ]
-        }
-      ]
-    },
-    {
-      "id": "email-dkim-key-published",
-      "title": "DKIM key for every selector",
-      "objective": "Every DKIM selector of a sending domain publishes a key that is present, not revoked and not in testing mode, checked automatically in public DNS.",
-      "scope": "Domains that send company mail, as listed on the Email domains screen.",
-      "evidenceType": "automated_rule",
-      "reviewInterval": "monthly",
-      "automatedRule": "email-domain-dkim-key-published@1",
-      "mappings": [
-        {
-          "framework": "aicpa-soc2-security",
-          "edition": "2017",
-          "requirements": [
-            "CC6.7",
-            "CC5.2",
-            "CC6.8",
-            "CC7.1"
-          ]
-        },
-        {
-          "framework": "iso-iec-27001",
-          "edition": "2022",
-          "requirements": [
-            "A.5.14",
-            "A.5.37",
-            "A.8.9",
-            "A.8.19"
-          ]
-        }
-      ]
-    },
-    {
-      "id": "email-dkim-key-strength",
-      "title": "DKIM keys of 2048 bits or more",
-      "objective": "Every RSA DKIM key of a sending domain is at least 2048 bits long, checked automatically in public DNS.",
-      "scope": "Domains that send company mail, as listed on the Email domains screen.",
-      "evidenceType": "automated_rule",
-      "reviewInterval": "monthly",
-      "automatedRule": "email-domain-dkim-key-strength@1",
-      "mappings": [
-        {
-          "framework": "aicpa-soc2-security",
-          "edition": "2017",
-          "requirements": [
-            "CC6.7",
-            "CC5.2",
-            "CC6.8",
-            "CC7.1"
-          ]
-        },
-        {
-          "framework": "iso-iec-27001",
-          "edition": "2022",
-          "requirements": [
-            "A.5.14",
-            "A.5.37",
-            "A.8.9",
-            "A.8.19"
-          ]
-        }
-      ]
-    },
-    {
-      "id": "email-dmarc-published",
-      "title": "DMARC record on every sending domain",
-      "objective": "Every domain that sends company mail is covered by exactly one DMARC record with a valid policy, checked automatically in public DNS.",
-      "scope": "Domains that send company mail, as listed on the Email domains screen.",
-      "evidenceType": "automated_rule",
-      "reviewInterval": "monthly",
-      "automatedRule": "email-domain-dmarc-record-published@1",
-      "mappings": [
-        {
-          "framework": "aicpa-soc2-security",
-          "edition": "2017",
-          "requirements": [
-            "CC6.7",
-            "CC5.2",
-            "CC6.8",
-            "CC7.1"
-          ]
-        },
-        {
-          "framework": "iso-iec-27001",
-          "edition": "2022",
-          "requirements": [
-            "A.5.14",
-            "A.5.37",
-            "A.8.9",
-            "A.8.19"
-          ]
-        }
-      ]
-    },
-    {
-      "id": "email-dmarc-policy-reject",
-      "title": "DMARC policy set to reject",
-      "objective": "The DMARC policy that applies to every sending domain is reject, with no partial percentage and no testing flag, checked automatically in public DNS.",
-      "scope": "Domains that send company mail, as listed on the Email domains screen.",
-      "evidenceType": "automated_rule",
-      "reviewInterval": "monthly",
-      "automatedRule": "email-domain-dmarc-policy-reject@1",
-      "mappings": [
-        {
-          "framework": "aicpa-soc2-security",
-          "edition": "2017",
-          "requirements": [
-            "CC6.7",
-            "CC5.2",
-            "CC6.8",
-            "CC7.1"
-          ]
-        },
-        {
-          "framework": "iso-iec-27001",
-          "edition": "2022",
-          "requirements": [
-            "A.5.14",
-            "A.5.37",
-            "A.8.9",
-            "A.8.19"
-          ]
-        }
-      ]
-    },
-    {
-      "id": "email-dmarc-subdomain-policy",
-      "title": "DMARC subdomain policy as strong as the domain policy",
-      "objective": "No DMARC record of a sending domain weakens the policy for its subdomains, checked automatically in public DNS.",
-      "scope": "Domains that send company mail, as listed on the Email domains screen.",
-      "evidenceType": "automated_rule",
-      "reviewInterval": "monthly",
-      "automatedRule": "email-domain-dmarc-subdomain-policy@1",
-      "mappings": [
-        {
-          "framework": "aicpa-soc2-security",
-          "edition": "2017",
-          "requirements": [
-            "CC6.7",
-            "CC5.2",
-            "CC6.8",
-            "CC7.1"
-          ]
-        },
-        {
-          "framework": "iso-iec-27001",
-          "edition": "2022",
-          "requirements": [
-            "A.5.14",
-            "A.5.37",
-            "A.8.9",
-            "A.8.19"
-          ]
-        }
-      ]
-    },
-    {
-      "id": "email-dmarc-aggregate-reports",
-      "title": "DMARC aggregate reports requested",
-      "objective": "The DMARC record of every sending domain names an address for aggregate reports, checked automatically in public DNS.",
-      "scope": "Domains that send company mail, as listed on the Email domains screen.",
-      "evidenceType": "automated_rule",
-      "reviewInterval": "monthly",
-      "automatedRule": "email-domain-dmarc-aggregate-report-address@1",
-      "mappings": [
-        {
-          "framework": "aicpa-soc2-security",
-          "edition": "2017",
-          "requirements": [
-            "CC6.7",
-            "CC5.2",
-            "CC6.8",
-            "CC7.1"
-          ]
-        },
-        {
-          "framework": "iso-iec-27001",
-          "edition": "2022",
-          "requirements": [
-            "A.5.14",
-            "A.5.37",
-            "A.8.9",
-            "A.8.19"
-          ]
-        }
-      ]
-    },
-    {
-      "id": "email-dmarc-failure-reports",
-      "title": "DMARC failure reports requested",
-      "objective": "The DMARC record of every sending domain names an address for failure reports, checked automatically in public DNS.",
-      "scope": "Domains that send company mail, as listed on the Email domains screen.",
-      "evidenceType": "automated_rule",
-      "reviewInterval": "monthly",
-      "automatedRule": "email-domain-dmarc-failure-report-address@1",
-      "mappings": [
-        {
-          "framework": "aicpa-soc2-security",
-          "edition": "2017",
-          "requirements": [
-            "CC6.7",
-            "CC5.2",
-            "CC6.8",
-            "CC7.1"
-          ]
-        },
-        {
-          "framework": "iso-iec-27001",
-          "edition": "2022",
-          "requirements": [
-            "A.5.14",
-            "A.5.37",
-            "A.8.9",
-            "A.8.19"
-          ]
-        }
-      ]
-    },
-    {
-      "id": "email-dmarc-report-destinations",
-      "title": "DMARC report destinations authorised",
-      "objective": "Every DMARC report address on another domain authorises reports from the sending domain, checked automatically in public DNS.",
-      "scope": "Domains that send company mail, as listed on the Email domains screen.",
-      "evidenceType": "automated_rule",
-      "reviewInterval": "monthly",
-      "automatedRule": "email-domain-dmarc-report-destination-authorised@1",
-      "mappings": [
-        {
-          "framework": "aicpa-soc2-security",
-          "edition": "2017",
-          "requirements": [
-            "CC6.7",
-            "CC5.2",
-            "CC6.8",
-            "CC7.1"
-          ]
-        },
-        {
-          "framework": "iso-iec-27001",
-          "edition": "2022",
-          "requirements": [
-            "A.5.14",
-            "A.5.37",
-            "A.8.9",
-            "A.8.19"
-          ]
-        }
-      ]
-    },
-    {
-      "id": "email-parked-domains",
-      "title": "Parked domains refuse mail",
-      "objective": "Every domain that never sends mail publishes an SPF record that allows no sender and a DMARC policy of reject, checked automatically in public DNS.",
-      "scope": "Domains that never send mail.",
-      "evidenceType": "automated_rule",
-      "reviewInterval": "monthly",
-      "automatedRule": "email-domain-parked-domains-reject-mail@1",
-      "mappings": [
-        {
-          "framework": "aicpa-soc2-security",
-          "edition": "2017",
-          "requirements": [
-            "CC6.7",
-            "CC5.2",
-            "CC6.8",
-            "CC7.1"
-          ]
-        },
-        {
-          "framework": "iso-iec-27001",
-          "edition": "2022",
-          "requirements": [
-            "A.5.14",
-            "A.5.37",
-            "A.8.9",
-            "A.8.19"
           ]
         }
       ]
