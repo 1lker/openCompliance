@@ -30,6 +30,7 @@ pub(crate) struct MemberQuery {
 pub(crate) struct AssignmentMember {
     member_id: String,
     display_name: String,
+    role: Role,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -53,7 +54,7 @@ pub(crate) struct MemberPage {
         ("after" = Option<String>, Query, description = "Copy nextAfter from the preceding page using the same role and prefix")
     ),
     responses(
-        (status = 200, description = "Up to 30 members of the active operator workspace with their display names, in ascending member ID order", body = MemberPage),
+        (status = 200, description = "Up to 30 members of the active operator workspace with their display names and role, in ascending member ID order", body = MemberPage),
         (status = 400, description = "Invalid role, prefix or cursor", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Operator session binding changed", body = ApiError),
@@ -84,7 +85,7 @@ pub(crate) async fn list(
         return Err(invalid());
     }
     let mut members = sqlx::query_as::<_, AssignmentMember>(
-        "SELECT member.member_id, COALESCE(profile.display_name, '') AS display_name
+        "SELECT member.member_id, COALESCE(profile.display_name, '') AS display_name, member.role
          FROM workspace_members member
          LEFT JOIN workspace_member_profiles profile
            ON (profile.workspace_id, profile.member_id) = (member.workspace_id, member.member_id)

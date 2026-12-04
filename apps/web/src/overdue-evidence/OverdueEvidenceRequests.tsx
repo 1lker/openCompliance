@@ -1,6 +1,5 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { Code } from "@astryxdesign/core/Code";
 import { Heading } from "@astryxdesign/core/Heading";
 import { HStack } from "@astryxdesign/core/HStack";
 import { Link } from "@astryxdesign/core/Link";
@@ -13,6 +12,8 @@ import { ApiError, type WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
 import type { OverdueSnapshot } from "../overview-workflow/workflowState";
 import { bounded } from "../program-scope/useScopeRecords";
+import { personInSentence } from "../program-scope/ScopeRecords";
+import { FORMER_OPERATOR_LABEL } from "../ui/Person";
 import { CalendarDate } from "../WorkspaceOverview";
 import {
   evidenceRequestHref,
@@ -217,8 +218,8 @@ export default function OverdueEvidenceRequests({
                         <CalendarDate value={item.dueOn} /> (UTC)
                       </Text>
                       <Text type="supporting" color="secondary">
-                        Assignee <Code>{item.assigneeMemberId}</Code>
-                        {item.assigneeActive ? "" : " (inactive)"}
+                        Assignee <bdi>{item.assignee ? personInSentence(item.assignee, item.assigneeActive) : item.assigneeMemberId}</bdi>
+                        {item.assignee || item.assigneeActive ? "" : ` (${FORMER_OPERATOR_LABEL.toLowerCase()})`}
                       </Text>
                     </VStack>
                   }

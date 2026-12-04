@@ -22,7 +22,7 @@ function StatementSummary({ statement }: { statement: Statement }) {
   return (
     <VStack gap={1}>
       <Text type="supporting">Statement <Code>{statement.id}</Code> · {statement.entryCount} {statement.entryCount === 1 ? "control" : "controls"}</Text>
-      <ScopeRecordTime member={statement.createdByMemberId} timestamp={statement.createdAt} label="Recorded by" />
+      <ScopeRecordTime member={statement.createdBy ?? statement.createdByMemberId} timestamp={statement.createdAt} label="Recorded by" />
     </VStack>
   );
 }

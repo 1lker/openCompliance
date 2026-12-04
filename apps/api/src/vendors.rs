@@ -28,6 +28,7 @@ use crate::{
         text,
     },
     my_work::DueSoonWindow,
+    people::{self, NamesPeople, PersonRef, person_json},
     valid_id,
 };
 use reviewer_reads::ReviewerRead;
@@ -256,32 +257,24 @@ const DRAFT_COLUMNS: &str = "name,service,owner_member_id,data_shared,processing
     tier_assessed_on,last_reviewed_on,next_review_on,approved_by_member_id,approved_on,
     approval_conditions,dpa_exemption_reason,ended_on,data_disposition,disposition_confirmation";
 
-/// SQL: the display name of a member of the vendor's workspace, or NULL.
-fn name_of(member: &str) -> String {
-    format!(
-        "(SELECT profile.display_name FROM workspace_member_profiles profile
-          WHERE (profile.workspace_id,profile.member_id)=(v.workspace_id,{member}))"
-    )
-}
-
 /// SQL selecting a `Vendor` from revision rows aliased `v`; `due` is the placeholder of the
 /// due-soon window in days (NULL when the deployment sets none).
 fn vendor_fields(due: &str) -> String {
     format!(
         "v.vendor_id::text AS id,v.revision,v.change,v.name,v.service,v.owner_member_id,
-         {owner_name} AS owner_name,v.data_shared,v.processing_role,v.country,v.contract_reference,
+         {owner} AS owner,v.data_shared,v.processing_role,v.country,v.contract_reference,
          v.contract_signed_on,v.dpa_reference,v.dpa_signed_on,v.status,v.tier,v.tier_answers,
          v.tier_assessed_on,v.last_reviewed_on,v.next_review_on,
          {review_state} AS review_state,
-         v.approved_by_member_id,{approver_name} AS approved_by_name,v.approved_on,
+         v.approved_by_member_id,{approver} AS approved_by,v.approved_on,
          v.approval_conditions,v.dpa_exemption_reason,v.ended_on,v.data_disposition,
          v.disposition_confirmation,certificate.certificate_name,certificate.certificate_expires_on,
          {certificate_state} AS certificate_state,
-         v.revised_by_member_id,{reviser_name} AS revised_by_name,v.revised_at,
+         v.revised_by_member_id,{reviser} AS revised_by,v.revised_at,
          created.created_by_member_id,created.created_at",
-        owner_name = name_of("v.owner_member_id"),
-        approver_name = name_of("v.approved_by_member_id"),
-        reviser_name = name_of("v.revised_by_member_id"),
+        owner = person_json("v.workspace_id", "v.owner_member_id"),
+        approver = person_json("v.workspace_id", "v.approved_by_member_id"),
+        reviser = person_json("v.workspace_id", "v.revised_by_member_id"),
         review_state = attention::review_state("v", due),
         certificate_state = attention::certificate_state("v", "certificate", due),
     )
@@ -305,8 +298,9 @@ pub(crate) struct Vendor {
     name: String,
     service: String,
     owner_member_id: String,
-    #[schema(required = true)]
-    owner_name: Option<String>,
+    /// The owner by display name.
+    #[sqlx(json)]
+    owner: PersonRef,
     data_shared: DataShared,
     processing_role: ProcessingRole,
     country: String,
@@ -335,8 +329,10 @@ pub(crate) struct Vendor {
     review_state: ReviewState,
     #[schema(required = true)]
     approved_by_member_id: Option<String>,
+    /// The approver by display name.
     #[schema(required = true)]
-    approved_by_name: Option<String>,
+    #[sqlx(json(nullable))]
+    approved_by: Option<PersonRef>,
     #[schema(required = true)]
     approved_on: Option<NaiveDate>,
     #[schema(required = true)]
@@ -358,11 +354,20 @@ pub(crate) struct Vendor {
     #[sqlx(try_from = "String")]
     certificate_state: CertificateState,
     revised_by_member_id: String,
-    #[schema(required = true)]
-    revised_by_name: Option<String>,
+    /// The member who recorded this revision, by display name.
+    #[sqlx(json)]
+    revised_by: PersonRef,
     revised_at: DateTime<Utc>,
     created_by_member_id: String,
     created_at: DateTime<Utc>,
+}
+
+impl NamesPeople for Vendor {
+    fn people(&mut self) -> Vec<&mut PersonRef> {
+        let mut people = vec![&mut self.owner, &mut self.revised_by];
+        people.extend(self.approved_by.as_mut());
+        people
+    }
 }
 
 #[derive(Serialize, ToSchema)]
@@ -771,6 +776,7 @@ pub(crate) async fn list(
         None
     };
     tx.commit().await.map_err(access::unavailable)?;
+    people::as_seen_by(member.role, &mut vendors);
     Ok(Json(VendorPage {
         access: member,
         tiering: tiering::rule()?.clone(),
@@ -803,10 +809,14 @@ pub(crate) async fn detail(
     readable_vendor(&mut tx, &member, reader, id).await?;
     reviewer_reads::record(&mut tx, &member, reader, id, ReviewerRead::Vendor).await?;
     let due = due_soon_days(window);
-    let vendor = current(&mut tx, &member, id, due).await?;
-    let (revisions, revisions_next_before) = revision_page(&mut tx, &member, id, None, due).await?;
-    let reviews = reviews::latest(&mut tx, &member, id).await?;
+    let mut vendor = current(&mut tx, &member, id, due).await?;
+    let (mut revisions, revisions_next_before) =
+        revision_page(&mut tx, &member, id, None, due).await?;
+    let mut reviews = reviews::latest(&mut tx, &member, id).await?;
     tx.commit().await.map_err(access::unavailable)?;
+    people::as_seen_by(member.role, [&mut vendor]);
+    people::as_seen_by(member.role, &mut revisions);
+    people::as_seen_by(member.role, &mut reviews);
     Ok(Json(VendorDetail {
         access: member,
         tiering: tiering::rule()?.clone(),
@@ -882,9 +892,10 @@ pub(crate) async fn revisions(
         .transpose()?;
     readable_vendor(&mut tx, &member, reader, id).await?;
     reviewer_reads::record(&mut tx, &member, reader, id, ReviewerRead::Revisions).await?;
-    let (revisions, next_before) =
+    let (mut revisions, next_before) =
         revision_page(&mut tx, &member, id, before, due_soon_days(window)).await?;
     tx.commit().await.map_err(access::unavailable)?;
+    people::as_seen_by(member.role, &mut revisions);
     Ok(Json(VendorRevisionPage {
         access: member,
         revisions,

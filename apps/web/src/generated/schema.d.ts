@@ -2196,6 +2196,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/remediations/{id}/close": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["closeRemediationTask"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/remediations/{id}/fix": {
         parameters: {
             query?: never;
@@ -2612,6 +2628,7 @@ export interface components {
              * @description New last UTC date of audit team access, for an extension.
              */
             accessEndsOn?: string | null;
+            actor: null | components["schemas"]["PersonRef"];
             /** @description Operator who made a membership change from the app. */
             actorMemberId?: string | null;
             applicabilityStatementId?: string | null;
@@ -2629,11 +2646,14 @@ export interface components {
             externalFindingId: string | null;
             id: string;
             kind: string;
+            /** @description The recorded member by display name. */
+            member: components["schemas"]["PersonRef"];
             /** @description Recorded member. For access issuance and revocation this is the affected member. */
             memberId: string;
             policyId?: string | null;
             /** Format: int32 */
             policyRevision?: number | null;
+            previousMember: null | components["schemas"]["PersonRef"];
             /** @description Member whose session an example role switch ended. */
             previousMemberId?: string | null;
             previousRole?: null | components["schemas"]["Role"];
@@ -2783,7 +2803,7 @@ export interface components {
             requestId: string;
             /** @description How urgent the fix is. Fixed when the task is first recorded. */
             severity: components["schemas"]["Severity"];
-            /** @description The failed check, the check with the noted exception, or the finding. */
+            /** @description The failed check, the check with the noted exception, the finding, or the vendor finding. */
             sourceId: string;
             sourceKind: components["schemas"]["SourceKind"];
             workspaceId: string;
@@ -2810,6 +2830,7 @@ export interface components {
         AssignmentMember: {
             displayName: string;
             memberId: string;
+            role: components["schemas"]["Role"];
         };
         AttachEvidence: {
             checkId: string;
@@ -2897,12 +2918,11 @@ export interface components {
             /** @description Program record ID: control, risk, remediation, exception, policy, follow-up or vendor. */
             id: string;
             label: string;
+            owner: null | components["schemas"]["PersonRef"];
             /** @description Whether the owner is a current operator of this workspace. */
             ownerActive: boolean;
             /** @description Owner recorded on the record; null when the record has no owner. */
             ownerMemberId: string | null;
-            /** @description Display name of the owner from their member profile; null when none is recorded. */
-            ownerName: string | null;
             recordKind: components["schemas"]["AttentionRecordKind"];
             /** Format: int32 */
             revision: number | null;
@@ -2912,6 +2932,8 @@ export interface components {
             /** @description The check or finding a remediation task was opened from. */
             sourceId?: string | null;
             sourceKind?: null | components["schemas"]["SourceKind"];
+            /** @description The vendor whose review finding a remediation task was opened from. */
+            vendorId?: string | null;
         };
         AttentionScopeEntry: {
             id: string;
@@ -2941,6 +2963,7 @@ export interface components {
             completedByMemberId: string | null;
             /** Format: date-time */
             createdAt: string;
+            createdBy?: null | components["schemas"]["PersonRef"];
             createdByDisplayName: string | null;
             createdByMemberId: string;
             id: string;
@@ -2971,6 +2994,7 @@ export interface components {
             reviewItems: number;
             /** Format: date-time */
             revokedAt?: string | null;
+            revokedBy?: null | components["schemas"]["PersonRef"];
             revokedByDisplayName: string | null;
             revokedByMemberId?: string | null;
             /** @description Where the engagement stands for the audit team, judged on the server's UTC date. */
@@ -3019,6 +3043,7 @@ export interface components {
             note?: string | null;
         };
         AuditFeedbackEvent: {
+            author?: null | components["schemas"]["PersonRef"];
             /** @description Display name of the member who recorded the entry, when their profile has one. */
             authorDisplayName: string | null;
             authorMemberId: string;
@@ -3178,9 +3203,11 @@ export interface components {
             /** Format: date-time */
             expiresAt: string;
             id: string;
+            owner: components["schemas"]["PersonRef"];
             ownerMemberId: string;
             /** Format: date-time */
             proposedAt: string;
+            proposedBy: components["schemas"]["PersonRef"];
             proposedByMemberId: string;
             reason: string;
             /** @description Earlier exception this proposal renews; that exception and its decision stay unchanged. */
@@ -3236,8 +3263,14 @@ export interface components {
         };
         /** @enum {string} */
         Classification: "internal" | "confidential" | "restricted";
+        CloseRemediationTask: {
+            memberId: string;
+            /** @description Why the task can close, up to 2,000 characters. */
+            note: string;
+            workspaceId: string;
+        };
         /** @enum {string} */
-        ClosedBy: "run" | "evidence";
+        ClosedBy: "run" | "evidence" | "decision";
         CollectionCadence: {
             /** Format: int32 */
             intervalHours: number;
@@ -3311,7 +3344,7 @@ export interface components {
         ConnectorDisconnection: {
             /** Format: date-time */
             at: string;
-            by: components["schemas"]["ConnectorPerson"];
+            by: components["schemas"]["PersonRef"];
         };
         /** @enum {string} */
         ConnectorHealth: "not_configured" | "configured" | "verified" | "degraded" | "revoked";
@@ -3349,11 +3382,6 @@ export interface components {
             rotatedAt: string | null;
             secretProblem: null | components["schemas"]["ConnectorSecretProblem"];
             secretReference: components["schemas"]["ConnectorSecretReference"];
-        };
-        ConnectorPerson: {
-            active: boolean;
-            displayName: string;
-            id: string;
         };
         /** @enum {string} */
         ConnectorProvider: "github" | "google_workspace";
@@ -3396,12 +3424,16 @@ export interface components {
             /** Format: date-time */
             createdAt: string;
             createdByMemberId: string;
+            evidenceAssignee?: null | components["schemas"]["PersonRef"];
             id: string;
             /** @description The owner by display name. */
             owner: components["schemas"]["PersonRef"];
+            /** @description Whether the owner may still own controls: an operator of this workspace. */
             ownerActive: boolean;
             /** Format: date-time */
             revisedAt: string;
+            /** @description The member who recorded this revision. */
+            revisedBy: components["schemas"]["PersonRef"];
             revisedByMemberId: string;
             /** Format: int32 */
             revision: number;
@@ -3529,7 +3561,7 @@ export interface components {
             exceptionId: string;
             /** Format: date-time */
             expiresAt: string;
-            owner: components["schemas"]["RemediationPerson"];
+            owner: components["schemas"]["PersonRef"];
             reason: string;
             /**
              * Format: date-time
@@ -3725,9 +3757,12 @@ export interface components {
             classification: components["schemas"]["Classification"];
             /** Format: date-time */
             createdAt: string;
+            createdBy: components["schemas"]["PersonRef"];
             createdByMemberId: string;
             currentVersion: components["schemas"]["DocumentVersion"];
             id: string;
+            /** @description The owner by display name. */
+            owner: components["schemas"]["PersonRef"];
             ownerMemberId: string;
             title: string;
             /** Format: int32 */
@@ -3815,6 +3850,7 @@ export interface components {
             sizeBytes: number;
             /** Format: date-time */
             uploadedAt: string;
+            uploadedBy: components["schemas"]["PersonRef"];
             uploadedByMemberId: string;
             /** Format: int32 */
             version: number;
@@ -4110,6 +4146,7 @@ export interface components {
         ExceptionDecision: {
             /** Format: date-time */
             decidedAt: string;
+            decidedBy: components["schemas"]["PersonRef"];
             decidedByMemberId: string;
             decision: components["schemas"]["ExceptionDecisionKind"];
             reason: string;
@@ -4150,6 +4187,11 @@ export interface components {
             /** Format: date-time */
             expiresAt: string;
             hasVerifiedRetest: boolean;
+            /**
+             * @description The owner by display name. Whether they are still a member of the workspace is
+             *     `owner.active`; `ownerActive` is whether they are still an operator.
+             */
+            owner: components["schemas"]["PersonRef"];
             ownerActive: boolean;
             ownerMemberId: string;
             pinnedCheckResult: components["schemas"]["PinnedExceptionCheckResult"];
@@ -4224,10 +4266,15 @@ export interface components {
         Finding: {
             /** Format: date-time */
             createdAt: string;
+            createdBy: components["schemas"]["PersonRef"];
             createdByMemberId: string;
             id: string;
+            /** @description The remediation owner by display name. */
+            remediationOwner: components["schemas"]["PersonRef"];
             remediationOwnerMemberId: string;
             scope: string;
+            /** @description The tester by display name. */
+            tester: components["schemas"]["PersonRef"];
             testerMemberId: string;
             title: string;
             workspaceId: string;
@@ -4248,6 +4295,19 @@ export interface components {
         FindingPage: {
             findings: components["schemas"]["Finding"][];
             nextAfter?: string | null;
+        };
+        /** @description The task a vendor finding opened, as the finding shows it. */
+        FindingRemediation: {
+            closureNote: string | null;
+            /** Format: date */
+            dueOn: string | null;
+            id: string;
+            overdue: boolean;
+            owner: null | components["schemas"]["PersonRef"];
+            severity: null | components["schemas"]["Severity"];
+            status: components["schemas"]["RemediationTaskStatus"];
+            /** @description True when the owner is no longer a current operator, so the item needs a new owner. */
+            unowned: boolean;
         };
         FindingRequestBinding: {
             memberId: string;
@@ -4889,6 +4949,8 @@ export interface components {
             id: string;
         };
         OverdueEvidenceRequest: {
+            /** @description The assignee; `active` is whether they are still an active operator. */
+            assignee: components["schemas"]["PersonRef"];
             assigneeActive: boolean;
             assigneeMemberId: string;
             controlId: string;
@@ -5047,8 +5109,16 @@ export interface components {
         PeriodState: "not_started" | "in_progress" | "ended";
         /** @enum {string} */
         PeriodStatus: "in_period" | "outside_period" | "unavailable";
+        /**
+         * @description A person a record names (owner, reviewer, recorder, actor, ...). `displayName` is empty when
+         *     the member never set one.
+         */
         PersonRef: {
-            active: boolean;
+            /**
+             * @description Whether the member still belongs to this workspace, in any role. Whether they may still
+             *     own or be assigned work is a separate field of the record. Sent to operators only.
+             */
+            active?: boolean;
             displayName: string;
             id: string;
         };
@@ -5083,6 +5153,8 @@ export interface components {
             policyId: string;
             /** Format: date-time */
             publishedAt: string;
+            /** @description The recipient by display name. */
+            recipient: components["schemas"]["PersonRef"];
             recipientMemberId: string;
             /** Format: int32 */
             revision: number;
@@ -5140,6 +5212,7 @@ export interface components {
             nextReviewOn: string | null;
             /** Format: date-time */
             publishedAt: string;
+            publishedBy: components["schemas"]["PersonRef"];
             publishedByMemberId: string;
             /** Format: int32 */
             supersedesRevision: number | null;
@@ -5149,6 +5222,8 @@ export interface components {
             reason: string;
             /** Format: date-time */
             reviewedAt: string;
+            /** @description The approver by display name. */
+            reviewedBy: components["schemas"]["PersonRef"];
             reviewedByMemberId: string;
             /** @description True when the author approved their own revision without an independent approver. */
             singleOperator: boolean;
@@ -5160,6 +5235,8 @@ export interface components {
             content: string;
             /** Format: date-time */
             createdAt: string;
+            /** @description The author by display name. */
+            createdBy: components["schemas"]["PersonRef"];
             createdByMemberId: string;
             policyId: string;
             publication: null | components["schemas"]["PolicyPublication"];
@@ -5182,11 +5259,13 @@ export interface components {
         PolicySubmission: {
             /** Format: date-time */
             submittedAt: string;
+            submittedBy: components["schemas"]["PersonRef"];
             submittedByMemberId: string;
         };
         PolicySummary: {
             /** Format: date-time */
             createdAt: string;
+            createdBy: components["schemas"]["PersonRef"];
             createdByMemberId: string;
             /** Format: int32 */
             currentRevision: number;
@@ -5202,6 +5281,8 @@ export interface components {
             latestPublishedRevision: number | null;
             /** Format: date */
             nextReviewOn: string | null;
+            /** @description The owner by display name. */
+            owner: components["schemas"]["PersonRef"];
             ownerMemberId: string;
             /** Format: date-time */
             retiredAt: string | null;
@@ -5259,16 +5340,20 @@ export interface components {
         ProgramRisk: {
             /** Format: date-time */
             createdAt: string;
+            createdBy: components["schemas"]["PersonRef"];
             createdByMemberId: string;
             /** @description Check exceptions that name this risk as the one they accept, newest first. */
             exceptions: components["schemas"]["RiskException"][];
             id: string;
             impact: null | components["schemas"]["RiskLevel"];
             likelihood: null | components["schemas"]["RiskLevel"];
+            /** @description The owner by display name. */
+            owner: components["schemas"]["PersonRef"];
             ownerActive: boolean;
             ownerMemberId: string;
             /** Format: date-time */
             revisedAt: string;
+            revisedBy: components["schemas"]["PersonRef"];
             revisedByMemberId: string;
             /** Format: int32 */
             revision: number;
@@ -5512,12 +5597,14 @@ export interface components {
             dueOn?: string | null;
             dueReason?: string | null;
             kind: components["schemas"]["HistoryKind"];
+            /** @description On a closure by decision: the note recorded with it. */
+            note?: string | null;
             owner?: null | components["schemas"]["RemediationPerson"];
             /** Format: date-time */
             recordedAt: string;
             severity?: null | components["schemas"]["Severity"];
         };
-        /** @description A member by name; `active` is false once they left the workspace or its operator role. */
+        /** @description A member by name; `active` is false once they left the workspace. */
         RemediationPerson: {
             active: boolean;
             displayName: string;
@@ -5533,6 +5620,8 @@ export interface components {
             /** @description The check to open for this task, when the source is a check. */
             checkId?: string | null;
             closedBy?: null | components["schemas"]["ClosedBy"];
+            /** @description Why the task was closed, for a task closed by decision. */
+            closureNote?: string | null;
             /**
              * Format: date
              * @description The due date the severity gave by default; absent on GitHub scheduled-check tasks.
@@ -5570,6 +5659,7 @@ export interface components {
             targetName?: string | null;
             title: string;
             unowned: boolean;
+            vendor: null | components["schemas"]["VendorSource"];
             /** Format: date-time */
             verifiedAt?: string | null;
             verifiedBy?: null | components["schemas"]["RemediationPerson"];
@@ -5611,6 +5701,8 @@ export interface components {
             outcome: components["schemas"]["ReportOutcome"];
             /** Format: date-time */
             recordedAt: string;
+            /** @description The member who recorded the report, by display name. */
+            recordedBy: components["schemas"]["PersonRef"];
             recordedByMemberId: string;
             /** Format: int32 */
             revisionNumber: number;
@@ -5989,6 +6081,7 @@ export interface components {
             name: string;
             /** Format: date-time */
             revisedAt: string;
+            revisedBy: components["schemas"]["PersonRef"];
             revisedByMemberId: string;
             /** Format: int32 */
             revision: number;
@@ -6063,6 +6156,7 @@ export interface components {
         ScopePeriod: {
             /** Format: date-time */
             enteredAt: string;
+            enteredBy: components["schemas"]["PersonRef"];
             enteredByMemberId: string;
             entryReason: string | null;
             id: string;
@@ -6070,12 +6164,15 @@ export interface components {
             inScopeFrom: string;
             /** Format: date-time */
             retiredAt: string | null;
+            retiredBy: null | components["schemas"]["PersonRef"];
             retiredByMemberId: string | null;
             /** Format: date */
             retiredOn: string | null;
             retirementReason: string | null;
         };
         ScopeRegisterEntry: components["schemas"]["ScopeEntry"] & {
+            /** @description The member who recorded the entry, by display name. */
+            createdBy: components["schemas"]["PersonRef"];
             /**
              * Format: date
              * @description First UTC day of the latest in-scope period.
@@ -6099,6 +6196,7 @@ export interface components {
             retiredOn: string | null;
             /** Format: date-time */
             revisedAt: string;
+            revisedBy: components["schemas"]["PersonRef"];
             revisedByMemberId: string;
             /** Format: int32 */
             revision: number;
@@ -6187,7 +6285,7 @@ export interface components {
          *     a kind here (and to the `remediation_tasks_source` constraint) and calling [`open`].
          * @enum {string}
          */
-        SourceKind: "github_scheduled_check" | "connector_check" | "review_disposition" | "external_finding";
+        SourceKind: "github_scheduled_check" | "connector_check" | "review_disposition" | "external_finding" | "vendor_finding";
         StartLogin: {
             workspaceId: string;
         };
@@ -6239,6 +6337,7 @@ export interface components {
         StatementHeader: {
             /** Format: date-time */
             createdAt: string;
+            createdBy?: null | components["schemas"]["PersonRef"];
             createdByMemberId: string;
             /** Format: int32 */
             entryCount: number;
@@ -6534,8 +6633,8 @@ export interface components {
         };
         Vendor: {
             approvalConditions: string | null;
+            approvedBy: null | components["schemas"]["PersonRef"];
             approvedByMemberId: string | null;
-            approvedByName: string | null;
             /** Format: date */
             approvedOn: string | null;
             /** Format: date */
@@ -6568,14 +6667,16 @@ export interface components {
             name: string;
             /** Format: date */
             nextReviewOn: string | null;
+            /** @description The owner by display name. */
+            owner: components["schemas"]["PersonRef"];
             ownerMemberId: string;
-            ownerName: string | null;
             processingRole: components["schemas"]["ProcessingRole"];
             reviewState: components["schemas"]["ReviewState"];
             /** Format: date-time */
             revisedAt: string;
+            /** @description The member who recorded this revision, by display name. */
+            revisedBy: components["schemas"]["PersonRef"];
             revisedByMemberId: string;
-            revisedByName: string | null;
             /** Format: int32 */
             revision: number;
             service: string;
@@ -6629,6 +6730,7 @@ export interface components {
         VendorFinding: {
             description: string | null;
             id: string;
+            remediation: null | components["schemas"]["FindingRemediation"];
             /** @description Linked risk; null when none, or when the reader cannot open the risk register. */
             riskId: string | null;
             riskTitle: string | null;
@@ -6667,8 +6769,9 @@ export interface components {
             report: null | components["schemas"]["ExaminedDocument"];
             /** Format: date */
             reviewedOn: string;
+            /** @description The reviewer by display name. */
+            reviewer: components["schemas"]["PersonRef"];
             reviewerMemberId: string;
-            reviewerName: string | null;
             vendorId: string;
             /**
              * Format: int32
@@ -6692,6 +6795,16 @@ export interface components {
             access: components["schemas"]["Member"];
             nextBefore: string | null;
             revisions: components["schemas"]["Vendor"][];
+        };
+        /** @description The vendor review finding a task was opened from. */
+        VendorSource: {
+            findingId: string;
+            findingTitle: string;
+            reviewId: string;
+            /** Format: date */
+            reviewedOn: string;
+            vendorId: string;
+            vendorName: string;
         };
         /** @enum {string} */
         VendorStatus: "proposed" | "approved" | "in_use" | "ended";
@@ -18753,6 +18866,87 @@ export interface operations {
             };
         };
     };
+    closeRemediationTask: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Remediation task ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CloseRemediationTask"];
+            };
+        };
+        responses: {
+            /** @description Task closed by decision with the note, or replayed with the same note */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RemediationTask"];
+                };
+            };
+            /** @description Invalid request or a missing note */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin, session or operator role refused */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Task unavailable in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The source closes by a passing run or by fix evidence, or the task closed with another note */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Closure could not be recorded */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     recordRemediationFix: {
         parameters: {
             query?: never;
@@ -20425,7 +20619,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Up to 30 members of the active operator workspace with their display names, in ascending member ID order */
+            /** @description Up to 30 members of the active operator workspace with their display names and role, in ascending member ID order */
             200: {
                 headers: {
                     [name: string]: unknown;

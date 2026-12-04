@@ -236,7 +236,7 @@ export function OverviewRemediationSection({
                       </MetadataListItem>
                       <MetadataListItem label="Owner">
                         <VStack gap={0.5}>
-                          {ownerId && <RemediationOwner memberId={ownerId} currentMemberId={access.memberId} />}
+                          {ownerId && <RemediationOwner memberId={ownerId} viewer={access} />}
                           {ownerRemoved && (
                             <Text type="supporting" color="secondary">
                               Former operator removed

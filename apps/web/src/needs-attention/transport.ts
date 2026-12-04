@@ -5,6 +5,7 @@ import { isCheckId } from "../exception-readiness/transport";
 import { renewalHref } from "../check-exceptions/route";
 import type { components } from "../generated/schema";
 import { evidenceHref } from "../overview-workflow/workflowState";
+import { personOf } from "../people/personRecord";
 import { isProgramRecordId } from "../program-scope/transport";
 import { scopedControlHref } from "../scoped-control-evidence/transport";
 import { vendorHref } from "../vendors/route";
@@ -66,30 +67,34 @@ function decodeScopeEntries(value: unknown): AttentionRow["scopeEntries"] {
 function decodeRow(value: unknown): AttentionRow {
   if (!isRecord(value)) throw new ControlScopeError();
   const {
-    recordKind, id, label, ownerMemberId, ownerActive, ownerName, since, checkId, evidenceRevisionDigest, revision, sourceKind, sourceId,
+    recordKind, id, label, ownerMemberId, ownerActive, since, checkId, evidenceRevisionDigest, revision, sourceKind, sourceId,
+    vendorId,
   } = value;
   if (!recordKinds.includes(recordKind as AttentionRow["recordKind"]) || !isProgramRecordId(id) || !isText(label)
     || (ownerMemberId !== null && !isValidMemberId(ownerMemberId)) || typeof ownerActive !== "boolean"
-    || (ownerName !== null && typeof ownerName !== "string")
     || (since !== null && !isTime(since)) || (checkId !== null && !isCheckId(checkId))
     || (evidenceRevisionDigest !== null && (typeof evidenceRevisionDigest !== "string" || !digestPattern.test(evidenceRevisionDigest)))
     || (revision !== null && (typeof revision !== "number" || !Number.isSafeInteger(revision) || revision < 1))
-    || (sourceKind != null && typeof sourceKind !== "string") || (sourceId != null && typeof sourceId !== "string")) {
+    || (sourceKind != null && typeof sourceKind !== "string") || (sourceId != null && typeof sourceId !== "string")
+    || (vendorId != null && typeof vendorId !== "string")) {
     throw new ControlScopeError();
   }
+  const owner = personOf(value.owner, ownerMemberId);
+  if (owner === undefined) throw new ControlScopeError();
   return {
     recordKind: recordKind as AttentionRow["recordKind"],
     id,
     label,
     ownerMemberId,
     ownerActive,
-    ownerName,
+    owner,
     since,
     checkId,
     evidenceRevisionDigest,
     revision,
     sourceKind: (sourceKind as AttentionRow["sourceKind"]) ?? null,
     sourceId: (sourceId as string | null | undefined) ?? null,
+    vendorId: (vendorId as string | null | undefined) ?? null,
     scopeEntries: decodeScopeEntries(value.scopeEntries),
   };
 }
@@ -135,7 +140,7 @@ export function attentionRowHref(row: AttentionRow): string | undefined {
     case "exception":
       return row.checkId ? renewalHref(row.checkId, row.id) : views.evidence.href;
     case "remediation":
-      return row.checkId ? evidenceHref(row.checkId) : undefined;
+      return row.checkId ? evidenceHref(row.checkId) : row.vendorId ? vendorHref(row.vendorId, row.id) : undefined;
     case "follow_up":
       return row.checkId ? evidenceHref(row.checkId) : views.evidence.href;
     case "risk":

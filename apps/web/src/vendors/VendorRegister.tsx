@@ -22,6 +22,7 @@ import type { ApiError, WorkspaceAccess } from "../api";
 import { useIsNarrow } from "../my-work/useIsNarrow";
 import { DateText } from "../ui/DateText";
 import { PageHeader } from "../ui/PageHeader";
+import { personInSentence } from "../program-scope/ScopeRecords";
 import { Person } from "../ui/Person";
 import { buildVendorSearch, parseVendorRoute, type VendorRoute, type VendorTab } from "./route";
 import {
@@ -45,7 +46,8 @@ import {
   VendorFormDrawer,
   type VendorTask,
 } from "./VendorDrawers";
-import { CertificateText, person, ReviewDue, VendorOwner, VendorStatusText } from "./VendorFacts";
+import { FindingRemediation } from "./FindingRemediation";
+import { CertificateText, ReviewDue, VendorOwner, VendorStatusText } from "./VendorFacts";
 import { History } from "./VendorHistory";
 
 function todayUtc() {
@@ -97,7 +99,8 @@ export default function VendorRegister({ access, search, onNavigateSearch, onAcc
   if (route.vendorId) {
     return (
       <SizeProvider value="lg">
-        <VendorRecord route={route} state={vm.detail} operator={operator} onTask={setTask} onRetry={vm.reload}
+        <VendorRecord route={route} state={vm.detail} access={access} onTask={setTask} onRetry={vm.reload}
+          onSaved={(message) => saved(message)}
           onBack={() => navigate({ vendorId: null })} onTab={(tab) => navigate({ tab }, true)}
           onAccessChange={onAccessChange} />
         {drawer}
@@ -136,7 +139,7 @@ function VendorList({ route, state, operator, loadingMore, onRetry, onMore, onOp
       <VStack gap={1}>
         <Link href={`?${new URLSearchParams({ view: "vendors", vendor: vendor.id })}`}
           onClick={(event) => { event.preventDefault(); onOpen(vendor.id); }}>{vendor.name}</Link>
-        <Text type="supporting">{[vendor.ownerName ?? "Name not set", vendor.tier ? `${tierLabels[vendor.tier]} tier` : "No tier"].join(" · ")}</Text>
+        <Text type="supporting">{[personInSentence(vendor.owner), vendor.tier ? `${tierLabels[vendor.tier]} tier` : "No tier"].join(" · ")}</Text>
         <VendorStatusText status={vendor.status} />
         <ReviewDue vendor={vendor} prefix="Next review" />
       </VStack>
@@ -227,20 +230,25 @@ const primaryLabels: Partial<Record<VendorTask, string>> = {
   review: "Record review",
 };
 
-function VendorRecord({ route, state, operator, onTask, onRetry, onBack, onTab, onAccessChange }: {
+function VendorRecord({ route, state, access, onTask, onRetry, onSaved, onBack, onTab, onAccessChange }: {
   route: VendorRoute;
   state: ReturnType<typeof useVendors>["detail"];
-  operator: boolean;
+  access: WorkspaceAccess;
   onTask: (task: VendorTask) => void;
   onRetry: () => void;
+  onSaved: (message: string) => void;
   onBack: () => void;
   onTab: (tab: VendorTab) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
   const heading = useRef<HTMLHeadingElement>(null);
+  const operator = access.role === "operator";
   const detail = state.data;
   const vendorId = detail?.vendor.id;
-  useEffect(() => { if (vendorId) heading.current?.focus(); }, [vendorId]);
+  // A link to a remediation item brings that item into view; the heading takes focus otherwise.
+  const itemShown = !!route.item && !!detail?.reviews.some((review) =>
+    review.findings.some((finding) => finding.remediation?.id === route.item));
+  useEffect(() => { if (vendorId && !itemShown) heading.current?.focus(); }, [vendorId, itemShown]);
   const crumbs = (
     <Breadcrumbs label="Vendor navigation">
       <BreadcrumbItem href={buildVendorSearch({ ...route, vendorId: null })}
@@ -308,7 +316,10 @@ function VendorRecord({ route, state, operator, onTask, onRetry, onBack, onTab, 
         <Tab value="details" label="Details" />
         <Tab value="history" label="History" />
       </TabList>
-      {route.tab === "reviews" && <Reviews detail={detail} operator={operator} onRecord={() => onTask(vendor.tier ? "review" : "tier")} />}
+      {route.tab === "reviews" && (
+        <Reviews detail={detail} access={access} item={route.item} onRecord={() => onTask(vendor.tier ? "review" : "tier")}
+          onSaved={onSaved} onAccessChange={onAccessChange} />
+      )}
       {route.tab === "details" && <Details vendor={vendor} tiering={detail.tiering} />}
       {route.tab === "history" && (
         <History key={`${vendor.id}:${vendor.revision}`} vendorId={vendor.id} revisions={detail.revisions}
@@ -318,7 +329,15 @@ function VendorRecord({ route, state, operator, onTask, onRetry, onBack, onTab, 
   );
 }
 
-function Reviews({ detail, operator, onRecord }: { detail: VendorDetail; operator: boolean; onRecord: () => void }) {
+function Reviews({ detail, access, item, onRecord, onSaved, onAccessChange }: {
+  detail: VendorDetail;
+  access: WorkspaceAccess;
+  item: string | null;
+  onRecord: () => void;
+  onSaved: (message: string) => void;
+  onAccessChange: (error?: ApiError) => void;
+}) {
+  const operator = access.role === "operator";
   if (detail.reviews.length === 0) {
     return (
       <EmptyState headingLevel={2} title="No reviews yet"
@@ -329,12 +348,21 @@ function Reviews({ detail, operator, onRecord }: { detail: VendorDetail; operato
   }
   return (
     <List aria-label="Reviews" hasDividers>
-      {detail.reviews.map((review) => <ReviewItem key={review.id} review={review} />)}
+      {detail.reviews.map((review) => (
+        <ReviewItem key={review.id} review={review} access={access} item={item} onSaved={onSaved}
+          onAccessChange={onAccessChange} />
+      ))}
     </List>
   );
 }
 
-function ReviewItem({ review }: { review: VendorReview }) {
+function ReviewItem({ review, access, item, onSaved, onAccessChange }: {
+  review: VendorReview;
+  access: WorkspaceAccess;
+  item: string | null;
+  onSaved: (message: string) => void;
+  onAccessChange: (error?: ApiError) => void;
+}) {
   const examined = [
     review.report && `Report: ${review.report.title}, version ${review.report.version}`,
     review.questionnaire && `Questionnaire: ${review.questionnaire.title}, version ${review.questionnaire.version}`,
@@ -349,7 +377,7 @@ function ReviewItem({ review }: { review: VendorReview }) {
       )}
       description={(
         <VStack gap={2}>
-          <Person person={person(review.reviewerMemberId, review.reviewerName)} secondary="Reviewer" />
+          <Person person={review.reviewer} secondary="Reviewer" />
           {examined.map((line) => <Text key={line}>{line}</Text>)}
           {review.certificate && (
             <Text>Certificate: {review.certificate.name}, expires <DateText value={review.certificate.expiresOn} /></Text>
@@ -364,13 +392,11 @@ function ReviewItem({ review }: { review: VendorReview }) {
             && <Text color="secondary">Nothing examined was recorded.</Text>}
           {review.decisionNotes && <Text>{review.decisionNotes}</Text>}
           {review.findings.length > 0 && (
-            <VStack gap={1}>
+            <VStack gap={2}>
               <Heading level={4}>Findings</Heading>
               {review.findings.map((finding) => (
-                <Text key={finding.id}>
-                  {finding.title}
-                  {finding.riskTitle && <Text type="supporting" color="secondary"> · Risk: {finding.riskTitle}</Text>}
-                </Text>
+                <FindingRemediation key={finding.id} finding={finding} access={access} linked={item}
+                  onSaved={onSaved} onAccessChange={onAccessChange} />
               ))}
             </VStack>
           )}
@@ -400,9 +426,9 @@ function Details({ vendor, tiering }: { vendor: Vendor; tiering: Tiering }) {
       </MetadataListItem>
       {answers.map((item) => <MetadataListItem key={item.question} label={item.question}>{item.answer}</MetadataListItem>)}
       <MetadataListItem label="Approval">
-        {vendor.approvedOn && vendor.approvedByMemberId ? (
+        {vendor.approvedOn && vendor.approvedBy ? (
           <VStack gap={1}>
-            <Person person={person(vendor.approvedByMemberId, vendor.approvedByName)} secondary="Approver" />
+            <Person person={vendor.approvedBy} secondary="Approver" />
             <Text>Approved <DateText value={vendor.approvedOn} />{vendor.approvalConditions ? `: ${vendor.approvalConditions}` : ""}</Text>
           </VStack>
         ) : "Not approved yet"}

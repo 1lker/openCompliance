@@ -1,6 +1,7 @@
 //! Remediation tasks for every source of a failed check or finding: owner, due date fixed when
-//! recorded, and closure by a later complete passing run of the same subject (automated sources)
-//! or by a recorded fix with an evidence document (other sources).
+//! recorded, and closure by a later complete passing run of the same subject (automated sources),
+//! by a recorded fix with an evidence document (findings and noted exceptions), or by an
+//! operator's decision with a note (vendor findings).
 
 use axum::{
     Json,
@@ -53,7 +54,7 @@ pub(crate) struct AssignRemediationTask {
     member_id: String,
     request_id: String,
     source_kind: SourceKind,
-    /// The failed check, the check with the noted exception, or the finding.
+    /// The failed check, the check with the noted exception, the finding, or the vendor finding.
     source_id: String,
     owner_member_id: String,
     /// How urgent the fix is. Fixed when the task is first recorded.
@@ -80,6 +81,15 @@ pub(crate) struct RecordRemediationFix {
     /// Evidence document of the fix.
     document_id: String,
     document_version: i32,
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct CloseRemediationTask {
+    workspace_id: String,
+    member_id: String,
+    /// Why the task can close, up to 2,000 characters.
+    note: String,
 }
 
 #[utoipa::path(
@@ -252,6 +262,38 @@ pub(crate) async fn fix(
     Ok(Json(task))
 }
 
+#[utoipa::path(
+    post, path = "/api/remediations/{id}/close", operation_id = "closeRemediationTask",
+    params(("id" = String, Path, description = "Remediation task ID")),
+    request_body = CloseRemediationTask,
+    responses(
+        (status = 200, description = "Task closed by decision with the note, or replayed with the same note", body = RemediationTask),
+        (status = 400, description = "Invalid request or a missing note", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Origin, session or operator role refused", body = ApiError),
+        (status = 404, description = "Task unavailable in this workspace", body = ApiError),
+        (status = 409, description = "The source closes by a passing run or by fix evidence, or the task closed with another note", body = ApiError),
+        (status = 500, description = "Closure could not be recorded", body = ApiError)
+    )
+)]
+pub(crate) async fn close(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+    input: Result<Json<CloseRemediationTask>, JsonRejection>,
+) -> Result<Json<RemediationTask>, ApiFailure> {
+    let Json(input) = input.map_err(|_| invalid_request())?;
+    let id = positive_id(&id)?;
+    let note = text(&input.note, TEXT_MAX)?;
+    let (mut tx, member) =
+        mutation(&state, &headers, &input.workspace_id, &input.member_id).await?;
+    let task = store::close(&mut tx, &member, id, &note)
+        .await
+        .map_err(store_error)?;
+    tx.commit().await.map_err(access::unavailable)?;
+    Ok(Json(task))
+}
+
 async fn mutation(
     state: &AppState,
     headers: &HeaderMap,
@@ -298,4 +340,4 @@ fn store_error(error: store::Error) -> ApiFailure {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

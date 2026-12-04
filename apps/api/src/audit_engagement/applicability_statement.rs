@@ -64,7 +64,7 @@ async fn selected_header(
     member: &Member,
     statement_id: i64,
 ) -> Result<StatementHeader, ApiFailure> {
-    let header = read_header(connection, member, statement_id).await?;
+    let header = read_header(connection, member, statement_id, true).await?;
     require_complete_header(&header)?;
     Ok(header)
 }

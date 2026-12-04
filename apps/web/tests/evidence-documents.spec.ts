@@ -4,8 +4,10 @@ import type { WorkspaceAccess } from "../src/api";
 import type { DocumentVersion, EvidenceDocument } from "../src/evidence-documents/transport";
 import { scanAccessibility } from "./support/accessibility";
 import { routeChecks } from "./support/checkRoutes";
+import { person } from "./support/people";
 
 const operator = { workspaceId: "northwind", memberId: "priya-shah", role: "operator" } satisfies WorkspaceAccess;
+const names: Record<string, string> = { "priya-shah": "Priya Shah", "alex-kim": "Alex Kim" };
 const reviewer = { workspaceId: "northwind", memberId: "external-auditor", role: "reviewer" } satisfies WorkspaceAccess;
 const limits = { maxBytes: 8 * 1024 * 1024, contentTypes: ["application/pdf", "image/png", "image/jpeg", "text/plain", "text/csv"] };
 const documentsPath = /\/api\/documents(?:\?|$)/;
@@ -44,6 +46,7 @@ function documentApi(page: Page) {
       contentType: request.headers()["content-type"] ?? "",
       fileName: url.searchParams.get("fileName") ?? "",
       uploadedByMemberId: operator.memberId,
+      uploadedBy: person(operator.memberId, "Priya Shah"),
       uploadedAt: `2026-12-0${history.length + 2}T09:00:00Z`,
     };
     history.unshift(version);
@@ -55,7 +58,9 @@ function documentApi(page: Page) {
         title: url.searchParams.get("title") ?? "",
         classification: url.searchParams.get("classification") as EvidenceDocument["classification"],
         ownerMemberId: url.searchParams.get("ownerMemberId") ?? "",
+        owner: person(url.searchParams.get("ownerMemberId") ?? "", names[url.searchParams.get("ownerMemberId") ?? ""] ?? ""),
         createdByMemberId: operator.memberId,
+        createdBy: person(operator.memberId, "Priya Shah"),
         createdAt: version.uploadedAt,
         versionCount: 0,
         currentVersion: version,
@@ -231,6 +236,7 @@ function version(number: number): DocumentVersion {
     contentType: "application/pdf",
     fileName: `Access review r${number}.pdf`,
     uploadedByMemberId: operator.memberId,
+    uploadedBy: person(operator.memberId, "Priya Shah"),
     uploadedAt: `2026-12-0${number}T09:00:00Z`,
   };
 }
@@ -240,7 +246,9 @@ const reviewedDocument: EvidenceDocument = {
   title: "Access review",
   classification: "confidential",
   ownerMemberId: operator.memberId,
+  owner: person(operator.memberId, "Priya Shah"),
   createdByMemberId: operator.memberId,
+  createdBy: person(operator.memberId, "Priya Shah"),
   createdAt: "2026-12-01T09:00:00Z",
   versionCount: 5,
   currentVersion: version(5),

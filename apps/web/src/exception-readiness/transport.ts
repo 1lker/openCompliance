@@ -2,6 +2,7 @@ import type { WorkspaceAccess } from "../api";
 import { isValidMemberId } from "../assignment-members/transport";
 import { ControlScopeError, requestControlResponse } from "../controls/transport";
 import type { components, paths } from "../generated/schema";
+import { personOf } from "../people/personRecord";
 import { isProgramRecordId } from "../program-scope/transport";
 
 type Schemas = components["schemas"];
@@ -70,10 +71,11 @@ function openState(state: ExceptionRow["state"]) {
 }
 
 function decodeRow(value: unknown, scope: ExceptionScope, asOf: string): ExceptionRow {
-  const { checkTitle, evidenceRevisionDigest, ownerMemberId, ownerActive, pinnedCheckResult, state, recordedDecision, hasVerifiedRetest } = record(value);
+  const { checkTitle, evidenceRevisionDigest, ownerMemberId, owner: rawOwner, ownerActive, pinnedCheckResult, state, recordedDecision, hasVerifiedRetest } = record(value);
   const cursor = decodeCursor(value);
+  const owner = personOf(rawOwner, typeof ownerMemberId === "string" ? ownerMemberId : null);
   if (typeof checkTitle !== "string" || !checkTitle.trim() || checkTitle.includes("\0") || typeof evidenceRevisionDigest !== "string"
-    || !digestPattern.test(evidenceRevisionDigest) || !isValidMemberId(ownerMemberId) || typeof ownerActive !== "boolean"
+    || !digestPattern.test(evidenceRevisionDigest) || !isValidMemberId(ownerMemberId) || !owner || typeof ownerActive !== "boolean"
     || pinnedCheckResult !== "failed" || typeof hasVerifiedRetest !== "boolean"
     || (state !== "pending" && state !== "approved" && state !== "rejected" && state !== "expired")
     || (recordedDecision !== null && recordedDecision !== "approved" && recordedDecision !== "rejected")) throw new ControlScopeError();
@@ -81,7 +83,7 @@ function decodeRow(value: unknown, scope: ExceptionScope, asOf: string): Excepti
   if ((scope === "open") !== openState(state) || (openState(state) && expired) || (state === "expired" && !expired)
     || (state === "pending" && recordedDecision !== null) || (state === "approved" && recordedDecision !== "approved")
     || ((state === "rejected") !== (recordedDecision === "rejected"))) throw new ControlScopeError();
-  return { ...cursor, checkTitle, evidenceRevisionDigest, ownerMemberId, ownerActive, pinnedCheckResult, state, recordedDecision, hasVerifiedRetest };
+  return { ...cursor, checkTitle, evidenceRevisionDigest, ownerMemberId, owner, ownerActive, pinnedCheckResult, state, recordedDecision, hasVerifiedRetest };
 }
 
 function scopeTotal(scope: ExceptionScope, counts: Counts) {

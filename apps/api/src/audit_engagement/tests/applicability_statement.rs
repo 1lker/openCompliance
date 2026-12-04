@@ -1,4 +1,5 @@
 use super::*;
+use crate::control_register::applicability_statements::export::exported_header;
 
 const STATEMENTS: &str = "/api/program/applicability-statements";
 
@@ -151,7 +152,10 @@ async fn audit_statement_is_explicitly_granted_retained_and_exported() {
         assert_eq!(call(&app, &read, denied, None).await, hidden);
     }
     let (_, detail) = call(&app, &root, &reviewer, None).await;
-    assert_eq!(&detail["applicabilityStatement"], statement);
+    assert_eq!(
+        detail["applicabilityStatement"],
+        crate::people::without_status(statement)
+    );
     assert_eq!(detail["selections"], json!([]));
 
     let check_id = capture(&pool, &workspace, 14, Some("2026-01-08T12:00:00Z")).await;
@@ -223,7 +227,7 @@ async fn audit_statement_is_explicitly_granted_retained_and_exported() {
     assert_eq!(status, StatusCode::OK, "{exported}");
     assert_eq!(
         exported["applicabilityStatement"],
-        json!({"formatVersion":1,"statement":statement,"entries":rows})
+        json!({"formatVersion":1,"statement":exported_header(statement),"entries":rows})
     );
     assert_eq!(exported["checks"], json!([]));
     assert_eq!(exported["reports"], json!([]));

@@ -14900,6 +14900,107 @@
         }
       }
     },
+    "/api/remediations/{id}/close": {
+      "post": {
+        "tags": [
+          "remediation_tasks"
+        ],
+        "operationId": "closeRemediationTask",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Remediation task ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CloseRemediationTask"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Task closed by decision with the note, or replayed with the same note",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemediationTask"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or a missing note",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, session or operator role refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Task unavailable in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The source closes by a passing run or by fix evidence, or the task closed with another note",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Closure could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/remediations/{id}/fix": {
       "post": {
         "tags": [
@@ -16921,7 +17022,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Up to 30 members of the active operator workspace with their display names, in ascending member ID order",
+            "description": "Up to 30 members of the active operator workspace with their display names and role, in ascending member ID order",
             "content": {
               "application/json": {
                 "schema": {
@@ -17478,7 +17579,10 @@
           "auditEngagementId",
           "auditItemId",
           "controlId",
-          "controlRevision"
+          "controlRevision",
+          "member",
+          "actor",
+          "previousMember"
         ],
         "properties": {
           "accessChangeReason": {
@@ -17495,6 +17599,17 @@
             ],
             "format": "date",
             "description": "New last UTC date of audit team access, for an extension."
+          },
+          "actor": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PersonRef",
+                "description": "The operator who made a membership change, by display name."
+              }
+            ]
           },
           "actorMemberId": {
             "type": [
@@ -17572,6 +17687,10 @@
           "kind": {
             "type": "string"
           },
+          "member": {
+            "$ref": "#/components/schemas/PersonRef",
+            "description": "The recorded member by display name."
+          },
           "memberId": {
             "type": "string",
             "description": "Recorded member. For access issuance and revocation this is the affected member."
@@ -17588,6 +17707,17 @@
               "null"
             ],
             "format": "int32"
+          },
+          "previousMember": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PersonRef",
+                "description": "The member whose session an example role switch ended, by display name."
+              }
+            ]
           },
           "previousMemberId": {
             "type": [
@@ -18141,7 +18271,7 @@
           },
           "sourceId": {
             "type": "string",
-            "description": "The failed check, the check with the noted exception, or the finding."
+            "description": "The failed check, the check with the noted exception, the finding, or the vendor finding."
           },
           "sourceKind": {
             "$ref": "#/components/schemas/SourceKind"
@@ -18221,7 +18351,8 @@
         "description": "A member offered in the picker, by display name (empty when the member has not set one).",
         "required": [
           "memberId",
-          "displayName"
+          "displayName",
+          "role"
         ],
         "properties": {
           "displayName": {
@@ -18229,6 +18360,9 @@
           },
           "memberId": {
             "type": "string"
+          },
+          "role": {
+            "$ref": "#/components/schemas/Role"
           }
         }
       },
@@ -18500,7 +18634,7 @@
           "label",
           "ownerMemberId",
           "ownerActive",
-          "ownerName",
+          "owner",
           "since",
           "checkId",
           "evidenceRevisionDigest",
@@ -18527,6 +18661,17 @@
           "label": {
             "type": "string"
           },
+          "owner": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PersonRef",
+                "description": "The owner by display name; null when the record has no owner."
+              }
+            ]
+          },
           "ownerActive": {
             "type": "boolean",
             "description": "Whether the owner is a current operator of this workspace."
@@ -18537,13 +18682,6 @@
               "null"
             ],
             "description": "Owner recorded on the record; null when the record has no owner."
-          },
-          "ownerName": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "Display name of the owner from their member profile; null when none is recorded."
           },
           "recordKind": {
             "$ref": "#/components/schemas/AttentionRecordKind"
@@ -18585,6 +18723,13 @@
                 "description": "Source kind of a remediation task."
               }
             ]
+          },
+          "vendorId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The vendor whose review finding a remediation task was opened from."
           }
         }
       },
@@ -18685,6 +18830,17 @@
             "type": "string",
             "format": "date-time"
           },
+          "createdBy": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PersonRef",
+                "description": "The creator by display name. People by name are left out of the handoff export, which\nkeeps its format."
+              }
+            ]
+          },
           "createdByDisplayName": {
             "type": [
               "string",
@@ -18744,6 +18900,16 @@
               "null"
             ],
             "format": "date-time"
+          },
+          "revokedBy": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PersonRef"
+              }
+            ]
           },
           "revokedByDisplayName": {
             "type": [
@@ -18977,6 +19143,17 @@
           "recordedAt"
         ],
         "properties": {
+          "author": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PersonRef",
+                "description": "The author by display name; left out of the handoff export, which keeps its format."
+              }
+            ]
+          },
           "authorDisplayName": {
             "type": [
               "string",
@@ -19536,7 +19713,9 @@
           "id",
           "checkId",
           "ownerMemberId",
+          "owner",
           "proposedByMemberId",
+          "proposedBy",
           "proposedAt",
           "reason",
           "expiresAt",
@@ -19575,12 +19754,18 @@
           "id": {
             "type": "string"
           },
+          "owner": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
           "ownerMemberId": {
             "type": "string"
           },
           "proposedAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "proposedBy": {
+            "$ref": "#/components/schemas/PersonRef"
           },
           "proposedByMemberId": {
             "type": "string"
@@ -19835,11 +20020,33 @@
           "restricted"
         ]
       },
+      "CloseRemediationTask": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "note"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string",
+            "description": "Why the task can close, up to 2,000 characters."
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "ClosedBy": {
         "type": "string",
         "enum": [
           "run",
-          "evidence"
+          "evidence",
+          "decision"
         ]
       },
       "CollectionCadence": {
@@ -20089,7 +20296,7 @@
             "format": "date-time"
           },
           "by": {
-            "$ref": "#/components/schemas/ConnectorPerson"
+            "$ref": "#/components/schemas/PersonRef"
           }
         }
       },
@@ -20254,25 +20461,6 @@
           }
         }
       },
-      "ConnectorPerson": {
-        "type": "object",
-        "required": [
-          "id",
-          "displayName",
-          "active"
-        ],
-        "properties": {
-          "active": {
-            "type": "boolean"
-          },
-          "displayName": {
-            "type": "string"
-          },
-          "id": {
-            "type": "string"
-          }
-        }
-      },
       "ConnectorProvider": {
         "type": "string",
         "enum": [
@@ -20426,6 +20614,7 @@
               "revision",
               "revisedByMemberId",
               "revisedAt",
+              "revisedBy",
               "ownerActive",
               "owner"
             ],
@@ -20437,6 +20626,17 @@
               "createdByMemberId": {
                 "type": "string"
               },
+              "evidenceAssignee": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/PersonRef",
+                    "description": "The evidence assignee by display name, when the control names one."
+                  }
+                ]
+              },
               "id": {
                 "type": "string"
               },
@@ -20445,11 +20645,16 @@
                 "description": "The owner by display name."
               },
               "ownerActive": {
-                "type": "boolean"
+                "type": "boolean",
+                "description": "Whether the owner may still own controls: an operator of this workspace."
               },
               "revisedAt": {
                 "type": "string",
                 "format": "date-time"
+              },
+              "revisedBy": {
+                "$ref": "#/components/schemas/PersonRef",
+                "description": "The member who recorded this revision."
               },
               "revisedByMemberId": {
                 "type": "string"
@@ -20893,7 +21098,7 @@
             "format": "date-time"
           },
           "owner": {
-            "$ref": "#/components/schemas/RemediationPerson"
+            "$ref": "#/components/schemas/PersonRef"
           },
           "reason": {
             "type": "string"
@@ -21581,6 +21786,8 @@
           "ownerMemberId",
           "createdByMemberId",
           "createdAt",
+          "owner",
+          "createdBy",
           "versionCount",
           "currentVersion"
         ],
@@ -21592,6 +21799,9 @@
             "type": "string",
             "format": "date-time"
           },
+          "createdBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
           "createdByMemberId": {
             "type": "string"
           },
@@ -21600,6 +21810,10 @@
           },
           "id": {
             "type": "string"
+          },
+          "owner": {
+            "$ref": "#/components/schemas/PersonRef",
+            "description": "The owner by display name."
           },
           "ownerMemberId": {
             "type": "string"
@@ -21859,7 +22073,8 @@
           "contentType",
           "fileName",
           "uploadedByMemberId",
-          "uploadedAt"
+          "uploadedAt",
+          "uploadedBy"
         ],
         "properties": {
           "contentType": {
@@ -21879,6 +22094,9 @@
           "uploadedAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "uploadedBy": {
+            "$ref": "#/components/schemas/PersonRef"
           },
           "uploadedByMemberId": {
             "type": "string"
@@ -22814,12 +23032,16 @@
           "decision",
           "reason",
           "decidedByMemberId",
+          "decidedBy",
           "decidedAt"
         ],
         "properties": {
           "decidedAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "decidedBy": {
+            "$ref": "#/components/schemas/PersonRef"
           },
           "decidedByMemberId": {
             "type": "string"
@@ -22938,6 +23160,7 @@
           "evidenceRevisionDigest",
           "pinnedCheckResult",
           "ownerMemberId",
+          "owner",
           "ownerActive",
           "expiresAt",
           "state",
@@ -22963,6 +23186,10 @@
           },
           "hasVerifiedRetest": {
             "type": "boolean"
+          },
+          "owner": {
+            "$ref": "#/components/schemas/PersonRef",
+            "description": "The owner by display name. Whether they are still a member of the workspace is\n`owner.active`; `ownerActive` is whether they are still an operator."
           },
           "ownerActive": {
             "type": "boolean"
@@ -23186,12 +23413,18 @@
           "createdByMemberId",
           "testerMemberId",
           "remediationOwnerMemberId",
-          "createdAt"
+          "createdAt",
+          "createdBy",
+          "tester",
+          "remediationOwner"
         ],
         "properties": {
           "createdAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "createdBy": {
+            "$ref": "#/components/schemas/PersonRef"
           },
           "createdByMemberId": {
             "type": "string"
@@ -23199,11 +23432,19 @@
           "id": {
             "type": "string"
           },
+          "remediationOwner": {
+            "$ref": "#/components/schemas/PersonRef",
+            "description": "The remediation owner by display name."
+          },
           "remediationOwnerMemberId": {
             "type": "string"
           },
           "scope": {
             "type": "string"
+          },
+          "tester": {
+            "$ref": "#/components/schemas/PersonRef",
+            "description": "The tester by display name."
           },
           "testerMemberId": {
             "type": "string"
@@ -23299,6 +23540,70 @@
               "string",
               "null"
             ]
+          }
+        }
+      },
+      "FindingRemediation": {
+        "type": "object",
+        "description": "The task a vendor finding opened, as the finding shows it.",
+        "required": [
+          "id",
+          "status",
+          "owner",
+          "unowned",
+          "severity",
+          "dueOn",
+          "overdue",
+          "closureNote"
+        ],
+        "properties": {
+          "closureNote": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "dueOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "id": {
+            "type": "string"
+          },
+          "overdue": {
+            "type": "boolean"
+          },
+          "owner": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PersonRef",
+                "description": "The owner by display name; `active` (still a member of the workspace) is sent to\noperators only."
+              }
+            ]
+          },
+          "severity": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Severity",
+                "description": "Fixed when the item was opened; a new owner is recorded under the same severity."
+              }
+            ]
+          },
+          "status": {
+            "$ref": "#/components/schemas/RemediationTaskStatus"
+          },
+          "unowned": {
+            "type": "boolean",
+            "description": "True when the owner is no longer a current operator, so the item needs a new owner."
           }
         }
       },
@@ -25682,11 +25987,16 @@
           "prompt",
           "assigneeMemberId",
           "assigneeActive",
+          "assignee",
           "dueOn",
           "requestedAt",
           "requestedByMemberId"
         ],
         "properties": {
+          "assignee": {
+            "$ref": "#/components/schemas/PersonRef",
+            "description": "The assignee; `active` is whether they are still an active operator."
+          },
           "assigneeActive": {
             "type": "boolean"
           },
@@ -26228,14 +26538,15 @@
       },
       "PersonRef": {
         "type": "object",
+        "description": "A person a record names (owner, reviewer, recorder, actor, ...). `displayName` is empty when\nthe member never set one.",
         "required": [
           "id",
-          "displayName",
-          "active"
+          "displayName"
         ],
         "properties": {
           "active": {
-            "type": "boolean"
+            "type": "boolean",
+            "description": "Whether the member still belongs to this workspace, in any role. Whether they may still\nown or be assigned work is a separate field of the record. Sent to operators only."
           },
           "displayName": {
             "type": "string"
@@ -26320,6 +26631,7 @@
           "title",
           "publishedAt",
           "recipientMemberId",
+          "recipient",
           "assignedAt",
           "active",
           "acknowledgedAt"
@@ -26348,6 +26660,10 @@
           "publishedAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "recipient": {
+            "$ref": "#/components/schemas/PersonRef",
+            "description": "The recipient by display name."
           },
           "recipientMemberId": {
             "type": "string"
@@ -26555,6 +26871,7 @@
         "required": [
           "publishedAt",
           "publishedByMemberId",
+          "publishedBy",
           "effectiveFrom",
           "nextReviewOn",
           "supersedesRevision",
@@ -26580,6 +26897,9 @@
             "type": "string",
             "format": "date-time"
           },
+          "publishedBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
           "publishedByMemberId": {
             "type": "string"
           },
@@ -26599,6 +26919,7 @@
           "reason",
           "reviewedAt",
           "reviewedByMemberId",
+          "reviewedBy",
           "singleOperator"
         ],
         "properties": {
@@ -26611,6 +26932,10 @@
           "reviewedAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "reviewedBy": {
+            "$ref": "#/components/schemas/PersonRef",
+            "description": "The approver by display name."
           },
           "reviewedByMemberId": {
             "type": "string"
@@ -26637,6 +26962,7 @@
           "content",
           "createdAt",
           "createdByMemberId",
+          "createdBy",
           "state",
           "change",
           "submission",
@@ -26660,6 +26986,10 @@
           "createdAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "createdBy": {
+            "$ref": "#/components/schemas/PersonRef",
+            "description": "The author by display name."
           },
           "createdByMemberId": {
             "type": "string"
@@ -26753,12 +27083,16 @@
         "type": "object",
         "required": [
           "submittedAt",
-          "submittedByMemberId"
+          "submittedByMemberId",
+          "submittedBy"
         ],
         "properties": {
           "submittedAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "submittedBy": {
+            "$ref": "#/components/schemas/PersonRef"
           },
           "submittedByMemberId": {
             "type": "string"
@@ -26777,6 +27111,8 @@
           "createdAt",
           "createdByMemberId",
           "ownerMemberId",
+          "owner",
+          "createdBy",
           "reviewIntervalMonths",
           "inForceRevision",
           "effectiveFrom",
@@ -26788,6 +27124,9 @@
           "createdAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "createdBy": {
+            "$ref": "#/components/schemas/PersonRef"
           },
           "createdByMemberId": {
             "type": "string"
@@ -26836,6 +27175,10 @@
               "null"
             ],
             "format": "date"
+          },
+          "owner": {
+            "$ref": "#/components/schemas/PersonRef",
+            "description": "The owner by display name."
           },
           "ownerMemberId": {
             "type": "string"
@@ -27044,12 +27387,18 @@
           "revision",
           "revisedAt",
           "revisedByMemberId",
+          "owner",
+          "createdBy",
+          "revisedBy",
           "exceptions"
         ],
         "properties": {
           "createdAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "createdBy": {
+            "$ref": "#/components/schemas/PersonRef"
           },
           "createdByMemberId": {
             "type": "string"
@@ -27084,6 +27433,10 @@
               }
             ]
           },
+          "owner": {
+            "$ref": "#/components/schemas/PersonRef",
+            "description": "The owner by display name."
+          },
           "ownerActive": {
             "type": "boolean"
           },
@@ -27093,6 +27446,9 @@
           "revisedAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "revisedBy": {
+            "$ref": "#/components/schemas/PersonRef"
           },
           "revisedByMemberId": {
             "type": "string"
@@ -27987,6 +28343,13 @@
           "kind": {
             "$ref": "#/components/schemas/HistoryKind"
           },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "On a closure by decision: the note recorded with it."
+          },
           "owner": {
             "oneOf": [
               {
@@ -28016,7 +28379,7 @@
       },
       "RemediationPerson": {
         "type": "object",
-        "description": "A member by name; `active` is false once they left the workspace or its operator role.",
+        "description": "A member by name; `active` is false once they left the workspace.",
         "required": [
           "id",
           "displayName",
@@ -28073,6 +28436,7 @@
           "unowned",
           "overdue",
           "status",
+          "vendor",
           "history"
         ],
         "properties": {
@@ -28092,6 +28456,13 @@
                 "$ref": "#/components/schemas/ClosedBy"
               }
             ]
+          },
+          "closureNote": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why the task was closed, for a task closed by decision."
           },
           "defaultDueOn": {
             "type": [
@@ -28207,6 +28578,17 @@
           },
           "unowned": {
             "type": "boolean"
+          },
+          "vendor": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/VendorSource",
+                "description": "The vendor, review and finding a vendor finding's task was opened from."
+              }
+            ]
           },
           "verifiedAt": {
             "type": [
@@ -28332,7 +28714,8 @@
           "recordedAt",
           "documentDigest",
           "summary",
-          "outcome"
+          "outcome",
+          "recordedBy"
         ],
         "properties": {
           "assessedOn": {
@@ -28373,6 +28756,10 @@
           "recordedAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "recordedBy": {
+            "$ref": "#/components/schemas/PersonRef",
+            "description": "The member who recorded the report, by display name."
           },
           "recordedByMemberId": {
             "type": "string"
@@ -29758,7 +30145,8 @@
           "name",
           "description",
           "revisedAt",
-          "revisedByMemberId"
+          "revisedByMemberId",
+          "revisedBy"
         ],
         "properties": {
           "description": {
@@ -29770,6 +30158,9 @@
           "revisedAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "revisedBy": {
+            "$ref": "#/components/schemas/PersonRef"
           },
           "revisedByMemberId": {
             "type": "string"
@@ -29952,16 +30343,21 @@
           "inScopeFrom",
           "enteredAt",
           "enteredByMemberId",
+          "enteredBy",
           "entryReason",
           "retiredOn",
           "retiredAt",
           "retiredByMemberId",
+          "retiredBy",
           "retirementReason"
         ],
         "properties": {
           "enteredAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "enteredBy": {
+            "$ref": "#/components/schemas/PersonRef"
           },
           "enteredByMemberId": {
             "type": "string"
@@ -29985,6 +30381,16 @@
               "null"
             ],
             "format": "date-time"
+          },
+          "retiredBy": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PersonRef"
+              }
+            ]
           },
           "retiredByMemberId": {
             "type": [
@@ -30018,6 +30424,8 @@
               "revision",
               "revisedAt",
               "revisedByMemberId",
+              "createdBy",
+              "revisedBy",
               "status",
               "latestPeriodId",
               "inScopeFrom",
@@ -30026,6 +30434,10 @@
               "linkedRisks"
             ],
             "properties": {
+              "createdBy": {
+                "$ref": "#/components/schemas/PersonRef",
+                "description": "The member who recorded the entry, by display name."
+              },
               "inScopeFrom": {
                 "type": "string",
                 "format": "date",
@@ -30055,6 +30467,9 @@
               "revisedAt": {
                 "type": "string",
                 "format": "date-time"
+              },
+              "revisedBy": {
+                "$ref": "#/components/schemas/PersonRef"
               },
               "revisedByMemberId": {
                 "type": "string"
@@ -30317,7 +30732,8 @@
           "github_scheduled_check",
           "connector_check",
           "review_disposition",
-          "external_finding"
+          "external_finding",
+          "vendor_finding"
         ]
       },
       "StartLogin": {
@@ -30528,6 +30944,17 @@
           "createdAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "createdBy": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PersonRef",
+                "description": "The author by display name; left out of the statement export, which keeps its format."
+              }
+            ]
           },
           "createdByMemberId": {
             "type": "string"
@@ -31556,7 +31983,7 @@
           "name",
           "service",
           "ownerMemberId",
-          "ownerName",
+          "owner",
           "dataShared",
           "processingRole",
           "country",
@@ -31572,7 +31999,7 @@
           "nextReviewOn",
           "reviewState",
           "approvedByMemberId",
-          "approvedByName",
+          "approvedBy",
           "approvedOn",
           "approvalConditions",
           "dpaExemptionReason",
@@ -31583,7 +32010,7 @@
           "certificateExpiresOn",
           "certificateState",
           "revisedByMemberId",
-          "revisedByName",
+          "revisedBy",
           "revisedAt",
           "createdByMemberId",
           "createdAt"
@@ -31595,13 +32022,18 @@
               "null"
             ]
           },
-          "approvedByMemberId": {
-            "type": [
-              "string",
-              "null"
+          "approvedBy": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PersonRef",
+                "description": "The approver by display name."
+              }
             ]
           },
-          "approvedByName": {
+          "approvedByMemberId": {
             "type": [
               "string",
               "null"
@@ -31724,14 +32156,12 @@
             ],
             "format": "date"
           },
+          "owner": {
+            "$ref": "#/components/schemas/PersonRef",
+            "description": "The owner by display name."
+          },
           "ownerMemberId": {
             "type": "string"
-          },
-          "ownerName": {
-            "type": [
-              "string",
-              "null"
-            ]
           },
           "processingRole": {
             "$ref": "#/components/schemas/ProcessingRole"
@@ -31743,14 +32173,12 @@
             "type": "string",
             "format": "date-time"
           },
+          "revisedBy": {
+            "$ref": "#/components/schemas/PersonRef",
+            "description": "The member who recorded this revision, by display name."
+          },
           "revisedByMemberId": {
             "type": "string"
-          },
-          "revisedByName": {
-            "type": [
-              "string",
-              "null"
-            ]
           },
           "revision": {
             "type": "integer",
@@ -31945,7 +32373,8 @@
           "title",
           "description",
           "riskId",
-          "riskTitle"
+          "riskTitle",
+          "remediation"
         ],
         "properties": {
           "description": {
@@ -31956,6 +32385,17 @@
           },
           "id": {
             "type": "string"
+          },
+          "remediation": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/FindingRemediation",
+                "description": "The remediation task opened from the finding; null while none is."
+              }
+            ]
           },
           "riskId": {
             "type": [
@@ -32033,7 +32473,7 @@
           "vendorRevision",
           "reviewedOn",
           "reviewerMemberId",
-          "reviewerName",
+          "reviewer",
           "report",
           "questionnaire",
           "certificate",
@@ -32105,14 +32545,12 @@
             "type": "string",
             "format": "date"
           },
+          "reviewer": {
+            "$ref": "#/components/schemas/PersonRef",
+            "description": "The reviewer by display name."
+          },
           "reviewerMemberId": {
             "type": "string"
-          },
-          "reviewerName": {
-            "type": [
-              "string",
-              "null"
-            ]
           },
           "vendorId": {
             "type": "string"
@@ -32193,6 +32631,39 @@
             "items": {
               "$ref": "#/components/schemas/Vendor"
             }
+          }
+        }
+      },
+      "VendorSource": {
+        "type": "object",
+        "description": "The vendor review finding a task was opened from.",
+        "required": [
+          "vendorId",
+          "vendorName",
+          "reviewId",
+          "reviewedOn",
+          "findingId",
+          "findingTitle"
+        ],
+        "properties": {
+          "findingId": {
+            "type": "string"
+          },
+          "findingTitle": {
+            "type": "string"
+          },
+          "reviewId": {
+            "type": "string"
+          },
+          "reviewedOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "vendorId": {
+            "type": "string"
+          },
+          "vendorName": {
+            "type": "string"
           }
         }
       },

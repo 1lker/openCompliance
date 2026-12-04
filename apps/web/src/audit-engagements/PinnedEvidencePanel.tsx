@@ -11,7 +11,7 @@ import { Spinner } from "@astryxdesign/core/Spinner";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { formatBytes } from "../evidence-documents/transport";
-import { useMemberPeople } from "../people/useMemberPeople";
+import { type MemberViewer, useMemberPeople } from "../people/useMemberPeople";
 import { DateText } from "../ui/DateText";
 import { Identifier } from "../ui/Identifier";
 import { CheckTimestamp } from "../WorkspaceOverview";
@@ -30,7 +30,7 @@ export function PinnedEvidencePanel({
   onRetry,
   onClearInvalid,
   isInvalidItem,
-  currentMemberId,
+  viewer,
 }: {
   engagementId: string;
   selection?: AuditSelection;
@@ -41,9 +41,9 @@ export function PinnedEvidencePanel({
   onRetry: () => void;
   onClearInvalid: () => void;
   isInvalidItem: boolean;
-  currentMemberId: string;
+  viewer: MemberViewer;
 }) {
-  const people = useMemberPeople(currentMemberId);
+  const people = useMemberPeople(viewer);
   if (isInvalidItem) {
     return (
       <EmptyState
@@ -183,7 +183,7 @@ export function PinnedEvidencePanel({
               <DateText value={report.recordedAt} withTime />
             </MetadataListItem>
             <MetadataListItem label="Recorded by">
-              {people(report.recordedByMemberId)}
+              {people(report.recordedBy ?? report.recordedByMemberId)}
             </MetadataListItem>
             {report.file ? (
               <MetadataListItem label="Report file">

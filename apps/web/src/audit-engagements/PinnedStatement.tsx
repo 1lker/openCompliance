@@ -62,7 +62,7 @@ export default function PinnedStatement(props: Props) {
     <VStack as="section" aria-labelledby="pinned-applicability-statement-heading" gap={2}>
       <Heading id="pinned-applicability-statement-heading" level={3}>Pinned applicability statement</Heading>
       <Text as="p" weight="semibold">{statement.title}</Text>
-      <ScopeRecordTime member={statement.createdByMemberId} timestamp={statement.createdAt} label="Recorded by" />
+      <ScopeRecordTime member={statement.createdBy ?? statement.createdByMemberId} timestamp={statement.createdAt} label="Recorded by" />
       <VStack hAlign="start">
         <Button label={open ? "Hide pinned statement" : "View pinned statement"} variant="secondary"
           aria-expanded={open} aria-controls={open ? "pinned-applicability-statement" : undefined}

@@ -15,7 +15,7 @@ import { VStack } from "@astryxdesign/core/VStack";
 import type { Ref } from "react";
 import { ReferenceOnly } from "../evidence-documents/ReferenceOnly";
 import { formatBytes } from "../evidence-documents/transport";
-import { useMemberPeople } from "../people/useMemberPeople";
+import { type MemberViewer, useMemberPeople } from "../people/useMemberPeople";
 import { DateText } from "../ui/DateText";
 import { Identifier } from "../ui/Identifier";
 import { LifecycleText } from "../ui/status/LifecycleText";
@@ -62,7 +62,7 @@ function ReportDocument({ report }: { report: Report }) {
 export interface FindingDetailSheetProps {
   detailState: DetailState;
   isTester: boolean;
-  currentMemberId: string;
+  viewer: MemberViewer;
   detailHeadingRef: Ref<HTMLHeadingElement>;
   loadingOlderReports: boolean;
   loadOlderReportsError: string;
@@ -77,7 +77,7 @@ export interface FindingDetailSheetProps {
 export function FindingDetailSheet({
   detailState,
   isTester,
-  currentMemberId,
+  viewer,
   detailHeadingRef,
   loadingOlderReports,
   loadOlderReportsError,
@@ -87,7 +87,7 @@ export function FindingDetailSheet({
   onRetryDetail,
   onLoadOlderReports,
 }: FindingDetailSheetProps) {
-  const people = useMemberPeople(currentMemberId);
+  const people = useMemberPeople(viewer);
   if (detailState.kind === "loading") {
     return (
       <VStack as="section" id="finding-detail" gap={3} hAlign="start" className="findings-detail-sheet">
@@ -169,13 +169,13 @@ export function FindingDetailSheet({
       <div className="findings-metadata-panel">
         <MetadataList label={{ position: "top" }} orientation="horizontal">
           <MetadataListItem label="Assigned tester">
-            {people(details.testerMemberId)}
+            {people(details.tester ?? details.testerMemberId)}
           </MetadataListItem>
           <MetadataListItem label="Remediation owner">
-            {people(details.remediationOwnerMemberId)}
+            {people(details.remediationOwner ?? details.remediationOwnerMemberId)}
           </MetadataListItem>
           <MetadataListItem label="Assigned by">
-            {people(details.createdByMemberId)}
+            {people(details.createdBy ?? details.createdByMemberId)}
           </MetadataListItem>
           <MetadataListItem label="Created">
             <DateText value={details.createdAt} withTime />
@@ -234,7 +234,7 @@ export function FindingDetailSheet({
                     </Text>
                     <HStack as="span" gap={2} vAlign="center" wrap="wrap">
                       <Text as="span" type="supporting" color="secondary">Recorded by</Text>
-                      {people(report.recordedByMemberId)}
+                      {people(report.recordedBy ?? report.recordedByMemberId)}
                     </HStack>
                     <ReportDocument report={report} />
                     <HStack as="span" gap={2} vAlign="center" wrap="wrap">

@@ -1,13 +1,16 @@
 import { ApiError, type WorkspaceAccess } from "../api";
 import { declaredContentType } from "../evidence-documents/transport";
 import type { components } from "../generated/schema";
+import { isPersonOf, peopleOf, type OptionalPeople } from "../people/personRecord";
 
-export type Finding = components["schemas"]["Finding"];
-export type FindingDetails = components["schemas"]["FindingDetails"];
-export type FindingPage = components["schemas"]["FindingPage"];
+export type Finding = OptionalPeople<components["schemas"]["Finding"], "createdBy" | "tester" | "remediationOwner">;
+export type FindingDetails = Finding & Omit<components["schemas"]["FindingDetails"], keyof components["schemas"]["Finding"] | "reports">
+  & { reports: Report[] };
+export type FindingPage = Omit<components["schemas"]["FindingPage"], "findings"> & { findings: Finding[] };
 export type CreateFinding = components["schemas"]["CreateFinding"];
 export type RecordReport = components["schemas"]["RecordReport"];
-export type Report = components["schemas"]["Report"];
+/** `recordedBy` is absent from older releases, which send only the member ID. */
+export type Report = OptionalPeople<components["schemas"]["Report"], "recordedBy">;
 export type ReportFile = components["schemas"]["ReportFile"];
 export type ReportOutcome = components["schemas"]["ReportOutcome"];
 export type RetestOutcome = Exclude<ReportOutcome, "finding_confirmed">;
@@ -70,7 +73,10 @@ function isFinding(value: unknown): value is Finding {
     && isNonEmptyString(value.createdByMemberId)
     && isNonEmptyString(value.testerMemberId)
     && isNonEmptyString(value.remediationOwnerMemberId)
-    && isTimestamp(value.createdAt);
+    && isTimestamp(value.createdAt)
+    && peopleOf(value, {
+      createdBy: "createdByMemberId", tester: "testerMemberId", remediationOwner: "remediationOwnerMemberId",
+    }) !== undefined;
 }
 
 function isReportFile(value: unknown): value is ReportFile {
@@ -91,6 +97,7 @@ function isReport(value: unknown): value is Report {
     && Number.isInteger(value.revisionNumber)
     && value.revisionNumber >= 1
     && isNonEmptyString(value.recordedByMemberId)
+    && (value.recordedBy === undefined || isPersonOf(value.recordedBy, value.recordedByMemberId))
     && typeof value.assessedOn === "string"
     && isValidIsoDate(value.assessedOn)
     && isTimestamp(value.recordedAt)
