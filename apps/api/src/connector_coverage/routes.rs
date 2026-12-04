@@ -15,7 +15,7 @@ use crate::{
     path = "/api/connector-coverage",
     operation_id = "readConnectorCoverage",
     responses(
-        (status = 200, description = "Every connector the release supports with its state and tests, and for each active framework how many requirements have an intended automated test, only manual evidence, or a test that is connected and has completed a run", body = Coverage),
+        (status = 200, description = "Every connector the release supports with its state and tests, and for each active framework how many requirements have an intended automated test, only manual evidence, or a connected test whose latest run read its whole scope", body = Coverage),
         (status = 401, description = "A session is required", body = ApiError),
         (status = 403, description = "Operator access is required", body = ApiError),
         (status = 404, description = "Unavailable in public demo mode", body = ApiError),

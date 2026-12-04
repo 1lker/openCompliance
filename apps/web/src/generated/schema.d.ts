@@ -11604,7 +11604,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Every connector the release supports with its state and tests, and for each active framework how many requirements have an intended automated test, only manual evidence, or a test that is connected and has completed a run */
+            /** @description Every connector the release supports with its state and tests, and for each active framework how many requirements have an intended automated test, only manual evidence, or a connected test whose latest run read its whole scope */
             200: {
                 headers: {
                     [name: string]: unknown;
