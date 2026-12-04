@@ -14,18 +14,13 @@ const lifecycle: Record<VendorStatus, Lifecycle> = {
   ended: "ended",
 };
 
-/** The `Person` input for a record that carries a member ID and, when known, a name. */
-export function person(id: string, name: string | null) {
-  return { id, displayName: name ?? "", active: true };
-}
-
 export function VendorStatusText({ status }: { status: VendorStatus }) {
   return <LifecycleText state={lifecycle[status]} />;
 }
 
 export function VendorOwner({ vendor }: { vendor: Vendor }) {
   return (
-    <Person person={{ id: vendor.ownerMemberId, displayName: vendor.ownerName ?? "", active: true }} />
+    <Person person={vendor.owner} />
   );
 }
 

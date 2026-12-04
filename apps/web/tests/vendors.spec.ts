@@ -2,6 +2,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
 import { scanAccessibility } from "./support/accessibility";
+import { person } from "./support/people";
 
 type Vendor = components["schemas"]["Vendor"];
 type VendorDetail = components["schemas"]["VendorDetail"];
@@ -27,21 +28,21 @@ const tiering: Tiering = {
 };
 
 const courier: Vendor = {
-  id: "12", name: "Courier Mail", service: "Transactional email for receipts", ownerMemberId: "priya", ownerName: "Priya Shah",
+  id: "12", name: "Courier Mail", service: "Transactional email for receipts", ownerMemberId: "priya", owner: person("priya", "Priya Shah"),
   status: "proposed", dataShared: "personal", processingRole: "subprocessor", country: "Ireland",
   contractReference: null, contractSignedOn: null, dpaReference: null, dpaSignedOn: null, dpaExemptionReason: null,
   tier: "high", tierAnswers: { system_access: "no" }, tierAssessedOn: "2026-11-02", lastReviewedOn: null,
   nextReviewOn: null, reviewState: "not_scheduled", certificateState: "no_certificate", certificateName: null,
-  certificateExpiresOn: null, approvedOn: null, approvedByMemberId: null, approvedByName: null, approvalConditions: null,
+  certificateExpiresOn: null, approvedOn: null, approvedByMemberId: null, approvedBy: null, approvalConditions: null,
   endedOn: null, dataDisposition: null, dispositionConfirmation: null, change: "tiered", revision: 2,
   createdAt: "2026-11-02T09:00:00Z", createdByMemberId: "priya", revisedAt: "2026-11-02T09:05:00Z",
-  revisedByMemberId: "priya", revisedByName: "Priya Shah",
+  revisedByMemberId: "priya", revisedBy: person("priya", "Priya Shah"),
 };
 
 const payroll: Vendor = {
   ...courier, id: "9", name: "Ledger Payroll", service: "Payroll processing", status: "in_use", processingRole: "processor",
   dpaReference: "DPA-2026-04", dpaSignedOn: "2026-04-01", approvedOn: "2026-04-02", approvedByMemberId: "priya",
-  approvedByName: "Priya Shah", lastReviewedOn: "2025-11-01", nextReviewOn: "2026-11-01", reviewState: "overdue",
+  approvedBy: person("priya", "Priya Shah"), lastReviewedOn: "2025-11-01", nextReviewOn: "2026-11-01", reviewState: "overdue",
   certificateState: "expiring", certificateName: "ISO/IEC 27001", certificateExpiresOn: "2026-12-20", change: "reviewed", revision: 5,
 };
 
@@ -91,7 +92,7 @@ test("operator approves a personal-data vendor only with a recorded reason, then
     approvals += 1;
     if (approvals === 1) return route.fulfill({ status: 409, json: { error: "revision_changed" } });
     current = {
-      ...current, status: "approved", approvedOn: today, approvedByMemberId: "priya", approvedByName: "Priya Shah",
+      ...current, status: "approved", approvedOn: today, approvedByMemberId: "priya", approvedBy: person("priya", "Priya Shah"),
       dpaExemptionReason: String(body.dpaExemptionReason), change: "approved", revision: 3,
     };
     return route.fulfill({ status: 201, json: { access: operator, vendor: current } });
@@ -201,8 +202,9 @@ const helpdesk: Vendor = {
 
 const ledgerDocument = {
   id: "4", title: "Ledger SOC 2 Type II report", ownerMemberId: "priya", createdByMemberId: "priya", classification: "internal",
+  owner: person("priya", "Priya Shah"), createdBy: person("priya", "Priya Shah"),
   createdAt: "2026-01-10T09:00:00Z", versionCount: 2,
-  currentVersion: { version: 2, digest: `sha256:${"a7".repeat(32)}`, sizeBytes: 50211, contentType: "application/pdf", fileName: "soc2-2026.pdf", uploadedByMemberId: "priya", uploadedAt: "2026-10-02T08:00:00Z" },
+  currentVersion: { version: 2, digest: `sha256:${"a7".repeat(32)}`, sizeBytes: 50211, contentType: "application/pdf", fileName: "soc2-2026.pdf", uploadedByMemberId: "priya", uploadedBy: person("priya", "Priya Shah"), uploadedAt: "2026-10-02T08:00:00Z" },
 } satisfies components["schemas"]["Document"];
 const ledgerVersions = [
   ledgerDocument.currentVersion,
@@ -367,11 +369,11 @@ function revisionOf(vendor: Vendor, revision: number, change: Vendor["change"], 
 test("history shows only the fields each revision changed with old and new values, and pages back to earlier revisions", async ({ page }) => {
   await routeSession(page, operator);
   const proposedRevision = revisionOf(payroll, 1, "created", {
-    status: "proposed", dpaReference: null, dpaSignedOn: null, approvedOn: null, approvedByMemberId: null, approvedByName: null,
+    status: "proposed", dpaReference: null, dpaSignedOn: null, approvedOn: null, approvedByMemberId: null, approvedBy: null,
     tier: null, tierAnswers: null, lastReviewedOn: null, certificateName: null, certificateExpiresOn: null,
   });
   const approvedRevision = revisionOf(proposedRevision, 2, "approved", {
-    status: "approved", dpaReference: "DPA-2026-04", dpaSignedOn: "2026-04-01", approvedOn: "2026-04-02", approvedByMemberId: "priya", approvedByName: "Priya Shah",
+    status: "approved", dpaReference: "DPA-2026-04", dpaSignedOn: "2026-04-01", approvedOn: "2026-04-02", approvedByMemberId: "priya", approvedBy: person("priya", "Priya Shah"),
   });
   const inUseRevision = revisionOf(approvedRevision, 3, "in_use", { status: "in_use" });
   const editedRevision = revisionOf(inUseRevision, 4, "edited", {

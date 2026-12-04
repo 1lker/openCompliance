@@ -5927,8 +5927,8 @@ export interface components {
         };
         Vendor: {
             approvalConditions: string | null;
+            approvedBy: null | components["schemas"]["PersonRef"];
             approvedByMemberId: string | null;
-            approvedByName: string | null;
             /** Format: date */
             approvedOn: string | null;
             /** Format: date */
@@ -5961,14 +5961,16 @@ export interface components {
             name: string;
             /** Format: date */
             nextReviewOn: string | null;
+            /** @description The owner by display name. */
+            owner: components["schemas"]["PersonRef"];
             ownerMemberId: string;
-            ownerName: string | null;
             processingRole: components["schemas"]["ProcessingRole"];
             reviewState: components["schemas"]["ReviewState"];
             /** Format: date-time */
             revisedAt: string;
+            /** @description The member who recorded this revision, by display name. */
+            revisedBy: components["schemas"]["PersonRef"];
             revisedByMemberId: string;
-            revisedByName: string | null;
             /** Format: int32 */
             revision: number;
             service: string;
@@ -6060,8 +6062,9 @@ export interface components {
             report: null | components["schemas"]["ExaminedDocument"];
             /** Format: date */
             reviewedOn: string;
+            /** @description The reviewer by display name. */
+            reviewer: components["schemas"]["PersonRef"];
             reviewerMemberId: string;
-            reviewerName: string | null;
             vendorId: string;
             /**
              * Format: int32

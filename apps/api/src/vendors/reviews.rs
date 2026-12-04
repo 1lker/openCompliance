@@ -24,6 +24,7 @@ use crate::{
         PAGE_SIZE, TEXT_MAX, TITLE_MAX, invalid, not_found, operator, positive_id, text,
     },
     my_work::DueSoonWindow,
+    people::{NamesPeople, PersonRef, person_json},
 };
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize, sqlx::Type, ToSchema)]
@@ -192,8 +193,9 @@ pub(crate) struct VendorReview {
     vendor_revision: i32,
     reviewed_on: NaiveDate,
     reviewer_member_id: String,
-    #[schema(required = true)]
-    reviewer_name: Option<String>,
+    /// The reviewer by display name.
+    #[sqlx(json)]
+    reviewer: PersonRef,
     #[schema(required = true)]
     #[sqlx(json(nullable))]
     report: Option<ExaminedDocument>,
@@ -212,6 +214,12 @@ pub(crate) struct VendorReview {
     #[sqlx(json)]
     findings: Vec<VendorFinding>,
     recorded_at: DateTime<Utc>,
+}
+
+impl NamesPeople for VendorReview {
+    fn people(&mut self) -> Vec<&mut PersonRef> {
+        vec![&mut self.reviewer]
+    }
 }
 
 #[derive(Serialize, ToSchema)]
@@ -265,8 +273,7 @@ fn review_fields(operator: &str, reader: &str) -> String {
         .join("+");
     format!(
         "r.id::text AS id,r.vendor_id::text AS vendor_id,r.vendor_revision,r.reviewed_on,r.reviewer_member_id,
-         (SELECT profile.display_name FROM workspace_member_profiles profile
-          WHERE (profile.workspace_id,profile.member_id)=(r.workspace_id,r.reviewer_member_id)) AS reviewer_name,
+         {reviewer} AS reviewer,
          {report} AS report,{questionnaire} AS questionnaire,
          CASE WHEN r.certificate_name IS NULL THEN NULL ELSE jsonb_build_object(
              'name',r.certificate_name,'expiresOn',r.certificate_expires_on,'document',{certificate}
@@ -286,6 +293,7 @@ fn review_fields(operator: &str, reader: &str) -> String {
              FROM vendor_findings f WHERE (f.workspace_id,f.review_id)=(r.workspace_id,r.id)
          ),'[]'::jsonb) AS findings,
          revision.revised_at AS recorded_at",
+        reviewer = person_json("r.workspace_id", "r.reviewer_member_id"),
         report = examined("report", operator, reader),
         questionnaire = examined("questionnaire", operator, reader),
         certificate = examined("certificate", operator, reader),

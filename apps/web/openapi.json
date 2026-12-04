@@ -29008,7 +29008,7 @@
           "name",
           "service",
           "ownerMemberId",
-          "ownerName",
+          "owner",
           "dataShared",
           "processingRole",
           "country",
@@ -29024,7 +29024,7 @@
           "nextReviewOn",
           "reviewState",
           "approvedByMemberId",
-          "approvedByName",
+          "approvedBy",
           "approvedOn",
           "approvalConditions",
           "dpaExemptionReason",
@@ -29035,7 +29035,7 @@
           "certificateExpiresOn",
           "certificateState",
           "revisedByMemberId",
-          "revisedByName",
+          "revisedBy",
           "revisedAt",
           "createdByMemberId",
           "createdAt"
@@ -29047,13 +29047,18 @@
               "null"
             ]
           },
-          "approvedByMemberId": {
-            "type": [
-              "string",
-              "null"
+          "approvedBy": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PersonRef",
+                "description": "The approver by display name."
+              }
             ]
           },
-          "approvedByName": {
+          "approvedByMemberId": {
             "type": [
               "string",
               "null"
@@ -29176,14 +29181,12 @@
             ],
             "format": "date"
           },
+          "owner": {
+            "$ref": "#/components/schemas/PersonRef",
+            "description": "The owner by display name."
+          },
           "ownerMemberId": {
             "type": "string"
-          },
-          "ownerName": {
-            "type": [
-              "string",
-              "null"
-            ]
           },
           "processingRole": {
             "$ref": "#/components/schemas/ProcessingRole"
@@ -29195,14 +29198,12 @@
             "type": "string",
             "format": "date-time"
           },
+          "revisedBy": {
+            "$ref": "#/components/schemas/PersonRef",
+            "description": "The member who recorded this revision, by display name."
+          },
           "revisedByMemberId": {
             "type": "string"
-          },
-          "revisedByName": {
-            "type": [
-              "string",
-              "null"
-            ]
           },
           "revision": {
             "type": "integer",
@@ -29485,7 +29486,7 @@
           "vendorRevision",
           "reviewedOn",
           "reviewerMemberId",
-          "reviewerName",
+          "reviewer",
           "report",
           "questionnaire",
           "certificate",
@@ -29557,14 +29558,12 @@
             "type": "string",
             "format": "date"
           },
+          "reviewer": {
+            "$ref": "#/components/schemas/PersonRef",
+            "description": "The reviewer by display name."
+          },
           "reviewerMemberId": {
             "type": "string"
-          },
-          "reviewerName": {
-            "type": [
-              "string",
-              "null"
-            ]
           },
           "vendorId": {
             "type": "string"
