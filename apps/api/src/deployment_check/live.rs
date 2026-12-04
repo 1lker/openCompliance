@@ -12,10 +12,11 @@ use utoipa::ToSchema;
 
 use crate::{
     access::AccessPolicy,
+    config::setting,
     control_register::prowler,
     github_routes::{self, Connection},
     google_routes,
-    oidc_routes::{self, ProviderSettings, setting},
+    oidc_routes::{self, ProviderSettings},
 };
 
 mod azure;

@@ -12,13 +12,16 @@ use url::{Host, Url};
 use utoipa::ToSchema;
 
 use crate::{
-    ApiError, ApiFailure, AppState, api_error,
-    audit_engagement::team::access_ended::{self, AccessEndedRefusal, SessionRefusal},
-    members, oidc_store,
+    ApiError, ApiFailure, AppState, api_error, members, oidc_store,
     route_guard::{self, Admission},
 };
+use ended::{AccessEndedRefusal, SessionRefusal};
+
+pub(crate) mod ended;
 
 pub(crate) const DEMO_WORKSPACE: &str = "demo";
+/// The workspace the approval example seeds.
+pub(crate) const WORKSPACE: &str = "approval-example";
 /// Matches the default expiry of the sessions table.
 pub(crate) const SESSION_MAX_AGE_SECONDS: u32 = 8 * 60 * 60;
 
@@ -246,7 +249,7 @@ async fn session_member(
     let member = session_holder(connection, policy, headers).await?;
     if let Some(member) = &member
         && member.role == Role::Reviewer
-        && access_ended::has_ended(connection, &member.workspace_id, &member.member_id)
+        && ended::has_ended(connection, &member.workspace_id, &member.member_id)
             .await
             .map_err(unavailable)?
     {
@@ -406,7 +409,7 @@ pub(crate) async fn guard_locking_workspace(
                 .await
                 .map_err(unavailable)?
                 .ok_or_else(unauthorized)?;
-        crate::members::store::lock_workspace(&mut tx, &workspace)
+        lock_workspace(&mut tx, &workspace)
             .await
             .map_err(unavailable)?;
     }
@@ -549,12 +552,12 @@ async fn refuse_ended_access(
     workspace: &str,
     member: &str,
 ) -> Result<(), SessionRefusal> {
-    match access_ended::explanation(connection, workspace, member)
+    match ended::explanation(connection, workspace, member)
         .await
         .map_err(unavailable)?
     {
         Some(explanation) => {
-            access_ended::end_sessions(connection, workspace, member)
+            ended::end_sessions(connection, workspace, member)
                 .await
                 .map_err(unavailable)?;
             Err(SessionRefusal::AccessEnded(explanation))
@@ -628,7 +631,7 @@ pub(crate) async fn sign_in(
     .await
     .map_err(unavailable)?
     .ok_or_else(unauthorized)?;
-    if let Some(explanation) = access_ended::explanation(&mut transaction, &member.0, &member.1)
+    if let Some(explanation) = ended::explanation(&mut transaction, &member.0, &member.1)
         .await
         .map_err(unavailable)?
     {
@@ -812,9 +815,23 @@ pub(crate) async fn revoke(
     member: &str,
 ) -> Result<(), sqlx::Error> {
     let mut tx = pool.begin().await?;
-    members::store::lock_workspace(&mut tx, workspace).await?;
+    lock_workspace(&mut tx, workspace).await?;
     members::store::end_access(&mut tx, workspace, member, None).await?;
     tx.commit().await
+}
+
+/// Membership changes lock the workspace row first, then membership rows. Every path that
+/// adds, demotes or removes a member takes this lock, so the last-operator rule is checked
+/// against a count no concurrent transaction can change.
+pub(crate) async fn lock_workspace(
+    connection: &mut PgConnection,
+    workspace: &str,
+) -> Result<(), sqlx::Error> {
+    sqlx::query("SELECT 1 FROM workspaces WHERE id = $1 FOR NO KEY UPDATE")
+        .bind(workspace)
+        .execute(connection)
+        .await?;
+    Ok(())
 }
 
 #[cfg(test)]

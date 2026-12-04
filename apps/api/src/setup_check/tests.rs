@@ -28,7 +28,7 @@ use crate::{
     deployment_check::live::{Probe, ProbeId, Report, Setup, Target, Thresholds},
     github_routes::Connection,
     github_transport::{AppCredentials, GitHubTransport},
-    route_guard,
+    route_guard_app,
 };
 
 use super::{InFlight, NextStep, SetupCheck, check, next_step};
@@ -285,7 +285,7 @@ async fn another_workspaces_connector_reads_exactly_like_no_connector() {
     };
 
     let serve = |target| {
-        route_guard::serving(
+        route_guard_app::serving(
             &state.access,
             Method::GET,
             "/workspace/setup-check",

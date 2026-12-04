@@ -1205,7 +1205,7 @@ mod routes {
         };
 
         // The handlers are called directly, as the routes the guard admits an operator to.
-        crate::route_guard::serving(
+        crate::route_guard_app::serving(
             &state.access,
             axum::http::Method::PUT,
             "/connectors/google-cloud/schedule",
@@ -1471,7 +1471,7 @@ mod routes {
         });
         let results = || async {
             let view = serde_json::to_value(
-                crate::route_guard::serving(
+                crate::route_guard_app::serving(
                     &state.access,
                     axum::http::Method::GET,
                     "/connectors/google-cloud",
@@ -1570,7 +1570,7 @@ mod routes {
         operator: &HeaderMap,
     ) -> serde_json::Value {
         serde_json::to_value(
-            crate::route_guard::serving(
+            crate::route_guard_app::serving(
                 &state.access,
                 axum::http::Method::GET,
                 "/connectors/google-cloud",
@@ -1744,7 +1744,7 @@ mod routes {
         let operator = session(&pool, &workspace, "priya", Role::Operator).await;
         let config = organization_config(&workspace);
         let in_progress = || async {
-            crate::route_guard::serving(
+            crate::route_guard_app::serving(
                 &state.access,
                 axum::http::Method::POST,
                 "/connectors/google-cloud/runs",
@@ -1854,7 +1854,7 @@ mod routes {
         let operator = session(&pool, &workspace, "priya", Role::Operator).await;
         let config = organization_config(&workspace);
         let refused = || async {
-            crate::route_guard::serving(
+            crate::route_guard_app::serving(
                 &state.access,
                 axum::http::Method::POST,
                 "/connectors/google-cloud/runs",
@@ -2011,7 +2011,7 @@ mod routes {
             credentials: Credentials::KeyFile(pipe.clone()),
             parameters: Parameters::default(),
         });
-        let verifying = crate::route_guard::serving(
+        let verifying = crate::route_guard_app::serving(
             &state.access,
             axum::http::Method::POST,
             "/connectors/google-cloud/verify",

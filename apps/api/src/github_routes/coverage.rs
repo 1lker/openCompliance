@@ -6,7 +6,7 @@ use serde::Serialize;
 use sqlx::{FromRow, PgPool, Postgres, Transaction, types::Json as DbJson};
 use utoipa::ToSchema;
 
-use super::{CollectionCoverage, Connection, CoverageWindow};
+use super::{CollectionCoverage, Connection, CoverageWindow, connection};
 use crate::{
     ApiError, ApiFailure, AppState,
     access::{self, AccessPolicy, Member},
@@ -116,10 +116,8 @@ pub(crate) async fn read(
     headers: HeaderMap,
 ) -> Result<Json<RecordedConnectionCoverage>, ApiFailure> {
     let member = access::current_member(&state, &headers).await?;
-    let connection = state
-        .github
-        .as_deref()
-        .filter(|connection| connection.workspace() == member.workspace_id);
+    let connection =
+        connection(&state).filter(|connection| connection.workspace() == member.workspace_id);
     let repository = connection.and_then(repository_label);
     let installation = connection.map(|connection| connection.installation_id().to_string());
     let mut tx = state.pool.begin().await.map_err(access::unavailable)?;

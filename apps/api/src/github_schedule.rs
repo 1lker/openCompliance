@@ -21,13 +21,14 @@ use crate::{
         CatchUp, CatchUpSettings, CoverageLag, Resume, RunBudget, SourceLimits, Step,
         WindowCollector, catch_up,
     },
+    connector_contract::schedule::{INTERVAL_HOURS, LEASE_SECONDS, POLL_INTERVAL},
     connector_inventory,
     evidence_store::EvidenceStore,
     github_approval::Outcome,
     github_repositories,
     github_routes::{self, Connection},
     github_schedule_store::{
-        self as schedules, Completion, Job, LEASE_SECONDS, ScheduleRun, ScheduleSettings, Scope,
+        self as schedules, Completion, Job, ScheduleRun, ScheduleSettings, Scope,
     },
     github_transport::{
         RATE_LIMIT_FALLBACK_WAIT, Repository, SOURCE_TIME_RESOLUTION, SourceError, WindowCaptures,
@@ -38,7 +39,6 @@ use crate::{
 
 pub(crate) const PREPARE_TIMEOUT: Duration = Duration::from_secs(30);
 const CAPTURE_TIMEOUT: Duration = Duration::from_secs(90);
-pub(crate) const POLL_INTERVAL: Duration = Duration::from_secs(30);
 /// Why a job recorded no window for a repository marked out of scope while it ran.
 const NOT_SELECTED: &str = "connector_repository_not_selected";
 
@@ -140,7 +140,7 @@ pub(crate) async fn configure(
     state.access.require_origin(&headers)?;
     let Json(payload) =
         payload.map_err(|_| api_error(StatusCode::BAD_REQUEST, "invalid_request"))?;
-    if !schedules::INTERVAL_HOURS.contains(&payload.interval_hours) {
+    if !INTERVAL_HOURS.contains(&payload.interval_hours) {
         return Err(api_error(
             StatusCode::BAD_REQUEST,
             "invalid_schedule_interval",
@@ -232,9 +232,7 @@ async fn read_response(
     let history = schedules::read(tx, &member.workspace_id, before)
         .await
         .map_err(access::unavailable)?;
-    let installation = state
-        .github
-        .as_ref()
+    let installation = github_routes::connection(state)
         .filter(|connection| connection.workspace() == member.workspace_id)
         .map(|connection| connection.installation_id());
     let configured = installation.is_some();
@@ -285,7 +283,7 @@ fn source_limits() -> SourceLimits {
 }
 
 pub(crate) async fn run(state: AppState, settings: CatchUpSettings) {
-    if state.github.is_none() || state.access.oidc.is_none() {
+    if github_routes::connection(&state).is_none() || state.access.oidc.is_none() {
         return;
     }
 
@@ -303,7 +301,7 @@ pub(crate) async fn run_once(
     state: &AppState,
     settings: &CatchUpSettings,
 ) -> Result<bool, sqlx::Error> {
-    let Some(connection) = state.github.as_deref() else {
+    let Some(connection) = github_routes::connection(state) else {
         return Ok(false);
     };
     let Some(policy) = state.access.oidc.as_ref() else {

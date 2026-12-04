@@ -1446,9 +1446,8 @@ mod routes {
             schedule::{self, Renewal},
             source::{Fetch, SourceError},
         },
-        connector_contract::Provider,
-        github_schedule_store::LEASE_SECONDS,
-        route_guard::serving,
+        connector_contract::{Provider, schedule::LEASE_SECONDS},
+        route_guard_app::serving,
     };
 
     type Settings = Option<Extension<Arc<Config>>>;

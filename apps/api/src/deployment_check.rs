@@ -237,7 +237,7 @@ pub(crate) async fn inspect() -> Report {
     let due_soon_window = OptionalConfiguration::from_result(crate::my_work::configure());
     // Only the notification settings: the origin and the due-soon window are reported above.
     let notifications = OptionalConfiguration::from_result(
-        crate::notifications::config::configure_with(&crate::oidc_routes::setting, "", None),
+        crate::notifications::config::configure_with(&crate::config::setting, "", None),
     );
     let slack = match runtime_access_configuration() {
         Ok(runtime) if runtime.seed_example => OptionalConfiguration::Disabled,

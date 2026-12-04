@@ -25,7 +25,7 @@ pub(super) fn app_state(pool: &sqlx::PgPool, github: Option<Arc<Connection>>) ->
         evidence_store: None,
         access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
         oidc: None,
-        github,
+        github: github.map(|connection| connection as Arc<dyn std::any::Any + Send + Sync>),
     }
 }
 

@@ -22,7 +22,7 @@ use rustix::{
 };
 
 use super::limits::MAX_SECRET_BYTES;
-use crate::oidc_routes::setting;
+use crate::config::setting;
 
 /// The directory every runtime secret reference must resolve inside.
 pub(crate) const SECRET_DIRECTORY_SETTING: &str = "OPEN_COMPLIANCE_CONNECTOR_SECRET_DIRECTORY";

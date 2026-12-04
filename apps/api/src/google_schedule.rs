@@ -15,10 +15,9 @@ use crate::{
     connector_contract::{
         CoverageReason, Provider,
         health::{HealthChange, HealthState},
+        schedule::{LEASE_SECONDS, POLL_INTERVAL},
     },
     connector_inventory,
-    github_schedule::POLL_INTERVAL,
-    github_schedule_store::LEASE_SECONDS,
     google_routes::{Config, collect, grant, roster},
     oidc_store,
 };

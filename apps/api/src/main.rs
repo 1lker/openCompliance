@@ -1,4 +1,5 @@
 mod access;
+mod api_core;
 mod approval_example;
 mod assignment_members;
 mod audit_engagement;
@@ -8,6 +9,7 @@ mod check_review;
 mod check_review_store;
 mod checks;
 mod collection_catch_up;
+mod config;
 mod connector_contract;
 mod connector_coverage;
 mod connector_inventory;
@@ -44,6 +46,7 @@ mod people;
 mod portable_bundle;
 mod remediation_tasks;
 mod route_guard;
+mod route_guard_app;
 mod server_secret;
 mod setup_check;
 mod slack_connector;
@@ -52,6 +55,7 @@ mod vendors;
 mod workspace_activity;
 
 use std::{
+    any::Any,
     env,
     error::Error,
     fs::{self, File},
@@ -72,7 +76,7 @@ use axum::{
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use sqlx::{
-    PgPool, Postgres, Transaction,
+    Postgres, Transaction,
     migrate::Migrator,
     postgres::{PgConnectOptions, PgPoolOptions},
 };
@@ -80,26 +84,18 @@ use tokio::net::TcpListener;
 use utoipa::{OpenApi, ToSchema};
 
 use access::{AccessPolicy, Role};
+use api_core::{ApiError, ApiFailure, AppState, api_error, valid_id};
 use checks::{Check, CheckCursor, CheckDetail, CheckSummaries, Overview};
 use evidence_store::EvidenceStore;
 use route_guard::{
     ANY_MEMBER, ApiRoutes, OPERATOR, OPERATOR_OR_REVIEWER,
     Requirement::{Members, MembersOrPublicDemo, MembersRecordingRefusals, Public},
-    app,
 };
+use route_guard_app::app;
 
 static MIGRATIONS: Migrator = sqlx::migrate!();
 
 const DEFAULT_BIND: &str = "127.0.0.1:3000";
-
-#[derive(Clone)]
-pub(crate) struct AppState {
-    pool: PgPool,
-    evidence_store: Option<EvidenceStore>,
-    access: AccessPolicy,
-    oidc: Option<Arc<oidc_provider::Provider>>,
-    github: Option<Arc<github_routes::Connection>>,
-}
 
 #[derive(OpenApi)]
 #[openapi(
@@ -364,13 +360,6 @@ struct HealthResponse {
     status: Health,
 }
 
-#[derive(Serialize, ToSchema)]
-struct ApiError {
-    error: &'static str,
-}
-
-type ApiFailure = (StatusCode, Json<ApiError>);
-
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn Error>> {
     let arguments: Vec<String> = env::args().skip(1).collect();
@@ -540,10 +529,9 @@ async fn main() -> Result<(), Box<dyn Error>> {
                 role,
                 check,
             } => {
-                let issuer =
-                    oidc_routes::setting("OPEN_COMPLIANCE_OIDC_ISSUER").ok_or_else(|| {
-                        io::Error::other("configure the OIDC issuer before linking identities")
-                    })?;
+                let issuer = config::setting("OPEN_COMPLIANCE_OIDC_ISSUER").ok_or_else(|| {
+                    io::Error::other("configure the OIDC issuer before linking identities")
+                })?;
                 let mut tx = pool.begin().await?;
                 access::grant(&mut tx, workspace, member, role, check).await?;
                 members::store::link_identity(
@@ -621,12 +609,12 @@ async fn main() -> Result<(), Box<dyn Error>> {
         evidence_store,
         access,
         oidc,
-        github,
+        github: github.map(|connection| connection as Arc<dyn Any + Send + Sync>),
     };
     if seed_example {
         approval_example::content::seed(&state).await?;
     }
-    let scheduler = if state.github.is_some() {
+    let scheduler = if github_routes::connection(&state).is_some() {
         let catch_up = github_schedule::settings()?;
         Some(tokio::spawn(github_schedule::run(state.clone(), catch_up)))
     } else {
@@ -846,14 +834,6 @@ enum AccessCommand<'a> {
         role: Role,
         check: Option<&'a str>,
     },
-}
-
-fn valid_id(value: &str) -> bool {
-    !value.is_empty()
-        && value.len() <= 64
-        && value
-            .bytes()
-            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-' || b == b'_')
 }
 
 fn access_command(arguments: &[String]) -> io::Result<Option<AccessCommand<'_>>> {
@@ -2353,10 +2333,6 @@ async fn finish_export(
     .await
     .map_err(access::unavailable)?;
     tx.commit().await.map_err(access::unavailable)
-}
-
-fn api_error(status: StatusCode, error: &'static str) -> ApiFailure {
-    (status, Json(ApiError { error }))
 }
 
 async fn shutdown() {

@@ -80,7 +80,7 @@ async fn session_bound_consent_is_single_use_and_receipts_are_scoped() {
     let foreign = make_session(access::random_token().unwrap(), Role::Operator).await;
     let config = Config::fixture(workspace, "/run/secrets/google_workspace_client_secret");
     // The handlers are called directly, as the routes the guard admitted an operator to.
-    crate::route_guard::serving(
+    crate::route_guard_app::serving(
         &state.access,
         axum::http::Method::POST,
         "/connectors/google-workspace/complete",

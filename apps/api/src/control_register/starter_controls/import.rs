@@ -24,12 +24,12 @@ use crate::{
     ApiError, ApiFailure, AppState,
     access::{self, Member},
     api_error,
+    config::setting,
     control_register::{TEXT_MAX, TITLE_MAX, evidence_schedule::EvidenceSchedule, invalid, text},
     framework_packs::{
         REQUIREMENT_IS_SECTION, WriteBinding,
         format::{PackProblem, ProblemCode, csv_rows},
     },
-    oidc_routes::setting,
 };
 
 const FORMAT_VERSION: u32 = 1;

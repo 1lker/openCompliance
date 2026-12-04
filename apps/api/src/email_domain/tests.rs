@@ -1730,7 +1730,9 @@ async fn a_run_that_outlives_its_lease_records_nothing_once_another_run_takes_it
          FROM email_domain_schedules WHERE workspace_id = $1",
     )
     .bind(&test.workspace)
-    .bind(f64::from(crate::github_schedule_store::LEASE_SECONDS))
+    .bind(f64::from(
+        crate::connector_contract::schedule::LEASE_SECONDS,
+    ))
     .fetch_one(&test.pool)
     .await
     .unwrap();

@@ -1,4 +1,4 @@
-use std::{env, fs, io};
+use std::{fs, io};
 
 use axum::{
     Form, Json,
@@ -15,8 +15,10 @@ use sqlx::PgPool;
 use utoipa::ToSchema;
 
 use crate::{
-    ApiError, ApiFailure, AppState, access, api_error,
-    audit_engagement::team::access_ended,
+    ApiError, ApiFailure, AppState,
+    access::{self, ended as access_ended},
+    api_error,
+    config::setting,
     oidc_provider::{Config, Provider},
     oidc_store,
 };
@@ -43,10 +45,6 @@ pub(crate) struct StartLogin {
 pub(crate) struct Callback {
     state: String,
     code: String,
-}
-
-pub(crate) fn setting(key: &str) -> Option<String> {
-    env::var(key).ok().filter(|value| !value.is_empty())
 }
 
 pub(crate) struct ProviderSettings {

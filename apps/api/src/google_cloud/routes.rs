@@ -28,8 +28,8 @@ use crate::{
     connector_contract::{
         CoverageReason, CoverageState, Provider,
         health::{self, HealthChange, HealthState},
+        schedule::INTERVAL_HOURS,
     },
-    github_schedule_store::INTERVAL_HOURS,
 };
 
 /// The activity event an operator's schedule change records.

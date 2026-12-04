@@ -20,11 +20,11 @@ use utoipa::ToSchema;
 
 use crate::{
     ApiFailure, AppState, access, api_error,
+    config::setting,
     connector_contract::{
         Provider,
         health::{self, HealthState},
     },
-    oidc_routes::setting,
 };
 
 const CALLBACK: &str = "/api/connectors/google-workspace/callback";

@@ -5,7 +5,7 @@ use serde::Serialize;
 use utoipa::ToSchema;
 
 use super::file_type;
-use crate::{evidence_store::MAX_OBJECT_BYTES, oidc_routes::setting};
+use crate::{config::setting, evidence_store::MAX_OBJECT_BYTES};
 
 pub(crate) const MAX_BYTES_SETTING: &str = "OPEN_COMPLIANCE_DOCUMENT_MAX_BYTES";
 pub(crate) const CONTENT_TYPES_SETTING: &str = "OPEN_COMPLIANCE_DOCUMENT_CONTENT_TYPES";

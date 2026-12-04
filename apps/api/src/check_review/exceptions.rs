@@ -811,8 +811,7 @@ fn eligible(state: &AppState, workspace: &str, revision: &EvidenceRevision) -> b
         Some(capture) => {
             capture.change_approval_outcome == Some(crate::github_approval::Outcome::Failed)
                 && (!capture.synthetic_example
-                    || (state.access.approval_example
-                        && workspace == crate::approval_example::WORKSPACE))
+                    || (state.access.approval_example && workspace == crate::access::WORKSPACE))
         }
         None => revision
             .evidence

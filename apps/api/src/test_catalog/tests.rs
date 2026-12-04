@@ -98,7 +98,9 @@ pub(crate) fn app(pool: &PgPool, github_workspace: Option<&str>) -> Router {
             evidence_store: None,
             access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
             oidc: None,
-            github: github_workspace.map(github_connection),
+            github: github_workspace.map(|workspace| {
+                github_connection(workspace) as Arc<dyn std::any::Any + Send + Sync>
+            }),
         },
         Path::new("/nonexistent"),
     )

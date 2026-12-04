@@ -1,7 +1,8 @@
 //! Who may call each API route. A route states its requirement where it is registered, through
 //! [`ApiRoutes`] and the method builders below; `enforce` applies it before the handler runs, and
 //! `access::guard` applies it again inside the handler's transaction. The registered list is what
-//! the route matrix test walks. [`app`] is the only place the application's router is built.
+//! the route matrix test walks. `route_guard_app::app` is the only place the application's router
+//! is built.
 
 use std::path::Path;
 
@@ -77,7 +78,7 @@ pub(crate) struct Admission {
 }
 
 tokio::task_local! {
-    static ADMISSION: Admission;
+    pub(crate) static ADMISSION: Admission;
 }
 
 /// The admission of the route being served; `None` outside a declared route.
@@ -85,7 +86,7 @@ pub(crate) fn admission() -> Option<Admission> {
     ADMISSION.try_with(|admission| *admission).ok()
 }
 
-fn writes(method: &Method) -> bool {
+pub(crate) fn writes(method: &Method) -> bool {
     !matches!(*method, Method::GET | Method::HEAD)
 }
 
@@ -252,7 +253,7 @@ impl ApiRoutes {
 
     /// The application: the declared routes under `/api`, and the web app's files on every
     /// other path.
-    fn into_app(self, state: AppState, web_dist: &Path) -> Router {
+    pub(crate) fn into_app(self, state: AppState, web_dist: &Path) -> Router {
         let api = self
             .router
             .layer(Extension(state.clone()))
@@ -276,38 +277,9 @@ async fn api_not_found() -> ApiFailure {
     api_error(StatusCode::NOT_FOUND, "not_found")
 }
 
-/// The application's router. Every API route in it comes from `api_routes`, so each one has a
-/// declared requirement; no other code builds a router.
-pub(crate) fn app(state: AppState, web_dist: &Path) -> Router {
-    crate::api_routes(&state.access).into_app(state, web_dist)
-}
-
-/// Runs `future` as the handler of a declared route, for a test that calls a handler's
-/// function directly instead of through the router.
-#[cfg(test)]
-pub(crate) async fn serving<F: std::future::Future>(
-    access: &crate::access::AccessPolicy,
-    method: Method,
-    path: &str,
-    future: F,
-) -> F::Output {
-    let requirement = crate::api_routes(access)
-        .declared()
-        .iter()
-        .find(|route| route.method == method && route.path == path)
-        .map(|route| route.requirement)
-        .expect("the route is declared");
-    let admission = Admission {
-        roles: requirement.roles().expect("the route needs a session"),
-        write: writes(&method),
-        record_refusal: matches!(requirement, Requirement::MembersRecordingRefusals(_)),
-    };
-    ADMISSION.scope(admission, future).await
-}
-
 /// The path with every parameter replaced by `value`: the router and the contract may name the
 /// same parameter differently (`{draft_id}` and `{draftId}`).
-fn with_parameters(path: &str, value: &str) -> String {
+pub(crate) fn with_parameters(path: &str, value: &str) -> String {
     let mut replaced = String::with_capacity(path.len());
     let mut in_parameter = false;
     for character in path.chars() {
@@ -394,6 +366,3 @@ pub(crate) fn document(contract: &mut utoipa::openapi::OpenApi, declared: &[Decl
         }
     }
 }
-
-#[cfg(test)]
-mod tests;

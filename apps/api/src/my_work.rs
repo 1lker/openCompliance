@@ -17,8 +17,8 @@ use crate::{
     ApiError, ApiFailure, AppState,
     access::{self, Member, Role},
     check_review::exceptions::undecidable::undecidable_ids,
+    config::{DueSoonWindow, setting},
     control_register::{PAGE_SIZE, TODAY_UTC, date_overdue, invalid},
-    oidc_routes::setting,
 };
 use sources::{SOURCES, exception_decisions};
 
@@ -120,22 +120,6 @@ pub(crate) struct Source {
     /// day the member was asked, for work that has no deadline. A source sets at most one of the
     /// two and returns `NULL::date` for the other. Items that are done or withdrawn are not returned.
     pub(crate) items: fn() -> String,
-}
-
-/// Days ahead of today that count as due soon. When the deployment does not set it, dated work
-/// that is not overdue is upcoming.
-#[derive(Clone, Copy)]
-pub(crate) struct DueSoonWindow(u16);
-
-impl DueSoonWindow {
-    pub(crate) const fn days(self) -> u16 {
-        self.0
-    }
-
-    #[cfg(test)]
-    pub(crate) fn of(days: u16) -> Self {
-        Self(days)
-    }
 }
 
 pub(crate) fn configure() -> io::Result<Option<DueSoonWindow>> {

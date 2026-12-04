@@ -14,7 +14,7 @@ use super::{
 };
 use open_compliance_api::google_workspace::REQUEST_TIMEOUT;
 
-use crate::{github_schedule::POLL_INTERVAL, github_schedule_store::LEASE_SECONDS};
+use crate::connector_contract::schedule::{LEASE_SECONDS, POLL_INTERVAL};
 
 /// Serializes run starts of one workspace across server instances.
 const LOCK_KEY: &str = "google_cloud_runs:";

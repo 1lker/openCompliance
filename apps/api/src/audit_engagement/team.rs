@@ -17,7 +17,7 @@ use super::{
 };
 use crate::{
     ApiError, ApiFailure, AppState,
-    access::{self, Member, Role},
+    access::{self, Member, Role, ended as access_ended},
     api_error,
     members::{
         replay::{self, Request},
@@ -27,7 +27,6 @@ use crate::{
     valid_id,
 };
 
-pub(crate) mod access_ended;
 pub(super) mod window;
 
 pub(crate) use window::{MaxAccessWindow, configure};

@@ -7,19 +7,7 @@ use crate::{
     oidc_store,
 };
 
-/// Membership changes lock the workspace row first, then membership rows. Every path that
-/// adds, demotes or removes a member takes this lock, so the last-operator rule is checked
-/// against a count no concurrent transaction can change.
-pub(crate) async fn lock_workspace(
-    connection: &mut PgConnection,
-    workspace: &str,
-) -> Result<(), sqlx::Error> {
-    sqlx::query("SELECT 1 FROM workspaces WHERE id = $1 FOR NO KEY UPDATE")
-        .bind(workspace)
-        .execute(connection)
-        .await?;
-    Ok(())
-}
+pub(crate) use crate::access::lock_workspace;
 
 pub(crate) struct IssuedCode {
     pub(crate) code: String,

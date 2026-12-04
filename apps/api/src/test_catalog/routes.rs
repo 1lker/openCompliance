@@ -51,9 +51,7 @@ pub(crate) async fn sources(
     tx: &mut Transaction<'static, Postgres>,
     workspace: &str,
 ) -> Result<Sources, ApiFailure> {
-    let github = match state
-        .github
-        .as_deref()
+    let github = match crate::github_routes::connection(state)
         .filter(|connection| connection.workspace() == workspace)
     {
         Some(connection)

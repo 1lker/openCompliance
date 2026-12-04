@@ -14,9 +14,9 @@ use super::{
     Config,
     run::{self, RunError},
 };
-use crate::{
-    connector_contract::Provider, github_schedule::POLL_INTERVAL,
-    github_schedule_store::LEASE_SECONDS,
+use crate::connector_contract::{
+    Provider,
+    schedule::{LEASE_SECONDS, POLL_INTERVAL},
 };
 
 /// Serializes run starts of one workspace across server instances.

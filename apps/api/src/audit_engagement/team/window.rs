@@ -6,7 +6,7 @@ use std::io;
 use chrono::NaiveDate;
 use sqlx::PgConnection;
 
-use crate::{ApiFailure, access, api_error, oidc_routes::setting};
+use crate::{ApiFailure, access, api_error, config::setting};
 
 /// Longest access window, in days including both ends, that the deployment allows.
 pub(crate) const MAX_WINDOW_SETTING: &str = "OPEN_COMPLIANCE_AUDIT_ACCESS_MAX_DAYS";

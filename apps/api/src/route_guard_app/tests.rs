@@ -14,7 +14,7 @@ use sqlx::{PgPool, postgres::PgPoolOptions};
 use tower::ServiceExt;
 use utoipa::OpenApi;
 
-use super::{Declared, Requirement, WRONG_ROLE, with_parameters};
+use crate::route_guard::{Declared, Requirement, WRONG_ROLE, with_parameters};
 use crate::{
     AppState,
     access::{self, AccessPolicy, Role},
@@ -312,16 +312,16 @@ async fn the_vendor_register_refuses_a_role_it_does_not_expect() {
     let app = crate::app(state.clone(), Path::new("unused"));
     let cookie = sign_in(&pool, &app, &workspace, Role::Tester).await;
     // The vendor register, declared for every member.
-    let widened = super::ApiRoutes::new()
+    let widened = crate::route_guard::ApiRoutes::new()
         .route(
             "/vendors",
-            super::get(super::ANY_MEMBER, crate::vendors::list),
+            crate::route_guard::get(crate::route_guard::ANY_MEMBER, crate::vendors::list),
         )
         .into_app(state, Path::new("unused"));
     let route = Declared {
         method: Method::GET,
         path: "/vendors".to_owned(),
-        requirement: super::ANY_MEMBER,
+        requirement: crate::route_guard::ANY_MEMBER,
     };
     let (status, body) = call(&widened, &route, Some(&cookie)).await;
     assert!(

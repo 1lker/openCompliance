@@ -40,7 +40,7 @@ fn oauth() -> Install {
 
 /// Runs `future` as an operator route of the Slack connection, as the route guard admits it.
 async fn as_route<F: Future>(state: &AppState, future: F) -> F::Output {
-    crate::route_guard::serving(
+    crate::route_guard_app::serving(
         &state.access,
         Method::POST,
         "/connectors/slack/start",

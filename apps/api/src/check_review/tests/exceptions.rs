@@ -363,7 +363,7 @@ async fn bundled_failed_example_requires_explicit_example_mode_for_exception_act
             .unwrap();
     sqlx::migrate!().run(&pool).await.unwrap();
     crate::approval_example::seed(&pool, None).await.unwrap();
-    let workspace = crate::approval_example::WORKSPACE;
+    let workspace = crate::access::WORKSPACE;
     let mut state = AppState {
         pool: pool.clone(),
         evidence_store: None,

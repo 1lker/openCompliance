@@ -14,7 +14,7 @@ use serde::Serialize;
 use tokio::time::Instant;
 use utoipa::ToSchema;
 
-use crate::oidc_routes::setting;
+use crate::config::setting;
 
 /// Shortest part a refused window is cut down to, in whole seconds. The rest of the window after
 /// a cut may be shorter.
