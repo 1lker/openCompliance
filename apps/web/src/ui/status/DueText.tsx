@@ -10,6 +10,7 @@ export type TimeState =
   | "due_soon"
   | "waiting"
   | "overdue"
+  | "expiring"
   | "expired"
   | "stale"
   | "period_ended"
@@ -29,6 +30,7 @@ const lead = (prefix: string | undefined) => (prefix ? `${prefix} ` : "");
 const TIME_FORMS: Record<Exclude<TimeState, "none">, TimeForm> = {
   due_soon: { form: "plain", text: (date) => <>Due {date}</> },
   waiting: { form: "plain", text: (date) => <>Waiting since {date}</> },
+  expiring: { form: "plain", text: (date) => <>Expires {date}</> },
   period_ended: { form: "plain", text: (date) => <>Period ended {date}</> },
   in_period: { form: "plain", text: (date, prefix) => <>{lead(prefix)}{date} · in period</> },
   overdue: { form: "attention", text: (date) => <>Overdue · due {date}</> },

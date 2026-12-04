@@ -54,6 +54,7 @@ const timeStates: { state: TimeState; date: string | null; prefix?: string }[] =
   { state: "waiting", date: "2026-11-30" },
   { state: "in_period", date: "2026-06-30", prefix: "Merged" },
   { state: "outside_period", date: "2025-12-01", prefix: "Merged" },
+  { state: "expiring", date: "2027-01-14" },
 ];
 
 function Specimen({ id, label, children }: { id: string; label: string; children: ReactNode }) {

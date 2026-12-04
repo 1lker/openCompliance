@@ -199,6 +199,7 @@ test.describe("statuses", () => {
     "time-2": "attention",
     "time-3": "attention",
     "time-4": "plain",
+    "time-10": "plain",
   };
 
   test("each state takes the form of what the reader must notice", async ({ page }) => {

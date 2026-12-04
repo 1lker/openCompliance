@@ -1,7 +1,3 @@
-import { HStack } from "@astryxdesign/core/HStack";
-import { Icon } from "@astryxdesign/core/Icon";
-import { Text } from "@astryxdesign/core/Text";
-import { DateText } from "../ui/DateText";
 import { Person } from "../ui/Person";
 import { DueText } from "../ui/status/DueText";
 import { LifecycleText } from "../ui/status/LifecycleText";
@@ -33,18 +29,7 @@ export function ReviewDue({ vendor, prefix }: { vendor: Vendor; prefix?: string 
 
 /** The certificate from the latest review that recorded one, with its expiry state. */
 export function CertificateText({ vendor }: { vendor: Vendor }) {
-  const expiresOn = vendor.certificateExpiresOn;
-  if (vendor.certificateState === "no_certificate" || !expiresOn) {
-    return <Text type="body" color="secondary">No certificate</Text>;
-  }
-  if (vendor.certificateState === "expired") return <DueText date={expiresOn} state="expired" />;
-  if (vendor.certificateState === "expiring") {
-    return (
-      <HStack gap={1.5} vAlign="center" className="oc-status-text">
-        <Icon icon="clock" size="sm" color="secondary" />
-        <Text type="body">Expires <DateText value={expiresOn} /></Text>
-      </HStack>
-    );
-  }
-  return <Text type="body">Valid until <DateText value={expiresOn} /></Text>;
+  const expiresOn = vendor.certificateState === "no_certificate" ? null : vendor.certificateExpiresOn;
+  const state = vendor.certificateState === "expired" ? "expired" : vendor.certificateState === "expiring" ? "expiring" : "none";
+  return <DueText date={expiresOn} state={state} prefix={state === "none" ? "Valid until" : undefined} noDateText="No certificate" />;
 }
