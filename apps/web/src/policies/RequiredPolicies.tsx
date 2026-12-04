@@ -150,11 +150,13 @@ export default function RequiredPolicies({ state, actionLabel, canAct, createdFr
   const control = (item: ListedRow) => (item.kind === "adopted"
     ? <RequiredFor title={item.row.title} needs={item.row.needs} control={item.row.controlTitle} requirements={item.row.requirements} />
     : <RequiredFor title={item.policy.title} needs={item.policy.needs} control={undefined} requirements={item.policy.requirements} />);
+  // Every column but the action shares the width in proportion, so the table's least width is what the panel holds at
+  // the width the rows stop stacking, and the action column is never pushed out of view.
   const wide: TableColumn<ListedRow>[] = [
-    { key: "control", header: "Required policy", width: proportional(2, { minWidth: 200 }), renderCell: control },
-    { key: "policy", header: "Linked policy", width: proportional(2, { minWidth: 180 }), renderCell: (item) => <LinkedPolicy row={adopted(item)} /> },
-    { key: "status", header: "Status", width: proportional(1, { minWidth: 160 }), renderCell: (item) => <RowStatus row={adopted(item)} /> },
-    { key: "nextReview", header: "Next review", width: pixel(200), renderCell: (item) => <NextReview row={adopted(item)} /> },
+    { key: "control", header: "Required policy", width: proportional(3), renderCell: control },
+    { key: "policy", header: "Linked policy", width: proportional(2), renderCell: (item) => <LinkedPolicy row={adopted(item)} /> },
+    { key: "status", header: "Status", width: proportional(2), renderCell: (item) => <RowStatus row={adopted(item)} /> },
+    { key: "nextReview", header: "Next review", width: proportional(2), renderCell: (item) => <NextReview row={adopted(item)} /> },
     { key: "action", header: "Action", width: pixel(140), renderCell: action },
   ];
   const stacked: TableColumn<ListedRow>[] = [{
