@@ -2812,7 +2812,7 @@ export interface components {
         ConnectorDisconnection: {
             /** Format: date-time */
             at: string;
-            by: components["schemas"]["ConnectorPerson"];
+            by: components["schemas"]["PersonRef"];
         };
         /** @enum {string} */
         ConnectorHealth: "not_configured" | "configured" | "verified" | "degraded" | "revoked";
@@ -2850,11 +2850,6 @@ export interface components {
             rotatedAt: string | null;
             secretProblem: null | components["schemas"]["ConnectorSecretProblem"];
             secretReference: components["schemas"]["ConnectorSecretReference"];
-        };
-        ConnectorPerson: {
-            active: boolean;
-            displayName: string;
-            id: string;
         };
         /** @enum {string} */
         ConnectorProvider: "github" | "google_workspace";
@@ -2897,9 +2892,11 @@ export interface components {
             /** Format: date-time */
             createdAt: string;
             createdByMemberId: string;
+            evidenceAssignee?: null | components["schemas"]["PersonRef"];
             id: string;
             /** @description The owner by display name. */
             owner: components["schemas"]["PersonRef"];
+            /** @description Whether the owner may still own controls: an operator of this workspace. */
             ownerActive: boolean;
             /** Format: date-time */
             revisedAt: string;
@@ -4353,7 +4350,11 @@ export interface components {
          *     the member never set one.
          */
         PersonRef: {
-            active: boolean;
+            /**
+             * @description Whether the member still belongs to this workspace, in any role. Whether they may still
+             *     own or be assigned work is a separate field of the record. Sent to operators only.
+             */
+            active?: boolean;
             displayName: string;
             id: string;
         };
@@ -4815,6 +4816,8 @@ export interface components {
             outcome: components["schemas"]["ReportOutcome"];
             /** Format: date-time */
             recordedAt: string;
+            /** @description The member who recorded the report, by display name. */
+            recordedBy: components["schemas"]["PersonRef"];
             recordedByMemberId: string;
             /** Format: int32 */
             revisionNumber: number;

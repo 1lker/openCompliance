@@ -1,13 +1,15 @@
 import { ApiError } from "../api";
 import type { components } from "../generated/schema";
-import { peopleOf, type OptionalPeople } from "../people/personRecord";
+import { isPersonOf, peopleOf, type OptionalPeople } from "../people/personRecord";
 
 export type Finding = OptionalPeople<components["schemas"]["Finding"], "createdBy" | "tester" | "remediationOwner">;
-export type FindingDetails = Finding & Omit<components["schemas"]["FindingDetails"], keyof components["schemas"]["Finding"]>;
+export type FindingDetails = Finding & Omit<components["schemas"]["FindingDetails"], keyof components["schemas"]["Finding"] | "reports">
+  & { reports: Report[] };
 export type FindingPage = Omit<components["schemas"]["FindingPage"], "findings"> & { findings: Finding[] };
 export type CreateFinding = components["schemas"]["CreateFinding"];
 export type RecordReport = components["schemas"]["RecordReport"];
-export type Report = components["schemas"]["Report"];
+/** `recordedBy` is absent from older releases, which send only the member ID. */
+export type Report = OptionalPeople<components["schemas"]["Report"], "recordedBy">;
 export type ReportOutcome = components["schemas"]["ReportOutcome"];
 export type RetestOutcome = Exclude<ReportOutcome, "finding_confirmed">;
 
@@ -83,6 +85,7 @@ function isReport(value: unknown): value is Report {
     && Number.isInteger(value.revisionNumber)
     && value.revisionNumber >= 1
     && isNonEmptyString(value.recordedByMemberId)
+    && (value.recordedBy === undefined || isPersonOf(value.recordedBy, value.recordedByMemberId))
     && typeof value.assessedOn === "string"
     && isValidIsoDate(value.assessedOn)
     && isTimestamp(value.recordedAt)

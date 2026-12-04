@@ -12,8 +12,9 @@ import { Spinner } from "@astryxdesign/core/Spinner";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import type { Ref } from "react";
-import { useMemberPeople } from "../people/useMemberPeople";
-import { CheckTimestamp } from "../WorkspaceOverview";
+import { type MemberViewer, useMemberPeople } from "../people/useMemberPeople";
+import { Identifier } from "../ui/Identifier";
+import { CalendarDate, CheckTimestamp } from "../WorkspaceOverview";
 import { ReportOutcomeBadge } from "./FindingsFeedback";
 import { RecordReportForm, type RecordReportFormProps } from "./RecordReportForm";
 import type { DetailState } from "./helpers";
@@ -21,7 +22,7 @@ import type { DetailState } from "./helpers";
 export interface FindingDetailSheetProps {
   detailState: DetailState;
   isTester: boolean;
-  currentMemberId: string;
+  viewer: MemberViewer;
   detailHeadingRef: Ref<HTMLHeadingElement>;
   loadingOlderReports: boolean;
   loadOlderReportsError: string;
@@ -36,7 +37,7 @@ export interface FindingDetailSheetProps {
 export function FindingDetailSheet({
   detailState,
   isTester,
-  currentMemberId,
+  viewer,
   detailHeadingRef,
   loadingOlderReports,
   loadOlderReportsError,
@@ -46,7 +47,7 @@ export function FindingDetailSheet({
   onRetryDetail,
   onLoadOlderReports,
 }: FindingDetailSheetProps) {
-  const people = useMemberPeople(currentMemberId);
+  const people = useMemberPeople(viewer);
   if (detailState.kind === "loading") {
     return (
       <VStack as="section" id="finding-detail" gap={3} hAlign="start" className="findings-detail-sheet">
@@ -187,15 +188,12 @@ export function FindingDetailSheet({
                       <span className="finding-prewrap">{report.summary}</span>
                     </Text>
                     <Text as="span" type="supporting" color="secondary" hasTabularNumbers>
-                      Assessed{" "}
-                      <time dateTime={report.assessedOn} className="finding-tabular-date">
-                        {report.assessedOn}
-                      </time>
+                      Assessed <CalendarDate value={report.assessedOn} />
                       {" · "}Recorded <CheckTimestamp value={report.recordedAt} />
                     </Text>
                     <HStack as="span" gap={2} vAlign="center" wrap="wrap">
                       <Text as="span" type="supporting" color="secondary">Recorded by</Text>
-                      {people(report.recordedByMemberId)}
+                      {people(report.recordedBy ?? report.recordedByMemberId)}
                     </HStack>
                     <Text as="span" type="supporting" color="secondary">
                       Document reference{" "}
@@ -203,12 +201,10 @@ export function FindingDetailSheet({
                         <bdi>{report.documentReference}</bdi>
                       </Code>
                     </Text>
-                    <Text as="span" type="supporting" color="secondary">
-                      Document digest{" "}
-                      <Code size="inherit" color="secondary" className="finding-code-value">
-                        <bdi>{report.documentDigest}</bdi>
-                      </Code>
-                    </Text>
+                    <HStack as="span" gap={2} vAlign="center" wrap="wrap">
+                      <Text as="span" type="supporting" color="secondary">Document digest</Text>
+                      <Identifier value={report.documentDigest} label="document digest" />
+                    </HStack>
                     <Text as="span" type="supporting" color="secondary">
                       Report ID{" "}
                       <Code size="inherit" color="secondary" className="finding-code-value">

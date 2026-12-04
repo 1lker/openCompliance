@@ -100,7 +100,7 @@ export function EngagementDetailSheet({
     onAuthFailure,
   });
 
-  const people = useMemberPeople(access.memberId);
+  const people = useMemberPeople(access);
   const manualInspector = useRef<((target: ManualFeedbackTarget) => void) | null>(null);
   function inspectFeedbackTarget(target: FeedbackSelection) {
     if (target.kind === "manual_evidence") manualInspector.current?.(target);
@@ -310,7 +310,7 @@ export function EngagementDetailSheet({
           reportEvidence={reportEvidence}
           loading={evidenceLoading}
           error={evidenceError || undefined}
-          currentMemberId={access.memberId}
+          viewer={access}
           onRetry={retryEvidence}
           onClearInvalid={() => onSelectItem(undefined)}
           isInvalidItem={isInvalidItem}

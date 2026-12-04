@@ -9,7 +9,7 @@ import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList"
 import { Spinner } from "@astryxdesign/core/Spinner";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
-import { useMemberPeople } from "../people/useMemberPeople";
+import { type MemberViewer, useMemberPeople } from "../people/useMemberPeople";
 import { CalendarDate, CheckResult, CheckTimestamp } from "../WorkspaceOverview";
 import { ReportOutcomeBadge } from "./EngagementBadges";
 import { parsePinnedCheckEvidence } from "./helpers";
@@ -25,7 +25,7 @@ export function PinnedEvidencePanel({
   onRetry,
   onClearInvalid,
   isInvalidItem,
-  currentMemberId,
+  viewer,
 }: {
   selection?: AuditSelection;
   checkEvidence?: AuditCheckEvidence;
@@ -35,9 +35,9 @@ export function PinnedEvidencePanel({
   onRetry: () => void;
   onClearInvalid: () => void;
   isInvalidItem: boolean;
-  currentMemberId: string;
+  viewer: MemberViewer;
 }) {
-  const people = useMemberPeople(currentMemberId);
+  const people = useMemberPeople(viewer);
   if (isInvalidItem) {
     return (
       <EmptyState
@@ -177,7 +177,7 @@ export function PinnedEvidencePanel({
               <CheckTimestamp value={report.recordedAt} />
             </MetadataListItem>
             <MetadataListItem label="Recorded by">
-              {people(report.recordedByMemberId)}
+              {people(report.recordedBy ?? report.recordedByMemberId)}
             </MetadataListItem>
             <MetadataListItem label="Document reference">
               <Code className="engagements-code"><bdi>{report.documentReference}</bdi></Code>

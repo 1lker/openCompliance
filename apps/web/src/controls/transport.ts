@@ -68,7 +68,9 @@ function isControl(value: unknown): value is Control {
     && typeof value.revision === "number" && Number.isSafeInteger(value.revision) && value.revision > 0
     && typeof value.revisedAt === "string" && Number.isFinite(Date.parse(value.revisedAt))
     && isValidMemberId(value.revisedByMemberId)
-    && (value.revisedBy === undefined || isPersonOf(value.revisedBy, value.revisedByMemberId));
+    && (value.revisedBy === undefined || isPersonOf(value.revisedBy, value.revisedByMemberId))
+    && (value.evidenceAssignee == null
+      || isPersonOf(value.evidenceAssignee, typeof value.evidenceAssigneeMemberId === "string" ? value.evidenceAssigneeMemberId : null));
 }
 
 function requireScope(payload: unknown, access: WorkspaceAccess, role: "operator" | "participant" = "operator"): asserts payload is Record<string, unknown> {

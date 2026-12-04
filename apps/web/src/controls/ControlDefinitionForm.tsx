@@ -294,6 +294,7 @@ export default function ControlDefinitionForm({
                 role="operator"
                 label="Evidence assignee"
                 description="Asked for each period's evidence. The control owner is asked when empty."
+                knownPeople={initial?.evidenceAssignee ? [initial.evidenceAssignee] : undefined}
                 value={assigneeMemberId}
                 onChange={setAssigneeMemberId}
                 onAuthFailure={(failure) => onAccessChange(failure?.status === 404 ? undefined : failure)}

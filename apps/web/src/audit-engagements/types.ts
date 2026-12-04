@@ -34,8 +34,10 @@ export type CreateAuditEngagement =
 export type EngagementActor = components["schemas"]["EngagementActor"];
 export type AuditCheckEvidence =
   paths["/api/audit-engagements/{id}/checks/{check_id}/revisions/{digest}"]["get"]["responses"][200]["content"]["application/json"];
-export type AuditReportEvidence =
-  paths["/api/audit-engagements/{id}/findings/{finding_id}/reports/{report_id}"]["get"]["responses"][200]["content"]["application/json"];
+export type AuditReportEvidence = Omit<
+  paths["/api/audit-engagements/{id}/findings/{finding_id}/reports/{report_id}"]["get"]["responses"][200]["content"]["application/json"],
+  "report"
+> & { report: ExternalReport };
 export type FeedbackSelection = components["schemas"]["FeedbackSelection"];
 export type ManualFeedbackTarget = components["schemas"]["ManualFeedbackTarget"];
 export type AuditFeedbackEvent = components["schemas"]["AuditFeedbackEvent"];
@@ -51,9 +53,12 @@ export type RecordedDisposition = components["schemas"]["RecordedDisposition"];
 export type ExternalFinding = components["schemas"]["Finding"];
 export type ExternalFindingPage =
   paths["/api/external-findings"]["get"]["responses"][200]["content"]["application/json"];
-export type ExternalFindingDetails =
-  paths["/api/external-findings/{id}"]["get"]["responses"][200]["content"]["application/json"];
-export type ExternalReport = components["schemas"]["Report"];
+export type ExternalFindingDetails = Omit<
+  paths["/api/external-findings/{id}"]["get"]["responses"][200]["content"]["application/json"],
+  "reports"
+> & { reports: ExternalReport[] };
+/** `recordedBy` is absent from older releases, which send only the member ID. */
+export type ExternalReport = OptionalPeople<components["schemas"]["Report"], "recordedBy">;
 export type ReportOutcome = components["schemas"]["ReportOutcome"];
 export type PeriodRecord = components["schemas"]["PeriodRecord"];
 export type RecordPeriod = components["schemas"]["RecordPeriod"];

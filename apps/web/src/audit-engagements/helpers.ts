@@ -175,6 +175,7 @@ export function isExternalReport(value: unknown): value is ExternalReport {
     && typeof value.revisionNumber === "number"
     && Number.isInteger(value.revisionNumber)
     && isNonEmptyString(value.recordedByMemberId)
+    && (value.recordedBy === undefined || isPersonOf(value.recordedBy, value.recordedByMemberId))
     && isValidIsoDate(value.assessedOn)
     && isTimestamp(value.recordedAt)
     && isNonEmptyString(value.documentReference)

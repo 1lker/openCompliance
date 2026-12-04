@@ -17183,7 +17183,7 @@
             "format": "date-time"
           },
           "by": {
-            "$ref": "#/components/schemas/ConnectorPerson"
+            "$ref": "#/components/schemas/PersonRef"
           }
         }
       },
@@ -17345,25 +17345,6 @@
           },
           "secretReference": {
             "$ref": "#/components/schemas/ConnectorSecretReference"
-          }
-        }
-      },
-      "ConnectorPerson": {
-        "type": "object",
-        "required": [
-          "id",
-          "displayName",
-          "active"
-        ],
-        "properties": {
-          "active": {
-            "type": "boolean"
-          },
-          "displayName": {
-            "type": "string"
-          },
-          "id": {
-            "type": "string"
           }
         }
       },
@@ -17532,6 +17513,17 @@
               "createdByMemberId": {
                 "type": "string"
               },
+              "evidenceAssignee": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/PersonRef",
+                    "description": "The evidence assignee by display name, when the control names one."
+                  }
+                ]
+              },
               "id": {
                 "type": "string"
               },
@@ -17540,7 +17532,8 @@
                 "description": "The owner by display name."
               },
               "ownerActive": {
-                "type": "boolean"
+                "type": "boolean",
+                "description": "Whether the owner may still own controls: an operator of this workspace."
               },
               "revisedAt": {
                 "type": "string",
@@ -22731,12 +22724,12 @@
         "description": "A person a record names (owner, reviewer, recorder, actor, ...). `displayName` is empty when\nthe member never set one.",
         "required": [
           "id",
-          "displayName",
-          "active"
+          "displayName"
         ],
         "properties": {
           "active": {
-            "type": "boolean"
+            "type": "boolean",
+            "description": "Whether the member still belongs to this workspace, in any role. Whether they may still\nown or be assigned work is a separate field of the record. Sent to operators only."
           },
           "displayName": {
             "type": "string"
@@ -24435,7 +24428,8 @@
           "documentReference",
           "documentDigest",
           "summary",
-          "outcome"
+          "outcome",
+          "recordedBy"
         ],
         "properties": {
           "assessedOn": {
@@ -24460,6 +24454,10 @@
           "recordedAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "recordedBy": {
+            "$ref": "#/components/schemas/PersonRef",
+            "description": "The member who recorded the report, by display name."
           },
           "recordedByMemberId": {
             "type": "string"

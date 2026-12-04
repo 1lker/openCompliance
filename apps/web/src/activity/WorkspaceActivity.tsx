@@ -138,7 +138,7 @@ export default function WorkspaceActivity({ access, onAccessChange }: {
   onAccessChange: (error?: ApiError) => void;
 }) {
   const { state, loadOlder, retry } = useWorkspaceActivity(access, onAccessChange);
-  const people = useMemberPeople(access.memberId);
+  const people = useMemberPeople(access);
   if (state.kind === "loading") return <WorkspacePending view="activity" />;
   if (state.kind === "unavailable") {
     return (
