@@ -496,12 +496,12 @@ impl Harness {
         );
     }
 
-    fn repository<'a>(report: &'a Value, id: u64) -> &'a Value {
+    fn repository(report: &Value, id: u64) -> &Value {
         report["repositories"]
             .as_array()
             .unwrap()
             .iter()
-            .find(|item| item["repositoryId"] == id.to_string())
+            .find(|item| repository_id(item) == Some(id))
             .unwrap_or(&Value::Null)
     }
 
@@ -559,6 +559,10 @@ impl Harness {
                 .collect()
         })
     }
+}
+
+fn repository_id(item: &Value) -> Option<u64> {
+    item["repositoryId"].as_str()?.parse().ok()
 }
 
 fn ids(values: &[u64]) -> BTreeSet<String> {
@@ -728,7 +732,7 @@ async fn access_changes_and_renames_show_as_not_covered_and_keep_each_history() 
             .as_array()
             .unwrap()
             .iter()
-            .filter(|item| item["repositoryId"] == API.to_string())
+            .filter(|item| repository_id(item) == Some(API))
             .count(),
         1,
         "a rename never adds a repository"

@@ -13,7 +13,7 @@ import { ApiError, loadSession, type WorkspaceAccess } from "./api";
 import type { components } from "./generated/schema";
 import { CollectionCoverageText } from "./collection-coverage/CollectionCoverageText";
 import { isCoverageLag, RUN_REASONS } from "./collection-coverage/coverageText";
-import { decodeRollUp, type RepositoryRollUp } from "./github-connection/repositories";
+import { decodeRollUp } from "./github-connection/repositories";
 import GitHubWindow from "./GitHubWindow";
 import ScheduleDrawer, { isInterval } from "./github-schedule/ScheduleDrawer";
 import type { ScheduleSnapshot } from "./overview-workflow/workflowState";
@@ -28,7 +28,7 @@ const defaultIntervalHours = 24;
 
 type Schedule = components["schemas"]["ScheduleSettings"];
 type Run = components["schemas"]["ScheduleRun"];
-type Summary = components["schemas"]["ScheduleResponse"] & { repositories?: RepositoryRollUp | null };
+type Summary = components["schemas"]["ScheduleResponse"];
 type Update = components["schemas"]["ScheduleRequest"];
 type Action = "save" | "disable" | "older" | "latest";
 

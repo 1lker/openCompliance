@@ -592,7 +592,7 @@ pub(crate) async fn report(
         .into_iter()
         .flatten()
         .max_by_key(|attempt| attempt.recorded_at);
-        let coverage = selected.then(|| match &attempt {
+        let coverage = selected.then_some(match &attempt {
             Some(attempt) if attempt.complete && row.accessible => Coverage::Complete,
             Some(_) => Coverage::Incomplete,
             None if !row.accessible => Coverage::Incomplete,

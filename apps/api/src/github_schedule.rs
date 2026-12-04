@@ -226,7 +226,7 @@ async fn read_response(
     let configured = installation.is_some();
     let repositories = match installation {
         Some(installation) => Some(
-            github_repositories::report(&mut **tx, &member.workspace_id, installation)
+            github_repositories::report(tx, &member.workspace_id, installation)
                 .await
                 .map_err(access::unavailable)?
                 .roll_up,
