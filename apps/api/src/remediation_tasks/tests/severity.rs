@@ -211,6 +211,61 @@ async fn a_different_due_date_needs_a_reason_and_the_history_keeps_both_dates() 
 
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_connector_task_counts_from_the_first_failure_since_the_last_complete_pass() {
+    let f = fixture().await;
+    let w = f.workspace.clone();
+    let operator = f.login(&w, "operator", Role::Operator, None).await;
+    let now = Utc::now();
+    f.google_run("C03northwind", now - Duration::days(20), &[false], None)
+        .await;
+    f.google_run("C03northwind", now - Duration::days(15), &[true], None)
+        .await;
+    let found = now - Duration::days(10);
+    let first = f.google_run("C03northwind", found, &[false], None).await;
+    f.google_run("C03northwind", now - Duration::days(5), &[false], None)
+        .await;
+    let latest = f
+        .google_run("C03northwind", now - Duration::days(1), &[false], None)
+        .await;
+    // Opened late, from the newest failing run, the task still counts from the first one.
+    let (status, read) = f
+        .call(
+            &format!("{DUE_DATES}?sourceKind=connector_check&sourceId={latest}"),
+            &operator,
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{read}");
+    assert_eq!(day(&read["discoveredOn"]), found.date_naive());
+    let expected = after(found.date_naive(), 30);
+    assert_eq!(
+        read["defaults"][1],
+        json!({"severity":"high","dueOn":expected})
+    );
+    let (status, task) = f
+        .call(
+            "/api/remediations",
+            &operator,
+            Some(default_opening(
+                &w,
+                "late",
+                "connector_check",
+                &latest,
+                "high",
+            )),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{task}");
+    assert_eq!(task["defaultDueOn"], expected.as_str());
+    assert_eq!(task["dueOn"], expected.as_str());
+    assert_eq!(task["checkId"], first.as_str());
+    let failed_at: DateTime<Utc> = task["failedAt"].as_str().unwrap().parse().unwrap();
+    assert!((failed_at - found).num_seconds().abs() < 1, "{failed_at}");
+    assert_eq!(task["history"][0]["defaultDueOn"], expected.as_str());
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn a_default_in_the_past_is_not_saved_silently() {
     let f = fixture().await;
     let w = f.workspace.clone();

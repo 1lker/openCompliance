@@ -342,13 +342,16 @@ pub(crate) async fn list(
 struct Source {
     subject: String,
     discovered_on: NaiveDate,
+    /// For a connector check, the failing run the problem was found on.
+    first_failure: Option<String>,
 }
 
 /// The subject key of a source, the day it was discovered and whether it can take a task now: a
-/// failed connector check that no later run has proved fixed (discovered when it ran), a check
-/// whose newest disposition notes an exception (discovered when that disposition was recorded),
-/// or a finding whose newest report does not say it is resolved (discovered on the assessment
-/// date of its first report, or the day it was recorded before any report).
+/// failed connector check that no later run has proved fixed (discovered on the first failing run
+/// of its rule and target since the last complete pass, whichever run the task is opened from), a
+/// check whose newest disposition notes an exception (discovered when that disposition was
+/// recorded), or a finding whose newest report does not say it is resolved (discovered on the
+/// assessment date of its first report, or the day it was recorded before any report).
 async fn source(
     tx: &mut Transaction<'_, Postgres>,
     workspace: &str,
@@ -357,16 +360,33 @@ async fn source(
 ) -> Result<Source, Error> {
     let sql = match kind {
         SourceKind::GithubScheduledCheck => return Err(Error::NotEligible),
+        // The failing runs no complete pass has fixed are the current failure; the earliest is
+        // where it was found.
         SourceKind::ConnectorCheck => {
-            "SELECT connector_check_subject($1, c.id), (c.checked_at AT TIME ZONE 'UTC')::date,
+            "SELECT connector_check_subject($1, c.id),
+                    (COALESCE(first.checked_at, c.checked_at) AT TIME ZONE 'UTC')::date, COALESCE(first.id, c.id),
                     c.status = 'failed' AND connector_check_fixed_by($1, c.id) IS NULL
              FROM checks c
              JOIN connector_check_records record ON (record.workspace_id, record.check_id) = (c.workspace_id, c.id)
+             LEFT JOIN LATERAL (
+                 SELECT earlier.id, earlier.checked_at
+                 FROM connector_check_records earlier_record
+                 JOIN checks earlier
+                   ON (earlier.workspace_id, earlier.id) = (earlier_record.workspace_id, earlier_record.check_id)
+                 WHERE (earlier_record.workspace_id, earlier_record.provider, earlier_record.rule_id,
+                        earlier_record.target_id)
+                     = (record.workspace_id, record.provider, record.rule_id, record.target_id)
+                   AND earlier.status = 'failed' AND earlier.checked_at <= c.checked_at
+                   AND connector_check_fixed_by($1, earlier.id) IS NULL
+                 ORDER BY earlier.checked_at, earlier.id
+                 LIMIT 1
+             ) first ON true
              WHERE c.workspace_id = $1 AND c.id = $2
              FOR SHARE OF c"
         }
         SourceKind::ReviewDisposition => {
-            "SELECT d.check_id, (d.recorded_at AT TIME ZONE 'UTC')::date, d.disposition = 'exception_noted'
+            "SELECT d.check_id, (d.recorded_at AT TIME ZONE 'UTC')::date, NULL::text,
+                    d.disposition = 'exception_noted'
              FROM review_dispositions d
              WHERE d.workspace_id = $1 AND d.check_id = $2
              ORDER BY d.revision_number DESC LIMIT 1"
@@ -377,7 +397,7 @@ async fn source(
                  WHERE (report.workspace_id, report.finding_id) = (finding.workspace_id, finding.id)
                    AND report.outcome = 'finding_confirmed'
                  ORDER BY report.revision_number LIMIT 1
-             ), (finding.created_at AT TIME ZONE 'UTC')::date), COALESCE((
+             ), (finding.created_at AT TIME ZONE 'UTC')::date), NULL::text, COALESCE((
                  SELECT report.outcome <> 'resolved' FROM external_finding_reports report
                  WHERE (report.workspace_id, report.finding_id) = (finding.workspace_id, finding.id)
                  ORDER BY report.revision_number DESC LIMIT 1
@@ -387,16 +407,18 @@ async fn source(
              FOR SHARE OF finding"
         }
     };
-    let (subject, discovered_on, eligible) = sqlx::query_as::<_, (String, NaiveDate, bool)>(sql)
-        .bind(workspace)
-        .bind(source)
-        .fetch_optional(&mut **tx)
-        .await?
-        .ok_or(Error::NotFound)?;
+    let (subject, discovered_on, first_failure, eligible) =
+        sqlx::query_as::<_, (String, NaiveDate, Option<String>, bool)>(sql)
+            .bind(workspace)
+            .bind(source)
+            .fetch_optional(&mut **tx)
+            .await?
+            .ok_or(Error::NotFound)?;
     if eligible {
         Ok(Source {
             subject,
             discovered_on,
+            first_failure,
         })
     } else {
         Err(Error::NotEligible)
@@ -556,8 +578,8 @@ pub(crate) async fn open(
             if due_on != default_due_on && input.due_reason.is_none() {
                 return Err(Error::DueReasonRequired);
             }
-            let failure =
-                (input.source_kind == SourceKind::ConnectorCheck).then_some(&input.source_id);
+            // A connector task names the run its failure was found on.
+            let failure = found.first_failure.as_deref();
             let id = sqlx::query_scalar::<_, i64>(&format!(
                 "INSERT INTO remediation_tasks
                      (workspace_id, source_kind, source_id, failure_check_id, owner_member_id, opened_by,

@@ -112,23 +112,7 @@ impl Fixture {
         enforced: &[bool],
         error: Option<SourceError>,
     ) -> String {
-        let accounts: Vec<String> = (1..=enforced.len()).map(|n| format!("{n}")).collect();
-        let scope = Scope::new(tenant.into(), accounts.clone()).unwrap();
-        let observations: Vec<AccountObservation> = accounts
-            .iter()
-            .zip(enforced)
-            .filter(|(_, enforced)| error.is_none() || **enforced)
-            .map(|(id, enforced)| AccountObservation {
-                user_id: id.clone(),
-                customer_id: tenant.into(),
-                super_admin: true,
-                suspended: false,
-                archived: false,
-                enrolled: true,
-                enforced: *enforced,
-            })
-            .collect();
-        let result = google::result(&scope, finished, finished, &observations, error);
+        let result = google_result(tenant, finished, enforced, error);
         let mut tx = self.pool.begin().await.unwrap();
         let id = contract::record(&mut tx, &self.workspace, &result)
             .await
@@ -147,6 +131,32 @@ impl Fixture {
             .unwrap()
             .to_owned()
     }
+}
+
+/// One Google Workspace run for a tenant: each account enforces 2-Step Verification or not.
+fn google_result(
+    tenant: &str,
+    finished: DateTime<Utc>,
+    enforced: &[bool],
+    error: Option<SourceError>,
+) -> crate::connector_contract::CheckResult {
+    let accounts: Vec<String> = (1..=enforced.len()).map(|n| format!("{n}")).collect();
+    let scope = Scope::new(tenant.into(), accounts.clone()).unwrap();
+    let observations: Vec<AccountObservation> = accounts
+        .iter()
+        .zip(enforced)
+        .filter(|(_, enforced)| error.is_none() || **enforced)
+        .map(|(id, enforced)| AccountObservation {
+            user_id: id.clone(),
+            customer_id: tenant.into(),
+            super_admin: true,
+            suspended: false,
+            archived: false,
+            enrolled: true,
+            enforced: *enforced,
+        })
+        .collect();
+    google::result(&scope, finished, finished, &observations, error)
 }
 
 fn assignment(workspace: &str, request: &str, check: &str, owner: &str, due: &str) -> Value {
@@ -1264,5 +1274,6 @@ async fn earlier_github_tasks_and_exceptions_keep_their_records_in_the_shared_mo
 }
 
 mod exception_coverage;
+mod exception_coverage_races;
 mod exception_length;
 mod severity;

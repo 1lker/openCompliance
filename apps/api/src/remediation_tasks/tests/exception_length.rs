@@ -1,4 +1,5 @@
 use super::*;
+use crate::check_review::exceptions::constants::EXCEPTION_MAX_MONTHS;
 
 impl Fixture {
     /// A time from now by the database clock, as RFC 3339.
@@ -43,6 +44,7 @@ async fn an_exception_and_its_renewal_run_at_most_twelve_months() {
             None,
         )
         .await;
+    assert_eq!(read["maximumMonths"], EXCEPTION_MAX_MONTHS);
     let latest: DateTime<Utc> = read["latestExpiresAt"].as_str().unwrap().parse().unwrap();
     let twelve_months: DateTime<Utc> = f.db_time_in("12 months").await.parse().unwrap();
     assert!((twelve_months - latest).num_minutes().abs() < 5, "{latest}");
