@@ -26,6 +26,7 @@ mod github_source;
 mod github_store;
 mod github_transport;
 mod github_window_store;
+mod google_cloud;
 mod google_routes;
 mod google_schedule;
 mod handoff_package;
@@ -306,7 +307,11 @@ pub(crate) struct AppState {
         vendors::reviews::for_risk,
         audit_engagement::handoff_history::list,
         handoff_package::routes::list,
-        handoff_package::routes::rotate
+        handoff_package::routes::rotate,
+        google_cloud::routes::read,
+        google_cloud::routes::verify,
+        google_cloud::routes::run_now,
+        google_cloud::routes::configure_schedule
     ),
     components(schemas(
         Health,
@@ -609,6 +614,10 @@ async fn main() -> Result<(), Box<dyn Error>> {
     let google_scheduler = google
         .clone()
         .map(|config| tokio::spawn(google_schedule::run(state.clone(), config)));
+    let google_cloud = google_cloud::Config::load(&state.access, state.oidc.is_some())?;
+    let google_cloud_schedule = google_cloud
+        .clone()
+        .map(|config| tokio::spawn(google_cloud::schedule::run(state.pool.clone(), config)));
     let notifier_config = notifications::config::configure(state.access.origin())?;
     let notifier = notifier_config
         .clone()
@@ -618,6 +627,9 @@ async fn main() -> Result<(), Box<dyn Error>> {
         router = router.layer(Extension(config));
     }
     if let Some(config) = google {
+        router = router.layer(Extension(config));
+    }
+    if let Some(config) = google_cloud {
         router = router.layer(Extension(config));
     }
     if let Some(scope) = prowler {
@@ -657,6 +669,10 @@ async fn main() -> Result<(), Box<dyn Error>> {
     if let Some(scheduler) = google_scheduler {
         scheduler.abort();
         let _ = scheduler.await;
+    }
+    if let Some(schedule) = google_cloud_schedule {
+        schedule.abort();
+        let _ = schedule.await;
     }
     if let Some(notifier) = notifier {
         notifier.abort();
@@ -910,6 +926,22 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         .route(
             "/connectors/google-workspace/disconnect",
             route_guard::post(OPERATOR, google_routes::screen::disconnect),
+        )
+        .route(
+            "/connectors/google-cloud",
+            route_guard::get(OPERATOR, google_cloud::routes::read),
+        )
+        .route(
+            "/connectors/google-cloud/verify",
+            route_guard::post(OPERATOR, google_cloud::routes::verify),
+        )
+        .route(
+            "/connectors/google-cloud/runs",
+            route_guard::post(OPERATOR, google_cloud::routes::run_now),
+        )
+        .route(
+            "/connectors/google-cloud/schedule",
+            route_guard::put(OPERATOR, google_cloud::routes::configure_schedule),
         )
         .route(
             "/connectors/inventory",
