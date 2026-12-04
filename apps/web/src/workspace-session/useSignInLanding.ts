@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, type RefObject } from "react";
 import type { WorkspaceAccess } from "../api";
-import { views } from "../workspace-nav";
+import { viewPaths, viewSearchForLocation } from "../routes/paths";
 import { parseView } from "./selectors";
 
 /**
@@ -40,7 +40,7 @@ export function useSignInLanding({
     pendingRef.current = false;
     if (admitted.role !== "reviewer" || parseView(searchRef.current) !== "overview") return false;
     landedAttemptRef.current = attempt;
-    onNavigateSearch(new URL(views.engagements.href, window.location.origin).search, { replace: true });
+    onNavigateSearch(viewSearchForLocation(viewPaths.engagements, ""), { replace: true });
     return true;
   }, [onNavigateSearch, searchRef]);
 

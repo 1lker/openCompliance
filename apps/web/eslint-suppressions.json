@@ -31,7 +31,7 @@
   },
   "src/controls/ControlEvidence.tsx": {
     "no-restricted-syntax": {
-      "count": 15
+      "count": 13
     }
   },
   "src/controls/ControlEvidenceRequests.tsx": {

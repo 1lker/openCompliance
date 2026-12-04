@@ -6,17 +6,36 @@ import { Heading } from "@astryxdesign/core/Heading";
 import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
-import { useEffect, useId, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { collectionBlock, CollectionNotice } from "../connectors/CollectionNotice";
 import { DateText } from "../ui/DateText";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { WorkspacePending } from "../WorkspaceFeedback";
+import GoogleConnectionSection from "./GoogleConnectionSection";
 import GoogleDirectoryRunSection from "./GoogleDirectoryRunSection";
+import GoogleRosterSection from "./GoogleRosterSection";
+import { ConsentDrawer, RosterDecisionDrawer, type RosterDecisionTarget } from "./GoogleWorkspaceDrawers";
 import GoogleWorkspaceSetupGuidance from "./GoogleWorkspaceSetupGuidance";
+import { GOOGLE_SCOPES } from "./transport";
+import type { GoogleWorkspaceStatus } from "./types";
 import { useGoogleWorkspaceConnector } from "./useGoogleWorkspaceConnector";
 import "./google-workspace.css";
 import { views } from "../workspace-nav";
+
+/** The drawer's account as the latest status shows it, so a refreshed roster replaces what the drawer opened with. */
+function currentTarget(
+  target: RosterDecisionTarget | null,
+  status: GoogleWorkspaceStatus | null,
+): RosterDecisionTarget | null {
+  if (!target || !status) return target;
+  if (target.kind === "difference") {
+    const difference = status.roster.differences.find((item) => item.userId === target.difference.userId);
+    return difference ? { kind: "difference", difference } : target;
+  }
+  const entry = status.roster.entries.find((item) => item.userId === target.entry.userId);
+  return entry ? { kind: "excluded", entry } : target;
+}
 
 export default function GoogleWorkspaceConnector({
   access,
@@ -27,12 +46,26 @@ export default function GoogleWorkspaceConnector({
   onAccessChange: (error?: ApiError) => void;
   onHeaderAction: (action: ReactNode) => void;
 }) {
-  const consentHeadingId = useId();
-  const { viewState, consentState, exportState, refresh, startConsent, exportRun } =
-    useGoogleWorkspaceConnector(access, onAccessChange);
+  const {
+    viewState,
+    consentState,
+    exportState,
+    action,
+    refresh,
+    startConsent,
+    exportRun,
+    saveSchedule,
+    disableSchedule,
+    decide,
+    disconnect,
+  } = useGoogleWorkspaceConnector(access, onAccessChange);
+  const [consenting, setConsenting] = useState(false);
+  const [reviewing, setReviewing] = useState<RosterDecisionTarget | null>(null);
+  const [decisionError, setDecisionError] = useState("");
 
+  const status = viewState.kind === "ready" ? viewState.status : null;
   const canStartConsent =
-    viewState.kind === "ready" && viewState.oidc && consentState.kind !== "unconfigured";
+    viewState.kind === "ready" && viewState.oidc && status !== null && consentState.kind !== "unconfigured";
   const startingConsent = consentState.kind === "starting";
   const blocked = viewState.kind === "ready" && collectionBlock(viewState.connector) !== undefined;
 
@@ -42,13 +75,12 @@ export default function GoogleWorkspaceConnector({
         <Button
           label="Start collection"
           variant="primary"
-          isLoading={startingConsent}
-          isDisabled={startingConsent || blocked}
-          onClick={() => void startConsent()}
+          isDisabled={blocked || action !== null}
+          onClick={() => setConsenting(true)}
         />
       ) : null,
     );
-  }, [canStartConsent, startingConsent, blocked, startConsent, onHeaderAction]);
+  }, [canStartConsent, blocked, action, onHeaderAction]);
 
   useEffect(() => () => onHeaderAction(null), [onHeaderAction]);
 
@@ -103,10 +135,29 @@ export default function GoogleWorkspaceConnector({
     );
   }
 
+  const unattended = status?.unattended === "available";
+  const revoked = status !== null && status.health === "revoked" && status.grant === null;
+  const canConnect = canStartConsent && !blocked;
+
+  const target = currentTarget(reviewing, status);
+
+  async function saveDecision(decision: "accept" | "exclude", reason: string) {
+    if (!target) return;
+    setDecisionError("");
+    const userId = target.kind === "difference" ? target.difference.userId : target.entry.userId;
+    const administrator = target.kind === "difference" ? target.difference.administrator : null;
+    const shownRoles = administrator
+      ? { superAdmin: administrator.superAdmin, delegated: administrator.delegated, viaGroup: administrator.viaGroup }
+      : null;
+    const failure = await decide(userId, decision, reason, shownRoles);
+    if (failure) setDecisionError(failure);
+    else setReviewing(null);
+  }
+
   return (
     <VStack gap={5} className="gws-connector-root">
       <Text as="p" color="secondary">
-        Checks that every selected Google Workspace super-admin has 2-Step Verification enforced.
+        Checks that every administrator in the confirmed roster has 2-Step Verification enrolled and enforced.
       </Text>
       <HStack><Button label="Manage connectors" variant="secondary" href={views.connectors.href} /></HStack>
       {viewState.connector && <CollectionNotice connector={viewState.connector} />}
@@ -117,6 +168,23 @@ export default function GoogleWorkspaceConnector({
             <ConnectorHealthText state={viewState.health} />
           </MetadataListItem>
         </MetadataList>
+      )}
+
+      {status?.unattended === "not_set_up" && (
+        <Banner
+          status="warning"
+          title="Scheduled collection is not set up on this server"
+          description="A server administrator sets OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE and restarts Open Compliance. Until then an operator approves access in Google for each collection, and nothing is stored."
+        />
+      )}
+
+      {revoked && (
+        <Banner
+          status="error"
+          role="alert"
+          title="Google no longer accepts the stored access"
+          description="The schedule stays on, and each scheduled run records insufficient evidence until an operator reconnects or disables the schedule. Earlier collections and checks stay. Any operator in this workspace can reconnect."
+        />
       )}
 
       {viewState.refreshFailed && (
@@ -133,49 +201,51 @@ export default function GoogleWorkspaceConnector({
         />
       )}
 
-      <VStack
-        as="section"
-        aria-labelledby={consentHeadingId}
-        gap={3}
-        className="gws-surface gws-surface-padded"
-      >
-        <VStack gap={1}>
-          <Heading level={2} id={consentHeadingId}>
-            Collect on demand
-          </Heading>
-          <Text as="p" color="secondary">
-            An operator approves read-only access in Google for each collection. The approval
-            expires after 10 minutes and Open Compliance keeps no Google access token.
-          </Text>
-        </VStack>
+      {!viewState.oidc && (
+        <Banner
+          status="info"
+          isDismissable
+          title="Shared sign-in is required to start a collection"
+          description="Starting a collection needs shared single sign-in with multi-factor authentication and the server settings below. Earlier collections stay readable and can still be exported."
+        />
+      )}
 
-        {!viewState.oidc && (
-          <Banner
-            status="info"
-            isDismissable
-            title="Shared sign-in is required to start a collection"
-            description="Starting a collection needs shared single sign-in with multi-factor authentication and the server settings below. Earlier collections stay readable and can still be exported."
-          />
-        )}
+      {viewState.oidc && (status === null || consentState.kind === "unconfigured") && (
+        <Banner
+          status="warning"
+          role="alert"
+          title="Google Workspace is not set up for this workspace"
+          description="The server has no active Google Workspace settings for this workspace, so a new collection cannot start. Add the settings below and restart the app. Earlier collections stay readable and can still be exported."
+        />
+      )}
 
-        {viewState.oidc && consentState.kind === "unconfigured" && (
-          <Banner
-            status="warning"
-            role="alert"
-            title="Google Workspace is not set up for this workspace"
-            description="The server has no active Google Workspace settings for this workspace, so a new collection cannot start. Add the settings below and restart the app. Earlier collections stay readable and can still be exported."
-          />
-        )}
+      {status && (
+        <GoogleConnectionSection
+          status={status}
+          canConnect={canConnect}
+          revoked={revoked}
+          action={action}
+          onConnect={() => setConsenting(true)}
+          onSaveSchedule={saveSchedule}
+          onDisableSchedule={disableSchedule}
+          onDisconnect={disconnect}
+        />
+      )}
 
-        {consentState.kind === "error" && (
-          <Banner
-            status="error"
-            role="alert"
-            title="Could not start the collection"
-            description="Google could not be reached to start the approval. Try again."
-          />
-        )}
-      </VStack>
+      {status && (
+        <GoogleRosterSection
+          roster={status.roster}
+          busy={action !== null || !canConnect}
+          onReview={(difference) => {
+            setDecisionError("");
+            setReviewing({ kind: "difference", difference });
+          }}
+          onReturn={(entry) => {
+            setDecisionError("");
+            setReviewing({ kind: "excluded", entry });
+          }}
+        />
+      )}
 
       <GoogleDirectoryRunSection
         latest={viewState.latest}
@@ -184,6 +254,25 @@ export default function GoogleWorkspaceConnector({
       />
 
       <GoogleWorkspaceSetupGuidance />
+
+      <ConsentDrawer
+        isOpen={consenting && consentState.kind !== "unconfigured"}
+        unattended={unattended}
+        reconnecting={Boolean(status?.grant) || revoked}
+        scopes={status?.requestedScopes ?? GOOGLE_SCOPES}
+        busy={startingConsent}
+        error={consentState.kind === "error" ? "Google could not be reached to start the approval. Try again." : ""}
+        onContinue={() => void startConsent()}
+        onClose={() => setConsenting(false)}
+      />
+
+      <RosterDecisionDrawer
+        target={target}
+        busy={action === "decide"}
+        error={decisionError}
+        onSave={(decision, reason) => void saveDecision(decision, reason)}
+        onClose={() => setReviewing(null)}
+      />
     </VStack>
   );
 }

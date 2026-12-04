@@ -13,7 +13,7 @@ use super::{Coverage, CoverageReason, CoverageState, Outcome, Provider, github, 
 pub(crate) const FORMAT: &str = "open-compliance.connector-check.v1";
 
 /// Rules whose recorded checks can be replayed offline.
-const RULES: [super::RuleIdentity; 2] = [github::RULE, google::RULE];
+const RULES: [super::RuleIdentity; 3] = [github::RULE, google::RULE, google::ADMIN_RULE];
 
 #[derive(Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

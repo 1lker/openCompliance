@@ -102,7 +102,7 @@ test("a later failed run covered by an exception names it, its owner, expiry and
   await expect(covered.getByText(owner.id)).toHaveCount(0);
   await expect(covered.getByText(exception.reason)).toBeVisible();
   await expect(covered.getByRole("link", { name: "Open the exception" }))
-    .toHaveAttribute("href", `/?view=evidence&check=${excepted.id}`);
+    .toHaveAttribute("href", `/evidence?check=${excepted.id}`);
   await expect(governance(page).getByText("No exception proposal recorded.")).toHaveCount(0);
   // The covering exception is listed once, and nothing is proposed while it is in force.
   await expect(governance(page).getByRole("region", { name: "Earlier exceptions" })).toHaveCount(0);
@@ -139,7 +139,7 @@ test("a run whose rule and target has an exception waiting for a decision shows 
     await expect(waiting.getByText(/propose or renew one after it is decided/)).toBeVisible();
     await expect(waiting.locator(`[data-status-form="plain"] time[datetime='${pending.proposedAt}']`)).toBeVisible();
     await expect(waiting.getByRole("link", { name: "Open the exception" }))
-      .toHaveAttribute("href", `/?view=evidence&check=${excepted.id}`);
+      .toHaveAttribute("href", `/evidence?check=${excepted.id}`);
     await expect(governance(page).getByRole("button", { name: /Renew exception|Propose exception/ })).toHaveCount(0);
     await expect(governance(page).getByText("No exception proposal recorded.")).toHaveCount(0);
     // The pending exception is listed once; the earlier, rejected one stays in the chain.
@@ -311,7 +311,7 @@ test("an approved exception lists the later runs it covered, newest first, with 
   const section = governance(page).getByRole("region", { name: "Later runs it covered", exact: true });
   const items = section.getByRole("listitem");
   await expect(items).toHaveCount(2);
-  await expect(items.first().getByRole("link")).toHaveAttribute("href", `/?view=evidence&check=${later.id}`);
+  await expect(items.first().getByRole("link")).toHaveAttribute("href", `/evidence?check=${later.id}`);
   await expect(items.first().getByText("Rule version 2026-10")).toBeVisible();
   await expect(section.getByText(coveredRuns[0]!.evidenceRevisionDigest)).toHaveCount(0);
   await section.getByRole("button", { name: "Show older runs", exact: true }).click();

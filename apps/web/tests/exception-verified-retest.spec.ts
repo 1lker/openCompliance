@@ -40,7 +40,7 @@ const link: VerifiedRetest = {
 const exceptionPath = /\/api\/checks\/check-42\/exceptions(?:\?|$)/;
 const retestPath = "**/api/checks/check-42/exceptions/13/retest";
 const tasksPath = /\/api\/remediations\/github(?:\?|$)/;
-const evidenceUrl = "/?view=evidence&check=check-42";
+const evidenceUrl = "/evidence?check=check-42";
 
 function envelope(access: WorkspaceAccess, exception: CheckException | null) {
   return { access, checkId: failed.id, evidenceRevisionDigest: failedDigest, eligible: false, exception };

@@ -8,16 +8,20 @@ import { Table } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { VStack } from "@astryxdesign/core/VStack";
-import { useCallback, useRef, useState } from "react";
-import type { ApiError, WorkspaceAccess } from "../api";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useRef, useState } from "react";
+import { ApiError, type WorkspaceAccess } from "../api";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import { WorkspacePending } from "../WorkspaceFeedback";
+import { bounded } from "../program-scope/useScopeRecords";
+import { starterKeys } from "../starter-controls/queries";
 import { ActivateFrameworksDialog } from "./ActivateFrameworksDialog";
 import { FrameworkCoverage } from "./FrameworkCoverage";
 import GapView from "./GapView";
 import { ActiveSince, OriginLabel, PackStatus, packHref } from "./pack-display";
-import { activatePacks, listPacks, newRequestId, packKey, parsePackKey, setActivation, type PackSummary } from "./transport";
-import { useFrameworkResource, useIsNarrow } from "./useFrameworkPacks";
+import { packKeys, packsQuery } from "./queries";
+import { newRequestId, packKey, parsePackKey, setActivation, type PackSummary } from "./transport";
+import { isScopeFailure, useIsNarrow } from "./useFrameworkPacks";
 import "./framework-packs.css";
 import { useActionToast } from "../ui/feedback";
 
@@ -26,17 +30,19 @@ type Props = {
   search: string;
   onNavigateSearch: (nextSearch: string, options?: { replace?: boolean }) => void;
   onAccessChange: (error?: ApiError) => void;
+  /** Opens the starter controls flow, as the requirement gaps offer it. */
+  onAddStarter: () => void;
 };
 
 type StateFilter = "all" | "active" | "inactive";
 
-export default function FrameworkPacks({ access, search, onNavigateSearch, onAccessChange }: Props) {
+export default function FrameworkPacks({ access, search, onNavigateSearch, onAccessChange, onAddStarter }: Props) {
   const params = new URLSearchParams(search);
   const selected = parsePackKey(params.get("pack"));
   if (selected) {
     return (
       <GapView access={access} pack={selected} requirement={params.get("requirement")}
-        onNavigateSearch={onNavigateSearch} onAccessChange={onAccessChange} />
+        onNavigateSearch={onNavigateSearch} onAccessChange={onAccessChange} onAddStarter={onAddStarter} />
     );
   }
   return <PackCatalogue access={access} onAccessChange={onAccessChange} />;
@@ -51,74 +57,72 @@ function resultCount(shown: number, total: number) {
 export function frameworksSummary(all: readonly Pick<PackSummary, "active">[]) {
   const active = all.filter((pack) => pack.active).length;
   if (active === 0) return "No framework is active. Activate one to see which requirements have no control.";
-  const noun = all.length === 1 ? "framework" : "frameworks";
-  return `${active} of ${all.length} ${noun} active. Open one to see which requirements have no control.`;
+  return `${active} of ${all.length} ${all.length === 1 ? "framework" : "frameworks"} active. Open one to see which requirements have no control.`;
 }
 
-function PackCatalogue({ access, onAccessChange }: Omit<Props, "search" | "onNavigateSearch">) {
-  const read = useCallback((signal: AbortSignal) => listPacks(access, signal), [access]);
-  const packs = useFrameworkResource(read, onAccessChange);
+function PackCatalogue({ access, onAccessChange }: Pick<Props, "access" | "onAccessChange">) {
+  const queryClient = useQueryClient();
+  const packs = useQuery(packsQuery(access));
   const narrow = useIsNarrow();
   const [query, setQuery] = useState("");
   const [stateFilter, setStateFilter] = useState<StateFilter>("all");
-  const [busyKey, setBusyKey] = useState<string>();
-  const [activating, setActivating] = useState<{ pack: PackSummary; error?: string }>();
+  const [activating, setActivating] = useState<PackSummary>();
   const toast = useActionToast();
   const requests = useRef(new Map<string, string>());
-  const activationRequests = useRef(new Map<string, string>());
+
+  const scopeFailure = packs.error && isScopeFailure(packs.error) ? packs.error : undefined;
+  useEffect(() => {
+    if (scopeFailure) onAccessChange(scopeFailure instanceof ApiError ? scopeFailure : undefined);
+  }, [scopeFailure, onAccessChange]);
+
+  /** One pack's new activation goes into the list it belongs to; the starter library derives its `active` flags from it. */
+  const setActive = useMutation({
+    mutationFn: ({ pack, active }: { pack: PackSummary; active: boolean }) => {
+      const key = `${packKey(pack)}:${active}`;
+      const requestId = requests.current.get(key) ?? newRequestId();
+      requests.current.set(key, requestId);
+      return setActivation(access, pack, active, requestId, bounded(new AbortController().signal));
+    },
+    onSuccess: (updated, { pack, active }) => {
+      requests.current.delete(`${packKey(pack)}:${active}`);
+      queryClient.setQueryData<PackSummary[]>(packKeys.list(access), (current) =>
+        current?.map((candidate) => (packKey(candidate) === packKey(updated) ? updated : candidate)));
+      void queryClient.invalidateQueries({ queryKey: starterKeys.library(access), exact: true });
+    },
+  });
+  const busyKey = setActive.isPending && setActive.variables ? packKey(setActive.variables.pack) : undefined;
 
   /** Activation stays on the list: the toast links to the framework, and nobody is moved into its requirement tree. */
-  async function activate(pack: PackSummary) {
-    const signal = packs.signal();
-    if (!signal || busyKey) return;
-    setBusyKey(packKey(pack));
-    try {
-      const [updated] = await activatePacks(access, [pack], activationRequests.current, signal);
-      setActivating(undefined);
-      toast.done(`${updated.name} activated.`, { href: packHref(updated) });
-      await packs.load();
-    } catch (failure) {
-      if (!packs.rejectScope(failure)) {
-        setActivating((current) => current && { ...current, error: `Could not activate ${pack.name}. Nothing was changed.` });
-      }
-    } finally {
-      setBusyKey(undefined);
-    }
+  function activate(pack: PackSummary) {
+    setActive.mutate({ pack, active: true }, {
+      onSuccess: (updated) => {
+        setActivating(undefined);
+        toast.done(`${updated.name} activated.`, { href: packHref(updated) });
+      },
+    });
   }
 
-  async function deactivate(pack: PackSummary) {
-    const signal = packs.signal();
-    if (!signal || busyKey) return;
-    const key = `${packKey(pack)}:false`;
-    const requestId = requests.current.get(key) ?? newRequestId();
-    requests.current.set(key, requestId);
-    setBusyKey(packKey(pack));
-    try {
-      const updated = await setActivation(access, pack, false, requestId, signal);
-      requests.current.delete(key);
-      toast.done(`${updated.name} deactivated.`, { undo: () => void activate(updated) });
-      await packs.load();
-    } catch (failure) {
-      if (!packs.rejectScope(failure)) {
-        toast.failed(`Could not deactivate ${pack.name}.`, { retry: () => void deactivate(pack) });
-      }
-    } finally {
-      setBusyKey(undefined);
-    }
+  function deactivate(pack: PackSummary) {
+    setActive.mutate({ pack, active: false }, {
+      onSuccess: (updated) => toast.done(`${updated.name} deactivated.`, { undo: () => activate(updated) }),
+      onError: (failure) => {
+        if (!isScopeFailure(failure)) toast.failed(`Could not deactivate ${pack.name}.`, { retry: () => deactivate(pack) });
+      },
+    });
   }
 
-  if (packs.status === "unavailable") {
+  if (scopeFailure) {
     return <EmptyState title="Frameworks unavailable" headingLevel={2}
       actions={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />} />;
   }
   if (!packs.data) {
-    return packs.status === "error" ? (
+    return packs.isError ? (
       <Banner status="error" role="alert" title="Could not load frameworks."
-        endContent={<Button label="Retry" variant="secondary" onClick={() => void packs.load()} />} />
+        endContent={<Button label="Retry" variant="secondary" onClick={() => void packs.refetch()} />} />
     ) : <WorkspacePending view="frameworks" />;
   }
 
-  const all = packs.data.value;
+  const all = packs.data;
   const needle = query.trim().toLowerCase();
   const rows = all
     .filter((pack) => stateFilter === "all" || (stateFilter === "active") === pack.active)
@@ -138,7 +142,7 @@ function PackCatalogue({ access, onAccessChange }: Omit<Props, "search" | "onNav
   const actionCell = (pack: PackSummary) => (
     <Button label={pack.active ? "Deactivate" : "Activate"} aria-label={`${pack.active ? "Deactivate" : "Activate"} ${pack.name}`}
       variant="secondary" size="sm" isLoading={busyKey === packKey(pack)} isDisabled={busyKey !== undefined}
-      onClick={() => (pack.active ? void deactivate(pack) : setActivating({ pack }))} />
+      onClick={() => (pack.active ? deactivate(pack) : setActivating(pack))} />
   );
   const columns = narrow
     ? [
@@ -165,10 +169,10 @@ function PackCatalogue({ access, onAccessChange }: Omit<Props, "search" | "onNav
   return (
     <VStack gap={4} className="framework-packs">
       <Text type="supporting">{frameworksSummary(all)}</Text>
-      {packs.status === "error" && (
+      {packs.isError && (
         <Banner status="error" role="alert" title="Could not refresh frameworks."
-          description={<>Showing results loaded <CheckTimestamp value={packs.data.loadedAt.toISOString()} />.</>}
-          endContent={<Button label="Retry" variant="secondary" onClick={() => void packs.load()} />} />
+          description={<>Showing results loaded <CheckTimestamp value={new Date(packs.dataUpdatedAt).toISOString()} />.</>}
+          endContent={<Button label="Retry" variant="secondary" onClick={() => void packs.refetch()} />} />
       )}
       <HStack gap={3} wrap="wrap" vAlign="end" className="framework-filters">
         <TextInput label="Search frameworks" value={query} onChange={setQuery} />
@@ -187,8 +191,9 @@ function PackCatalogue({ access, onAccessChange }: Omit<Props, "search" | "onNav
           actions={<Button label="Clear filters" variant="secondary" onClick={clearFilters} />} />}
       />
       {activating && (
-        <ActivateFrameworksDialog names={[activating.pack.name]} isBusy={busyKey !== undefined} error={activating.error}
-          onConfirm={() => void activate(activating.pack)} onCancel={() => setActivating(undefined)} />
+        <ActivateFrameworksDialog names={[activating.name]} isBusy={setActive.isPending}
+          error={setActive.isError && !isScopeFailure(setActive.error) ? `Could not activate ${activating.name}. Nothing was changed.` : undefined}
+          onConfirm={() => activate(activating)} onCancel={() => { setActivating(undefined); setActive.reset(); }} />
       )}
     </VStack>
   );

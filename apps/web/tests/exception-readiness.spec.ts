@@ -39,7 +39,7 @@ function pageBody(scope: Bucket, exceptions: Row[], totals: Counts = counts, aft
 }
 
 function href(row: Row) {
-  return `/?${new URLSearchParams({ view: "evidence", check: row.checkId, revision: row.evidenceRevisionDigest, exception: row.exceptionId })}`;
+  return `/evidence?${new URLSearchParams({ check: row.checkId, revision: row.evidenceRevisionDigest, exception: row.exceptionId })}`;
 }
 
 async function workspace(page: Page, getAccess: () => WorkspaceAccess | undefined = () => actor) {

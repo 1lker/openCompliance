@@ -4,6 +4,7 @@ import {
   mockOperatorWorld, mockReviewerWorld, northwindWorld, operator, priya, reviewerEngagements,
 } from "./support/auditTeamMocks";
 import { routeChecks } from "./support/checkRoutes";
+import { viewPaths } from "../src/routes/paths";
 
 /** The fill of a button, which tells a primary action from a destructive one without reading its label. */
 const fillOf = (button: Locator) => button.evaluate((element) => getComputedStyle(element).backgroundColor);
@@ -182,11 +183,11 @@ for (const { start, view, lands } of [
   { start: "/", view: "engagements", lands: "the start page" },
   { start: "/?view=engagements", view: "engagements", lands: "the engagements page" },
   { start: "/?view=evidence", view: "evidence", lands: "a link to Evidence" },
-]) {
+] as const) {
   test(`a reviewer who signs in with a code at ${lands} reads the session once, never loads Overview and ends on ${view}`, async ({ page }) => {
     const reads = await signInWithCode(page, start);
 
-    await expect(page).toHaveURL(new RegExp(`[?&]view=${view}(&|$)`));
+    await expect(page).toHaveURL(new RegExp(`${viewPaths[view]}(\\?|$)`));
     if (view === "engagements") {
       await expect(page.getByRole("heading", { name: "FY2026 SOC 2 Type II" })).toBeVisible();
       await expect(page.getByText("No checks yet")).toHaveCount(0);

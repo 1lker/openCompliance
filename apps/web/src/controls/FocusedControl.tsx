@@ -9,6 +9,7 @@ import { isProgramRecordId } from "../program-scope/transport";
 import { bounded } from "../program-scope/useScopeRecords";
 import ControlDetailSection, { type ControlDetailPanel, useStaleControlPins } from "./ControlDetailSection";
 import { ControlScopeError, listControlRevisions, type Control } from "./transport";
+import { workspaceHref } from "../routes/paths";
 
 export type FocusedControlTarget = { controlId: string; expectedRevision: number };
 export type FocusedEvidenceRequestTarget = { controlId: string; requestId: string };
@@ -181,7 +182,7 @@ export default function FocusedControl({
 
   return (
     <VStack gap={4} style={{ overflowWrap: "anywhere" }}>
-      <VStack hAlign="start"><Link href="/?view=controls" hasUnderline>Back to controls</Link></VStack>
+      <VStack hAlign="start"><Link href={workspaceHref("controls")} hasUnderline>Back to controls</Link></VStack>
       {!focus || status === "unavailable" ? (
         <Banner status="warning" role="alert" title="Control unavailable." />
       ) : status === "error" ? (

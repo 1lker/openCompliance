@@ -92,6 +92,33 @@ struct ActivityEvent {
     /// Name of the vendor an audit reviewer's vendor read is about.
     #[serde(skip_serializing_if = "Option::is_none")]
     vendor_name: Option<String>,
+    /// The Google administrator a roster decision is about: the primary email, else the user ID.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    google_administrator: Option<String>,
+    /// The roster decision: added, removed, excluded or returned.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    google_roster_decision: Option<String>,
+    /// The reason the operator gave for the roster decision.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    google_roster_reason: Option<String>,
+    /// Title of the check the event is about.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    check_title: Option<String>,
+    /// Title of the external finding the event is about.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    external_finding_title: Option<String>,
+    /// Title of the control the event is about, in the revision the event names.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    control_title: Option<String>,
+    /// Title of the policy the event is about, in the revision the event names.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    policy_title: Option<String>,
+    /// Title of the evidence document the event is about.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    document_title: Option<String>,
+    /// Title of the applicability statement the event is about.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    statement_title: Option<String>,
     /// Current `owner/name` of the GitHub repository a repository decision is about.
     #[serde(skip_serializing_if = "Option::is_none")]
     github_repository_name: Option<String>,
@@ -117,6 +144,12 @@ impl ActivityEvent {
         }
         if self.audit_engagement_id.is_none() {
             self.audit_engagement_title = None;
+        }
+        if self.check_id.is_none() {
+            self.check_title = None;
+        }
+        if self.external_finding_id.is_none() {
+            self.external_finding_title = None;
         }
     }
 }
@@ -174,11 +207,44 @@ pub(crate) async fn list(
                                = (a.workspace_id, a.audit_item_id::bigint)
                            ORDER BY revision.revision DESC LIMIT 1)
                 END AS vendor_name,
+                COALESCE(google_account.primary_email, roster_decision.user_id)
+                    AS google_administrator,
+                roster_decision.decision AS google_roster_decision,
+                roster_decision.reason AS google_roster_reason,
+                check_record.title AS check_title,
+                finding.title AS external_finding_title,
+                CASE WHEN a.control_revision = 1 THEN control.title
+                     ELSE COALESCE(control_revision.title, control.title) END AS control_title,
+                policy_revision.title AS policy_title,
+                document.title AS document_title,
+                statement.title AS statement_title,
                 (SELECT repo.full_name FROM github_repositories repo
                  WHERE (repo.workspace_id, repo.repository_id) = (a.workspace_id, a.github_repository_id)
                  ORDER BY repo.observed_at DESC NULLS LAST, repo.installation_id DESC
                  LIMIT 1) AS github_repository_name
          FROM access_events a
+         LEFT JOIN checks check_record
+           ON (check_record.workspace_id, check_record.id) = (a.workspace_id, a.check_id)
+         LEFT JOIN external_findings finding
+           ON (finding.workspace_id, finding.id) = (a.workspace_id, a.external_finding_id)
+         LEFT JOIN program_controls control
+           ON (control.workspace_id, control.id) = (a.workspace_id, a.control_id)
+         LEFT JOIN LATERAL (
+              SELECT revision.definition->>'title' AS title FROM program_control_revisions revision
+              WHERE (revision.workspace_id, revision.control_id) = (a.workspace_id, a.control_id)
+                AND (a.control_revision IS NULL OR revision.revision = a.control_revision)
+              ORDER BY revision.revision DESC LIMIT 1
+         ) control_revision ON true
+         LEFT JOIN LATERAL (
+              SELECT revision.title FROM program_policy_revisions revision
+              WHERE (revision.workspace_id, revision.policy_id) = (a.workspace_id, a.policy_id)
+                AND (a.policy_revision IS NULL OR revision.revision = a.policy_revision)
+              ORDER BY revision.revision DESC LIMIT 1
+         ) policy_revision ON true
+         LEFT JOIN evidence_documents document
+           ON (document.workspace_id, document.id) = (a.workspace_id, a.document_id)
+         LEFT JOIN program_applicability_statements statement
+           ON (statement.workspace_id, statement.id) = (a.workspace_id, a.applicability_statement_id)
          LEFT JOIN audit_engagements engagement
            ON (engagement.workspace_id, engagement.id) = (a.workspace_id, a.audit_engagement_id)
          LEFT JOIN workspace_member_profiles reviewer
@@ -188,6 +254,13 @@ pub(crate) async fn list(
            ON a.kind IN ('audit_access_extended', 'audit_engagement_reopened')
           AND (change.workspace_id, change.engagement_id, change.id::text)
             = (a.workspace_id, a.audit_engagement_id, a.audit_item_id)
+         LEFT JOIN google_roster_decisions roster_decision
+           ON a.kind = 'google_roster_changed'
+          AND (roster_decision.workspace_id, roster_decision.id::text)
+            = (a.workspace_id, a.audit_item_id)
+         LEFT JOIN google_admin_accounts google_account
+           ON (google_account.workspace_id, google_account.user_id)
+            = (roster_decision.workspace_id, roster_decision.user_id)
          WHERE a.workspace_id=$1 {cursor}
          ORDER BY a.id DESC LIMIT $2",
         member = format_args!("{} AS member", person_json("$1", "a.member_id")),

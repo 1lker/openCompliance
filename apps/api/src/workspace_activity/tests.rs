@@ -408,3 +408,238 @@ async fn activity_names_people_from_the_same_workspace_only() {
         ]
     );
 }
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn activity_names_the_records_an_event_is_about_by_title_in_the_same_workspace_only() {
+    let pool = PgPool::connect(
+        &std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap(),
+    )
+    .await
+    .unwrap();
+    sqlx::migrate!().run(&pool).await.unwrap();
+    let workspace = access::random_token().unwrap();
+    let other_workspace = access::random_token().unwrap();
+    let state = AppState {
+        pool: pool.clone(),
+        evidence_store: None,
+        access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+        oidc: None,
+        github: None,
+    };
+    let app = crate::app(state, Path::new("unused"));
+    let owner = sign_in(&pool, &app, &workspace, "owner", Role::Operator, None).await;
+    let other = sign_in(&pool, &app, &other_workspace, "owner", Role::Operator, None).await;
+    for (id, title, workspace) in [
+        ("check-one", "Pull request approvals", &workspace),
+        ("check-one", "Other workspace check", &other_workspace),
+    ] {
+        sqlx::query(
+            "INSERT INTO checks (workspace_id,id,title,description,repository,checked_at,status,rule)
+             VALUES ($1,$2,$3,'Fixture','fixture/evidence','2026-01-01','passed','Fixture')",
+        )
+        .bind(workspace)
+        .bind(id)
+        .bind(title)
+        .execute(&pool)
+        .await
+        .unwrap();
+    }
+    sqlx::query(
+        "INSERT INTO external_findings
+            (workspace_id,id,title,scope,created_by_member_id,tester_member_id,remediation_owner_member_id,request_id)
+         VALUES ($1,'finding-one','Session tokens outlive sign-out','Synthetic','owner','tester','owner','finding')",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let control: i64 = sqlx::query_scalar(
+        "INSERT INTO program_controls
+            (workspace_id,title,objective,scope,owner_member_id,applicability,next_review_on,created_by_member_id,request_id)
+         VALUES ($1,'Quarterly access review','Objective','Scope','owner','applicable','2027-03-01','owner','control')
+         RETURNING id",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO program_control_revisions
+            (workspace_id,control_id,revision,definition,revised_by_member_id,request_id)
+         VALUES ($1,$2,2,'{\"title\":\"Monthly access review\"}','owner','revision')",
+    )
+    .bind(&workspace)
+    .bind(control)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let policy: i64 = sqlx::query_scalar(
+        "INSERT INTO program_policies (workspace_id,created_by_member_id,owner_member_id,request_id)
+         VALUES ($1,'owner','owner','policy') RETURNING id",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO program_policy_revisions (workspace_id,policy_id,revision,title,content,created_by_member_id)
+         VALUES ($1,$2,1,'Access control policy','Content','owner')",
+    )
+    .bind(&workspace)
+    .bind(policy)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let document: i64 = sqlx::query_scalar(
+        "INSERT INTO evidence_documents (workspace_id,title,classification,owner_member_id,created_by_member_id,request_id)
+         VALUES ($1,'Penetration test summary','internal','owner','owner','document') RETURNING id",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let statement: i64 = sqlx::query_scalar(
+        "INSERT INTO program_applicability_statements (workspace_id,title,created_by_member_id,request_id)
+         VALUES ($1,'SOC 2 statement','owner','statement') RETURNING id",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    sqlx::query("DELETE FROM access_events WHERE workspace_id = $1")
+        .bind(&workspace)
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query(
+        "INSERT INTO access_events
+            (workspace_id,member_id,kind,check_id,external_finding_id,control_id,control_revision,
+             policy_id,policy_revision,document_id,applicability_statement_id)
+         VALUES ($1,'owner','review_read','check-one',NULL,NULL,NULL,NULL,NULL,NULL,NULL),
+                ($1,'owner','external_finding_read',NULL,'finding-one',NULL,NULL,NULL,NULL,NULL,NULL),
+                ($1,'owner','control_created',NULL,NULL,$2,1,NULL,NULL,NULL,NULL),
+                ($1,'owner','control_revised',NULL,NULL,$2,2,NULL,NULL,NULL,NULL),
+                ($1,'owner','policy_revision_published',NULL,NULL,NULL,NULL,$3,1,NULL,NULL),
+                ($1,'owner','document_access_denied',NULL,NULL,NULL,NULL,NULL,NULL,$4,NULL),
+                ($1,'owner','applicability_statement_exported',NULL,NULL,NULL,NULL,NULL,NULL,NULL,$5),
+                ($1,'owner','signed_in',NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL)",
+    )
+    .bind(&workspace)
+    .bind(control)
+    .bind(policy)
+    .bind(document)
+    .bind(statement)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let (status, page) = get(&app, ACTIVITY, Some(&owner)).await;
+    assert_eq!(status, StatusCode::OK, "{page}");
+    let titles: Vec<Value> = page["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .rev()
+        .map(|event| {
+            json!([
+                event["kind"],
+                event["checkTitle"],
+                event["externalFindingTitle"],
+                event["controlTitle"],
+                event["policyTitle"],
+                event["documentTitle"],
+                event["statementTitle"],
+            ])
+        })
+        .collect();
+    let none = Value::Null;
+    assert_eq!(
+        titles,
+        vec![
+            json!([
+                "review_read",
+                "Pull request approvals",
+                none,
+                none,
+                none,
+                none,
+                none
+            ]),
+            json!([
+                "external_finding_read",
+                none,
+                "Session tokens outlive sign-out",
+                none,
+                none,
+                none,
+                none
+            ]),
+            json!([
+                "control_created",
+                none,
+                none,
+                "Quarterly access review",
+                none,
+                none,
+                none
+            ]),
+            json!([
+                "control_revised",
+                none,
+                none,
+                "Monthly access review",
+                none,
+                none,
+                none
+            ]),
+            json!([
+                "policy_revision_published",
+                none,
+                none,
+                none,
+                "Access control policy",
+                none,
+                none
+            ]),
+            json!([
+                "document_access_denied",
+                none,
+                none,
+                none,
+                none,
+                "Penetration test summary",
+                none
+            ]),
+            json!([
+                "applicability_statement_exported",
+                none,
+                none,
+                none,
+                none,
+                none,
+                "SOC 2 statement"
+            ]),
+            json!(["signed_in", none, none, none, none, none, none]),
+        ]
+    );
+
+    sqlx::query(
+        "INSERT INTO access_events (workspace_id,member_id,kind,check_id) VALUES ($1,'owner','review_read','check-one')",
+    )
+    .bind(&other_workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let (status, foreign) = get(&app, ACTIVITY, Some(&other)).await;
+    assert_eq!(status, StatusCode::OK, "{foreign}");
+    let foreign_events = foreign["events"].as_array().unwrap();
+    assert!(foreign_events.iter().all(
+        |event| event["checkTitle"] == "Other workspace check" || event["checkTitle"].is_null()
+    ));
+    assert!(
+        foreign_events
+            .iter()
+            .any(|event| event["checkTitle"] == "Other workspace check")
+    );
+}

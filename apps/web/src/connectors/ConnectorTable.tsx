@@ -85,13 +85,12 @@ function GitHubRepositories({ connector }: { connector: Connector }) {
   );
 }
 
-/** Google Workspace keeps immutable Directory IDs only, so the row counts them instead of printing them. */
+/** Google Workspace reads one customer account; its administrator roster is confirmed on the connector's own screen. */
 function GoogleSelection({ connector }: { connector: Connector }) {
-  const users = Math.max(connector.resources.length - 1, 0);
   return (
     <VStack gap={0.5}>
       {connector.resources.length > 0 && <Text>Customer account</Text>}
-      <Text>{users === 0 ? "No users selected" : users === 1 ? "1 selected user" : `${users} selected users`}</Text>
+      <Text type="supporting" color="secondary">Administrator roster on the Google Workspace screen</Text>
     </VStack>
   );
 }

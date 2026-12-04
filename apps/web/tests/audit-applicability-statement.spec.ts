@@ -232,7 +232,7 @@ test("rechecks engagement access on a second missing response after the first re
   expect(engagementReads).toBe(initialEngagementReads + 2);
 });
 
-test("shows pinned-statement read activity with both identifiers and preserves older activity", async ({ page }) => {
+test("shows pinned-statement read activity by title and preserves older activity", async ({ page }) => {
   await mockWorkspace(page, operator);
   const legacy = {
     id: "40", kind: "signed_in", memberId: operator.memberId, recordedAt: statement.createdAt,
@@ -240,18 +240,22 @@ test("shows pinned-statement read activity with both identifiers and preserves o
   };
   await page.route("**/api/workspace/activity", (route) => route.fulfill({ json: {
     access: operator, nextBefore: null, events: [
-      { ...legacy, id: "42", kind: "audit_applicability_statement_read", auditEngagementId: engagement.id, applicabilityStatementId: statement.id },
-      { ...legacy, id: "41", kind: "applicability_statement_exported", applicabilityStatementId: statement.id },
+      {
+        ...legacy, id: "42", kind: "audit_applicability_statement_read", auditEngagementId: engagement.id,
+        auditEngagementTitle: engagement.title, applicabilityStatementId: statement.id, statementTitle: statement.title,
+      },
+      { ...legacy, id: "41", kind: "applicability_statement_exported", applicabilityStatementId: statement.id, statementTitle: statement.title },
       legacy,
     ],
   } }));
   await page.goto("/?view=activity");
   const list = page.getByRole("list", { name: "Activity events" });
   const viewed = list.getByRole("listitem").filter({ hasText: "Pinned statement viewed" });
-  await expect(viewed).toContainText(`Audit engagement: ${engagement.id}`);
-  await expect(viewed).toContainText("Statement: 16");
+  await expect(viewed).toContainText(`Audit engagement: ${engagement.title}`);
+  await expect(viewed).toContainText(`Statement: ${statement.title}`);
+  await expect(viewed).not.toContainText(engagement.id);
   const exported = list.getByRole("listitem").filter({ hasText: "Statement exported" });
-  await expect(exported).toContainText("Statement: 16");
-  await expect(exported).not.toContainText("Audit engagement:");
-  await expect(list.getByRole("listitem").filter({ hasText: "Signed in" })).not.toContainText("Statement:");
+  await expect(exported).toContainText(`Statement: ${statement.title}`);
+  await expect(exported).not.toContainText("Audit engagement");
+  await expect(list.getByRole("listitem").filter({ hasText: "Signed in" })).not.toContainText("Statement");
 });
