@@ -25,7 +25,7 @@ import { isScopeFailure, useIsNarrow } from "../framework-packs/useFrameworkPack
 import { bounded } from "../program-scope/useScopeRecords";
 import { workspaceHref } from "../routes/paths";
 import { libraryQuery, ownerQuery, starterKeys } from "./queries";
-import { STARTER_STEPS, parseStarterStep, starterSearch, type StarterStep } from "./starterRoute";
+import { STARTER_STEPS, type StarterStep } from "./starterRoute";
 import { StarterReview } from "./StarterReview";
 import {
   adopt, applyMappingUpdate, importControlList, libraryPackKey, offeredEntries,
@@ -85,20 +85,23 @@ type Created = { count: number; packKeys: string[] };
 
 /**
  * The starter controls flow: choose and activate frameworks, choose the controls, choose the owner, then review
- * what was added. It is open while the URL carries `starter`, so a link, a reload and Back reach it, and the value
- * names the step it opens on. Moving between steps changes no URL: every address change re-verifies the session and
- * rebuilds the screen, which would drop what was chosen.
+ * what was added. The screen that hosts it holds whether it is open and the step it opens on; the flow itself
+ * changes no address, because every address change re-verifies the session and rebuilds the screen, which would
+ * drop what was chosen and the opener's place.
  */
-export default function StarterControlsDrawer({ access, search, onNavigateSearch, onAccessChange }: {
+export default function StarterControlsDrawer({ access, search, openOn, onClose, onNavigateSearch, onAccessChange }: {
   access: WorkspaceAccess;
-  /** The current view's search; the flow is open when it carries the `starter` parameter. */
+  /** The current view's search; a requirement view's `pack` parameter starts that framework chosen. */
   search: string;
+  /** The step the flow opens on, or undefined while it is closed. */
+  openOn: StarterStep | undefined;
+  /** Called when the flow closes; `created` is set when it added controls, so the screen behind can reload. */
+  onClose: (result: { created: boolean }) => void;
   onNavigateSearch: (nextSearch: string, options?: { replace?: boolean }) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
-  const requested = parseStarterStep(search);
-  const isOpen = requested !== undefined;
-  const [current, setCurrent] = useState<StarterStep>(requested ?? FIRST_STEP);
+  const isOpen = openOn !== undefined;
+  const [current, setCurrent] = useState<StarterStep>(openOn ?? FIRST_STEP);
   const narrow = useIsNarrow();
   const toast = useActionToast();
   const queryClient = useQueryClient();
@@ -138,10 +141,12 @@ export default function StarterControlsDrawer({ access, search, onNavigateSearch
     if (scopeFailure) failureHandler.current(scopeFailure instanceof ApiError ? scopeFailure : undefined);
   }, [scopeFailure]);
 
-  // Each time the flow opens it starts on the step the URL names.
+  // Each time the flow opens it starts on the step it was opened on.
   useEffect(() => {
-    if (isOpen) setCurrent(requested);
-  }, [isOpen, requested]);
+    if (openOn) {
+      setCurrent(openOn);
+    }
+  }, [openOn]);
 
   // The frameworks that are active when the flow opens start chosen, and so is the one a requirement view opened it from.
   useEffect(() => {
@@ -183,28 +188,34 @@ export default function StarterControlsDrawer({ access, search, onNavigateSearch
     setCurrent(next);
   }
 
-  /** Leaves the flow. `viewedControls` is set when the person goes on to the controls themselves. */
-  function close(options: { viewedControls?: boolean } = {}) {
-    if (created && !options.viewedControls) {
-      toast.done(`${created.count === 1 ? "1 control" : `${created.count} controls`} created from the starter set.`, { href: workspaceHref("controls") });
-    }
+  /** Puts the flow back as it was before it opened. */
+  function reset() {
     setReviewingMappings(false);
     setProblems([]);
     setFile(null);
     setError("");
     setConfirming(undefined);
     setEntryIds(undefined);
+    setOwner(access.memberId);
     setCreated(undefined);
     setMode("starter");
     activate.reset();
     setCurrent(FIRST_STEP);
-    onNavigateSearch(starterSearch(search), { replace: true });
+  }
+
+  /** Leaves the flow. `viewedControls` is set when the person goes on to the controls themselves. */
+  function close(options: { viewedControls?: boolean; added?: boolean } = {}) {
+    if (created && !options.viewedControls) {
+      toast.done(`${created.count === 1 ? "1 control" : `${created.count} controls`} created from the starter set.`, { href: workspaceHref("controls") });
+    }
+    const addedControls = created !== undefined || options.added === true;
+    reset();
+    onClose({ created: addedControls });
   }
 
   function openControls() {
-    setCreated(undefined);
-    setCurrent(FIRST_STEP);
-    onNavigateSearch("?view=controls", { replace: true });
+    close({ viewedControls: true });
+    onNavigateSearch("?view=controls");
   }
 
   function codesFor(entry: OfferedEntry) {
@@ -320,7 +331,7 @@ export default function StarterControlsDrawer({ access, search, onNavigateSearch
       }
       toast.done(`${result.adoption.created.length} controls imported.`, { href: workspaceHref("controls") });
       refreshAfterCreating();
-      close({ viewedControls: true });
+      close({ viewedControls: true, added: true });
     },
     onError: (failure) => {
       if (rejectScope(failure)) return;

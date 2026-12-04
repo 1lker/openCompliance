@@ -94,7 +94,7 @@ Record pages stay path segments and view state stays in search params, as UX-FOU
 | Tab on a page | `tab=` | replace |
 | Selected item in a split | path or param as today (`check`, `requirement`, `item`) | **push** (Evidence and Engagements stop using replace) |
 | Create drawer, when linked from elsewhere | `new=<kind>` opens the drawer on arrival and is then removed | replace |
-| The starter controls flow | `starter=frameworks`, `controls`, `owner` or `review`: open while the parameter is there, on that step. Controls, Frameworks and a framework's requirements all open it; a step without a chosen framework starts at the first | replace |
+| The starter controls flow, when linked from elsewhere | `starter=frameworks`, `controls`, `owner` or `review` opens the flow on that step on arrival and is then removed, as `new=<kind>` is. A step without a chosen framework starts at the first. Opening and closing the flow from the page change no address, so the screen is not rebuilt and focus returns to the opener | replace |
 | Any other drawer or dialog | not in the URL (UX-FOUNDATION: "Forms are not routes") | none |
 
 - **Back** closes the peek and lands on the same list with the same filters, page and scroll. Back from a page reached through a peek returns to the list with that peek still open.

@@ -234,7 +234,7 @@ export default function ControlRegister({
       ) : !form && (
         <EmptyState title="No controls yet" headingLevel={2}
           description="Start from a reviewed set mapped to your frameworks, or create a control to record its owner, scope and next review date."
-          actions={<Button label="Add starter controls" variant="secondary" onClick={onAddStarter} />} />
+          actions={<Button label="Add starter controls" variant="secondary" onClick={(event) => { event.currentTarget.focus(); onAddStarter(); }} />} />
       )}
       {selected && !editing && (
         <>

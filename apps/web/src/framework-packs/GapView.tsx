@@ -194,7 +194,8 @@ export default function GapView({ access, pack, requirement, onNavigateSearch, o
         </VStack>
         <HStack gap={2} wrap="wrap">
           {view.counts.noControl > 0 && (
-            <Button label="Add starter controls" variant="secondary" className="framework-strip-action" onClick={onAddStarter} />
+            <Button label="Add starter controls" variant="secondary" className="framework-strip-action"
+              onClick={(event) => { event.currentTarget.focus(); onAddStarter(); }} />
           )}
           <Button label="Map control" variant="primary" className="framework-strip-action"
             onClick={() => startMapping({ requirement: selected && selected.state !== "section" ? selected.identifier : null, controlId: null })} />

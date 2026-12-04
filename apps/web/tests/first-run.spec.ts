@@ -134,7 +134,7 @@ test("an empty Controls page leads to owned starter controls without visiting Fr
   await click(page.getByRole("main").getByRole("button", { name: "Add starter controls" }));
   const drawer = drawerOf(page);
   await expect(drawer).toBeVisible();
-  await expect(page).toHaveURL(/\/controls\?starter=frameworks$/);
+  await expect(page).toHaveURL(/\/controls$/);
   const frameworks = drawer.getByRole("group", { name: "Frameworks" });
   await expect(frameworks.getByRole("checkbox")).toHaveCount(3);
   await expect(drawer.getByText("Choose at least one framework.")).toBeVisible();
@@ -212,13 +212,13 @@ test("cancelling the activation changes nothing and keeps the choice", async ({ 
   expect(state.writes).toEqual([]);
 });
 
-test("a link to a step opens it, and a step needs a chosen framework", async ({ page }) => {
+test("a link to a step opens it and is then removed, and a step needs a chosen framework", async ({ page }) => {
   await mockWorkspace(page, ["aicpa-soc2-security"]);
   await page.goto("/controls?starter=owner");
   const drawer = drawerOf(page);
   await expect(drawer.getByRole("combobox", { name: /^Owner/ })).toBeVisible();
-  await page.reload();
   await expect(drawer.getByRole("button", { name: "Create 3 controls" })).toBeVisible();
+  expect(new URL(page.url()).searchParams.has("starter")).toBe(false);
   await drawer.getByRole("button", { name: "Back" }).click();
   await expect(drawer.getByText("3 of 3 selected")).toBeVisible();
   await drawer.getByRole("button", { name: "Cancel" }).click();
@@ -253,7 +253,7 @@ test("Add starter controls on Frameworks and on a framework's requirements opens
   await page.goto("/frameworks");
   await page.locator("header.workspace-page-header").getByRole("button", { name: "Add starter controls" }).click();
   const drawer = drawerOf(page);
-  await expect(page).toHaveURL(/starter=frameworks/);
+  await expect(page).toHaveURL(/\/frameworks$/);
   await expect(drawer.getByRole("checkbox", { name: "SOC 2 Security (Common Criteria)" })).toBeChecked();
   await expect(drawer.getByRole("checkbox", { name: "ISO/IEC 27001" })).not.toBeChecked();
   await drawer.getByRole("button", { name: "Cancel" }).click();
@@ -276,4 +276,106 @@ test("the flow fits the screen with its footer reachable at every step", async (
   await expect(drawer.getByText("3 controls created")).toBeVisible();
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(overflow).toBeLessThanOrEqual(0);
+});
+
+/** Counts requests by method and path, to see what an action costs. */
+function requestLog(page: Page) {
+  const log: string[] = [];
+  page.on("request", (request) => {
+    const url = new URL(request.url());
+    if (url.pathname.startsWith("/api/")) log.push(`${request.method()} ${url.pathname}`);
+  });
+  return (entry: string) => log.filter((line) => line === entry).length;
+}
+
+const headerOpener = (page: Page) => page.locator("header.workspace-page-header").getByRole("button", { name: "Add starter controls" });
+/** The empty Controls page and a framework's requirement strip each offer the flow inside the page body. */
+const bodyOpener = (page: Page) => page.getByRole("main").getByRole("button", { name: "Add starter controls" });
+const SOC2_REQUIREMENTS = "/frameworks?pack=shipped%2Faicpa-soc2-security%2F2017";
+
+const openers: { name: string; path: string; mockActive: string[]; opener: (page: Page) => Locator }[] = [
+  { name: "the empty Controls page", path: "/controls", mockActive: [], opener: bodyOpener },
+  { name: "the Frameworks header", path: "/frameworks", mockActive: ["aicpa-soc2-security"], opener: headerOpener },
+  { name: "a framework's requirements", path: SOC2_REQUIREMENTS, mockActive: ["aicpa-soc2-security"], opener: bodyOpener },
+];
+
+for (const { name, path, mockActive, opener } of openers) {
+  for (const exit of ["Cancel", "Escape"] as const) {
+    test(`${exit} on the starter flow opened from ${name} returns focus to the opener and changes no address`, async ({ page }) => {
+      await mockWorkspace(page, mockActive);
+      const requests = requestLog(page);
+      await page.goto(path);
+      const button = opener(page);
+      await expect(button).toBeVisible();
+      const url = page.url();
+      const sessionReads = requests("GET /api/session");
+      await button.click();
+      const drawer = drawerOf(page);
+      await expect(drawer.getByRole("group", { name: "Frameworks" })).toBeVisible();
+      if (exit === "Cancel") await drawer.getByRole("button", { name: "Cancel" }).click();
+      else await page.keyboard.press("Escape");
+      await expect(drawer).toBeHidden();
+      await expect(button).toBeFocused();
+      expect(page.url()).toBe(url);
+      expect(requests("GET /api/session")).toBe(sessionReads);
+    });
+  }
+}
+
+test("closing the review on Frameworks returns focus to the header button", async ({ page }) => {
+  await mockWorkspace(page, ["aicpa-soc2-security"]);
+  await page.goto("/frameworks");
+  const button = headerOpener(page);
+  await button.click();
+  const drawer = drawerOf(page);
+  await drawer.getByRole("button", { name: "Continue" }).click();
+  await drawer.getByRole("button", { name: "Continue" }).click();
+  await drawer.getByRole("button", { name: "Create 3 controls" }).click();
+  await expect(drawer.getByText("3 controls created")).toBeVisible();
+  await drawer.getByRole("button", { name: "Close" }).last().click();
+  await expect(drawer).toBeHidden();
+  await expect(button).toBeFocused();
+  await expect(page).toHaveURL(/\/frameworks$/);
+});
+
+test("Open controls from Frameworks leaves the flow and lands on the new controls", async ({ page }) => {
+  await mockWorkspace(page, ["aicpa-soc2-security"]);
+  await page.goto("/frameworks?starter=frameworks");
+  const drawer = drawerOf(page);
+  await drawer.getByRole("button", { name: "Continue" }).click();
+  await drawer.getByRole("button", { name: "Continue" }).click();
+  await drawer.getByRole("button", { name: "Create 3 controls" }).click();
+  await drawer.getByRole("button", { name: "Open controls" }).click();
+  await expect(drawer).toBeHidden();
+  await expect(page).toHaveURL(/\/controls$/);
+  await expect(page.getByRole("button", { name: "Periodic access review" })).toBeVisible();
+  await page.goBack();
+  await expect(page).toHaveURL(/\/frameworks$/);
+  await expect(drawer).toBeHidden();
+});
+
+test("a link that is not a step, or names two, leaves the flow closed", async ({ page }) => {
+  await mockWorkspace(page, ["aicpa-soc2-security"]);
+  for (const query of ["?starter=bogus", "?starter=frameworks&starter=owner", "?starter=", "?starter=REVIEW"]) {
+    await page.goto(`/controls${query}`);
+    await expect(page.getByRole("heading", { name: "No controls yet" })).toBeVisible();
+    await expect(drawerOf(page)).toBeHidden();
+  }
+});
+
+test("a link to the review opens it without a result, and a workspace with every starter control adopted offers none", async ({ page }) => {
+  const state = await mockWorkspace(page, ["aicpa-soc2-security"]);
+  state.controls.push(control(1, "Periodic access review", "priya-shah"), control(2, "Backups and restore tests", "priya-shah"), control(3, "Physical access to sites", "priya-shah"));
+  await page.goto("/controls?starter=review");
+  const drawer = drawerOf(page);
+  await expect(drawer.getByRole("region", { name: "Requirements with a control" })).toBeVisible();
+  await expect(drawer.getByText(/controls? created$/)).toHaveCount(0);
+  await drawer.getByRole("button", { name: "Close" }).last().click();
+  await expect(drawer).toBeHidden();
+
+  await page.goto("/controls?starter=frameworks");
+  await drawer.getByRole("button", { name: "Continue" }).click();
+  await expect(drawer.getByRole("heading", { name: "Nothing left to add" })).toBeVisible();
+  await expect(drawer.getByRole("button", { name: "Continue" })).toBeDisabled();
+  await expect(drawer.getByRole("button", { name: "Back" })).toBeEnabled();
 });
