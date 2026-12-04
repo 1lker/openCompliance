@@ -58,8 +58,19 @@ An operator imports a pack file or a CSV from the Frameworks view. A CSV has the
 
 ## Required policies
 
-- A control appears in the Required policies list when its current definition has the evidence type `policy` and it is mapped to a requirement of an active pack. The evidence type comes from the starter library entry the control was adopted from, not from the pack, so a pack or library author who wants a policy listed gives that library entry the evidence type `policy` and maps it to the pack's requirement.
-- A row counts as in force only through a policy linked to that control whose revision is in force. A link to a retired policy or an ended link does not count; deactivating a pack hides its rows and keeps the links.
+- Each shipped pack file carries a `requiredPolicies` list: the policies that framework asks for, each with its `need`, the pack requirements it answers and the `starterControl` (a starter library entry) a policy is linked through. The list is shipped data, taken from the audited research of 4 December 2026; it is not part of the import format, and it does not change a pack's content digest. An imported pack lists no required policies.
+
+  | Framework | Policies | Need |
+  | --- | --- | --- |
+  | ISO/IEC 27001:2022 | Information security; risk management | `required`: the standard demands them |
+  | ISO/IEC 27001:2022 | Acceptable use; access control; backup; incident response | `required_when_applicable`: required while the Annex A control is applicable |
+  | SOC 2 | Information security; risk management; access control; change management; logging and monitoring; business continuity; incident response; supplier security | `expected_by_auditors`: the criteria name no policy; at least two audit firms' public guidance lists it |
+  | GDPR | Data protection | `required_when_proportionate`: Art. 24(2) |
+
+- The Required policies list has one row for each listed policy of an active shipped pack whose starter control the workspace has adopted. A policy two packs list (for example information security, in SOC 2 and ISO/IEC 27001) is one row with each pack's need. A policy whose starter control is not adopted has no row.
+- A control excluded from the Statement of Applicability drops its `required_when_applicable` needs; the row goes when no need is left. Other needs stay.
+- The ISO/IEC 27001 access control and backup rows rest on a reading of the control text only: the standard's paid text has not been checked for them.
+- A row counts as in force only through a policy linked to its control whose revision is in force. A link to a retired policy or an ended link does not count; deactivating a pack hides its rows and keeps the links.
 
 ## API
 

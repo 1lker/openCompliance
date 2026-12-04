@@ -11,9 +11,12 @@ export type RequiredPolicyStatus = Schemas["RequiredPolicyStatus"];
 export type PolicyStanding = Schemas["PolicyStanding"];
 export type PolicyControlLink = Schemas["PolicyControlLink"];
 export type LinkedRequirement = Schemas["LinkedRequirement"];
+export type PolicyNeed = Schemas["PolicyNeed"];
+export type RequiredPolicyNeed = Schemas["RequiredPolicyNeed"];
 
 const policiesPath = "/api/program/policies";
 const statuses: readonly RequiredPolicyStatus[] = ["missing", "in_force", "due_for_review"];
+const needs: readonly PolicyNeed[] = ["required", "required_when_applicable", "expected_by_auditors", "required_when_proportionate"];
 const states: readonly PolicyStanding["state"][] = [
   "draft", "in_review", "changes_requested", "approved", "in_force", "superseded", "retired",
 ];
@@ -41,6 +44,11 @@ function isText(value: unknown): value is string {
 function isRequirement(value: unknown): value is LinkedRequirement {
   return isRecord(value) && isText(value.framework) && isText(value.edition) && isText(value.packName)
     && isText(value.identifier) && typeof value.title === "string";
+}
+
+function isNeed(value: unknown): value is RequiredPolicyNeed {
+  return isRecord(value) && isText(value.framework) && isText(value.edition) && isText(value.packName)
+    && needs.includes(value.need as PolicyNeed);
 }
 
 function isStanding(value: unknown): value is PolicyStanding {
@@ -75,7 +83,8 @@ function isAcknowledgements(value: unknown, inForceRevision: number | null) {
 }
 
 function isRequired(value: unknown): value is RequiredPolicy {
-  return isRecord(value) && isId(value.controlId) && isText(value.controlTitle) && isRevision(value.controlRevision)
+  return isRecord(value) && isText(value.title) && Array.isArray(value.needs) && value.needs.length > 0
+    && value.needs.every(isNeed) && isId(value.controlId) && isText(value.controlTitle) && isRevision(value.controlRevision)
     && statuses.includes(value.status as RequiredPolicyStatus)
     && Array.isArray(value.requirements) && value.requirements.every(isRequirement)
     && Array.isArray(value.policies) && value.policies.every((link) => isRecord(link) && isId(link.linkId)
@@ -91,7 +100,7 @@ function cursorBefore(value: unknown, previous: string | null): value is string 
   return value === null || (isId(value) && (previous === null || BigInt(value) < BigInt(previous)));
 }
 
-/** Every required policy: controls whose evidence is a policy, mapped to an active framework. */
+/** Every required policy: each policy an active framework's pack lists, on its adopted starter control. */
 export async function listRequiredPolicies(access: WorkspaceAccess, signal: AbortSignal): Promise<RequiredPolicy[]> {
   const rows: RequiredPolicy[] = [];
   let after: string | null = null;

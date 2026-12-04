@@ -11,6 +11,7 @@ type Required = Schemas["RequiredPolicy"];
 type Standing = Schemas["PolicyStanding"];
 type Link = Schemas["PolicyControlLink"];
 type Requirement = Schemas["LinkedRequirement"];
+type Need = Schemas["RequiredPolicyNeed"];
 
 const actor = { workspaceId: "northwind", memberId: "marcus-lee", role: "operator" } satisfies WorkspaceAccess;
 const marcus = person(actor.memberId, "Marcus Lee");
@@ -18,6 +19,10 @@ const soc2 = (identifier: string, title: string): Requirement =>
   ({ framework: "aicpa-soc2-security", edition: "2017", packName: "SOC 2", identifier, title });
 const iso = (identifier: string, title: string): Requirement =>
   ({ framework: "iso-iec-27001", edition: "2022", packName: "ISO/IEC 27001", identifier, title });
+const gdpr = (identifier: string, title: string): Requirement =>
+  ({ framework: "eu-gdpr", edition: "2016-679", packName: "GDPR", identifier, title });
+const need = ({ framework, edition, packName }: Requirement, value: Need["need"]): Need =>
+  ({ framework, edition, packName, need: value });
 
 const changePolicy: Policy = {
   id: "49", title: "Change management policy", currentRevision: 1, currentState: "in_force", latestPublishedRevision: 1,
@@ -27,7 +32,7 @@ const changePolicy: Policy = {
   retiredAt: null,
 };
 const developmentPolicy: Policy = {
-  ...changePolicy, id: "51", title: "Secure development policy", currentState: "draft", latestPublishedRevision: null,
+  ...changePolicy, id: "51", title: "Incident response policy", currentState: "draft", latestPublishedRevision: null,
   lastPublishedAt: null, inForceRevision: null, effectiveFrom: null, nextReviewOn: null,
 };
 const standing = (policy: Policy): Standing => ({
@@ -36,21 +41,32 @@ const standing = (policy: Policy): Standing => ({
 });
 const acknowledged = { assigned: 6, acknowledged: 4 };
 const accessRules: Required = {
+  title: "Access control policy",
+  needs: [need(soc2("CC6.1", ""), "expected_by_auditors"), need(iso("A.5.15", ""), "required_when_applicable")],
   controlId: "14", controlTitle: "Access control rules", controlRevision: 1, status: "missing",
   requirements: [soc2("CC6.1", "Logical access security"), iso("A.5.15", "Access control"), iso("A.8.3", "Information access restriction")],
   policies: [],
 };
 const development: Required = {
-  controlId: "18", controlTitle: "Secure development practices", controlRevision: 1, status: "missing",
-  requirements: [soc2("CC8.1", "Change management"), iso("A.8.25", "Secure development life cycle")],
+  title: "Incident response policy",
+  needs: [need(soc2("CC7.3", ""), "expected_by_auditors"), need(iso("A.5.26", ""), "required_when_applicable")],
+  controlId: "18", controlTitle: "Incident response plan", controlRevision: 1, status: "missing",
+  requirements: [soc2("CC7.3", "Security event evaluation"), iso("A.5.26", "Response to information security incidents")],
   policies: [{ linkId: "7", linkedAt: "2026-12-03T10:00:00Z", linkedByMemberId: actor.memberId, linkedBy: marcus,
     policy: standing(developmentPolicy), acknowledgements: null }],
 };
 const securityPolicy: Required = {
+  title: "Information security policy",
+  needs: [need(soc2("CC2.2", ""), "expected_by_auditors"), need(iso("A.5.1", ""), "required")],
   controlId: "11", controlTitle: "Information security policy", controlRevision: 2, status: "in_force",
   requirements: [soc2("CC2.2", "Internal communication"), iso("A.5.1", "Policies for information security")],
   policies: [{ linkId: "5", linkedAt: "2026-12-01T10:00:00Z", linkedByMemberId: actor.memberId, linkedBy: marcus,
     policy: { ...standing(changePolicy), policyId: "40", title: "Information security policy" }, acknowledgements: acknowledged }],
+};
+const dataProtection: Required = {
+  title: "Data protection policy", needs: [need(gdpr("ART-24", ""), "required_when_proportionate")],
+  controlId: "30", controlTitle: "Data protection policy", controlRevision: 1, status: "missing",
+  requirements: [gdpr("ART-24", "Responsibility of the controller")], policies: [],
 };
 const changeLink: Link = {
   id: "9", policy: standing(changePolicy), controlId: "21", controlTitle: "Independent approval of production changes",
@@ -87,7 +103,7 @@ const controlRecord = (control: { id: string; title: string }) => ({
 
 async function fixture(page: Page, options: Options = {}) {
   const change = options.retired ? { ...changePolicy, retiredAt: "2026-12-04T08:00:00Z" } : changePolicy;
-  let required: Required[] = [securityPolicy, accessRules, development];
+  let required: Required[] = [securityPolicy, accessRules, development, dataProtection];
   const links: unknown[] = [];
   const unlinks: unknown[] = [];
   let policyLinks: Link[] = [changeLink, endedLink];
@@ -152,19 +168,25 @@ test("required policies list each policy control with its requirements, status a
   await fixture(page);
   const table = requiredTable(page);
   await expect(page.getByRole("heading", { name: "Required policies", exact: true })).toBeVisible();
-  await expect(page.getByText("3 required · 2 missing", { exact: true })).toBeVisible();
+  await expect(page.getByText("4 required · 3 missing", { exact: true })).toBeVisible();
   const missing = table.getByRole("row").filter({ hasText: "Access control rules" });
+  await expect(missing).toContainText("Access control policy");
+  await expect(missing).toContainText("SOC 2: Expected by auditors · ISO/IEC 27001: Required when the control is applicable");
   await expect(missing).toContainText("Missing");
   await expect(missing).toContainText("CC6.1");
   await expect(missing).toContainText("A.5.15, A.8.3");
   await expect(missing).toContainText("No policy linked");
-  const draft = table.getByRole("row").filter({ hasText: "Secure development practices" });
+  const draft = table.getByRole("row").filter({ hasText: "Incident response plan" });
   await expect(draft).toContainText("Missing");
   await expect(draft).toContainText("Draft");
   await expect(draft).not.toContainText("In force");
   await expect(draft.getByRole("button", { name: "Link policy" })).toHaveCount(1);
   const inForce = table.getByRole("row").filter({ hasText: "Information security policy" });
   await expect(inForce.getByText("In force")).toHaveCount(1);
+  await expect(inForce).toContainText("SOC 2: Expected by auditors · ISO/IEC 27001: Required");
+  const dataProtectionRow = table.getByRole("row").filter({ hasText: "Data protection policy" });
+  await expect(dataProtectionRow).toContainText("GDPR: Required when proportionate");
+  await expect(dataProtectionRow).toContainText("ART-24");
   await expect(inForce).toContainText("Revision 1");
   await expect(inForce).toContainText("4 of 6");
   await expect(inForce.getByRole("button", { name: "Link policy" })).toHaveCount(0);
