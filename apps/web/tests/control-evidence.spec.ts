@@ -6,6 +6,7 @@ import type { Control } from "../src/controls/transport";
 import type { components } from "../src/generated/schema";
 import { scanAccessibility } from "./support/accessibility";
 import { notifications } from "./support/toast";
+import { truncateMiddle } from "../src/ui/truncate";
 
 type Link = components["schemas"]["EvidenceLink"];
 type Attach = components["schemas"]["AttachEvidence"];
@@ -166,7 +167,7 @@ test("pins an exact check, requires reselection after stale evidence and pages o
   await expect(confirmation.getByRole("heading")).toBeFocused();
   await expect(confirmation.getByText(check.title)).toBeVisible();
   await expect(confirmation.getByText("Failed", { exact: true })).toBeVisible();
-  await expect(confirmation.getByText(firstDigest)).toBeVisible();
+  await expect(confirmation.getByText(truncateMiddle(firstDigest))).toBeVisible();
   await expect(confirmation.locator(`time[datetime="${check.checkedAt}"]`)).toBeVisible();
   await assertAccessibleAndContained(page);
   try {
@@ -181,14 +182,14 @@ test("pins an exact check, requires reselection after stale evidence and pages o
 
   await links.getByRole("button", { name: "Choose evidence again" }).click();
   await selectCheck(page);
-  await expect(confirmation.getByText(secondDigest)).toBeVisible();
+  await expect(confirmation.getByText(truncateMiddle(secondDigest))).toBeVisible();
   expect(submitted).toHaveLength(1);
   await confirmation.getByRole("button", { name: "Confirm link" }).click();
   await expect(notifications(page).getByText("Evidence linked.")).toBeVisible();
   await expect(links.getByRole("button", { name: "Link evidence", exact: true })).toBeFocused();
   const pinned = links.getByRole("listitem").filter({ hasText: check.title });
   await expect(pinned.getByText("Control revision 1")).toBeVisible();
-  await expect(pinned.getByText(secondDigest)).toBeVisible();
+  await expect(pinned).not.toContainText("sha256:");
   await expect(pinned.getByText("Failed", { exact: true })).toBeVisible();
   expect(submitted).toEqual([payload(1, firstDigest), payload(1, secondDigest)]);
 });

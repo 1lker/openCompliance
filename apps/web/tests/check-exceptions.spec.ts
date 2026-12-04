@@ -639,7 +639,7 @@ test("shows check exception activity alongside the original recorded review even
   await mockWorkspace(page, () => operator);
   const fields = {
     memberId: operator.memberId, recordedAt: proposal.proposedAt,
-    checkId: check.id, externalFindingId: null, auditEngagementId: null, auditItemId: null,
+    checkId: check.id, checkTitle: check.title, externalFindingId: null, auditEngagementId: null, auditItemId: null,
   };
   await page.route("**/api/workspace/activity", (request) => request.fulfill({ json: { access: operator, nextBefore: null, events: [
     { ...fields, id: "14", kind: "check_exception_retest_linked" },
@@ -650,11 +650,12 @@ test("shows check exception activity alongside the original recorded review even
   await page.goto("/?view=activity");
   const list = page.getByRole("list", { name: "Activity events" });
   const approved = list.getByRole("listitem").filter({ hasText: "Check exception approved" });
-  await expect(approved).toContainText("Check: check-42");
+  await expect(approved).toContainText(`Check: ${check.title}`);
+  await expect(approved).not.toContainText(check.id);
   await expect(approved).toContainText(reviewer.memberId);
   await expect(list).toContainText("Check exception proposed");
   await expect(list).toContainText("Review disposition recorded");
-  await expect(list.getByRole("listitem").filter({ hasText: "Verified exception retest linked" })).toContainText("Check: check-42");
+  await expect(list.getByRole("listitem").filter({ hasText: "Verified exception retest linked" })).toContainText(`Check: ${check.title}`);
 });
 
 test("an operator renews an expired exception from the Needs attention link, naming the accepted risk", async ({ page }) => {
