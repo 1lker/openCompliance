@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
 use super::format::{self, ValidPack};
+use crate::control_register::starter_controls::library;
 
 /// Why a framework lists a policy.
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize, ToSchema)]
@@ -42,25 +43,25 @@ struct Shipped {
 }
 
 /// Splits the shipped-only policy list from the pack, so the pack itself validates and digests
-/// exactly as an imported pack with the same requirements would.
-fn parse_shipped(text: &str) -> Option<Shipped> {
+/// exactly as an imported pack with the same requirements would. A list with any problem is
+/// dropped and logged once; the pack is kept either way.
+fn parse_shipped(text: &str, starter_entries: &HashSet<&str>) -> Option<Shipped> {
     let mut value: serde_json::Value = serde_json::from_str(text).ok()?;
     let list = value.as_object_mut()?.remove(REQUIRED_POLICIES);
-    let required_policies = match list {
-        Some(list) => serde_json::from_value(list).ok()?,
-        None => Vec::new(),
-    };
     match format::parse_json(&value.to_string()) {
         Ok(pack) => {
-            let required_policies = if listed_correctly(&pack, &required_policies) {
-                required_policies
-            } else {
-                tracing::error!(
-                    framework = %pack.file.framework,
-                    "Shipped required policy list repeats a policy or names an unknown requirement"
-                );
-                Vec::new()
-            };
+            let required_policies = list
+                .map_or(Ok(Vec::new()), |list| {
+                    policy_list(&pack, list, starter_entries)
+                })
+                .unwrap_or_else(|problem| {
+                    tracing::error!(
+                        framework = %pack.file.framework,
+                        problem = %problem,
+                        "Shipped required policy list dropped"
+                    );
+                    Vec::new()
+                });
             Some(Shipped {
                 pack,
                 required_policies,
@@ -73,8 +74,27 @@ fn parse_shipped(text: &str) -> Option<Shipped> {
     }
 }
 
-/// Each policy appears once and answers at least one requirement of its own pack.
-fn listed_correctly(pack: &ValidPack, items: &[RequiredPolicyItem]) -> bool {
+fn policy_list(
+    pack: &ValidPack,
+    list: serde_json::Value,
+    starter_entries: &HashSet<&str>,
+) -> Result<Vec<RequiredPolicyItem>, String> {
+    let items: Vec<RequiredPolicyItem> =
+        serde_json::from_value(list).map_err(|error| error.to_string())?;
+    if listed_correctly(pack, &items, starter_entries) {
+        Ok(items)
+    } else {
+        Err("a policy or starter control repeats, or names an unknown requirement or starter control".to_owned())
+    }
+}
+
+/// Each policy and each starter control appears once, the starter control is in the library,
+/// and the policy answers at least one requirement of its own pack and no unknown one.
+fn listed_correctly(
+    pack: &ValidPack,
+    items: &[RequiredPolicyItem],
+    starter_entries: &HashSet<&str>,
+) -> bool {
     let codes: HashSet<&str> = pack
         .file
         .requirements
@@ -82,8 +102,11 @@ fn listed_correctly(pack: &ValidPack, items: &[RequiredPolicyItem]) -> bool {
         .map(|requirement| requirement.identifier.as_str())
         .collect();
     let mut policies = HashSet::new();
+    let mut starters = HashSet::new();
     items.iter().all(|item| {
         policies.insert(item.policy.as_str())
+            && starters.insert(item.starter_control.as_str())
+            && starter_entries.contains(item.starter_control.as_str())
             && !item.requirements.is_empty()
             && item
                 .requirements
@@ -95,10 +118,17 @@ fn listed_correctly(pack: &ValidPack, items: &[RequiredPolicyItem]) -> bool {
 fn shipped() -> &'static [Shipped] {
     static PACKS: OnceLock<Vec<Shipped>> = OnceLock::new();
     PACKS.get_or_init(|| {
+        // The library as written: validating it reads these packs, so it cannot be used here.
+        let library = library::deserialize(library::SHIPPED).ok();
+        let starter_entries: HashSet<&str> = library
+            .iter()
+            .flat_map(|library| &library.entries)
+            .map(|entry| entry.id.as_str())
+            .collect();
         SHIPPED
             .iter()
             .filter_map(|text| {
-                let parsed = parse_shipped(text);
+                let parsed = parse_shipped(text, &starter_entries);
                 if parsed.is_none() {
                     tracing::error!("Shipped framework pack could not be read");
                 }
@@ -145,7 +175,6 @@ pub(crate) fn find(framework: &str, edition: &str) -> Option<&'static ValidPack>
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::control_register::starter_controls::library;
 
     #[test]
     fn every_listed_policy_names_requirements_of_its_pack_and_a_starter_control_mapped_to_it() {
@@ -177,6 +206,48 @@ mod tests {
                     item.policy
                 );
             }
+        }
+    }
+
+    #[test]
+    fn a_policy_list_with_any_problem_is_dropped_and_its_pack_kept() {
+        let Some(gdpr) = SHIPPED.iter().find(|text| text.contains("\"eu-gdpr\"")) else {
+            panic!("no shipped GDPR pack");
+        };
+        let starter_entries = HashSet::from(["data-protection-policy"]);
+        let base: serde_json::Value = serde_json::from_str(gdpr).unwrap();
+        let listed = |file: &serde_json::Value| {
+            let Some(shipped) = parse_shipped(&file.to_string(), &starter_entries) else {
+                panic!("pack dropped");
+            };
+            shipped.required_policies.len()
+        };
+        assert_eq!(listed(&base), 1);
+        let first = &base[REQUIRED_POLICIES][0];
+        let mut repeated = first.clone();
+        repeated["policy"] = serde_json::json!("another-policy");
+        let mut missing_field = first.clone();
+        missing_field.as_object_mut().unwrap().remove("title");
+        let broken = [
+            ("need", serde_json::json!("mandatory")),
+            ("note", serde_json::json!("An extra field")),
+            ("requirements", serde_json::json!(["ART-999"])),
+            ("starterControl", serde_json::json!("no-such-entry")),
+        ];
+        let mut lists: Vec<serde_json::Value> = broken
+            .into_iter()
+            .map(|(field, value)| {
+                let mut item = first.clone();
+                item[field] = value;
+                serde_json::json!([item])
+            })
+            .collect();
+        lists.push(serde_json::json!([missing_field]));
+        lists.push(serde_json::json!([first, repeated]));
+        for list in lists {
+            let mut file = base.clone();
+            file[REQUIRED_POLICIES] = list.clone();
+            assert_eq!(listed(&file), 0, "{list}");
         }
     }
 }
