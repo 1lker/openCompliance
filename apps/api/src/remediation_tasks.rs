@@ -298,4 +298,4 @@ fn store_error(error: store::Error) -> ApiFailure {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

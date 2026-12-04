@@ -5,7 +5,8 @@ use sqlx::PgPool;
 use super::*;
 use crate::{
     access::{self, Role},
-    control_register::tests::{ORIGIN, call, sign_in},
+    control_register::tests::{ORIGIN, call, sign_in, sign_in_for},
+    remediation_tasks::tests::record_google_run,
 };
 
 async fn person(pool: &PgPool, workspace: &str, member: Option<&str>) -> Value {
@@ -101,6 +102,55 @@ fn people_in(value: &Value) -> Vec<&Value> {
     }
 }
 
+/// Asserts that `body`, a response `role` got from `path`, names somebody, names only members of
+/// the session workspace (`here` ends their names) and carries membership status for an operator
+/// only. Covers person objects and the plain `*DisplayName` strings alike.
+fn assert_names_session_workspace_only(role: &str, path: &str, body: &Value, here: &str) {
+    fn plain_names<'a>(value: &'a Value, found: &mut Vec<(&'a str, &'a str)>) {
+        match value {
+            Value::Object(map) => {
+                for (key, item) in map {
+                    if let (true, Some(name)) = (key.ends_with("DisplayName"), item.as_str()) {
+                        found.push((key, name));
+                    }
+                    plain_names(item, found);
+                }
+            }
+            Value::Array(items) => items.iter().for_each(|item| plain_names(item, found)),
+            _ => {}
+        }
+    }
+    let people = people_in(body);
+    let mut plain = Vec::new();
+    plain_names(body, &mut plain);
+    assert!(
+        people
+            .iter()
+            .any(|person| person["displayName"].as_str().unwrap().ends_with(here)),
+        "{role} {path} names nobody: {body}"
+    );
+    for person in people {
+        let name = person["displayName"].as_str().unwrap();
+        assert!(
+            name.ends_with(here),
+            "{role} {path} named {person} from another workspace"
+        );
+        if person.get("id").is_some() {
+            assert_eq!(
+                person.get("active").is_some(),
+                role == "operator",
+                "{role} {path}: membership status of {person}"
+            );
+        }
+    }
+    for (key, name) in plain {
+        assert!(
+            name.ends_with(here),
+            "{role} {path}: {key} {name:?} is not a member of the session workspace"
+        );
+    }
+}
+
 async fn routes_app(pool: &PgPool) -> axum::Router {
     crate::app(
         crate::AppState {
@@ -135,6 +185,15 @@ async fn every_route_names_people_from_the_session_workspace_only() {
     // Each member's name ends with their workspace, so a name read from any other workspace (this
     // run's second one or one left by an earlier run) is caught.
     let here = format!("of {w}");
+    let failed_check = record_google_run(
+        &pool,
+        &w,
+        "C03northwind",
+        chrono::Utc::now() - chrono::Duration::hours(2),
+        &[true, false],
+        None,
+    )
+    .await;
     let mut cookies = std::collections::HashMap::new();
     for space in [&w, &x] {
         for (member, role) in [
@@ -142,8 +201,11 @@ async fn every_route_names_people_from_the_session_workspace_only() {
             ("owner", Role::Operator),
             ("tst", Role::Tester),
             ("rev", Role::Reviewer),
+            ("chk", Role::Reviewer),
         ] {
-            let cookie = sign_in(&pool, &app, space, member, role).await;
+            // The check reviewer may read the failed check of the session workspace.
+            let check = (space == &w && member == "chk").then_some(failed_check.as_str());
+            let cookie = sign_in_for(&pool, &app, space, member, role, check).await;
             if space == &w {
                 cookies.insert(member, cookie);
             }
@@ -160,7 +222,12 @@ async fn every_route_names_people_from_the_session_workspace_only() {
             .unwrap();
         }
     }
-    let (op, tst, rev) = (&cookies["op"], &cookies["tst"], &cookies["rev"]);
+    let (op, tst, rev, chk) = (
+        &cookies["op"],
+        &cookies["tst"],
+        &cookies["rev"],
+        &cookies["chk"],
+    );
     let binding = |member: &str, request: &str| json!({"workspaceId": w, "memberId": member, "requestId": request});
     let with = |mut body: Value, fields: Value| {
         body.as_object_mut()
@@ -326,6 +393,52 @@ async fn every_route_names_people_from_the_session_workspace_only() {
     )
     .await;
 
+    let (status, review) = call(
+        &app,
+        &format!("/api/checks/{failed_check}/review"),
+        Some(op),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{review}");
+    let digest = review["evidenceRevisionDigest"].as_str().unwrap();
+    let exceptions = format!("/api/checks/{failed_check}/exceptions");
+    let expires = (chrono::Utc::now() + chrono::Duration::days(30)).to_rfc3339();
+    let (status, proposed) = call(
+        &app,
+        &exceptions,
+        Some(op),
+        Some(with(
+            binding("op", "names-exception"),
+            json!({
+                "evidenceRevisionDigest": digest, "ownerMemberId": "owner", "expiresAt": expires,
+                "reason": "Hardware keys ship next month."
+            }),
+        )),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{proposed}");
+    assert_names_session_workspace_only("operator", "propose exception", &proposed, &here);
+    let (status, decided) = call(
+        &app,
+        &format!(
+            "{exceptions}/{}/decision",
+            proposed["exception"]["id"].as_str().unwrap()
+        ),
+        Some(chk),
+        Some(with(
+            binding("chk", "names-decision"),
+            json!({
+                "evidenceRevisionDigest": digest, "decision": "approved",
+                "reason": "Compensating review is in place."
+            }),
+        )),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{decided}");
+    assert_names_session_workspace_only("check reviewer", "decide exception", &decided, &here);
+    let exception_read = format!("{exceptions}?evidenceRevisionDigest={digest}");
+
     let report_path = format!(
         "{engagement_path}/findings/{}/reports/{}",
         finding["id"].as_str().unwrap(),
@@ -354,6 +467,8 @@ async fn every_route_names_people_from_the_session_workspace_only() {
                 vendor_path.clone(),
                 format!("{vendor_path}/revisions"),
                 "/api/remediations".into(),
+                exception_read.clone(),
+                "/api/workspace/readiness/exceptions".into(),
             ],
         ),
         (
@@ -361,6 +476,7 @@ async fn every_route_names_people_from_the_session_workspace_only() {
             tst,
             vec!["/api/external-findings".into(), finding_path.clone()],
         ),
+        ("check reviewer", chk, vec![exception_read]),
         (
             "reviewer",
             rev,
@@ -379,29 +495,21 @@ async fn every_route_names_people_from_the_session_workspace_only() {
         for path in paths {
             let (status, body) = call(&app, &path, Some(cookie), None).await;
             assert_eq!(status, StatusCode::OK, "{role} {path}: {body}");
-            let people = people_in(&body);
-            assert!(
-                people
-                    .iter()
-                    .any(|person| person["displayName"].as_str().unwrap().ends_with(&here)),
-                "{role} {path} names nobody: {body}"
-            );
-            for person in people {
-                let name = person["displayName"].as_str().unwrap();
-                assert!(
-                    name.ends_with(&here),
-                    "{role} {path} named {person} from another workspace"
-                );
-                if person.get("id").is_some() {
-                    assert_eq!(
-                        person.get("active").is_some(),
-                        role == "operator",
-                        "{role} {path}: membership status of {person}"
-                    );
-                }
-            }
+            assert_names_session_workspace_only(role, &path, &body, &here);
         }
     }
+
+    // The reviewer's vendor reads are in Activity by now; each names the reviewer.
+    let (status, activity) = call(&app, "/api/workspace/activity", Some(op), None).await;
+    assert_eq!(status, StatusCode::OK, "{activity}");
+    let vendor_read = activity["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|event| event["kind"] == "audit_vendor_read")
+        .unwrap_or_else(|| panic!("no vendor read in {activity}"));
+    assert_eq!(vendor_read["member"]["displayName"], format!("rev {here}"));
+    assert_names_session_workspace_only("operator", "activity", &activity, &here);
 }
 
 #[tokio::test]
