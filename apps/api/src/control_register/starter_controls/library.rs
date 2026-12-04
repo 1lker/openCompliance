@@ -368,7 +368,7 @@ mod tests {
         let named: HashSet<&str> = library
             .entries
             .iter()
-            .filter_map(|entry| entry.automated_rule.as_deref())
+            .flat_map(LibraryEntry::named_rules)
             .collect();
         let shipped: HashSet<&str> = crate::test_catalog::SHIPPED
             .iter()

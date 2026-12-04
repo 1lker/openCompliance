@@ -416,7 +416,7 @@ fn library_codes(library: &Library, rule: &str) -> BTreeSet<(String, String, Str
     library
         .entries
         .iter()
-        .filter(|entry| entry.automated_rule.as_deref() == Some(rule))
+        .filter(|entry| entry.named_rules().any(|named| named == rule))
         .flat_map(|entry| &entry.mappings)
         .flat_map(|mapping| {
             mapping.requirements.iter().map(|code| {
@@ -575,10 +575,16 @@ fn a_catalog_that_disagrees_with_the_library_refuses_to_start_naming_the_rule_an
     gdpr.requirements.push("ART-99".into());
     assert_eq!(
         validate(SHIPPED, &library),
-        Err(vec![CatalogProblem::UnknownRequirement {
-            rule: GOOGLE,
-            codes: vec!["eu-gdpr/2016-679 ART-99".into()],
-        }])
+        Err(vec![
+            CatalogProblem::UnknownRequirement {
+                rule: GOOGLE,
+                codes: vec!["eu-gdpr/2016-679 ART-99".into()],
+            },
+            CatalogProblem::UnknownRequirement {
+                rule: "slack.admins-2fa-or-sso",
+                codes: vec!["eu-gdpr/2016-679 ART-99".into()],
+            },
+        ])
     );
 
     let mut stale = SHIPPED.to_vec();
@@ -1194,7 +1200,8 @@ async fn older_result_keeps_its_version_and_conditions_after_a_rule_version_chan
     changed.rule.version = NEXT.version;
     let versions: &'static [RuleVersion] = Box::leak(Box::new([NEXT, SHIPPED[0].versions[0]]));
     changed.versions = versions;
-    let rules = [changed, SHIPPED[1]];
+    let mut rules = SHIPPED.to_vec();
+    rules[0] = changed;
     assert_eq!(validate(&rules, shipped_library()), Ok(()));
 
     let mut connection = pool.acquire().await.unwrap();

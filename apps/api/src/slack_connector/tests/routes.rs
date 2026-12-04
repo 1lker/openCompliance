@@ -295,8 +295,12 @@ async fn only_an_operator_of_the_configured_workspace_reaches_the_connection() {
         },
         fake.slack.clone(),
     );
-    for role in [Role::Reviewer, Role::Tester, Role::Participant] {
-        let headers = session(&pool, &workspace, "amara", role).await;
+    for (member, role) in [
+        ("amara", Role::Reviewer),
+        ("marcus", Role::Tester),
+        ("li", Role::Participant),
+    ] {
+        let headers = session(&pool, &workspace, member, role).await;
         assert!(
             routes::read(
                 State(state.clone()),
