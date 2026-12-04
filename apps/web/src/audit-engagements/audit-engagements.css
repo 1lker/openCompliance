@@ -143,11 +143,6 @@
   gap: var(--spacing-2);
 }
 
-.engagements-form-section {
-  min-inline-size: 0;
-  max-inline-size: 40rem;
-}
-
 .engagements-back-button {
   align-self: start;
   min-block-size: var(--spacing-11);

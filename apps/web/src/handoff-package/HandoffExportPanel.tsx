@@ -1,11 +1,9 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Divider } from "@astryxdesign/core/Divider";
-import { Drawer, DrawerHeader } from "@astryxdesign/core/Drawer";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Heading } from "@astryxdesign/core/Heading";
 import { HStack } from "@astryxdesign/core/HStack";
-import { Layout, LayoutContent, LayoutFooter } from "@astryxdesign/core/Layout";
 import { List, ListItem } from "@astryxdesign/core/List";
 import { Skeleton } from "@astryxdesign/core/Skeleton";
 import { Text } from "@astryxdesign/core/Text";
@@ -17,6 +15,7 @@ import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { Fingerprint } from "../ui/Fingerprint";
 import { Identifier } from "../ui/Identifier";
+import { InfoDrawer } from "../ui/overlay/InfoDrawer";
 import { Person } from "../ui/Person";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import type { EngagementStateAtExport, HandoffExport } from "./transport";
@@ -83,107 +82,97 @@ export function HandoffExportPanel({ access, engagementId, isOpen, onClose, onMi
     onAuthFailure,
   });
   const notSetUp = history?.signingConfigured === false;
-  const close = (open: boolean) => { if (!open && !busy) onClose(); };
 
   return (
-    <Drawer isOpen={isOpen} onOpenChange={close} label={TITLE} purpose="info" experimental={{ isFullWidthOnMobile: true }}>
-      <Layout
-        header={(
-          <DrawerHeader
-            title={TITLE}
-            subtitle="A signed copy of everything the audit team was shown, which the auditor can verify offline."
-            onOpenChange={close}
+    <InfoDrawer
+      title={TITLE}
+      subtitle="A signed copy of everything the audit team was shown, which the auditor can verify offline."
+      isOpen={isOpen}
+      onClose={onClose}
+      isBusy={busy}
+      footer={(
+        <>
+          {notSetUp && <Text type="supporting">Signing must be set up first.</Text>}
+          <Button
+            label="Export package"
+            variant="primary"
+            isLoading={busy}
+            isDisabled={busy || notSetUp || !history}
+            onClick={() => void exportPackage()}
+          />
+        </>
+      )}
+    >
+      <VStack gap={4}>
+        {error && <Banner status="error" title={error} collapsible={false} />}
+        {notSetUp && (
+          <Banner
+            status="warning"
+            title="Signing is not set up"
+            description="No package can be exported until the administrator of the server that runs Open Compliance sets OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE and restarts it."
           />
         )}
-        content={(
-          <LayoutContent>
-            <VStack gap={4}>
-              {error && <Banner status="error" title={error} collapsible={false} />}
-              {notSetUp && (
-                <Banner
-                  status="warning"
-                  title="Signing is not set up"
-                  description="No package can be exported until the administrator of the server that runs Open Compliance sets OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE and restarts it."
-                />
-              )}
-              <VStack gap={2}>
-                <Heading level={3} accessibilityLevel={2}>What the package holds</Heading>
-                <Text>
-                  The engagement and its audit team, the selected evidence exactly as pinned, the bytes of each pinned
-                  document version, every disposition and follow-up, and the Statement of Applicability when one is selected.
-                </Text>
-                <Text type="supporting">
-                  It records what the audit team was shown. It contains no certification decision and no audit opinion.
-                  Policy rosters, populations and sampling, the request list and redaction are not in it yet; its manifest says so.
-                </Text>
+        <VStack gap={2}>
+          <Heading level={3} accessibilityLevel={2}>What the package holds</Heading>
+          <Text>
+            The engagement and its audit team, the selected evidence exactly as pinned, the bytes of each pinned
+            document version, every disposition and follow-up, and the Statement of Applicability when one is selected.
+          </Text>
+          <Text type="supporting">
+            It records what the audit team was shown. It contains no certification decision and no audit opinion.
+            Policy rosters, populations and sampling, the request list and redaction are not in it yet; its manifest says so.
+          </Text>
+        </VStack>
+        <Divider />
+        <VStack gap={2}>
+          <Heading level={3} accessibilityLevel={2}>Signing key</Heading>
+          {status === "loading" && !history && <Skeleton width="60%" height="var(--spacing-4)" radius={1} />}
+          {history?.signingFingerprint && (
+            <>
+              <VStack gap={1}>
+                <Text type="supporting">Fingerprint</Text>
+                <Fingerprint value={history.signingFingerprint} label="signing key fingerprint" />
               </VStack>
-              <Divider />
-              <VStack gap={2}>
-                <Heading level={3} accessibilityLevel={2}>Signing key</Heading>
-                {status === "loading" && !history && <Skeleton width="60%" height="var(--spacing-4)" radius={1} />}
-                {history?.signingFingerprint && (
-                  <>
-                    <VStack gap={1}>
-                      <Text type="supporting">Fingerprint</Text>
-                      <Fingerprint value={history.signingFingerprint} label="signing key fingerprint" />
-                    </VStack>
-                    <Text type="supporting">
-                      Give this fingerprint to the auditor by a channel other than the package, so they can check
-                      where it came from when they verify it offline.
-                    </Text>
-                  </>
-                )}
-                {history && !history.signingFingerprint && !notSetUp && (
-                  <Text type="supporting">The first export creates this workspace's signing key.</Text>
-                )}
-              </VStack>
-              <Divider />
-              <VStack gap={2}>
-                <Heading level={3} accessibilityLevel={2}>Past exports</Heading>
-                {status === "loading" && !history && <HistorySkeleton />}
-                {status === "error" && (
-                  <Banner
-                    status="error"
-                    title="Past exports could not be loaded"
-                    endContent={<Button label="Retry" onClick={() => void retry()} />}
-                  />
-                )}
-                {history && history.exports.length === 0 && (
-                  <EmptyState
-                    isCompact
-                    title="No package exported yet"
-                    description="Each export is listed here with who exported it, when, its manifest digest and its file size."
-                  />
-                )}
-                {history && history.exports.length > 0 && (
-                  <List aria-label="Past exports" hasDividers>
-                    {history.exports.map((item) => <ExportRow key={item.id} item={item} />)}
-                  </List>
-                )}
-                {history?.nextAfter && (
-                  <HStack>
-                    <Button label="Show older exports" variant="ghost" isLoading={loadingMore} onClick={() => void loadMore()} />
-                  </HStack>
-                )}
-              </VStack>
-            </VStack>
-          </LayoutContent>
-        )}
-        footer={(
-          <LayoutFooter hasDivider>
-            <HStack gap={2} wrap="wrap" vAlign="center" justify="end">
-              {notSetUp && <Text type="supporting">Signing must be set up first.</Text>}
-              <Button
-                label="Export package"
-                variant="primary"
-                isLoading={busy}
-                isDisabled={busy || notSetUp || !history}
-                onClick={() => void exportPackage()}
-              />
+              <Text type="supporting">
+                Give this fingerprint to the auditor by a channel other than the package, so they can check
+                where it came from when they verify it offline.
+              </Text>
+            </>
+          )}
+          {history && !history.signingFingerprint && !notSetUp && (
+            <Text type="supporting">The first export creates this workspace's signing key.</Text>
+          )}
+        </VStack>
+        <Divider />
+        <VStack gap={2}>
+          <Heading level={3} accessibilityLevel={2}>Past exports</Heading>
+          {status === "loading" && !history && <HistorySkeleton />}
+          {status === "error" && (
+            <Banner
+              status="error"
+              title="Past exports could not be loaded"
+              endContent={<Button label="Retry" onClick={() => void retry()} />}
+            />
+          )}
+          {history && history.exports.length === 0 && (
+            <EmptyState
+              isCompact
+              title="No package exported yet"
+              description="Each export is listed here with who exported it, when, its manifest digest and its file size."
+            />
+          )}
+          {history && history.exports.length > 0 && (
+            <List aria-label="Past exports" hasDividers>
+              {history.exports.map((item) => <ExportRow key={item.id} item={item} />)}
+            </List>
+          )}
+          {history?.nextAfter && (
+            <HStack>
+              <Button label="Show older exports" variant="ghost" isLoading={loadingMore} onClick={() => void loadMore()} />
             </HStack>
-          </LayoutFooter>
-        )}
-      />
-    </Drawer>
+          )}
+        </VStack>
+      </VStack>
+    </InfoDrawer>
   );
 }

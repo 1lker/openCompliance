@@ -2,7 +2,7 @@ import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useState } from "react";
-import PolicyFormDrawer from "./PolicyFormDrawer";
+import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { normalizePolicyDraft, normalizePolicyReason, type PolicyChange, type PolicyDraft, type PolicyRevision } from "./transport";
 
 type Errors = { title?: string; content?: string; changeClass?: string; reason?: string };
@@ -33,9 +33,9 @@ export default function PolicyDraftForm({ initial, busy, error, onSave, onCancel
   }
 
   return (
-    <PolicyFormDrawer isOpen title={initial ? "New draft revision" : "New policy"}
+    <FormDrawer title={initial ? "New draft revision" : "New policy"} size="wide"
       subtitle={initial ? `Saves revision ${initial.revision + 1} of this policy` : "Saves revision 1 as a draft"}
-      submitLabel="Save draft" busy={busy} error={error} onSubmit={submit} onCancel={onCancel}>
+      submitLabel="Save draft" isSubmitting={busy} error={error} onSubmit={submit} onClose={onCancel}>
       <TextInput label="Policy title" value={title} onChange={setTitle} isDisabled={busy}
         status={errors.title ? { type: "error", message: errors.title } : undefined} />
       <TextArea label="Policy text" value={content} onChange={setContent} rows={12} isDisabled={busy}
@@ -52,6 +52,6 @@ export default function PolicyDraftForm({ initial, busy, error, onSave, onCancel
         <TextArea label="Reason for a minor change" value={reason} onChange={setReason} isDisabled={busy}
           status={errors.reason ? { type: "error", message: errors.reason } : undefined} />
       )}
-    </PolicyFormDrawer>
+    </FormDrawer>
   );
 }

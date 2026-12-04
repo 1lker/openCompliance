@@ -1,14 +1,7 @@
 import { AlertDialog } from "@astryxdesign/core/AlertDialog";
 import type { DateInputProps } from "@astryxdesign/core/DateInput";
-import { Banner } from "@astryxdesign/core/Banner";
-import { Button } from "@astryxdesign/core/Button";
-import { Drawer, DrawerHeader } from "@astryxdesign/core/Drawer";
-import { FormLayout } from "@astryxdesign/core/FormLayout";
-import { HStack } from "@astryxdesign/core/HStack";
-import { Layout, LayoutContent, LayoutFooter } from "@astryxdesign/core/Layout";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { Selector } from "@astryxdesign/core/Selector";
-import { SizeProvider } from "@astryxdesign/core/SizeContext";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
@@ -19,6 +12,7 @@ import { createRequestId } from "../audit-engagements/helpers";
 import { DocumentPinDrawer, type DocumentVersionChoice } from "../controls/DocumentPinDrawer";
 import { listRisks, type Risk } from "../risk-register/transport";
 import { DateField } from "../ui/DateField";
+import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { DocumentField } from "./DocumentField";
 import {
   changeVendor,
@@ -81,36 +75,11 @@ function Shell({ task, subtitle, busy, error, missing, onClose, onSubmit, childr
   task: VendorTask; subtitle?: string; busy: boolean; error: string | null; missing: string | null;
   onClose: () => void; onSubmit: () => void; children: ReactNode;
 }) {
-  const close = (open: boolean) => { if (!open && !busy) onClose(); };
   return (
-    <Drawer isOpen onOpenChange={close} label={titles[task]} purpose="form" width={520}
-      experimental={{ isFullWidthOnMobile: true }}>
-      <SizeProvider value="lg">
-        <Layout
-          header={<DrawerHeader title={titles[task]} subtitle={subtitle} onOpenChange={close} />}
-          content={(
-            <LayoutContent>
-              <form id="vendor-form" noValidate onSubmit={(event) => { event.preventDefault(); onSubmit(); }}>
-                <FormLayout defaultOptionality="required">
-                  {error && <Banner status="error" role="alert" title={error} />}
-                  {children}
-                </FormLayout>
-              </form>
-            </LayoutContent>
-          )}
-          footer={(
-            <LayoutFooter hasDivider>
-              <HStack gap={2} justify="end" vAlign="center" wrap="wrap">
-                {missing && <Text type="supporting" color="secondary">{missing}</Text>}
-                <Button label="Cancel" variant="secondary" onClick={onClose} isDisabled={busy} />
-                <Button label={submitLabels[task]} variant="primary" onClick={onSubmit} isLoading={busy}
-                  isDisabled={missing !== null} />
-              </HStack>
-            </LayoutFooter>
-          )}
-        />
-      </SizeProvider>
-    </Drawer>
+    <FormDrawer title={titles[task]} subtitle={subtitle} controlSize="lg" onClose={onClose} onSubmit={onSubmit}
+      submitLabel={submitLabels[task]} isSubmitting={busy} disabledReason={missing ?? undefined} error={error ?? undefined}>
+      {children}
+    </FormDrawer>
   );
 }
 

@@ -1,12 +1,9 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { CheckboxList, CheckboxListItem } from "@astryxdesign/core/CheckboxList";
-import { Drawer, DrawerHeader } from "@astryxdesign/core/Drawer";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { FileInput } from "@astryxdesign/core/FileInput";
-import { FormLayout } from "@astryxdesign/core/FormLayout";
 import { HStack } from "@astryxdesign/core/HStack";
-import { Layout, LayoutContent, LayoutFooter } from "@astryxdesign/core/Layout";
 import { List, ListItem } from "@astryxdesign/core/List";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
@@ -29,6 +26,7 @@ import {
 } from "./transport";
 import "./starter-controls.css";
 import { useActionToast } from "../ui/feedback";
+import { FormDrawer } from "../ui/overlay/FormDrawer";
 
 type Mode = "starter" | "import";
 
@@ -417,52 +415,27 @@ export default function StarterControlsDrawer({ access, isOpen, onClose, onScope
         : !owner ? "Choose an owner." : "";
   const ready = mode === "import" || (library !== undefined && activePacks.length > 0);
 
+  const stepping = mode === "starter" && !reviewingMappings && step < 2;
+  const action = mode === "import" ? { label: "Import controls", run: () => void runImport() }
+    : reviewingMappings ? { label: "Add mappings", run: () => void addMappings() }
+      : step < 2 ? { label: "Continue", run: () => goTo(step + 1) }
+        : { label: `Create ${entryIds.length} controls`, run: () => void create() };
   return (
-    <Drawer isOpen={isOpen} onOpenChange={(open) => { if (!open) close(); }} label="Add starter controls" purpose="form"
-      width="40rem" experimental={{ isFullWidthOnMobile: true }}>
-      <Layout
-        header={<DrawerHeader title="Add starter controls"
-          subtitle="Start from a reviewed set mapped to your active frameworks, or import your own list. Every control can be edited afterwards."
-          onOpenChange={(open) => { if (!open) close(); }} />}
-        content={(
-          <LayoutContent>
-            <FormLayout defaultOptionality="required">
-              {error && <Banner status="error" role="alert" title={error} />}
-              <SegmentedControl label="Start from" value={mode} isDisabled={busy}
-                onChange={(value) => { setMode(value === "import" ? "import" : "starter"); changed(); }}>
-                <SegmentedControlItem value="starter" label="Starter set" />
-                <SegmentedControlItem value="import" label="Import a list" />
-              </SegmentedControl>
-              {mode === "starter" ? starterContent : importContent}
-            </FormLayout>
-          </LayoutContent>
-        )}
-        footer={(
-          <LayoutFooter hasDivider>
-            <HStack gap={2} wrap="wrap" vAlign="center">
-              {mode === "import" ? (
-                <Button label="Import controls" variant="primary" isLoading={busy} isDisabled={busy || missing !== ""}
-                  onClick={() => void runImport()} />
-              ) : reviewingMappings ? (
-                <Button label="Add mappings" variant="primary" isLoading={busy} isDisabled={busy || missing !== ""}
-                  onClick={() => void addMappings()} />
-              ) : step < 2 ? (
-                <Button label="Continue" variant="primary" isDisabled={!ready || missing !== "" || offered.length === 0}
-                  onClick={() => goTo(step + 1)} />
-              ) : (
-                <Button label={`Create ${entryIds.length} controls`} variant="primary" isLoading={busy}
-                  isDisabled={busy || missing !== ""} onClick={() => void create()} />
-              )}
-              {mode === "starter" && (reviewingMappings || step > 0) && (
-                <Button label="Back" variant="secondary" isDisabled={busy}
-                  onClick={() => { if (reviewingMappings) setReviewingMappings(false); else setStep(step - 1); }} />
-              )}
-              <Button label="Cancel" variant="ghost" isDisabled={busy} onClick={close} />
-              {ready && missing && <Text type="supporting">{missing}</Text>}
-            </HStack>
-          </LayoutFooter>
-        )}
-      />
-    </Drawer>
+    <FormDrawer isOpen={isOpen} title="Add starter controls" size="wide"
+      subtitle="Start from a reviewed set mapped to your active frameworks, or import your own list. Every control can be edited afterwards."
+      onClose={close} onSubmit={action.run} submitLabel={action.label} isSubmitting={busy}
+      isSubmitDisabled={missing !== "" || (stepping && (!ready || offered.length === 0))}
+      disabledReason={ready && missing ? missing : undefined} error={error || undefined}
+      secondaryActions={mode === "starter" && (reviewingMappings || step > 0) ? (
+        <Button label="Back" variant="ghost" isDisabled={busy}
+          onClick={() => { if (reviewingMappings) setReviewingMappings(false); else setStep(step - 1); }} />
+      ) : undefined}>
+      <SegmentedControl label="Start from" value={mode} isDisabled={busy}
+        onChange={(value) => { setMode(value === "import" ? "import" : "starter"); changed(); }}>
+        <SegmentedControlItem value="starter" label="Starter set" />
+        <SegmentedControlItem value="import" label="Import a list" />
+      </SegmentedControl>
+      {mode === "starter" ? starterContent : importContent}
+    </FormDrawer>
   );
 }
