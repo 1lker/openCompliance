@@ -92,6 +92,9 @@ const targets = [
   ["Report file", "reportFileId"],
 ] as const;
 
+/** Revision and version numbers are read as numbers, not copied as identifiers. */
+const numbered: ReadonlySet<string> = new Set(["controlRevision", "policyRevision", "documentVersion"]);
+
 function ActivityId({ label, value }: { label: string; value: string }) {
   return (
     <HStack gap={1} vAlign="center">
@@ -211,7 +214,9 @@ function ActivityRow({ event, people }: { event: ActivityEvent; people: ReturnTy
           {namedTargets(event).map(({ label, value }) => <ActivityText key={label} label={label} value={value} />)}
           {ids.length > 0 && (
             <HStack gap={3} wrap="wrap">
-              {ids.map(({ field, label, value }) => <ActivityId key={field} label={label} value={value} />)}
+              {ids.map(({ field, label, value }) => numbered.has(field)
+                ? <ActivityText key={field} label={label} value={value} />
+                : <ActivityId key={field} label={label} value={value} />)}
             </HStack>
           )}
           {event.accessEndsOn !== null && (

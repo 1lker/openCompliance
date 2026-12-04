@@ -139,13 +139,14 @@ test("removing a refused record updates the refusal instead of leaving a dead ac
   await expect(banner).toBeVisible();
   await expect(page.locator("[data-refused-row]")).toHaveCount(2);
 
-  await page.getByRole("button", { name: "Remove Production change approval" }).click();
+  const selected = page.getByLabel("Selected evidence items");
+  await selected.getByRole("button", { name: "Remove Production change approval" }).click();
   await expect(page.getByRole("alert").filter({ hasText: "1 selected record cannot be included." })).toBeVisible();
   await expect(page.locator("[data-refused-row]")).toHaveCount(1);
   await page.getByRole("button", { name: "Go to first refused row" }).click();
   await expect(page.locator("[data-refused-row]")).toBeFocused();
 
-  await page.getByRole("button", { name: "Remove Withdrawn check" }).click();
+  await selected.getByRole("button", { name: "Remove Withdrawn check" }).click();
   await expect(page.getByRole("alert").filter({ hasText: "cannot be included." })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Go to first refused row" })).toHaveCount(0);
   await expect(page.locator("[data-refused-row]")).toHaveCount(0);

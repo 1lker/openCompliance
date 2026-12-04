@@ -456,17 +456,17 @@ export function CreateEngagementSelectionPicker({
             {canonicalSelections.map((selection) => {
               const record = selectionRecord(selection);
               const label = formatSelectionLabel(selection, selectionLabels);
-              const named = selectionLabels.has(selectionKey(selection));
+              // A pin typed in by ID has no title to show: it is named by what was typed, shortened with a copy button.
+              const typedId = selectionLabels.has(selectionKey(selection)) ? null
+                : selection.kind === "check" ? selection.checkId : `${selection.findingId}/${selection.reportId}`;
               return (
                 <SelectedRow
                   key={selectionKey(selection)}
                   label={label}
-                  detail={!named && selection.kind === "check"
-                    ? <Identifier value={selection.checkId} label="check" />
-                    : undefined}
+                  detail={typedId === null ? undefined : <Identifier value={typedId} label={selection.kind === "check" ? "check ID" : "report ID"} />}
                   answer={preview.periodValid ? { answer: answerFor(record), refused: refusalFor(record) } : undefined}
                   failed={preview.failed}
-                  removeLabel={`Remove ${label}`}
+                  removeLabel={typedId === null ? `Remove ${label}` : `Remove ${label} ${typedId}`}
                   isDisabled={submitting}
                   onRemove={() => onRemoveSelection(selection)}
                 />
