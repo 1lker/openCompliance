@@ -12,7 +12,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useToast } from "@astryxdesign/core/Toast";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { DateText } from "../ui/DateText";
 import { Fingerprint } from "../ui/Fingerprint";
@@ -59,7 +59,15 @@ export function SigningKeySection({ access, onAccessChange }: {
   const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState("");
   const heading = useRef<HTMLHeadingElement>(null);
+  const focusHeadingAfterClose = useRef(false);
   const showToast = useToast();
+  // The dialog hands focus back to its opener in its own effect when it closes. This effect runs
+  // after the dialog's in the same commit, so the heading keeps the focus.
+  useEffect(() => {
+    if (confirming || !focusHeadingAfterClose.current) return;
+    focusHeadingAfterClose.current = false;
+    heading.current?.focus();
+  }, [confirming]);
   if (status === "unavailable") return null;
   const hasKey = Boolean(keys?.keys.length);
   const actionLabel = hasKey ? "Rotate key" : "Create key";
@@ -67,10 +75,10 @@ export function SigningKeySection({ access, onAccessChange }: {
   async function confirm() {
     const failure = await rotate();
     if (failure === undefined) {
+      focusHeadingAfterClose.current = true;
       setConfirming(false);
       setError("");
       showToast({ body: hasKey ? "Signing key rotated" : "Signing key created" });
-      window.requestAnimationFrame(() => heading.current?.focus());
     } else if (failure) {
       setError(failure);
     }
