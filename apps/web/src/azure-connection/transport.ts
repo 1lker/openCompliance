@@ -1,6 +1,7 @@
 import { isRecord, type WorkspaceAccess } from "../api";
 import { requestControlPayload } from "../controls/transport";
 import type { components } from "../generated/schema";
+import { isInterval } from "../github-schedule/ScheduleDrawer";
 
 export type AzureConnection = components["schemas"]["AzureConnection"];
 export type AzureVerification = components["schemas"]["AzureVerification"];
@@ -8,6 +9,7 @@ export type AzureSubscriptionResults = components["schemas"]["AzureSubscription"
 export type AzureTestResult = components["schemas"]["AzureTestResult"];
 export type AzureCredentialSource = components["schemas"]["AzureCredentialSource"];
 export type AzureSubscriptionAccess = components["schemas"]["AzureSubscriptionAccess"];
+export type AzureSchedule = components["schemas"]["AzureSchedule"];
 
 export const AZURE_CONNECTION_PATH = "/api/connectors/azure";
 
@@ -30,6 +32,8 @@ function isConnection(value: unknown): value is AzureConnection {
     && Array.isArray(value.tests) && value.tests.every((test) => isRecord(test)
       && typeof test.ruleId === "string" && typeof test.title === "string")
     && isStrings(value.subscriptions) && typeof value.health === "string"
+    && (value.schedule === null || (isRecord(value.schedule) && typeof value.schedule.enabled === "boolean"
+      && isInterval(value.schedule.intervalHours)))
     && typeof value.disconnected === "boolean" && isTime(value.nextRunAt)
     && (value.lastRun === null || (isRecord(value.lastRun) && isTime(value.lastRun.startedAt)
       && isTime(value.lastRun.finishedAt)))
@@ -47,6 +51,11 @@ function isVerification(value: unknown): value is AzureVerification {
       && typeof item.permissionsRead === "boolean");
 }
 
+const jsonBody = (body: object): RequestInit => ({
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify(body),
+});
+
 export async function loadAzureConnection(access: WorkspaceAccess, signal: AbortSignal): Promise<AzureConnection> {
   const payload = await requestControlPayload(AZURE_CONNECTION_PATH, access, { signal });
   if (!isConnection(payload)) throw new Error("Invalid Azure connection");
@@ -62,4 +71,16 @@ export async function verifyAzureConnection(access: WorkspaceAccess): Promise<Az
 export async function runAzureTests(access: WorkspaceAccess): Promise<void> {
   const payload = await requestControlPayload(`${AZURE_CONNECTION_PATH}/runs`, access, { method: "POST" });
   if (typeof payload.runId !== "string") throw new Error("Invalid Azure run");
+}
+
+/** Saves the workspace's schedule and returns the connection with it. */
+export async function saveAzureSchedule(
+  access: WorkspaceAccess,
+  schedule: AzureSchedule,
+  signal: AbortSignal,
+): Promise<AzureConnection> {
+  const payload = await requestControlPayload(`${AZURE_CONNECTION_PATH}/schedule`, access,
+    { method: "PUT", signal, ...jsonBody(schedule) });
+  if (!isConnection(payload)) throw new Error("Invalid Azure connection");
+  return payload;
 }

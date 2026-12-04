@@ -44,7 +44,7 @@ const configured: Connection = {
   subscriptions: [production, staging],
   clientId: "12345678-90ab-cdef-1234-567890abcdef",
   credentialSource: "client_secret",
-  intervalHours: 24,
+  schedule: { enabled: true, intervalHours: 24 },
   health: "degraded",
   disconnected: false,
   lastRun: {
@@ -84,7 +84,7 @@ const notConfigured: Connection = {
   subscriptions: [],
   clientId: null,
   credentialSource: null,
-  intervalHours: null,
+  schedule: null,
   health: "not_configured",
   lastRun: null,
   nextRunAt: null,
@@ -137,7 +137,7 @@ async function openConnection(page: Page, connection: Connection) {
     reads += 1;
     return route.fulfill({ json: current });
   });
-  await page.goto("/?view=azure");
+  await page.goto("/azure");
   await expect(page.getByRole("heading", { name: "Azure connection", level: 1 })).toBeVisible();
   return {
     reads: () => reads,
@@ -171,8 +171,8 @@ test("shows each subscription by name with its own results, coverage kept apart 
   // Health is its own fact beside the results.
   const connection = page.getByRole("region", { name: "Connection" });
   await expect(connection.locator('[data-status-form="attention"]').first()).toContainText("Needs attention");
-  await expect(connection).toContainText("Every 24 hours");
   await expect(connection).toContainText("Client secret file");
+  await expect(page.getByRole("region", { name: "Schedule" })).toContainText("Every 24 hours");
   // Subscriptions read by name; their IDs are only copyable facts.
   await expect(page.getByRole("heading", { name: "Northwind Production", level: 3 })).toBeVisible();
   await expect(page.getByRole("button", { name: "Copy subscription ID" })).toHaveCount(2);
@@ -195,7 +195,12 @@ test("has no primary action and runs again from the results region", async ({ pa
   expect(await fillOf(run)).toBe(await fillOf(verify));
   const labelled = await page.getByRole("main").getByRole("button").evaluateAll((buttons) =>
     buttons.map((button) => button.getAttribute("aria-label") ?? button.textContent?.trim() ?? ""));
-  expect(labelled.filter((label) => !label.startsWith("Copy "))).toEqual(["Verify connection", "Run again"]);
+  expect(labelled.filter((label) => !label.startsWith("Copy "))).toEqual([
+    "Verify connection", "Edit schedule", "Disable schedule", "Run again",
+  ]);
+  for (const name of ["Edit schedule", "Disable schedule"]) {
+    expect(await fillOf(page.getByRole("button", { name }))).toBe(await fillOf(verify));
+  }
   await run.click();
   await expect(page.getByText("Run started.")).toBeVisible();
   expect(started).toBe(1);
@@ -224,9 +229,9 @@ test("verification names the credential and each subscription's missing permissi
 test("a disconnected connector says the schedule stopped and cannot run", async ({ page }) => {
   await openConnection(page, { ...configured, disconnected: true, nextRunAt: null });
   await expect(page.getByText("Azure is disconnected")).toBeVisible();
-  await expect(page.getByRole("link", { name: "Open Connections" })).toHaveAttribute("href", "/?view=connectors");
+  await expect(page.getByRole("link", { name: "Open Connections" })).toHaveAttribute("href", "/connectors");
   await expect(page.getByRole("button", { name: "Run again" })).toBeDisabled();
-  await expect(page.getByRole("region", { name: "Connection" })).toContainText("Stopped");
+  await expect(page.getByRole("region", { name: "Schedule" })).toContainText("Stopped");
   await expectAccessible(page);
 });
 
@@ -237,9 +242,45 @@ test("a configured connection with no run yet says the first run records the res
   await expect(page.getByRole("region", { name: "Connection" })).toContainText("No run yet");
 });
 
+test("an operator enables the schedule from a day's interval and disables it", async ({ page }) => {
+  const { reads } = await openConnection(page, { ...configured, schedule: null, nextRunAt: null });
+  const saved: unknown[] = [];
+  await page.route("**/api/connectors/azure/schedule", (route) => {
+    expect(route.request().method()).toBe("PUT");
+    const body = route.request().postDataJSON() as { enabled: boolean; intervalHours: number };
+    saved.push(body);
+    return route.fulfill({ json: {
+      ...configured,
+      schedule: body,
+      nextRunAt: body.enabled ? "2026-12-05T06:00:00Z" : null,
+    } });
+  });
+  const schedule = page.getByRole("region", { name: "Schedule" });
+  await expect(schedule).toContainText("Not set up");
+  await expect(schedule.getByRole("button", { name: "Disable schedule" })).toHaveCount(0);
+  await schedule.getByRole("button", { name: "Enable schedule" }).click();
+  const drawer = page.getByRole("dialog", { name: "Enable schedule" });
+  await expect(drawer.getByLabel("Interval (hours)")).toHaveValue("24");
+  await expectAccessible(page);
+  await drawer.getByRole("button", { name: "Enable schedule" }).click();
+  await expect(drawer).toBeHidden();
+  await expect(schedule).toContainText("Every 24 hours");
+  await schedule.getByRole("button", { name: "Disable schedule" }).click();
+  await expect(schedule).toContainText("Off");
+  await expect(schedule.getByRole("button", { name: "Enable schedule" })).toBeVisible();
+  expect(saved).toEqual([{ enabled: true, intervalHours: 24 }, { enabled: false, intervalHours: 24 }]);
+  // The saved connection comes back with each change; nothing is read again.
+  expect(reads()).toBe(1);
+});
+
+test("a disconnected connector cannot enable a schedule", async ({ page }) => {
+  await openConnection(page, { ...configured, schedule: null, disconnected: true, nextRunAt: null });
+  await expect(page.getByRole("button", { name: "Enable schedule" })).toBeDisabled();
+});
+
 test("is in the navigation for an operator and not for a reviewer", async ({ page }) => {
   await openConnection(page, configured);
-  await expect(page.getByRole("link", { name: "Azure connection", exact: true }).first()).toHaveAttribute("href", "/?view=azure");
+  await expect(page.getByRole("link", { name: "Azure connection", exact: true }).first()).toHaveAttribute("href", "/azure");
   await page.unrouteAll({ behavior: "ignoreErrors" });
   await mockSession(page, reviewer);
   let reads = 0;
@@ -248,7 +289,7 @@ test("is in the navigation for an operator and not for a reviewer", async ({ pag
     return route.fulfill({ status: 404, json: { error: "not_found" } });
   });
   await page.route("**/api/checks**", (route) => route.fulfill({ json: { access: reviewer, checks: [], nextCursor: null } }));
-  await page.goto("/?view=azure");
+  await page.goto("/azure");
   await expect(page.getByRole("link", { name: "Azure connection", exact: true })).toHaveCount(0);
   expect(reads).toBe(0);
 });

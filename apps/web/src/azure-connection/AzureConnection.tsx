@@ -1,13 +1,16 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
+import { HStack } from "@astryxdesign/core/HStack";
 import { Link } from "@astryxdesign/core/Link";
 import { List, ListItem } from "@astryxdesign/core/List";
 import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { proportional, Table, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
+import { useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
+import ScheduleDrawer, { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
 import { useIsNarrow } from "../my-work/useIsNarrow";
 import { reasonText } from "../test-catalog/display";
 import { DateText } from "../ui/DateText";
@@ -92,10 +95,18 @@ function ConnectionFacts({ connection }: { connection: Connection }) {
           <Identifier value={connection.clientId} label="application client ID" />
         </MetadataListItem>
       )}
-      {connection.intervalHours !== null && (
-        <MetadataListItem label="Schedule">{intervalText(connection.intervalHours)}</MetadataListItem>
-      )}
       <MetadataListItem label="Latest run"><LatestRun connection={connection} /></MetadataListItem>
+    </MetadataList>
+  );
+}
+
+function ScheduleFacts({ connection }: { connection: Connection }) {
+  const { schedule } = connection;
+  return (
+    <MetadataList columns="multi" label={{ position: "top" }}>
+      <MetadataListItem label="Schedule">
+        {schedule === null ? "Not set up" : schedule.enabled ? intervalText(schedule.intervalHours) : "Off"}
+      </MetadataListItem>
       <MetadataListItem label="Next run">
         {connection.nextRunAt ? <DateText value={connection.nextRunAt} withTime />
           : connection.disconnected ? "Stopped" : "Not scheduled"}
@@ -232,7 +243,11 @@ export default function AzureConnection({ access, onAccessChange }: {
   access: WorkspaceAccess;
   onAccessChange: (error?: ApiError) => void;
 }) {
-  const { viewState, verification, starting, retry, verify, runNow } = useAzureConnection(access, onAccessChange);
+  const {
+    viewState, verification, starting, savingSchedule, retry, verify, runNow, saveSchedule,
+  } = useAzureConnection(access, onAccessChange);
+  const [editingSchedule, setEditingSchedule] = useState(false);
+  const [scheduleError, setScheduleError] = useState("");
 
   if (viewState.kind === "loading") return <WorkspacePending view="azure" />;
 
@@ -262,6 +277,15 @@ export default function AzureConnection({ access, onAccessChange }: {
   if (!connection.configured) return <NotConfigured connection={connection} access={access} />;
 
   const running = connection.lastRun !== null && connection.lastRun.finishedAt === null;
+  const scheduleOn = connection.schedule?.enabled ?? false;
+  const intervalHours = connection.schedule?.intervalHours ?? DEFAULT_INTERVAL_HOURS;
+
+  async function submitSchedule(enabled: boolean, hours: number) {
+    setScheduleError("");
+    const error = await saveSchedule({ enabled, intervalHours: hours });
+    if (error) setScheduleError(error);
+    else setEditingSchedule(false);
+  }
   return (
     <VStack gap={6}>
       {connection.disconnected && (
@@ -290,6 +314,38 @@ export default function AzureConnection({ access, onAccessChange }: {
       </Region>
 
       <Region
+        title="Schedule"
+        description="Every scheduled run reads each subscription and records one result per test. A run that cannot read records insufficient evidence and the schedule keeps running."
+        actions={
+          <HStack gap={2} wrap="wrap">
+            <Button label={scheduleOn ? "Edit schedule" : "Enable schedule"} variant="secondary"
+              isDisabled={savingSchedule || (!scheduleOn && connection.disconnected)}
+              onClick={() => {
+                setScheduleError("");
+                setEditingSchedule(true);
+              }} />
+            {scheduleOn && (
+              <Button label="Disable schedule" variant="secondary" isLoading={savingSchedule && !editingSchedule}
+                isDisabled={savingSchedule} onClick={() => void submitSchedule(false, intervalHours)} />
+            )}
+          </HStack>
+        }
+      >
+        <Panel><ScheduleFacts connection={connection} /></Panel>
+      </Region>
+
+      <ScheduleDrawer
+        isOpen={editingSchedule}
+        enabled={scheduleOn}
+        intervalHours={intervalHours}
+        busy={savingSchedule}
+        error={scheduleError}
+        subtitle="Scheduled runs read every configured subscription with the connector's read-only identity."
+        onSave={(hours) => void submitSchedule(true, hours)}
+        onClose={() => setEditingSchedule(false)}
+      />
+
+      <Region
         title="Results"
         meta={`${connection.subscriptions.length} ${connection.subscriptions.length === 1 ? "subscription" : "subscriptions"} · ${connection.tests.length} tests`}
         description="Each test's latest result per subscription. A subscription that could not be read leaves its tests at insufficient evidence."
@@ -305,7 +361,9 @@ export default function AzureConnection({ access, onAccessChange }: {
             title={running ? "The first run is in progress" : "No results yet"}
             description={running
               ? "Results appear here when the run finishes."
-              : "The first scheduled run records a result for each test and subscription."}
+              : scheduleOn
+                ? "The first scheduled run records a result for each test and subscription."
+                : "Run now, or enable the schedule, to record a result for each test and subscription."}
           />
         ) : (
           <VStack gap={5}>

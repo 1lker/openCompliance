@@ -1,15 +1,15 @@
 //! The Azure connection for operators: what is connected and the latest result of each test
-//! per subscription, Verify connection and Run now.
+//! per subscription, Verify connection, Run now and the schedule.
 
 use std::{collections::BTreeMap, sync::Arc};
 
 use axum::{
     Extension, Json,
-    extract::State,
+    extract::{State, rejection::JsonRejection},
     http::{HeaderMap, StatusCode},
 };
 use chrono::{DateTime, Utc};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sqlx::FromRow;
 use utoipa::ToSchema;
@@ -30,7 +30,11 @@ use crate::{
         CoverageReason, CoverageState, Provider,
         health::{self, HealthChange, HealthState},
     },
+    github_schedule_store::INTERVAL_HOURS,
 };
+
+/// The activity event an operator's schedule change records.
+pub(crate) const SCHEDULE_CONFIGURED: &str = "azure_schedule_configured";
 
 fn hidden() -> ApiFailure {
     api_error(StatusCode::NOT_FOUND, "not_found")
@@ -50,6 +54,23 @@ pub(crate) struct RunView {
     subscriptions: Option<i32>,
     /// True when an operator chose Run now.
     requested: bool,
+}
+
+/// The workspace's schedule as an operator saved it.
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = AzureSchedule)]
+pub(crate) struct ScheduleView {
+    enabled: bool,
+    interval_hours: i32,
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[schema(as = AzureScheduleRequest)]
+pub(crate) struct ScheduleRequest {
+    interval_hours: i32,
+    enabled: bool,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -100,8 +121,9 @@ pub(crate) struct Connection {
     client_id: Option<String>,
     #[schema(required = true)]
     credential_source: Option<CredentialSource>,
+    /// Null until an operator saves a schedule; no scheduled run starts before that.
     #[schema(required = true)]
-    interval_hours: Option<i32>,
+    schedule: Option<ScheduleView>,
     health: HealthState,
     /// True when the connector was disconnected on the Connectors screen.
     disconnected: bool,
@@ -199,7 +221,7 @@ pub(crate) async fn read(
             subscriptions: Vec::new(),
             client_id: None,
             credential_source: None,
-            interval_hours: None,
+            schedule: None,
             health: HealthState::NotConfigured,
             disconnected: false,
             last_run: None,
@@ -207,6 +229,19 @@ pub(crate) async fn read(
             results: Vec::new(),
         }));
     };
+    let connection = describe(&mut tx, member, &config)
+        .await
+        .map_err(access::unavailable)?;
+    tx.commit().await.map_err(access::unavailable)?;
+    Ok(Json(connection))
+}
+
+/// The configured connection of the member's workspace, read in the caller's transaction.
+async fn describe(
+    tx: &mut sqlx::PgConnection,
+    member: Member,
+    config: &Config,
+) -> Result<Connection, sqlx::Error> {
     let workspace = &member.workspace_id;
     let last_run = sqlx::query_as::<_, RunRow>(
         "SELECT started_at, finished_at, complete, subscriptions,
@@ -215,24 +250,15 @@ pub(crate) async fn read(
     )
     .bind(workspace)
     .fetch_optional(&mut *tx)
-    .await
-    .map_err(access::unavailable)?;
-    let disconnected = disconnected(&mut tx, workspace)
-        .await
-        .map_err(access::unavailable)?;
+    .await?;
+    let disconnected = disconnected(&mut *tx, workspace).await?;
+    let saved = schedule::read(&mut *tx, workspace).await?;
     let next_run_at = if disconnected {
         None
     } else {
-        Some(
-            schedule::next_run_at(&mut tx, &config)
-                .await
-                .map_err(access::unavailable)?,
-        )
+        schedule::next_run_at(&mut *tx, config).await?
     };
-    let health = match health::current(&mut tx, workspace, Provider::Azure)
-        .await
-        .map_err(access::unavailable)?
-    {
+    let health = match health::current(&mut *tx, workspace, Provider::Azure).await? {
         HealthState::NotConfigured => HealthState::Configured,
         recorded => recorded,
     };
@@ -249,9 +275,7 @@ pub(crate) async fn read(
     .bind(Provider::Azure.as_str())
     .bind(&config.subscriptions)
     .fetch_all(&mut *tx)
-    .await
-    .map_err(access::unavailable)?;
-    tx.commit().await.map_err(access::unavailable)?;
+    .await?;
     let mut results: BTreeMap<String, (DateTime<Utc>, SubscriptionResults)> = BTreeMap::new();
     for row in rows {
         let title = rules::RULES
@@ -293,7 +317,7 @@ pub(crate) async fn read(
             subscription
         })
         .collect();
-    Ok(Json(Connection {
+    Ok(Connection {
         access: member,
         configured: true,
         tests: tests(),
@@ -301,7 +325,10 @@ pub(crate) async fn read(
         subscriptions: config.subscriptions.clone(),
         client_id: config.credentials.client_id().map(str::to_owned),
         credential_source: Some(config.credentials.source()),
-        interval_hours: Some(config.interval_hours),
+        schedule: saved.map(|(enabled, interval_hours)| ScheduleView {
+            enabled,
+            interval_hours,
+        }),
         health,
         disconnected,
         last_run: last_run.map(|run| RunView {
@@ -313,7 +340,71 @@ pub(crate) async fn read(
         }),
         next_run_at,
         results,
-    }))
+    })
+}
+
+#[utoipa::path(
+    put,
+    path = "/api/connectors/azure/schedule",
+    operation_id = "configureAzureSchedule",
+    request_body = ScheduleRequest,
+    responses(
+        (status = 200, description = "The schedule was saved; the connection with it", body = Connection),
+        (status = 400, description = "Invalid interval", body = ApiError),
+        (status = 401, description = "A session is required", body = ApiError),
+        (status = 403, description = "Cross-origin request refused", body = ApiError),
+        (status = 404, description = "The connector is not configured for this workspace", body = ApiError),
+        (status = 409, description = "The connector is disconnected", body = ApiError)
+    )
+)]
+pub(crate) async fn configure_schedule(
+    State(state): State<AppState>,
+    config: Option<Extension<Arc<Config>>>,
+    headers: HeaderMap,
+    payload: Result<Json<ScheduleRequest>, JsonRejection>,
+) -> Result<Json<Connection>, ApiFailure> {
+    state.access.require_origin(&headers)?;
+    let (mut tx, member) = access::workspace_operator(&state, &headers).await?;
+    let config = configured_for(config, &member.workspace_id).ok_or_else(hidden)?;
+    let Json(payload) =
+        payload.map_err(|_| api_error(StatusCode::BAD_REQUEST, "invalid_request"))?;
+    if !INTERVAL_HOURS.contains(&payload.interval_hours) {
+        return Err(api_error(
+            StatusCode::BAD_REQUEST,
+            "invalid_schedule_interval",
+        ));
+    }
+    if payload.enabled {
+        crate::connector_inventory::require_connected(
+            &mut tx,
+            &member.workspace_id,
+            Provider::Azure,
+        )
+        .await?;
+    }
+    schedule::save(
+        &mut tx,
+        &member.workspace_id,
+        payload.interval_hours,
+        payload.enabled,
+        &member.member_id,
+    )
+    .await
+    .map_err(access::unavailable)?;
+    access::event(
+        &mut tx,
+        &member.workspace_id,
+        &member.member_id,
+        SCHEDULE_CONFIGURED,
+        None,
+    )
+    .await
+    .map_err(access::unavailable)?;
+    let connection = describe(&mut tx, member, &config)
+        .await
+        .map_err(access::unavailable)?;
+    tx.commit().await.map_err(access::unavailable)?;
+    Ok(Json(connection))
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, ToSchema)]

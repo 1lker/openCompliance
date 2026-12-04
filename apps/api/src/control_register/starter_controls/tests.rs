@@ -652,10 +652,11 @@ async fn a_newer_library_never_overwrites_operator_edits() {
     assert_eq!(controls["controls"][0]["revision"], 2);
 
     // Applying only the title keeps the operator's objective and records revision 3.
+    let next_version = v2.version;
     let input = |request: &str, expected: i32| -> updates::ApplyLibraryUpdate {
         serde_json::from_value(json!({
             "workspaceId": workspace, "memberId": "operator", "requestId": request,
-            "expectedRevision": expected, "libraryVersion": 2, "fields": ["title"],
+            "expectedRevision": expected, "libraryVersion": next_version, "fields": ["title"],
             "requirements": [{"framework":"aicpa-soc2-security","edition":"2017","identifier":"CC7.1"}]
         }))
         .unwrap()

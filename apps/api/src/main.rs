@@ -309,7 +309,8 @@ pub(crate) struct AppState {
         handoff_package::routes::rotate,
         azure::routes::read,
         azure::routes::verify,
-        azure::routes::run_now
+        azure::routes::run_now,
+        azure::routes::configure_schedule
     ),
     components(schemas(
         Health,
@@ -918,6 +919,10 @@ fn app(state: AppState, web_dist: &Path) -> Router {
         .route("/connectors/azure", get(azure::routes::read))
         .route("/connectors/azure/verify", post(azure::routes::verify))
         .route("/connectors/azure/runs", post(azure::routes::run_now))
+        .route(
+            "/connectors/azure/schedule",
+            put(azure::routes::configure_schedule),
+        )
         .route("/connectors/github", get(github_routes::status))
         .route(
             "/connectors/inventory",

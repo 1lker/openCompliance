@@ -20,12 +20,6 @@ use crate::{access, oidc_routes::setting};
 /// Prefix of every Azure connector setting.
 const SETTING_PREFIX: &str = "OPEN_COMPLIANCE_AZURE_";
 
-/// Shortest and longest schedule interval, the bounds of the GitHub schedule.
-pub(crate) const MIN_INTERVAL_HOURS: i32 = 1;
-pub(crate) const MAX_INTERVAL_HOURS: i32 = 168;
-/// Interval when none is set: the GitHub schedule's preset interval.
-pub(crate) const DEFAULT_INTERVAL_HOURS: i32 = 24;
-
 /// Research defaults of the test parameters (audited research, 4 December 2026).
 /// `requiredDefenderPlans`: the plans behind the Defender for Cloud recommendations
 /// "Microsoft Defender for <service> should be enabled".
@@ -48,6 +42,19 @@ pub(crate) const DEFAULT_ALERT_SEVERITIES: &[&str] = &["High"];
 pub(crate) const DEFAULT_NOTIFIED_ROLES: &[&str] = &["Owner"];
 /// `minimumTlsVersion`: the lowest minimum TLS version a storage account may have.
 pub(crate) const DEFAULT_MINIMUM_TLS_VERSION: &str = "TLS1_2";
+/// `internetSourcePrefixes`: the source values that mean any address on the internet. The
+/// security rule reference: "Asterisk '*' can also be used to match all source IPs" and the
+/// `Internet` service tag; `0.0.0.0/0` is every IPv4 address.
+/// https://learn.microsoft.com/en-us/rest/api/virtualnetwork/security-rules/get
+pub(crate) const DEFAULT_INTERNET_SOURCES: &[&str] = &["*", "Internet", "0.0.0.0/0"];
+/// `rdpPorts` and `sshPorts`: "22 - SSH, 3389 - RDP" in Defender for Cloud just-in-time access.
+/// https://learn.microsoft.com/en-us/azure/defender-for-cloud/just-in-time-access-usage
+pub(crate) const DEFAULT_RDP_PORTS: &[u16] = &[3389];
+pub(crate) const DEFAULT_SSH_PORTS: &[u16] = &[22];
+/// `requiredActivityLogCategories`: CIS Microsoft Azure Foundations 2.0.0, 5.1.2, "Check the
+/// following categories: Administrative, Alert, Policy, and Security."
+pub(crate) const DEFAULT_ACTIVITY_LOG_CATEGORIES: &[&str] =
+    &["Administrative", "Alert", "Policy", "Security"];
 
 /// Where the server gets an Azure Resource Manager token.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -60,8 +67,9 @@ pub(crate) enum Credentials {
     AzureCli,
 }
 
-/// Operator parameters of the tests. A parameter the research gives no default for stays
-/// empty until the operator sets it, and its test records insufficient evidence until then.
+/// Operator parameters of the tests. Every list starts from its documented default; the SQL
+/// exception list starts empty, so a server with the allow-Azure-services rule fails until
+/// an operator accepts it by name.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Parameters {
     pub(crate) defender_plans: Vec<String>,
@@ -89,11 +97,11 @@ impl Default for Parameters {
             alert_severities: owned(DEFAULT_ALERT_SEVERITIES),
             notified_roles: owned(DEFAULT_NOTIFIED_ROLES),
             minimum_tls_version: DEFAULT_MINIMUM_TLS_VERSION.to_owned(),
-            internet_sources: Vec::new(),
-            rdp_ports: Vec::new(),
-            ssh_ports: Vec::new(),
+            internet_sources: owned(DEFAULT_INTERNET_SOURCES),
+            rdp_ports: DEFAULT_RDP_PORTS.to_vec(),
+            ssh_ports: DEFAULT_SSH_PORTS.to_vec(),
             azure_services_exceptions: Vec::new(),
-            activity_log_categories: Vec::new(),
+            activity_log_categories: owned(DEFAULT_ACTIVITY_LOG_CATEGORIES),
             activity_log_destinations: Vec::new(),
         }
     }
@@ -105,7 +113,6 @@ pub(crate) struct Config {
     /// Subscription IDs in lowercase, sorted, without repeats.
     pub(crate) subscriptions: Vec<String>,
     pub(crate) credentials: Credentials,
-    pub(crate) interval_hours: i32,
     pub(crate) parameters: Parameters,
 }
 
@@ -164,7 +171,6 @@ impl Config {
             client,
             secret_file,
             certificate_file,
-            interval,
         ] = [
             "WORKSPACE",
             "TENANT_ID",
@@ -172,7 +178,6 @@ impl Config {
             "CLIENT_ID",
             "CLIENT_SECRET_FILE",
             "CLIENT_CERTIFICATE_FILE",
-            "INTERVAL_HOURS",
         ]
         .map(&read);
         let [
@@ -206,7 +211,6 @@ impl Config {
             &client,
             &secret_file,
             &certificate_file,
-            &interval,
         ];
         if connection.iter().all(|value| value.is_none()) {
             return Ok(None);
@@ -257,15 +261,6 @@ impl Config {
             }
             _ => return Err(invalid()),
         };
-        let interval_hours = match interval {
-            None => DEFAULT_INTERVAL_HOURS,
-            Some(value) => value
-                .trim()
-                .parse::<i32>()
-                .ok()
-                .filter(|hours| (MIN_INTERVAL_HOURS..=MAX_INTERVAL_HOURS).contains(hours))
-                .ok_or_else(invalid)?,
-        };
         let parameters = parameters([
             plans,
             severities,
@@ -284,7 +279,6 @@ impl Config {
             tenant_id,
             subscriptions,
             credentials,
-            interval_hours,
             parameters,
         })))
     }

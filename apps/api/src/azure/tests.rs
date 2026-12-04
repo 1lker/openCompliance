@@ -210,7 +210,7 @@ fn compliant() -> Recorded {
     recorded
 }
 
-/// Parameters the operator set; the research gives these no default.
+/// Parameters an operator set in place of the defaults.
 fn parameters() -> Parameters {
     Parameters {
         internet_sources: vec!["*".into(), "0.0.0.0/0".into(), "Internet".into()],
@@ -227,7 +227,6 @@ fn config(parameters: Parameters) -> Config {
         tenant_id: TENANT.into(),
         subscriptions: vec![SUBSCRIPTION.into()],
         credentials: Credentials::AzureCli,
-        interval_hours: super::DEFAULT_INTERVAL_HOURS,
         parameters,
     }
 }
@@ -570,20 +569,52 @@ async fn private_sources_and_deny_rules_do_not_fail_and_the_sources_are_a_parame
 }
 
 #[tokio::test]
-async fn network_tests_without_their_parameters_are_insufficient() {
-    let found = results(&compliant(), Parameters::default()).await;
-    assert_eq!(
-        outcome(&found, rules::NSG_NO_RDP),
-        Outcome::InsufficientEvidence
-    );
-    assert_eq!(
-        outcome(&found, rules::NSG_NO_SSH),
-        Outcome::InsufficientEvidence
-    );
+async fn the_default_parameters_decide_the_network_sql_and_activity_log_tests() {
+    let mut recorded = compliant();
+    let found = results(&recorded, Parameters::default()).await;
+    // Only HTTPS is open to the Internet.
+    assert_eq!(outcome(&found, rules::NSG_NO_RDP), Outcome::Passed);
+    assert_eq!(outcome(&found, rules::NSG_NO_SSH), Outcome::Passed);
+    // The setting exports Administrative and Security, not Alert and Policy.
     assert_eq!(
         outcome(&found, rules::ACTIVITY_LOG_EXPORTED),
-        Outcome::InsufficientEvidence
+        Outcome::Failed
     );
+    recorded.list(
+        NSGS,
+        collect::NETWORK_API,
+        json!([nsg(json!([
+            nsg_rule("allow-rdp", "*", "3389"),
+            nsg_rule("allow-ssh", "0.0.0.0/0", "22")
+        ]))]),
+    );
+    // The allow-Azure-services rule fails while no exception is listed.
+    recorded.set(
+        firewall_url(),
+        Ok(json!({ "value": [firewall_rule("AllowAllWindowsAzureIps", "0.0.0.0", "0.0.0.0")] })),
+    );
+    let found = results(&recorded, Parameters::default()).await;
+    assert_eq!(outcome(&found, rules::NSG_NO_RDP), Outcome::Failed);
+    assert_eq!(outcome(&found, rules::NSG_NO_SSH), Outcome::Failed);
+    assert_eq!(outcome(&found, rules::SQL_PUBLIC_NETWORK), Outcome::Failed);
+}
+
+#[tokio::test]
+async fn a_parameter_an_operator_emptied_leaves_its_test_undecided() {
+    let emptied = Parameters {
+        internet_sources: Vec::new(),
+        ssh_ports: Vec::new(),
+        activity_log_categories: Vec::new(),
+        ..Parameters::default()
+    };
+    let found = results(&compliant(), emptied).await;
+    for rule in [
+        rules::NSG_NO_RDP,
+        rules::NSG_NO_SSH,
+        rules::ACTIVITY_LOG_EXPORTED,
+    ] {
+        assert_eq!(outcome(&found, rule), Outcome::InsufficientEvidence);
+    }
     // Coverage is complete: the subscription was read, the operator has not decided.
     assert_eq!(
         of(&found, rules::NSG_NO_RDP).collection().coverage.state(),
@@ -898,7 +929,6 @@ fn settings_choose_the_credential_source_and_refuse_what_is_unsafe() {
     let cli = settings(&base, true).unwrap().unwrap();
     assert_eq!(cli.credentials, Credentials::AzureCli);
     assert_eq!(cli.subscriptions, [SUBSCRIPTION]);
-    assert_eq!(cli.interval_hours, super::DEFAULT_INTERVAL_HOURS);
     assert_eq!(
         cli.parameters.defender_plans.len(),
         super::DEFAULT_DEFENDER_PLANS.len()
@@ -958,8 +988,7 @@ fn settings_choose_the_credential_source_and_refuse_what_is_unsafe() {
     );
     // Shared sign-in is required.
     assert!(with(&[], false).is_err());
-    // Malformed IDs, interval and parameters are refused.
-    assert!(with(&[("INTERVAL_HOURS", "0")], true).is_err());
+    // Malformed IDs and parameters are refused.
     assert!(with(&[("RDP_PORTS", "remote-desktop")], true).is_err());
     assert!(with(&[("MIN_TLS_VERSION", "TLS2")], true).is_err());
     assert!(
@@ -1071,7 +1100,7 @@ mod routes {
         access::{self, AccessPolicy, Role},
         azure::{
             Credentials,
-            routes::{read, run_now, verify},
+            routes::{configure_schedule, read, run_now, verify},
             rules::RULES,
             run, schedule,
         },
@@ -1115,6 +1144,21 @@ mod routes {
         result: Result<T, (StatusCode, axum::Json<crate::ApiError>)>,
     ) -> Option<StatusCode> {
         result.err().map(|(status, _)| status)
+    }
+
+    fn every(
+        hours: i32,
+        enabled: bool,
+    ) -> Result<
+        axum::Json<crate::azure::routes::ScheduleRequest>,
+        axum::extract::rejection::JsonRejection,
+    > {
+        Ok(axum::Json(
+            serde_json::from_value(
+                serde_json::json!({ "intervalHours": hours, "enabled": enabled }),
+            )
+            .unwrap(),
+        ))
     }
 
     #[tokio::test]
@@ -1161,6 +1205,18 @@ mod routes {
                 status(run_now(State(state.clone()), with(), refused.clone()).await),
                 Some(StatusCode::NOT_FOUND)
             );
+            assert_eq!(
+                status(
+                    configure_schedule(
+                        State(state.clone()),
+                        with(),
+                        refused.clone(),
+                        every(6, true)
+                    )
+                    .await
+                ),
+                Some(StatusCode::NOT_FOUND)
+            );
         }
         // Another workspace's operator sees no connection and cannot act on it.
         let seen = serde_json::to_value(
@@ -1180,6 +1236,18 @@ mod routes {
             status(run_now(State(state.clone()), with(), foreign.clone()).await),
             Some(StatusCode::NOT_FOUND)
         );
+        assert_eq!(
+            status(
+                configure_schedule(
+                    State(state.clone()),
+                    with(),
+                    foreign.clone(),
+                    every(6, true)
+                )
+                .await
+            ),
+            Some(StatusCode::NOT_FOUND)
+        );
         // Writes need the application origin.
         assert_eq!(
             status(verify(State(state.clone()), with(), without_origin(&operator)).await),
@@ -1187,6 +1255,18 @@ mod routes {
         );
         assert_eq!(
             status(run_now(State(state.clone()), with(), without_origin(&operator)).await),
+            Some(StatusCode::FORBIDDEN)
+        );
+        assert_eq!(
+            status(
+                configure_schedule(
+                    State(state.clone()),
+                    with(),
+                    without_origin(&operator),
+                    every(6, true)
+                )
+                .await
+            ),
             Some(StatusCode::FORBIDDEN)
         );
         let unconfigured = serde_json::to_value(
@@ -1199,6 +1279,37 @@ mod routes {
         .unwrap();
         assert_eq!(unconfigured["configured"], false);
         assert_eq!(unconfigured["tests"].as_array().unwrap().len(), RULES.len());
+
+        // No scheduled run starts before an operator saves a schedule.
+        assert_eq!(schedule::claim_due(&pool, &settings).await.unwrap(), None);
+        assert_eq!(
+            status(
+                configure_schedule(
+                    State(state.clone()),
+                    with(),
+                    operator.clone(),
+                    every(0, true)
+                )
+                .await
+            ),
+            Some(StatusCode::BAD_REQUEST)
+        );
+        let saved = serde_json::to_value(
+            configure_schedule(
+                State(state.clone()),
+                with(),
+                operator.clone(),
+                every(6, true),
+            )
+            .await
+            .map_err(|(status, _)| status)
+            .unwrap()
+            .0,
+        )
+        .unwrap();
+        assert_eq!(saved["schedule"]["enabled"], true);
+        assert_eq!(saved["schedule"]["intervalHours"], 6);
+        assert!(!saved["nextRunAt"].is_null());
 
         // A scheduled run records one check per test for the subscription.
         let id = schedule::claim_due(&pool, &settings)
@@ -1275,6 +1386,37 @@ mod routes {
             Some(StatusCode::CONFLICT)
         );
 
+        // An operator turning the schedule off stops scheduled runs, however old the last run.
+        sqlx::query("UPDATE azure_runs SET started_at = started_at - interval '1000 hours' WHERE workspace_id = $1")
+            .bind(&workspace)
+            .execute(&pool)
+            .await
+            .unwrap();
+        let off = serde_json::to_value(
+            configure_schedule(
+                State(state.clone()),
+                with(),
+                operator.clone(),
+                every(6, false),
+            )
+            .await
+            .map_err(|(status, _)| status)
+            .unwrap()
+            .0,
+        )
+        .unwrap();
+        assert!(off["nextRunAt"].is_null());
+        assert_eq!(schedule::claim_due(&pool, &settings).await.unwrap(), None);
+        configure_schedule(
+            State(state.clone()),
+            with(),
+            operator.clone(),
+            every(6, true),
+        )
+        .await
+        .map_err(|(status, _)| status)
+        .unwrap();
+
         // A disconnected connector starts no scheduled run and refuses Run now.
         sqlx::query(
             "INSERT INTO connector_inventory
@@ -1313,5 +1455,17 @@ mod routes {
         .unwrap();
         assert_eq!(view["disconnected"], true);
         assert!(view["nextRunAt"].is_null());
+        assert_eq!(
+            status(
+                configure_schedule(
+                    State(state.clone()),
+                    with(),
+                    operator.clone(),
+                    every(6, true)
+                )
+                .await
+            ),
+            Some(StatusCode::CONFLICT)
+        );
     }
 }

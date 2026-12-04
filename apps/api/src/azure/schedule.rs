@@ -1,5 +1,6 @@
-//! Runs the Azure tests once per configured interval. A run that cannot read records
-//! insufficient evidence; nothing turns the schedule off. A connector disconnected on the
+//! Runs the Azure tests once per interval of the workspace's schedule, which an operator sets
+//! on the Azure connection screen. A run that cannot read records insufficient evidence;
+//! nothing but an operator turns the schedule off. A connector disconnected on the
 //! Connectors screen starts no run until it is reconnected.
 
 use std::sync::Arc;
@@ -10,7 +11,10 @@ use sqlx::{PgConnection, PgPool};
 use open_compliance_api::google_workspace::REQUEST_TIMEOUT;
 
 use super::{Config, run};
-use crate::{connector_contract::Provider, github_schedule::POLL_INTERVAL};
+use crate::{
+    connector_contract::Provider, github_schedule::POLL_INTERVAL,
+    github_schedule_store::LEASE_SECONDS,
+};
 
 /// Serializes run starts of one workspace across server instances.
 const LOCK_KEY: &str = "azure_runs:";
@@ -31,24 +35,26 @@ async fn lock(connection: &mut PgConnection, workspace: &str) -> Result<(), sqlx
         .map(|_| ())
 }
 
-/// Starts a run when the connector is connected and none started within the interval.
-/// Returns the new run's ID.
+/// Starts a run when the workspace's schedule is on, the connector is connected and no run
+/// started within the schedule's interval. Returns the new run's ID.
 pub(crate) async fn claim_due(pool: &PgPool, config: &Config) -> Result<Option<i64>, sqlx::Error> {
     let mut tx = pool.begin().await?;
     lock(&mut tx, &config.workspace).await?;
     let id = sqlx::query_scalar(
         "INSERT INTO azure_runs (workspace_id)
-         SELECT $1 WHERE NOT EXISTS (
+         SELECT schedule.workspace_id FROM azure_check_schedules schedule
+         WHERE schedule.workspace_id = $1 AND schedule.enabled
+           AND NOT EXISTS (
              SELECT 1 FROM azure_runs
              WHERE workspace_id = $1
-               AND started_at > statement_timestamp() - make_interval(hours => $2))
+               AND started_at > statement_timestamp()
+                   - make_interval(hours => schedule.interval_hours))
            AND NOT EXISTS (
              SELECT 1 FROM connector_inventory
-             WHERE workspace_id = $1 AND provider = $3 AND disconnected_at IS NOT NULL)
+             WHERE workspace_id = $1 AND provider = $2 AND disconnected_at IS NOT NULL)
          RETURNING id",
     )
     .bind(&config.workspace)
-    .bind(config.interval_hours)
     .bind(Provider::Azure.as_str())
     .fetch_optional(&mut *tx)
     .await?;
@@ -56,8 +62,8 @@ pub(crate) async fn claim_due(pool: &PgPool, config: &Config) -> Result<Option<i
     Ok(id)
 }
 
-/// Starts a run an operator asked for, unless one that started within the interval is still
-/// running. The caller has checked that the connector is connected.
+/// Starts a run an operator asked for, unless one is still running within the run lease the
+/// other connector schedules use. The caller has checked that the connector is connected.
 pub(crate) async fn claim_requested(
     connection: &mut PgConnection,
     config: &Config,
@@ -69,29 +75,74 @@ pub(crate) async fn claim_requested(
          SELECT $1, $3 WHERE NOT EXISTS (
              SELECT 1 FROM azure_runs
              WHERE workspace_id = $1 AND finished_at IS NULL
-               AND started_at > statement_timestamp() - make_interval(hours => $2))
+               AND started_at > statement_timestamp() - make_interval(secs => $2))
          RETURNING id",
     )
     .bind(&config.workspace)
-    .bind(config.interval_hours)
+    .bind(f64::from(LEASE_SECONDS))
     .bind(member)
     .fetch_optional(connection)
     .await
 }
 
-/// When the next scheduled run is due: one interval after the latest start.
+/// When the next scheduled run is due: one interval after the latest start. None while the
+/// schedule is off or was never set up.
 pub(crate) async fn next_run_at(
     connection: &mut PgConnection,
     config: &Config,
-) -> Result<DateTime<Utc>, sqlx::Error> {
-    sqlx::query_scalar(
-        "SELECT COALESCE(max(started_at) + make_interval(hours => $2), statement_timestamp())
-         FROM azure_runs WHERE workspace_id = $1",
+) -> Result<Option<DateTime<Utc>>, sqlx::Error> {
+    Ok(sqlx::query_scalar::<_, Option<DateTime<Utc>>>(
+        "SELECT COALESCE(
+                    (SELECT max(started_at) FROM azure_runs WHERE workspace_id = $1)
+                        + make_interval(hours => schedule.interval_hours),
+                    statement_timestamp())
+         FROM azure_check_schedules schedule
+         WHERE schedule.workspace_id = $1 AND schedule.enabled",
     )
     .bind(&config.workspace)
-    .bind(config.interval_hours)
-    .fetch_one(connection)
+    .fetch_optional(connection)
+    .await?
+    .flatten())
+}
+
+/// The workspace's schedule as an operator saved it: whether it is on and its interval.
+pub(crate) async fn read(
+    connection: &mut PgConnection,
+    workspace: &str,
+) -> Result<Option<(bool, i32)>, sqlx::Error> {
+    sqlx::query_as(
+        "SELECT enabled, interval_hours FROM azure_check_schedules WHERE workspace_id = $1",
+    )
+    .bind(workspace)
+    .fetch_optional(connection)
     .await
+}
+
+/// Saves the workspace's schedule. The caller has checked the interval and the operator.
+pub(crate) async fn save(
+    connection: &mut PgConnection,
+    workspace: &str,
+    interval_hours: i32,
+    enabled: bool,
+    member: &str,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "INSERT INTO azure_check_schedules
+             (workspace_id, interval_hours, enabled, updated_by_member_id)
+         VALUES ($1, $2, $3, $4)
+         ON CONFLICT (workspace_id) DO UPDATE SET
+             interval_hours = EXCLUDED.interval_hours,
+             enabled = EXCLUDED.enabled,
+             updated_by_member_id = EXCLUDED.updated_by_member_id,
+             updated_at = statement_timestamp()",
+    )
+    .bind(workspace)
+    .bind(interval_hours)
+    .bind(enabled)
+    .bind(member)
+    .execute(connection)
+    .await
+    .map(|_| ())
 }
 
 pub(crate) async fn execute_logged(

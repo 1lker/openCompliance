@@ -131,6 +131,17 @@ async fn sources(
         }
         None => HealthState::NotConfigured,
     };
+    let azure_interval_hours = if azure.is_some() && azure_health != HealthState::NotConfigured {
+        sqlx::query_scalar::<_, i32>(
+            "SELECT interval_hours FROM azure_check_schedules WHERE workspace_id = $1 AND enabled",
+        )
+        .bind(workspace)
+        .fetch_optional(&mut **tx)
+        .await
+        .map_err(access::unavailable)?
+    } else {
+        None
+    };
     Ok(Sources {
         health: vec![
             (Provider::Github, github),
@@ -138,9 +149,7 @@ async fn sources(
             (Provider::Azure, azure_health),
         ],
         github_interval_hours,
-        azure_interval_hours: azure
-            .filter(|_| azure_health != HealthState::NotConfigured)
-            .map(|config| config.interval_hours),
+        azure_interval_hours,
     })
 }
 

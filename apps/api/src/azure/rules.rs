@@ -180,7 +180,7 @@ pub(crate) const CATALOG: [CatalogRule; 11] = [
     CatalogRule {
         rule: DEFENDER_PLANS,
         resource_scope: "The Defender for Cloud pricing configuration of each configured Azure subscription.",
-        how_to_fix: "Turn on the listed Defender plans in Defender for Cloud, Environment settings. The required plans are an operator parameter. When evidence is insufficient, assign the connector's identity Reader and Security Reader on the subscription with deploy/azure/setup-read-only.sh, then choose Verify connection and Run now.",
+        how_to_fix: "Turn on the listed Defender plans in Defender for Cloud, Environment settings. The required plans are an operator parameter. When evidence is insufficient, assign the connector's identity Reader on the subscription with deploy/azure/setup-read-only.sh, then choose Verify connection and Run now.",
         versions: &[version(
             DEFENDER_PLANS,
             "Reads the Defender pricing configuration of the subscription and checks each required plan. By default the required plans are the plans behind the Defender recommendations that a Defender plan should be enabled: VirtualMachines, SqlServers, SqlServerVirtualMachines, OpenSourceRelationalDatabases, StorageAccounts, AppServices, KeyVaults, Arm, Containers, Dns and Api. A deprecated plan is checked through the plans that replace it.",
@@ -192,7 +192,7 @@ pub(crate) const CATALOG: [CatalogRule; 11] = [
     CatalogRule {
         rule: SECURITY_CONTACT,
         resource_scope: "The Defender for Cloud security contacts of each configured Azure subscription.",
-        how_to_fix: "Add an email address to the security contact in Defender for Cloud, Environment settings, Email notifications, and keep it enabled. When evidence is insufficient, assign the connector's identity Reader and Security Reader on the subscription with deploy/azure/setup-read-only.sh, then choose Verify connection and Run now.",
+        how_to_fix: "Add an email address to the security contact in Defender for Cloud, Environment settings, Email notifications, and keep it enabled. When evidence is insufficient, assign the connector's identity Reader on the subscription with deploy/azure/setup-read-only.sh, then choose Verify connection and Run now.",
         versions: &[version(
             SECURITY_CONTACT,
             "Reads the subscription's security contacts and checks that one is enabled with at least one email address. Addresses are not recorded, only whether they are set.",
@@ -204,7 +204,7 @@ pub(crate) const CATALOG: [CatalogRule; 11] = [
     CatalogRule {
         rule: ALERT_NOTIFICATIONS,
         resource_scope: "The Defender for Cloud security contacts of each configured Azure subscription.",
-        how_to_fix: "In Defender for Cloud, Email notifications, notify about alerts at the accepted severity and turn on notifications for the required roles. When evidence is insufficient, assign the connector's identity Reader and Security Reader on the subscription with deploy/azure/setup-read-only.sh, then choose Verify connection and Run now.",
+        how_to_fix: "In Defender for Cloud, Email notifications, notify about alerts at the accepted severity and turn on notifications for the required roles. When evidence is insufficient, assign the connector's identity Reader on the subscription with deploy/azure/setup-read-only.sh, then choose Verify connection and Run now.",
         versions: &[version(
             ALERT_NOTIFICATIONS,
             "Reads the Alert notification source and the role notifications of each security contact. The accepted minimal severities (by default High) and the roles that must be notified (by default Owner) are operator parameters.",
@@ -216,7 +216,7 @@ pub(crate) const CATALOG: [CatalogRule; 11] = [
     CatalogRule {
         rule: STORAGE_SECURE_TRANSFER,
         resource_scope: "Storage accounts of each configured Azure subscription.",
-        how_to_fix: "Turn on Secure transfer required in each listed storage account's configuration. When evidence is insufficient, assign the connector's identity Reader and Security Reader on the subscription with deploy/azure/setup-read-only.sh, then choose Verify connection and Run now.",
+        how_to_fix: "Turn on Secure transfer required in each listed storage account's configuration. When evidence is insufficient, assign the connector's identity Reader on the subscription with deploy/azure/setup-read-only.sh, then choose Verify connection and Run now.",
         versions: &[version(
             STORAGE_SECURE_TRANSFER,
             "Reads supportsHttpsTrafficOnly of every storage account in the subscription.",
@@ -228,7 +228,7 @@ pub(crate) const CATALOG: [CatalogRule; 11] = [
     CatalogRule {
         rule: STORAGE_MIN_TLS,
         resource_scope: "Storage accounts of each configured Azure subscription.",
-        how_to_fix: "Set the minimum TLS version of each listed storage account to the required version or later. When evidence is insufficient, assign the connector's identity Reader and Security Reader on the subscription with deploy/azure/setup-read-only.sh, then choose Verify connection and Run now.",
+        how_to_fix: "Set the minimum TLS version of each listed storage account to the required version or later. When evidence is insufficient, assign the connector's identity Reader on the subscription with deploy/azure/setup-read-only.sh, then choose Verify connection and Run now.",
         versions: &[version(
             STORAGE_MIN_TLS,
             "Reads minimumTlsVersion of every storage account. The required version is an operator parameter, by default TLS1_2. An unset value means the oldest version.",
@@ -240,7 +240,7 @@ pub(crate) const CATALOG: [CatalogRule; 11] = [
     CatalogRule {
         rule: STORAGE_NO_PUBLIC_BLOB,
         resource_scope: "Storage accounts of each configured Azure subscription.",
-        how_to_fix: "Turn off Allow Blob anonymous access on each listed storage account. When evidence is insufficient, assign the connector's identity Reader and Security Reader on the subscription with deploy/azure/setup-read-only.sh, then choose Verify connection and Run now.",
+        how_to_fix: "Turn off Allow Blob anonymous access on each listed storage account. When evidence is insufficient, assign the connector's identity Reader on the subscription with deploy/azure/setup-read-only.sh, then choose Verify connection and Run now.",
         versions: &[version(
             STORAGE_NO_PUBLIC_BLOB,
             "Reads allowBlobPublicAccess of every storage account. An absent value means not allowed.",
@@ -252,31 +252,31 @@ pub(crate) const CATALOG: [CatalogRule; 11] = [
     CatalogRule {
         rule: NSG_NO_RDP,
         resource_scope: "Network security groups of each configured Azure subscription.",
-        how_to_fix: "Remove or narrow the listed inbound rules and reach machines through Azure Bastion or just-in-time access. When evidence is insufficient, set the Internet source prefixes and RDP ports, or assign the connector's identity Reader and Security Reader on the subscription with deploy/azure/setup-read-only.sh, then choose Run now.",
+        how_to_fix: "Remove or narrow the listed inbound rules and reach machines through Azure Bastion or just-in-time access. When evidence is insufficient, assign the connector's identity Reader on the subscription with deploy/azure/setup-read-only.sh, then choose Run now.",
         versions: &[version(
             NSG_NO_RDP,
-            "Evaluates every inbound Allow rule of every network security group, including the default rules, for a source in the operator's Internet source prefixes and a destination port range that covers a TCP port in the operator's RDP ports. Rule priority is not modelled: a matching Allow rule is reported even if a higher-priority Deny rule covers the same traffic.",
+            "Evaluates every inbound Allow rule of every network security group, including the default rules, for a source in the Internet source prefixes (by default *, Internet and 0.0.0.0/0, case ignored) and a destination port range that covers a TCP port in the RDP ports (by default 3389). Both are operator parameters. Rule priority is not modelled: a matching Allow rule is reported even if a higher-priority Deny rule covers the same traffic.",
             "No network security group has an inbound Allow rule from an Internet source that covers an RDP port.",
             "At least one network security group has such a rule; each group, rule and priority is listed.",
-            "The Internet source prefixes or the RDP ports are not set, or a subscription could not be read: the identity lacks Reader there, it belongs to another tenant, it is not Enabled, Azure limited requests, or a listing ended before its last page. The result does not pass.",
+            "A subscription could not be read: the identity lacks Reader there, it belongs to another tenant, it is not Enabled, Azure limited requests, or a listing ended before its last page. The result does not pass.",
         )],
     },
     CatalogRule {
         rule: NSG_NO_SSH,
         resource_scope: "Network security groups of each configured Azure subscription.",
-        how_to_fix: "Remove or narrow the listed inbound rules and reach machines through Azure Bastion or just-in-time access. When evidence is insufficient, set the Internet source prefixes and SSH ports, or assign the connector's identity Reader and Security Reader on the subscription with deploy/azure/setup-read-only.sh, then choose Run now.",
+        how_to_fix: "Remove or narrow the listed inbound rules and reach machines through Azure Bastion or just-in-time access. When evidence is insufficient, assign the connector's identity Reader on the subscription with deploy/azure/setup-read-only.sh, then choose Run now.",
         versions: &[version(
             NSG_NO_SSH,
-            "Evaluates every inbound Allow rule of every network security group, including the default rules, for a source in the operator's Internet source prefixes and a destination port range that covers a TCP port in the operator's SSH ports. Rule priority is not modelled: a matching Allow rule is reported even if a higher-priority Deny rule covers the same traffic.",
+            "Evaluates every inbound Allow rule of every network security group, including the default rules, for a source in the Internet source prefixes (by default *, Internet and 0.0.0.0/0, case ignored) and a destination port range that covers a TCP port in the SSH ports (by default 22). Both are operator parameters. Rule priority is not modelled: a matching Allow rule is reported even if a higher-priority Deny rule covers the same traffic.",
             "No network security group has an inbound Allow rule from an Internet source that covers an SSH port.",
             "At least one network security group has such a rule; each group, rule and priority is listed.",
-            "The Internet source prefixes or the SSH ports are not set, or a subscription could not be read: the identity lacks Reader there, it belongs to another tenant, it is not Enabled, Azure limited requests, or a listing ended before its last page. The result does not pass.",
+            "A subscription could not be read: the identity lacks Reader there, it belongs to another tenant, it is not Enabled, Azure limited requests, or a listing ended before its last page. The result does not pass.",
         )],
     },
     CatalogRule {
         rule: SQL_PUBLIC_NETWORK,
         resource_scope: "Azure SQL servers and their firewall rules in each configured Azure subscription.",
-        how_to_fix: "Disable public network access, or remove the firewall rule that spans 0.0.0.0 to 255.255.255.255 and the allow-Azure-services rule; a server that needs Azure services can be listed as an accepted exception. When evidence is insufficient, assign the connector's identity Reader and Security Reader on the subscription with deploy/azure/setup-read-only.sh, then choose Verify connection and Run now.",
+        how_to_fix: "Disable public network access, or remove the firewall rule that spans 0.0.0.0 to 255.255.255.255 and the allow-Azure-services rule; a server that needs Azure services can be listed as an accepted exception. When evidence is insufficient, assign the connector's identity Reader on the subscription with deploy/azure/setup-read-only.sh, then choose Verify connection and Run now.",
         versions: &[version(
             SQL_PUBLIC_NETWORK,
             "Reads publicNetworkAccess of every SQL server and, where public access is on, its firewall rules.",
@@ -288,7 +288,7 @@ pub(crate) const CATALOG: [CatalogRule; 11] = [
     CatalogRule {
         rule: KEY_VAULT_RECOVERABLE,
         resource_scope: "Key vaults of each configured Azure subscription.",
-        how_to_fix: "Turn on purge protection for each listed key vault (soft delete is on by default and cannot be turned off on new vaults). When evidence is insufficient, assign the connector's identity Reader and Security Reader on the subscription with deploy/azure/setup-read-only.sh, then choose Verify connection and Run now.",
+        how_to_fix: "Turn on purge protection for each listed key vault (soft delete is on by default and cannot be turned off on new vaults). When evidence is insufficient, assign the connector's identity Reader on the subscription with deploy/azure/setup-read-only.sh, then choose Verify connection and Run now.",
         versions: &[version(
             KEY_VAULT_RECOVERABLE,
             "Reads enableSoftDelete and enablePurgeProtection of every key vault. An absent soft delete value means on.",
@@ -300,13 +300,13 @@ pub(crate) const CATALOG: [CatalogRule; 11] = [
     CatalogRule {
         rule: ACTIVITY_LOG_EXPORTED,
         resource_scope: "The subscription diagnostic settings of each configured Azure subscription.",
-        how_to_fix: "Add a subscription diagnostic setting that sends the required Activity Log categories to a Log Analytics workspace, storage account or event hub. When evidence is insufficient, set the required categories, or assign the connector's identity Reader and Security Reader on the subscription with deploy/azure/setup-read-only.sh, then choose Run now.",
+        how_to_fix: "Add a subscription diagnostic setting that sends the required Activity Log categories to a Log Analytics workspace, storage account or event hub. When evidence is insufficient, assign the connector's identity Reader on the subscription with deploy/azure/setup-read-only.sh, then choose Run now.",
         versions: &[version(
             ACTIVITY_LOG_EXPORTED,
-            "Reads the subscription diagnostic settings and checks that one enables every required Activity Log category (a category group of allLogs counts as all) and sends them to a destination of a required kind (any of workspace, storage account or event hub when none is required). The required categories are an operator parameter with no default.",
+            "Reads the subscription diagnostic settings and checks that one enables every required Activity Log category (a category group of allLogs counts as all) and sends them to a destination of a required kind (any of workspace, storage account or event hub when none is required). The required categories are an operator parameter, by default Administrative, Alert, Policy and Security.",
             "At least one diagnostic setting enables every required category and has a destination of a required kind.",
             "No diagnostic setting does; the settings and their categories are listed.",
-            "The required categories are not set, or a subscription could not be read: the identity lacks Reader there, it belongs to another tenant, it is not Enabled, Azure limited requests, or a listing ended before its last page. The result does not pass.",
+            "A subscription could not be read: the identity lacks Reader there, it belongs to another tenant, it is not Enabled, Azure limited requests, or a listing ended before its last page. The result does not pass.",
         )],
     },
 ];

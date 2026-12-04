@@ -203,7 +203,7 @@ Use a config-scoped read-only service token for noninteractive deployments and k
 
 ## Azure setup
 
-The Azure connector reads the subscriptions you list with a read-only identity and runs its tests on a schedule, one check per test and subscription. Configure [shared OIDC sign-in with MFA](../README.md#shared-sign-in-with-oidc) first: the connector refuses to start without it and in the public demo, and the setup check names that reason. The identity needs only the built-in **Reader** and **Security Reader** roles on each subscription; the connector sends no request other than an Azure Resource Manager read, and it does not read Microsoft Graph or Entra ID.
+The Azure connector reads the subscriptions you list with a read-only identity and runs its tests on a schedule, one check per test and subscription. Configure [shared OIDC sign-in with MFA](../README.md#shared-sign-in-with-oidc) first: the connector refuses to start without it and in the public demo, and the setup check names that reason. The identity needs only the built-in **Reader** role on each subscription; the connector sends no request other than an Azure Resource Manager read, and it does not read Microsoft Graph or Entra ID.
 
 ### Create the read-only identity
 
@@ -214,7 +214,7 @@ az login
 deploy/azure/setup-read-only.sh <subscription-id> [<subscription-id> ...]
 ```
 
-It creates the app registration `open-compliance-read-only` and its service principal, assigns Reader and Security Reader on each subscription, writes a new client secret to `./open-compliance-azure-client-secret` with mode 0600 without printing it, and prints the settings to add. It refuses a subscription of another tenant and never overwrites an existing secret file. `--name` and `--secret-file` change the defaults. The client secret expires after the Azure CLI's default lifetime; run the script again before then to add a new one.
+It creates the app registration `open-compliance-read-only` and its service principal, assigns Reader on each subscription, writes a new client secret to `./open-compliance-azure-client-secret` with mode 0600 without printing it, and prints the settings to add. It refuses a subscription of another tenant and never overwrites an existing secret file. `--name` and `--secret-file` change the defaults. The client secret expires after the Azure CLI's default lifetime; run the script again before then to add a new one.
 
 The same steps as plain commands:
 
@@ -223,10 +223,8 @@ tenant=$(az account show --query tenantId --output tsv)
 app_id=$(az ad app create --display-name open-compliance-read-only --sign-in-audience AzureADMyOrg --query appId --output tsv)
 principal=$(az ad sp create --id "$app_id" --query id --output tsv)
 for subscription in <subscription-id> ...; do
-  for role in "Reader" "Security Reader"; do
-    az role assignment create --assignee-object-id "$principal" --assignee-principal-type ServicePrincipal \
-      --role "$role" --scope "/subscriptions/$subscription"
-  done
+  az role assignment create --assignee-object-id "$principal" --assignee-principal-type ServicePrincipal \
+    --role "Reader" --scope "/subscriptions/$subscription"
 done
 (umask 077; az ad app credential reset --id "$app_id" --append --display-name open-compliance \
   --query password --output tsv > open-compliance-azure-client-secret)
@@ -243,15 +241,14 @@ To use a certificate instead of a secret, create one with `az ad app credential 
 | `OPEN_COMPLIANCE_AZURE_SUBSCRIPTIONS` | Comma-separated subscription IDs. Only these are read; there is no tenant-wide discovery |
 | `OPEN_COMPLIANCE_AZURE_CLIENT_ID` | The app registration's application (client) ID. Leave it out to use the Azure CLI login on the server host |
 | `OPEN_COMPLIANCE_AZURE_CLIENT_SECRET_FILE` or `OPEN_COMPLIANCE_AZURE_CLIENT_CERTIFICATE_FILE` | Exactly one, with a client ID: a server-side file holding the client secret, or a PEM file with the certificate and its private key. The file is read when a token is needed and is never stored or logged |
-| `OPEN_COMPLIANCE_AZURE_INTERVAL_HOURS` | Optional, 1 to 168. Hours between scheduled runs; by default 24, the GitHub schedule's preset |
 
 Each run asks the tenant's token endpoint for a short-lived Azure Resource Manager token (`https://management.azure.com/.default`) with the client credentials grant; a certificate signs a client assertion. Tokens are kept in memory for that run only.
 
-**Local use with the Azure CLI.** On your own machine, sign in with `az login --tenant <tenant-id>` and set only the workspace, tenant and subscriptions. The server asks the signed-in CLI for each token. Your own account needs Reader and Security Reader on the subscriptions.
+**Local use with the Azure CLI.** On your own machine, sign in with `az login --tenant <tenant-id>` and set only the workspace, tenant and subscriptions. The server asks the signed-in CLI for each token. Your own account needs Reader on the subscriptions.
 
 ### Test parameters
 
-Thresholds come from the audited research. Where it names no default, the test records insufficient evidence until you set the value.
+Thresholds come from the audited research or from the provider document linked in the table. A setting replaces its default list; include the default values you want to keep.
 
 | Setting | Test | Default |
 | --- | --- | --- |
@@ -259,11 +256,11 @@ Thresholds come from the audited research. Where it names no default, the test r
 | `OPEN_COMPLIANCE_AZURE_ALERT_SEVERITIES` | Defender alert notifications | `High` (any of `High`, `Medium`, `Low`) |
 | `OPEN_COMPLIANCE_AZURE_ALERT_ROLES` | Defender alert notifications | `Owner` |
 | `OPEN_COMPLIANCE_AZURE_MIN_TLS_VERSION` | Storage minimum TLS version | `TLS1_2` |
-| `OPEN_COMPLIANCE_AZURE_INTERNET_SOURCES` | No RDP or SSH from the Internet | None. The source prefixes you treat as the Internet, for example `*,0.0.0.0/0,Internet,Any` |
-| `OPEN_COMPLIANCE_AZURE_RDP_PORTS` | No RDP from the Internet | None. The TCP ports RDP uses in your environment, for example `3389` |
-| `OPEN_COMPLIANCE_AZURE_SSH_PORTS` | No SSH from the Internet | None. The TCP ports SSH uses, for example `22` |
-| `OPEN_COMPLIANCE_AZURE_SQL_AZURE_SERVICES_EXCEPTIONS` | SQL servers not open to the Internet | None. SQL server names on which the allow-Azure-services rule is accepted |
-| `OPEN_COMPLIANCE_AZURE_ACTIVITY_LOG_CATEGORIES` | Activity Log exported | None. The categories that must be exported, for example `Administrative,Security,Policy,Alert` |
+| `OPEN_COMPLIANCE_AZURE_INTERNET_SOURCES` | No RDP or SSH from the Internet | `*,Internet,0.0.0.0/0`, compared without case. `*` matches every source and `Internet` is the service tag for the public internet ([security rules reference](https://learn.microsoft.com/en-us/rest/api/virtualnetwork/security-rules/get), [service tags](https://learn.microsoft.com/en-us/azure/virtual-network/service-tags-overview)); `0.0.0.0/0` is every IPv4 address |
+| `OPEN_COMPLIANCE_AZURE_RDP_PORTS` | No RDP from the Internet | `3389` ([just-in-time access ports](https://learn.microsoft.com/en-us/azure/defender-for-cloud/just-in-time-access-usage)) |
+| `OPEN_COMPLIANCE_AZURE_SSH_PORTS` | No SSH from the Internet | `22` ([just-in-time access ports](https://learn.microsoft.com/en-us/azure/defender-for-cloud/just-in-time-access-usage)) |
+| `OPEN_COMPLIANCE_AZURE_SQL_AZURE_SERVICES_EXCEPTIONS` | SQL servers not open to the Internet | Empty. SQL server names or resource IDs on which the allow-Azure-services rule is accepted. A server with that rule and not on this list fails ([the rule admits every Azure service, including other customers'](https://learn.microsoft.com/en-us/azure/azure-sql/database/firewall-configure)) |
+| `OPEN_COMPLIANCE_AZURE_ACTIVITY_LOG_CATEGORIES` | Activity Log exported | `Administrative,Alert,Policy,Security` (CIS Microsoft Azure Foundations 2.0.0, 5.1.2, [recommendation text](https://raw.githubusercontent.com/turbot/steampipe-mod-azure-compliance/main/cis_v200/docs/cis_v200_5_1_2.md)) |
 | `OPEN_COMPLIANCE_AZURE_ACTIVITY_LOG_DESTINATIONS` | Activity Log exported | Any. Destination kinds a setting must use: `workspace`, `storage`, `event_hub` |
 
 The app refuses to start when a setting is malformed.
@@ -286,5 +283,6 @@ Every run also reads the subscription itself (`Microsoft.Resources/subscriptions
 
 1. Start the server with the settings above and open **Azure connection** from the evidence workspace as an operator. Without the settings the screen says the connector is not set up.
 2. Choose **Verify connection**. It gets a token from the credential source in use and, for each subscription, confirms it is readable and in the configured tenant, then reads the identity's effective permissions there and names each permission the tests need that is missing. The **Setup check** reports the same as one probe that names the credential source.
-3. Choose **Run now**. The run reads each subscription and records one check per test. Scheduled runs follow every interval; a run that cannot read records insufficient evidence and the schedule keeps running.
-4. The results appear per subscription on **Azure connection**, each test in **Test catalog** with its cadence, and the connector on **Connectors** with its health and run times. Disconnecting it there stops every new run until it is reconnected.
+3. Choose **Run now**. The run reads each subscription and records one check per test.
+4. Choose **Enable schedule**, keep or change the interval (1 to 168 hours; the form starts at 24) and save. Scheduled runs then follow every interval; a run that cannot read records insufficient evidence and the schedule keeps running. Only an operator turns it off (`PUT /api/connectors/azure/schedule` with `intervalHours` and `enabled`).
+5. The results appear per subscription on **Azure connection**, each test in **Test catalog** with its cadence, and the connector on **Connectors** with its health and run times. Disconnecting it there stops every new run until it is reconnected.

@@ -254,16 +254,15 @@ pub(crate) async fn list(
         let mut connector = describe(&mut tx, &member.workspace_id, &bootstrap)
             .await
             .map_err(access::unavailable)?;
-        // The Azure schedule runs one interval after the latest start while connected.
+        // The Azure schedule runs one interval after the latest start while it is on and
+        // the connector is connected.
         if bootstrap.provider == Provider::Azure
             && connector.disconnected.is_none()
             && let Some(config) = azure::routes::configured_for(azure.clone(), &member.workspace_id)
         {
-            connector.next_run_at = Some(
-                azure::schedule::next_run_at(&mut tx, &config)
-                    .await
-                    .map_err(access::unavailable)?,
-            );
+            connector.next_run_at = azure::schedule::next_run_at(&mut tx, &config)
+                .await
+                .map_err(access::unavailable)?;
         }
         connectors.push(connector);
     }
@@ -589,8 +588,15 @@ async fn set_connected(
     // does: collection stops first, then Google is asked to revoke the token, then it is deleted.
     let ending = if !connected && provider == Provider::GoogleWorkspace {
         let (mut tx, first) = access::member_manager(&state, &headers, true).await?;
-        let bootstrap =
-            bootstrap_for(&mut tx, &state, &google, &azure, &first.workspace_id, provider).await?;
+        let bootstrap = bootstrap_for(
+            &mut tx,
+            &state,
+            &google,
+            &azure,
+            &first.workspace_id,
+            provider,
+        )
+        .await?;
         let started = google_routes::screen::begin_ending(
             &mut tx,
             &first.workspace_id,
