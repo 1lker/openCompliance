@@ -257,7 +257,7 @@ async fn vendor_finding_tasks_refuse_other_roles_and_workspaces() {
         id.as_str()
     );
     let (status, body) = call(&fx.app, &path, Some(&outsider), None).await;
-    assert_ne!(status, StatusCode::OK, "{body}");
+    assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
     // Reviewers and testers are refused the task routes; they do not exist for a participant.
     for (cookie, member, refused) in [
         (&reviewer, "auditor", StatusCode::FORBIDDEN),
