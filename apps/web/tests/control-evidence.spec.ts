@@ -392,7 +392,7 @@ test("opens a verified pinned receipt, shows observations or empty state, and re
   await expect(receiptRegion.getByRole("button", { name: "Copy review", exact: true })).toBeVisible();
   await expect(receiptRegion.getByText("Control revision 1", { exact: true })).toBeVisible();
   await expect(receiptRegion.getByText("Current control revision", { exact: true })).toBeVisible();
-  await expect(receiptRegion.getByText("Unreviewed commit deployed")).toBeVisible();
+  await expect(receiptRegion.getByLabel("Recorded observations").getByText("Unreviewed commit deployed")).toBeVisible();
   await expect(receiptRegion.getByText(/Commit 9f8e7d6c5b4a3210 reached production/)).toBeVisible();
   await expect(receiptRegion.locator('time[datetime="2026-12-01T01:16:50Z"]')).toBeVisible();
   await expect(receiptRegion.getByText("github://example/dispatch-production-service/deployments/42")).toBeVisible();
