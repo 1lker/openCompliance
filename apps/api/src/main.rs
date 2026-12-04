@@ -37,6 +37,7 @@ mod page_cursor;
 mod people;
 mod portable_bundle;
 mod remediation_tasks;
+mod server_secret;
 mod setup_check;
 mod test_catalog;
 mod vendors;

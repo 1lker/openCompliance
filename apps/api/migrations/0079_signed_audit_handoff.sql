@@ -1,5 +1,5 @@
 -- Each workspace signs its audit handoff packages with an Ed25519 key generated on this server.
--- The private key is stored only sealed with a key-encryption key derived from a server secret;
+-- The private key is stored only sealed with a key derived from the server encryption secret;
 -- retired keys keep their public part so packages they signed still verify.
 CREATE TABLE handoff_signing_keys (
     workspace_id text NOT NULL,
@@ -7,21 +7,26 @@ CREATE TABLE handoff_signing_keys (
     public_key bytea NOT NULL CHECK (octet_length(public_key) = 32),
     fingerprint text NOT NULL,
     sealed_private_key bytea NOT NULL,
-    created_by_member_id text NOT NULL,
+    -- The operator who created or rotated in the key; NULL when the server created the
+    -- workspace's first key for an export.
+    created_by_member_id text,
+    -- The export the server created the key for, set in that export's transaction.
+    created_by_export_id bigint,
     request_id text,
     activated_at timestamptz NOT NULL DEFAULT statement_timestamp(),
     retired_at timestamptz,
     retired_by_member_id text,
     PRIMARY KEY (workspace_id, id),
     UNIQUE (workspace_id, created_by_member_id, request_id),
+    CHECK (created_by_member_id IS NULL OR (created_by_export_id IS NULL AND request_id IS NOT NULL)),
     CHECK ((retired_at IS NULL) = (retired_by_member_id IS NULL))
 );
 
 CREATE UNIQUE INDEX handoff_signing_keys_active
     ON handoff_signing_keys (workspace_id) WHERE retired_at IS NULL;
 
--- Every package exported: who, when, the SHA-256 of its signed manifest, the key that signed it
--- and where the engagement stood.
+-- Every package exported: who, when, the SHA-256 of its signed manifest, the size of the package
+-- file, the key that signed it and where the engagement stood.
 CREATE TABLE audit_handoff_exports (
     workspace_id text NOT NULL,
     id bigint GENERATED ALWAYS AS IDENTITY,
@@ -29,6 +34,7 @@ CREATE TABLE audit_handoff_exports (
     exported_by_member_id text NOT NULL,
     exported_at timestamptz NOT NULL,
     package_digest text NOT NULL CHECK (package_digest ~ '^[0-9a-f]{64}$'),
+    package_size bigint NOT NULL CHECK (package_size > 0),
     signing_key_id bigint NOT NULL,
     engagement_state text NOT NULL CHECK (engagement_state IN ('completed', 'revoked', 'open')),
     PRIMARY KEY (workspace_id, id),
@@ -38,6 +44,10 @@ CREATE TABLE audit_handoff_exports (
 
 CREATE INDEX audit_handoff_exports_engagement
     ON audit_handoff_exports (workspace_id, engagement_id, exported_at DESC, id DESC);
+
+ALTER TABLE handoff_signing_keys
+    ADD FOREIGN KEY (workspace_id, created_by_export_id)
+    REFERENCES audit_handoff_exports (workspace_id, id);
 
 ALTER TABLE access_events DROP CONSTRAINT access_events_kind_check;
 ALTER TABLE access_events ADD CHECK (kind IN (

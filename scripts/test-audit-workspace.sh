@@ -38,13 +38,13 @@ if [ -n "$image" ]; then
 fi
 
 override=$(mktemp)
-# A throwaway handoff signing secret: 32 random bytes as text, readable by the app's user.
-signing_secret=$(mktemp)
-head -c 32 /dev/urandom | base64 > "$signing_secret"
-chmod 0644 "$signing_secret"
+# A throwaway server encryption secret: 32 random bytes encoded as text.
+encryption_secret=$(mktemp)
+head -c 32 /dev/urandom | base64 > "$encryption_secret"
+chmod 0644 "$encryption_secret"
 export COMPOSE_FILE="compose.yaml:$override"
 cleanup() {
-    compose down --volumes >/dev/null && rm "$override" "$signing_secret"
+    compose down --volumes >/dev/null && rm "$override" "$encryption_secret"
 }
 trap cleanup EXIT
 
@@ -54,9 +54,9 @@ services:
     environment: !override
       APP_ORIGIN: "$origin"
       DATABASE_URL: postgres://portable:portable@db:5432/portable
-      OPEN_COMPLIANCE_HANDOFF_SIGNING_SECRET_FILE: /run/secrets/handoff_signing_secret
+      OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE: /run/secrets/encryption_secret
     secrets:
-      - handoff_signing_secret
+      - encryption_secret
 YAML
 if [ -n "$image" ]; then
     cat >> "$override" <<YAML
@@ -67,8 +67,8 @@ YAML
 fi
 cat >> "$override" <<YAML
 secrets:
-  handoff_signing_secret:
-    file: "$signing_secret"
+  encryption_secret:
+    file: "$encryption_secret"
 YAML
 
 compose up --build -d

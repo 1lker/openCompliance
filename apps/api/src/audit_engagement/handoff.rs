@@ -38,7 +38,7 @@ use crate::{
 const MAX_RECEIPT_TEXT_BYTES: i64 = 12 * 1024 * 1024;
 const MAX_DOWNLOAD_BYTES: usize = 8 * 1024 * 1024;
 const MAX_FEEDBACK_EVENTS: i64 = 1_000;
-/// Response header naming the package digest the export history records.
+/// Response header naming the manifest digest the export history records.
 const PACKAGE_DIGEST_HEADER: header::HeaderName =
     header::HeaderName::from_static("x-package-digest");
 
@@ -98,7 +98,7 @@ struct SelectedCheck {
         (status = 403, description = "Origin or actor binding refused", body = ApiError),
         (status = 404, description = "Engagement unavailable in this scope", body = ApiError),
         (status = 409, description = "Signing is not set up on this server (handoff_signing_not_configured), or the signing key cannot be opened with the configured secret (handoff_signing_key_unreadable)", body = ApiError),
-        (status = 422, description = "Handoff exceeds 12 MiB of uncompressed PostgreSQL receipt text, 8 MiB of serialized JSON besides the selected document contents, 1,000 feedback events, or the 4 GiB a ZIP archive holds", body = ApiError),
+        (status = 422, description = "Handoff exceeds 12 MiB of uncompressed PostgreSQL receipt text, 8 MiB of serialized JSON besides the selected document contents or 1,000 feedback events, or a selected document's file name is longer than a ZIP entry name can be", body = ApiError),
         (status = 500, description = "Handoff or selected evidence unavailable", body = ApiError)
     )
 )]
@@ -322,7 +322,7 @@ pub(crate) async fn export(
     .fetch_one(&mut *tx)
     .await
     .map_err(access::unavailable)?;
-    let key = signing::active(&mut tx, &secret, &member)
+    let key = signing::active(&mut tx, &secret, &member.workspace_id)
         .await
         .map_err(rotate_failure)?;
     let signed = package::sign(
@@ -356,22 +356,27 @@ pub(crate) async fn export(
             unavailable()
         }
     })?;
-    sqlx::query(
+    let export_id = sqlx::query_scalar::<_, i64>(
         "INSERT INTO audit_handoff_exports
          (workspace_id, engagement_id, exported_by_member_id, exported_at, package_digest,
-          signing_key_id, engagement_state)
-         VALUES ($1, $2, $3, $4, $5, $6, $7)",
+          package_size, signing_key_id, engagement_state)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+         RETURNING id",
     )
     .bind(&member.workspace_id)
     .bind(&id)
     .bind(&member.member_id)
     .bind(exported_at)
     .bind(&signed.digest)
+    .bind(i64::try_from(signed.length).map_err(|_| too_large())?)
     .bind(key.id)
     .bind(state_at_export)
-    .execute(&mut *tx)
+    .fetch_one(&mut *tx)
     .await
     .map_err(access::unavailable)?;
+    signing::record_created_for_export(&mut tx, &member.workspace_id, &key, export_id)
+        .await
+        .map_err(access::unavailable)?;
     event(
         &mut tx,
         &member,

@@ -45,6 +45,8 @@ pub(crate) struct HandoffExport {
     exported_by: PersonRef,
     /// SHA-256 of the package's signed manifest, prefixed with sha256:. verify-handoff prints the same value.
     package_digest: String,
+    /// Size of the package file in bytes.
+    package_size: i64,
     /// Fingerprint of the key that signed the package.
     key_fingerprint: String,
     /// Where the engagement stood when the package was exported: completed, revoked or open.
@@ -86,7 +88,7 @@ pub(crate) async fn list(
     let mut exports = sqlx::query_as::<_, HandoffExport>(concat!(
         "SELECT x.id::text AS id, x.exported_at, ",
         person_sql!("x.workspace_id", "x.exported_by_member_id"),
-        " AS exported_by, 'sha256:' || x.package_digest AS package_digest,
+        " AS exported_by, 'sha256:' || x.package_digest AS package_digest, x.package_size,
          k.fingerprint AS key_fingerprint, x.engagement_state
          FROM audit_handoff_exports x
          JOIN handoff_signing_keys k ON (k.workspace_id, k.id) = (x.workspace_id, x.signing_key_id)

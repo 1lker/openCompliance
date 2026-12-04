@@ -1,5 +1,5 @@
-//! The workspace's handoff signing keys: generated on this server, stored sealed with a
-//! key-encryption key derived from a server secret, and opened only to sign a manifest.
+//! The workspace's handoff signing keys: generated on this server, stored sealed with a key
+//! derived from the server encryption secret, and opened only to sign a manifest.
 //!
 //! The private key is never returned, logged or stored in clear. Retired keys keep their public
 //! part so packages they signed still verify.
@@ -8,9 +8,7 @@ use std::{fmt, io, sync::Arc};
 
 use chrono::{DateTime, Utc};
 use ring::{
-    aead::{AES_256_GCM, Aad, LessSafeKey, NONCE_LEN, Nonce, UnboundKey},
-    digest::SHA256_OUTPUT_LEN,
-    hkdf::{HKDF_SHA256, Salt},
+    aead::{Aad, LessSafeKey, NONCE_LEN, Nonce},
     rand::{SecureRandom, SystemRandom},
     signature::{Ed25519KeyPair, KeyPair},
 };
@@ -21,19 +19,14 @@ use utoipa::ToSchema;
 use super::manifest::fingerprint;
 use crate::{
     access::{self, Member},
-    notifications::config::{Lookup, secret_file},
-    oidc_routes::setting,
     people::{PersonRef, person_sql},
+    server_secret::{self, EncryptionSecret, Purpose},
 };
 
-/// The file holding the server secret the key-encryption key is derived from.
-pub(crate) const SECRET_SETTING: &str = "OPEN_COMPLIANCE_HANDOFF_SIGNING_SECRET_FILE";
-/// Binds the derived key to this one use.
-const KEY_ENCRYPTION_LABEL: &[u8] = b"open-compliance handoff signing key-encryption key v1";
 pub(crate) const KEY_CREATED: &str = "handoff_signing_key_created";
 pub(crate) const KEY_ROTATED: &str = "handoff_signing_key_rotated";
 
-/// The key-encryption key. Its bytes never leave this value.
+/// The key that seals the private signing keys. Its bytes never leave this value.
 pub(crate) struct SigningSecret(LessSafeKey);
 
 impl fmt::Debug for SigningSecret {
@@ -42,34 +35,21 @@ impl fmt::Debug for SigningSecret {
     }
 }
 
-/// Reads the signing secret at startup. `None` when unset: export then answers that signing is
-/// not set up. An unreadable or short secret stops the server.
+/// Reads the server encryption secret at startup. `None` when unset: export then answers that
+/// signing is not set up. An unreadable or short secret stops the server.
 pub(crate) fn configure() -> io::Result<Option<Arc<SigningSecret>>> {
-    configure_with(&setting)
-}
-
-pub(crate) fn configure_with(lookup: Lookup<'_>) -> io::Result<Option<Arc<SigningSecret>>> {
-    if lookup(SECRET_SETTING).is_none() {
-        return Ok(None);
-    }
-    let secret = secret_file(lookup, SECRET_SETTING)?;
-    // HKDF-SHA256 needs input keying material at least as long as its output to give a full-strength key.
-    if secret.len() < SHA256_OUTPUT_LEN {
-        return Err(io::Error::other(format!(
-            "{SECRET_SETTING} must name a file holding at least {SHA256_OUTPUT_LEN} bytes"
-        )));
-    }
-    Ok(Some(Arc::new(SigningSecret::derive(secret.as_bytes()))))
+    Ok(server_secret::configure()?.map(|secret| Arc::new(SigningSecret::new(&secret))))
 }
 
 impl SigningSecret {
+    pub(crate) fn new(secret: &EncryptionSecret) -> Self {
+        Self(secret.key(Purpose::HandoffSigningKey))
+    }
+
+    /// The signing secret derived from raw server secret bytes.
+    #[cfg(test)]
     pub(crate) fn derive(secret: &[u8]) -> Self {
-        let key = Salt::new(HKDF_SHA256, &[])
-            .extract(secret)
-            .expand(&[KEY_ENCRYPTION_LABEL], &AES_256_GCM)
-            .map(UnboundKey::from)
-            .expect("an AES-256 key length is a valid HKDF-SHA256 output length");
-        Self(LessSafeKey::new(key))
+        Self::new(&EncryptionSecret::from_bytes(secret))
     }
 
     fn seal(&self, aad: &[u8], plain: &[u8]) -> Result<Vec<u8>, SigningError> {
@@ -132,9 +112,14 @@ pub(crate) struct SigningKey {
     /// When the key stopped signing; packages it signed still verify with its public key.
     #[schema(required = true)]
     pub(crate) retired_at: Option<DateTime<Utc>>,
-    /// Who created the key.
-    #[sqlx(json)]
-    pub(crate) created_by: PersonRef,
+    /// The operator who created or rotated in the key; null when the server created the
+    /// workspace's first key for an export.
+    #[schema(required = true)]
+    #[sqlx(json(nullable))]
+    pub(crate) created_by: Option<PersonRef>,
+    /// The export the server created the key for, when no operator created it.
+    #[schema(required = true)]
+    pub(crate) created_for_export_id: Option<String>,
 }
 
 fn aad(workspace: &str, public_key: &[u8]) -> Vec<u8> {
@@ -156,7 +141,7 @@ pub(crate) async fn list(
         "SELECT k.id::text AS id, encode(k.public_key, 'base64') AS public_key, k.fingerprint,
                 k.activated_at, k.retired_at, ",
         person_sql!("k.workspace_id", "k.created_by_member_id"),
-        " AS created_by
+        " AS created_by, k.created_by_export_id::text AS created_for_export_id
          FROM handoff_signing_keys k
          WHERE k.workspace_id = $1 AND ($2::bigint IS NULL OR k.id < $2)
          ORDER BY k.id DESC LIMIT $3"
@@ -168,13 +153,22 @@ pub(crate) async fn list(
     .await
 }
 
-/// Retires the active key, if any, and creates a new one that signs from now on.
+/// Retires the active key, if any, and creates a new one that signs from now on. The active key
+/// is locked first, so a concurrent rotation waits and then rotates the key this one creates.
+/// Activity records a creation or rotation only for a key this call inserted.
 pub(crate) async fn rotate(
     connection: &mut PgConnection,
     secret: &SigningSecret,
     member: &Member,
     request_id: &str,
 ) -> Result<(), RotateError> {
+    sqlx::query(
+        "SELECT id FROM handoff_signing_keys
+         WHERE workspace_id = $1 AND retired_at IS NULL FOR UPDATE",
+    )
+    .bind(&member.workspace_id)
+    .fetch_optional(&mut *connection)
+    .await?;
     let retired = sqlx::query(
         "UPDATE handoff_signing_keys SET retired_at = statement_timestamp(), retired_by_member_id = $2
          WHERE workspace_id = $1 AND retired_at IS NULL",
@@ -184,7 +178,17 @@ pub(crate) async fn rotate(
     .execute(&mut *connection)
     .await?
     .rows_affected();
-    create(connection, secret, member, Some(request_id)).await?;
+    if create(
+        connection,
+        secret,
+        &member.workspace_id,
+        Some((&member.member_id, request_id)),
+    )
+    .await?
+    .is_none()
+    {
+        return Ok(());
+    }
     let kind = if retired > 0 {
         KEY_ROTATED
     } else {
@@ -214,89 +218,102 @@ impl From<sqlx::Error> for RotateError {
     }
 }
 
-/// Inserts a new active key unless another one became active first. Returns whether it did.
+/// Inserts a new active key unless another one became active first. Returns its ID when it did.
+/// `operator` is the member and request ID of an operator's rotation; without it the server
+/// creates the key for an export.
 async fn create(
     connection: &mut PgConnection,
     secret: &SigningSecret,
-    member: &Member,
-    request_id: Option<&str>,
-) -> Result<bool, RotateError> {
+    workspace: &str,
+    operator: Option<(&str, &str)>,
+) -> Result<Option<i64>, RotateError> {
     let random = SystemRandom::new();
     let document = Ed25519KeyPair::generate_pkcs8(&random).map_err(|_| RotateError::Unavailable)?;
     let pair =
         Ed25519KeyPair::from_pkcs8(document.as_ref()).map_err(|_| RotateError::Unavailable)?;
     let public_key = pair.public_key().as_ref().to_vec();
     let sealed = secret
-        .seal(&aad(&member.workspace_id, &public_key), document.as_ref())
+        .seal(&aad(workspace, &public_key), document.as_ref())
         .map_err(|_| RotateError::Unavailable)?;
-    let inserted = sqlx::query(
+    let inserted = sqlx::query_scalar::<_, i64>(
         "INSERT INTO handoff_signing_keys
          (workspace_id, public_key, fingerprint, sealed_private_key, created_by_member_id, request_id)
          VALUES ($1, $2, $3, $4, $5, $6)
-         ON CONFLICT (workspace_id) WHERE retired_at IS NULL DO NOTHING",
+         ON CONFLICT (workspace_id) WHERE retired_at IS NULL DO NOTHING
+         RETURNING id",
     )
-    .bind(&member.workspace_id)
+    .bind(workspace)
     .bind(&public_key)
     .bind(fingerprint(&public_key))
     .bind(&sealed)
-    .bind(&member.member_id)
-    .bind(request_id)
-    .execute(connection)
-    .await?
-    .rows_affected();
-    Ok(inserted > 0)
+    .bind(operator.map(|(member, _)| member))
+    .bind(operator.map(|(_, request)| request))
+    .fetch_optional(connection)
+    .await?;
+    Ok(inserted)
 }
 
-/// The active key, created first when the workspace has none, held for the rest of the transaction.
+/// The active key, created by the server first when the workspace has none, held for the rest of
+/// the transaction. Two exports that both find no key insert one: the second waits for the
+/// first and then signs with its key.
 pub(crate) async fn active(
     connection: &mut PgConnection,
     secret: &SigningSecret,
-    member: &Member,
+    workspace: &str,
 ) -> Result<ActiveKey, RotateError> {
-    if create_first(connection, secret, member).await? {
-        access::event(
-            &mut *connection,
-            &member.workspace_id,
-            &member.member_id,
-            KEY_CREATED,
-            None,
-        )
-        .await?;
-    }
+    let exists = sqlx::query_scalar::<_, bool>(
+        "SELECT EXISTS (SELECT 1 FROM handoff_signing_keys WHERE workspace_id = $1 AND retired_at IS NULL)",
+    )
+    .bind(workspace)
+    .fetch_one(&mut *connection)
+    .await?;
+    let created = if exists {
+        None
+    } else {
+        create(connection, secret, workspace, None).await?
+    };
     let (id, public_key, sealed) = sqlx::query_as::<_, (i64, Vec<u8>, Vec<u8>)>(
         "SELECT id, public_key, sealed_private_key FROM handoff_signing_keys
          WHERE workspace_id = $1 AND retired_at IS NULL FOR SHARE",
     )
-    .bind(&member.workspace_id)
+    .bind(workspace)
     .fetch_one(connection)
     .await?;
     Ok(ActiveKey {
         id,
+        created_here: created == Some(id),
         public_key,
         sealed,
     })
 }
 
-async fn create_first(
+/// Records which export the server created `key` for, in that export's transaction.
+pub(crate) async fn record_created_for_export(
     connection: &mut PgConnection,
-    secret: &SigningSecret,
-    member: &Member,
-) -> Result<bool, RotateError> {
-    let exists = sqlx::query_scalar::<_, bool>(
-        "SELECT EXISTS (SELECT 1 FROM handoff_signing_keys WHERE workspace_id = $1 AND retired_at IS NULL)",
-    )
-    .bind(&member.workspace_id)
-    .fetch_one(&mut *connection)
-    .await?;
-    if exists {
-        return Ok(false);
+    workspace: &str,
+    key: &ActiveKey,
+    export: i64,
+) -> Result<(), sqlx::Error> {
+    if !key.created_here {
+        return Ok(());
     }
-    create(connection, secret, member, None).await
+    sqlx::query(
+        "UPDATE handoff_signing_keys SET created_by_export_id = $3
+         WHERE workspace_id = $1 AND id = $2 AND created_by_member_id IS NULL",
+    )
+    .bind(workspace)
+    .bind(key.id)
+    .bind(export)
+    .execute(connection)
+    .await?;
+    Ok(())
 }
 
 /// The key that signs the next package. Its private part stays sealed until [`ActiveKey::sign`].
 pub(crate) struct ActiveKey {
     pub(crate) id: i64,
+    /// Whether this transaction created the key for its export.
+    created_here: bool,
     pub(crate) public_key: Vec<u8>,
     sealed: Vec<u8>,
 }
@@ -334,6 +351,7 @@ pub(crate) fn test_key(secret: &SigningSecret, workspace: &str) -> ActiveKey {
     let public_key = pair.public_key().as_ref().to_vec();
     ActiveKey {
         id: 1,
+        created_here: false,
         sealed: secret
             .seal(&aad(workspace, &public_key), document.as_ref())
             .unwrap(),
@@ -343,7 +361,10 @@ pub(crate) fn test_key(secret: &SigningSecret, workspace: &str) -> ActiveKey {
 
 #[cfg(test)]
 mod tests {
-    use ring::signature::{ED25519, UnparsedPublicKey};
+    use ring::{
+        digest::SHA256_OUTPUT_LEN,
+        signature::{ED25519, UnparsedPublicKey},
+    };
 
     use super::*;
 
@@ -384,19 +405,5 @@ mod tests {
             assert!(!sealed.windows(16).any(|stored| stored == window));
         }
         assert!(!format!("{:?}", secret).contains('3'));
-    }
-
-    #[test]
-    fn a_short_or_missing_secret_is_refused_and_unset_means_not_set_up() {
-        let directory = tempfile::tempdir().unwrap();
-        let short = directory.path().join("short");
-        std::fs::write(&short, "too short\n").unwrap();
-        let long = directory.path().join("long");
-        std::fs::write(&long, format!("{}\n", "k".repeat(SHA256_OUTPUT_LEN))).unwrap();
-        let path = |file: &std::path::Path| file.to_str().unwrap().to_owned();
-        assert!(configure_with(&|_| None).unwrap().is_none());
-        assert!(configure_with(&|_| Some(path(&short))).is_err());
-        assert!(configure_with(&|_| Some(path(&directory.path().join("missing")))).is_err());
-        assert!(configure_with(&|_| Some(path(&long))).unwrap().is_some());
     }
 }
