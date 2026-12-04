@@ -137,9 +137,11 @@ export default function PolicyLibrary({ access, onAccessChange }: {
           setLinkStart(undefined);
           toast.done(`${links[0]?.policy.title ?? "Policy"} linked to ${links.length === 1 ? links[0]?.controlTitle : `${links.length} controls`}.`);
         }} />
-      <StarterControlsDrawer access={access} isOpen={starterEntry !== undefined} entryId={starterEntry}
-        onClose={() => { setStarterEntry(undefined); starterOpener.current?.focus(); required.refetch(); }}
-        onScopeFailure={required.rejectScope} onAccessChange={onAccessChange} />
+      {starterEntry !== undefined && (
+        <StarterControlsDrawer access={access} isOpen entryId={starterEntry}
+          onClose={() => { setStarterEntry(undefined); starterOpener.current?.focus(); required.refetch(); }}
+          onScopeFailure={required.rejectScope} onAccessChange={onAccessChange} />
+      )}
       {panel.kind === "new" && (
         <PolicyDraftForm busy={vm.writing} error={vm.error} onCancel={vm.cancel} onSave={(draft) => vm.submit({ kind: "create", draft })} />
       )}
