@@ -73,9 +73,11 @@ function CodeGroups({ groups }: { groups: CodeGroup[] }) {
   ));
 }
 
-export default function StarterControlsDrawer({ access, isOpen, onClose, onScopeFailure, onAccessChange }: {
+export default function StarterControlsDrawer({ access, isOpen, entryId, onClose, onScopeFailure, onAccessChange }: {
   access: WorkspaceAccess;
   isOpen: boolean;
+  /** A starter control to open the flow on: the controls step, with only this entry selected. */
+  entryId?: string;
   onClose: () => void;
   onScopeFailure: (failure: unknown) => boolean;
   onAccessChange: (error?: ApiError) => void;
@@ -108,8 +110,14 @@ export default function StarterControlsDrawer({ access, isOpen, onClose, onScope
     setLoadFailed(false);
     readLibrary(access, bounded(controller.signal))
       .then((loaded) => {
+        const active = loaded.packs.filter((pack) => pack.active).map(libraryPackKey);
         setLibrary(loaded);
-        setPacks(loaded.packs.filter((pack) => pack.active).map(libraryPackKey));
+        setPacks(active);
+        if (entryId && offeredEntries(loaded, active).some((entry) => entry.id === entryId)) {
+          requestId.current = newRequestId();
+          setEntryIds([entryId]);
+          setStep(1);
+        }
         setUpdateIds(loaded.mappingUpdates.map((update) => update.controlId));
         if (loaded.mappingUpdates.length === 0) setReviewingMappings(false);
       })
@@ -118,7 +126,7 @@ export default function StarterControlsDrawer({ access, isOpen, onClose, onScope
         setLoadFailed(true);
       });
     return () => controller.abort();
-  }, [access, isOpen, onScopeFailure, attempt]);
+  }, [access, isOpen, entryId, onScopeFailure, attempt]);
 
   const offered = useMemo(() => (library ? offeredEntries(library, packs) : []), [library, packs]);
   const activePacks = library?.packs.filter((pack) => pack.active) ?? [];

@@ -13,6 +13,10 @@ export type PolicyControlLink = Schemas["PolicyControlLink"];
 export type LinkedRequirement = Schemas["LinkedRequirement"];
 export type PolicyNeed = Schemas["PolicyNeed"];
 export type RequiredPolicyNeed = Schemas["RequiredPolicyNeed"];
+export type UnadoptedRequiredPolicy = Schemas["UnadoptedRequiredPolicy"];
+
+/** The listed policies on adopted starter controls, and those whose starter control is not adopted. */
+export type RequiredPolicyList = { rows: RequiredPolicy[]; notAdopted: UnadoptedRequiredPolicy[] };
 
 const policiesPath = "/api/program/policies";
 const statuses: readonly RequiredPolicyStatus[] = ["missing", "in_force", "due_for_review"];
@@ -92,6 +96,12 @@ function isRequired(value: unknown): value is RequiredPolicy {
       && isStanding(link.policy) && isAcknowledgements(link.acknowledgements, link.policy.inForceRevision));
 }
 
+function isUnadopted(value: unknown): value is UnadoptedRequiredPolicy {
+  return isRecord(value) && isText(value.title) && isText(value.starterEntryId)
+    && Array.isArray(value.needs) && value.needs.length > 0 && value.needs.every(isNeed)
+    && Array.isArray(value.requirements) && value.requirements.every(isRequirement);
+}
+
 function cursorAfter(value: unknown, previous: string | null): value is string | null {
   return value === null || (isId(value) && (previous === null || BigInt(value) > BigInt(previous)));
 }
@@ -100,20 +110,26 @@ function cursorBefore(value: unknown, previous: string | null): value is string 
   return value === null || (isId(value) && (previous === null || BigInt(value) < BigInt(previous)));
 }
 
-/** Every required policy: each policy an active framework's pack lists, on its adopted starter control. */
-export async function listRequiredPolicies(access: WorkspaceAccess, signal: AbortSignal): Promise<RequiredPolicy[]> {
+/**
+ * Every policy an active framework's pack lists: on its adopted starter control, or, from the first page, without
+ * one when the starter control is not adopted.
+ */
+export async function listRequiredPolicies(access: WorkspaceAccess, signal: AbortSignal): Promise<RequiredPolicyList> {
   const rows: RequiredPolicy[] = [];
+  const unadopted: UnadoptedRequiredPolicy[] = [];
   let after: string | null = null;
   do {
     const query: string = after === null ? "" : `?${new URLSearchParams({ after })}`;
     const { payload, status } = await requestControlResponse(`${policiesPath}/required${query}`, access, { signal });
-    const { required, nextAfter } = payload;
+    const { required, notAdopted, nextAfter } = payload;
     if (status !== 200 || !Array.isArray(required) || !required.every(isRequired) || !cursorAfter(nextAfter, after)
+      || !Array.isArray(notAdopted) || !notAdopted.every(isUnadopted)
       || (nextAfter !== null && required.length === 0)) throw new ControlScopeError();
     rows.push(...required);
+    if (after === null) unadopted.push(...notAdopted);
     after = nextAfter;
   } while (after !== null);
-  return rows;
+  return { rows, notAdopted: unadopted };
 }
 
 async function listLinks(access: WorkspaceAccess, path: string, signal: AbortSignal): Promise<PolicyControlLink[]> {

@@ -12,6 +12,9 @@ type Standing = Schemas["PolicyStanding"];
 type Link = Schemas["PolicyControlLink"];
 type Requirement = Schemas["LinkedRequirement"];
 type Need = Schemas["RequiredPolicyNeed"];
+type Unadopted = Schemas["UnadoptedRequiredPolicy"];
+type Library = Schemas["StarterLibrary"];
+type Entry = Schemas["OfferedEntry"];
 
 const actor = { workspaceId: "northwind", memberId: "marcus-lee", role: "operator" } satisfies WorkspaceAccess;
 const marcus = person(actor.memberId, "Marcus Lee");
@@ -68,6 +71,25 @@ const dataProtection: Required = {
   controlId: "30", controlTitle: "Data protection policy", controlRevision: 1, status: "missing",
   requirements: [gdpr("ART-24", "Responsibility of the controller")], policies: [],
 };
+const riskManagement: Unadopted = {
+  title: "Risk management policy", starterEntryId: "risk-management-policy",
+  needs: [need(soc2("CC3.2", ""), "expected_by_auditors"), need(iso("6.1.2", ""), "required")],
+  requirements: [soc2("CC3.2", "Risk identification and analysis"), iso("6.1.2", "Information security risk assessment")],
+};
+const starterEntry = (id: string, title: string, status: Entry["status"]): Entry => ({
+  id, title, objective: "The policy is written, approved and reviewed every year.", scope: "The whole program.",
+  evidenceType: "policy", reviewInterval: "yearly", evidence: { evidenceCadence: "policy" }, status, controlId: null,
+  mappings: [{ framework: "aicpa-soc2-security", edition: "2017", requirements: ["CC3.2"] }],
+});
+const starterLibrary: Library = {
+  access: actor, version: 2, name: "Open Compliance starter controls", note: "Written by the Open Compliance project.",
+  packs: [{ framework: "aicpa-soc2-security", edition: "2017", name: "SOC 2", active: true }],
+  entries: [
+    starterEntry("change-management-policy", "Change management policy", "available"),
+    starterEntry("risk-management-policy", "Risk management policy", "not_adopted"),
+  ],
+  mappingUpdates: [],
+};
 const changeLink: Link = {
   id: "9", policy: standing(changePolicy), controlId: "21", controlTitle: "Independent approval of production changes",
   policyRevision: 1, controlRevision: 1, linkedAt: "2026-12-04T09:00:00Z", linkedByMemberId: actor.memberId, linkedBy: marcus,
@@ -117,7 +139,11 @@ async function fixture(page: Page, options: Options = {}) {
       : { access: actor, policies: [developmentPolicy], nextBefore: developmentPolicy.id } });
   });
   await page.route(/\/api\/program\/policies\/required(?:\?|$)/, (route) =>
-    route.fulfill({ json: { access: actor, required, nextAfter: null } }));
+    route.fulfill({ json: { access: actor, required, notAdopted: [riskManagement], nextAfter: null } }));
+  await page.route("**/api/starter-controls", (route) => route.fulfill({ json: starterLibrary }));
+  await page.route("**/api/workspace/members?*", (route) => route.fulfill({
+    json: { access: actor, memberIds: [actor.memberId], nextAfter: null },
+  }));
   await page.route(/\/api\/controls(?:\?|$)/, (route) => {
     const older = new URL(route.request().url()).searchParams.get("before") !== null;
     const page = !options.pagedControls ? { nextBefore: null, controls }
@@ -168,7 +194,7 @@ test("required policies list each policy control with its requirements, status a
   await fixture(page);
   const table = requiredTable(page);
   await expect(page.getByRole("heading", { name: "Required policies", exact: true })).toBeVisible();
-  await expect(page.getByText("4 required · 3 missing", { exact: true })).toBeVisible();
+  await expect(page.getByText("5 listed · 4 missing", { exact: true })).toBeVisible();
   const missing = table.getByRole("row").filter({ hasText: "Access control rules" });
   await expect(missing).toContainText("Access control policy");
   await expect(missing).toContainText("SOC 2: Expected by auditors · ISO/IEC 27001: Required when the control is applicable");
@@ -197,6 +223,24 @@ test("required policies list each policy control with its requirements, status a
   const scan = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
   expect(scan.violations.map(({ id }) => id)).toEqual([]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
+});
+
+test("a listed policy whose starter control is not adopted is missing and adds that starter control", async ({ page }) => {
+  await fixture(page);
+  const row = requiredTable(page).getByRole("row").filter({ hasText: "Risk management policy" });
+  await expect(row).toContainText("Missing");
+  await expect(row).toContainText("SOC 2: Expected by auditors · ISO/IEC 27001: Required");
+  await expect(row).toContainText("CC3.2");
+  await expect(row).toContainText("6.1.2");
+  await expect(row.getByRole("button", { name: "Link policy" })).toHaveCount(0);
+  const add = row.getByRole("button", { name: "Add starter control", exact: true });
+  await add.click();
+  const drawer = page.getByRole("dialog", { name: "Add starter controls" });
+  await expect(drawer.getByRole("checkbox", { name: /^Risk management policy/ })).toBeChecked();
+  await expect(drawer.getByRole("checkbox", { name: /^Change management policy/ })).not.toBeChecked();
+  await drawer.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(drawer).toHaveCount(0);
+  await expect(add).toBeFocused();
 });
 
 test("linking a policy from a missing row records the link and the row reads in force", async ({ page }) => {

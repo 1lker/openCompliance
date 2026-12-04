@@ -12,6 +12,7 @@ import type { ApiError, WorkspaceAccess } from "../api";
 import { ScopePageActions } from "../program-scope/ScopeRecords";
 import { useActionToast } from "../ui/feedback";
 import { Region } from "../ui/Region";
+import StarterControlsDrawer from "../starter-controls/StarterControlsDrawer";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import LinkControlsDrawer, { type LinkStart } from "./LinkControlsDrawer";
 import { listRequiredPolicies } from "./linksTransport";
@@ -47,6 +48,8 @@ export default function PolicyLibrary({ access, onAccessChange }: {
   const required = useLinkQuery(policyLinkKeys.required(access), (signal) => listRequiredPolicies(access, signal), onRequiredError);
   const toast = useActionToast();
   const [linkStart, setLinkStart] = useState<LinkStart>();
+  const [starterEntry, setStarterEntry] = useState<string>();
+  const starterOpener = useRef<HTMLButtonElement | null>(null);
   const newButton = useRef<HTMLButtonElement>(null);
   const rows = useRef(new Map<string, HTMLButtonElement | null>());
   const opened = useRef<string | undefined>(undefined);
@@ -70,7 +73,7 @@ export default function PolicyLibrary({ access, onAccessChange }: {
   }, [panel.kind]);
 
   const hasPolicies = (records.page?.items.length ?? 0) > 0;
-  const requiredState: RequiredPoliciesState = required.data ? { status: "ready", rows: required.data }
+  const requiredState: RequiredPoliciesState = required.data ? { status: "ready", ...required.data }
     : required.status === "error" || required.status === "unavailable" ? { status: "error" } : { status: "loading" };
 
   if (records.status === "unavailable") return <EmptyState title="Policies unavailable" headingLevel={2} />;
@@ -112,6 +115,7 @@ export default function PolicyLibrary({ access, onAccessChange }: {
       <RequiredPolicies state={requiredState} actionLabel={hasPolicies ? "Link policy" : "New policy"}
         canAct={vm.canChoose && records.page !== undefined}
         onAct={(row) => (hasPolicies ? setLinkStart({ controls: [{ id: row.controlId, title: row.controlTitle }] }) : vm.create())}
+        onAddStarter={(entryId, opener) => { starterOpener.current = opener; toast.clearFailures(); setStarterEntry(entryId); }}
         onRetry={required.refetch} />
       <Region title="All policies" headingId="all-policies-heading">
         {records.page && (
@@ -127,6 +131,9 @@ export default function PolicyLibrary({ access, onAccessChange }: {
           setLinkStart(undefined);
           toast.done(`${links[0]?.policy.title ?? "Policy"} linked to ${links.length === 1 ? links[0]?.controlTitle : `${links.length} controls`}.`);
         }} />
+      <StarterControlsDrawer access={access} isOpen={starterEntry !== undefined} entryId={starterEntry}
+        onClose={() => { setStarterEntry(undefined); starterOpener.current?.focus(); required.refetch(); }}
+        onScopeFailure={required.rejectScope} onAccessChange={onAccessChange} />
       {panel.kind === "new" && (
         <PolicyDraftForm busy={vm.writing} error={vm.error} onCancel={vm.cancel} onSave={(draft) => vm.submit({ kind: "create", draft })} />
       )}
