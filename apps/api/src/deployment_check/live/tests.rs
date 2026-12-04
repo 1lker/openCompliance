@@ -872,6 +872,7 @@ async fn a_connector_workspace_must_exist_and_other_workspaces_stay_out_of_a_sco
         oidc: Setup::Disabled,
         github: Setup::Disabled,
         google: Setup::Disabled,
+        google_cloud: Setup::Disabled,
         prowler_workspace: Setup::Ready(workspace.to_owned()),
         evidence_directory: None,
         thresholds: Thresholds::from_environment(),

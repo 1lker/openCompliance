@@ -1,0 +1,108 @@
+use std::sync::Arc;
+
+use crate::google_cloud::{
+    Config,
+    auth::{self, AuthError},
+    schedule,
+};
+
+use super::{FIX_CONFIGURATION, Probe, ProbeId, Scope, Setup};
+
+const SHARED_SIGN_IN: &str = "Google Cloud holds provider credentials, so it needs shared OIDC sign-in. Configure shared sign-in, then restart and run this check again.";
+const PUBLIC_DEMO: &str = "Google Cloud is off in public demo mode. Remove the OPEN_COMPLIANCE_GCP_* settings or turn the public demo off.";
+
+/// Whether the connector's credential mints a token, or why the connector is not set up.
+pub(super) async fn probes(
+    setup: &Setup<Arc<Config>>,
+    scope: Scope<'_>,
+    public_demo: bool,
+    shared_oidc: bool,
+) -> Vec<Probe> {
+    match setup {
+        Setup::Ready(config) if scope.includes(&config.workspace) => {
+            let outcome = match schedule::client() {
+                Ok(client) => auth::tokens(&client, &config.credentials).await.map(|_| ()),
+                Err(_) => Err(AuthError::Unavailable),
+            };
+            vec![outcome_probe(outcome)]
+        }
+        Setup::Invalid if public_demo => vec![Probe::failed(
+            ProbeId::GoogleCloud,
+            "public_demo",
+            PUBLIC_DEMO,
+        )],
+        Setup::Invalid if !shared_oidc => vec![Probe::failed(
+            ProbeId::GoogleCloud,
+            "shared_sign_in_required",
+            SHARED_SIGN_IN,
+        )],
+        Setup::Invalid => vec![Probe::failed(
+            ProbeId::GoogleCloud,
+            "invalid_configuration",
+            FIX_CONFIGURATION,
+        )],
+        // A connector bound to another workspace reads exactly like no connector.
+        Setup::Disabled | Setup::Ready(_) => vec![Probe::skipped(
+            ProbeId::GoogleCloud,
+            "not_enabled",
+            "The Google Cloud connector is not enabled.",
+        )],
+    }
+}
+
+pub(super) fn outcome_probe(outcome: Result<(), AuthError>) -> Probe {
+    match outcome {
+        Ok(()) => Probe::ok(ProbeId::GoogleCloud, "credential_accepted"),
+        Err(AuthError::Unreadable) => Probe::failed(
+            ProbeId::GoogleCloud,
+            "credential_unreadable",
+            "No Google credential could be read. Sign in with gcloud auth application-default login on this host, or point OPEN_COMPLIANCE_GCP_CREDENTIALS_FILE at a readable key file.",
+        ),
+        Err(AuthError::Refused) => Probe::failed(
+            ProbeId::GoogleCloud,
+            "credential_refused",
+            "Google refused the credential. Give the signed-in identity the Service Account Token Creator role on the connector's service account, or replace the key file.",
+        ),
+        Err(AuthError::Unavailable) => Probe::failed(
+            ProbeId::GoogleCloud,
+            "google_unreachable",
+            "Google's token endpoints could not be reached. Check outbound HTTPS access to oauth2.googleapis.com and iamcredentials.googleapis.com from this host.",
+        ),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::deployment_check::live::Status;
+
+    #[tokio::test]
+    async fn setup_check_names_why_google_cloud_is_refused() {
+        let refused = |public_demo, shared_oidc| async move {
+            let probes = probes(
+                &Setup::Invalid,
+                Scope::Installation,
+                public_demo,
+                shared_oidc,
+            )
+            .await;
+            (probes[0].status, probes[0].code)
+        };
+        assert_eq!(refused(true, true).await, (Status::Failed, "public_demo"));
+        assert_eq!(
+            refused(false, false).await,
+            (Status::Failed, "shared_sign_in_required")
+        );
+        assert_eq!(
+            refused(false, true).await,
+            (Status::Failed, "invalid_configuration")
+        );
+        let disabled = probes(&Setup::Disabled, Scope::Installation, false, true).await;
+        assert_eq!(disabled[0].status, Status::Skipped);
+        assert_eq!(
+            outcome_probe(Err(AuthError::Refused)).code,
+            "credential_refused"
+        );
+        assert_eq!(outcome_probe(Ok(())).status, Status::Ok);
+    }
+}

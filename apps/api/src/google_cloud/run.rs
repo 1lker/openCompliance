@@ -1,0 +1,165 @@
+//! One run: mint short-lived tokens, find the projects in scope, read each project and
+//! record one check per test and project, then record connection health.
+
+use chrono::Utc;
+use sqlx::PgPool;
+
+use super::{
+    Config, Scope,
+    auth::{self, AuthError},
+    collect::{self, Project},
+    rules,
+    source::{Fetch, Google, SourceError},
+};
+use crate::connector_contract::{
+    CoverageReason, Provider,
+    health::{self, HealthChange, HealthState},
+    store,
+};
+
+/// How the run ended, for the run record and health.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Summary {
+    pub(crate) projects: usize,
+    /// The first coverage gap seen, if any.
+    pub(crate) gap: Option<CoverageReason>,
+    /// Whether Google refused the credential before anything was read.
+    pub(crate) refused: bool,
+}
+
+impl Summary {
+    pub(crate) fn complete(&self) -> bool {
+        self.gap.is_none() && !self.refused
+    }
+
+    pub(crate) fn health(&self) -> HealthChange {
+        if self.refused {
+            HealthChange {
+                state: HealthState::Revoked,
+                reason: Some(CoverageReason::MissingPermission),
+            }
+        } else if let Some(reason) = self.gap {
+            HealthChange {
+                state: HealthState::Degraded,
+                reason: Some(reason),
+            }
+        } else {
+            HealthChange {
+                state: HealthState::Verified,
+                reason: None,
+            }
+        }
+    }
+}
+
+fn auth_reason(error: AuthError) -> SourceError {
+    match error {
+        AuthError::Unreadable | AuthError::Refused => SourceError::PermissionDenied,
+        AuthError::Unavailable => SourceError::Unavailable,
+    }
+}
+
+/// Reads every project with the given source and records the checks.
+pub(crate) async fn collect_and_record(
+    pool: &PgPool,
+    config: &Config,
+    fetch: &impl Fetch,
+) -> Result<Summary, sqlx::Error> {
+    let started_at = Utc::now();
+    let listed = collect::projects(fetch, &config.scope).await;
+    let mut summary = Summary {
+        projects: listed.projects.len(),
+        gap: listed.gaps.first().map(|gap| gap.reason()),
+        refused: false,
+    };
+    for project in listed.projects {
+        let snapshot = collect::snapshot(fetch, project).await;
+        let results = rules::results(&snapshot, &config.parameters, started_at, Utc::now());
+        record(pool, &config.workspace, &results, &mut summary).await?;
+    }
+    Ok(summary)
+}
+
+async fn record(
+    pool: &PgPool,
+    workspace: &str,
+    results: &[crate::connector_contract::CheckResult],
+    summary: &mut Summary,
+) -> Result<(), sqlx::Error> {
+    let mut connection = pool.acquire().await?;
+    for result in results {
+        if summary.gap.is_none() {
+            summary.gap = result.collection().coverage.reasons().first().copied();
+        }
+        if let Err(error) = store::record(&mut connection, workspace, result).await {
+            tracing::warn!(rule = result.collection().rule.id, %error, "Google Cloud check was not stored");
+        }
+    }
+    Ok(())
+}
+
+/// Runs the tests once for the configured scope and records the run, checks and health.
+/// A run that cannot read records insufficient evidence; it never stops the schedule.
+pub(crate) async fn execute(
+    pool: &PgPool,
+    config: &Config,
+    client: &reqwest::Client,
+    run_id: i64,
+) -> Result<Summary, sqlx::Error> {
+    let summary = match auth::tokens(client, &config.credentials).await {
+        Ok(tokens) => {
+            let google = Google::new(client.clone(), tokens);
+            collect_and_record(pool, config, &google).await?
+        }
+        Err(error) => {
+            let reason = auth_reason(error);
+            let mut summary = Summary {
+                projects: 0,
+                gap: Some(reason.reason()),
+                refused: error != AuthError::Unavailable,
+            };
+            if let Scope::Projects(ids) = &config.scope {
+                summary.projects = ids.len();
+                let now = Utc::now();
+                for id in ids {
+                    let project = Project {
+                        id: id.clone(),
+                        name: id.clone(),
+                    };
+                    let results = rules::unread(&project, reason, now, now);
+                    record(pool, &config.workspace, &results, &mut summary).await?;
+                }
+            }
+            summary
+        }
+    };
+    finish(pool, config, run_id, &summary).await?;
+    Ok(summary)
+}
+
+pub(crate) async fn finish(
+    pool: &PgPool,
+    config: &Config,
+    run_id: i64,
+    summary: &Summary,
+) -> Result<(), sqlx::Error> {
+    let mut tx = pool.begin().await?;
+    sqlx::query(
+        "UPDATE google_cloud_runs SET finished_at = statement_timestamp(), projects = $3, complete = $4
+         WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(&config.workspace)
+    .bind(run_id)
+    .bind(i32::try_from(summary.projects).unwrap_or(i32::MAX))
+    .bind(summary.complete())
+    .execute(&mut *tx)
+    .await?;
+    health::record_change(
+        &mut tx,
+        &config.workspace,
+        Provider::GoogleCloud,
+        summary.health(),
+    )
+    .await?;
+    tx.commit().await
+}

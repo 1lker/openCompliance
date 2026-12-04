@@ -26,6 +26,7 @@ mod github_source;
 mod github_store;
 mod github_transport;
 mod github_window_store;
+mod google_cloud;
 mod google_routes;
 mod handoff_package;
 mod members;
@@ -297,7 +298,10 @@ pub(crate) struct AppState {
         vendors::reviews::for_risk,
         audit_engagement::handoff_history::list,
         handoff_package::routes::list,
-        handoff_package::routes::rotate
+        handoff_package::routes::rotate,
+        google_cloud::routes::read,
+        google_cloud::routes::verify,
+        google_cloud::routes::run_now
     ),
     components(schemas(
         Health,
@@ -592,6 +596,10 @@ async fn main() -> Result<(), Box<dyn Error>> {
     let evidence_schedule =
         tokio::spawn(control_register::evidence_schedule::job::run(state.clone()));
     let google = google_routes::Config::load(&state.access, state.oidc.is_some())?;
+    let google_cloud = google_cloud::Config::load(&state.access, state.oidc.is_some())?;
+    let google_cloud_schedule = google_cloud
+        .clone()
+        .map(|config| tokio::spawn(google_cloud::schedule::run(state.pool.clone(), config)));
     let notifier_config = notifications::config::configure(state.access.origin())?;
     let notifier = notifier_config
         .clone()
@@ -601,6 +609,9 @@ async fn main() -> Result<(), Box<dyn Error>> {
         router = router.layer(Extension(config));
     }
     if let Some(config) = google {
+        router = router.layer(Extension(config));
+    }
+    if let Some(config) = google_cloud {
         router = router.layer(Extension(config));
     }
     if let Some(scope) = prowler {
@@ -637,6 +648,10 @@ async fn main() -> Result<(), Box<dyn Error>> {
     }
     evidence_schedule.abort();
     let _ = evidence_schedule.await;
+    if let Some(schedule) = google_cloud_schedule {
+        schedule.abort();
+        let _ = schedule.await;
+    }
     if let Some(notifier) = notifier {
         notifier.abort();
         let _ = notifier.await;
@@ -865,6 +880,15 @@ fn app(state: AppState, web_dist: &Path) -> Router {
             get(google_routes::latest),
         )
         .route("/connectors/github", get(github_routes::status))
+        .route("/connectors/google-cloud", get(google_cloud::routes::read))
+        .route(
+            "/connectors/google-cloud/verify",
+            post(google_cloud::routes::verify),
+        )
+        .route(
+            "/connectors/google-cloud/runs",
+            post(google_cloud::routes::run_now),
+        )
         .route(
             "/connectors/inventory",
             get(connector_inventory::routes::list),

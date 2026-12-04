@@ -1,0 +1,700 @@
+//! The first Google Cloud tests. Each evaluates one project's snapshot into a check
+//! through the connector contract; anything that could not be read keeps the test from
+//! passing.
+
+use chrono::{DateTime, Utc};
+use serde_json::Value;
+
+use super::{
+    Parameters, RDP_PROTOCOL_PORTS, SSH_PROTOCOL_PORTS,
+    collect::Snapshot,
+    source::{Listing, SourceError},
+};
+use crate::connector_contract::{
+    CheckResult, Collection, CollectionRun, Coverage, Observation, Outcome, Provider, RuleIdentity,
+    Target,
+};
+
+pub(crate) const COLLECTOR_VERSION: &str = "google-cloud-collector@1";
+
+const fn rule(
+    id: &'static str,
+    version: &'static str,
+    permissions: &'static [&'static str],
+    check_prefix: &'static str,
+    title: &'static str,
+    statement: &'static str,
+) -> RuleIdentity {
+    RuleIdentity {
+        id,
+        version,
+        provider: Provider::GoogleCloud,
+        permissions,
+        check_prefix,
+        record_addressed: true,
+        title,
+        statement,
+    }
+}
+
+pub(crate) const BASIC_ROLES: RuleIdentity = rule(
+    "google-cloud.iam-basic-roles-not-used",
+    "google-cloud.iam-basic-roles-not-used@1",
+    &["resourcemanager.projects.getIamPolicy"],
+    "gcp-basic-roles",
+    "No one holds the basic Owner, Editor or Viewer roles",
+    "No binding in the project's allow policy grants roles/owner, roles/editor or roles/viewer.",
+);
+pub(crate) const KEYS_ROTATED: RuleIdentity = rule(
+    "google-cloud.iam-sa-keys-rotated",
+    "google-cloud.iam-sa-keys-rotated@1",
+    &["iam.serviceAccounts.list", "iam.serviceAccountKeys.list"],
+    "gcp-sa-keys-rotated",
+    "User-managed service account keys are rotated within the key-age limit",
+    "Every user-managed service account key in the project became valid within the key-age limit, or there are no such keys.",
+);
+pub(crate) const BUCKET_NOT_PUBLIC: RuleIdentity = rule(
+    "google-cloud.bucket-not-public",
+    "google-cloud.bucket-not-public@1",
+    &["storage.buckets.list", "storage.buckets.getIamPolicy"],
+    "gcp-bucket-not-public",
+    "No Cloud Storage bucket is open to the public",
+    "No bucket outside the intentionally public list grants access to allUsers or allAuthenticatedUsers through its allow policy, its ACL or its default object ACL.",
+);
+pub(crate) const BUCKET_UNIFORM_ACCESS: RuleIdentity = rule(
+    "google-cloud.bucket-uniform-access",
+    "google-cloud.bucket-uniform-access@1",
+    &["storage.buckets.list"],
+    "gcp-bucket-uniform-access",
+    "Buckets use uniform bucket-level access",
+    "Every bucket in the project has uniform bucket-level access enabled.",
+);
+pub(crate) const NO_DEFAULT_NETWORK: RuleIdentity = rule(
+    "google-cloud.no-default-network",
+    "google-cloud.no-default-network@1",
+    &["compute.networks.list"],
+    "gcp-no-default-network",
+    "No project has the default network",
+    "The project has no VPC network named default.",
+);
+pub(crate) const NO_PUBLIC_SSH: RuleIdentity = rule(
+    "google-cloud.fw-no-public-ssh",
+    "google-cloud.fw-no-public-ssh@1",
+    &["compute.firewalls.list"],
+    "gcp-fw-no-public-ssh",
+    "No firewall rule opens SSH to the internet",
+    "No enabled ingress firewall rule allows SSH (TCP or SCTP port 22) from a public source range.",
+);
+pub(crate) const NO_PUBLIC_RDP: RuleIdentity = rule(
+    "google-cloud.fw-no-public-rdp",
+    "google-cloud.fw-no-public-rdp@1",
+    &["compute.firewalls.list"],
+    "gcp-fw-no-public-rdp",
+    "No firewall rule opens RDP to the internet",
+    "No enabled ingress firewall rule allows RDP (TCP or UDP port 3389) from a public source range.",
+);
+pub(crate) const SQL_NOT_OPEN: RuleIdentity = rule(
+    "google-cloud.sql-not-open-to-internet",
+    "google-cloud.sql-not-open-to-internet@1",
+    &["cloudsql.instances.list"],
+    "gcp-sql-not-open",
+    "Cloud SQL instances do not accept connections from any address",
+    "No Cloud SQL instance has an authorized network of 0.0.0.0/0 or ::/0.",
+);
+pub(crate) const SQL_SSL_ENFORCED: RuleIdentity = rule(
+    "google-cloud.sql-ssl-enforced",
+    "google-cloud.sql-ssl-enforced@1",
+    &["cloudsql.instances.list"],
+    "gcp-sql-ssl-enforced",
+    "Cloud SQL instances only accept encrypted connections",
+    "Every Cloud SQL instance accepts only encrypted connections.",
+);
+
+/// Every shipped rule, in the order the connection screen lists them.
+pub(crate) const RULES: &[RuleIdentity] = &[
+    BASIC_ROLES,
+    KEYS_ROTATED,
+    BUCKET_NOT_PUBLIC,
+    BUCKET_UNIFORM_ACCESS,
+    NO_DEFAULT_NETWORK,
+    NO_PUBLIC_SSH,
+    NO_PUBLIC_RDP,
+    SQL_NOT_OPEN,
+    SQL_SSL_ENFORCED,
+];
+
+/// Every permission the shipped rules read with, for Verify connection.
+pub(crate) fn permissions() -> Vec<&'static str> {
+    let mut all: Vec<&str> = RULES
+        .iter()
+        .flat_map(|rule| rule.permissions.iter().copied())
+        .collect();
+    all.sort_unstable();
+    all.dedup();
+    all
+}
+
+const BASIC_ROLE_NAMES: &[&str] = &["roles/owner", "roles/editor", "roles/viewer"];
+const PUBLIC_MEMBERS: &[&str] = &["allUsers", "allAuthenticatedUsers"];
+const OPEN_SQL_NETWORKS: &[&str] = &["0.0.0.0/0", "::/0"];
+const ENCRYPTED_SSL_MODES: &[&str] = &["ENCRYPTED_ONLY", "TRUSTED_CLIENT_CERTIFICATE_REQUIRED"];
+const UNSPECIFIED_SSL_MODE: &str = "SSL_MODE_UNSPECIFIED";
+
+struct Fact {
+    key: String,
+    label: &'static str,
+    detail: String,
+    source: &'static str,
+}
+
+struct Evaluation {
+    outcome: Outcome,
+    coverage: Coverage,
+    facts: Vec<Fact>,
+}
+
+fn coverage(observed_any: bool, gaps: &[SourceError]) -> Coverage {
+    gaps.iter().fold(Coverage::complete(), |coverage, gap| {
+        coverage.and(observed_any, gap.reason())
+    })
+}
+
+fn gap_facts(source: &'static str, gaps: &[SourceError]) -> Vec<Fact> {
+    gaps.iter()
+        .enumerate()
+        .map(|(index, gap)| Fact {
+            key: format!("not-read-{index}"),
+            label: "Not read",
+            detail: format!("Part of the project could not be read: {}.", gap.describe()),
+            source,
+        })
+        .collect()
+}
+
+fn verdict(failed: bool) -> Outcome {
+    if failed {
+        Outcome::Failed
+    } else {
+        Outcome::Passed
+    }
+}
+
+fn listed<'a>(listing: &'a Listing) -> impl Iterator<Item = &'a Value> {
+    listing.items.iter()
+}
+
+const RESOURCE_MANAGER_SOURCE: &str = "Cloud Resource Manager projects.getIamPolicy";
+const IAM_SOURCE: &str = "IAM serviceAccounts.keys.list";
+const STORAGE_SOURCE: &str = "Cloud Storage buckets.list and buckets.getIamPolicy";
+const NETWORK_SOURCE: &str = "Compute Engine networks.list";
+const FIREWALL_SOURCE: &str = "Compute Engine firewalls.list";
+const SQL_SOURCE: &str = "Cloud SQL Admin instances.list";
+
+fn basic_roles(snapshot: &Snapshot) -> Evaluation {
+    let policy = match &snapshot.iam_policy {
+        Ok(policy) => policy,
+        Err(error) => {
+            return Evaluation {
+                outcome: Outcome::InsufficientEvidence,
+                coverage: coverage(false, &[*error]),
+                facts: gap_facts(RESOURCE_MANAGER_SOURCE, &[*error]),
+            };
+        }
+    };
+    let mut facts = Vec::new();
+    for binding in policy["bindings"].as_array().into_iter().flatten() {
+        let Some(role) = binding["role"]
+            .as_str()
+            .filter(|role| BASIC_ROLE_NAMES.contains(role))
+        else {
+            continue;
+        };
+        for member in binding["members"].as_array().into_iter().flatten() {
+            let Some(member) = member.as_str() else {
+                continue;
+            };
+            facts.push(Fact {
+                key: format!("{role}:{member}"),
+                label: "Basic role granted",
+                detail: format!("{member} holds {role} on the project."),
+                source: RESOURCE_MANAGER_SOURCE,
+            });
+        }
+    }
+    Evaluation {
+        outcome: verdict(!facts.is_empty()),
+        coverage: Coverage::complete(),
+        facts,
+    }
+}
+
+fn keys_rotated(snapshot: &Snapshot, parameters: &Parameters, now: DateTime<Utc>) -> Evaluation {
+    let mut gaps = snapshot.service_accounts.gaps.clone();
+    gaps.extend(&snapshot.key_gaps);
+    let mut facts = gap_facts(IAM_SOURCE, &gaps);
+    let mut failed = false;
+    for key in &snapshot.keys {
+        let age = key
+            .valid_after
+            .as_deref()
+            .and_then(|time| DateTime::parse_from_rfc3339(time).ok())
+            .map(|time| (now - time.with_timezone(&Utc)).num_days());
+        let Some(age) = age else {
+            gaps.push(SourceError::Unavailable);
+            facts.push(Fact {
+                key: format!("key-{}", key.key),
+                label: "Key age unknown",
+                detail: format!(
+                    "Key {} of {} has no readable validity start.",
+                    key.key, key.account
+                ),
+                source: IAM_SOURCE,
+            });
+            continue;
+        };
+        let too_old = age > parameters.max_key_age_days;
+        failed |= too_old;
+        facts.push(Fact {
+            key: format!("key-{}", key.key),
+            label: if too_old {
+                "Key not rotated"
+            } else {
+                "Key within the age limit"
+            },
+            detail: format!(
+                "Key {} of {} is {age} days old; the limit is {} days.",
+                key.key, key.account, parameters.max_key_age_days
+            ),
+            source: IAM_SOURCE,
+        });
+    }
+    Evaluation {
+        outcome: verdict(failed),
+        coverage: coverage(!snapshot.service_accounts.items.is_empty(), &gaps),
+        facts,
+    }
+}
+
+fn public_acl(bucket: &Value) -> Vec<String> {
+    ["acl", "defaultObjectAcl"]
+        .iter()
+        .flat_map(|field| bucket[*field].as_array().into_iter().flatten())
+        .filter_map(|entry| entry["entity"].as_str())
+        .filter(|entity| PUBLIC_MEMBERS.contains(entity))
+        .map(str::to_owned)
+        .collect()
+}
+
+fn bucket_not_public(snapshot: &Snapshot, parameters: &Parameters) -> Evaluation {
+    let mut gaps = snapshot.buckets.gaps.clone();
+    let mut facts = Vec::new();
+    let mut failed = false;
+    for bucket in listed(&snapshot.buckets) {
+        let Some(name) = bucket["name"].as_str() else {
+            continue;
+        };
+        let mut grants = public_acl(bucket);
+        match snapshot
+            .bucket_policies
+            .iter()
+            .find(|policy| policy.bucket == name)
+            .map(|policy| &policy.policy)
+        {
+            Some(Ok(policy)) => {
+                for binding in policy["bindings"].as_array().into_iter().flatten() {
+                    for member in binding["members"].as_array().into_iter().flatten() {
+                        if let Some(member) = member.as_str().filter(|m| PUBLIC_MEMBERS.contains(m))
+                        {
+                            grants.push(format!(
+                                "{member} through {}",
+                                binding["role"].as_str().unwrap_or("a role")
+                            ));
+                        }
+                    }
+                }
+            }
+            Some(Err(error)) => {
+                gaps.push(*error);
+                facts.push(Fact {
+                    key: format!("bucket-{name}"),
+                    label: "Bucket policy not read",
+                    detail: format!(
+                        "The allow policy of {name} could not be read: {}.",
+                        error.describe()
+                    ),
+                    source: STORAGE_SOURCE,
+                });
+                continue;
+            }
+            None => {
+                gaps.push(SourceError::Unavailable);
+                continue;
+            }
+        }
+        if grants.is_empty() {
+            continue;
+        }
+        let intended = parameters
+            .intentionally_public_buckets
+            .iter()
+            .any(|listed| listed == name);
+        failed |= !intended;
+        grants.sort_unstable();
+        grants.dedup();
+        facts.push(Fact {
+            key: format!("bucket-{name}"),
+            label: if intended {
+                "Public on purpose"
+            } else {
+                "Public bucket"
+            },
+            detail: format!("{name} grants public access: {}.", grants.join(", ")),
+            source: STORAGE_SOURCE,
+        });
+    }
+    facts.extend(gap_facts(STORAGE_SOURCE, &snapshot.buckets.gaps));
+    Evaluation {
+        outcome: verdict(failed),
+        coverage: coverage(!snapshot.buckets.items.is_empty(), &gaps),
+        facts,
+    }
+}
+
+fn bucket_uniform_access(snapshot: &Snapshot) -> Evaluation {
+    let mut facts = gap_facts(STORAGE_SOURCE, &snapshot.buckets.gaps);
+    let mut failed = false;
+    for bucket in listed(&snapshot.buckets) {
+        let Some(name) = bucket["name"].as_str() else {
+            continue;
+        };
+        if bucket["iamConfiguration"]["uniformBucketLevelAccess"]["enabled"] != Value::Bool(true) {
+            failed = true;
+            facts.push(Fact {
+                key: format!("bucket-{name}"),
+                label: "Fine-grained access",
+                detail: format!(
+                    "{name} uses fine-grained ACLs instead of uniform bucket-level access."
+                ),
+                source: STORAGE_SOURCE,
+            });
+        }
+    }
+    Evaluation {
+        outcome: verdict(failed),
+        coverage: coverage(!snapshot.buckets.items.is_empty(), &snapshot.buckets.gaps),
+        facts,
+    }
+}
+
+fn no_default_network(snapshot: &Snapshot) -> Evaluation {
+    let mut facts = gap_facts(NETWORK_SOURCE, &snapshot.networks.gaps);
+    let found = listed(&snapshot.networks).any(|network| network["name"] == "default");
+    if found {
+        facts.push(Fact {
+            key: "network-default".to_owned(),
+            label: "Default network",
+            detail: "The project has a VPC network named default.".to_owned(),
+            source: NETWORK_SOURCE,
+        });
+    }
+    Evaluation {
+        outcome: verdict(found),
+        coverage: coverage(!snapshot.networks.items.is_empty(), &snapshot.networks.gaps),
+        facts,
+    }
+}
+
+/// The protocol of an allow entry in lowercase words; Google also accepts IANA numbers.
+fn protocol(value: &str) -> String {
+    match value {
+        "6" => "tcp".to_owned(),
+        "17" => "udp".to_owned(),
+        "132" => "sctp".to_owned(),
+        other => other.to_ascii_lowercase(),
+    }
+}
+
+fn port_covered(spec: &str, port: u16) -> bool {
+    match spec.split_once('-') {
+        Some((low, high)) => match (low.trim().parse::<u16>(), high.trim().parse::<u16>()) {
+            (Ok(low), Ok(high)) => (low..=high).contains(&port),
+            _ => false,
+        },
+        None => spec.trim().parse::<u16>() == Ok(port),
+    }
+}
+
+/// Whether an allow entry covers `PROTOCOL:port`. An entry with no ports covers every
+/// port of its protocol, and `all` covers every protocol.
+fn allows(entry: &Value, protocol_port: &str) -> bool {
+    let Some((wanted, port)) = protocol_port.split_once(':') else {
+        return false;
+    };
+    let Ok(port) = port.parse::<u16>() else {
+        return false;
+    };
+    let Some(listed) = entry["IPProtocol"].as_str().map(protocol) else {
+        return false;
+    };
+    if listed != "all" && listed != wanted.to_ascii_lowercase() {
+        return false;
+    }
+    match entry["ports"].as_array() {
+        None => true,
+        Some(ports) if ports.is_empty() => true,
+        Some(ports) => ports
+            .iter()
+            .filter_map(Value::as_str)
+            .any(|spec| port_covered(spec, port)),
+    }
+}
+
+fn open_firewall(
+    snapshot: &Snapshot,
+    parameters: &Parameters,
+    protocol_ports: &[&str],
+) -> Evaluation {
+    let mut facts = gap_facts(FIREWALL_SOURCE, &snapshot.firewalls.gaps);
+    let mut failed = false;
+    for rule in listed(&snapshot.firewalls) {
+        let ingress = rule["direction"].as_str().is_none_or(|d| d == "INGRESS");
+        if !ingress || rule["disabled"] == Value::Bool(true) {
+            continue;
+        }
+        let public: Vec<&str> = rule["sourceRanges"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+            .filter(|range| parameters.public_source_ranges.iter().any(|p| p == range))
+            .collect();
+        if public.is_empty() {
+            continue;
+        }
+        let matched: Vec<&str> = protocol_ports
+            .iter()
+            .copied()
+            .filter(|protocol_port| {
+                rule["allowed"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .any(|entry| allows(entry, protocol_port))
+            })
+            .collect();
+        if matched.is_empty() {
+            continue;
+        }
+        failed = true;
+        let name = rule["name"].as_str().unwrap_or("unnamed rule");
+        let network = rule["network"]
+            .as_str()
+            .and_then(|network| network.rsplit('/').next())
+            .unwrap_or("unknown network");
+        let tags: Vec<&str> = rule["targetTags"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+            .collect();
+        facts.push(Fact {
+            key: format!("firewall-{name}"),
+            label: "Open to the internet",
+            detail: format!(
+                "Rule {name} on network {network} allows {} from {}{}.",
+                matched.join(", "),
+                public.join(", "),
+                if tags.is_empty() {
+                    " to every instance".to_owned()
+                } else {
+                    format!(" to instances tagged {}", tags.join(", "))
+                }
+            ),
+            source: FIREWALL_SOURCE,
+        });
+    }
+    Evaluation {
+        outcome: verdict(failed),
+        coverage: coverage(
+            !snapshot.firewalls.items.is_empty(),
+            &snapshot.firewalls.gaps,
+        ),
+        facts,
+    }
+}
+
+fn sql_not_open(snapshot: &Snapshot) -> Evaluation {
+    let mut facts = gap_facts(SQL_SOURCE, &snapshot.sql_instances.gaps);
+    let mut failed = false;
+    for instance in listed(&snapshot.sql_instances) {
+        let name = instance["name"].as_str().unwrap_or("unnamed instance");
+        let open: Vec<&str> = instance["settings"]["ipConfiguration"]["authorizedNetworks"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|network| network["value"].as_str())
+            .filter(|value| OPEN_SQL_NETWORKS.contains(value))
+            .collect();
+        if open.is_empty() {
+            continue;
+        }
+        failed = true;
+        facts.push(Fact {
+            key: format!("instance-{name}"),
+            label: "Open to any address",
+            detail: format!("{name} authorizes {}.", open.join(" and ")),
+            source: SQL_SOURCE,
+        });
+    }
+    Evaluation {
+        outcome: verdict(failed),
+        coverage: coverage(
+            !snapshot.sql_instances.items.is_empty(),
+            &snapshot.sql_instances.gaps,
+        ),
+        facts,
+    }
+}
+
+fn sql_ssl_enforced(snapshot: &Snapshot) -> Evaluation {
+    let mut facts = gap_facts(SQL_SOURCE, &snapshot.sql_instances.gaps);
+    let mut failed = false;
+    for instance in listed(&snapshot.sql_instances) {
+        let name = instance["name"].as_str().unwrap_or("unnamed instance");
+        let ip = &instance["settings"]["ipConfiguration"];
+        let mode = ip["sslMode"]
+            .as_str()
+            .filter(|mode| *mode != UNSPECIFIED_SSL_MODE);
+        let encrypted = match mode {
+            Some(mode) => ENCRYPTED_SSL_MODES.contains(&mode),
+            None => ip["requireSsl"] == Value::Bool(true),
+        };
+        if encrypted {
+            continue;
+        }
+        failed = true;
+        facts.push(Fact {
+            key: format!("instance-{name}"),
+            label: "Unencrypted connections allowed",
+            detail: match mode {
+                Some(mode) => format!("{name} has SSL mode {mode}."),
+                None => format!("{name} does not require SSL."),
+            },
+            source: SQL_SOURCE,
+        });
+    }
+    Evaluation {
+        outcome: verdict(failed),
+        coverage: coverage(
+            !snapshot.sql_instances.items.is_empty(),
+            &snapshot.sql_instances.gaps,
+        ),
+        facts,
+    }
+}
+
+fn evaluate(
+    rule: &RuleIdentity,
+    snapshot: &Snapshot,
+    parameters: &Parameters,
+    now: DateTime<Utc>,
+) -> Option<Evaluation> {
+    Some(match rule.id {
+        id if id == BASIC_ROLES.id => basic_roles(snapshot),
+        id if id == KEYS_ROTATED.id => keys_rotated(snapshot, parameters, now),
+        id if id == BUCKET_NOT_PUBLIC.id => bucket_not_public(snapshot, parameters),
+        id if id == BUCKET_UNIFORM_ACCESS.id => bucket_uniform_access(snapshot),
+        id if id == NO_DEFAULT_NETWORK.id => no_default_network(snapshot),
+        id if id == NO_PUBLIC_SSH.id => open_firewall(snapshot, parameters, SSH_PROTOCOL_PORTS),
+        id if id == NO_PUBLIC_RDP.id => open_firewall(snapshot, parameters, RDP_PROTOCOL_PORTS),
+        id if id == SQL_NOT_OPEN.id => sql_not_open(snapshot),
+        id if id == SQL_SSL_ENFORCED.id => sql_ssl_enforced(snapshot),
+        _ => return None,
+    })
+}
+
+/// One check per shipped rule for the project.
+pub(crate) fn results(
+    snapshot: &Snapshot,
+    parameters: &Parameters,
+    started_at: DateTime<Utc>,
+    finished_at: DateTime<Utc>,
+) -> Vec<CheckResult> {
+    RULES
+        .iter()
+        .filter_map(|rule| {
+            let evaluation = evaluate(rule, snapshot, parameters, finished_at)?;
+            Some(check(rule, snapshot, evaluation, started_at, finished_at))
+        })
+        .collect()
+}
+
+/// A check for a project nothing could be read from, such as when no token could be
+/// minted: every rule records insufficient evidence with the reason.
+pub(crate) fn unread(
+    project: &super::collect::Project,
+    error: SourceError,
+    started_at: DateTime<Utc>,
+    finished_at: DateTime<Utc>,
+) -> Vec<CheckResult> {
+    let snapshot = Snapshot {
+        project: project.clone(),
+        iam_policy: Err(error),
+        service_accounts: Listing::failed(error),
+        keys: Vec::new(),
+        key_gaps: Vec::new(),
+        buckets: Listing::failed(error),
+        bucket_policies: Vec::new(),
+        networks: Listing::failed(error),
+        firewalls: Listing::failed(error),
+        sql_instances: Listing::failed(error),
+    };
+    results(
+        &snapshot,
+        &super::Parameters::default(),
+        started_at,
+        finished_at,
+    )
+}
+
+fn check(
+    rule: &RuleIdentity,
+    snapshot: &Snapshot,
+    evaluation: Evaluation,
+    started_at: DateTime<Utc>,
+    finished_at: DateTime<Utc>,
+) -> CheckResult {
+    let project = &snapshot.project;
+    let observations = evaluation
+        .facts
+        .into_iter()
+        .map(|fact| Observation {
+            key: fact.key,
+            label: fact.label.to_owned(),
+            detail: fact.detail,
+            source: format!("{}, project {}", fact.source, project.id),
+            observed_at: finished_at,
+        })
+        .collect();
+    CheckResult::new(
+        Collection {
+            rule: *rule,
+            target: Target {
+                id: project.id.clone(),
+                name: project.name.clone(),
+            },
+            run: CollectionRun {
+                requested_scope: vec![project.id.clone()],
+                window_from: None,
+                as_of: finished_at,
+                collector_version: COLLECTOR_VERSION,
+                started_at,
+                finished_at,
+            },
+            coverage: evaluation.coverage,
+        },
+        evaluation.outcome,
+        observations,
+        format!("{} in Google Cloud project {}.", rule.title, project.name),
+    )
+}

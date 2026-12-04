@@ -1,0 +1,512 @@
+//! The Google Cloud connection for operators: what is connected and the latest result of
+//! each test per project, Verify connection and Run now.
+
+use std::{collections::BTreeMap, sync::Arc};
+
+use axum::{
+    Extension, Json,
+    extract::State,
+    http::{HeaderMap, StatusCode},
+};
+use chrono::{DateTime, Utc};
+use serde::Serialize;
+use serde_json::json;
+use sqlx::FromRow;
+use utoipa::ToSchema;
+
+use super::{
+    Config, Scope,
+    auth::{self, AuthError, CredentialSource},
+    collect, rules, schedule,
+    source::{Fetch, Google, RESOURCE_MANAGER, Request, SourceError, TokenScope},
+};
+use crate::{
+    ApiError, ApiFailure, AppState,
+    access::{self, Member},
+    api_error,
+    checks::CheckStatus,
+    connector_contract::{
+        CoverageReason, CoverageState, Provider,
+        health::{self, HealthChange, HealthState},
+    },
+};
+
+fn hidden() -> ApiFailure {
+    api_error(StatusCode::NOT_FOUND, "not_found")
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[schema(as = GoogleCloudScopeKind)]
+pub(crate) enum ScopeKind {
+    Projects,
+    Organization,
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = GoogleCloudRun)]
+pub(crate) struct RunView {
+    started_at: DateTime<Utc>,
+    #[schema(required = true)]
+    finished_at: Option<DateTime<Utc>>,
+    /// Whether every project and every test read its full scope. Empty while running.
+    #[schema(required = true)]
+    complete: Option<bool>,
+    #[schema(required = true)]
+    projects: Option<i32>,
+    /// True when an operator chose Run now.
+    requested: bool,
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = GoogleCloudTestResult)]
+pub(crate) struct TestResult {
+    rule_id: String,
+    title: String,
+    result: CheckStatus,
+    coverage: CoverageState,
+    coverage_reasons: Vec<CoverageReason>,
+    checked_at: DateTime<Utc>,
+    check_id: String,
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = GoogleCloudProject)]
+pub(crate) struct ProjectResults {
+    project_id: String,
+    project_name: String,
+    tests: Vec<TestResult>,
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = GoogleCloudTest)]
+pub(crate) struct TestView {
+    rule_id: &'static str,
+    title: &'static str,
+}
+
+/// The connection as the operator sees it. When the connector is not configured for this
+/// workspace only `configured: false` and the tests are returned.
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = GoogleCloudConnection)]
+pub(crate) struct Connection {
+    access: Member,
+    configured: bool,
+    tests: Vec<TestView>,
+    #[schema(required = true)]
+    scope_kind: Option<ScopeKind>,
+    /// The configured project IDs, or the organization ID.
+    scope: Vec<String>,
+    #[schema(required = true)]
+    service_account: Option<String>,
+    #[schema(required = true)]
+    credential_source: Option<CredentialSource>,
+    #[schema(required = true)]
+    interval_hours: Option<i32>,
+    health: HealthState,
+    #[schema(required = true)]
+    last_run: Option<RunView>,
+    #[schema(required = true)]
+    next_run_at: Option<DateTime<Utc>>,
+    projects: Vec<ProjectResults>,
+}
+
+#[derive(FromRow)]
+struct RunRow {
+    started_at: DateTime<Utc>,
+    finished_at: Option<DateTime<Utc>>,
+    complete: Option<bool>,
+    projects: Option<i32>,
+    requested: bool,
+}
+
+#[derive(FromRow)]
+struct ResultRow {
+    target_id: String,
+    target_name: String,
+    rule_id: String,
+    result: CheckStatus,
+    coverage: String,
+    coverage_reasons: Vec<String>,
+    checked_at: DateTime<Utc>,
+    check_id: String,
+}
+
+fn tests() -> Vec<TestView> {
+    rules::RULES
+        .iter()
+        .map(|rule| TestView {
+            rule_id: rule.id,
+            title: rule.title,
+        })
+        .collect()
+}
+
+fn configured_for(config: Option<Extension<Arc<Config>>>, workspace: &str) -> Option<Arc<Config>> {
+    config
+        .map(|Extension(config)| config)
+        .filter(|config| config.workspace == workspace)
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/connectors/google-cloud",
+    operation_id = "getGoogleCloudConnection",
+    responses(
+        (status = 200, description = "The Google Cloud connection and the latest result of each test per project", body = Connection),
+        (status = 401, description = "A session is required", body = ApiError),
+        (status = 404, description = "Only operators of a private workspace read the connection", body = ApiError)
+    )
+)]
+pub(crate) async fn read(
+    State(state): State<AppState>,
+    config: Option<Extension<Arc<Config>>>,
+    headers: HeaderMap,
+) -> Result<Json<Connection>, ApiFailure> {
+    let (mut tx, member) = access::workspace_operator(&state, &headers).await?;
+    let Some(config) = configured_for(config, &member.workspace_id) else {
+        tx.commit().await.map_err(access::unavailable)?;
+        return Ok(Json(Connection {
+            access: member,
+            configured: false,
+            tests: tests(),
+            scope_kind: None,
+            scope: Vec::new(),
+            service_account: None,
+            credential_source: None,
+            interval_hours: None,
+            health: HealthState::NotConfigured,
+            last_run: None,
+            next_run_at: None,
+            projects: Vec::new(),
+        }));
+    };
+    let workspace = &member.workspace_id.clone();
+    let last_run = sqlx::query_as::<_, RunRow>(
+        "SELECT started_at, finished_at, complete, projects,
+                requested_by_member_id IS NOT NULL AS requested
+         FROM google_cloud_runs WHERE workspace_id = $1 ORDER BY id DESC LIMIT 1",
+    )
+    .bind(workspace)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(access::unavailable)?;
+    let next_run_at = schedule::next_run_at(&mut tx, &config)
+        .await
+        .map_err(access::unavailable)?;
+    let health = health::current(&mut tx, workspace, Provider::GoogleCloud)
+        .await
+        .map_err(access::unavailable)?;
+    let rows = sqlx::query_as::<_, ResultRow>(
+        "SELECT DISTINCT ON (record.target_id, record.rule_id)
+                record.target_id, record.target_name, record.rule_id, checks.status AS result,
+                record.coverage, record.coverage_reasons, checks.checked_at, record.check_id
+         FROM connector_check_records record
+         JOIN checks ON (checks.workspace_id, checks.id) = (record.workspace_id, record.check_id)
+         WHERE record.workspace_id = $1 AND record.provider = $2
+         ORDER BY record.target_id, record.rule_id, checks.checked_at DESC, record.check_id DESC",
+    )
+    .bind(workspace)
+    .bind(Provider::GoogleCloud.as_str())
+    .fetch_all(&mut *tx)
+    .await
+    .map_err(access::unavailable)?;
+    tx.commit().await.map_err(access::unavailable)?;
+    let mut projects: BTreeMap<String, ProjectResults> = BTreeMap::new();
+    for row in rows {
+        let order = rules::RULES
+            .iter()
+            .position(|rule| rule.id == row.rule_id)
+            .unwrap_or(usize::MAX);
+        let title = rules::RULES
+            .iter()
+            .find(|rule| rule.id == row.rule_id)
+            .map_or_else(|| row.rule_id.clone(), |rule| rule.title.to_owned());
+        let project = projects
+            .entry(row.target_id.clone())
+            .or_insert_with(|| ProjectResults {
+                project_id: row.target_id.clone(),
+                project_name: row.target_name.clone(),
+                tests: Vec::new(),
+            });
+        let position = project
+            .tests
+            .iter()
+            .position(|test| {
+                rules::RULES
+                    .iter()
+                    .position(|rule| rule.id == test.rule_id)
+                    .unwrap_or(usize::MAX)
+                    > order
+            })
+            .unwrap_or(project.tests.len());
+        project.tests.insert(
+            position,
+            TestResult {
+                rule_id: row.rule_id,
+                title,
+                result: row.result,
+                coverage: CoverageState::parse(&row.coverage).unwrap_or(CoverageState::Unknown),
+                coverage_reasons: row
+                    .coverage_reasons
+                    .iter()
+                    .filter_map(|reason| CoverageReason::parse(reason))
+                    .collect(),
+                checked_at: row.checked_at,
+                check_id: row.check_id,
+            },
+        );
+    }
+    let (scope_kind, scope) = match &config.scope {
+        Scope::Projects(ids) => (ScopeKind::Projects, ids.clone()),
+        Scope::Organization(id) => (ScopeKind::Organization, vec![id.clone()]),
+    };
+    Ok(Json(Connection {
+        access: member,
+        configured: true,
+        tests: tests(),
+        scope_kind: Some(scope_kind),
+        scope,
+        service_account: config.credentials.service_account().map(str::to_owned),
+        credential_source: Some(config.credentials.source()),
+        interval_hours: Some(config.interval_hours),
+        health,
+        last_run: last_run.map(|run| RunView {
+            started_at: run.started_at,
+            finished_at: run.finished_at,
+            complete: run.complete,
+            projects: run.projects,
+            requested: run.requested,
+        }),
+        next_run_at: Some(next_run_at),
+        projects: projects.into_values().collect(),
+    }))
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[schema(as = GoogleCloudCredentialState)]
+pub(crate) enum CredentialState {
+    Accepted,
+    /// No credential could be read on the server.
+    Unreadable,
+    /// Google refused the credential or the impersonation.
+    Refused,
+    Unavailable,
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = GoogleCloudProjectAccess)]
+pub(crate) struct ProjectAccess {
+    project_id: String,
+    project_name: String,
+    /// False when Google refused or could not answer the permission check.
+    reachable: bool,
+    /// Permissions the shipped tests need that the service account lacks here.
+    missing_permissions: Vec<String>,
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = GoogleCloudVerification)]
+pub(crate) struct Verification {
+    access: Member,
+    checked_at: DateTime<Utc>,
+    credential: CredentialState,
+    health: HealthState,
+    /// Every permission the shipped tests read with.
+    required_permissions: Vec<&'static str>,
+    projects: Vec<ProjectAccess>,
+    /// False when the organization walk could not list every project.
+    projects_complete: bool,
+}
+
+/// Checks each required permission on each project with `testIamPermissions`.
+pub(crate) async fn verify_with(fetch: &impl Fetch, scope: &Scope) -> (Vec<ProjectAccess>, bool) {
+    let required = rules::permissions();
+    let listed = collect::projects(fetch, scope).await;
+    let mut projects = Vec::new();
+    for project in listed.projects {
+        let granted = fetch
+            .fetch(Request::Read {
+                url: format!(
+                    "{RESOURCE_MANAGER}/projects/{}:testIamPermissions",
+                    project.id
+                ),
+                body: json!({ "permissions": required }),
+                scope: TokenScope::ReadOnly,
+            })
+            .await;
+        let (reachable, missing) = match granted {
+            Ok(granted) => {
+                let granted: Vec<&str> = granted["permissions"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|permission| permission.as_str())
+                    .collect();
+                (
+                    true,
+                    required
+                        .iter()
+                        .filter(|permission| !granted.contains(permission))
+                        .map(|permission| (*permission).to_owned())
+                        .collect(),
+                )
+            }
+            Err(_) => (false, Vec::new()),
+        };
+        projects.push(ProjectAccess {
+            project_id: project.id,
+            project_name: project.name,
+            reachable,
+            missing_permissions: missing,
+        });
+    }
+    (projects, listed.gaps.is_empty())
+}
+
+fn verified_health(projects: &[ProjectAccess], complete: bool) -> HealthChange {
+    let degraded = !complete
+        || projects
+            .iter()
+            .any(|project| !project.reachable || !project.missing_permissions.is_empty());
+    if projects.is_empty() || degraded {
+        HealthChange {
+            state: HealthState::Degraded,
+            reason: Some(
+                if projects.iter().any(|p| !p.missing_permissions.is_empty()) {
+                    CoverageReason::MissingPermission
+                } else {
+                    CoverageReason::SourceUnavailable
+                },
+            ),
+        }
+    } else {
+        HealthChange {
+            state: HealthState::Verified,
+            reason: None,
+        }
+    }
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/connectors/google-cloud/verify",
+    operation_id = "verifyGoogleCloudConnection",
+    responses(
+        (status = 200, description = "Whether the service account can be used and which permissions each project lacks", body = Verification),
+        (status = 401, description = "A session is required", body = ApiError),
+        (status = 403, description = "Cross-origin request refused", body = ApiError),
+        (status = 404, description = "The connector is not configured for this workspace", body = ApiError)
+    )
+)]
+pub(crate) async fn verify(
+    State(state): State<AppState>,
+    config: Option<Extension<Arc<Config>>>,
+    headers: HeaderMap,
+) -> Result<Json<Verification>, ApiFailure> {
+    state.access.require_origin(&headers)?;
+    let (tx, member) = access::workspace_operator(&state, &headers).await?;
+    tx.commit().await.map_err(access::unavailable)?;
+    let config = configured_for(config, &member.workspace_id).ok_or_else(hidden)?;
+    let client = schedule::client()
+        .map_err(|_| api_error(StatusCode::INTERNAL_SERVER_ERROR, "connector_unavailable"))?;
+    let (credential, projects, complete) = match auth::tokens(&client, &config.credentials).await {
+        Ok(tokens) => {
+            let google = Google::new(client, tokens);
+            let (projects, complete) = verify_with(&google, &config.scope).await;
+            (CredentialState::Accepted, projects, complete)
+        }
+        Err(error) => (
+            match error {
+                AuthError::Unreadable => CredentialState::Unreadable,
+                AuthError::Refused => CredentialState::Refused,
+                AuthError::Unavailable => CredentialState::Unavailable,
+            },
+            Vec::new(),
+            false,
+        ),
+    };
+    let change = match credential {
+        CredentialState::Accepted => verified_health(&projects, complete),
+        CredentialState::Unavailable => HealthChange {
+            state: HealthState::Degraded,
+            reason: Some(SourceError::Unavailable.reason()),
+        },
+        CredentialState::Unreadable | CredentialState::Refused => HealthChange {
+            state: HealthState::Revoked,
+            reason: Some(CoverageReason::MissingPermission),
+        },
+    };
+    // The reads ran without a database lock; recheck the operator before recording.
+    let (mut tx, current) = access::workspace_operator(&state, &headers).await?;
+    if current.workspace_id != member.workspace_id || current.member_id != member.member_id {
+        return Err(hidden());
+    }
+    health::record_change(&mut tx, &member.workspace_id, Provider::GoogleCloud, change)
+        .await
+        .map_err(access::unavailable)?;
+    tx.commit().await.map_err(access::unavailable)?;
+    Ok(Json(Verification {
+        access: current,
+        checked_at: Utc::now(),
+        credential,
+        health: change.state,
+        required_permissions: rules::permissions(),
+        projects,
+        projects_complete: complete,
+    }))
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = GoogleCloudRunStarted)]
+pub(crate) struct RunStarted {
+    access: Member,
+    run_id: String,
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/connectors/google-cloud/runs",
+    operation_id = "runGoogleCloudTests",
+    responses(
+        (status = 202, description = "The run started; its results appear on the connection as each project is read", body = RunStarted),
+        (status = 401, description = "A session is required", body = ApiError),
+        (status = 403, description = "Cross-origin request refused", body = ApiError),
+        (status = 404, description = "The connector is not configured for this workspace", body = ApiError),
+        (status = 409, description = "A run is already in progress", body = ApiError)
+    )
+)]
+pub(crate) async fn run_now(
+    State(state): State<AppState>,
+    config: Option<Extension<Arc<Config>>>,
+    headers: HeaderMap,
+) -> Result<(StatusCode, Json<RunStarted>), ApiFailure> {
+    state.access.require_origin(&headers)?;
+    let (tx, member) = access::workspace_operator(&state, &headers).await?;
+    tx.commit().await.map_err(access::unavailable)?;
+    let config = configured_for(config, &member.workspace_id).ok_or_else(hidden)?;
+    let client = schedule::client()
+        .map_err(|_| api_error(StatusCode::INTERNAL_SERVER_ERROR, "connector_unavailable"))?;
+    let id = schedule::claim_requested(&state.pool, &config, &member.member_id)
+        .await
+        .map_err(access::unavailable)?
+        .ok_or_else(|| api_error(StatusCode::CONFLICT, "google_cloud_run_in_progress"))?;
+    let pool = state.pool.clone();
+    tokio::spawn(async move { schedule::execute_logged(&pool, &config, &client, id).await });
+    Ok((
+        StatusCode::ACCEPTED,
+        Json(RunStarted {
+            access: member,
+            run_id: id.to_string(),
+        }),
+    ))
+}

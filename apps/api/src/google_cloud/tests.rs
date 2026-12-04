@@ -1,0 +1,891 @@
+//! Contract tests on hand-written Google responses: pass, fail and insufficient evidence for
+//! every test, paging, permission and API-disabled cases. No test calls Google.
+
+use std::{collections::HashMap, sync::Mutex};
+
+use chrono::{Duration, TimeZone, Utc};
+use serde_json::{Value, json};
+
+use super::{
+    Parameters, Scope,
+    collect::{self, Project},
+    routes::verify_with,
+    rules::{self, RULES},
+    source::{Fetch, Request, SourceError, TokenScope, list_all},
+};
+use crate::{
+    access::AccessPolicy,
+    connector_contract::{CheckResult, CoverageReason, CoverageState, Outcome, RuleIdentity},
+};
+
+const PROJECT: &str = "northwind-prod-421";
+const RM: &str = "https://cloudresourcemanager.googleapis.com/v3";
+const IAM: &str = "https://iam.googleapis.com/v1";
+const STORAGE: &str = "https://storage.googleapis.com/storage/v1";
+const COMPUTE: &str = "https://compute.googleapis.com/compute/v1";
+const SQL: &str = "https://sqladmin.googleapis.com/v1";
+const ACCOUNT: &str = "deploy@northwind-prod-421.iam.gserviceaccount.com";
+
+#[derive(Default)]
+struct Recorded {
+    responses: HashMap<String, Result<Value, SourceError>>,
+    requests: Mutex<Vec<Request>>,
+}
+
+impl Recorded {
+    fn set(&mut self, url: impl Into<String>, response: Result<Value, SourceError>) {
+        self.responses.insert(url.into(), response);
+    }
+
+    fn sent(&self) -> Vec<Request> {
+        self.requests.lock().unwrap().clone()
+    }
+}
+
+impl Fetch for Recorded {
+    async fn fetch(&self, request: Request) -> Result<Value, SourceError> {
+        let response = self
+            .responses
+            .get(request.url())
+            .cloned()
+            .unwrap_or(Err(SourceError::NotFound));
+        self.requests.lock().unwrap().push(request);
+        response
+    }
+}
+
+fn url(kind: &str) -> String {
+    match kind {
+        "project" => format!("{RM}/projects/{PROJECT}"),
+        "policy" => format!("{RM}/projects/{PROJECT}:getIamPolicy"),
+        "accounts" => format!("{IAM}/projects/{PROJECT}/serviceAccounts"),
+        "keys" => {
+            format!("{IAM}/projects/{PROJECT}/serviceAccounts/{ACCOUNT}/keys?keyTypes=USER_MANAGED")
+        }
+        "buckets" => format!("{STORAGE}/b?project={PROJECT}&projection=full"),
+        "networks" => format!("{COMPUTE}/projects/{PROJECT}/global/networks"),
+        "firewalls" => format!("{COMPUTE}/projects/{PROJECT}/global/firewalls"),
+        "sql" => format!("{SQL}/projects/{PROJECT}/instances"),
+        other => panic!("unknown fixture {other}"),
+    }
+}
+
+fn bucket_policy(bucket: &str) -> String {
+    format!("{STORAGE}/b/{bucket}/iam?optionsRequestedPolicyVersion=3")
+}
+
+fn now() -> chrono::DateTime<Utc> {
+    Utc.with_ymd_and_hms(2026, 12, 4, 12, 0, 0).unwrap()
+}
+
+/// A project where every test passes.
+fn compliant() -> Recorded {
+    let mut source = Recorded::default();
+    source.set(
+        url("project"),
+        Ok(json!({ "projectId": PROJECT, "displayName": "Northwind production" })),
+    );
+    source.set(
+        url("policy"),
+        Ok(json!({ "bindings": [
+            { "role": "roles/iam.securityReviewer", "members": ["serviceAccount:oc-reader@northwind-ops.iam.gserviceaccount.com"] },
+            { "role": "roles/storage.admin", "members": ["user:priya.shah@northwind.example"] }
+        ] })),
+    );
+    source.set(
+        url("accounts"),
+        Ok(json!({ "accounts": [{ "email": ACCOUNT }] })),
+    );
+    let fresh = (now() - Duration::days(10)).to_rfc3339();
+    source.set(
+        url("keys"),
+        Ok(json!({ "keys": [{ "name": format!("projects/{PROJECT}/serviceAccounts/{ACCOUNT}/keys/k1"), "validAfterTime": fresh }] })),
+    );
+    source.set(
+        url("buckets"),
+        Ok(json!({ "items": [{ "name": "northwind-invoices", "iamConfiguration": { "uniformBucketLevelAccess": { "enabled": true } } }] })),
+    );
+    source.set(
+        bucket_policy("northwind-invoices"),
+        Ok(json!({ "bindings": [{ "role": "roles/storage.objectViewer", "members": ["group:finance@northwind.example"] }] })),
+    );
+    source.set(
+        url("networks"),
+        Ok(json!({ "items": [{ "name": "production" }] })),
+    );
+    source.set(
+        url("firewalls"),
+        Ok(json!({ "items": [
+            { "name": "allow-ssh-from-office", "network": "global/networks/production", "direction": "INGRESS",
+              "sourceRanges": ["203.0.113.0/24"], "allowed": [{ "IPProtocol": "tcp", "ports": ["22"] }] },
+            { "name": "allow-https", "network": "global/networks/production", "direction": "INGRESS",
+              "sourceRanges": ["0.0.0.0/0"], "allowed": [{ "IPProtocol": "tcp", "ports": ["443"] }] }
+        ] })),
+    );
+    source.set(
+        url("sql"),
+        Ok(
+            json!({ "items": [{ "name": "orders", "settings": { "ipConfiguration": {
+            "ipv4Enabled": true, "sslMode": "ENCRYPTED_ONLY",
+            "authorizedNetworks": [{ "value": "203.0.113.10/32" }] } } }] }),
+        ),
+    );
+    source
+}
+
+fn project() -> Project {
+    Project {
+        id: PROJECT.into(),
+        name: "Northwind production".into(),
+    }
+}
+
+async fn run(source: &Recorded, parameters: &Parameters) -> Vec<CheckResult> {
+    let snapshot = collect::snapshot(source, project()).await;
+    rules::results(&snapshot, parameters, now(), now())
+}
+
+fn outcome_of(
+    results: &[CheckResult],
+    rule: RuleIdentity,
+) -> (Outcome, CoverageState, Vec<CoverageReason>) {
+    let result = results
+        .iter()
+        .find(|result| result.collection().rule.id == rule.id)
+        .unwrap();
+    (
+        result.outcome(),
+        result.collection().coverage.state(),
+        result.collection().coverage.reasons().to_vec(),
+    )
+}
+
+fn passed(results: &[CheckResult], rule: RuleIdentity) -> bool {
+    outcome_of(results, rule) == (Outcome::Passed, CoverageState::Complete, Vec::new())
+}
+
+fn failed(results: &[CheckResult], rule: RuleIdentity) -> bool {
+    outcome_of(results, rule).0 == Outcome::Failed
+}
+
+fn insufficient(results: &[CheckResult], rule: RuleIdentity, reason: CoverageReason) -> bool {
+    let (outcome, coverage, reasons) = outcome_of(results, rule);
+    outcome == Outcome::InsufficientEvidence
+        && coverage != CoverageState::Complete
+        && reasons.contains(&reason)
+}
+
+#[tokio::test]
+async fn a_compliant_project_passes_every_test_with_one_check_per_test() {
+    let results = run(&compliant(), &Parameters::default()).await;
+    assert_eq!(results.len(), RULES.len());
+    for rule in RULES {
+        assert!(passed(&results, *rule), "{} did not pass", rule.id);
+        let result = results
+            .iter()
+            .find(|r| r.collection().rule.id == rule.id)
+            .unwrap();
+        assert_eq!(result.collection().target.id, PROJECT);
+        assert_eq!(result.collection().target.name, "Northwind production");
+    }
+}
+
+#[tokio::test]
+async fn every_request_is_a_read() {
+    let source = compliant();
+    run(&source, &Parameters::default()).await;
+    let sent = source.sent();
+    assert!(!sent.is_empty());
+    assert!(sent.iter().all(Request::is_read));
+    assert!(
+        !Request::Read {
+            url: format!("{RM}/projects/{PROJECT}:setIamPolicy"),
+            body: json!({}),
+            scope: TokenScope::ReadOnly,
+        }
+        .is_read()
+    );
+}
+
+#[tokio::test]
+async fn basic_roles_fail_and_unreadable_policy_is_insufficient() {
+    let mut source = compliant();
+    source.set(
+        url("policy"),
+        Ok(json!({ "bindings": [{ "role": "roles/editor", "members": ["serviceAccount:123-compute@developer.gserviceaccount.com"] }] })),
+    );
+    assert!(failed(
+        &run(&source, &Parameters::default()).await,
+        rules::BASIC_ROLES
+    ));
+    source.set(url("policy"), Err(SourceError::PermissionDenied));
+    assert!(insufficient(
+        &run(&source, &Parameters::default()).await,
+        rules::BASIC_ROLES,
+        CoverageReason::MissingPermission
+    ));
+}
+
+#[tokio::test]
+async fn keys_older_than_the_limit_fail_and_the_limit_is_a_parameter() {
+    let mut source = compliant();
+    let old = (now() - Duration::days(120)).to_rfc3339();
+    source.set(
+        url("keys"),
+        Ok(json!({ "keys": [{ "name": "projects/p/serviceAccounts/a/keys/old", "validAfterTime": old }] })),
+    );
+    assert!(failed(
+        &run(&source, &Parameters::default()).await,
+        rules::KEYS_ROTATED
+    ));
+    let longer = Parameters {
+        max_key_age_days: 180,
+        ..Parameters::default()
+    };
+    assert!(passed(&run(&source, &longer).await, rules::KEYS_ROTATED));
+    source.set(url("keys"), Err(SourceError::PermissionDenied));
+    assert!(insufficient(
+        &run(&source, &Parameters::default()).await,
+        rules::KEYS_ROTATED,
+        CoverageReason::MissingPermission
+    ));
+}
+
+#[tokio::test]
+async fn public_buckets_fail_unless_listed_and_an_unread_policy_never_passes() {
+    let mut source = compliant();
+    source.set(
+        bucket_policy("northwind-invoices"),
+        Ok(json!({ "bindings": [{ "role": "roles/storage.objectViewer", "members": ["allUsers"] }] })),
+    );
+    assert!(failed(
+        &run(&source, &Parameters::default()).await,
+        rules::BUCKET_NOT_PUBLIC
+    ));
+    let listed = Parameters {
+        intentionally_public_buckets: vec!["northwind-invoices".into()],
+        ..Parameters::default()
+    };
+    assert!(passed(
+        &run(&source, &listed).await,
+        rules::BUCKET_NOT_PUBLIC
+    ));
+    source.set(
+        bucket_policy("northwind-invoices"),
+        Err(SourceError::PermissionDenied),
+    );
+    let results = run(&source, &Parameters::default()).await;
+    assert!(insufficient(
+        &results,
+        rules::BUCKET_NOT_PUBLIC,
+        CoverageReason::MissingPermission
+    ));
+    assert_eq!(
+        outcome_of(&results, rules::BUCKET_NOT_PUBLIC).1,
+        CoverageState::Partial
+    );
+}
+
+#[tokio::test]
+async fn a_public_acl_fails_even_when_another_bucket_policy_is_unread() {
+    let mut source = compliant();
+    source.set(
+        url("buckets"),
+        Ok(json!({ "items": [
+            { "name": "northwind-invoices", "iamConfiguration": { "uniformBucketLevelAccess": { "enabled": true } } },
+            { "name": "northwind-site", "acl": [{ "entity": "allUsers", "role": "READER" }],
+              "iamConfiguration": { "uniformBucketLevelAccess": { "enabled": false } } }
+        ] })),
+    );
+    source.set(
+        bucket_policy("northwind-invoices"),
+        Err(SourceError::RateLimited),
+    );
+    source.set(
+        bucket_policy("northwind-site"),
+        Ok(json!({ "bindings": [] })),
+    );
+    let results = run(&source, &Parameters::default()).await;
+    let (outcome, coverage, reasons) = outcome_of(&results, rules::BUCKET_NOT_PUBLIC);
+    assert_eq!(outcome, Outcome::Failed);
+    assert_eq!(coverage, CoverageState::Partial);
+    assert_eq!(reasons, vec![CoverageReason::RateLimit]);
+    assert!(failed(&results, rules::BUCKET_UNIFORM_ACCESS));
+}
+
+#[tokio::test]
+async fn uniform_access_off_fails_and_an_unlisted_project_is_insufficient() {
+    let mut source = compliant();
+    source.set(
+        url("buckets"),
+        Ok(json!({ "items": [{ "name": "northwind-invoices" }] })),
+    );
+    assert!(failed(
+        &run(&source, &Parameters::default()).await,
+        rules::BUCKET_UNIFORM_ACCESS
+    ));
+    source.set(url("buckets"), Err(SourceError::ApiDisabled));
+    let results = run(&source, &Parameters::default()).await;
+    assert!(insufficient(
+        &results,
+        rules::BUCKET_UNIFORM_ACCESS,
+        CoverageReason::SourceUnavailable
+    ));
+    assert!(insufficient(
+        &results,
+        rules::BUCKET_NOT_PUBLIC,
+        CoverageReason::SourceUnavailable
+    ));
+}
+
+#[tokio::test]
+async fn the_default_network_fails_and_a_disabled_compute_api_is_insufficient() {
+    let mut source = compliant();
+    source.set(
+        url("networks"),
+        Ok(json!({ "items": [{ "name": "production" }, { "name": "default" }] })),
+    );
+    assert!(failed(
+        &run(&source, &Parameters::default()).await,
+        rules::NO_DEFAULT_NETWORK
+    ));
+    source.set(url("networks"), Err(SourceError::ApiDisabled));
+    source.set(url("firewalls"), Err(SourceError::ApiDisabled));
+    let results = run(&source, &Parameters::default()).await;
+    for rule in [
+        rules::NO_DEFAULT_NETWORK,
+        rules::NO_PUBLIC_SSH,
+        rules::NO_PUBLIC_RDP,
+    ] {
+        assert!(
+            insufficient(&results, rule, CoverageReason::SourceUnavailable),
+            "{}",
+            rule.id
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_second_page_is_read_and_a_repeated_page_token_is_a_gap() {
+    let mut source = compliant();
+    source.set(
+        url("networks"),
+        Ok(json!({ "items": [{ "name": "production" }], "nextPageToken": "page-2" })),
+    );
+    source.set(
+        format!("{}?pageToken=page-2", url("networks")),
+        Ok(json!({ "items": [{ "name": "default" }] })),
+    );
+    assert!(failed(
+        &run(&source, &Parameters::default()).await,
+        rules::NO_DEFAULT_NETWORK
+    ));
+    source.set(
+        format!("{}?pageToken=page-2", url("networks")),
+        Ok(json!({ "items": [{ "name": "staging" }], "nextPageToken": "page-2" })),
+    );
+    assert!(insufficient(
+        &run(&source, &Parameters::default()).await,
+        rules::NO_DEFAULT_NETWORK,
+        CoverageReason::PaginationGap
+    ));
+    let listing = list_all(&source, &url("networks"), "items", TokenScope::ReadOnly).await;
+    assert_eq!(listing.items.len(), 2);
+    assert_eq!(listing.gaps, vec![SourceError::PaginationGap]);
+}
+
+fn firewall(rule: Value) -> Recorded {
+    let mut source = compliant();
+    source.set(url("firewalls"), Ok(json!({ "items": [rule] })));
+    source
+}
+
+#[tokio::test]
+async fn ssh_and_rdp_open_to_the_internet_fail() {
+    let ssh = firewall(
+        json!({ "name": "allow-ssh", "network": "global/networks/production",
+        "sourceRanges": ["0.0.0.0/0"], "allowed": [{ "IPProtocol": "tcp", "ports": ["20-25"] }] }),
+    );
+    let results = run(&ssh, &Parameters::default()).await;
+    assert!(failed(&results, rules::NO_PUBLIC_SSH));
+    assert!(passed(&results, rules::NO_PUBLIC_RDP));
+    let rdp = firewall(json!({ "name": "allow-rdp", "direction": "INGRESS",
+        "sourceRanges": ["0.0.0.0/0"], "allowed": [{ "IPProtocol": "17", "ports": ["3389"] }] }));
+    assert!(failed(
+        &run(&rdp, &Parameters::default()).await,
+        rules::NO_PUBLIC_RDP
+    ));
+    let all = firewall(
+        json!({ "name": "allow-all", "sourceRanges": ["0.0.0.0/0"], "allowed": [{ "IPProtocol": "all" }] }),
+    );
+    let results = run(&all, &Parameters::default()).await;
+    assert!(failed(&results, rules::NO_PUBLIC_SSH));
+    assert!(failed(&results, rules::NO_PUBLIC_RDP));
+}
+
+#[tokio::test]
+async fn disabled_egress_and_private_rules_do_not_fail_and_ranges_are_a_parameter() {
+    for rule in [
+        json!({ "name": "off", "disabled": true, "sourceRanges": ["0.0.0.0/0"], "allowed": [{ "IPProtocol": "tcp", "ports": ["22"] }] }),
+        json!({ "name": "out", "direction": "EGRESS", "destinationRanges": ["0.0.0.0/0"], "allowed": [{ "IPProtocol": "tcp", "ports": ["22"] }] }),
+        json!({ "name": "office", "sourceRanges": ["10.0.0.0/8"], "allowed": [{ "IPProtocol": "tcp" }] }),
+    ] {
+        assert!(passed(
+            &run(&firewall(rule), &Parameters::default()).await,
+            rules::NO_PUBLIC_SSH
+        ));
+    }
+    let ipv6 = firewall(
+        json!({ "name": "v6", "sourceRanges": ["::/0"], "allowed": [{ "IPProtocol": "tcp", "ports": ["22"] }] }),
+    );
+    assert!(passed(
+        &run(&ipv6, &Parameters::default()).await,
+        rules::NO_PUBLIC_SSH
+    ));
+    let both = Parameters {
+        public_source_ranges: vec!["0.0.0.0/0".into(), "::/0".into()],
+        ..Parameters::default()
+    };
+    assert!(failed(&run(&ipv6, &both).await, rules::NO_PUBLIC_SSH));
+}
+
+#[tokio::test]
+async fn open_and_unencrypted_sql_instances_fail_and_a_missing_permission_is_insufficient() {
+    let mut source = compliant();
+    source.set(
+        url("sql"),
+        Ok(json!({ "items": [
+            { "name": "orders", "settings": { "ipConfiguration": { "sslMode": "ALLOW_UNENCRYPTED_AND_ENCRYPTED",
+              "authorizedNetworks": [{ "value": "0.0.0.0/0" }] } } },
+            { "name": "legacy", "settings": { "ipConfiguration": { "requireSsl": true } } }
+        ] })),
+    );
+    let results = run(&source, &Parameters::default()).await;
+    assert!(failed(&results, rules::SQL_NOT_OPEN));
+    assert!(failed(&results, rules::SQL_SSL_ENFORCED));
+    source.set(
+        url("sql"),
+        Ok(json!({ "items": [{ "name": "legacy", "settings": { "ipConfiguration": { "sslMode": "SSL_MODE_UNSPECIFIED", "requireSsl": true } } }] })),
+    );
+    assert!(passed(
+        &run(&source, &Parameters::default()).await,
+        rules::SQL_SSL_ENFORCED
+    ));
+    source.set(url("sql"), Err(SourceError::PermissionDenied));
+    let results = run(&source, &Parameters::default()).await;
+    assert!(insufficient(
+        &results,
+        rules::SQL_NOT_OPEN,
+        CoverageReason::MissingPermission
+    ));
+    assert!(insufficient(
+        &results,
+        rules::SQL_SSL_ENFORCED,
+        CoverageReason::MissingPermission
+    ));
+}
+
+#[tokio::test]
+async fn an_unreadable_project_leaves_every_test_unproven() {
+    let source = Recorded::default();
+    let results = run(&source, &Parameters::default()).await;
+    assert_eq!(results.len(), RULES.len());
+    for result in &results {
+        assert_eq!(
+            result.outcome(),
+            Outcome::InsufficientEvidence,
+            "{}",
+            result.collection().rule.id
+        );
+        assert_eq!(result.collection().coverage.state(), CoverageState::Unknown);
+    }
+    let unread = rules::unread(&project(), SourceError::PermissionDenied, now(), now());
+    assert!(
+        unread
+            .iter()
+            .all(|result| result.outcome() == Outcome::InsufficientEvidence)
+    );
+}
+
+#[tokio::test]
+async fn the_organization_walk_reads_projects_in_folders_across_pages() {
+    let mut source = Recorded::default();
+    source.set(
+        format!("{RM}/projects?parent=organizations/1234"),
+        Ok(json!({ "projects": [{ "projectId": "northwind-ops-1", "displayName": "Ops", "state": "ACTIVE" }], "nextPageToken": "t" })),
+    );
+    source.set(
+        format!("{RM}/projects?parent=organizations/1234&pageToken=t"),
+        Ok(json!({ "projects": [{ "projectId": "northwind-old-2", "state": "DELETE_REQUESTED" }] })),
+    );
+    source.set(
+        format!("{RM}/folders?parent=organizations/1234"),
+        Ok(json!({ "folders": [{ "name": "folders/77", "state": "ACTIVE" }] })),
+    );
+    source.set(
+        format!("{RM}/projects?parent=folders/77"),
+        Ok(json!({ "projects": [{ "projectId": "northwind-prod-421", "displayName": "Northwind production" }] })),
+    );
+    source.set(format!("{RM}/folders?parent=folders/77"), Ok(json!({})));
+    let listed = collect::projects(&source, &Scope::Organization("1234".into())).await;
+    let ids: Vec<&str> = listed.projects.iter().map(|p| p.id.as_str()).collect();
+    assert_eq!(ids, vec!["northwind-ops-1", "northwind-prod-421"]);
+    assert!(listed.gaps.is_empty());
+    source.set(
+        format!("{RM}/folders?parent=folders/77"),
+        Err(SourceError::PermissionDenied),
+    );
+    let listed = collect::projects(&source, &Scope::Organization("1234".into())).await;
+    assert_eq!(listed.gaps, vec![SourceError::PermissionDenied]);
+}
+
+#[tokio::test]
+async fn verify_names_each_missing_permission_per_project() {
+    let mut source = compliant();
+    let granted: Vec<&str> = rules::permissions()
+        .into_iter()
+        .filter(|permission| *permission != "cloudsql.instances.list")
+        .collect();
+    source.set(
+        format!("{RM}/projects/{PROJECT}:testIamPermissions"),
+        Ok(json!({ "permissions": granted })),
+    );
+    let (projects, complete) = verify_with(&source, &Scope::Projects(vec![PROJECT.into()])).await;
+    assert!(complete);
+    let value = serde_json::to_value(&projects).unwrap();
+    assert_eq!(value[0]["reachable"], true);
+    assert_eq!(
+        value[0]["missingPermissions"],
+        json!(["cloudsql.instances.list"])
+    );
+    assert_eq!(value[0]["projectName"], "Northwind production");
+    assert!(source.sent().iter().all(Request::is_read));
+}
+
+#[test]
+fn every_rule_is_read_only_and_in_the_catalog() {
+    for rule in RULES {
+        assert!(
+            rule.permissions
+                .iter()
+                .all(|permission| permission.ends_with(".list")
+                    || permission.ends_with(".getIamPolicy")),
+            "{} asks for more than a read",
+            rule.id
+        );
+        assert!(
+            crate::test_catalog::rule_of(rule.version).is_some(),
+            "{}",
+            rule.id
+        );
+    }
+}
+
+fn configure(
+    pairs: &[(&str, &str)],
+    shared_oidc: bool,
+    public_demo: bool,
+) -> std::io::Result<bool> {
+    let policy = AccessPolicy::new("http://localhost:3000", public_demo, public_demo).unwrap();
+    let map: HashMap<String, String> = pairs
+        .iter()
+        .map(|(key, value)| ((*key).to_owned(), (*value).to_owned()))
+        .collect();
+    super::Config::from_settings(&policy, shared_oidc, |key| map.get(key).cloned())
+        .map(|config| config.is_some())
+}
+
+fn settings(pairs: &[(&str, &str)]) -> std::io::Result<bool> {
+    configure(pairs, true, false)
+}
+
+#[test]
+fn google_cloud_refuses_to_configure_without_shared_sign_in_or_in_public_demo_mode() {
+    let pairs = [
+        ("WORKSPACE", "northwind"),
+        ("PROJECTS", "northwind-prod-421"),
+        (
+            "SERVICE_ACCOUNT",
+            "oc-reader@northwind-ops.iam.gserviceaccount.com",
+        ),
+        ("INTERVAL_HOURS", "24"),
+    ];
+    assert!(configure(&pairs, true, false).unwrap());
+    assert!(configure(&pairs, false, false).is_err());
+    assert!(configure(&pairs, true, true).is_err());
+    assert!(!configure(&[], false, true).unwrap());
+}
+
+#[test]
+fn settings_need_one_scope_one_credential_and_an_interval() {
+    let base = [
+        ("WORKSPACE", "northwind"),
+        (
+            "SERVICE_ACCOUNT",
+            "oc-reader@northwind-ops.iam.gserviceaccount.com",
+        ),
+        ("INTERVAL_HOURS", "24"),
+    ];
+    assert!(!settings(&[]).unwrap());
+    let with = |extra: &[(&'static str, &'static str)]| {
+        let mut pairs = base.to_vec();
+        pairs.extend_from_slice(extra);
+        settings(&pairs)
+    };
+    assert!(with(&[("PROJECTS", "northwind-prod-421, northwind-ops-1")]).unwrap());
+    assert!(with(&[("ORGANIZATION_ID", "1234567890")]).unwrap());
+    assert!(with(&[("PROJECTS", "northwind-prod-421"), ("ORGANIZATION_ID", "1")]).is_err());
+    assert!(with(&[("PROJECTS", "Not_A_Project")]).is_err());
+    assert!(with(&[]).is_err());
+    assert!(
+        with(&[
+            ("PROJECTS", "northwind-prod-421"),
+            ("CREDENTIALS_FILE", "/run/secrets/gcp.json")
+        ])
+        .is_err()
+    );
+    assert!(
+        settings(&[
+            ("WORKSPACE", "northwind"),
+            ("PROJECTS", "northwind-prod-421"),
+            (
+                "SERVICE_ACCOUNT",
+                "oc-reader@northwind-ops.iam.gserviceaccount.com"
+            ),
+            ("INTERVAL_HOURS", "0"),
+        ])
+        .is_err()
+    );
+    assert!(
+        settings(&[
+            ("WORKSPACE", "demo"),
+            ("PROJECTS", "northwind-prod-421"),
+            (
+                "SERVICE_ACCOUNT",
+                "oc-reader@northwind-ops.iam.gserviceaccount.com"
+            ),
+            ("INTERVAL_HOURS", "24"),
+        ])
+        .is_err()
+    );
+}
+
+mod routes {
+    use std::sync::Arc;
+
+    use axum::{
+        Extension,
+        extract::State,
+        http::{HeaderMap, StatusCode, header},
+    };
+    use sqlx::PgPool;
+
+    use super::{PROJECT, compliant};
+    use crate::{
+        AppState,
+        access::{self, AccessPolicy, Role},
+        google_cloud::{
+            Config, Parameters, Scope,
+            auth::Credentials,
+            routes::{read, run_now, verify},
+            run, schedule,
+        },
+    };
+
+    const DATABASE: &str = "OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL";
+    const ORIGIN: &str = "http://localhost:3000";
+
+    async fn session(pool: &PgPool, workspace: &str, member: &str, role: Role) -> HeaderMap {
+        let mut tx = pool.begin().await.unwrap();
+        access::grant(&mut tx, workspace, member, role, None)
+            .await
+            .unwrap();
+        let token = access::random_token().unwrap();
+        let digest = access::digest_token(&token).unwrap();
+        sqlx::query("INSERT INTO sessions(digest, workspace_id, member_id) VALUES ($1, $2, $3)")
+            .bind(digest.as_slice())
+            .bind(workspace)
+            .bind(member)
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+        let mut headers = HeaderMap::new();
+        headers.insert(
+            header::COOKIE,
+            format!("oc_loopback_session={token}").parse().unwrap(),
+        );
+        headers.insert(header::ORIGIN, ORIGIN.parse().unwrap());
+        headers
+    }
+
+    fn without_origin(headers: &HeaderMap) -> HeaderMap {
+        let mut headers = headers.clone();
+        headers.remove(header::ORIGIN);
+        headers
+    }
+
+    #[tokio::test]
+    #[ignore = "requires OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL for disposable PostgreSQL"]
+    async fn only_the_workspace_operator_reads_verifies_and_runs_and_results_show_per_project() {
+        let pool = PgPool::connect(&std::env::var(DATABASE).unwrap())
+            .await
+            .unwrap();
+        crate::MIGRATIONS.run(&pool).await.unwrap();
+        let state = AppState {
+            pool: pool.clone(),
+            access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+            github: None,
+            oidc: None,
+            evidence_store: None,
+        };
+        let workspace = access::random_token().unwrap();
+        let other = access::random_token().unwrap();
+        let operator = session(&pool, &workspace, "priya", Role::Operator).await;
+        let reviewer = session(&pool, &workspace, "omar", Role::Reviewer).await;
+        let tester = session(&pool, &workspace, "lena", Role::Tester).await;
+        let foreign = session(&pool, &other, "sam", Role::Operator).await;
+        let config = Arc::new(Config {
+            workspace: workspace.clone(),
+            scope: Scope::Projects(vec![PROJECT.into()]),
+            credentials: Credentials::KeyFile("/nonexistent/open-compliance-gcp.json".into()),
+            interval_hours: 24,
+            parameters: Parameters::default(),
+        });
+        let with = || Some(Extension(config.clone()));
+
+        for refused in [&reviewer, &tester] {
+            let status =
+                |result: Result<_, (StatusCode, _)>| result.err().map(|(status, _)| status);
+            assert_eq!(
+                status(
+                    read(State(state.clone()), with(), refused.clone())
+                        .await
+                        .map(|_| ())
+                ),
+                Some(StatusCode::NOT_FOUND)
+            );
+            assert_eq!(
+                status(
+                    verify(State(state.clone()), with(), refused.clone())
+                        .await
+                        .map(|_| ())
+                ),
+                Some(StatusCode::NOT_FOUND)
+            );
+            assert_eq!(
+                status(
+                    run_now(State(state.clone()), with(), refused.clone())
+                        .await
+                        .map(|_| ())
+                ),
+                Some(StatusCode::NOT_FOUND)
+            );
+        }
+        // Another workspace's operator sees no connection and cannot act on it.
+        let seen = read(State(state.clone()), with(), foreign.clone())
+            .await
+            .ok()
+            .unwrap()
+            .0;
+        let seen = serde_json::to_value(&seen).unwrap();
+        assert_eq!(seen["configured"], false);
+        assert!(
+            verify(State(state.clone()), with(), foreign.clone())
+                .await
+                .is_err_and(|(status, _)| status == StatusCode::NOT_FOUND)
+        );
+        assert!(
+            run_now(State(state.clone()), with(), foreign.clone())
+                .await
+                .is_err_and(|(status, _)| status == StatusCode::NOT_FOUND)
+        );
+        // Writes need the application origin.
+        assert!(
+            verify(State(state.clone()), with(), without_origin(&operator))
+                .await
+                .is_err_and(|(status, _)| status == StatusCode::FORBIDDEN)
+        );
+        assert!(
+            run_now(State(state.clone()), with(), without_origin(&operator))
+                .await
+                .is_err_and(|(status, _)| status == StatusCode::FORBIDDEN)
+        );
+        // Not configured for this deployment.
+        let unconfigured = serde_json::to_value(
+            read(State(state.clone()), None, operator.clone())
+                .await
+                .ok()
+                .unwrap()
+                .0,
+        )
+        .unwrap();
+        assert_eq!(unconfigured["configured"], false);
+
+        // A scheduled run records one check per test for the project.
+        let id = schedule::claim_due(&pool, &config).await.unwrap().unwrap();
+        assert_eq!(schedule::claim_due(&pool, &config).await.unwrap(), None);
+        let summary = run::collect_and_record(&pool, &config, &compliant())
+            .await
+            .unwrap();
+        assert!(summary.complete());
+        run::finish(&pool, &config, id, &summary).await.unwrap();
+        let view = serde_json::to_value(
+            read(State(state.clone()), with(), operator.clone())
+                .await
+                .ok()
+                .unwrap()
+                .0,
+        )
+        .unwrap();
+        assert_eq!(view["configured"], true);
+        assert_eq!(view["health"], "verified");
+        assert_eq!(view["lastRun"]["complete"], true);
+        assert_eq!(view["projects"][0]["projectId"], PROJECT);
+        let tests = view["projects"][0]["tests"].as_array().unwrap();
+        assert_eq!(tests.len(), crate::google_cloud::rules::RULES.len());
+        assert!(tests.iter().all(|test| test["result"] == "passed"));
+
+        // A credential that cannot be read leaves every test unproven and revokes health.
+        let id = schedule::claim_requested(&pool, &config, "priya")
+            .await
+            .unwrap()
+            .unwrap();
+        let client = schedule::client().unwrap();
+        let summary = run::execute(&pool, &config, &client, id).await.unwrap();
+        assert!(summary.refused);
+        let view = serde_json::to_value(
+            read(State(state.clone()), with(), operator.clone())
+                .await
+                .ok()
+                .unwrap()
+                .0,
+        )
+        .unwrap();
+        assert_eq!(view["health"], "revoked");
+        assert_eq!(view["lastRun"]["requested"], true);
+        let tests = view["projects"][0]["tests"].as_array().unwrap();
+        assert!(
+            tests
+                .iter()
+                .all(|test| test["result"] == "insufficient_evidence")
+        );
+        assert!(
+            tests
+                .iter()
+                .all(|test| test["coverageReasons"] == serde_json::json!(["missing_permission"]))
+        );
+
+        // Run now refuses while a run is in progress.
+        sqlx::query("INSERT INTO google_cloud_runs (workspace_id) VALUES ($1)")
+            .bind(&workspace)
+            .execute(&pool)
+            .await
+            .unwrap();
+        assert!(
+            run_now(State(state.clone()), with(), operator.clone())
+                .await
+                .is_err_and(|(status, _)| status == StatusCode::CONFLICT)
+        );
+    }
+}
