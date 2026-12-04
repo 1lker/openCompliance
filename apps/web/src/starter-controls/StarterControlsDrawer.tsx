@@ -4,7 +4,6 @@ import { CheckboxList, CheckboxListItem } from "@astryxdesign/core/CheckboxList"
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { FileInput } from "@astryxdesign/core/FileInput";
 import { HStack } from "@astryxdesign/core/HStack";
-import { Link } from "@astryxdesign/core/Link";
 import { List, ListItem } from "@astryxdesign/core/List";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
@@ -12,27 +11,29 @@ import { Skeleton } from "@astryxdesign/core/Skeleton";
 import { Step, Stepper } from "@astryxdesign/core/Stepper";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { ApiError, WorkspaceAccess } from "../api";
+import { ApiError, type WorkspaceAccess } from "../api";
 import { AssignmentMemberSelector } from "../assignment-members/AssignmentMemberSelector";
-import { listAssignmentMembers } from "../assignment-members/transport";
 import { evidenceLabel } from "../controls/evidenceType";
 import { ControlApiError } from "../controls/transport";
 import { ActivateFrameworksDialog } from "../framework-packs/ActivateFrameworksDialog";
-import { FrameworkCoverage } from "../framework-packs/FrameworkCoverage";
 import { problemText } from "../framework-packs/ImportPackDrawer";
-import { packHref } from "../framework-packs/pack-display";
-import { activatePacks, listPacks, newRequestId, type PackSummary } from "../framework-packs/transport";
-import { useIsNarrow } from "../framework-packs/useFrameworkPacks";
+import { packKeys, packsQuery } from "../framework-packs/queries";
+import { activatePacks, newRequestId, packKey, parsePackKey, type PackSummary } from "../framework-packs/transport";
+import { isScopeFailure, useIsNarrow } from "../framework-packs/useFrameworkPacks";
 import { bounded } from "../program-scope/useScopeRecords";
+import { workspaceHref } from "../routes/paths";
+import { libraryQuery, ownerQuery, starterKeys } from "./queries";
+import { STARTER_STEPS, parseStarterStep, starterSearch, type StarterStep } from "./starterRoute";
+import { StarterReview } from "./StarterReview";
 import {
-  adopt, applyMappingUpdate, importControlList, libraryPackKey, offeredEntries, readLibrary,
+  adopt, applyMappingUpdate, importControlList, libraryPackKey, offeredEntries,
   type ControlListFormat, type ControlListProblem, type MappingUpdate, type OfferedEntry, type StarterLibrary,
 } from "./transport";
 import "./starter-controls.css";
 import { useActionToast } from "../ui/feedback";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
-import { Person, type PersonRecord } from "../ui/Person";
 
 type Mode = "starter" | "import";
 
@@ -49,11 +50,8 @@ const listProblemText: Record<ControlListProblem["code"], string> = {
   malformed_row: "Row does not have the title, objective, scope, review interval and requirements columns",
 };
 
-const steps = ["Frameworks", "Controls", "Owner", "Review"] as const;
-const CONTROLS_STEP = 1;
-const OWNER_STEP = 2;
-const REVIEW_STEP = 3;
-const CONTROLS_SEARCH = "?view=controls";
+const stepLabels: Record<StarterStep, string> = { frameworks: "Frameworks", controls: "Controls", owner: "Owner", review: "Review" };
+const FIRST_STEP: StarterStep = "frameworks";
 
 /** Conflicts that a retry with the same request cannot clear: the library or workspace moved on. */
 const staleSelection: Record<string, string> = {
@@ -83,85 +81,85 @@ function CodeGroups({ groups }: { groups: CodeGroup[] }) {
   ));
 }
 
-type Created = { count: number; ownerMemberId: string; packKeys: string[] };
+type Created = { count: number; packKeys: string[] };
 
-export default function StarterControlsDrawer({ access, isOpen, onClose, onScopeFailure, onAccessChange, onNavigateSearch, onAdopted }: {
+/**
+ * The starter controls flow: choose and activate frameworks, choose the controls, choose the owner, then review
+ * what was added. It is open while the URL carries `starter`, so a link, a reload and Back reach it, and the value
+ * names the step it opens on. Moving between steps changes no URL: every address change re-verifies the session and
+ * rebuilds the screen, which would drop what was chosen.
+ */
+export default function StarterControlsDrawer({ access, search, onNavigateSearch, onAccessChange }: {
   access: WorkspaceAccess;
-  isOpen: boolean;
-  onClose: () => void;
-  onScopeFailure: (failure: unknown) => boolean;
-  onAccessChange: (error?: ApiError) => void;
-  /** Moves to another view of the workspace, as the Review step's `Open controls` does. */
+  /** The current view's search; the flow is open when it carries the `starter` parameter. */
+  search: string;
   onNavigateSearch: (nextSearch: string, options?: { replace?: boolean }) => void;
-  /** Runs once the controls exist, so the screen behind the drawer can read them. */
-  onAdopted?: () => void;
+  onAccessChange: (error?: ApiError) => void;
 }) {
+  const requested = parseStarterStep(search);
+  const isOpen = requested !== undefined;
+  const [current, setCurrent] = useState<StarterStep>(requested ?? FIRST_STEP);
   const narrow = useIsNarrow();
   const toast = useActionToast();
+  const queryClient = useQueryClient();
   const [mode, setMode] = useState<Mode>("starter");
-  const [library, setLibrary] = useState<StarterLibrary>();
-  const [loadFailed, setLoadFailed] = useState(false);
-  const [attempt, setAttempt] = useState(0);
-  const [step, setStep] = useState(0);
   const [packs, setPacks] = useState<string[]>([]);
-  const [entryIds, setEntryIds] = useState<string[]>([]);
+  const [entryIds, setEntryIds] = useState<string[]>();
   const [owner, setOwner] = useState(access.memberId);
   const [format, setFormat] = useState<ControlListFormat>("csv");
   const [file, setFile] = useState<File | null>(null);
   const [problems, setProblems] = useState<ControlListProblem[]>([]);
-  const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [reviewingMappings, setReviewingMappings] = useState(false);
   const [updateIds, setUpdateIds] = useState<string[]>([]);
   const [confirmingActivation, setConfirmingActivation] = useState(false);
-  const [activationError, setActivationError] = useState("");
-  const [justActivated, setJustActivated] = useState<string[]>([]);
   const [created, setCreated] = useState<Created>();
-  const [coverage, setCoverage] = useState<PackSummary[]>([]);
-  const [ownerPerson, setOwnerPerson] = useState<PersonRecord>();
   const requestId = useRef(newRequestId());
   const updateRequestIds = useRef(new Map<string, string>());
   const activationRequestIds = useRef(new Map<string, string>());
   const seeded = useRef(false);
-  const lifetime = useRef<AbortController | null>(null);
 
-  useEffect(() => {
-    if (!isOpen) return;
-    const controller = new AbortController();
-    lifetime.current = controller;
-    setLoadFailed(false);
-    readLibrary(access, bounded(controller.signal))
-      .then((loaded) => {
-        setLibrary(loaded);
-        // The frameworks that are active when the drawer opens start chosen; a reload keeps what was chosen since.
-        if (!seeded.current) {
-          seeded.current = true;
-          setPacks(loaded.packs.filter((pack) => pack.active).map(libraryPackKey));
-        }
-        setUpdateIds(loaded.mappingUpdates.map((update) => update.controlId));
-        if (loaded.mappingUpdates.length === 0) setReviewingMappings(false);
-      })
-      .catch((failure) => {
-        if (controller.signal.aborted || onScopeFailure(failure)) return;
-        setLoadFailed(true);
-      });
-    return () => controller.abort();
-  }, [access, isOpen, onScopeFailure, attempt]);
+  const libraryRead = useQuery({ ...libraryQuery(access), enabled: isOpen });
+  const library = libraryRead.data;
+  const ownerRead = useQuery({ ...ownerQuery(access, owner), enabled: isOpen && owner !== "" });
+  const coverageRead = useQuery({ ...packsQuery(access), enabled: requested === "review" });
 
-  // The owner is shown by name, in the picker before it opens and in the review.
+  /** A workspace that no longer allows this view hands the person to the shared access path. Returns whether it did. */
+  function rejectScope(failure: unknown) {
+    if (!isScopeFailure(failure)) return false;
+    onAccessChange(failure instanceof ApiError ? failure : undefined);
+    return true;
+  }
+
+  const scopeFailure = libraryRead.error && isScopeFailure(libraryRead.error) ? libraryRead.error : undefined;
+  const failureHandler = useRef(onAccessChange);
+  failureHandler.current = onAccessChange;
   useEffect(() => {
-    if (!isOpen || !owner) return;
-    const controller = new AbortController();
-    listAssignmentMembers({ workspaceId: access.workspaceId, memberId: access.memberId, role: "operator", prefix: owner }, controller.signal)
-      .then((page) => {
-        const member = page.members?.find((candidate) => candidate.memberId === owner);
-        setOwnerPerson(member ? { id: member.memberId, displayName: member.displayName } : undefined);
-      })
-      .catch(() => setOwnerPerson(undefined));
-    return () => controller.abort();
-  }, [access, isOpen, owner]);
+    if (scopeFailure) failureHandler.current(scopeFailure instanceof ApiError ? scopeFailure : undefined);
+  }, [scopeFailure]);
+
+  // Each time the flow opens it starts on the step the URL names.
+  useEffect(() => {
+    if (isOpen) setCurrent(requested);
+  }, [isOpen, requested]);
+
+  // The frameworks that are active when the flow opens start chosen, and so is the one a requirement view opened it from.
+  useEffect(() => {
+    if (!isOpen) {
+      seeded.current = false;
+      return;
+    }
+    if (!library || seeded.current) return;
+    seeded.current = true;
+    const opened = parsePackKey(new URLSearchParams(search).get("pack"));
+    const start = opened?.origin === "shipped" ? libraryPackKey(opened) : undefined;
+    const chosen = library.packs.filter((pack) => pack.active || libraryPackKey(pack) === start).map(libraryPackKey);
+    setPacks(chosen);
+    setUpdateIds(library.mappingUpdates.map((update) => update.controlId));
+  }, [isOpen, library, search]);
 
   const offered = useMemo(() => (library ? offeredEntries(library, packs) : []), [library, packs]);
+  const selectedIds = entryIds ?? offered.filter((entry) => entry.status !== "not_adopted").map((entry) => entry.id);
   const chosenPacks = library?.packs.filter((pack) => packs.includes(libraryPackKey(pack))) ?? [];
   const toActivate = chosenPacks.filter((pack) => !pack.active);
   const adoptedCount = library?.entries.filter((entry) => entry.status === "adopted").length ?? 0;
@@ -171,37 +169,41 @@ export default function StarterControlsDrawer({ access, isOpen, onClose, onScope
     ? [...new Set(mappingUpdates.flatMap((update) => groupCodes(library, update.requirements).map((group) => group.name)))]
     : [];
 
+  // A step past the first needs a chosen framework: a link to it before one is chosen starts at the first step.
+  const step: StarterStep = current !== FIRST_STEP && library && chosenPacks.length === 0 ? FIRST_STEP : current;
+  const stepIndex = STARTER_STEPS.indexOf(step);
+
   function changed() {
     requestId.current = newRequestId();
     setError("");
   }
 
+  function goTo(next: StarterStep) {
+    setCurrent(next);
+  }
+
+  /** Leaves the flow. `viewedControls` is set when the person goes on to the controls themselves. */
   function close(options: { viewedControls?: boolean } = {}) {
-    if (created && !options.viewedControls) toast.done(`${created.count} controls created from the starter set.`, { href: CONTROLS_SEARCH.replace("?", "/?") });
-    setStep(0);
+    if (created && !options.viewedControls) {
+      toast.done(`${created.count === 1 ? "1 control" : `${created.count} controls`} created from the starter set.`, { href: workspaceHref("controls") });
+    }
     setReviewingMappings(false);
     setProblems([]);
     setFile(null);
     setError("");
-    setActivationError("");
-    setJustActivated([]);
     setConfirmingActivation(false);
+    setEntryIds(undefined);
     setCreated(undefined);
-    setCoverage([]);
-    seeded.current = false;
-    onClose();
+    setMode("starter");
+    activate.reset();
+    setCurrent(FIRST_STEP);
+    onNavigateSearch(starterSearch(search), { replace: true });
   }
 
-  function reload() {
-    setAttempt((value) => value + 1);
-  }
-
-  function goTo(next: number) {
-    if (next === CONTROLS_STEP && step === 0) {
-      setEntryIds(offered.filter((entry) => entry.status !== "not_adopted").map((entry) => entry.id));
-      changed();
-    }
-    setStep(next);
+  function openControls() {
+    setCreated(undefined);
+    setCurrent(FIRST_STEP);
+    onNavigateSearch("?view=controls", { replace: true });
   }
 
   function codesFor(entry: OfferedEntry) {
@@ -210,124 +212,124 @@ export default function StarterControlsDrawer({ access, isOpen, onClose, onScope
       .flatMap((mapping) => mapping.requirements.map((identifier) => ({ ...mapping, identifier }))));
   }
 
+  /** The frameworks just activated go into the pack list; the library derives which are active from the same change. */
+  const activate = useMutation({
+    mutationFn: (chosen: LibraryPackChoice[]) => activatePacks(access, chosen, activationRequestIds.current, bounded(new AbortController().signal)),
+    onSuccess: async (activated) => {
+      queryClient.setQueryData<PackSummary[]>(packKeys.list(access), (current) =>
+        current?.map((candidate) => activated.find((pack) => packKey(pack) === packKey(candidate)) ?? candidate));
+      await queryClient.invalidateQueries({ queryKey: starterKeys.library(access), exact: true });
+    },
+    onError: (failure) => {
+      void queryClient.invalidateQueries({ queryKey: starterKeys.library(access), exact: true });
+      void queryClient.invalidateQueries({ queryKey: packKeys.list(access), exact: true });
+      rejectScope(failure);
+    },
+  });
+
   /** Step 1's one write: activates the chosen frameworks that are not active yet, then moves on to the controls. */
-  async function activateChosen() {
-    const signal = lifetime.current?.signal;
-    if (!signal || !library || busy) return;
-    setBusy(true);
-    setActivationError("");
-    try {
-      const activated = await activatePacks(access, toActivate.map((pack) => ({ origin: "shipped", framework: pack.framework, edition: pack.edition })),
-        activationRequestIds.current, bounded(signal));
-      const fresh = await readLibrary(access, bounded(signal));
-      setLibrary(fresh);
-      setJustActivated(activated.map((pack) => pack.name));
-      setEntryIds(offeredEntries(fresh, packs).filter((entry) => entry.status !== "not_adopted").map((entry) => entry.id));
-      changed();
-      setConfirmingActivation(false);
-      setStep(CONTROLS_STEP);
-    } catch (failure) {
-      if (onScopeFailure(failure)) return;
-      setActivationError("Could not activate every framework. Nothing else was changed.");
-      reload();
-    } finally {
-      setBusy(false);
-    }
+  function activateChosen() {
+    activate.mutate(toActivate.map((pack) => ({ origin: "shipped" as const, framework: pack.framework, edition: pack.edition })), {
+      onSuccess: () => {
+        setConfirmingActivation(false);
+        setEntryIds(undefined);
+        changed();
+        goTo("controls");
+      },
+    });
   }
 
-  async function create() {
-    const signal = lifetime.current?.signal;
-    if (!signal || !library || busy) return;
-    setBusy(true);
-    setError("");
-    try {
-      const adoption = await adopt(access, {
-        libraryVersion: library.version, packs, entryIds, ownerMemberId: owner, requestId: requestId.current,
-      }, bounded(signal));
-      const chosen = [...packs];
-      setCreated({ count: adoption.created.length, ownerMemberId: owner, packKeys: chosen });
-      setStep(REVIEW_STEP);
-      onAdopted?.();
-      listPacks(access, bounded(signal))
-        .then((all) => setCoverage(all.filter((pack) => chosen.includes(libraryPackKey(pack)))))
-        .catch(() => setCoverage([]));
-    } catch (failure) {
-      if (onScopeFailure(failure)) return;
+  /** What an adoption or import changes on the server: how many requirements have a control, and the library's states. */
+  function refreshAfterCreating() {
+    void queryClient.invalidateQueries({ queryKey: packKeys.list(access), exact: true });
+    void queryClient.invalidateQueries({ queryKey: starterKeys.library(access), exact: true });
+  }
+
+  const create = useMutation({
+    mutationFn: () => adopt(access, {
+      libraryVersion: library!.version, packs, entryIds: selectedIds, ownerMemberId: owner, requestId: requestId.current,
+    }, bounded(new AbortController().signal)),
+    onSuccess: (adoption) => {
+      setCreated({ count: adoption.created.length, packKeys: [...packs] });
+      refreshAfterCreating();
+      goTo("review");
+    },
+    onError: (failure) => {
+      if (rejectScope(failure)) return;
       const stale = failure instanceof ControlApiError && failure.status === 409 && failure.code ? staleSelection[failure.code] : undefined;
       if (stale) {
         requestId.current = newRequestId();
-        setStep(0);
-        reload();
+        void queryClient.invalidateQueries({ queryKey: starterKeys.library(access), exact: true });
+        goTo("frameworks");
         setError(stale);
       } else {
         setError("Could not create the controls. Nothing was created. Try again.");
       }
-    } finally {
-      setBusy(false);
-    }
-  }
+    },
+  });
 
-  async function addMappings() {
-    const signal = lifetime.current?.signal;
-    if (!signal || !library || busy) return;
-    const chosen = mappingUpdates.filter((update) => updateIds.includes(update.controlId));
-    setBusy(true);
-    setError("");
-    let added = 0;
-    try {
-      for (const update of chosen) {
-        const id = updateRequestIds.current.get(update.controlId) ?? newRequestId();
-        updateRequestIds.current.set(update.controlId, id);
-        try {
-          await applyMappingUpdate(access, update, {
-            libraryVersion: library.version, requirements: update.requirements, requestId: id,
-          }, bounded(signal));
-        } catch (failure) {
-          if (failure instanceof ControlApiError && failure.status === 409) updateRequestIds.current.delete(update.controlId);
-          throw failure;
+  const addMappings = useMutation({
+    mutationFn: async () => {
+      const chosen = mappingUpdates.filter((update) => updateIds.includes(update.controlId));
+      let added = 0;
+      try {
+        for (const update of chosen) {
+          const id = updateRequestIds.current.get(update.controlId) ?? newRequestId();
+          updateRequestIds.current.set(update.controlId, id);
+          try {
+            await applyMappingUpdate(access, update, {
+              libraryVersion: library!.version, requirements: update.requirements, requestId: id,
+            }, bounded(new AbortController().signal));
+          } catch (failure) {
+            if (failure instanceof ControlApiError && failure.status === 409) updateRequestIds.current.delete(update.controlId);
+            throw failure;
+          }
+          updateRequestIds.current.delete(update.controlId);
+          added += 1;
         }
-        updateRequestIds.current.delete(update.controlId);
-        added += 1;
+      } catch (failure) {
+        throw new MappingsPartlyAdded(added, chosen.length, failure);
       }
+      return added;
+    },
+    onSuccess: (added) => {
       toast.done(added === 1 ? "Mappings added to 1 control." : `Mappings added to ${added} controls.`);
       setReviewingMappings(false);
-    } catch (failure) {
-      if (onScopeFailure(failure)) return;
-      setError(added === 0
+      refreshAfterCreating();
+    },
+    onError: (failure) => {
+      if (!(failure instanceof MappingsPartlyAdded)) return;
+      if (rejectScope(failure.reason)) return;
+      setError(failure.added === 0
         ? "Could not add the mappings. No control was changed. Try again."
-        : `Mappings were added to ${added} of ${chosen.length} controls. Try again for the rest.`);
-    } finally {
-      setBusy(false);
-      if (added > 0) reload();
-    }
-  }
+        : `Mappings were added to ${failure.added} of ${failure.total} controls. Try again for the rest.`);
+      if (failure.added > 0) refreshAfterCreating();
+    },
+  });
 
-  async function runImport() {
-    const signal = lifetime.current?.signal;
-    if (!signal || !file || busy) return;
-    setBusy(true);
-    setError("");
-    setProblems([]);
-    try {
-      const result = await importControlList(access, {
-        format, content: await file.text(), ownerMemberId: owner, requestId: requestId.current,
-      }, bounded(signal));
+  const runImport = useMutation({
+    mutationFn: async () => importControlList(access, {
+      format, content: await file!.text(), ownerMemberId: owner, requestId: requestId.current,
+    }, bounded(new AbortController().signal)),
+    onSuccess: (result) => {
       if ("problems" in result) {
         setProblems(result.problems);
         requestId.current = newRequestId();
-      } else {
-        toast.done(`${result.adoption.created.length} controls imported.`);
-        close();
+        return;
       }
-    } catch (failure) {
-      if (onScopeFailure(failure)) return;
+      toast.done(`${result.adoption.created.length} controls imported.`, { href: workspaceHref("controls") });
+      refreshAfterCreating();
+      close({ viewedControls: true });
+    },
+    onError: (failure) => {
+      if (rejectScope(failure)) return;
       setError(failure instanceof ControlApiError && failure.status === 413
         ? "The file is larger than this server accepts. Nothing was imported. Split it into smaller files."
         : "Could not import the list. Nothing was created. Try again.");
-    } finally {
-      setBusy(false);
-    }
-  }
+    },
+  });
+
+  const busy = activate.isPending || create.isPending || addMappings.isPending || runImport.isPending;
 
   const ownerPicker = (
     <AssignmentMemberSelector access={access} role="operator" label="Owner" value={owner}
@@ -336,10 +338,12 @@ export default function StarterControlsDrawer({ access, isOpen, onClose, onScope
       width="100%" />
   );
 
+  const reviewPacks = (coverageRead.data ?? []).filter((pack) => (created?.packKeys ?? packs).includes(libraryPackKey(pack)));
+
   const starterContent = !library ? (
-    loadFailed ? (
+    libraryRead.isError ? (
       <Banner status="error" role="alert" title="Could not load the starter set."
-        endContent={<Button label="Retry" variant="secondary" onClick={() => setAttempt((value) => value + 1)} />} />
+        endContent={<Button label="Retry" variant="secondary" onClick={() => void libraryRead.refetch()} />} />
     ) : (
       <VStack gap={3} role="status" aria-label="Loading the starter set">
         <Skeleton height={24} width="60%" />
@@ -366,28 +370,25 @@ export default function StarterControlsDrawer({ access, isOpen, onClose, onScope
         ))}
       </CheckboxList>
     </VStack>
-  ) : activePacks.length === 0 ? (
-    <EmptyState headingLevel={3} title="Activate a framework first"
-      description="Starter controls are mapped to the frameworks active in this workspace. Activate one on this page, then come back." />
   ) : (
     <VStack gap={4}>
-      <Stepper activeStep={step} label="Add starter controls" orientation={narrow ? "vertical" : "horizontal"} density="compact"
-        onStepClick={(index) => { if (index < step) setStep(index); }}>
-        {steps.map((label, index) => (
-          <Step key={label} step={index} label={label} isDisabled={index > step} />
+      <Stepper activeStep={stepIndex} label="Add starter controls" orientation={narrow ? "vertical" : "horizontal"} density="compact"
+        onStepClick={(index) => { if (index < stepIndex && step !== "review") goTo(STARTER_STEPS[index]!); }}>
+        {STARTER_STEPS.map((name, index) => (
+          <Step key={name} step={index} label={stepLabels[name]} isDisabled={index > stepIndex} />
         ))}
       </Stepper>
-      {step === 0 && (
+      {step === "frameworks" && (
         <CheckboxList label="Frameworks" value={packs} isDisabled={busy}
-          description="Controls are mapped to the requirements of the frameworks you choose."
-          onChange={(value) => { setPacks(value); changed(); }}>
+          description="Controls are mapped to the requirements of the frameworks you choose. One that is not active yet is activated when you continue."
+          onChange={(value) => { setPacks(value); setEntryIds(undefined); changed(); }}>
           {library.packs.map((pack) => (
             <CheckboxListItem key={libraryPackKey(pack)} value={libraryPackKey(pack)} label={pack.name} className="starter-option"
-              isDisabled={!pack.active} description={pack.active ? `${pack.edition} edition` : "Not active. Activate it on this page to include it."} />
+              description={pack.active ? "Active" : "Not active yet"} />
           ))}
         </CheckboxList>
       )}
-      {step === 0 && mappingUpdates.length > 0 && (
+      {step === "frameworks" && mappingUpdates.length > 0 && (
         <VStack gap={2} className="starter-mapping-offer">
           <Text as="p">
             {mappingUpdates.length === 1 ? "1 control already in this workspace" : `${mappingUpdates.length} controls already in this workspace`}
@@ -400,10 +401,10 @@ export default function StarterControlsDrawer({ access, isOpen, onClose, onScope
           </HStack>
         </VStack>
       )}
-      {step === 1 && (
+      {step === "controls" && (
         <VStack gap={3}>
           <HStack gap={2} wrap="wrap" vAlign="center" className="starter-count-row">
-            <Text role="status" className="starter-count">{entryIds.length} of {offered.length} selected</Text>
+            <Text role="status" className="starter-count">{selectedIds.length} of {offered.length} selected</Text>
             <Button label="Select all" variant="ghost" size="sm" isDisabled={busy}
               onClick={() => { setEntryIds(offered.map((entry) => entry.id)); changed(); }} />
             <Button label="Clear" variant="ghost" size="sm" isDisabled={busy}
@@ -420,7 +421,7 @@ export default function StarterControlsDrawer({ access, isOpen, onClose, onScope
             <EmptyState headingLevel={3} title="Nothing left to add"
               description="Every starter control for these frameworks is already in this workspace." />
           ) : (
-            <CheckboxList label="Starter controls" isLabelHidden value={entryIds} hasDividers isDisabled={busy}
+            <CheckboxList label="Starter controls" isLabelHidden value={selectedIds} hasDividers isDisabled={busy}
               onChange={(value) => { setEntryIds(value); changed(); }}>
               {offered.map((entry) => (
                 <CheckboxListItem key={entry.id} value={entry.id} label={entry.title} className="starter-option"
@@ -439,18 +440,22 @@ export default function StarterControlsDrawer({ access, isOpen, onClose, onScope
           )}
         </VStack>
       )}
-      {step === 2 && (
+      {step === "owner" && (
         <VStack gap={4}>
           {ownerPicker}
           <Text as="p">
-            Creates {entryIds.length} controls mapped to {packNames.join(" and ")}.
-            {offered.length - entryIds.length === 1
+            Creates {selectedIds.length} controls mapped to {packNames.join(" and ")}.
+            {offered.length - selectedIds.length === 1
               ? " The one you did not select is recorded as not adopted, so its requirements stay visible as gaps."
-              : offered.length > entryIds.length
-                ? ` The ${offered.length - entryIds.length} you did not select are recorded as not adopted, so their requirements stay visible as gaps.`
+              : offered.length > selectedIds.length
+                ? ` The ${offered.length - selectedIds.length} you did not select are recorded as not adopted, so their requirements stay visible as gaps.`
                 : ""}
           </Text>
         </VStack>
+      )}
+      {step === "review" && (
+        <StarterReview created={created} owner={ownerRead.data} ownerMemberId={owner} packs={reviewPacks}
+          isLoading={coverageRead.isFetching} hasFailed={coverageRead.isError} onRetry={() => void coverageRead.refetch()} />
       )}
     </VStack>
   );
@@ -489,32 +494,55 @@ export default function StarterControlsDrawer({ access, isOpen, onClose, onScope
   const missing = mode === "import"
     ? (!file ? "Choose a file to import." : !owner ? "Choose an owner." : "")
     : reviewingMappings ? (updateIds.length === 0 ? "Select at least one control." : "")
-    : step === 0 ? (packs.length === 0 ? "Choose at least one framework." : "")
-      : step === 1 ? (entryIds.length === 0 ? "Select at least one control." : "")
-        : !owner ? "Choose an owner." : "";
-  const ready = mode === "import" || (library !== undefined && activePacks.length > 0);
+    : step === "frameworks" ? (packs.length === 0 ? "Choose at least one framework." : "")
+      : step === "controls" ? (selectedIds.length === 0 ? "Select at least one control." : "")
+        : step === "owner" ? (!owner ? "Choose an owner." : "") : "";
+  const ready = mode === "import" || library !== undefined;
+  const reviewing = mode === "starter" && !reviewingMappings && step === "review";
 
-  const stepping = mode === "starter" && !reviewingMappings && step < 2;
-  const action = mode === "import" ? { label: "Import controls", run: () => void runImport() }
-    : reviewingMappings ? { label: "Add mappings", run: () => void addMappings() }
-      : step < 2 ? { label: "Continue", run: () => goTo(step + 1) }
-        : { label: `Create ${entryIds.length} controls`, run: () => void create() };
+  const action = mode === "import" ? { label: "Import controls", run: () => runImport.mutate() }
+    : reviewingMappings ? { label: "Add mappings", run: () => addMappings.mutate() }
+      : step === "frameworks" ? { label: "Continue", run: () => (toActivate.length > 0 ? setConfirmingActivation(true) : goTo("controls")) }
+        : step === "controls" ? { label: "Continue", run: () => goTo("owner") }
+          : step === "owner" ? { label: `Create ${selectedIds.length} controls`, run: () => create.mutate() }
+            : { label: "Open controls", run: openControls };
+  const backTo: StarterStep | undefined = step === "controls" ? "frameworks" : step === "owner" ? "controls" : undefined;
+  const stepping = mode === "starter" && !reviewingMappings && step === "controls";
   return (
-    <FormDrawer isOpen={isOpen} title="Add starter controls" size="wide"
-      subtitle="Start from a reviewed set mapped to your active frameworks, or import your own list. Every control can be edited afterwards."
-      onClose={close} onSubmit={action.run} submitLabel={action.label} isSubmitting={busy}
-      isSubmitDisabled={missing !== "" || (stepping && (!ready || offered.length === 0))}
-      disabledReason={ready && missing ? missing : undefined} error={error || undefined}
-      secondaryActions={mode === "starter" && (reviewingMappings || step > 0) ? (
-        <Button label="Back" variant="ghost" isDisabled={busy}
-          onClick={() => { if (reviewingMappings) setReviewingMappings(false); else setStep(step - 1); }} />
-      ) : undefined}>
-      <SegmentedControl label="Start from" value={mode} isDisabled={busy}
-        onChange={(value) => { setMode(value === "import" ? "import" : "starter"); changed(); }}>
-        <SegmentedControlItem value="starter" label="Starter set" />
-        <SegmentedControlItem value="import" label="Import a list" />
-      </SegmentedControl>
-      {mode === "starter" ? starterContent : importContent}
-    </FormDrawer>
+    <>
+      <FormDrawer isOpen={isOpen} title="Add starter controls" size="wide"
+        subtitle="Choose frameworks, then the controls and their owner. Every control can be edited afterwards."
+        cancelLabel={reviewing ? "Close" : "Cancel"}
+        onClose={() => close()} onSubmit={action.run} submitLabel={action.label} isSubmitting={busy}
+        isSubmitDisabled={missing !== "" || !ready || (stepping && offered.length === 0)}
+        disabledReason={ready && missing ? missing : undefined} error={error || undefined}
+        secondaryActions={mode === "starter" && (reviewingMappings || backTo) ? (
+          <Button label="Back" variant="ghost" isDisabled={busy}
+            onClick={() => { if (reviewingMappings) setReviewingMappings(false); else if (backTo) goTo(backTo); }} />
+        ) : undefined}>
+        {!reviewing && (
+          <SegmentedControl label="Start from" value={mode} isDisabled={busy}
+            onChange={(value) => { setMode(value === "import" ? "import" : "starter"); changed(); }}>
+            <SegmentedControlItem value="starter" label="Starter set" />
+            <SegmentedControlItem value="import" label="Import a list" />
+          </SegmentedControl>
+        )}
+        {mode === "starter" ? starterContent : importContent}
+      </FormDrawer>
+      {confirmingActivation && (
+        <ActivateFrameworksDialog names={toActivate.map((pack) => pack.name)} isBusy={activate.isPending}
+          error={activate.isError && !isScopeFailure(activate.error) ? "Could not activate every framework. Nothing else was changed." : undefined}
+          onConfirm={activateChosen} onCancel={() => { setConfirmingActivation(false); activate.reset(); }} />
+      )}
+    </>
   );
+}
+
+type LibraryPackChoice = { origin: "shipped"; framework: string; edition: string };
+
+/** A mapping update that stopped partway: how many controls were done, of how many, and why it stopped. */
+class MappingsPartlyAdded extends Error {
+  constructor(readonly added: number, readonly total: number, readonly reason: unknown) {
+    super("Mappings were not added to every control");
+  }
 }

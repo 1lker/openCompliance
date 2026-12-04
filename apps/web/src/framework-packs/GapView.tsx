@@ -108,12 +108,14 @@ function MappedControls({ requirement, narrow, onMap }: { requirement: Requireme
   );
 }
 
-export default function GapView({ access, pack, requirement, onNavigateSearch, onAccessChange }: {
+export default function GapView({ access, pack, requirement, onNavigateSearch, onAccessChange, onAddStarter }: {
   access: WorkspaceAccess;
   pack: PackKey;
   requirement: string | null;
   onNavigateSearch: (nextSearch: string, options?: { replace?: boolean }) => void;
   onAccessChange: (error?: ApiError) => void;
+  /** Opens the starter controls flow with this framework chosen. */
+  onAddStarter: () => void;
 }) {
   const read = useCallback((signal: AbortSignal) => readGaps(access, pack, signal), [access, pack.origin, pack.framework, pack.edition]);
   const gaps = useFrameworkResource<Gaps>(read, onAccessChange);
@@ -190,8 +192,13 @@ export default function GapView({ access, pack, requirement, onNavigateSearch, o
             <MetadataListItem label="Mapped"><Text className="framework-count">{view.counts.mapped}</Text></MetadataListItem>
           </MetadataList>
         </VStack>
-        <Button label="Map control" variant="primary" className="framework-strip-action"
-          onClick={() => startMapping({ requirement: selected && selected.state !== "section" ? selected.identifier : null, controlId: null })} />
+        <HStack gap={2} wrap="wrap">
+          {view.counts.noControl > 0 && (
+            <Button label="Add starter controls" variant="secondary" className="framework-strip-action" onClick={onAddStarter} />
+          )}
+          <Button label="Map control" variant="primary" className="framework-strip-action"
+            onClick={() => startMapping({ requirement: selected && selected.state !== "section" ? selected.identifier : null, controlId: null })} />
+        </HStack>
       </HStack>
       {gaps.status === "error" && (
         <Banner status="error" role="alert" title="Could not refresh requirements."
