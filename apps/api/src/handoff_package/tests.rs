@@ -323,7 +323,8 @@ async fn the_manifest_lists_every_file_with_its_digest_and_every_section() {
 /// A package the exporter wrote with one selected document version, and its signing fingerprint.
 async fn exported_with_document() -> (Vec<u8>, String) {
     let directory = tempfile::tempdir().unwrap();
-    let store = crate::evidence_store::EvidenceStore::create(directory.path().to_owned()).unwrap();
+    let store =
+        crate::evidence_store::EvidenceStore::create(directory.path().join("evidence")).unwrap();
     let document = b"%PDF-1.4 genuine access policy\n".to_vec();
     let digest = store.write(document.clone()).await.unwrap();
     let secret = SigningSecret::derive(&[5; SHA256_OUTPUT_LEN]);
