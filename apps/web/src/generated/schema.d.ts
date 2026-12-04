@@ -740,6 +740,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/connectors/azure/schedule": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["configureAzureSchedule"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/connectors/azure/verify": {
         parameters: {
             query?: never;
@@ -3386,12 +3402,11 @@ export interface components {
             /** @description True when the connector was disconnected on the Connectors screen. */
             disconnected: boolean;
             health: components["schemas"]["ConnectorHealth"];
-            /** Format: int32 */
-            intervalHours: number | null;
             lastRun: null | components["schemas"]["AzureRun"];
             /** Format: date-time */
             nextRunAt: string | null;
             results: components["schemas"]["AzureSubscription"][];
+            schedule: null | components["schemas"]["AzureSchedule"];
             /** @description The configured subscription IDs. */
             subscriptions: string[];
             tenantId: string | null;
@@ -3416,6 +3431,17 @@ export interface components {
         AzureRunStarted: {
             access: components["schemas"]["Member"];
             runId: string;
+        };
+        /** @description The workspace's schedule as an operator saved it. */
+        AzureSchedule: {
+            enabled: boolean;
+            /** Format: int32 */
+            intervalHours: number;
+        };
+        AzureScheduleRequest: {
+            enabled: boolean;
+            /** Format: int32 */
+            intervalHours: number;
         };
         AzureSubscription: {
             subscriptionId: string;
@@ -5425,6 +5451,11 @@ export interface components {
         LibraryEntry: {
             /** @description Identifier of the shipped automated rule that checks this control. */
             automatedRule?: string | null;
+            /**
+             * @description Shipped connector tests, with their versions, that give evidence for this control
+             *     alongside the evidence its type names.
+             */
+            connectorTests?: string[];
             evidenceType: components["schemas"]["EvidenceType"];
             /** @description Stable across library versions. */
             id: string;
@@ -5432,11 +5463,6 @@ export interface components {
             objective: string;
             reviewInterval: components["schemas"]["ReviewInterval"];
             scope: string;
-            /**
-             * @description Identifiers of shipped automated rules that give evidence for this control alongside
-             *     its own evidence type. They do not change how an adopted control is evidenced.
-             */
-            supportingRules?: string[];
             title: string;
         };
         LibraryPack: {
@@ -11355,6 +11381,75 @@ export interface operations {
                 };
             };
             /** @description A run is already in progress, or the connector is disconnected */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    configureAzureSchedule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AzureScheduleRequest"];
+            };
+        };
+        responses: {
+            /** @description The schedule was saved; the connection with it */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AzureConnection"];
+                };
+            };
+            /** @description Invalid interval */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Cross-origin request refused */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The connector is not configured for this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The connector is disconnected */
             409: {
                 headers: {
                     [name: string]: unknown;

@@ -4427,6 +4427,86 @@
         }
       }
     },
+    "/api/connectors/azure/schedule": {
+      "put": {
+        "tags": [
+          "azure::routes"
+        ],
+        "operationId": "configureAzureSchedule",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AzureScheduleRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The schedule was saved; the connection with it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AzureConnection"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid interval",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Cross-origin request refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The connector is not configured for this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The connector is disconnected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/connectors/azure/verify": {
       "post": {
         "tags": [
@@ -20833,7 +20913,7 @@
           "subscriptions",
           "clientId",
           "credentialSource",
-          "intervalHours",
+          "schedule",
           "health",
           "disconnected",
           "lastRun",
@@ -20870,13 +20950,6 @@
           "health": {
             "$ref": "#/components/schemas/ConnectorHealth"
           },
-          "intervalHours": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "format": "int32"
-          },
           "lastRun": {
             "oneOf": [
               {
@@ -20899,6 +20972,17 @@
             "items": {
               "$ref": "#/components/schemas/AzureSubscription"
             }
+          },
+          "schedule": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/AzureSchedule",
+                "description": "Null until an operator saves a schedule; no scheduled run starts before that."
+              }
+            ]
           },
           "subscriptions": {
             "type": "array",
@@ -20993,6 +21077,40 @@
             "type": "string"
           }
         }
+      },
+      "AzureSchedule": {
+        "type": "object",
+        "description": "The workspace's schedule as an operator saved it.",
+        "required": [
+          "enabled",
+          "intervalHours"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "intervalHours": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "AzureScheduleRequest": {
+        "type": "object",
+        "required": [
+          "intervalHours",
+          "enabled"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "intervalHours": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false
       },
       "AzureSubscription": {
         "type": "object",
@@ -28086,6 +28204,13 @@
             ],
             "description": "Identifier of the shipped automated rule that checks this control."
           },
+          "connectorTests": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Shipped connector tests, with their versions, that give evidence for this control\nalongside the evidence its type names."
+          },
           "evidenceType": {
             "$ref": "#/components/schemas/EvidenceType"
           },
@@ -28107,13 +28232,6 @@
           },
           "scope": {
             "type": "string"
-          },
-          "supportingRules": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "description": "Identifiers of shipped automated rules that give evidence for this control alongside\nits own evidence type. They do not change how an adopted control is evidenced."
           },
           "title": {
             "type": "string"
