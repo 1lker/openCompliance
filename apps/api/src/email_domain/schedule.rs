@@ -6,7 +6,7 @@ use sqlx::PgPool;
 
 use super::{
     resolver::DnsResolver,
-    run::{RecordFailed, execute},
+    run::{RecordFailed, deadline, execute},
     store::{self, Trigger},
 };
 
@@ -29,13 +29,14 @@ pub(crate) async fn run_once(
     pool: &PgPool,
     resolver: &dyn DnsResolver,
 ) -> Result<bool, RecordFailed> {
+    let deadline = deadline();
     let claimed = {
         let mut connection = pool.acquire().await?;
         store::claim_due(&mut connection).await?
     };
-    let Some(workspace) = claimed else {
+    let Some(claim) = claimed else {
         return Ok(false);
     };
-    execute(pool, resolver, &workspace, Trigger::Scheduled).await?;
+    execute(pool, resolver, &claim, deadline, Trigger::Scheduled).await?;
     Ok(true)
 }

@@ -65,6 +65,7 @@ CREATE TABLE email_domain_schedules (
     interval_hours integer CHECK (interval_hours BETWEEN 1 AND 168),
     next_due_at timestamptz CHECK (isfinite(next_due_at)),
     lease_expires_at timestamptz CHECK (lease_expires_at IS NULL OR isfinite(lease_expires_at)),
+    claim_fence bigint NOT NULL DEFAULT 0,
     CHECK ((interval_hours IS NULL) = (next_due_at IS NULL))
 );
 

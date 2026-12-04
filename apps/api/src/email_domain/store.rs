@@ -9,10 +9,7 @@ use crate::connector_contract::{
     Provider,
     health::{self, HealthChange, HealthState},
 };
-
-/// Seconds a run may hold the schedule before another may take it: lookups give up after the
-/// resolver's own timeout, every domain is read at once, and a run that died is retried.
-pub(crate) const LEASE_SECONDS: i64 = 600;
+use crate::github_schedule_store::LEASE_SECONDS;
 
 pub(crate) struct StoredDomain {
     pub(crate) domain: Domain,
@@ -188,13 +185,20 @@ pub(crate) async fn save_schedule(
     Ok(())
 }
 
-const TAKE: &str = "lease_expires_at = statement_timestamp() + ($1::bigint * interval '1 second')";
+const TAKE: &str = "claim_fence = email_domain_schedules.claim_fence + 1,
+     lease_expires_at = statement_timestamp() + make_interval(secs => $1)";
+
+/// A run's hold on the schedule: only the newest claim may record, so a run that outlived its
+/// lease records nothing once another run has taken it.
+#[derive(Clone, Debug)]
+pub(crate) struct Claim {
+    pub(crate) workspace: String,
+    pub(crate) fence: i64,
+}
 
 /// Takes the schedule of the workspace that is due and has a domain, if no run holds it.
-pub(crate) async fn claim_due(
-    connection: &mut PgConnection,
-) -> Result<Option<String>, sqlx::Error> {
-    sqlx::query_scalar(&format!(
+pub(crate) async fn claim_due(connection: &mut PgConnection) -> Result<Option<Claim>, sqlx::Error> {
+    Ok(sqlx::query_as::<_, (String, i64)>(&format!(
         "UPDATE email_domain_schedules SET {TAKE}
          WHERE workspace_id = (
              SELECT workspace_id FROM email_domain_schedules AS due
@@ -203,33 +207,68 @@ pub(crate) async fn claim_due(
                AND EXISTS (SELECT 1 FROM email_domains WHERE workspace_id = due.workspace_id)
              ORDER BY due.next_due_at LIMIT 1 FOR UPDATE SKIP LOCKED
          )
-         RETURNING workspace_id"
+         RETURNING workspace_id, claim_fence"
     ))
-    .bind(LEASE_SECONDS)
+    .bind(f64::from(LEASE_SECONDS))
     .fetch_optional(connection)
-    .await
+    .await?
+    .map(|(workspace, fence)| Claim { workspace, fence }))
 }
 
 /// Takes the run lease for a run the operator asked for, with or without a saved schedule.
-/// False when a run holds it or no domain is listed.
+/// None when a run holds it or no domain is listed.
 pub(crate) async fn claim_now(
     connection: &mut PgConnection,
     workspace: &str,
-) -> Result<bool, sqlx::Error> {
-    Ok(sqlx::query(&format!(
+) -> Result<Option<Claim>, sqlx::Error> {
+    Ok(sqlx::query_scalar::<_, i64>(&format!(
         "INSERT INTO email_domain_schedules (workspace_id, lease_expires_at)
-         SELECT $2::text, statement_timestamp() + ($1::bigint * interval '1 second')
+         SELECT $2::text, statement_timestamp() + make_interval(secs => $1)
          WHERE EXISTS (SELECT 1 FROM email_domains WHERE workspace_id = $2)
          ON CONFLICT (workspace_id) DO UPDATE SET {TAKE}
          WHERE email_domain_schedules.lease_expires_at IS NULL
-            OR email_domain_schedules.lease_expires_at <= statement_timestamp()"
+            OR email_domain_schedules.lease_expires_at <= statement_timestamp()
+         RETURNING claim_fence"
     ))
-    .bind(LEASE_SECONDS)
+    .bind(f64::from(LEASE_SECONDS))
     .bind(workspace)
-    .execute(connection)
+    .fetch_optional(connection)
     .await?
-    .rows_affected()
-        == 1)
+    .map(|fence| Claim {
+        workspace: workspace.to_owned(),
+        fence,
+    }))
+}
+
+/// Locks the schedule for the run that holds the newest claim. False when a later claim took
+/// it, so the run must record nothing.
+pub(crate) async fn lock_claim(
+    connection: &mut PgConnection,
+    claim: &Claim,
+) -> Result<bool, sqlx::Error> {
+    Ok(sqlx::query_scalar::<_, bool>(
+        "SELECT true FROM email_domain_schedules
+         WHERE workspace_id = $1 AND claim_fence = $2
+         FOR UPDATE",
+    )
+    .bind(&claim.workspace)
+    .bind(claim.fence)
+    .fetch_optional(connection)
+    .await?
+    .is_some())
+}
+
+/// The names listed now, locked so a removal waits until the run that reads them has recorded.
+pub(crate) async fn listed_names(
+    connection: &mut PgConnection,
+    workspace: &str,
+) -> Result<Vec<String>, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT name FROM email_domains WHERE workspace_id = $1 ORDER BY name FOR SHARE",
+    )
+    .bind(workspace)
+    .fetch_all(connection)
+    .await
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -256,6 +295,7 @@ pub(crate) struct Finished {
 }
 
 /// Ends a run: the run's record, the next due time, the lease and the connection's health.
+/// With no domain left to record, health stays as the removal set it.
 pub(crate) async fn finish(
     connection: &mut PgConnection,
     workspace: &str,
@@ -283,6 +323,9 @@ pub(crate) async fn finish(
     .bind(run.finished_at)
     .execute(&mut *connection)
     .await?;
+    if run.domains == 0 {
+        return Ok(());
+    }
     let change = if run.complete {
         HealthChange {
             state: HealthState::Verified,

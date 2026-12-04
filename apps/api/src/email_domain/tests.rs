@@ -14,7 +14,7 @@ use super::{
     records::{self, Policy},
     resolver::{Answer, DnsResolver, Dnssec, Read, Reason},
     rules::{Domain, Rule},
-    run::run_domain,
+    run::{deadline, run_domain},
     schedule,
     walk::{self, Step},
 };
@@ -149,7 +149,7 @@ async fn outcomes(
     domain: Domain,
     resolver: &Recorded,
 ) -> HashMap<&'static str, (Outcome, CoverageState)> {
-    run_domain(resolver, domain)
+    run_domain(resolver, domain, deadline())
         .await
         .results
         .iter()
@@ -363,7 +363,7 @@ async fn rsa_keys_below_2048_bits_fail_and_key_material_is_never_recorded() {
         ],
     )
     .await;
-    let run = run_domain(&weak, sending()).await;
+    let run = run_domain(&weak, sending(), deadline()).await;
     for result in &run.results {
         for observation in result.observations() {
             assert!(
@@ -676,7 +676,7 @@ async fn dnssec_status_is_recorded_and_never_claimed_when_not_determinable() {
         (Dnssec::NotDeterminable, "DNSSEC not determinable"),
     ] {
         let resolver = recorded_with(&[]).signed(status);
-        let run = run_domain(&resolver, sending()).await;
+        let run = run_domain(&resolver, sending(), deadline()).await;
         assert_eq!(run.dnssec, status);
         let published = run
             .results
@@ -695,7 +695,7 @@ async fn dnssec_status_is_recorded_and_never_claimed_when_not_determinable() {
 
 #[tokio::test]
 async fn the_record_as_read_and_where_it_was_read_are_kept_with_the_result() {
-    let run = run_domain(&recorded_with(&[]), sending()).await;
+    let run = run_domain(&recorded_with(&[]), sending(), deadline()).await;
     let published = run
         .results
         .iter()
@@ -781,6 +781,76 @@ fn the_dmarc_walk_reads_the_domain_then_its_parents_and_stops_at_eight() {
     assert!(
         matches!(walk::spf_all(&reads, "example.com"), Step::Need(name) if name == "example.com")
     );
+}
+
+/// Answers the recorded names at once and never answers an outside report address's
+/// authorisation name, as a resolver that waits out its own timeout on each.
+struct SlowAuthorisations {
+    inner: Recorded,
+    reads: std::sync::atomic::AtomicUsize,
+}
+
+impl DnsResolver for SlowAuthorisations {
+    fn txt<'a>(&'a self, name: &'a str) -> BoxFuture<'a, Read> {
+        self.reads.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        if name.contains("._report._dmarc.") {
+            return Box::pin(std::future::pending::<Read>());
+        }
+        self.inner.txt(name)
+    }
+
+    fn dnssec<'a>(&'a self, name: &'a str) -> BoxFuture<'a, Dnssec> {
+        self.inner.dnssec(name)
+    }
+
+    fn describe(&self) -> &str {
+        "recorded answers"
+    }
+}
+
+#[tokio::test]
+async fn report_address_lookups_stop_when_the_run_budget_ends() {
+    let addresses: Vec<String> = (0..200)
+        .map(|index| format!("mailto:reports@d{index}.example.net"))
+        .collect();
+    let dmarc = format!("v=DMARC1; p=reject; rua={}", addresses.join(","));
+    let resolver = SlowAuthorisations {
+        inner: Recorded::new(&[
+            ("example.com", &["v=spf1 -all"]),
+            ("_dmarc.example.com", &[dmarc.as_str()]),
+        ]),
+        reads: std::sync::atomic::AtomicUsize::new(0),
+    };
+    let budget = tokio::time::Instant::now() + Duration::from_millis(200);
+    let run = tokio::time::timeout(
+        Duration::from_secs(10),
+        run_domain(
+            &resolver,
+            Domain {
+                name: "example.com".to_owned(),
+                sends_mail: true,
+                selectors: Vec::new(),
+            },
+            budget,
+        ),
+    )
+    .await
+    .expect("the run ends with its budget");
+    let found: HashMap<_, _> = run
+        .results
+        .iter()
+        .map(|result| {
+            (
+                result.collection().rule.id,
+                (result.outcome(), result.collection().coverage.state()),
+            )
+        })
+        .collect();
+    let authorised = &found[Rule::DmarcReportAuthorised.identity().id];
+    assert_eq!(authorised.0, Outcome::InsufficientEvidence);
+    assert_ne!(authorised.1, CoverageState::Complete);
+    assert_eq!(found[Rule::DmarcPolicy.identity().id].0, Outcome::Passed);
+    assert!(resolver.reads.load(std::sync::atomic::Ordering::SeqCst) < addresses.len());
 }
 
 // The routes and the schedule, against the database.
@@ -1338,4 +1408,190 @@ async fn the_public_demo_has_no_email_domains() {
             "{path}"
         );
     }
+}
+
+/// Holds every lookup until the test opens the gate, so a run is still reading while the test
+/// acts.
+struct Gated {
+    inner: Recorded,
+    open: tokio::sync::Semaphore,
+}
+
+impl DnsResolver for Gated {
+    fn txt<'a>(&'a self, name: &'a str) -> BoxFuture<'a, Read> {
+        Box::pin(async move {
+            let _permit = self.open.acquire().await.unwrap();
+            self.inner.txt(name).await
+        })
+    }
+
+    fn dnssec<'a>(&'a self, name: &'a str) -> BoxFuture<'a, Dnssec> {
+        self.inner.dnssec(name)
+    }
+
+    fn describe(&self) -> &str {
+        "recorded answers"
+    }
+}
+
+struct GatedFixture {
+    pool: sqlx::PgPool,
+    router: Router,
+    gate: Arc<Gated>,
+    workspace: String,
+    operator: String,
+}
+
+async fn gated_fixture() -> GatedFixture {
+    let pool = sqlx::PgPool::connect(&std::env::var(DATABASE).unwrap())
+        .await
+        .unwrap();
+    sqlx::migrate!().run(&pool).await.unwrap();
+    let workspace = access::random_token().unwrap();
+    let gate = Arc::new(Gated {
+        inner: recorded_with(&[]),
+        open: tokio::sync::Semaphore::new(0),
+    });
+    let state = AppState {
+        pool: pool.clone(),
+        evidence_store: None,
+        access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+        oidc: None,
+        github: None,
+    };
+    let dns: Arc<dyn DnsResolver> = gate.clone();
+    let router = crate::app(state, Path::new("unused")).layer(Extension(dns));
+    let operator = session(&pool, &router, &workspace, "priya", Role::Operator).await;
+    let body = json!({"name": "example.com", "sendsMail": true, "selectors": ["google"]});
+    let (status, _) = call(
+        &router,
+        &operator,
+        Method::POST,
+        "/api/email-domains",
+        Some(body),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    GatedFixture {
+        pool,
+        router,
+        gate,
+        workspace,
+        operator,
+    }
+}
+
+impl GatedFixture {
+    async fn run_now(&self) -> StatusCode {
+        call(
+            &self.router,
+            &self.operator,
+            Method::POST,
+            "/api/email-domains/run",
+            None,
+        )
+        .await
+        .0
+    }
+
+    async fn count(&self, sql: &str) -> i64 {
+        sqlx::query_scalar(sql)
+            .bind(&self.workspace)
+            .fetch_one(&self.pool)
+            .await
+            .unwrap()
+    }
+
+    /// Opens the gate and waits, at most ten seconds, until `runs` runs are recorded; then
+    /// waits as long again for any further run that should not record.
+    async fn release_and_settle(&self, runs: i64) {
+        self.gate
+            .open
+            .add_permits(tokio::sync::Semaphore::MAX_PERMITS);
+        for _ in 0..100 {
+            tokio::time::sleep(Duration::from_millis(100)).await;
+            if self.count(RUNS).await >= runs {
+                break;
+            }
+        }
+        for _ in 0..10 {
+            tokio::time::sleep(Duration::from_millis(100)).await;
+            if self.count(RUNS).await > runs {
+                break;
+            }
+        }
+    }
+}
+
+const RUNS: &str = "SELECT count(*) FROM email_domain_runs WHERE workspace_id = $1";
+const CHECK_RECORDS: &str = "SELECT count(*) FROM connector_check_records WHERE workspace_id = $1 AND target_id = 'example.com'";
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL"]
+async fn a_run_that_outlives_its_lease_records_nothing_once_another_run_takes_it() {
+    let test = gated_fixture().await;
+    assert_eq!(test.run_now().await, StatusCode::ACCEPTED);
+    assert_eq!(test.run_now().await, StatusCode::CONFLICT);
+    // A run that died holds Run now off no longer than the shared lease.
+    let within_lease: bool = sqlx::query_scalar(
+        "SELECT lease_expires_at <= statement_timestamp() + make_interval(secs => $2)
+         FROM email_domain_schedules WHERE workspace_id = $1",
+    )
+    .bind(&test.workspace)
+    .bind(f64::from(crate::github_schedule_store::LEASE_SECONDS))
+    .fetch_one(&test.pool)
+    .await
+    .unwrap();
+    assert!(within_lease);
+    // The first run is still reading when its lease ends.
+    sqlx::query(
+        "UPDATE email_domain_schedules SET lease_expires_at = statement_timestamp() - interval '1 second'
+         WHERE workspace_id = $1",
+    )
+    .bind(&test.workspace)
+    .execute(&test.pool)
+    .await
+    .unwrap();
+    assert_eq!(test.run_now().await, StatusCode::ACCEPTED);
+    test.release_and_settle(1).await;
+    assert_eq!(test.count(RUNS).await, 1);
+    let rules = super::rules::ALL
+        .iter()
+        .filter(|rule| rule.applies(&sending()))
+        .count();
+    assert_eq!(
+        test.count(CHECK_RECORDS).await,
+        i64::try_from(rules).unwrap()
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL"]
+async fn removing_a_domain_during_a_run_records_nothing_for_it() {
+    let test = gated_fixture().await;
+    assert_eq!(test.run_now().await, StatusCode::ACCEPTED);
+    let (status, state) = call(
+        &test.router,
+        &test.operator,
+        Method::DELETE,
+        "/api/email-domains/example.com",
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(state["domains"], json!([]));
+    test.release_and_settle(1).await;
+    assert_eq!(test.count(RUNS).await, 1);
+    assert_eq!(test.count(CHECK_RECORDS).await, 0);
+    let health = crate::connector_contract::health::current(
+        &mut test.pool.acquire().await.unwrap(),
+        &test.workspace,
+        crate::connector_contract::Provider::EmailDomain,
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        health,
+        crate::connector_contract::health::HealthState::NotConfigured
+    );
 }

@@ -20,7 +20,7 @@ use super::{
     records::{domain_valid, selector_valid},
     resolver::DnsResolver,
     rules::{ALL, Domain},
-    run::execute,
+    run::{deadline, execute},
     store::{self, Trigger},
 };
 use crate::{
@@ -421,19 +421,19 @@ pub(crate) async fn run_now(
     if listed.is_empty() {
         return Err(api_error(StatusCode::CONFLICT, "no_domain_listed"));
     }
-    if !store::claim_now(&mut tx, &member.workspace_id)
+    let deadline = deadline();
+    let Some(claim) = store::claim_now(&mut tx, &member.workspace_id)
         .await
         .map_err(access::unavailable)?
-    {
+    else {
         return Err(api_error(StatusCode::CONFLICT, "run_in_progress"));
-    }
-    let workspace = member.workspace_id.clone();
+    };
     let view = read(&mut tx, member, resolver.as_ref()).await?;
     tx.commit().await.map_err(access::unavailable)?;
     let pool = state.pool.clone();
     let runner = Arc::clone(&resolver);
     tokio::spawn(async move {
-        if execute(&pool, runner.as_ref(), &workspace, Trigger::Manual)
+        if execute(&pool, runner.as_ref(), &claim, deadline, Trigger::Manual)
             .await
             .is_err()
         {

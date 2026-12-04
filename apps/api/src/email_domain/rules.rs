@@ -254,8 +254,12 @@ fn spf_published(tally: &mut Tally<'_>, domain: &str) -> (Outcome, String) {
 
 fn spf_fails_unapproved(tally: &mut Tally<'_>, domain: &str) -> (Outcome, String) {
     let summary = format!("SPF final all mechanism of {domain}.");
-    let Step::Done(result) = walk::spf_all(tally.context.reads, domain) else {
-        return (Outcome::InsufficientEvidence, summary);
+    let result = match walk::spf_all(tally.context.reads, domain) {
+        Step::Done(result) => result,
+        Step::Need(name) => {
+            tally.read("SPF record", &name, joined);
+            return (Outcome::InsufficientEvidence, summary);
+        }
     };
     let names: Vec<String> = match &result {
         SpfAll::Qualifier(_, names) => names.clone(),
@@ -300,8 +304,12 @@ fn spf_only(texts: &[String]) -> Vec<String> {
 
 fn spf_lookup_limit(tally: &mut Tally<'_>, domain: &str) -> (Outcome, String) {
     let summary = format!("SPF DNS lookups needed by {domain}.");
-    let Step::Done(result) = walk::spf_lookups(tally.context.reads, domain) else {
-        return (Outcome::InsufficientEvidence, summary);
+    let result = match walk::spf_lookups(tally.context.reads, domain) {
+        Step::Done(result) => result,
+        Step::Need(name) => {
+            tally.read("SPF record", &name, joined);
+            return (Outcome::InsufficientEvidence, summary);
+        }
     };
     let outcome = match &result {
         SpfCount::Within(count) => {
@@ -531,7 +539,10 @@ fn dmarc_lookup(tally: &mut Tally<'_>, domain: &str) -> Option<DmarcLookup> {
             read_dmarc(tally, &lookup);
             Some(lookup)
         }
-        Step::Need(_) => None,
+        Step::Need(name) => {
+            tally.read("DMARC record", &name, joined);
+            None
+        }
     }
 }
 
@@ -703,8 +714,12 @@ fn dmarc_report_authorised(tally: &mut Tally<'_>, domain: &str) -> (Outcome, Str
             Outcome::NotApplicable
         }
         DmarcLookup::Found { .. } => {
-            let Step::Done(destinations) = walk::destinations(tally.context.reads, &lookup) else {
-                return (Outcome::InsufficientEvidence, summary);
+            let destinations = match walk::destinations(tally.context.reads, &lookup) {
+                Step::Done(destinations) => destinations,
+                Step::Need(name) => {
+                    tally.read("Report authorisation", &name, joined);
+                    return (Outcome::InsufficientEvidence, summary);
+                }
             };
             if destinations.is_empty() {
                 tally.note(
