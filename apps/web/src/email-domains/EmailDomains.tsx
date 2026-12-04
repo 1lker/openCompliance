@@ -89,7 +89,7 @@ export default function EmailDomains({ access, onAccessChange, onHeaderAction }:
           onClick={() => void runNow()} />
       </>
     ) : null);
-  }, [hasDomains, running, vm.busy]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [hasDomains, running, vm.busy]);
   useEffect(() => () => onHeaderAction(null), [onHeaderAction]);
 
   async function runNow() {
