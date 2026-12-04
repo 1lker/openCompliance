@@ -168,9 +168,9 @@ async fn a_capture_made_before_logins_were_stored_keeps_its_bytes_revision_and_d
     assert_ne!(after, before);
     let record = stored(&pool, &workspace, &after).await.join("\n");
     assert!(record.contains(r#""reviewerLogin": "octocat""#) && record.contains(r#""reviewerId": 2"#));
-    let (status, current) = call(&app, &format!("/api/checks/{after}"), &operator, None).await;
+    let (status, current) = call(&app, &format!("/api/checks/{after}/review"), &auditor, None).await;
     assert_eq!(status, StatusCode::OK, "{current}");
-    let details: Vec<&str> = current["observations"]
+    let details: Vec<&str> = current["evidence"]["observations"]
         .as_array()
         .unwrap()
         .iter()
