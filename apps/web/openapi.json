@@ -18434,6 +18434,158 @@
           }
         }
       }
+    },
+    "/api/audit-engagements/{id}/assurance": {
+      "post": {
+        "tags": [
+          "audit_engagement::assurance"
+        ],
+        "operationId": "setAuditEngagementAssurance",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Audit engagement ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetAssurance"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Type, framework pack, scope and auditor firm recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditEngagement"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or actor binding refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Only operators state the assurance; the engagement, framework pack or a scope entry is unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The engagement is closed or revoked, or the type does not take the engagement's dates (assurance_type_dates_mismatch)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/audit-engagements/{id}/continuity": {
+      "get": {
+        "tags": [
+          "audit_engagement::continuity"
+        ],
+        "operationId": "getAuditEngagementContinuity",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Audit engagement ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Collection continuity of each GitHub repository over the engagement period",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EngagementContinuity"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Engagement unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Continuity could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -19964,6 +20116,65 @@
           },
           "workspaceId": {
             "type": "string"
+          },
+          "asOfOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The date a point-in-time engagement is judged at. Its period is that one day."
+          },
+          "assuranceType": {
+            "$ref": "#/components/schemas/AssuranceType",
+            "description": "Absent for an engagement recorded before types, whose type is unspecified."
+          },
+          "auditorFirm": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "completedBy": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PersonRef",
+                "description": "Who closed the engagement, by display name. Left out of the handoff export."
+              }
+            ]
+          },
+          "frameworkPack": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/FrameworkPackRef"
+              }
+            ]
+          },
+          "lifecycle": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Lifecycle",
+                "description": "Planned, fieldwork or closed. Left out of the handoff export, which records the state at export."
+              }
+            ]
+          },
+          "scopeEntries": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/ScopeEntryRef"
+            }
           }
         }
       },
@@ -20038,6 +20249,13 @@
             "items": {
               "type": "string"
             }
+          },
+          "policies": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SelectedPolicy"
+            },
+            "description": "Policy revisions in force on the as-of date or during the period."
           }
         }
       },
@@ -22201,8 +22419,6 @@
             "required": [
               "requestId",
               "title",
-              "periodFrom",
-              "periodUntil",
               "accessStartsOn",
               "accessEndsOn",
               "selections"
@@ -22225,12 +22441,41 @@
                 ],
                 "description": "Optional saved statement, counted as one selection."
               },
+              "asOfOn": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date",
+                "description": "The as-of date of a point-in-time type, which takes no period."
+              },
+              "assuranceType": {
+                "$ref": "#/components/schemas/AssuranceType",
+                "description": "Omitted for an unspecified type, which keeps a period like engagements recorded before types."
+              },
+              "auditorFirm": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
               "documentVersionSelections": {
                 "type": "array",
                 "items": {
                   "$ref": "#/components/schemas/DocumentVersionSelection"
                 },
                 "description": "Document versions pinned to controls, frozen with their digest and included in the shared 50-item limit."
+              },
+              "frameworkPack": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/FrameworkPackKey",
+                    "description": "A framework pack recorded in this workspace; it names the edition."
+                  }
+                ]
               },
               "githubWindowSample": {
                 "oneOf": [
@@ -22250,14 +22495,27 @@
                 "description": "Manual metadata selections share the 50-item limit with selections."
               },
               "periodFrom": {
-                "type": "string",
+                "type": [
+                  "string",
+                  "null"
+                ],
                 "format": "date",
-                "description": "First included UTC date."
+                "description": "First included UTC date of the operating period. Not for a point-in-time type."
               },
               "periodUntil": {
-                "type": "string",
+                "type": [
+                  "string",
+                  "null"
+                ],
                 "format": "date",
-                "description": "First excluded UTC date."
+                "description": "First excluded UTC date of the operating period. Not for a point-in-time type."
+              },
+              "policyIds": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Policies, each pinned to the published revisions in force on the as-of date or during the\nperiod, and included in the shared 50-item limit."
               },
               "prowlerEvidenceSelections": {
                 "type": "array",
@@ -22275,6 +22533,13 @@
                   "null"
                 ],
                 "description": "Optional lead reviewer, an existing reviewer member. More reviewers are invited from the engagement."
+              },
+              "scopeEntryIds": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Program scope entries of this workspace."
               },
               "selections": {
                 "type": "array",
@@ -26061,7 +26326,8 @@
           "checked",
           "assessed",
           "evidence_dated",
-          "observed"
+          "observed",
+          "in_force"
         ]
       },
       "Handoff": {
@@ -26165,6 +26431,13 @@
             },
             "description": "Frozen links on the selected statement whose exact receipt this engagement also selects.",
             "maxItems": 1000
+          },
+          "policies": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SelectedPolicy"
+            },
+            "description": "Policy revisions in force on the as-of date or during the period, with their text."
           }
         }
       },
@@ -28108,20 +28381,24 @@
       "PeriodPreviewRequest": {
         "type": "object",
         "required": [
-          "periodFrom",
-          "periodUntil",
           "records"
         ],
         "properties": {
           "periodFrom": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "format": "date",
-            "description": "First included UTC date."
+            "description": "First included UTC date of an operating period. Not with `asOfOn`."
           },
           "periodUntil": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "format": "date",
-            "description": "First excluded UTC date."
+            "description": "First excluded UTC date of an operating period. Not with `asOfOn`."
           },
           "records": {
             "type": "array",
@@ -28129,6 +28406,14 @@
               "$ref": "#/components/schemas/PeriodRecord"
             },
             "maxItems": 50
+          },
+          "asOfOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "As-of date of a point-in-time engagement: evidence up to and including it."
           }
         }
       },
@@ -28247,6 +28532,25 @@
                 ]
               },
               "pinId": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "A policy, judged by the published revisions in force in the window.",
+            "required": [
+              "policyId",
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "policy"
+                ]
+              },
+              "policyId": {
                 "type": "string"
               }
             }
@@ -35413,6 +35717,274 @@
             "type": "string"
           }
         }
+      },
+      "AssuranceType": {
+        "type": "string",
+        "description": "The assurance an engagement gives. Point-in-time types (SOC 2 Type 1, ISO/IEC 27001 stage 1,\nGDPR review) are judged at an as-of date; the others over an operating period. Engagements\nrecorded before types existed are unspecified and keep their period.",
+        "enum": [
+          "unspecified",
+          "soc2_type1",
+          "soc2_type2",
+          "iso27001_stage1",
+          "iso27001_stage2",
+          "iso27001_surveillance",
+          "gdpr_review"
+        ]
+      },
+      "CheckContinuity": {
+        "type": "object",
+        "required": [
+          "source",
+          "repositoryId",
+          "repository",
+          "intervals",
+          "gaps"
+        ],
+        "properties": {
+          "gaps": {
+            "type": "integer",
+            "description": "Intervals that are not complete.",
+            "minimum": 0
+          },
+          "intervals": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ContinuityInterval"
+            },
+            "description": "The whole period in order, merged where the state does not change."
+          },
+          "repository": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The repository's name as GitHub last reported it."
+          },
+          "repositoryId": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string",
+            "description": "The connector that collects the check's evidence."
+          }
+        }
+      },
+      "ContinuityInterval": {
+        "type": "object",
+        "required": [
+          "from",
+          "until",
+          "state"
+        ],
+        "properties": {
+          "from": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The failure an incomplete window recorded."
+          },
+          "state": {
+            "$ref": "#/components/schemas/ContinuityState"
+          },
+          "until": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "ContinuityState": {
+        "type": "string",
+        "enum": [
+          "complete",
+          "incomplete",
+          "not_collected",
+          "not_connected"
+        ]
+      },
+      "EngagementContinuity": {
+        "type": "object",
+        "required": [
+          "access",
+          "from",
+          "until",
+          "checks"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "checks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CheckContinuity"
+            }
+          },
+          "from": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Start of the period."
+          },
+          "until": {
+            "type": "string",
+            "format": "date-time",
+            "description": "End of the period, or the database's current time while the period is under way."
+          }
+        }
+      },
+      "FrameworkPackKey": {
+        "type": "object",
+        "description": "A framework pack version recorded in the workspace, named the way the pack routes name it.",
+        "required": [
+          "origin",
+          "framework",
+          "edition"
+        ],
+        "properties": {
+          "edition": {
+            "type": "string"
+          },
+          "framework": {
+            "type": "string"
+          },
+          "origin": {
+            "$ref": "#/components/schemas/Origin"
+          }
+        }
+      },
+      "FrameworkPackRef": {
+        "type": "object",
+        "description": "The framework pack and edition the engagement is judged against.",
+        "required": [
+          "origin",
+          "framework",
+          "edition",
+          "name"
+        ],
+        "properties": {
+          "edition": {
+            "type": "string"
+          },
+          "framework": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "origin": {
+            "$ref": "#/components/schemas/Origin"
+          }
+        }
+      },
+      "Lifecycle": {
+        "type": "string",
+        "description": "Where the engagement is in its life: planned until it is released to the audit team, in\nfieldwork until it is closed, then closed. Closing freezes selections and feedback.",
+        "enum": [
+          "planned",
+          "fieldwork",
+          "closed"
+        ]
+      },
+      "ScopeEntryRef": {
+        "type": "object",
+        "description": "A program scope entry the engagement covers, by its current name.",
+        "required": [
+          "id",
+          "kind",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "description": "system, entity or environment."
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "SelectedPolicy": {
+        "type": "object",
+        "description": "A policy revision pinned to the engagement. The handoff also carries its text.",
+        "required": [
+          "policyId",
+          "revision",
+          "title",
+          "effectiveFrom"
+        ],
+        "properties": {
+          "content": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "effectiveFrom": {
+            "type": "string",
+            "format": "date",
+            "description": "The day this revision came into force."
+          },
+          "policyId": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "SetAssurance": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/EngagementActor"
+          },
+          {
+            "type": "object",
+            "required": [
+              "assuranceType"
+            ],
+            "properties": {
+              "assuranceType": {
+                "$ref": "#/components/schemas/AssuranceType",
+                "description": "A point-in-time type for an engagement with an as-of date, a period type for one with a period."
+              },
+              "auditorFirm": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "frameworkPack": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/FrameworkPackKey",
+                    "description": "A framework pack recorded in this workspace: imported, or a shipped one activated once."
+                  }
+                ]
+              },
+              "scopeEntryIds": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Program scope entries of this workspace. Replaces the current list."
+              }
+            }
+          }
+        ]
       }
     }
   }
