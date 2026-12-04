@@ -185,15 +185,7 @@ async fn every_route_names_people_from_the_session_workspace_only() {
     // Each member's name ends with their workspace, so a name read from any other workspace (this
     // run's second one or one left by an earlier run) is caught.
     let here = format!("of {w}");
-    let failed_check = record_google_run(
-        &pool,
-        &w,
-        "C03northwind",
-        chrono::Utc::now() - chrono::Duration::hours(2),
-        &[true, false],
-        None,
-    )
-    .await;
+    let mut failed_check = None;
     let mut cookies = std::collections::HashMap::new();
     for space in [&w, &x] {
         for (member, role) in [
@@ -203,8 +195,22 @@ async fn every_route_names_people_from_the_session_workspace_only() {
             ("rev", Role::Reviewer),
             ("chk", Role::Reviewer),
         ] {
-            // The check reviewer may read the failed check of the session workspace.
-            let check = (space == &w && member == "chk").then_some(failed_check.as_str());
+            // The check reviewer may read a failed check of the session workspace, recorded once
+            // the workspace has members.
+            if space == &w && member == "chk" {
+                failed_check = Some(
+                    record_google_run(
+                        &pool,
+                        &w,
+                        "C03northwind",
+                        chrono::Utc::now() - chrono::Duration::hours(2),
+                        &[true, false],
+                        None,
+                    )
+                    .await,
+                );
+            }
+            let check = failed_check.as_deref().filter(|_| space == &w);
             let cookie = sign_in_for(&pool, &app, space, member, role, check).await;
             if space == &w {
                 cookies.insert(member, cookie);
@@ -222,6 +228,7 @@ async fn every_route_names_people_from_the_session_workspace_only() {
             .unwrap();
         }
     }
+    let failed_check = failed_check.unwrap();
     let (op, tst, rev, chk) = (
         &cookies["op"],
         &cookies["tst"],
