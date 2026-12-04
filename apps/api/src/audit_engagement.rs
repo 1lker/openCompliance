@@ -493,6 +493,13 @@ pub(crate) async fn create(
         &input.scope_entry_ids,
         input.auditor_firm.as_deref(),
     )?;
+    // The digest compares requests as stored, so a retry that only reorders or pads them replays.
+    input.scope_entry_ids = attributes
+        .scope_entry_ids
+        .iter()
+        .map(i64::to_string)
+        .collect();
+    input.auditor_firm.clone_from(&attributes.auditor_firm);
     let statement_id = input
         .applicability_statement_id
         .as_deref()
