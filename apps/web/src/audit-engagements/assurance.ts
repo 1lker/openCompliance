@@ -2,7 +2,6 @@ import { createContext, useContext } from "react";
 import type { components } from "../generated/schema";
 
 export type AssuranceType = components["schemas"]["AssuranceType"];
-export type EngagementLifecycle = components["schemas"]["Lifecycle"];
 export type FrameworkPackKey = components["schemas"]["FrameworkPackKey"];
 export type SelectedPolicy = components["schemas"]["SelectedPolicy"];
 
@@ -28,16 +27,6 @@ export function isPointInTime(type: AssuranceType | undefined): boolean {
 
 export function assuranceLabel(type: AssuranceType | undefined): string {
   return ASSURANCE_TYPES.find((entry) => entry.value === type)?.label ?? "Type not stated";
-}
-
-const LIFECYCLE_LABELS: Record<EngagementLifecycle, string> = {
-  planned: "Planned",
-  fieldwork: "Fieldwork",
-  closed: "Closed",
-};
-
-export function lifecycleLabel(lifecycle: EngagementLifecycle | undefined): string | undefined {
-  return lifecycle && LIFECYCLE_LABELS[lifecycle];
 }
 
 /** The UTC day after an ISO date, the first excluded day of a one-day period. */

@@ -2,10 +2,23 @@ import type { Page } from "@playwright/test";
 
 type Access = { workspaceId: string; memberId: string; role: string };
 
-/** The collection continuity of every engagement: the checks given, by default none. */
-export async function routeContinuity(page: Page, access: Access, checks: unknown[] = []) {
+/**
+ * The collection continuity of every engagement: the checks given, by default none. GitHub reads
+ * as connected when there are checks, unless `coverage` says otherwise.
+ */
+export async function routeContinuity(
+  page: Page,
+  access: Access,
+  checks: unknown[] = [],
+  coverage: { githubConnected?: boolean; uncheckedConnectors?: string[] } = {},
+) {
   await page.route("**/api/audit-engagements/*/continuity", (route) => route.fulfill({
-    json: { access, from: "2026-01-01T00:00:00Z", until: "2026-07-01T00:00:00Z", checks },
+    json: {
+      access, from: "2026-01-01T00:00:00Z", until: "2026-07-01T00:00:00Z",
+      githubConnected: coverage.githubConnected ?? checks.length > 0,
+      uncheckedConnectors: coverage.uncheckedConnectors ?? [],
+      checks,
+    },
   }));
 }
 

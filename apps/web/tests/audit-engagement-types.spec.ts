@@ -77,7 +77,8 @@ test("operator opens a SOC 2 Type 1 at an as-of date with its framework, scope, 
   const detail = page.locator(".engagements-detail-sheet");
   await expect(detail.getByText("SOC 2 Type 1", { exact: true })).toBeVisible();
   await expect(detail.getByText("As of (UTC)")).toBeVisible();
-  await expect(detail.getByText("Planned", { exact: true })).toBeVisible();
+  await expect(detail.getByText("As of 31 Oct 2026")).toBeVisible();
+  await expect(page.getByRole("region", { name: "GitHub collection continuity" })).toHaveCount(0);
   await expect(detail.getByText("SOC 2 Trust Services Criteria, edition 2017")).toBeVisible();
   await expect(detail.getByText("Ledger, Payments API")).toBeVisible();
   const policies = page.getByRole("list", { name: "Pinned policy versions" });
@@ -101,8 +102,8 @@ test("a reviewer sees a three-week March outage of a Type 2 period listed as a g
   }]);
   await page.goto("/?view=engagements");
 
-  const continuity = page.getByRole("region", { name: "Collection continuity" });
-  await expect(continuity.getByText("GitHub changes in northwind/payments-api")).toBeVisible();
+  const continuity = page.getByRole("region", { name: "GitHub collection continuity" });
+  await expect(continuity.getByText("northwind/payments-api", { exact: true })).toBeVisible();
   await expect(continuity.getByText("1 gap", { exact: true })).toBeVisible();
   const intervals = continuity.getByRole("list", { name: "Collection of northwind/payments-api over the period" });
   await expect(intervals.getByRole("listitem")).toHaveCount(3);
@@ -110,5 +111,21 @@ test("a reviewer sees a three-week March outage of a Type 2 period listed as a g
   await expect(intervals.getByRole("listitem").nth(1)).toContainText("1 Mar 2026, 00:00 UTC to 22 Mar 2026, 00:00 UTC");
   await expect(page.getByText("SOC 2 Type 2", { exact: true }).first()).toBeVisible();
   await expect(page.getByRole("combobox", { name: /Audit type/ })).toHaveCount(0);
+  await expectAccessible(page);
+});
+
+test("continuity names the connectors it does not check, and without GitHub offers to connect it", async ({ page }) => {
+  const world = northwindWorld();
+  world.engagements[0] = { ...world.engagements[0]!, assuranceType: "soc2_type2", periodFrom: "2026-01-01", periodUntil: "2026-07-01", periodState: "ended" };
+  await mockOperatorWorld(page, world);
+  await routeContinuity(page, { workspaceId: "northwind", memberId: "ilker-yoru", role: "operator" }, [], {
+    githubConnected: false, uncheckedConnectors: ["google_workspace"],
+  });
+  await page.goto("/?view=engagements&engagement=eng-1");
+
+  const continuity = page.getByRole("region", { name: "GitHub collection continuity" });
+  await expect(continuity).toContainText("Google Workspace");
+  await expect(continuity.getByRole("heading", { name: "GitHub is not connected" })).toBeVisible();
+  await expect(continuity.getByRole("link", { name: "Open GitHub connection" })).toHaveAttribute("href", "/github");
   await expectAccessible(page);
 });

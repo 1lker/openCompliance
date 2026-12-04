@@ -1,3 +1,4 @@
+import { providerLabels, type ConnectorProvider } from "../connectors/transport";
 import type { components } from "../generated/schema";
 import { isMember, isRecord, isTimestamp } from "./helpers";
 import { fetchJson } from "./transport";
@@ -7,10 +8,17 @@ export type CheckContinuity = components["schemas"]["CheckContinuity"];
 export type ContinuityInterval = components["schemas"]["ContinuityInterval"];
 
 const STATES: ReadonlySet<unknown> = new Set(["complete", "incomplete", "not_collected", "not_connected"]);
+const REASONS: ReadonlySet<unknown> = new Set<ContinuityInterval["reason"]>([
+  "missing_permission", "pagination_gap", "rate_limit", "source_unavailable", "out_of_licence", "unconfirmed_roster",
+]);
 
 function isInterval(value: unknown): value is ContinuityInterval {
   return isRecord(value) && isTimestamp(value.from) && isTimestamp(value.until) && STATES.has(value.state)
-    && (value.reason === undefined || typeof value.reason === "string");
+    && (value.reason === undefined || REASONS.has(value.reason));
+}
+
+function isProvider(value: unknown): value is ConnectorProvider {
+  return typeof value === "string" && Object.hasOwn(providerLabels, value);
 }
 
 function isCheck(value: unknown): value is CheckContinuity {
@@ -28,6 +36,8 @@ export async function readContinuity(engagementId: string, signal: AbortSignal):
     signal,
   });
   if (!isRecord(payload) || !isMember(payload.access) || !isTimestamp(payload.from) || !isTimestamp(payload.until)
+    || typeof payload.githubConnected !== "boolean"
+    || !Array.isArray(payload.uncheckedConnectors) || !payload.uncheckedConnectors.every(isProvider)
     || !Array.isArray(payload.checks) || !payload.checks.every(isCheck)) {
     throw new Error("Invalid engagement continuity");
   }

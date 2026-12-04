@@ -31,9 +31,15 @@ export function EngagementLifecycleState({ engagement }: { engagement: StatedEng
 
 /**
  * Where the engagement's period stands, as the server judged it on its own UTC date. A period
- * under way adds nothing to its dates; an ended one says when it ended.
+ * under way adds nothing to its dates; an ended one says when it ended. A point-in-time
+ * engagement has a date, not a period, and states it.
  */
-export function EngagementPeriodState({ state, periodUntil }: { state: PeriodState; periodUntil: string }) {
+export function EngagementPeriodState({ state, periodUntil, asOfOn }: {
+  state: PeriodState;
+  periodUntil: string;
+  asOfOn?: string;
+}) {
+  if (asOfOn) return <DueText date={asOfOn} state="none" prefix="As of" />;
   if (state === "ended") return <DueText date={periodUntil} state="period_ended" />;
   if (state === "not_started") return <TimeNoteText note="period_not_started" />;
   return null;

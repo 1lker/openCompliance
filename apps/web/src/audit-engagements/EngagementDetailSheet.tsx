@@ -32,7 +32,7 @@ import PinnedDocumentVersions from "./PinnedDocumentVersions";
 import PinnedManualEvidence from "./PinnedManualEvidence";
 import PinnedPolicies from "./PinnedPolicies";
 import EngagementContinuity from "./EngagementContinuity";
-import { assuranceLabel, isPointInTime, lifecycleLabel } from "./assurance";
+import { assuranceLabel, isPointInTime } from "./assurance";
 import PinnedProwlerEvidence from "./PinnedProwlerEvidence";
 import PinnedStatement from "./PinnedStatement";
 import { ReviewerFeedbackForms } from "./ReviewerFeedbackForms";
@@ -270,7 +270,11 @@ export function EngagementDetailSheet({
 
         <HStack gap={3} wrap="wrap" vAlign="center">
           <EngagementLifecycleState engagement={engagement} />
-          <EngagementPeriodState state={engagement.periodState} periodUntil={engagement.periodUntil} />
+          <EngagementPeriodState
+            state={engagement.periodState}
+            periodUntil={engagement.periodUntil}
+            asOfOn={engagement.asOfOn ?? undefined}
+          />
         </HStack>
 
         <Button
@@ -327,11 +331,6 @@ export function EngagementDetailSheet({
                 <DateText value={engagement.periodFrom} /> (inclusive) to{" "}
                 <DateText value={engagement.periodUntil} /> (exclusive)
               </Text>
-            </MetadataListItem>
-          )}
-          {engagement.lifecycle && (
-            <MetadataListItem label="Stage">
-              <Text>{lifecycleLabel(engagement.lifecycle)}</Text>
             </MetadataListItem>
           )}
           {engagement.frameworkPack && (
@@ -481,11 +480,12 @@ export function EngagementDetailSheet({
         <PinnedPolicies items={detail.policies} pointInTime={isPointInTime(engagement.assuranceType)} />
       )}
 
-      {canReadPinned && (
+      {canReadPinned && !isPointInTime(engagement.assuranceType) && (
         <EngagementContinuity
           key={`continuity:${engagement.id}`}
           access={access}
           engagementId={engagement.id}
+          periodState={engagement.periodState}
           loadedAt={detailLoadedAt}
           onAuthFailure={onAuthFailure}
         />
