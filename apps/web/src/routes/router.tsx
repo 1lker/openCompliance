@@ -196,6 +196,12 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     validateSearch: searchParams(),
     ...screenOptions("email-domains", () => import("./screens/EmailDomainsScreen")),
   });
+  const azureRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.azure,
+    validateSearch: searchParams(),
+    ...screenOptions("azure", () => import("./screens/AzureScreen")),
+  });
   const setupCheckRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths["setup-check"],
@@ -258,6 +264,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
       googleCloudRoute,
       slackRoute,
       emailDomainsRoute,
+      azureRoute,
       setupCheckRoute,
       connectorsRoute,
       notificationsRoute,

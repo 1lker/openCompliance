@@ -26,6 +26,7 @@ export const viewPaths = {
   "google-cloud": "/google-cloud",
   slack: "/slack",
   "email-domains": "/email-domains",
+  azure: "/azure",
   "setup-check": "/setup-check",
   connectors: "/connectors",
   notifications: "/notifications",

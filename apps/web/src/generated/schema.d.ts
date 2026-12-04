@@ -756,6 +756,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/connectors/azure": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getAzureConnection"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/connectors/azure/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["runAzureTests"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/connectors/azure/schedule": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["configureAzureSchedule"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/connectors/azure/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["verifyAzureConnection"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/connectors/github": {
         parameters: {
             query?: never;
@@ -3694,6 +3758,107 @@ export interface components {
         AuthOptions: {
             oidc: boolean;
         };
+        /**
+         * @description The connection as the operator sees it. When the connector is not configured for this
+         *     workspace only `configured: false` and the tests are returned.
+         */
+        AzureConnection: {
+            access: components["schemas"]["Member"];
+            clientId: string | null;
+            configured: boolean;
+            credentialSource: null | components["schemas"]["AzureCredentialSource"];
+            /** @description True when the connector was disconnected on the Connectors screen. */
+            disconnected: boolean;
+            health: components["schemas"]["ConnectorHealth"];
+            lastRun: null | components["schemas"]["AzureRun"];
+            /** Format: date-time */
+            nextRunAt: string | null;
+            results: components["schemas"]["AzureSubscription"][];
+            schedule: null | components["schemas"]["AzureSchedule"];
+            /** @description The configured subscription IDs. */
+            subscriptions: string[];
+            tenantId: string | null;
+            tests: components["schemas"]["AzureTest"][];
+        };
+        /** @enum {string} */
+        AzureCredentialSource: "client_secret" | "client_certificate" | "azure_cli";
+        /** @enum {string} */
+        AzureCredentialState: "accepted" | "unreadable" | "refused" | "unavailable";
+        AzureRun: {
+            /** @description Whether every subscription and every test read its full scope. Empty while running. */
+            complete: boolean | null;
+            /** Format: date-time */
+            finishedAt: string | null;
+            /** @description True when an operator chose Run now. */
+            requested: boolean;
+            /**
+             * @description True while the run is unfinished and its lease, which it renews after each subscription,
+             *     has not expired. A run cut off by a restart is unfinished but no longer running once its
+             *     lease expires, and Run now closes it and admits a new one.
+             */
+            running: boolean;
+            /** Format: date-time */
+            startedAt: string;
+            /** Format: int32 */
+            subscriptions: number | null;
+        };
+        AzureRunStarted: {
+            access: components["schemas"]["Member"];
+            runId: string;
+        };
+        /** @description The workspace's schedule as an operator saved it. */
+        AzureSchedule: {
+            enabled: boolean;
+            /** Format: int32 */
+            intervalHours: number;
+        };
+        AzureScheduleRequest: {
+            enabled: boolean;
+            /** Format: int32 */
+            intervalHours: number;
+        };
+        AzureSubscription: {
+            subscriptionId: string;
+            /** @description The newest display name Azure reported, or the ID when no run has read it. */
+            subscriptionName: string;
+            tests: components["schemas"]["AzureTestResult"][];
+        };
+        /** @enum {string} */
+        AzureSubscriptionAccess: "readable" | "unreadable" | "other_tenant" | "not_enabled";
+        AzureSubscriptionVerification: {
+            access: components["schemas"]["AzureSubscriptionAccess"];
+            /** @description Permissions the shipped tests read with that the identity lacks here. */
+            missingPermissions: string[];
+            /** @description False when the identity's permissions at this subscription could not be read. */
+            permissionsRead: boolean;
+            subscriptionId: string;
+            subscriptionName: string;
+        };
+        AzureTest: {
+            ruleId: string;
+            title: string;
+        };
+        AzureTestResult: {
+            checkId: string;
+            /** Format: date-time */
+            checkedAt: string;
+            coverage: components["schemas"]["ConnectorCoverage"];
+            coverageReasons: components["schemas"]["ConnectorCoverageReason"][];
+            result: components["schemas"]["CheckStatus"];
+            ruleId: string;
+            title: string;
+        };
+        AzureVerification: {
+            access: components["schemas"]["Member"];
+            /** Format: date-time */
+            checkedAt: string;
+            credential: components["schemas"]["AzureCredentialState"];
+            credentialSource: components["schemas"]["AzureCredentialSource"];
+            health: components["schemas"]["ConnectorHealth"];
+            /** @description Every permission the shipped tests read with. */
+            requiredPermissions: string[];
+            subscriptions: components["schemas"]["AzureSubscriptionVerification"][];
+        };
         Binding: {
             evidenceRevisionDigest: string;
             memberId: string;
@@ -4092,7 +4257,7 @@ export interface components {
             secretReference: components["schemas"]["ConnectorSecretReference"];
         };
         /** @enum {string} */
-        ConnectorProvider: "github" | "google_workspace" | "google_cloud" | "slack" | "email_domain";
+        ConnectorProvider: "github" | "google_workspace" | "google_cloud" | "slack" | "email_domain" | "azure";
         ConnectorResourceCheck: {
             /** @description Read permissions the credential must grant when a permission is missing. */
             missingPermissions: string[];
@@ -6756,7 +6921,7 @@ export interface components {
             status: components["schemas"]["Status"];
         };
         /** @enum {string} */
-        ProbeId: "oidc_discovery" | "oidc_acr" | "github_app" | "github_workspace" | "google_client" | "google_workspace" | "google_cloud" | "prowler_workspace" | "tls_certificate" | "evidence_directory" | "clock_skew" | "active_operator";
+        ProbeId: "oidc_discovery" | "oidc_acr" | "github_app" | "github_workspace" | "google_client" | "google_workspace" | "google_cloud" | "prowler_workspace" | "azure_connection" | "azure_workspace" | "tls_certificate" | "evidence_directory" | "clock_skew" | "active_operator";
         /** @enum {string} */
         ProblemCode: "malformed_file" | "unsupported_format_version" | "invalid_framework" | "invalid_edition" | "invalid_name" | "invalid_note" | "unknown_legacy_framework" | "no_requirements" | "invalid_identifier" | "duplicate_identifier" | "empty_title" | "invalid_title" | "invalid_description" | "missing_parent" | "parent_cycle" | "malformed_row" | "no_controls" | "invalid_objective" | "invalid_scope" | "invalid_review_interval" | "unknown_requirement" | "ambiguous_requirement";
         /** @enum {string} */
@@ -12380,6 +12545,234 @@ export interface operations {
             };
         };
     };
+    getAzureConnection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The Azure connection and the latest result of each test per subscription */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AzureConnection"];
+                };
+            };
+            /** @description A session is required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The public demo has no Azure connection */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    runAzureTests: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The run started; its results appear on the connection when it finishes */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AzureRunStarted"];
+                };
+            };
+            /** @description A session is required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Cross-origin request refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The connector is not configured for this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A run is already in progress, or the connector is disconnected */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    configureAzureSchedule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AzureScheduleRequest"];
+            };
+        };
+        responses: {
+            /** @description The schedule was saved; the connection with it */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AzureConnection"];
+                };
+            };
+            /** @description Invalid interval */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A session is required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Cross-origin request refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The connector is not configured for this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The connector is disconnected */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    verifyAzureConnection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Whether the identity can be used and which permissions each subscription lacks */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AzureVerification"];
+                };
+            };
+            /** @description A session is required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Cross-origin request refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The connector is not configured for this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The connector is disconnected, or was disconnected while it was verified */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     status: {
         parameters: {
             query?: never;
@@ -13873,7 +14266,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description github or google_workspace */
+                /** @description github, google_workspace or azure */
                 provider: string;
             };
             cookie?: never;
@@ -13923,7 +14316,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description github or google_workspace */
+                /** @description github, google_workspace or azure */
                 provider: string;
             };
             cookie?: never;
@@ -13973,7 +14366,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description github or google_workspace */
+                /** @description github, google_workspace or azure */
                 provider: string;
             };
             cookie?: never;
@@ -14045,7 +14438,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description github or google_workspace */
+                /** @description github, google_workspace or azure */
                 provider: string;
             };
             cookie?: never;
@@ -14126,7 +14519,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description github or google_workspace */
+                /** @description github, google_workspace or azure */
                 provider: string;
             };
             cookie?: never;

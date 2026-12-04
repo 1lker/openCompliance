@@ -17,6 +17,7 @@ fn rules() -> impl Iterator<Item = super::RuleIdentity> {
     [github::RULE, google::RULE, google::ADMIN_RULE]
         .into_iter()
         .chain(crate::email_domain::CATALOG.iter().map(|entry| entry.rule))
+        .chain(crate::azure::rules::RULES)
 }
 
 #[derive(Serialize, Deserialize, ToSchema)]

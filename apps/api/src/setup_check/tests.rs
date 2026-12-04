@@ -271,6 +271,7 @@ async fn another_workspaces_connector_reads_exactly_like_no_connector() {
         google: Setup::Disabled,
         google_cloud: Setup::Disabled,
         prowler_workspace: Setup::Disabled,
+        azure: Setup::Disabled,
         evidence_directory: None,
         thresholds: Thresholds::from_environment(),
     };

@@ -649,6 +649,7 @@ fn stored_provider_coverage_and_reason_values_read_back_to_their_variant() {
         Provider::Github,
         Provider::GoogleWorkspace,
         Provider::GoogleCloud,
+        Provider::Azure,
     ] {
         assert_eq!(Provider::parse(provider.as_str()), Some(provider));
     }

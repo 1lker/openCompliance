@@ -110,6 +110,7 @@ pub(crate) struct Report {
     slack: OptionalConfiguration,
     evidence_store: OptionalConfiguration,
     database: Database,
+    azure: OptionalConfiguration,
 }
 
 impl Report {
@@ -126,6 +127,7 @@ impl Report {
             && self.google_workspace.valid()
             && self.google_cloud.valid()
             && self.slack.valid()
+            && self.azure.valid()
             && self.evidence_store.valid()
             && matches!(self.database, Database::Current)
     }
@@ -219,6 +221,18 @@ pub(crate) async fn inspect() -> Report {
                 false,
             ),
         };
+    // Azure refuses to configure without shared OIDC sign-in and in public demo mode.
+    let azure = match runtime_access_configuration() {
+        Ok(runtime) if runtime.seed_example => OptionalConfiguration::Disabled,
+        Ok(runtime) => match oidc_routes::check_configuration(&runtime.policy) {
+            Ok(mode) => OptionalConfiguration::from_result(crate::azure::Config::load(
+                &runtime.policy,
+                matches!(mode, AuthenticationMode::Oidc),
+            )),
+            Err(_) => OptionalConfiguration::NotChecked,
+        },
+        Err(_) => OptionalConfiguration::NotChecked,
+    };
     let prowler = OptionalConfiguration::from_result(crate::control_register::prowler::configure());
     let due_soon_window = OptionalConfiguration::from_result(crate::my_work::configure());
     // Only the notification settings: the origin and the due-soon window are reported above.
@@ -258,6 +272,7 @@ pub(crate) async fn inspect() -> Report {
         slack,
         evidence_store,
         database,
+        azure,
     }
 }
 
@@ -383,6 +398,7 @@ mod tests {
             slack: OptionalConfiguration::Disabled,
             evidence_store: OptionalConfiguration::Disabled,
             database: Database::Current,
+            azure: OptionalConfiguration::Disabled,
         };
         assert!(report(OptionalConfiguration::Configured).ready());
         let invalid = report(OptionalConfiguration::from_result(Err::<Option<()>, _>(

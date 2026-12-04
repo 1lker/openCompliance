@@ -43,4 +43,9 @@ export const providerDisplay: Record<ConnectorProvider, ProviderDisplay> = {
     resources: "Domains",
     setup: { href: workspaceHref("email-domains"), label: "Open Email domains", guideAnchor: "email-domain-setup" },
   },
+  azure: {
+    label: "Azure",
+    resources: "Subscriptions",
+    setup: { href: workspaceHref("azure"), label: "Open Azure connection", guideAnchor: "azure-setup" },
+  },
 };

@@ -25,7 +25,7 @@ struct Writer {
     event: Option<&'static str>,
 }
 
-fn writers() -> [Writer; 15] {
+fn writers() -> [Writer; 16] {
     [
         Writer {
             name: "capture one change",
@@ -112,6 +112,13 @@ fn writers() -> [Writer; 15] {
             path: "/api/connectors/google-cloud/schedule",
             body: |_, _| json!({"intervalHours": 24, "enabled": true}),
             event: Some("google_cloud_schedule_configured"),
+        },
+        Writer {
+            name: "configure the Azure schedule",
+            method: Method::PUT,
+            path: "/api/connectors/azure/schedule",
+            body: |_, _| json!({"intervalHours": 6, "enabled": false}),
+            event: Some(crate::azure::routes::SCHEDULE_CONFIGURED),
         },
         Writer {
             name: "connect Slack",

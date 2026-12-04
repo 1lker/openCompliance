@@ -35,6 +35,7 @@ const labels = new Map([
   ...vendorReadEventLabels,
   ["access_issued", "Access granted"],
   ["access_revoked", "Access revoked"],
+  ["azure_schedule_configured", "Azure schedule updated"],
   ["member_added", "Member added"],
   ["member_role_changed", "Member role changed"],
   [statementExported, "Statement exported"],

@@ -2,6 +2,7 @@ mod access;
 mod approval_example;
 mod assignment_members;
 mod audit_engagement;
+mod azure;
 mod check_drafts;
 mod check_review;
 mod check_review_store;
@@ -330,7 +331,11 @@ pub(crate) struct AppState {
         google_cloud::routes::read,
         google_cloud::routes::verify,
         google_cloud::routes::run_now,
-        google_cloud::routes::configure_schedule
+        google_cloud::routes::configure_schedule,
+        azure::routes::read,
+        azure::routes::verify,
+        azure::routes::run_now,
+        azure::routes::configure_schedule
     ),
     components(schemas(
         Health,
@@ -646,6 +651,10 @@ async fn main() -> Result<(), Box<dyn Error>> {
     let slack_schedule = slack
         .clone()
         .map(|config| tokio::spawn(slack_connector::schedule::run(state.pool.clone(), config)));
+    let azure = azure::Config::load(&state.access, state.oidc.is_some())?;
+    let azure_schedule = azure
+        .clone()
+        .map(|config| tokio::spawn(azure::schedule::run(state.pool.clone(), config)));
     let notifier_config = notifications::config::configure(state.access.origin())?;
     let notifier = notifier_config
         .clone()
@@ -688,6 +697,9 @@ async fn main() -> Result<(), Box<dyn Error>> {
     if let Some(secret) = handoff_signing {
         router = router.layer(Extension(secret));
     }
+    if let Some(config) = azure {
+        router = router.layer(Extension(config));
+    }
     let result = axum::serve(listener, router)
         .with_graceful_shutdown(shutdown())
         .await;
@@ -714,6 +726,10 @@ async fn main() -> Result<(), Box<dyn Error>> {
     if let Some(notifier) = notifier {
         notifier.abort();
         let _ = notifier.await;
+    }
+    if let Some(schedule) = azure_schedule {
+        schedule.abort();
+        let _ = schedule.await;
     }
     result?;
     Ok(())
@@ -1015,6 +1031,23 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         .route(
             "/connectors/slack/disconnect",
             route_guard::post(OPERATOR, slack_connector::routes::disconnect),
+        )
+        .route(
+            "/connectors/azure",
+            route_guard::get(OPERATOR, azure::routes::read),
+        )
+        .route(
+            "/connectors/azure/verify",
+            route_guard::post(OPERATOR, azure::routes::verify),
+        )
+        .route(
+            "/connectors/azure/runs",
+            route_guard::post(OPERATOR, azure::routes::run_now),
+        )
+        .route(
+            "/connectors/azure/schedule",
+            route_guard::put(OPERATOR, azure::routes::configure_schedule)
+                .layer(DefaultBodyLimit::max(1024)),
         )
         .route(
             "/connectors/inventory",

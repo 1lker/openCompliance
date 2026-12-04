@@ -1,0 +1,1038 @@
+//! The first Azure tests. Each reads one subscription's snapshot and records one check per
+//! subscription through the connector contract. Rule text, permissions and parameters come
+//! from the audited research of 4 December 2026.
+
+use chrono::{DateTime, Utc};
+use serde_json::Value;
+
+use super::{
+    ALERT_SEVERITIES, Parameters, TLS_VERSIONS,
+    collect::{Snapshot, resource_name},
+    source::{Listing, SourceError},
+};
+use crate::{
+    connector_contract::{
+        CheckResult, Collection, CollectionRun, Coverage, CoverageReason, Observation, Outcome,
+        Provider, RuleIdentity, Target,
+    },
+    test_catalog::{CatalogRule, RuleVersion},
+};
+
+const COLLECTOR_VERSION: &str = "azure-resource-manager-collector@1";
+const SOURCE: &str = "Azure Resource Manager";
+
+/// Read permission of the subscription itself, which every run needs to match the tenant.
+pub(crate) const SUBSCRIPTION_READ: &str = "Microsoft.Resources/subscriptions/read";
+const PRICINGS_READ: &str = "Microsoft.Security/pricings/read";
+const SECURITY_CONTACTS_READ: &str = "Microsoft.Security/securityContacts/read";
+const STORAGE_READ: &str = "Microsoft.Storage/storageAccounts/read";
+const NSG_READ: &str = "Microsoft.Network/networkSecurityGroups/read";
+const SQL_SERVERS_READ: &str = "Microsoft.Sql/servers/read";
+const SQL_FIREWALL_READ: &str = "Microsoft.Sql/servers/firewallRules/read";
+const KEY_VAULT_READ: &str = "Microsoft.KeyVault/vaults/read";
+const DIAGNOSTIC_SETTINGS_READ: &str = "Microsoft.Insights/DiagnosticSettings/Read";
+
+const fn rule(
+    id: &'static str,
+    version: &'static str,
+    permissions: &'static [&'static str],
+    title: &'static str,
+    statement: &'static str,
+) -> RuleIdentity {
+    RuleIdentity {
+        id,
+        version,
+        provider: Provider::Azure,
+        permissions,
+        check_prefix: id,
+        record_addressed: true,
+        title,
+        statement,
+    }
+}
+
+pub(crate) const DEFENDER_PLANS: RuleIdentity = rule(
+    "azure-defender-plans-enabled",
+    "azure-defender-plans-enabled@1",
+    &[PRICINGS_READ],
+    "Defender for Cloud plans on",
+    "The Defender for Cloud plans the operator requires are on for each subscription.",
+);
+pub(crate) const SECURITY_CONTACT: RuleIdentity = rule(
+    "azure-defender-security-contact",
+    "azure-defender-security-contact@1",
+    &[SECURITY_CONTACTS_READ],
+    "Defender security contact",
+    "Defender for Cloud has an enabled security contact with an email address for each subscription.",
+);
+pub(crate) const ALERT_NOTIFICATIONS: RuleIdentity = rule(
+    "azure-defender-alert-notifications",
+    "azure-defender-alert-notifications@1",
+    &[SECURITY_CONTACTS_READ],
+    "Defender alert notifications",
+    "Defender for Cloud emails alerts at the accepted severities to the contact and to the required roles.",
+);
+pub(crate) const STORAGE_SECURE_TRANSFER: RuleIdentity = rule(
+    "azure-storage-secure-transfer",
+    "azure-storage-secure-transfer@1",
+    &[STORAGE_READ],
+    "Storage accepts HTTPS only",
+    "Every storage account accepts HTTPS only.",
+);
+pub(crate) const STORAGE_MIN_TLS: RuleIdentity = rule(
+    "azure-storage-min-tls",
+    "azure-storage-min-tls@1",
+    &[STORAGE_READ],
+    "Storage minimum TLS version",
+    "Every storage account requires at least the configured minimum TLS version.",
+);
+pub(crate) const STORAGE_NO_PUBLIC_BLOB: RuleIdentity = rule(
+    "azure-storage-no-public-blob-access",
+    "azure-storage-no-public-blob-access@1",
+    &[STORAGE_READ],
+    "No anonymous blob access",
+    "No storage account allows anonymous public blob access.",
+);
+pub(crate) const NSG_NO_RDP: RuleIdentity = rule(
+    "azure-nsg-no-rdp-from-internet",
+    "azure-nsg-no-rdp-from-internet@1",
+    &[NSG_READ],
+    "No RDP from the Internet",
+    "No network security group allows RDP from the Internet.",
+);
+pub(crate) const NSG_NO_SSH: RuleIdentity = rule(
+    "azure-nsg-no-ssh-from-internet",
+    "azure-nsg-no-ssh-from-internet@1",
+    &[NSG_READ],
+    "No SSH from the Internet",
+    "No network security group allows SSH from the Internet.",
+);
+pub(crate) const SQL_PUBLIC_NETWORK: RuleIdentity = rule(
+    "azure-sql-public-network",
+    "azure-sql-public-network@1",
+    &[SQL_SERVERS_READ, SQL_FIREWALL_READ],
+    "SQL servers not open to the Internet",
+    "No Azure SQL server accepts connections from every address or, outside the accepted servers, from every Azure service.",
+);
+pub(crate) const KEY_VAULT_RECOVERABLE: RuleIdentity = rule(
+    "azure-keyvault-recoverable",
+    "azure-keyvault-recoverable@1",
+    &[KEY_VAULT_READ],
+    "Key vaults recoverable",
+    "Every key vault has soft delete and purge protection.",
+);
+pub(crate) const ACTIVITY_LOG_EXPORTED: RuleIdentity = rule(
+    "azure-activitylog-diagnostic-setting",
+    "azure-activitylog-diagnostic-setting@1",
+    &[DIAGNOSTIC_SETTINGS_READ],
+    "Activity Log exported",
+    "Each subscription exports the required Activity Log categories to a retained destination.",
+);
+
+/// Every shipped Azure test, in the order the connection screen lists them.
+pub(crate) const RULES: [RuleIdentity; 11] = [
+    DEFENDER_PLANS,
+    SECURITY_CONTACT,
+    ALERT_NOTIFICATIONS,
+    STORAGE_SECURE_TRANSFER,
+    STORAGE_MIN_TLS,
+    STORAGE_NO_PUBLIC_BLOB,
+    NSG_NO_RDP,
+    NSG_NO_SSH,
+    SQL_PUBLIC_NETWORK,
+    KEY_VAULT_RECOVERABLE,
+    ACTIVITY_LOG_EXPORTED,
+];
+
+/// Every permission a run reads with: the subscription itself and each test's reads.
+pub(crate) fn permissions() -> Vec<&'static str> {
+    let mut all = vec![SUBSCRIPTION_READ];
+    for rule in RULES {
+        for permission in rule.permissions {
+            if !all.contains(permission) {
+                all.push(permission);
+            }
+        }
+    }
+    all
+}
+
+const UNREAD: &str = "A subscription could not be read: the identity lacks Reader or a listed permission there (403 AuthorizationFailed), it belongs to another tenant, it is not Enabled, Azure limited requests, or a listing ended before its last page. The result names what was not read and does not pass.";
+
+const fn version(
+    rule: RuleIdentity,
+    checks: &'static str,
+    passes_when: &'static str,
+    fails_when: &'static str,
+    insufficient_when: &'static str,
+) -> RuleVersion {
+    RuleVersion {
+        version: rule.version,
+        checks,
+        passes_when,
+        fails_when,
+        insufficient_when,
+    }
+}
+
+/// The catalog entries of the Azure tests, listed in the shipped test catalog.
+pub(crate) const CATALOG: [CatalogRule; 11] = [
+    CatalogRule {
+        rule: DEFENDER_PLANS,
+        resource_scope: "The Defender for Cloud pricing configuration of each configured Azure subscription.",
+        how_to_fix: "Turn on the listed Defender plans in Defender for Cloud, Environment settings. The required plans are an operator parameter. When evidence is insufficient, assign the connector's identity Reader on the subscription with deploy/azure/setup-read-only.sh, then choose Verify connection and Run now.",
+        versions: &[version(
+            DEFENDER_PLANS,
+            "Reads the Defender pricing configuration of the subscription and checks each required plan. By default the required plans are the plans behind the Defender recommendations that a Defender plan should be enabled: VirtualMachines, SqlServers, SqlServerVirtualMachines, OpenSourceRelationalDatabases, StorageAccounts, AppServices, KeyVaults, Arm, Containers, Dns and Api. A deprecated plan is checked through the plans that replace it.",
+            "Every required plan has pricing tier Standard.",
+            "At least one required plan has pricing tier Free; each plan is listed.",
+            "A required plan is not offered for the subscription, or the subscription could not be read: the identity lacks Reader there, it belongs to another tenant, it is not Enabled, or Azure limited requests. The result does not pass.",
+        )],
+    },
+    CatalogRule {
+        rule: SECURITY_CONTACT,
+        resource_scope: "The Defender for Cloud security contacts of each configured Azure subscription.",
+        how_to_fix: "Add an email address to the security contact in Defender for Cloud, Environment settings, Email notifications, and keep it enabled. When evidence is insufficient, assign the connector's identity Reader on the subscription with deploy/azure/setup-read-only.sh, then choose Verify connection and Run now.",
+        versions: &[version(
+            SECURITY_CONTACT,
+            "Reads the subscription's security contacts and checks that one is enabled with at least one email address. Addresses are not recorded, only whether they are set.",
+            "A security contact is enabled and has at least one email address.",
+            "No security contact exists, or none is enabled with an email address.",
+            UNREAD,
+        )],
+    },
+    CatalogRule {
+        rule: ALERT_NOTIFICATIONS,
+        resource_scope: "The Defender for Cloud security contacts of each configured Azure subscription.",
+        how_to_fix: "In Defender for Cloud, Email notifications, notify about alerts at the accepted severity and turn on notifications for the required roles. When evidence is insufficient, assign the connector's identity Reader on the subscription with deploy/azure/setup-read-only.sh, then choose Verify connection and Run now.",
+        versions: &[version(
+            ALERT_NOTIFICATIONS,
+            "Reads the Alert notification source and the role notifications of each security contact. A contact's minimal severity is a threshold: it is sent every alert at or above it. The accepted severities (by default High) and the roles that must be notified (by default Owner) are operator parameters.",
+            "An enabled contact has an email address or role notifications on, an Alert source whose minimal severity is at or below the most severe accepted severity, so it is sent those alerts, and role notifications on for every required role. With the default High, a minimal severity of Low, Medium or High passes.",
+            "No contact meets all of those conditions.",
+            UNREAD,
+        )],
+    },
+    CatalogRule {
+        rule: STORAGE_SECURE_TRANSFER,
+        resource_scope: "Storage accounts of each configured Azure subscription.",
+        how_to_fix: "Turn on Secure transfer required in each listed storage account's configuration. When evidence is insufficient, assign the connector's identity Reader on the subscription with deploy/azure/setup-read-only.sh, then choose Verify connection and Run now.",
+        versions: &[version(
+            STORAGE_SECURE_TRANSFER,
+            "Reads supportsHttpsTrafficOnly of every storage account in the subscription.",
+            "Every storage account accepts HTTPS only.",
+            "At least one storage account accepts plain HTTP; each account is listed.",
+            UNREAD,
+        )],
+    },
+    CatalogRule {
+        rule: STORAGE_MIN_TLS,
+        resource_scope: "Storage accounts of each configured Azure subscription.",
+        how_to_fix: "Set the minimum TLS version of each listed storage account to the required version or later. When evidence is insufficient, assign the connector's identity Reader on the subscription with deploy/azure/setup-read-only.sh, then choose Verify connection and Run now.",
+        versions: &[version(
+            STORAGE_MIN_TLS,
+            "Reads minimumTlsVersion of every storage account. The required version is an operator parameter, by default TLS1_2. An unset value means the oldest version.",
+            "Every storage account requires at least the required TLS version.",
+            "At least one storage account allows an older TLS version or has none set; each account is listed.",
+            UNREAD,
+        )],
+    },
+    CatalogRule {
+        rule: STORAGE_NO_PUBLIC_BLOB,
+        resource_scope: "Storage accounts of each configured Azure subscription.",
+        how_to_fix: "Turn off Allow Blob anonymous access on each listed storage account. When evidence is insufficient, assign the connector's identity Reader on the subscription with deploy/azure/setup-read-only.sh, then choose Verify connection and Run now.",
+        versions: &[version(
+            STORAGE_NO_PUBLIC_BLOB,
+            "Reads allowBlobPublicAccess of every storage account. An absent value means not allowed.",
+            "No storage account allows anonymous public blob access.",
+            "At least one storage account allows anonymous public blob access; each account is listed.",
+            UNREAD,
+        )],
+    },
+    CatalogRule {
+        rule: NSG_NO_RDP,
+        resource_scope: "Network security groups of each configured Azure subscription.",
+        how_to_fix: "Remove or narrow the listed inbound rules and reach machines through Azure Bastion or just-in-time access. When evidence is insufficient, assign the connector's identity Reader on the subscription with deploy/azure/setup-read-only.sh, then choose Run now.",
+        versions: &[version(
+            NSG_NO_RDP,
+            "Evaluates every inbound Allow rule of every network security group, including the default rules, for a source in the Internet source prefixes (by default *, Internet and 0.0.0.0/0, case ignored) and a destination port range that covers a TCP port in the RDP ports (by default 3389). Both are operator parameters. Rule priority is not modelled: a matching Allow rule is reported even if a higher-priority Deny rule covers the same traffic.",
+            "No network security group has an inbound Allow rule from an Internet source that covers an RDP port.",
+            "At least one network security group has such a rule; each group, rule and priority is listed.",
+            "A subscription could not be read: the identity lacks Reader there, it belongs to another tenant, it is not Enabled, Azure limited requests, or a listing ended before its last page. The result does not pass.",
+        )],
+    },
+    CatalogRule {
+        rule: NSG_NO_SSH,
+        resource_scope: "Network security groups of each configured Azure subscription.",
+        how_to_fix: "Remove or narrow the listed inbound rules and reach machines through Azure Bastion or just-in-time access. When evidence is insufficient, assign the connector's identity Reader on the subscription with deploy/azure/setup-read-only.sh, then choose Run now.",
+        versions: &[version(
+            NSG_NO_SSH,
+            "Evaluates every inbound Allow rule of every network security group, including the default rules, for a source in the Internet source prefixes (by default *, Internet and 0.0.0.0/0, case ignored) and a destination port range that covers a TCP port in the SSH ports (by default 22). Both are operator parameters. Rule priority is not modelled: a matching Allow rule is reported even if a higher-priority Deny rule covers the same traffic.",
+            "No network security group has an inbound Allow rule from an Internet source that covers an SSH port.",
+            "At least one network security group has such a rule; each group, rule and priority is listed.",
+            "A subscription could not be read: the identity lacks Reader there, it belongs to another tenant, it is not Enabled, Azure limited requests, or a listing ended before its last page. The result does not pass.",
+        )],
+    },
+    CatalogRule {
+        rule: SQL_PUBLIC_NETWORK,
+        resource_scope: "Azure SQL servers and their firewall rules in each configured Azure subscription.",
+        how_to_fix: "Disable public network access, or remove the firewall rule that spans 0.0.0.0 to 255.255.255.255 and the allow-Azure-services rule; a server that needs Azure services can be listed as an accepted exception. When evidence is insufficient, assign the connector's identity Reader on the subscription with deploy/azure/setup-read-only.sh, then choose Verify connection and Run now.",
+        versions: &[version(
+            SQL_PUBLIC_NETWORK,
+            "Reads publicNetworkAccess of every SQL server and, where public access is on, its firewall rules.",
+            "Every server has public network access Disabled or SecuredByPerimeter, or no firewall rule spans 0.0.0.0 to 255.255.255.255 and the allow-Azure-services rule (start and end 0.0.0.0) appears only on accepted servers.",
+            "A server with public access on has a rule spanning every address, or the allow-Azure-services rule on a server that is not accepted; each server and rule is listed.",
+            UNREAD,
+        )],
+    },
+    CatalogRule {
+        rule: KEY_VAULT_RECOVERABLE,
+        resource_scope: "Key vaults of each configured Azure subscription.",
+        how_to_fix: "Turn on purge protection for each listed key vault (soft delete is on by default and cannot be turned off on new vaults). When evidence is insufficient, assign the connector's identity Reader on the subscription with deploy/azure/setup-read-only.sh, then choose Verify connection and Run now.",
+        versions: &[version(
+            KEY_VAULT_RECOVERABLE,
+            "Reads enableSoftDelete and enablePurgeProtection of every key vault. An absent soft delete value means on.",
+            "Every key vault has soft delete and purge protection on.",
+            "At least one key vault has soft delete off or purge protection off; each vault is listed.",
+            UNREAD,
+        )],
+    },
+    CatalogRule {
+        rule: ACTIVITY_LOG_EXPORTED,
+        resource_scope: "The subscription diagnostic settings of each configured Azure subscription.",
+        how_to_fix: "Add a subscription diagnostic setting that sends the required Activity Log categories to a Log Analytics workspace, storage account or event hub. When evidence is insufficient, assign the connector's identity Reader on the subscription with deploy/azure/setup-read-only.sh, then choose Run now.",
+        versions: &[version(
+            ACTIVITY_LOG_EXPORTED,
+            "Reads the subscription diagnostic settings and checks that one enables every required Activity Log category (a category group of allLogs counts as all) and sends them to a destination of a required kind (any of workspace, storage account or event hub when none is required). The required categories are an operator parameter, by default Administrative, Alert, Policy and Security.",
+            "At least one diagnostic setting enables every required category and has a destination of a required kind.",
+            "No diagnostic setting does; the settings and their categories are listed.",
+            "A subscription could not be read: the identity lacks Reader there, it belongs to another tenant, it is not Enabled, Azure limited requests, or a listing ended before its last page. The result does not pass.",
+        )],
+    },
+];
+
+/// What one rule found in one subscription.
+struct Evaluation {
+    outcome: Outcome,
+    coverage: Coverage,
+    facts: Vec<(String, String, String)>,
+}
+
+impl Evaluation {
+    fn new() -> Self {
+        Self {
+            outcome: Outcome::Passed,
+            coverage: Coverage::complete(),
+            facts: Vec::new(),
+        }
+    }
+
+    fn fact(&mut self, key: String, label: &str, detail: String) {
+        self.facts.push((key, label.to_owned(), detail));
+    }
+
+    fn gap(&mut self, listing: &Listing, what: &str) {
+        if let Some(error) = listing.gap {
+            self.coverage = std::mem::replace(&mut self.coverage, Coverage::complete())
+                .and(!listing.items.is_empty(), error.reason());
+            self.fact(
+                format!("gap-{what}"),
+                "Not read",
+                format!(
+                    "The {what} could not be read in full: {}.",
+                    error.describe()
+                ),
+            );
+        }
+    }
+
+    fn fail(&mut self) {
+        self.outcome = Outcome::Failed;
+    }
+
+    /// Something the rule could not decide; a failure elsewhere still stands.
+    fn undecided(&mut self) {
+        if self.outcome != Outcome::Failed {
+            self.outcome = Outcome::InsufficientEvidence;
+        }
+    }
+
+    /// No resource of the kind exists: nothing to pass or fail, unless a gap hid some.
+    fn not_applicable_when_empty(&mut self, listing: &Listing, what: &str) {
+        if listing.items.is_empty() && listing.gap.is_none() {
+            self.outcome = Outcome::NotApplicable;
+            self.fact(
+                format!("none-{what}"),
+                "Nothing to check",
+                format!("The subscription has no {what}."),
+            );
+        }
+    }
+
+    fn missing_parameter(&mut self, name: &str) {
+        self.undecided();
+        self.fact(
+            format!("parameter-{name}"),
+            "Parameter not set",
+            format!("The operator parameter {name} is not set, so the test cannot decide."),
+        );
+    }
+}
+
+fn properties(value: &Value) -> &Value {
+    &value["properties"]
+}
+
+fn defender_plans(snapshot: &Snapshot, parameters: &Parameters) -> Evaluation {
+    let mut eval = Evaluation::new();
+    let listing = &snapshot.pricings;
+    eval.gap(listing, "Defender pricing configuration");
+    let tier = |name: &str| {
+        listing.items.iter().find(|item| {
+            item["name"]
+                .as_str()
+                .is_some_and(|plan| plan.eq_ignore_ascii_case(name))
+        })
+    };
+    for plan in &parameters.defender_plans {
+        let Some(item) = tier(plan) else {
+            if listing.gap.is_none() {
+                eval.undecided();
+            }
+            eval.fact(
+                format!("plan-{plan}"),
+                "Defender plan",
+                format!("{plan} is not offered for this subscription."),
+            );
+            continue;
+        };
+        let replaced: Vec<&str> = properties(item)["replacedBy"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+            .collect();
+        let checked: Vec<(&str, Option<&str>)> =
+            if properties(item)["deprecated"] == Value::Bool(true) && !replaced.is_empty() {
+                replaced
+                    .iter()
+                    .map(|name| {
+                        (
+                            *name,
+                            tier(name).and_then(|item| properties(item)["pricingTier"].as_str()),
+                        )
+                    })
+                    .collect()
+            } else {
+                vec![(plan.as_str(), properties(item)["pricingTier"].as_str())]
+            };
+        for (name, pricing) in checked {
+            match pricing {
+                Some("Standard") => {}
+                Some("Free") => eval.fail(),
+                _ => eval.undecided(),
+            }
+            eval.fact(
+                format!("plan-{name}"),
+                "Defender plan",
+                format!(
+                    "{name}: pricing tier {}.",
+                    pricing.unwrap_or("not reported")
+                ),
+            );
+        }
+    }
+    eval
+}
+
+fn contact_enabled(contact: &Value) -> bool {
+    properties(contact)["isEnabled"] == Value::Bool(true)
+}
+
+fn contact_has_email(contact: &Value) -> bool {
+    properties(contact)["emails"]
+        .as_str()
+        .is_some_and(|emails| emails.split(';').any(|email| !email.trim().is_empty()))
+}
+
+fn security_contact(snapshot: &Snapshot) -> Evaluation {
+    let mut eval = Evaluation::new();
+    let listing = &snapshot.security_contacts;
+    eval.gap(listing, "security contacts");
+    let mut met = false;
+    for contact in &listing.items {
+        let enabled = contact_enabled(contact);
+        let email = contact_has_email(contact);
+        met |= enabled && email;
+        eval.fact(
+            format!("contact-{}", resource_name(contact)),
+            "Security contact",
+            format!(
+                "{} is {} and {} an email address.",
+                resource_name(contact),
+                if enabled { "enabled" } else { "not enabled" },
+                if email { "has" } else { "has no" }
+            ),
+        );
+    }
+    if !met {
+        if listing.gap.is_some() {
+            eval.undecided();
+        } else {
+            eval.fail();
+        }
+    }
+    if listing.items.is_empty() && listing.gap.is_none() {
+        eval.fact(
+            "contact-none".to_owned(),
+            "Security contact",
+            "The subscription has no security contact.".to_owned(),
+        );
+    }
+    eval
+}
+
+/// Where an alert severity stands in `ALERT_SEVERITIES`: 0 is the most severe.
+fn severity_rank(severity: &str) -> Option<usize> {
+    ALERT_SEVERITIES
+        .iter()
+        .position(|known| known.eq_ignore_ascii_case(severity))
+}
+
+fn alert_notifications(snapshot: &Snapshot, parameters: &Parameters) -> Evaluation {
+    let mut eval = Evaluation::new();
+    let listing = &snapshot.security_contacts;
+    eval.gap(listing, "security contacts");
+    // A contact is sent every alert at or above its minimal severity, so it is sent the
+    // accepted alerts when its minimal severity is at or below the most severe accepted one.
+    let most_severe_accepted = parameters
+        .alert_severities
+        .iter()
+        .filter_map(|severity| severity_rank(severity))
+        .min();
+    let mut met = false;
+    for contact in &listing.items {
+        let props = properties(contact);
+        let by_role = &props["notificationsByRole"];
+        let roles_on = by_role["state"].as_str() == Some("On");
+        let roles: Vec<&str> = by_role["roles"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+            .collect();
+        let severity = props["notificationsSources"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .find(|source| source["sourceType"].as_str() == Some("Alert"))
+            .and_then(|source| source["minimalSeverity"].as_str());
+        let severity_accepted = severity
+            .and_then(severity_rank)
+            .zip(most_severe_accepted)
+            .is_some_and(|(minimal, accepted)| minimal >= accepted);
+        let roles_covered = parameters
+            .notified_roles
+            .iter()
+            .all(|required| roles.iter().any(|role| role.eq_ignore_ascii_case(required)));
+        met |= contact_enabled(contact) && roles_on && severity_accepted && roles_covered;
+        eval.fact(
+            format!("notifications-{}", resource_name(contact)),
+            "Alert notifications",
+            format!(
+                "{}: alerts from severity {}; role notifications {} for {}.",
+                resource_name(contact),
+                severity.unwrap_or("not set"),
+                if roles_on { "on" } else { "off" },
+                if roles.is_empty() {
+                    "no role".to_owned()
+                } else {
+                    roles.join(", ")
+                }
+            ),
+        );
+    }
+    if !met {
+        if listing.gap.is_some() {
+            eval.undecided();
+        } else {
+            eval.fail();
+        }
+    }
+    eval
+}
+
+/// Evaluates one property of every storage account.
+fn storage(
+    snapshot: &Snapshot,
+    label: &str,
+    verdict: impl Fn(&Value) -> (Option<bool>, String),
+) -> Evaluation {
+    let mut eval = Evaluation::new();
+    let listing = &snapshot.storage_accounts;
+    eval.gap(listing, "storage accounts");
+    for account in &listing.items {
+        let (passes, detail) = verdict(properties(account));
+        match passes {
+            Some(true) => {}
+            Some(false) => eval.fail(),
+            None => eval.undecided(),
+        }
+        let name = resource_name(account);
+        eval.fact(
+            format!("storage-{name}"),
+            label,
+            format!("{name}: {detail}"),
+        );
+    }
+    eval.not_applicable_when_empty(listing, "storage accounts");
+    eval
+}
+
+fn storage_secure_transfer(snapshot: &Snapshot) -> Evaluation {
+    storage(
+        snapshot,
+        "Secure transfer",
+        |props| match props["supportsHttpsTrafficOnly"].as_bool() {
+            Some(true) => (Some(true), "HTTPS only.".to_owned()),
+            Some(false) => (Some(false), "accepts plain HTTP.".to_owned()),
+            None => (None, "secure transfer not reported.".to_owned()),
+        },
+    )
+}
+
+fn storage_min_tls(snapshot: &Snapshot, parameters: &Parameters) -> Evaluation {
+    let rank = |version: &str| TLS_VERSIONS.iter().position(|known| *known == version);
+    let required = rank(&parameters.minimum_tls_version);
+    storage(
+        snapshot,
+        "Minimum TLS version",
+        |props| match props["minimumTlsVersion"].as_str() {
+            Some(version) => match (rank(version), required) {
+                (Some(found), Some(required)) => (
+                    Some(found >= required),
+                    format!("minimum TLS version {version}."),
+                ),
+                _ => (
+                    None,
+                    format!("minimum TLS version {version} is not recognised."),
+                ),
+            },
+            None => (Some(false), "no minimum TLS version set.".to_owned()),
+        },
+    )
+}
+
+fn storage_no_public_blob(snapshot: &Snapshot) -> Evaluation {
+    storage(snapshot, "Anonymous blob access", |props| {
+        if props["allowBlobPublicAccess"] == Value::Bool(true) {
+            (Some(false), "allows anonymous blob access.".to_owned())
+        } else {
+            (Some(true), "anonymous blob access off.".to_owned())
+        }
+    })
+}
+
+fn strings<'a>(single: &'a Value, many: &'a Value) -> Vec<&'a str> {
+    single
+        .as_str()
+        .into_iter()
+        .chain(
+            many.as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(Value::as_str),
+        )
+        .filter(|value| !value.is_empty())
+        .collect()
+}
+
+/// Whether an NSG port range (`*`, `n` or `a-b`) covers the port.
+fn covers(range: &str, port: u16) -> bool {
+    let range = range.trim();
+    if range == "*" {
+        return true;
+    }
+    match range.split_once('-') {
+        Some((low, high)) => match (low.trim().parse::<u16>(), high.trim().parse::<u16>()) {
+            (Ok(low), Ok(high)) => (low..=high).contains(&port),
+            _ => false,
+        },
+        None => range.parse::<u16>().is_ok_and(|single| single == port),
+    }
+}
+
+fn nsg_exposure(
+    snapshot: &Snapshot,
+    parameters: &Parameters,
+    ports: &[u16],
+    ports_name: &str,
+    label: &str,
+) -> Evaluation {
+    let mut eval = Evaluation::new();
+    let listing = &snapshot.network_security_groups;
+    eval.gap(listing, "network security groups");
+    if parameters.internet_sources.is_empty() {
+        eval.missing_parameter("internetSourcePrefixes");
+    }
+    if ports.is_empty() {
+        eval.missing_parameter(ports_name);
+    }
+    if parameters.internet_sources.is_empty() || ports.is_empty() {
+        return eval;
+    }
+    for group in &listing.items {
+        let group_name = resource_name(group);
+        let rules = properties(group)["securityRules"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .chain(
+                properties(group)["defaultSecurityRules"]
+                    .as_array()
+                    .into_iter()
+                    .flatten(),
+            );
+        for rule in rules {
+            let props = properties(rule);
+            let inbound_allow = props["direction"].as_str() == Some("Inbound")
+                && props["access"].as_str() == Some("Allow");
+            let tcp = props["protocol"]
+                .as_str()
+                .is_some_and(|protocol| protocol == "*" || protocol.eq_ignore_ascii_case("Tcp"));
+            let sources = strings(
+                &props["sourceAddressPrefix"],
+                &props["sourceAddressPrefixes"],
+            );
+            let from_internet = sources.iter().any(|source| {
+                parameters
+                    .internet_sources
+                    .iter()
+                    .any(|internet| internet.eq_ignore_ascii_case(source))
+            });
+            let ranges = strings(
+                &props["destinationPortRange"],
+                &props["destinationPortRanges"],
+            );
+            let matched: Vec<u16> = ports
+                .iter()
+                .copied()
+                .filter(|port| ranges.iter().any(|range| covers(range, *port)))
+                .collect();
+            if inbound_allow && tcp && from_internet && !matched.is_empty() {
+                eval.fail();
+                let rule_name = resource_name(rule);
+                eval.fact(
+                    format!("rule-{group_name}-{rule_name}"),
+                    label,
+                    format!(
+                        "{group_name}, rule {rule_name} (priority {}): allows TCP port {} from {}.",
+                        props["priority"]
+                            .as_i64()
+                            .map_or_else(|| "not reported".to_owned(), |p| p.to_string()),
+                        matched
+                            .iter()
+                            .map(u16::to_string)
+                            .collect::<Vec<_>>()
+                            .join(", "),
+                        sources.join(", ")
+                    ),
+                );
+            }
+        }
+    }
+    eval.not_applicable_when_empty(listing, "network security groups");
+    eval
+}
+
+/// The allow-Azure-services firewall rule and the rule that opens every address.
+const ANY_AZURE_SERVICE: (&str, &str) = ("0.0.0.0", "0.0.0.0");
+const EVERY_ADDRESS: (&str, &str) = ("0.0.0.0", "255.255.255.255");
+
+fn sql_public_network(snapshot: &Snapshot, parameters: &Parameters) -> Evaluation {
+    let mut eval = Evaluation::new();
+    let servers = &snapshot.sql.servers;
+    eval.gap(servers, "SQL servers");
+    for (index, server) in servers.items.iter().enumerate() {
+        let name = resource_name(server);
+        let access = properties(server)["publicNetworkAccess"]
+            .as_str()
+            .unwrap_or("Enabled");
+        if matches!(access, "Disabled" | "SecuredByPerimeter") {
+            eval.fact(
+                format!("sql-{name}"),
+                "SQL server",
+                format!("{name}: public network access {access}."),
+            );
+            continue;
+        }
+        let accepted = parameters
+            .azure_services_exceptions
+            .iter()
+            .any(|exception| {
+                exception.eq_ignore_ascii_case(&name)
+                    || server["id"]
+                        .as_str()
+                        .is_some_and(|id| exception.eq_ignore_ascii_case(id))
+            });
+        let Some(rules) = snapshot.sql.firewall_rules.get(index) else {
+            eval.undecided();
+            continue;
+        };
+        eval.gap(rules, &format!("firewall rules of {name}"));
+        let mut open = Vec::new();
+        for rule in &rules.items {
+            let props = properties(rule);
+            let span = (
+                props["startIpAddress"].as_str().unwrap_or_default(),
+                props["endIpAddress"].as_str().unwrap_or_default(),
+            );
+            if span == EVERY_ADDRESS || (span == ANY_AZURE_SERVICE && !accepted) {
+                open.push(format!(
+                    "{} ({} to {})",
+                    resource_name(rule),
+                    span.0,
+                    span.1
+                ));
+            }
+        }
+        if !open.is_empty() {
+            eval.fail();
+        } else if rules.gap.is_some() {
+            eval.undecided();
+        }
+        eval.fact(
+            format!("sql-{name}"),
+            "SQL server",
+            if open.is_empty() {
+                format!(
+                    "{name}: public network access {access}; no rule opens it to every address."
+                )
+            } else {
+                format!(
+                    "{name}: public network access {access}; open through {}.",
+                    open.join(", ")
+                )
+            },
+        );
+    }
+    eval.not_applicable_when_empty(servers, "SQL servers");
+    eval
+}
+
+fn key_vault_recoverable(snapshot: &Snapshot) -> Evaluation {
+    let mut eval = Evaluation::new();
+    let listing = &snapshot.key_vaults;
+    eval.gap(listing, "key vaults");
+    for vault in &listing.items {
+        let props = properties(vault);
+        let soft_delete = props["enableSoftDelete"] != Value::Bool(false);
+        let purge_protection = props["enablePurgeProtection"] == Value::Bool(true);
+        if !soft_delete || !purge_protection {
+            eval.fail();
+        }
+        let name = resource_name(vault);
+        eval.fact(
+            format!("vault-{name}"),
+            "Key vault",
+            format!(
+                "{name}: soft delete {}, purge protection {}.",
+                if soft_delete { "on" } else { "off" },
+                if purge_protection { "on" } else { "off" }
+            ),
+        );
+    }
+    eval.not_applicable_when_empty(listing, "key vaults");
+    eval
+}
+
+fn activity_log_exported(snapshot: &Snapshot, parameters: &Parameters) -> Evaluation {
+    let mut eval = Evaluation::new();
+    let listing = &snapshot.diagnostic_settings;
+    eval.gap(listing, "subscription diagnostic settings");
+    if parameters.activity_log_categories.is_empty() {
+        eval.missing_parameter("requiredActivityLogCategories");
+        return eval;
+    }
+    let mut met = false;
+    for setting in &listing.items {
+        let props = properties(setting);
+        let logs: Vec<&Value> = props["logs"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|log| log["enabled"] == Value::Bool(true))
+            .collect();
+        let all_logs = logs.iter().any(|log| {
+            log["categoryGroup"]
+                .as_str()
+                .is_some_and(|group| group.eq_ignore_ascii_case("allLogs"))
+        });
+        let enabled: Vec<&str> = logs
+            .iter()
+            .filter_map(|log| log["category"].as_str())
+            .collect();
+        let categories = all_logs
+            || parameters.activity_log_categories.iter().all(|required| {
+                enabled
+                    .iter()
+                    .any(|category| category.eq_ignore_ascii_case(required))
+            });
+        let destinations: Vec<&str> = [
+            ("workspace", "workspaceId"),
+            ("storage", "storageAccountId"),
+            ("event_hub", "eventHubAuthorizationRuleId"),
+        ]
+        .into_iter()
+        .filter(|(_, field)| props[*field].as_str().is_some_and(|id| !id.is_empty()))
+        .map(|(kind, _)| kind)
+        .collect();
+        let destination = if parameters.activity_log_destinations.is_empty() {
+            !destinations.is_empty()
+        } else {
+            destinations.iter().any(|kind| {
+                parameters
+                    .activity_log_destinations
+                    .iter()
+                    .any(|required| required == kind)
+            })
+        };
+        met |= categories && destination;
+        let name = resource_name(setting);
+        eval.fact(
+            format!("setting-{name}"),
+            "Diagnostic setting",
+            format!(
+                "{name}: {}; sends to {}.",
+                if all_logs {
+                    "all categories".to_owned()
+                } else if enabled.is_empty() {
+                    "no category enabled".to_owned()
+                } else {
+                    enabled.join(", ")
+                },
+                if destinations.is_empty() {
+                    "no destination".to_owned()
+                } else {
+                    destinations.join(", ")
+                }
+            ),
+        );
+    }
+    if !met {
+        if listing.gap.is_some() {
+            eval.undecided();
+        } else {
+            eval.fail();
+            if listing.items.is_empty() {
+                eval.fact(
+                    "setting-none".to_owned(),
+                    "Diagnostic setting",
+                    "The subscription has no diagnostic setting.".to_owned(),
+                );
+            }
+        }
+    }
+    eval
+}
+
+fn evaluate(rule: &RuleIdentity, snapshot: &Snapshot, parameters: &Parameters) -> Evaluation {
+    if let Some(refusal) = &snapshot.refusal {
+        let reason = match refusal {
+            super::collect::Refusal::Unreadable(error) => error.reason(),
+            _ => SourceError::Unavailable.reason(),
+        };
+        let mut eval = Evaluation::new();
+        eval.outcome = Outcome::InsufficientEvidence;
+        eval.coverage = Coverage::interrupted(false, reason);
+        eval.fact(
+            "subscription".to_owned(),
+            "Subscription not read",
+            refusal.describe(),
+        );
+        return eval;
+    }
+    match rule.id {
+        id if id == DEFENDER_PLANS.id => defender_plans(snapshot, parameters),
+        id if id == SECURITY_CONTACT.id => security_contact(snapshot),
+        id if id == ALERT_NOTIFICATIONS.id => alert_notifications(snapshot, parameters),
+        id if id == STORAGE_SECURE_TRANSFER.id => storage_secure_transfer(snapshot),
+        id if id == STORAGE_MIN_TLS.id => storage_min_tls(snapshot, parameters),
+        id if id == STORAGE_NO_PUBLIC_BLOB.id => storage_no_public_blob(snapshot),
+        id if id == NSG_NO_RDP.id => nsg_exposure(
+            snapshot,
+            parameters,
+            &parameters.rdp_ports,
+            "rdpPorts",
+            "RDP open to the Internet",
+        ),
+        id if id == NSG_NO_SSH.id => nsg_exposure(
+            snapshot,
+            parameters,
+            &parameters.ssh_ports,
+            "sshPorts",
+            "SSH open to the Internet",
+        ),
+        id if id == SQL_PUBLIC_NETWORK.id => sql_public_network(snapshot, parameters),
+        id if id == KEY_VAULT_RECOVERABLE.id => key_vault_recoverable(snapshot),
+        _ => activity_log_exported(snapshot, parameters),
+    }
+}
+
+/// One check per shipped test for the subscription.
+pub(crate) fn results(
+    snapshot: &Snapshot,
+    parameters: &Parameters,
+    started_at: DateTime<Utc>,
+    finished_at: DateTime<Utc>,
+) -> Vec<CheckResult> {
+    let subscription = &snapshot.subscription;
+    RULES
+        .iter()
+        .map(|rule| {
+            let eval = evaluate(rule, snapshot, parameters);
+            let observations = eval
+                .facts
+                .into_iter()
+                .map(|(key, label, detail)| Observation {
+                    key,
+                    label,
+                    detail,
+                    source: format!("{SOURCE}, subscription {}", subscription.id),
+                    observed_at: finished_at,
+                })
+                .collect();
+            CheckResult::new(
+                Collection {
+                    rule: *rule,
+                    target: Target {
+                        id: subscription.id.clone(),
+                        name: subscription.name.clone(),
+                    },
+                    run: CollectionRun {
+                        requested_scope: vec![subscription.id.clone()],
+                        window_from: None,
+                        as_of: finished_at,
+                        collector_version: COLLECTOR_VERSION,
+                        started_at,
+                        finished_at,
+                    },
+                    coverage: eval.coverage,
+                },
+                eval.outcome,
+                observations,
+                format!(
+                    "{} in Azure subscription {}.",
+                    rule.title, subscription.name
+                ),
+            )
+        })
+        .collect()
+}
+
+/// Coverage reasons the results recorded, for the run summary and health.
+pub(crate) fn first_gap(results: &[CheckResult]) -> Option<CoverageReason> {
+    results
+        .iter()
+        .find_map(|result| result.collection().coverage.reasons().first().copied())
+}

@@ -12,6 +12,7 @@ use serde::Serialize;
 use utoipa::ToSchema;
 
 use crate::{
+    azure::rules as azure,
     connector_contract::{Provider, RuleIdentity, github, google},
     control_register::starter_controls::library::{self, Library, LibraryEntry},
     framework_packs::catalogue,
@@ -246,6 +247,17 @@ pub(crate) const SHIPPED: &[CatalogRule] = &[
     crate::email_domain::CATALOG[9],
     crate::email_domain::CATALOG[10],
     crate::email_domain::CATALOG[11],
+    azure::CATALOG[0],
+    azure::CATALOG[1],
+    azure::CATALOG[2],
+    azure::CATALOG[3],
+    azure::CATALOG[4],
+    azure::CATALOG[5],
+    azure::CATALOG[6],
+    azure::CATALOG[7],
+    azure::CATALOG[8],
+    azure::CATALOG[9],
+    azure::CATALOG[10],
 ];
 
 /// A defect in catalog data, or a disagreement between the catalog and the starter control

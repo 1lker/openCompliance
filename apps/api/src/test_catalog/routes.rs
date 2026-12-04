@@ -17,6 +17,7 @@ use super::{
 use crate::{
     ApiError, ApiFailure, AppState,
     access::{self, Member},
+    azure,
     connector_contract::{
         Provider,
         health::{self, HealthState},
@@ -35,6 +36,7 @@ fn viewer(member: &Member) -> Viewer<'_> {
 }
 
 pub(crate) type GoogleCloudConfig = Option<Extension<Arc<google_cloud::Config>>>;
+pub(crate) type AzureConfig = Option<Extension<Arc<azure::Config>>>;
 
 /// Each source's connection health for the workspace, as the connector inventory gates it. A
 /// source the deployment does not configure, one an operator disconnected, or GitHub with its
@@ -45,6 +47,7 @@ pub(crate) type GoogleCloudConfig = Option<Extension<Arc<google_cloud::Config>>>
 pub(crate) async fn sources(
     state: &AppState,
     google_cloud: &GoogleCloudConfig,
+    azure: AzureConfig,
     tx: &mut Transaction<'static, Postgres>,
     workspace: &str,
 ) -> Result<Sources, ApiFailure> {
@@ -130,6 +133,40 @@ pub(crate) async fn sources(
     .fetch_optional(&mut **tx)
     .await
     .map_err(access::unavailable)?;
+    let azure = azure::routes::configured_for(azure, workspace);
+    let azure_health = match azure {
+        Some(_) => {
+            match connector_inventory::collection_state(tx, workspace, Provider::Azure, true)
+                .await
+                .map_err(access::unavailable)?
+            {
+                CollectionState::Connected => {
+                    match health::current(tx, workspace, Provider::Azure)
+                        .await
+                        .map_err(access::unavailable)?
+                    {
+                        HealthState::NotConfigured => HealthState::Configured,
+                        recorded => recorded,
+                    }
+                }
+                CollectionState::NotConfigured | CollectionState::Disconnected => {
+                    HealthState::NotConfigured
+                }
+            }
+        }
+        None => HealthState::NotConfigured,
+    };
+    let azure_interval_hours = if azure.is_some() && azure_health != HealthState::NotConfigured {
+        sqlx::query_scalar::<_, i32>(
+            "SELECT interval_hours FROM azure_check_schedules WHERE workspace_id = $1 AND enabled",
+        )
+        .bind(workspace)
+        .fetch_optional(&mut **tx)
+        .await
+        .map_err(access::unavailable)?
+    } else {
+        None
+    };
     Ok(Sources {
         health: vec![
             (Provider::Github, github),
@@ -137,10 +174,12 @@ pub(crate) async fn sources(
             (Provider::GoogleCloud, cloud),
             (Provider::Slack, slack),
             (Provider::EmailDomain, email_domain),
+            (Provider::Azure, azure_health),
         ],
         github_interval_hours,
         google_cloud_interval_hours,
         email_domain_interval_hours,
+        azure_interval_hours,
     })
 }
 
@@ -159,11 +198,12 @@ pub(crate) async fn sources(
 pub(crate) async fn list(
     State(state): State<AppState>,
     google_cloud: GoogleCloudConfig,
+    azure: AzureConfig,
     headers: HeaderMap,
 ) -> Result<Json<Catalog>, ApiFailure> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let library = library::shipped()?;
-    let sources = sources(&state, &google_cloud, &mut tx, &member.workspace_id).await?;
+    let sources = sources(&state, &google_cloud, azure, &mut tx, &member.workspace_id).await?;
     let mut catalog = view::catalog(&mut tx, viewer(&member), &sources, SHIPPED, library)
         .await
         .map_err(access::unavailable)?;
@@ -192,6 +232,7 @@ pub(crate) async fn list(
 pub(crate) async fn read(
     State(state): State<AppState>,
     google_cloud: GoogleCloudConfig,
+    azure: AzureConfig,
     headers: HeaderMap,
     path: Result<Path<String>, PathRejection>,
     query: Result<Query<AfterQuery>, QueryRejection>,
@@ -200,7 +241,7 @@ pub(crate) async fn read(
     let Path(rule_id) = path.map_err(|_| not_found())?;
     let after = after_cursor(query)?;
     let library = library::shipped()?;
-    let sources = sources(&state, &google_cloud, &mut tx, &member.workspace_id).await?;
+    let sources = sources(&state, &google_cloud, azure, &mut tx, &member.workspace_id).await?;
     let mut detail = view::rule(
         &mut tx,
         viewer(&member),
