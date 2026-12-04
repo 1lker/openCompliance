@@ -15,11 +15,14 @@ import { posix } from "node:path";
 //     import() or import.meta.glob;
 //   - a `style` JSX attribute, a `style` property in an object literal (so `{...{ style }}`, a props
 //     object and createElement are seen), and a `style` passed to createElement or cloneElement;
-//   - importing from @astryxdesign/core/Toast, or useToast, Toast or ToastViewport from @astryxdesign/core.
+//   - importing from @astryxdesign/core/Toast, or useToast, Toast or ToastViewport from @astryxdesign/core,
+//     including with import().
 //     A screen confirms an action with useActionToast from src/ui/feedback.ts, and LayerProvider in App.tsx
 //     mounts the one toast viewport;
-//   - a `Text` with role="alert" (a bare error paragraph) and a `Banner` with status="success". A failed
-//     field shows the input's `status`, a failed form or page an error `Banner`, and a success a toast.
+//   - role="alert" on any element but a `Banner` (a bare error paragraph), as an attribute in any spelling
+//     or as a `role` property in an object literal, and status="success" on any element (a success banner).
+//     A failed field shows the input's `status`, a failed form or page an error `Banner`, and a success a
+//     toast. tests/lint-rules.spec.ts runs ESLint over tests/lint-fixtures to keep these selectors honest.
 //
 // What it does not stop. A reviewer has to read the diff for these:
 //   - growth of the allowlist below or of eslint-suppressions.json. Both are plain files in the diff,
@@ -27,6 +30,9 @@ import { posix } from "node:path";
 //     a swap (one `style` removed, another added in the same file) hides in the same count.
 //   - editing an allowlisted CSS file. "Frozen" means the set of files and of their importers, not their
 //     content. tests/design-language.spec.ts rejects an `@import` inside any CSS file under src.
+//   - a toast hook re-exported from a file in src/ui and imported by a screen: src/ui is not linted.
+//   - a `role` or `status` that reaches an element through an object the rule cannot see written out, as
+//     for `style` below.
 //   - a `style` that reaches an element through an object the rule cannot see written out (`<div {...props} />`
 //     where `props` is a parameter or comes from a call), `<style>{css}</style>`, `element.style.x = ...`,
 //     an import path computed at run time, a stylesheet linked from index.html, and `import.meta.glob` of a
@@ -138,8 +144,18 @@ export default [
         { selector: "JSXAttribute[name.name='style']", message: styleMessage },
         // A style handed over in an object literal: a spread, a props object or createElement.
         { selector: "ObjectExpression > Property[key.name='style'], ObjectExpression > Property[key.value='style']", message: styleMessage },
-        { selector: "JSXOpeningElement[name.name='Text'] > JSXAttribute[name.name='role'][value.value='alert']", message: feedbackMessage },
-        { selector: "JSXOpeningElement[name.name='Banner'] > JSXAttribute[name.name='status'][value.value='success']", message: feedbackMessage },
+        // A bare alert paragraph under any element name (an aliased Text too), written as a string, an
+        // expression or a template literal, or handed over in an object (a spread, a props object, createElement).
+        {
+          selector: "JSXOpeningElement:not([name.name='Banner']) > JSXAttribute[name.name='role']"
+            + ":matches([value.value='alert'], [value.expression.value='alert'], [value.expression.quasis.0.value.cooked='alert'])",
+          message: feedbackMessage,
+        },
+        { selector: "ObjectExpression > Property[key.name='role']:matches([value.value='alert'], [value.expression.value='alert'])", message: feedbackMessage },
+        // A success banner under any element name (an aliased Banner too).
+        { selector: "JSXAttribute[name.name='status']:matches([value.value='success'], [value.expression.value='success'])", message: feedbackMessage },
+        // no-restricted-imports does not see import(); a lazy toast import is still a toast of its own.
+        { selector: "ImportExpression[source.value=/^@astryxdesign\\/core(\\/Toast)?$/]", message: toastMessage },
         // no-restricted-imports does not see import(); a lazy stylesheet import is still a stylesheet import.
         { selector: `ImportExpression[source.value=/${stylesheetPath}/]`, message: cssMessage },
         { selector: `ImportExpression > TemplateLiteral > TemplateElement[value.raw=/${stylesheetPath}/]`, message: cssMessage },
