@@ -4,7 +4,8 @@ import { Link } from "@astryxdesign/core/Link";
 import { personInSentence } from "../program-scope/ScopeRecords";
 import { DateText } from "../ui/DateText";
 import { views } from "../workspace-nav";
-import { providerLabels, type Connector } from "./transport";
+import { providerDisplay } from "./providerDisplay";
+import type { Connector } from "./transport";
 
 export const collectionRefusals = new Map([
   ["connector_disconnected", "This connector is disconnected. Reconnect it on Connectors to collect."],
@@ -31,7 +32,7 @@ export function DisconnectedBy({ connector }: { connector: Connector }) {
 export function CollectionNotice({ connector }: { connector: Connector }) {
   const block = collectionBlock(connector);
   if (!block) return null;
-  const label = providerLabels[connector.provider];
+  const label = providerDisplay[connector.provider].label;
   const connectorsLink = <Link href={views.connectors.href} type="supporting" color="inherit" hasUnderline>Open Connectors</Link>;
   if (block === "disconnected") {
     return (

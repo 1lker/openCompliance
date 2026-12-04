@@ -24,6 +24,7 @@ const BOUNDED_BY_DEFINITION: Record<string, string> = {
   "/api/audit-engagements/{id}": "an engagement pins at most 50 selections; a pinned policy lists only its revisions in force on the engagement's dates",
   "/api/audit-engagements/{id}/continuity": "one entry per GitHub repository in scope at some time in the engagement's period, and the other connectors from the fixed set the release supports",
   "/api/checks/{id}/exceptions": "a check returns the newest page of the earlier exceptions of its rule and target; older ones page through /exceptions/earlier",
+  "/api/connector-coverage": "the connectors and the tests of each are the fixed set the release ships; a framework appears once per active pack",
   "/api/connectors/google-cloud": "the projects are the configured ones or the organization's, which every run reads in full; each lists the fixed set of Google Cloud tests",
   "/api/connectors/inventory":"one entry per enabled connector, from the fixed set the release supports",
   "/api/connectors/google-workspace/status": "the scopes are the fixed read-only set the release asks for; the roster is the tenant's administrators, which every collection reads in full",

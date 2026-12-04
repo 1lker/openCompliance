@@ -11,6 +11,7 @@ import { VStack } from "@astryxdesign/core/VStack";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
+import { workspaceHref } from "../routes/paths";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { bounded } from "../program-scope/useScopeRecords";
@@ -176,6 +177,7 @@ function PackCatalogue({ access, onAccessChange }: Pick<Props, "access" | "onAcc
   return (
     <VStack gap={4} className="framework-packs">
       <Text type="supporting">{frameworksSummary(all)}</Text>
+      <Link href={workspaceHref("connector-coverage")} hasUnderline>What each connector would test</Link>
       {packs.isError && (
         <Banner status="error" role="alert" title="Could not refresh frameworks."
           description={<>Showing results loaded <CheckTimestamp value={new Date(packs.dataUpdatedAt).toISOString()} />.</>}

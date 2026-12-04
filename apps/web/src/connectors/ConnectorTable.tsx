@@ -8,8 +8,9 @@ import { Fragment } from "react";
 import { DateText } from "../ui/DateText";
 import { ConnectorHealthText, type ConnectionHealthState } from "../ui/status/ConnectorHealthText";
 import { DisconnectedBy } from "./CollectionNotice";
+import { providerDisplay } from "./providerDisplay";
 import {
-  providerLabels, resourceLabels, type Connector, type ConnectorHealth, type SecretProblem,
+  type Connector, type ConnectorHealth, type SecretProblem,
 } from "./transport";
 
 export type ConnectorAction = "validate" | "scope" | "rotate" | "disconnect" | "reconnect";
@@ -98,8 +99,8 @@ function GoogleSelection({ connector }: { connector: Connector }) {
 function ConnectorIdentity({ connector, isNarrow }: { connector: Connector; isNarrow: boolean }) {
   return (
     <VStack gap={0.5}>
-      <Text weight="semibold">{providerLabels[connector.provider]}</Text>
-      <Text type="supporting">{resourceLabels[connector.provider]}</Text>
+      <Text weight="semibold">{providerDisplay[connector.provider].label}</Text>
+      <Text type="supporting">{providerDisplay[connector.provider].resources}</Text>
       {connector.provider === "github" ? <GitHubRepositories connector={connector} /> : <GoogleSelection connector={connector} />}
       {isNarrow && (
         <VStack gap={1}>
@@ -186,7 +187,7 @@ export default function ConnectorTable({ connectors, isNarrow, onAction }: {
     width: pixel(72),
     renderCell: (connector) => (
       <MoreMenu
-        label={`Actions for ${providerLabels[connector.provider]}`}
+        label={`Actions for ${providerDisplay[connector.provider].label}`}
         size="lg"
         alignment="end"
         items={actionsFor(connector, (action) => onAction(connector, action))}
