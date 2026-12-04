@@ -1418,6 +1418,10 @@ async fn an_existing_record_answers_a_period_request_only_when_dated_inside_its_
             "title":"Access review","documentReference":format!("access-review-{request_id}"),
             "documentDigest":format!("sha256:{}","f".repeat(64)),"evidenceOn":evidence_on})
     };
+    // The month is asked for before any evidence counts for it.
+    job::run_for(&fixture.pool, None, Some(&fixture.workspace))
+        .await
+        .unwrap();
     let mut recorded = Vec::new();
     for (request_id, evidence_on) in [("old", day(2020, 1, 15)), ("current", fixture.today)] {
         let (status, body) = call(
@@ -1430,9 +1434,6 @@ async fn an_existing_record_answers_a_period_request_only_when_dated_inside_its_
         assert_eq!(status, StatusCode::CREATED, "{body}");
         recorded.push(body["evidence"]["id"].as_str().unwrap().to_owned());
     }
-    job::run_for(&fixture.pool, None, Some(&fixture.workspace))
-        .await
-        .unwrap();
     let request: String = sqlx::query_scalar(
         "SELECT evidence_request_id::text FROM control_evidence_request_periods
          WHERE workspace_id=$1 AND control_id=$2",
