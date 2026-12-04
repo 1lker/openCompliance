@@ -1,0 +1,557 @@
+//! Roster exclusions, kept roster decisions, the upgrade baseline and both disconnects, through
+//! the real router with real session cookies, against the synthetic Google.
+
+use std::{
+    path::Path,
+    sync::{Arc, Mutex},
+};
+
+use axum::http::StatusCode;
+use open_compliance_api::google_workspace::{Directory, oauth::OAuth};
+use ring::digest::SHA256_OUTPUT_LEN;
+use serde_json::{Value, json};
+use sqlx::PgPool;
+use url::Url;
+
+use super::{
+    fake_google::{self, REFRESH, User},
+    unattended::{BASE, Client, ORIGIN, Seen, force_due, kinds, latest_run, sign_in},
+};
+use crate::{
+    AppState,
+    access::{self, AccessPolicy, Role},
+    google_routes::{Config, grant::TokenSeal, roster},
+    google_schedule,
+    server_secret::EncryptionSecret,
+};
+
+const INVENTORY: &str = "/api/connectors/inventory/google_workspace";
+
+struct Setup {
+    pool: PgPool,
+    state: AppState,
+    config: Arc<Config>,
+    client: Client,
+    directory: fake_google::Shared,
+    workspace: String,
+    operator: String,
+}
+
+/// A workspace with an operator signed in and a synthetic Google whose revocation endpoint is
+/// `revoke_endpoint`, or the synthetic one.
+async fn setup(revoke_endpoint: Option<String>) -> Setup {
+    let pool = PgPool::connect(&std::env::var("OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL").unwrap())
+        .await
+        .unwrap();
+    crate::MIGRATIONS.run(&pool).await.unwrap();
+    let state = AppState {
+        pool: pool.clone(),
+        access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+        github: None,
+        oidc: None,
+        evidence_store: None,
+    };
+    let workspace = access::random_token().unwrap()[..32].to_owned();
+    let directory = Arc::new(Mutex::new(fake_google::Directory {
+        consent_scopes: fake_google::all_scopes(),
+        ..Default::default()
+    }));
+    let base = fake_google::serve(directory.clone()).await;
+    let oauth = OAuth::new("fixture", &format!("{ORIGIN}{BASE}/callback"))
+        .unwrap()
+        .with_endpoints(
+            &format!("{base}/token"),
+            &revoke_endpoint.unwrap_or_else(|| format!("{base}/revoke")),
+        )
+        .unwrap();
+    let config = Arc::new(Config::synthetic(
+        workspace.clone(),
+        "/run/secrets/google_client_secret",
+        oauth,
+        Directory::with_endpoint(Url::parse(&format!("{base}/")).unwrap())
+            .unwrap()
+            .with_backoff_unit(std::time::Duration::from_millis(1)),
+        Some(TokenSeal::new(&EncryptionSecret::from_bytes(
+            &[7; SHA256_OUTPUT_LEN],
+        ))),
+    ));
+    let app = crate::app(state.clone(), Path::new("unused")).layer(axum::Extension(config.clone()));
+    let operator = sign_in(&pool, &app, &workspace, "owner", Role::Operator).await;
+    Setup {
+        pool,
+        state,
+        config,
+        client: Client {
+            app,
+            seen: Seen::default(),
+        },
+        directory,
+        workspace,
+        operator,
+    }
+}
+
+impl Setup {
+    async fn status(&self) -> Value {
+        let (code, status) = self
+            .client
+            .send("GET", &format!("{BASE}/status"), &self.operator, None)
+            .await;
+        assert_eq!(code, StatusCode::OK, "{status}");
+        status
+    }
+
+    async fn decide(&self, user: &str, decision: &str, reason: &str) -> (StatusCode, Value) {
+        self.client
+            .send(
+                "POST",
+                &format!("{BASE}/roster/{user}"),
+                &self.operator,
+                Some(json!({"decision": decision, "reason": reason})),
+            )
+            .await
+    }
+
+    /// Runs the schedule once and returns the receipt it recorded.
+    async fn scheduled_run(&self) -> Value {
+        force_due(&self.pool, &self.workspace).await;
+        assert!(
+            google_schedule::run_once(&self.state, &self.config)
+                .await
+                .unwrap()
+        );
+        latest_run(&self.pool, &self.workspace).await.2
+    }
+
+    async fn count(&self, sql: &str) -> i64 {
+        sqlx::query_scalar(sql)
+            .bind(&self.workspace)
+            .fetch_one(&self.pool)
+            .await
+            .unwrap()
+    }
+
+    async fn grants(&self) -> i64 {
+        self.count("SELECT count(*) FROM google_workspace_grants WHERE workspace_id = $1")
+            .await
+    }
+
+    async fn inventory_disconnected(&self) -> bool {
+        sqlx::query_scalar(
+            "SELECT disconnected_at IS NOT NULL FROM connector_inventory
+             WHERE workspace_id = $1 AND provider = 'google_workspace'",
+        )
+        .bind(&self.workspace)
+        .fetch_one(&self.pool)
+        .await
+        .unwrap()
+    }
+}
+
+fn without_2sv() -> User {
+    User {
+        enrolled: false,
+        enforced: false,
+        suspended: false,
+    }
+}
+
+fn difference<'a>(status: &'a Value, user: &str) -> &'a Value {
+    status["roster"]["differences"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|difference| difference["userId"] == user)
+        .unwrap_or_else(|| panic!("no difference for {user}: {status}"))
+}
+
+fn entry<'a>(status: &'a Value, user: &str) -> &'a Value {
+    status["roster"]["entries"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|entry| entry["userId"] == user)
+        .unwrap_or_else(|| panic!("no roster entry for {user}: {status}"))
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn an_exclusion_covers_only_its_roles_and_every_roster_decision_is_kept() {
+    let setup = setup(None).await;
+    {
+        let mut google = setup.directory.lock().unwrap();
+        google.add_admin("1001", User::default());
+        google.add_admin("1002", User::default());
+        google.delegated.push("2001".into());
+        google.users.insert("2001".into(), User::default());
+    }
+
+    // The upgrade seeds the roster once; a second seed changes nothing.
+    roster::seed_legacy(&setup.pool, &setup.workspace, &["1001".into()])
+        .await
+        .unwrap();
+    roster::seed_legacy(
+        &setup.pool,
+        &setup.workspace,
+        &["1001".into(), "9999".into()],
+    )
+    .await
+    .unwrap();
+    let (code, run) = setup.client.consent(&setup.operator).await;
+    assert_eq!(code, StatusCode::OK, "{run}");
+    let status = setup.status().await;
+    let entries: Vec<&str> = status["roster"]["entries"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|entry| entry["userId"].as_str().unwrap())
+        .collect();
+    assert_eq!(entries, ["1001"]);
+    // Administrators first found after the upgrade are new, not unexpected, and operators see
+    // them by email and name.
+    assert_eq!(
+        kinds(&status),
+        [
+            ("1002".to_owned(), "new".to_owned()),
+            ("2001".to_owned(), "new".to_owned())
+        ]
+    );
+    assert_eq!(
+        difference(&status, "2001")["email"],
+        "admin-2001@northwind.example"
+    );
+    assert_eq!(difference(&status, "2001")["name"], "Administrator 2001");
+    assert_eq!(
+        entry(&status, "1001")["email"],
+        "admin-1001@northwind.example"
+    );
+
+    // Accept 1002, exclude the delegated help-desk administrator 2001.
+    assert_eq!(
+        setup.decide("1002", "accept", "Platform admin").await.0,
+        StatusCode::OK
+    );
+    assert_eq!(
+        setup
+            .decide("2001", "exclude", "Help desk, no admin console")
+            .await
+            .0,
+        StatusCode::OK
+    );
+    let (code, _) = setup
+        .client
+        .send(
+            "PUT",
+            &format!("{BASE}/schedule"),
+            &setup.operator,
+            Some(json!({"intervalHours": 24, "enabled": true})),
+        )
+        .await;
+    assert_eq!(code, StatusCode::OK);
+    let receipt = setup.scheduled_run().await;
+    assert_eq!(receipt["coverage"], "complete");
+    assert_eq!(receipt["check"]["outcome"], "passed");
+    // A scheduled run is not recorded in Activity under the consenting operator's name.
+    assert_eq!(
+        setup
+            .count(
+                "SELECT count(*) FROM access_events
+                 WHERE workspace_id = $1 AND kind = 'google_workspace_collected'"
+            )
+            .await,
+        1,
+        "only the consent's collection"
+    );
+
+    // Scenario A: the excluded delegated admin becomes a super admin without 2-Step
+    // Verification. The exclusion no longer covers it, so the check is not complete.
+    setup
+        .directory
+        .lock()
+        .unwrap()
+        .add_admin("2001", without_2sv());
+    let receipt = setup.scheduled_run().await;
+    assert_ne!(receipt["coverage"], "complete");
+    assert_ne!(receipt["check"]["outcome"], "passed");
+    assert_eq!(
+        receipt["differences"],
+        json!([{"userId": "2001", "kind": "new"}])
+    );
+    let status = setup.status().await;
+    let reopened = difference(&status, "2001");
+    assert_eq!(reopened["kind"], "new");
+    assert_eq!(
+        reopened["exclusion"]["reason"],
+        "Help desk, no admin console"
+    );
+    assert_eq!(
+        reopened["exclusion"]["excludedRoles"],
+        json!({"superAdmin": false, "delegated": true, "viaGroup": false})
+    );
+
+    // Accepting it checks it again, and the failure shows.
+    assert_eq!(
+        setup.decide("2001", "accept", "Now a super admin").await.0,
+        StatusCode::OK
+    );
+    let receipt = setup.scheduled_run().await;
+    assert_eq!(receipt["coverage"], "complete");
+    assert_eq!(receipt["check"]["outcome"], "failed");
+
+    // Scenario B: 1002 loses the role, the operator excludes it, and it comes back as a super
+    // admin without 2-Step Verification: a difference again.
+    setup
+        .directory
+        .lock()
+        .unwrap()
+        .direct
+        .retain(|id| id != "1002");
+    let receipt = setup.scheduled_run().await;
+    assert_eq!(
+        receipt["differences"],
+        json!([{"userId": "1002", "kind": "removed"}])
+    );
+    assert_eq!(
+        setup
+            .decide("1002", "exclude", "Left the admin team")
+            .await
+            .0,
+        StatusCode::OK
+    );
+    setup
+        .directory
+        .lock()
+        .unwrap()
+        .add_admin("1002", without_2sv());
+    setup.scheduled_run().await;
+    let status = setup.status().await;
+    assert_eq!(difference(&status, "1002")["kind"], "new");
+    assert_eq!(
+        difference(&status, "1002")["exclusion"]["reason"],
+        "Left the admin team"
+    );
+
+    // An excluded account returns to the roster only by a decision with a reason.
+    assert_eq!(
+        setup.decide("1002", "exclude", "Contractor").await.0,
+        StatusCode::OK
+    );
+    assert_eq!(
+        setup.decide("1002", "exclude", "Again").await.0,
+        StatusCode::CONFLICT
+    );
+    assert_eq!(
+        setup
+            .decide("1002", "accept", "Back on the admin team")
+            .await
+            .0,
+        StatusCode::OK
+    );
+    let status = setup.status().await;
+    assert_eq!(entry(&status, "1002")["state"], "expected");
+
+    // An accepted removal keeps the account as removed, with the reason, who and when.
+    setup
+        .directory
+        .lock()
+        .unwrap()
+        .direct
+        .retain(|id| id != "1002");
+    setup.scheduled_run().await;
+    assert_eq!(
+        setup.decide("1002", "accept", "Offboarded").await.0,
+        StatusCode::OK
+    );
+    let status = setup.status().await;
+    let removed = entry(&status, "1002");
+    assert_eq!(removed["state"], "removed");
+    assert_eq!(removed["reason"], "Offboarded");
+    assert_eq!(removed["decidedBy"]["id"], "owner");
+
+    // Every decision is kept, and Activity names the account and the decision.
+    let decisions: Vec<(String, String)> = sqlx::query_as(
+        "SELECT user_id, decision FROM google_roster_decisions WHERE workspace_id = $1 ORDER BY id",
+    )
+    .bind(&setup.workspace)
+    .fetch_all(&setup.pool)
+    .await
+    .unwrap();
+    let decisions: Vec<(&str, &str)> = decisions
+        .iter()
+        .map(|(user, decision)| (user.as_str(), decision.as_str()))
+        .collect();
+    assert_eq!(
+        decisions,
+        [
+            ("1002", "added"),
+            ("2001", "excluded"),
+            ("2001", "added"),
+            ("1002", "excluded"),
+            ("1002", "excluded"),
+            ("1002", "returned"),
+            ("1002", "removed"),
+        ]
+    );
+    let (code, activity) = setup
+        .client
+        .send("GET", "/api/workspace/activity", &setup.operator, None)
+        .await;
+    assert_eq!(code, StatusCode::OK);
+    let latest = activity["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|event| event["kind"] == "google_roster_changed")
+        .unwrap();
+    assert_eq!(
+        latest["googleAdministrator"],
+        "admin-1002@northwind.example"
+    );
+    assert_eq!(latest["googleRosterDecision"], "removed");
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn disconnecting_from_either_screen_revokes_and_deletes_the_token() {
+    let setup = setup(None).await;
+    setup
+        .directory
+        .lock()
+        .unwrap()
+        .add_admin("1001", User::default());
+    let (code, _) = setup.client.consent(&setup.operator).await;
+    assert_eq!(code, StatusCode::OK);
+    let (code, _) = setup
+        .client
+        .send(
+            "PUT",
+            &format!("{BASE}/schedule"),
+            &setup.operator,
+            Some(json!({"intervalHours": 24, "enabled": true})),
+        )
+        .await;
+    assert_eq!(code, StatusCode::OK);
+    assert_eq!(setup.grants().await, 1);
+
+    // From the Connectors screen.
+    let (code, body) = setup
+        .client
+        .send(
+            "POST",
+            &format!("{INVENTORY}/disconnect"),
+            &setup.operator,
+            None,
+        )
+        .await;
+    assert_eq!(code, StatusCode::OK, "{body}");
+    assert_eq!(setup.grants().await, 0);
+    let revoked = setup.directory.lock().unwrap().revoked.clone();
+    assert_eq!(revoked.len(), 1);
+    assert!(revoked[0].starts_with(REFRESH));
+    assert!(setup.inventory_disconnected().await);
+    let status = setup.status().await;
+    assert_eq!(status["schedule"]["enabled"], false);
+
+    // From the Google Workspace screen, after reconnecting.
+    let (code, _) = setup
+        .client
+        .send(
+            "POST",
+            &format!("{INVENTORY}/reconnect"),
+            &setup.operator,
+            None,
+        )
+        .await;
+    assert_eq!(code, StatusCode::OK);
+    let (code, _) = setup.client.consent(&setup.operator).await;
+    assert_eq!(code, StatusCode::OK);
+    assert_eq!(setup.grants().await, 1);
+    let (code, body) = setup
+        .client
+        .send("POST", &format!("{BASE}/disconnect"), &setup.operator, None)
+        .await;
+    assert_eq!(code, StatusCode::OK, "{body}");
+    assert_eq!(body["revokedAtGoogle"], true);
+    assert_eq!(setup.grants().await, 0);
+    assert_eq!(setup.directory.lock().unwrap().revoked.len(), 2);
+    assert!(setup.inventory_disconnected().await);
+    assert_eq!(
+        setup
+            .count(
+                "SELECT count(*) FROM access_events
+                 WHERE workspace_id = $1 AND kind = 'google_workspace_disconnected'"
+            )
+            .await,
+        2
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_revocation_google_does_not_answer_still_deletes_the_token() {
+    let closed = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let unreachable = format!("http://{}/revoke", closed.local_addr().unwrap());
+    drop(closed);
+    let setup = setup(Some(unreachable)).await;
+    setup
+        .directory
+        .lock()
+        .unwrap()
+        .add_admin("1001", User::default());
+    let (code, _) = setup.client.consent(&setup.operator).await;
+    assert_eq!(code, StatusCode::OK);
+    let (code, body) = setup
+        .client
+        .send("POST", &format!("{BASE}/disconnect"), &setup.operator, None)
+        .await;
+    assert_eq!(code, StatusCode::OK, "{body}");
+    assert_eq!(body["revokedAtGoogle"], false);
+    assert!(body["status"]["grant"].is_null());
+    assert_eq!(setup.grants().await, 0);
+    assert!(setup.inventory_disconnected().await);
+    assert_eq!(
+        setup
+            .count(
+                "SELECT count(*) FROM access_events
+                 WHERE workspace_id = $1 AND kind = 'google_workspace_disconnected'"
+            )
+            .await,
+        1
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_refused_token_keeps_the_schedule_recording_insufficient_evidence() {
+    let setup = setup(None).await;
+    setup
+        .directory
+        .lock()
+        .unwrap()
+        .add_admin("1001", User::default());
+    let (code, _) = setup.client.consent(&setup.operator).await;
+    assert_eq!(code, StatusCode::OK);
+    assert_eq!(
+        setup.decide("1001", "accept", "Owner").await.0,
+        StatusCode::OK
+    );
+    let (code, _) = setup
+        .client
+        .send(
+            "PUT",
+            &format!("{BASE}/schedule"),
+            &setup.operator,
+            Some(json!({"intervalHours": 24, "enabled": true})),
+        )
+        .await;
+    assert_eq!(code, StatusCode::OK);
+    setup.directory.lock().unwrap().valid_refresh = None;
+    for _ in 0..2 {
+        let receipt = setup.scheduled_run().await;
+        assert_eq!(receipt["check"]["outcome"], "insufficient_evidence");
+    }
+    let status = setup.status().await;
+    assert_eq!(status["health"], "revoked");
+    assert!(status["grant"].is_null());
+    assert_eq!(status["schedule"]["enabled"], true);
+}

@@ -6,6 +6,7 @@ use sqlx::PgPool;
 use url::Url;
 
 mod fake_google;
+mod roster_and_disconnect;
 mod unattended;
 
 /// Records a collection as a consent would, in its own transaction.

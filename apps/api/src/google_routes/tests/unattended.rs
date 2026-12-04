@@ -28,12 +28,12 @@ use crate::{
     server_secret::EncryptionSecret,
 };
 
-const ORIGIN: &str = "http://localhost:3000";
-const BASE: &str = "/api/connectors/google-workspace";
+pub(super) const ORIGIN: &str = "http://localhost:3000";
+pub(super) const BASE: &str = "/api/connectors/google-workspace";
 
 /// Every response body and log line the test saw, to prove the token never appears in them.
 #[derive(Clone, Default)]
-struct Seen(Arc<Mutex<Vec<u8>>>);
+pub(super) struct Seen(pub(super) Arc<Mutex<Vec<u8>>>);
 
 impl Write for Seen {
     fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
@@ -45,13 +45,13 @@ impl Write for Seen {
     }
 }
 
-struct Client {
-    app: Router,
-    seen: Seen,
+pub(super) struct Client {
+    pub(super) app: Router,
+    pub(super) seen: Seen,
 }
 
 impl Client {
-    async fn send(
+    pub(super) async fn send(
         &self,
         method: &str,
         path: &str,
@@ -85,7 +85,7 @@ impl Client {
         )
     }
 
-    async fn consent(&self, cookie: &str) -> (StatusCode, Value) {
+    pub(super) async fn consent(&self, cookie: &str) -> (StatusCode, Value) {
         let (status, start) = self
             .send("POST", &format!("{BASE}/start"), cookie, None)
             .await;
@@ -120,7 +120,13 @@ impl Client {
     }
 }
 
-async fn sign_in(pool: &PgPool, app: &Router, workspace: &str, member: &str, role: Role) -> String {
+pub(super) async fn sign_in(
+    pool: &PgPool,
+    app: &Router,
+    workspace: &str,
+    member: &str,
+    role: Role,
+) -> String {
     let code = access::issue_code(pool, workspace, member, role, None)
         .await
         .unwrap();
@@ -145,7 +151,7 @@ async fn sign_in(pool: &PgPool, app: &Router, workspace: &str, member: &str, rol
         .to_owned()
 }
 
-async fn force_due(pool: &PgPool, workspace: &str) {
+pub(super) async fn force_due(pool: &PgPool, workspace: &str) {
     sqlx::query(
         "UPDATE google_workspace_schedules SET next_due_at = statement_timestamp() - interval '1 hour'
          WHERE workspace_id = $1",
@@ -156,10 +162,10 @@ async fn force_due(pool: &PgPool, workspace: &str) {
     .unwrap();
 }
 
-async fn latest_run(pool: &PgPool, workspace: &str) -> (String, String, Value, String) {
+pub(super) async fn latest_run(pool: &PgPool, workspace: &str) -> (String, String, Value, String) {
     sqlx::query_as(
-        "SELECT id::text, trigger, receipt, check_id FROM google_directory_runs
-         WHERE workspace_id = $1 ORDER BY id DESC LIMIT 1",
+        "SELECT run.id::text, run.trigger, run.receipt, run.check_id FROM google_directory_runs run
+         WHERE run.workspace_id = $1 ORDER BY run.id DESC LIMIT 1",
     )
     .bind(workspace)
     .fetch_one(pool)
@@ -167,7 +173,7 @@ async fn latest_run(pool: &PgPool, workspace: &str) -> (String, String, Value, S
     .unwrap()
 }
 
-fn kinds(status: &Value) -> Vec<(String, String)> {
+pub(super) fn kinds(status: &Value) -> Vec<(String, String)> {
     status["roster"]["differences"]
         .as_array()
         .unwrap()
@@ -540,17 +546,17 @@ async fn scheduled_collection_runs_without_a_browser_and_never_absorbs_roster_ch
         ]
     );
 
-    // A connector disconnected in the inventory stores nothing from a consent.
-    sqlx::query(
-        "INSERT INTO connector_inventory (workspace_id, provider, resources, updated_by_member_id,
-             disconnected_by_member_id, disconnected_at)
-         VALUES ($1, 'google_workspace', ARRAY[$2], 'owner', 'owner', statement_timestamp())",
+    // The disconnect also left the connector disconnected in the inventory, which stores
+    // nothing from a consent.
+    let resources: Vec<String> = sqlx::query_scalar(
+        "SELECT resources FROM connector_inventory
+         WHERE workspace_id = $1 AND provider = 'google_workspace' AND disconnected_at IS NOT NULL",
     )
     .bind(&workspace)
-    .bind(CUSTOMER)
-    .execute(&pool)
+    .fetch_one(&pool)
     .await
     .unwrap();
+    assert_eq!(resources, [CUSTOMER]);
     let (code, _) = client
         .send("POST", &format!("{BASE}/start"), &operator, None)
         .await;

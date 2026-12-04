@@ -21,18 +21,50 @@ CREATE TABLE google_workspace_schedules (
     claim_fence bigint NOT NULL DEFAULT 0
 );
 
--- The expected administrator population. A row the upgrade seeded from the retired
--- OPEN_COMPLIANCE_GOOGLE_USER_IDS list has no deciding member and no reason.
+-- The administrator population as operators decided it: expected accounts are checked, excluded
+-- accounts are kept out of the check, removed accounts left the roster with a reason. A row the
+-- upgrade seeded from the retired OPEN_COMPLIANCE_GOOGLE_USER_IDS list has no deciding member and
+-- no reason. An exclusion covers only the roles the account held when it was decided; discovery
+-- narrows them to the roles it still finds, so a role the account gains later reopens it.
 CREATE TABLE google_admin_roster (
     workspace_id text NOT NULL REFERENCES workspaces (id),
     user_id text NOT NULL CHECK (user_id ~ '^[A-Za-z0-9_-]{1,128}$'),
-    decision text NOT NULL CHECK (decision IN ('expected', 'excluded')),
+    decision text NOT NULL CHECK (decision IN ('expected', 'excluded', 'removed')),
     reason text CHECK (length(reason) > 0),
     decided_by_member_id text,
     decided_at timestamptz NOT NULL DEFAULT statement_timestamp(),
+    excluded_super_admin boolean,
+    excluded_delegated boolean,
+    excluded_via_group boolean,
     PRIMARY KEY (workspace_id, user_id),
     CHECK ((decided_by_member_id IS NULL) = (reason IS NULL)),
-    CHECK (decided_by_member_id IS NOT NULL OR decision = 'expected')
+    CHECK (decided_by_member_id IS NOT NULL OR decision = 'expected'),
+    CHECK ((decision = 'excluded') = (excluded_super_admin IS NOT NULL)),
+    CHECK ((excluded_super_admin IS NULL) = (excluded_delegated IS NULL)
+        AND (excluded_super_admin IS NULL) = (excluded_via_group IS NULL))
+);
+
+-- Every roster decision, never changed: the account, the difference it settled, the decision, the
+-- reason, who decided and when. Activity names the decision through its ID.
+CREATE TABLE google_roster_decisions (
+    id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    workspace_id text NOT NULL REFERENCES workspaces (id),
+    user_id text NOT NULL CHECK (user_id ~ '^[A-Za-z0-9_-]{1,128}$'),
+    decision text NOT NULL CHECK (decision IN ('added', 'removed', 'excluded', 'returned')),
+    reason text NOT NULL CHECK (length(reason) > 0),
+    decided_by_member_id text NOT NULL,
+    decided_at timestamptz NOT NULL DEFAULT statement_timestamp()
+);
+
+-- The latest primary email and name the account read returned for each administrator, so
+-- operators decide on people rather than numeric IDs.
+CREATE TABLE google_admin_accounts (
+    workspace_id text NOT NULL REFERENCES workspaces (id),
+    user_id text NOT NULL CHECK (user_id ~ '^[A-Za-z0-9_-]{1,128}$'),
+    primary_email text CHECK (length(primary_email) BETWEEN 1 AND 320),
+    full_name text CHECK (length(full_name) BETWEEN 1 AND 512),
+    read_at timestamptz NOT NULL DEFAULT statement_timestamp(),
+    PRIMARY KEY (workspace_id, user_id)
 );
 
 -- When discovery first saw each administrator. One seen after the first complete discovery
@@ -84,6 +116,7 @@ ALTER TABLE access_events ADD CHECK (kind IN (
     'applicability_statement_exported', 'audit_applicability_statement_read',
     'check_exception_proposed', 'check_exception_approved', 'check_exception_rejected', 'check_exception_retest_linked', 'audit_github_window_sample_pinned',
     'control_evidence_requested', 'control_evidence_submitted', 'control_evidence_submission_reviewed',
+    'control_evidence_request_reassigned',
     'policy_revision_recorded', 'policy_revision_reviewed', 'policy_revision_published',
     'policy_acknowledgement_assigned', 'policy_acknowledged',
     'member_added', 'member_role_changed', 'example_role_switched',
@@ -95,6 +128,7 @@ ALTER TABLE access_events ADD CHECK (kind IN (
     'external_report_file_downloaded',
     'audit_vendor_read', 'audit_vendor_revisions_read',
     'handoff_signing_key_created', 'handoff_signing_key_rotated',
+    'github_repository_selected', 'github_repository_out_of_scope',
     'google_workspace_consented', 'google_workspace_collected', 'google_workspace_disconnected',
     'google_schedule_configured', 'google_roster_changed'
 ));

@@ -28,8 +28,9 @@ pub(crate) const COLLECTED: &str = "google_workspace_collected";
 pub(crate) enum Trigger<'a> {
     /// An operator's consent; the operator is the actor.
     Consent { member: &'a str },
-    /// The schedule, under the grant of the operator who consented, when one is stored.
-    Schedule { grant_owner: Option<&'a str> },
+    /// The schedule, under the stored grant. Like scheduled GitHub runs it records no Activity
+    /// event: no person ran it.
+    Schedule,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
@@ -134,6 +135,9 @@ pub(crate) async fn record(
     if let Ok(found) = &collection.administrators {
         roster::record_discovery(connection, workspace, found).await?;
     }
+    if let Ok(accounts) = &collection.accounts {
+        roster::record_accounts(connection, workspace, accounts).await?;
+    }
     let snapshot = roster::read(connection, workspace).await?;
     let expected = snapshot.expected();
     let differences = snapshot.differences(collection.administrators.as_deref().ok());
@@ -184,7 +188,7 @@ pub(crate) async fn record(
     health::record(connection, workspace, Provider::GoogleWorkspace, health).await?;
     let (member, trigger_name) = match trigger {
         Trigger::Consent { member } => (Some(member), "consent"),
-        Trigger::Schedule { .. } => (None, "schedule"),
+        Trigger::Schedule => (None, "schedule"),
     };
     let id: i64 = sqlx::query_scalar(
         "INSERT INTO google_directory_runs (workspace_id, member_id, receipt, check_id, trigger)
@@ -197,12 +201,8 @@ pub(crate) async fn record(
     .bind(trigger_name)
     .fetch_one(&mut *connection)
     .await?;
-    let actor = match trigger {
-        Trigger::Consent { member } => Some(member),
-        Trigger::Schedule { grant_owner } => grant_owner,
-    };
-    if let Some(actor) = actor {
-        access::event(connection, workspace, actor, COLLECTED, Some(&check_id)).await?;
+    if let Some(member) = member {
+        access::event(connection, workspace, member, COLLECTED, Some(&check_id)).await?;
     }
     Ok(Recorded {
         id,

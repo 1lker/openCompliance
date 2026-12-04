@@ -92,6 +92,12 @@ struct ActivityEvent {
     /// Name of the vendor an audit reviewer's vendor read is about.
     #[serde(skip_serializing_if = "Option::is_none")]
     vendor_name: Option<String>,
+    /// The Google administrator a roster decision is about: the primary email, else the user ID.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    google_administrator: Option<String>,
+    /// The roster decision: added, removed, excluded or returned.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    google_roster_decision: Option<String>,
 }
 
 impl ActivityEvent {
@@ -170,7 +176,10 @@ pub(crate) async fn list(
                            WHERE (revision.workspace_id, revision.vendor_id)
                                = (a.workspace_id, a.audit_item_id::bigint)
                            ORDER BY revision.revision DESC LIMIT 1)
-                END AS vendor_name
+                END AS vendor_name,
+                COALESCE(google_account.primary_email, roster_decision.user_id)
+                    AS google_administrator,
+                roster_decision.decision AS google_roster_decision
          FROM access_events a
          LEFT JOIN audit_engagements engagement
            ON (engagement.workspace_id, engagement.id) = (a.workspace_id, a.audit_engagement_id)
@@ -181,6 +190,13 @@ pub(crate) async fn list(
            ON a.kind IN ('audit_access_extended', 'audit_engagement_reopened')
           AND (change.workspace_id, change.engagement_id, change.id::text)
             = (a.workspace_id, a.audit_engagement_id, a.audit_item_id)
+         LEFT JOIN google_roster_decisions roster_decision
+           ON a.kind = 'google_roster_changed'
+          AND (roster_decision.workspace_id, roster_decision.id::text)
+            = (a.workspace_id, a.audit_item_id)
+         LEFT JOIN google_admin_accounts google_account
+           ON (google_account.workspace_id, google_account.user_id)
+            = (roster_decision.workspace_id, roster_decision.user_id)
          WHERE a.workspace_id=$1 {cursor}
          ORDER BY a.id DESC LIMIT $2",
         member = format_args!("{} AS member", person_json("$1", "a.member_id")),

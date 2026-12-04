@@ -13,7 +13,8 @@ use serde::{Deserialize, Serialize};
 use url::Url;
 
 pub const RULE_VERSION: &str = "google-workspace.selected-super-admin-2sv@1";
-/// Users: `isEnrolledIn2Sv`, `isEnforcedIn2Sv`, `suspended` and `archived`.
+/// Users: `isEnrolledIn2Sv`, `isEnforcedIn2Sv`, `suspended`, `archived`, and the primary email and
+/// name operators recognise each administrator by.
 pub const READ_SCOPE: &str = "https://www.googleapis.com/auth/admin.directory.user.readonly";
 /// Roles and role assignments, which name every administrator.
 pub const ROLE_SCOPE: &str =
@@ -25,7 +26,7 @@ pub const GROUP_MEMBER_SCOPE: &str =
 pub const SCOPES: [&str; 3] = [READ_SCOPE, ROLE_SCOPE, GROUP_MEMBER_SCOPE];
 
 const DIRECTORY_ORIGIN: &str = "https://admin.googleapis.com/";
-const FIELDS: &str = "id,customerId,isAdmin,suspended,archived,isEnrolledIn2Sv,isEnforcedIn2Sv";
+const FIELDS: &str = "id,customerId,isAdmin,suspended,archived,isEnrolledIn2Sv,isEnforcedIn2Sv,primaryEmail,name/fullName";
 const MAX_ACCOUNTS: usize = 25;
 const MAX_ID_LENGTH: usize = 128;
 const MAX_TOKEN_LENGTH: usize = 8192;
@@ -128,6 +129,24 @@ pub struct AccountObservation {
     pub enrolled: bool,
     #[serde(rename = "isEnforcedIn2Sv")]
     pub enforced: bool,
+    /// The account's primary email, so operators recognise the person. Receipts recorded before
+    /// it was read have none.
+    #[serde(
+        rename = "primaryEmail",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub primary_email: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<AccountName>,
+}
+
+#[derive(utoipa::ToSchema, Clone, Debug, Deserialize, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[schema(as = GoogleDirectoryAccountName)]
+pub struct AccountName {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub full_name: Option<String>,
 }
 
 #[derive(utoipa::ToSchema, Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

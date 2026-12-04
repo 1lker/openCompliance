@@ -11,7 +11,8 @@ use axum::{
 use chrono::{DateTime, Utc};
 use open_compliance_api::google_workspace::{
     SCOPES,
-    admins::{Administrator, DifferenceKind},
+    admins::{Administrator, DifferenceKind, Roles},
+    oauth::RefreshError,
 };
 use serde::{Deserialize, Serialize};
 use sqlx::PgConnection;
@@ -62,10 +63,19 @@ pub(crate) struct Schedule {
 #[schema(as = GoogleRosterDifferenceView)]
 pub(crate) struct DifferenceView {
     pub(crate) user_id: String,
+    /// The primary email the latest account read returned.
+    #[schema(required = true)]
+    pub(crate) email: Option<String>,
+    /// The name the latest account read returned.
+    #[schema(required = true)]
+    pub(crate) name: Option<String>,
     pub(crate) kind: DifferenceKind,
     /// The roles discovery found; null for a removed administrator.
     #[schema(required = true)]
     pub(crate) administrator: Option<Administrator>,
+    /// The earlier exclusion a role the account gained since reopened; null otherwise.
+    #[schema(required = true)]
+    pub(crate) exclusion: Option<roster::Entry>,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -134,18 +144,32 @@ async fn read_status(
         .map(|grant| collect::missing_scopes(&grant.granted_scopes))
         .unwrap_or_default();
     let snapshot = roster::read(&mut *connection, workspace).await?;
+    let entries = roster::entries(&mut *connection, workspace).await?;
+    let mut accounts = roster::accounts(&mut *connection, workspace).await?;
     let differences = snapshot
         .differences(None)
         .into_iter()
-        .map(|difference| DifferenceView {
-            administrator: snapshot.discovered.as_ref().and_then(|found| {
-                found
+        .map(|difference| {
+            let (email, name) = accounts.remove(&difference.user_id).unwrap_or_default();
+            DifferenceView {
+                email,
+                name,
+                administrator: snapshot.discovered.as_ref().and_then(|found| {
+                    found
+                        .iter()
+                        .find(|admin| admin.user_id == difference.user_id)
+                        .cloned()
+                }),
+                exclusion: entries
                     .iter()
-                    .find(|admin| admin.user_id == difference.user_id)
-                    .cloned()
-            }),
-            user_id: difference.user_id,
-            kind: difference.kind,
+                    .find(|entry| {
+                        entry.user_id == difference.user_id
+                            && entry.state == roster::EntryState::Excluded
+                    })
+                    .cloned(),
+                user_id: difference.user_id,
+                kind: difference.kind,
+            }
         })
         .collect();
     Ok(Status {
@@ -160,7 +184,7 @@ async fn read_status(
         health: health::current(&mut *connection, workspace, Provider::GoogleWorkspace).await?,
         schedule: read_schedule(&mut *connection, workspace).await?,
         roster: Roster {
-            entries: roster::entries(&mut *connection, workspace).await?,
+            entries,
             differences,
             seeded_at: snapshot.seeded_at,
             discovered_at: snapshot.discovered_at,
@@ -316,12 +340,12 @@ pub(crate) struct DecisionRequest {
     params(("userId" = String, Path, description = "Permanent Google user ID of the difference")),
     request_body = DecisionRequest,
     responses(
-        (status = 200, description = "The difference was accepted or excluded", body = Status),
+        (status = 200, description = "The difference was accepted or excluded, or the excluded account returned to the roster; the decision is kept", body = Status),
         (status = 400, description = "Invalid decision or reason", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Origin refused", body = ApiError),
         (status = 404, description = "Operator access required, or the connector is not set up for this workspace", body = ApiError),
-        (status = 409, description = "No open difference for this account", body = ApiError)
+        (status = 409, description = "No open difference for this account, and it is not an excluded account to return", body = ApiError)
     )
 )]
 pub(crate) async fn decide(
@@ -341,30 +365,47 @@ pub(crate) async fn decide(
     roster::lock(&mut tx, &member.workspace_id)
         .await
         .map_err(access::unavailable)?;
-    let difference = roster::read(&mut tx, &member.workspace_id)
+    let not_found = || api_error(StatusCode::CONFLICT, "roster_difference_not_found");
+    let snapshot = roster::read(&mut tx, &member.workspace_id)
         .await
-        .map_err(access::unavailable)?
+        .map_err(access::unavailable)?;
+    let difference = snapshot
         .differences(None)
         .into_iter()
-        .find(|difference| difference.user_id == user_id)
-        .ok_or_else(|| api_error(StatusCode::CONFLICT, "roster_difference_not_found"))?;
-    roster::decide(
+        .find(|difference| difference.user_id == user_id);
+    let subject = match &difference {
+        Some(difference) => roster::Subject::Difference(
+            difference,
+            snapshot.discovered.as_ref().and_then(|found| {
+                found
+                    .iter()
+                    .find(|admin| admin.user_id == difference.user_id)
+                    .map(Roles::of)
+            }),
+        ),
+        None if snapshot.excluded.contains_key(&user_id) => roster::Subject::Excluded(&user_id),
+        None => return Err(not_found()),
+    };
+    let decided = roster::decide(
         &mut tx,
         &member.workspace_id,
         &member.member_id,
-        &difference,
+        subject,
         payload.decision,
         reason,
     )
     .await
-    .map_err(access::unavailable)?;
-    access::event(
-        &mut tx,
-        &member.workspace_id,
-        &member.member_id,
-        ROSTER_CHANGED,
-        None,
+    .map_err(access::unavailable)?
+    .ok_or_else(not_found)?;
+    sqlx::query(
+        "INSERT INTO access_events (workspace_id, member_id, kind, audit_item_id)
+         VALUES ($1, $2, $3, $4)",
     )
+    .bind(&member.workspace_id)
+    .bind(&member.member_id)
+    .bind(ROSTER_CHANGED)
+    .bind(decided.to_string())
+    .execute(&mut *tx)
     .await
     .map_err(access::unavailable)?;
     let status = read_status(&mut tx, &config, &member.workspace_id)
@@ -408,52 +449,113 @@ pub(crate) async fn disconnect(
         .ok_or_else(|| api_error(StatusCode::CONFLICT, "google_not_connected"))?;
     tx.commit().await.map_err(access::unavailable)?;
 
-    let token = config
-        .seal()
-        .and_then(|seal| stored.token(seal, &member.workspace_id));
-    let revoked_at_google = match &token {
-        Some(token) => matches!(
-            config.oauth.revoke(token).await,
-            Ok(()) | Err(open_compliance_api::google_workspace::oauth::RefreshError::Refused)
-        ),
-        None => false,
-    };
-    drop(token);
+    let ending = revoke(Some(&config), &member.workspace_id, Some(stored)).await;
 
     let (mut tx, current, _) =
         operator_write(&state, Some(Extension(config.clone())), &headers).await?;
     if current.workspace_id != member.workspace_id || current.member_id != member.member_id {
         return Err(hidden());
     }
-    if grant::delete(&mut tx, &member.workspace_id, &stored.connection_id)
-        .await
-        .map_err(access::unavailable)?
-    {
-        sqlx::query(
-            "UPDATE google_workspace_schedules
-             SET enabled = false, lease_expires_at = NULL, claim_fence = claim_fence + 1
-             WHERE workspace_id = $1 AND enabled",
-        )
-        .bind(&member.workspace_id)
-        .execute(&mut *tx)
-        .await
-        .map_err(access::unavailable)?;
-        access::event(
-            &mut tx,
-            &member.workspace_id,
-            &member.member_id,
-            DISCONNECTED,
-            None,
-        )
-        .await
-        .map_err(access::unavailable)?;
-    }
+    forget(
+        &mut tx,
+        &member.workspace_id,
+        &[config.customer().to_owned()],
+        &member.member_id,
+        &ending,
+    )
+    .await
+    .map_err(access::unavailable)?;
     let status = read_status(&mut tx, &config, &member.workspace_id)
         .await
         .map_err(access::unavailable)?;
     tx.commit().await.map_err(access::unavailable)?;
     Ok(Json(Disconnect {
-        revoked_at_google,
+        revoked_at_google: ending.revoked_at_google,
         status,
     }))
+}
+
+/// The stored grant a disconnect ends, after Google was asked to revoke it.
+pub(crate) struct Ending {
+    connection_id: Option<String>,
+    pub(crate) revoked_at_google: bool,
+}
+
+/// Asks Google to revoke the stored token. Runs outside any transaction, after the caller read
+/// `stored` under its own authorization; whether Google answers or not, [`forget`] then deletes
+/// the sealed token.
+pub(crate) async fn revoke(
+    config: Option<&Config>,
+    workspace: &str,
+    stored: Option<grant::StoredGrant>,
+) -> Ending {
+    let Some(stored) = stored else {
+        return Ending {
+            connection_id: None,
+            revoked_at_google: false,
+        };
+    };
+    let token = config
+        .and_then(Config::seal)
+        .and_then(|seal| stored.token(seal, workspace));
+    let revoked_at_google = match (config, &token) {
+        (Some(config), Some(token)) => matches!(
+            config.oauth.revoke(token).await,
+            Ok(()) | Err(RefreshError::Refused)
+        ),
+        _ => false,
+    };
+    drop(token);
+    Ending {
+        connection_id: Some(stored.connection_id),
+        revoked_at_google,
+    }
+}
+
+/// Ends Google Workspace collection in the caller's transaction: deletes the sealed token
+/// `ending` names, stops the schedule, marks the connector disconnected in the inventory and
+/// records `google_workspace_disconnected` once. The Connectors screen and the Google Workspace
+/// screen both disconnect through it.
+pub(crate) async fn forget(
+    connection: &mut PgConnection,
+    workspace: &str,
+    inventory_resources: &[String],
+    member: &str,
+    ending: &Ending,
+) -> Result<(), sqlx::Error> {
+    let mut changed = false;
+    if let Some(connection_id) = &ending.connection_id {
+        changed |= grant::delete(&mut *connection, workspace, connection_id).await?;
+    }
+    sqlx::query(
+        "UPDATE google_workspace_schedules
+         SET enabled = false, lease_expires_at = NULL, claim_fence = claim_fence + 1
+         WHERE workspace_id = $1 AND enabled",
+    )
+    .bind(workspace)
+    .execute(&mut *connection)
+    .await?;
+    let inventory = crate::connector_inventory::store::lock(
+        &mut *connection,
+        workspace,
+        Provider::GoogleWorkspace,
+        inventory_resources,
+        member,
+    )
+    .await?;
+    if inventory.disconnected_at.is_none() {
+        crate::connector_inventory::store::set_connected(
+            &mut *connection,
+            workspace,
+            Provider::GoogleWorkspace,
+            false,
+            member,
+        )
+        .await?;
+        changed = true;
+    }
+    if changed {
+        access::event(connection, workspace, member, DISCONNECTED, None).await?;
+    }
+    Ok(())
 }

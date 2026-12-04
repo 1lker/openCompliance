@@ -495,13 +495,29 @@ async fn set_connected(
     headers: HeaderMap,
     connected: bool,
 ) -> Result<Json<Change>, ApiFailure> {
+    let provider = provider(&provider_name)?;
+    // Disconnecting Google Workspace also ends its stored access, as the Google Workspace screen
+    // does: Google is asked to revoke the token before the transaction that forgets it.
+    let ending = if !connected && provider == Provider::GoogleWorkspace {
+        let (mut tx, first) = access::member_manager(&state, &headers, true).await?;
+        bootstrap_for(&state, &google, &first.workspace_id, provider)?;
+        let stored = google_routes::grant::read(&mut tx, &first.workspace_id, false)
+            .await
+            .map_err(access::unavailable)?;
+        tx.commit().await.map_err(access::unavailable)?;
+        let config = google.as_ref().map(|Extension(config)| config.as_ref());
+        let ending = google_routes::screen::revoke(config, &first.workspace_id, stored).await;
+        Some((first, ending))
+    } else {
+        None
+    };
     let (mut tx, member) = access::member_manager(&state, &headers, true).await?;
-    let bootstrap = bootstrap_for(
-        &state,
-        &google,
-        &member.workspace_id,
-        provider(&provider_name)?,
-    )?;
+    if let Some((first, _)) = &ending
+        && (first.workspace_id != member.workspace_id || first.member_id != member.member_id)
+    {
+        return Err(not_found());
+    }
+    let bootstrap = bootstrap_for(&state, &google, &member.workspace_id, provider)?;
     let row = store::lock(
         &mut tx,
         &member.workspace_id,
@@ -511,7 +527,17 @@ async fn set_connected(
     )
     .await
     .map_err(access::unavailable)?;
-    if row.disconnected_at.is_none() != connected {
+    if let Some((_, ending)) = &ending {
+        google_routes::screen::forget(
+            &mut tx,
+            &member.workspace_id,
+            &bootstrap.resources,
+            &member.member_id,
+            ending,
+        )
+        .await
+        .map_err(access::unavailable)?;
+    } else if row.disconnected_at.is_none() != connected {
         store::set_connected(
             &mut tx,
             &member.workspace_id,
@@ -544,7 +570,7 @@ async fn set_connected(
     operation_id = "disconnectConnector",
     params(("provider" = String, Path, description = "github or google_workspace")),
     responses(
-        (status = 200, description = "Collection stopped; every earlier run, check and receipt stays readable and exportable", body = Change),
+        (status = 200, description = "Collection stopped; for Google Workspace the stored token is also revoked at Google where Google answers and deleted. Every earlier run, check and receipt stays readable and exportable", body = Change),
         (status = 401, description = "A current session is required", body = ApiError),
         (status = 403, description = "Operator access or request origin was refused", body = ApiError),
         (status = 404, description = "No such connector in this workspace", body = ApiError)

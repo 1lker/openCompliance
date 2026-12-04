@@ -58,7 +58,6 @@ pub(crate) struct StoredGrant {
     pub(crate) connection_id: String,
     sealed_refresh_token: Vec<u8>,
     pub(crate) granted_scopes: Vec<String>,
-    pub(crate) consented_by_member_id: String,
 }
 
 impl fmt::Debug for StoredGrant {
@@ -97,10 +96,10 @@ pub(crate) async fn read(
     lock: bool,
 ) -> Result<Option<StoredGrant>, sqlx::Error> {
     sqlx::query_as(if lock {
-        "SELECT connection_id, sealed_refresh_token, granted_scopes, consented_by_member_id
+        "SELECT connection_id, sealed_refresh_token, granted_scopes
          FROM google_workspace_grants WHERE workspace_id = $1 FOR UPDATE"
     } else {
-        "SELECT connection_id, sealed_refresh_token, granted_scopes, consented_by_member_id
+        "SELECT connection_id, sealed_refresh_token, granted_scopes
          FROM google_workspace_grants WHERE workspace_id = $1"
     })
     .bind(workspace)

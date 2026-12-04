@@ -405,11 +405,39 @@ pub struct Difference {
     pub kind: DifferenceKind,
 }
 
-/// Every difference between `discovered` and the roster. An excluded account is never a
-/// difference; `is_new` tells a new administrator from an unexpected one.
+/// The roles an administrator holds, as an exclusion records them.
+#[derive(utoipa::ToSchema, Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[schema(as = GoogleAdministratorRoles)]
+pub struct Roles {
+    pub super_admin: bool,
+    pub delegated: bool,
+    pub via_group: bool,
+}
+
+impl Roles {
+    pub fn of(administrator: &Administrator) -> Self {
+        Self {
+            super_admin: administrator.super_admin,
+            delegated: administrator.delegated,
+            via_group: administrator.via_group,
+        }
+    }
+
+    /// Whether these roles include one `covered` does not.
+    pub fn exceed(self, covered: Self) -> bool {
+        (self.super_admin && !covered.super_admin)
+            || (self.delegated && !covered.delegated)
+            || (self.via_group && !covered.via_group)
+    }
+}
+
+/// Every difference between `discovered` and the roster. An exclusion covers the roles it was
+/// decided on: an excluded account found with a role it did not hold then is new again.
+/// `is_new` tells a new administrator from an unexpected one.
 pub fn differences(
     expected: &BTreeSet<String>,
-    excluded: &BTreeSet<String>,
+    excluded: &BTreeMap<String, Roles>,
     discovered: &[Administrator],
     is_new: impl Fn(&str) -> bool,
 ) -> Vec<Difference> {
@@ -417,16 +445,20 @@ pub fn differences(
         .iter()
         .map(|admin| admin.user_id.as_str())
         .collect();
-    let mut differences: Vec<Difference> = found
+    let mut differences: Vec<Difference> = discovered
         .iter()
-        .filter(|id| !expected.contains(**id) && !excluded.contains(**id))
-        .map(|id| Difference {
-            user_id: (*id).to_owned(),
-            kind: if is_new(id) {
-                DifferenceKind::New
-            } else {
-                DifferenceKind::Unexpected
-            },
+        .filter(|admin| !expected.contains(&admin.user_id))
+        .filter_map(|admin| {
+            let kind = match excluded.get(&admin.user_id) {
+                Some(covered) if !Roles::of(admin).exceed(*covered) => return None,
+                Some(_) => DifferenceKind::New,
+                None if is_new(&admin.user_id) => DifferenceKind::New,
+                None => DifferenceKind::Unexpected,
+            };
+            Some(Difference {
+                user_id: admin.user_id.clone(),
+                kind,
+            })
         })
         .collect();
     differences.extend(
@@ -439,5 +471,6 @@ pub fn differences(
             }),
     );
     differences.sort_by(|a, b| a.user_id.cmp(&b.user_id));
+    differences.dedup_by(|a, b| a.user_id == b.user_id);
     differences
 }

@@ -1,14 +1,16 @@
 //! The operator-confirmed administrator roster and what role-assignment discovery found.
 //!
-//! Discovery never changes the roster. Every administrator it finds outside the roster, and
+//! Discovery never adds to the roster. Every administrator it finds outside the roster, and
 //! every roster account it no longer finds, is a difference until an operator accepts or
-//! excludes it with a reason; coverage is complete only when no difference is open.
+//! excludes it with a reason; coverage is complete only when no difference is open. An exclusion
+//! covers the roles the account held when it was decided, and every decision is kept.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::{DateTime, Utc};
-use open_compliance_api::google_workspace::admins::{
-    self, Administrator, Difference, DifferenceKind,
+use open_compliance_api::google_workspace::{
+    AccountObservation,
+    admins::{self, Administrator, Difference, DifferenceKind, Roles},
 };
 use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, PgConnection, PgPool, types::Json};
@@ -20,7 +22,10 @@ use crate::people::{PersonRef, person_sql};
 #[derive(Debug, Default)]
 pub(crate) struct Snapshot {
     pub(crate) expected: BTreeSet<String>,
-    pub(crate) excluded: BTreeSet<String>,
+    /// Excluded accounts and the roles each exclusion still covers.
+    pub(crate) excluded: BTreeMap<String, Roles>,
+    /// Accounts an operator removed from the roster; one found again is new.
+    removed: BTreeSet<String>,
     /// Discovered after the first complete discovery.
     new_since_baseline: BTreeSet<String>,
     pub(crate) discovered: Option<Vec<Administrator>>,
@@ -39,7 +44,7 @@ impl Snapshot {
             return Vec::new();
         };
         admins::differences(&self.expected, &self.excluded, found, |id| {
-            self.new_since_baseline.contains(id)
+            self.new_since_baseline.contains(id) || self.removed.contains(id)
         })
     }
 }
@@ -68,17 +73,30 @@ pub(crate) async fn read(
     workspace: &str,
 ) -> Result<Snapshot, sqlx::Error> {
     let mut snapshot = Snapshot::default();
-    for (user, decision) in sqlx::query_as::<_, (String, String)>(
-        "SELECT user_id, decision FROM google_admin_roster WHERE workspace_id = $1",
-    )
-    .bind(workspace)
-    .fetch_all(&mut *connection)
-    .await?
+    for (user, decision, super_admin, delegated, via_group) in
+        sqlx::query_as::<_, (String, String, Option<bool>, Option<bool>, Option<bool>)>(
+            "SELECT user_id, decision, excluded_super_admin, excluded_delegated, excluded_via_group
+         FROM google_admin_roster WHERE workspace_id = $1",
+        )
+        .bind(workspace)
+        .fetch_all(&mut *connection)
+        .await?
     {
-        if decision == "expected" {
-            snapshot.expected.insert(user);
-        } else {
-            snapshot.excluded.insert(user);
+        match decision.as_str() {
+            "expected" => {
+                snapshot.expected.insert(user);
+            }
+            "excluded" => {
+                let roles = Roles {
+                    super_admin: super_admin.unwrap_or_default(),
+                    delegated: delegated.unwrap_or_default(),
+                    via_group: via_group.unwrap_or_default(),
+                };
+                snapshot.excluded.insert(user, roles);
+            }
+            _ => {
+                snapshot.removed.insert(user);
+            }
         }
     }
     let state = sqlx::query_as::<
@@ -113,8 +131,10 @@ pub(crate) async fn read(
     Ok(snapshot)
 }
 
-/// Records a complete discovery. The first one is the baseline: an administrator first seen
-/// after it is new. Call it under [`lock`].
+/// Records a complete discovery. The baseline is the upgrade that seeded the roster or, with no
+/// seed, the first complete discovery: an administrator first seen after it is new. Each
+/// exclusion narrows to the roles discovery still finds, so an account that drops out or loses a
+/// role and later regains it is a difference again. Call it under [`lock`].
 pub(crate) async fn record_discovery(
     connection: &mut PgConnection,
     workspace: &str,
@@ -122,8 +142,25 @@ pub(crate) async fn record_discovery(
 ) -> Result<(), sqlx::Error> {
     sqlx::query(
         "UPDATE google_roster_state
-         SET baseline_at = COALESCE(baseline_at, now()), discovered_at = now(), administrators = $2
+         SET baseline_at = COALESCE(baseline_at, seeded_at, now()), discovered_at = now(),
+             administrators = $2
          WHERE workspace_id = $1",
+    )
+    .bind(workspace)
+    .bind(Json(found))
+    .execute(&mut *connection)
+    .await?;
+    sqlx::query(
+        r#"UPDATE google_admin_roster r
+           SET excluded_super_admin = r.excluded_super_admin AND COALESCE(f."superAdmin", false),
+               excluded_delegated = r.excluded_delegated AND COALESCE(f.delegated, false),
+               excluded_via_group = r.excluded_via_group AND COALESCE(f."viaGroup", false)
+           FROM google_admin_roster x
+           LEFT JOIN jsonb_to_recordset($2)
+               AS f("userId" text, "superAdmin" boolean, delegated boolean, "viaGroup" boolean)
+             ON f."userId" = x.user_id
+           WHERE (r.workspace_id, r.user_id) = (x.workspace_id, x.user_id)
+             AND r.workspace_id = $1 AND r.decision = 'excluded'"#,
     )
     .bind(workspace)
     .bind(Json(found))
@@ -141,6 +178,54 @@ pub(crate) async fn record_discovery(
             .map(|admin| admin.user_id.clone())
             .collect::<Vec<_>>(),
     )
+    .execute(connection)
+    .await?;
+    Ok(())
+}
+
+/// Keeps the primary email and name each account read returned. Call it under [`lock`].
+pub(crate) async fn record_accounts(
+    connection: &mut PgConnection,
+    workspace: &str,
+    accounts: &[AccountObservation],
+) -> Result<(), sqlx::Error> {
+    let (ids, emails, names): (Vec<_>, Vec<_>, Vec<_>) = accounts
+        .iter()
+        .map(|account| {
+            (
+                account.user_id.clone(),
+                account
+                    .primary_email
+                    .clone()
+                    .filter(|email| !email.is_empty()),
+                account
+                    .name
+                    .as_ref()
+                    .and_then(|name| name.full_name.clone())
+                    .filter(|name| !name.is_empty()),
+            )
+        })
+        .fold(
+            (Vec::new(), Vec::new(), Vec::new()),
+            |(mut ids, mut emails, mut names), (id, email, name)| {
+                ids.push(id);
+                emails.push(email);
+                names.push(name);
+                (ids, emails, names)
+            },
+        );
+    sqlx::query(
+        "INSERT INTO google_admin_accounts (workspace_id, user_id, primary_email, full_name)
+         SELECT $1, read.id, read.email, read.name
+         FROM unnest($2::text[], $3::text[], $4::text[]) AS read(id, email, name)
+         ON CONFLICT (workspace_id, user_id) DO UPDATE SET
+            primary_email = EXCLUDED.primary_email, full_name = EXCLUDED.full_name,
+            read_at = statement_timestamp()",
+    )
+    .bind(workspace)
+    .bind(ids)
+    .bind(emails)
+    .bind(names)
     .execute(connection)
     .await?;
     Ok(())
@@ -185,65 +270,123 @@ pub(crate) async fn seed_legacy(
     tx.commit().await
 }
 
-/// What an operator decides about one difference.
+/// What an operator decides about one difference, or about an excluded account.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 #[schema(as = GoogleRosterDecision)]
 pub(crate) enum Decision {
-    /// Make the roster match Google: add a new or unexpected administrator, drop a removed one.
+    /// Make the roster match Google: add a new or unexpected administrator, remove a removed
+    /// one, or return an excluded account to the checked population.
     Accept,
-    /// Keep the account out of the checked population.
+    /// Keep the account out of the checked population, for the roles it holds now.
     Exclude,
 }
 
-/// Applies `decision` to the open difference `difference`. Call it under [`lock`].
+/// What a decision settled.
+pub(crate) enum Subject<'a> {
+    /// An open difference, with the roles discovery found; none for a removed administrator.
+    Difference(&'a Difference, Option<Roles>),
+    /// An excluded account without an open difference: accepting returns it to the roster.
+    Excluded(&'a str),
+}
+
+/// Applies `decision` to `subject`, keeps the decision and returns its ID. `None` when the
+/// subject does not take this decision. Call it under [`lock`].
 pub(crate) async fn decide(
     connection: &mut PgConnection,
     workspace: &str,
     member: &str,
-    difference: &Difference,
+    subject: Subject<'_>,
     decision: Decision,
     reason: &str,
-) -> Result<(), sqlx::Error> {
-    if difference.kind == DifferenceKind::Removed && decision == Decision::Accept {
-        sqlx::query("DELETE FROM google_admin_roster WHERE workspace_id = $1 AND user_id = $2")
-            .bind(workspace)
-            .bind(&difference.user_id)
-            .execute(connection)
-            .await?;
-        return Ok(());
-    }
-    let state = match decision {
-        Decision::Accept => "expected",
-        Decision::Exclude => "excluded",
+) -> Result<Option<i64>, sqlx::Error> {
+    let (user_id, state, recorded, roles) = match (subject, decision) {
+        (Subject::Difference(difference, found), Decision::Exclude) => (
+            difference.user_id.as_str(),
+            "excluded",
+            "excluded",
+            Some(found.unwrap_or_default()),
+        ),
+        (Subject::Difference(difference, _), Decision::Accept)
+            if difference.kind == DifferenceKind::Removed =>
+        {
+            (difference.user_id.as_str(), "removed", "removed", None)
+        }
+        (Subject::Difference(difference, _), Decision::Accept) => {
+            (difference.user_id.as_str(), "expected", "added", None)
+        }
+        (Subject::Excluded(user_id), Decision::Accept) => (user_id, "expected", "returned", None),
+        (Subject::Excluded(_), Decision::Exclude) => return Ok(None),
     };
     sqlx::query(
         "INSERT INTO google_admin_roster
-            (workspace_id, user_id, decision, reason, decided_by_member_id)
-         VALUES ($1, $2, $3, $4, $5)
+            (workspace_id, user_id, decision, reason, decided_by_member_id,
+             excluded_super_admin, excluded_delegated, excluded_via_group)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
          ON CONFLICT (workspace_id, user_id) DO UPDATE SET
             decision = EXCLUDED.decision, reason = EXCLUDED.reason,
             decided_by_member_id = EXCLUDED.decided_by_member_id,
-            decided_at = statement_timestamp()",
+            decided_at = statement_timestamp(),
+            excluded_super_admin = EXCLUDED.excluded_super_admin,
+            excluded_delegated = EXCLUDED.excluded_delegated,
+            excluded_via_group = EXCLUDED.excluded_via_group",
     )
     .bind(workspace)
-    .bind(&difference.user_id)
+    .bind(user_id)
     .bind(state)
     .bind(reason)
     .bind(member)
-    .execute(connection)
+    .bind(roles.map(|roles| roles.super_admin))
+    .bind(roles.map(|roles| roles.delegated))
+    .bind(roles.map(|roles| roles.via_group))
+    .execute(&mut *connection)
     .await?;
-    Ok(())
+    sqlx::query_scalar(
+        "INSERT INTO google_roster_decisions
+            (workspace_id, user_id, decision, reason, decided_by_member_id)
+         VALUES ($1, $2, $3, $4, $5) RETURNING id",
+    )
+    .bind(workspace)
+    .bind(user_id)
+    .bind(recorded)
+    .bind(reason)
+    .bind(member)
+    .fetch_one(connection)
+    .await
+    .map(Some)
+}
+
+/// Where a roster account stands.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, sqlx::Type, ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[sqlx(type_name = "text", rename_all = "snake_case")]
+#[schema(as = GoogleRosterEntryState)]
+pub(crate) enum EntryState {
+    /// In the checked population.
+    Expected,
+    /// Kept out of the checked population for the roles it held when it was excluded.
+    Excluded,
+    /// Removed from the roster after it lost its administrator roles.
+    Removed,
 }
 
 /// One roster account as operators see it.
-#[derive(Debug, FromRow, Serialize, ToSchema)]
+#[derive(Clone, Debug, FromRow, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[schema(as = GoogleRosterEntry)]
 pub(crate) struct Entry {
     pub(crate) user_id: String,
-    /// Whether the account is in the checked population or kept out of it.
-    pub(crate) excluded: bool,
+    /// The primary email the latest account read returned.
+    #[schema(required = true)]
+    pub(crate) email: Option<String>,
+    /// The name the latest account read returned.
+    #[schema(required = true)]
+    pub(crate) name: Option<String>,
+    pub(crate) state: EntryState,
+    /// The roles an exclusion still covers; null unless the account is excluded.
+    #[schema(required = true)]
+    #[sqlx(json(nullable))]
+    pub(crate) excluded_roles: Option<Roles>,
     pub(crate) decided_at: DateTime<Utc>,
     /// Null for an account the upgrade seeded from the retired environment list.
     #[schema(required = true)]
@@ -258,13 +401,39 @@ pub(crate) async fn entries(
     workspace: &str,
 ) -> Result<Vec<Entry>, sqlx::Error> {
     sqlx::query_as(concat!(
-        "SELECT r.user_id, r.decision = 'excluded' AS excluded, r.decided_at, ",
+        "SELECT r.user_id, account.primary_email AS email, account.full_name AS name,
+                r.decision AS state, r.decided_at, ",
         person_sql!("r.workspace_id", "r.decided_by_member_id"),
-        " AS decided_by, r.reason
-         FROM google_admin_roster r WHERE r.workspace_id = $1
+        " AS decided_by, r.reason,
+                CASE WHEN r.decision = 'excluded' THEN jsonb_build_object(
+                    'superAdmin', r.excluded_super_admin, 'delegated', r.excluded_delegated,
+                    'viaGroup', r.excluded_via_group) END AS excluded_roles
+         FROM google_admin_roster r
+         LEFT JOIN google_admin_accounts account
+           ON (account.workspace_id, account.user_id) = (r.workspace_id, r.user_id)
+         WHERE r.workspace_id = $1
          ORDER BY r.decision, r.user_id"
     ))
     .bind(workspace)
     .fetch_all(connection)
     .await
+}
+
+/// The primary email and name the latest account reads returned, by Google user ID.
+pub(crate) async fn accounts(
+    connection: &mut PgConnection,
+    workspace: &str,
+) -> Result<BTreeMap<String, (Option<String>, Option<String>)>, sqlx::Error> {
+    Ok(
+        sqlx::query_as::<_, (String, Option<String>, Option<String>)>(
+            "SELECT user_id, primary_email, full_name FROM google_admin_accounts
+         WHERE workspace_id = $1",
+        )
+        .bind(workspace)
+        .fetch_all(connection)
+        .await?
+        .into_iter()
+        .map(|(id, email, name)| (id, (email, name)))
+        .collect(),
+    )
 }

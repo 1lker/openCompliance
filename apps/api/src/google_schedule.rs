@@ -141,10 +141,9 @@ pub(crate) async fn run_once(state: &AppState, config: &Config) -> Result<bool, 
 
     let started_at = Utc::now();
     let mut refused = None;
-    let (collection, granted, owner) = match &stored {
-        None => (unread(SourceError::Authentication), Vec::new(), None),
+    let (collection, granted) = match &stored {
+        None => (unread(SourceError::Authentication), Vec::new()),
         Some(stored) => {
-            let owner = Some(stored.consented_by_member_id.as_str());
             match stored.token(seal, workspace) {
                 // The secret changed since the token was sealed: it can never be used again.
                 None => {
@@ -152,7 +151,6 @@ pub(crate) async fn run_once(state: &AppState, config: &Config) -> Result<bool, 
                     (
                         unread(SourceError::Authentication),
                         stored.granted_scopes.clone(),
-                        owner,
                     )
                 }
                 Some(token) => {
@@ -163,13 +161,11 @@ pub(crate) async fn run_once(state: &AppState, config: &Config) -> Result<bool, 
                             (
                                 unread(SourceError::Authentication),
                                 stored.granted_scopes.clone(),
-                                owner,
                             )
                         }
                         Err(RefreshError::Unavailable) => (
                             unread(SourceError::Unavailable),
                             stored.granted_scopes.clone(),
-                            owner,
                         ),
                         Ok((access, scopes)) => {
                             let granted = if scopes.is_empty() {
@@ -185,7 +181,7 @@ pub(crate) async fn run_once(state: &AppState, config: &Config) -> Result<bool, 
                                     &granted,
                                 )
                                 .await;
-                            (collection, granted, owner)
+                            (collection, granted)
                         }
                     }
                 }
@@ -217,7 +213,7 @@ pub(crate) async fn run_once(state: &AppState, config: &Config) -> Result<bool, 
         &mut tx,
         workspace,
         config.customer(),
-        collect::Trigger::Schedule { grant_owner: owner },
+        collect::Trigger::Schedule,
         &collection,
         &granted,
         health,

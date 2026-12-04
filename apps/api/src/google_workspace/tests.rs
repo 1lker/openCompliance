@@ -55,7 +55,7 @@ async fn checks_only_the_selected_account_with_the_minimum_directory_fields() {
                 assert_eq!(query["viewType"], "admin_view");
                 assert_eq!(
                     query["fields"],
-                    "id,customerId,isAdmin,suspended,archived,isEnrolledIn2Sv,isEnforcedIn2Sv"
+                    "id,customerId,isAdmin,suspended,archived,isEnrolledIn2Sv,isEnforcedIn2Sv,primaryEmail,name/fullName"
                 );
                 Json(account(&id))
             },
@@ -87,7 +87,7 @@ async fn rejects_the_collection_if_any_selected_response_is_unusable() {
                 "4" => {
                     body.as_object_mut().unwrap().remove("isEnforcedIn2Sv");
                 }
-                "5" => body["primaryEmail"] = json!("unused@example.org"),
+                "5" => body["recoveryEmail"] = json!("unused@example.org"),
                 _ => panic!("unexpected account request"),
             }
             Json(body)
@@ -191,7 +191,7 @@ fn scope_requires_literal_customer_and_unique_bounded_id_selections() {
 
 mod administrators {
     use std::{
-        collections::BTreeSet,
+        collections::{BTreeMap, BTreeSet},
         sync::{
             Arc,
             atomic::{AtomicUsize, Ordering},
@@ -408,17 +408,34 @@ mod administrators {
     }
 
     #[test]
-    fn differences_never_change_the_roster_and_tell_new_from_unexpected() {
+    fn differences_never_change_the_roster_and_an_exclusion_covers_only_its_roles() {
+        let admin = |id: &str, super_admin: bool, delegated: bool| Administrator {
+            user_id: id.into(),
+            super_admin,
+            delegated,
+            via_group: false,
+        };
         let expected: BTreeSet<String> = ["1", "2"].map(String::from).into();
-        let excluded: BTreeSet<String> = ["9"].map(String::from).into();
-        let found: Vec<Administrator> = ["1", "3", "4", "9"]
-            .map(|id| Administrator {
-                user_id: id.into(),
-                super_admin: true,
-                delegated: false,
-                via_group: false,
-            })
-            .into();
+        let delegated_only = admins::Roles {
+            delegated: true,
+            ..admins::Roles::default()
+        };
+        // 8 was excluded as a delegated admin and still is one; 9 was excluded as a delegated
+        // admin and now holds the super admin role; 7 was excluded after it held no role.
+        let excluded: BTreeMap<String, admins::Roles> = [
+            ("7".to_owned(), admins::Roles::default()),
+            ("8".to_owned(), delegated_only),
+            ("9".to_owned(), delegated_only),
+        ]
+        .into();
+        let found = [
+            admin("1", true, false),
+            admin("3", true, false),
+            admin("4", true, false),
+            admin("7", false, true),
+            admin("8", false, true),
+            admin("9", true, true),
+        ];
         let differences = admins::differences(&expected, &excluded, &found, |id| id == "4");
         let kinds: Vec<_> = differences
             .iter()
@@ -430,6 +447,8 @@ mod administrators {
                 ("2", DifferenceKind::Removed),
                 ("3", DifferenceKind::Unexpected),
                 ("4", DifferenceKind::New),
+                ("7", DifferenceKind::New),
+                ("9", DifferenceKind::New),
             ]
         );
     }

@@ -233,6 +233,8 @@ async fn user(State(directory): State<Shared>, Path(id): Path<String>) -> Respon
         "archived": false,
         "isEnrolledIn2Sv": user.enrolled,
         "isEnforcedIn2Sv": user.enforced,
+        "primaryEmail": format!("admin-{id}@northwind.example"),
+        "name": { "fullName": format!("Administrator {id}") },
     }))
     .into_response()
 }
