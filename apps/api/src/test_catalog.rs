@@ -95,10 +95,10 @@ pub(crate) const SHIPPED: &[CatalogRule] = &[
         how_to_fix: "Require two-factor authentication for the workspace (Admin, Security settings), or require SSO and enforce MFA at the identity provider. When evidence is insufficient, connect Slack with a workspace owner's or admin's token and run the tests again.",
         versions: &[RuleVersion {
             version: slack::ADMINS_TWO_FACTOR.version,
-            checks: "Lists the workspace members with users.list and reads the two-factor state of every active owner and admin (not deactivated, not a bot).",
-            passes_when: "Every active owner and admin has two-factor authentication on.",
-            fails_when: "An active owner or admin has neither two-factor authentication nor SSO sign-in. SSO sign-in is only readable on the Slack Enterprise plan.",
-            insufficient_when: "The member list could not be read to its last page, the token is not an owner's or admin's so two-factor state is hidden, or a member without two-factor authentication may sign in through SSO, which the workspace's plan does not expose. The result names the plan.",
+            checks: "Lists the workspace members with users.list (users:read) and reads the two-factor state of every active owner and admin (not deactivated, not a bot). On the Enterprise organization install it also reads each user's two-factor and SSO state, and the organization's admins and owners, with admin.users.list (admin.users:read).",
+            passes_when: "Every active owner and admin has two-factor authentication on, or, on the Enterprise organization install, signs in through SSO where the operator confirmed that the identity provider enforces multi-factor authentication.",
+            fails_when: "On the Enterprise organization install, an active owner or admin has neither two-factor authentication nor SSO sign-in. Without that install SSO sign-in cannot be read, so this test cannot fail.",
+            insufficient_when: "The member list or admin.users.list could not be read to its last page or was refused, Slack listed no active member, the token is not an owner's or admin's so two-factor state is hidden, an owner or admin without two-factor authentication may sign in through SSO, which the workspace's plan or install does not show, or an owner or admin signs in through SSO and the operator has not confirmed that the identity provider enforces multi-factor authentication. The result names the plan.",
         }],
     },
     CatalogRule {
@@ -107,10 +107,10 @@ pub(crate) const SHIPPED: &[CatalogRule] = &[
         how_to_fix: "Require two-factor authentication for all members (Admin, Security settings), or require SSO with an identity provider that enforces MFA. When evidence is insufficient, connect Slack with a workspace owner's or admin's token and run the tests again.",
         versions: &[RuleVersion {
             version: slack::MEMBERS_TWO_FACTOR.version,
-            checks: "Lists the workspace members with users.list and reads the two-factor state of every active member (not deactivated, not a bot).",
-            passes_when: "Every active member has two-factor authentication on.",
-            fails_when: "An active member has neither two-factor authentication nor SSO sign-in. SSO sign-in is only readable on the Slack Enterprise plan.",
-            insufficient_when: "The member list could not be read to its last page, the token is not an owner's or admin's so two-factor state is hidden, or a member without two-factor authentication may sign in through SSO, which the workspace's plan does not expose. The result names the plan.",
+            checks: "Lists the workspace members with users.list (users:read) and reads the two-factor state of every active member (not deactivated, not a bot). On the Enterprise organization install it also reads each user's two-factor and SSO state with admin.users.list (admin.users:read).",
+            passes_when: "Every active member has two-factor authentication on, or, on the Enterprise organization install, signs in through SSO where the operator confirmed that the identity provider enforces multi-factor authentication.",
+            fails_when: "On the Enterprise organization install, an active member has neither two-factor authentication nor SSO sign-in. Without that install SSO sign-in cannot be read, so this test cannot fail.",
+            insufficient_when: "The member list or admin.users.list could not be read to its last page or was refused, Slack listed no active member, the token is not an owner's or admin's so two-factor state is hidden, a member without two-factor authentication may sign in through SSO, which the workspace's plan or install does not show, or a member signs in through SSO and the operator has not confirmed that the identity provider enforces multi-factor authentication. The result names the plan.",
         }],
     },
     CatalogRule {
@@ -119,10 +119,10 @@ pub(crate) const SHIPPED: &[CatalogRule] = &[
         how_to_fix: "Remove owner and admin roles that are not needed. When evidence is insufficient, set the limit on the Slack connection and run the tests again.",
         versions: &[RuleVersion {
             version: slack::OWNER_ADMIN_COUNT.version,
-            checks: "Counts the active members with the Slack owner or admin role and compares the count with the limit the operator set. Slack states no number, so there is no default.",
+            checks: "Counts the active members with the Slack owner or admin role (users.list, users:read) and, on the Enterprise organization install, the organization's admins and owners (admin.users.list, admin.users:read), and compares the count with the limit the operator set. Slack states no number, so there is no default.",
             passes_when: "The number of active owners and admins is at most the limit.",
             fails_when: "More active owners and admins than the limit.",
-            insufficient_when: "No limit is set, the member list could not be read to its last page, or the workspace is on the Enterprise plan, where organization-level owners and admins are not read yet.",
+            insufficient_when: "No limit is set, a listing could not be read to its last page or was refused, Slack listed no active member, or the workspace is on the Enterprise plan without the Enterprise organization install, so organization-level owners and admins cannot be read.",
         }],
     },
 ];

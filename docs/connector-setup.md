@@ -223,7 +223,11 @@ Slack shows whether a member signs in through SSO only through `admin.users.list
 
 On this path a member passes with two-factor authentication on, or with SSO where you confirmed that the identity provider enforces MFA. A member with neither fails. A member who signs in through SSO without that confirmation is insufficient evidence. **Edit schedule** changes the confirmation; changing the install path needs a new install.
 
-A workspace on Enterprise that was connected without `admin.users:read` shows **Reconnect through the Enterprise install** on the Slack screen.
+The Slack screen offers this path (the **Enterprise organization** choice, and **Reconnect through the Enterprise install** for a workspace on Enterprise connected without `admin.users:read`) only when `OPEN_COMPLIANCE_SLACK_TEAM_ID` is the organization ID: an org-level install names the organization, not a workspace, so a server that accepts a `T…` workspace ID refuses it. Under a workspace ID the screen says what to change first: create the app from `app-manifest-enterprise.json` and set `OPEN_COMPLIANCE_SLACK_TEAM_ID` to the `E…` ID.
+
+The tests read one workspace: the one `auth.test` names for the token. Its ID is the target of every Slack check, and the Slack screen names it under **Tests read**. Reading every workspace of the organization (`admin.users.list` without `team_id`) is not part of this release.
+
+An install that does not finish (cancelled in Slack, expired, for another team, or Slack unavailable) returns to the Slack screen, which says why.
 
 ### The tests and the plan they depend on
 
@@ -231,13 +235,13 @@ A workspace on Enterprise that was connected without `admin.users:read` shows **
 | --- | --- | --- | --- |
 | Slack owner and admin two-factor authentication | `users.list` (`users:read`); on the Enterprise path also `admin.users.list` (`admin.users:read`) | Two-step verification for administrators, Privileged access restricted | Any plan for two-factor state. SSO sign-in state only on the Enterprise path |
 | Slack member two-factor authentication | As above | Authentication standard | As above |
-| Slack owners and admins within the limit | `users.list` (`users:read`) | Privileged access restricted | Any plan for workspace roles; organization roles on Enterprise are not read yet |
+| Slack owners and admins within the limit | `users.list` (`users:read`); on the Enterprise path also the organization's admins and owners from `admin.users.list` with `include_admins` and `include_owners` (`admin.users:read`) | Privileged access restricted | Any plan for workspace roles; organization roles only on the Enterprise path |
 
-The plan comes from `auth.test`: it names an Enterprise organization and does not tell Free, Pro and Business+ apart. Outside the Enterprise path a member without two-factor authentication is insufficient evidence, never a failure, because whether they sign in through SSO is not exposed on their plan; the result names the plan. There the two-factor tests can pass or stay unproven, but cannot fail, and the Slack screen says so. A listing that stops early (a refused scope, a rate limit, Slack unavailable) is insufficient evidence too, and the schedule keeps running.
+The plan comes from `auth.test`: it names an Enterprise organization and does not tell Free, Pro and Business+ apart. Outside the Enterprise path a member without two-factor authentication is insufficient evidence, never a failure, because whether they sign in through SSO is not exposed on their plan; the result names the plan. There the two-factor tests can pass or stay unproven, but cannot fail, and the Slack screen says so. A listing that stops early (a refused scope, a rate limit, Slack unavailable) or lists no active member is insufficient evidence too, the run is recorded as incomplete, and the schedule keeps running. When Slack limits requests it names a wait in `Retry-After`; the connector waits that long and asks again while the run's time allows.
 
 ### Disconnect
 
-**Disconnect** on the Slack screen calls `auth.revoke` on the connector's token and then deletes the sealed token. If Slack cannot be reached, nothing is deleted; try again. To remove the app entirely, also delete it at [api.slack.com/apps](https://api.slack.com/apps).
+**Disconnect** on the Slack screen calls `auth.revoke` on the connector's token and then deletes the sealed token. If Slack cannot be reached, nothing is deleted; try again. A reconnect that stores a different token also revokes the earlier one. To remove the app entirely, also delete it at [api.slack.com/apps](https://api.slack.com/apps).
 
 ### Check it works
 
