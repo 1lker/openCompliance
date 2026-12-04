@@ -3329,8 +3329,7 @@ export interface components {
             recordedAt: string;
             /** @description Stored report file a report file download read. */
             reportFileId?: string | null;
-            /** @description Display name of the reviewer an audit team invitation or removal is about. */
-            reviewerDisplayName?: string | null;
+            reviewer: null | components["schemas"]["PersonRef"];
             role?: null | components["schemas"]["Role"];
             /** @description Title of the applicability statement the event is about. */
             statementTitle?: string | null;
@@ -5082,6 +5081,7 @@ export interface components {
             id: string;
             /** Format: date-time */
             linkedAt: string;
+            linkedBy: components["schemas"]["PersonRef"];
             linkedByMemberId: string;
             /** @description Recorded outcome of the linked check revision. */
             result: components["schemas"]["CheckStatus"];
@@ -8939,6 +8939,7 @@ export interface components {
         VerifiedRetest: {
             /** Format: date-time */
             linkedAt: string;
+            linkedBy: components["schemas"]["PersonRef"];
             linkedByMemberId: string;
             /** Format: date-time */
             observedAt: string;
@@ -8948,6 +8949,7 @@ export interface components {
             remediationId: string;
             /** Format: date-time */
             verifiedAt: string;
+            verifiedBy: components["schemas"]["PersonRef"];
             verifiedByMemberId: string;
         };
         VerifyConnectionRequest: {

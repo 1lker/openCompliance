@@ -21409,7 +21409,8 @@
           "controlRevision",
           "member",
           "actor",
-          "previousMember"
+          "previousMember",
+          "reviewer"
         ],
         "properties": {
           "accessChangeReason": {
@@ -21637,12 +21638,16 @@
             ],
             "description": "Stored report file a report file download read."
           },
-          "reviewerDisplayName": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "Display name of the reviewer an audit team invitation or removal is about."
+          "reviewer": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PersonRef",
+                "description": "The reviewer an audit team invitation or removal is about, by display name."
+              }
+            ]
           },
           "role": {
             "oneOf": [
@@ -27691,7 +27696,8 @@
           "checkedAt",
           "evidenceRevisionDigest",
           "linkedAt",
-          "linkedByMemberId"
+          "linkedByMemberId",
+          "linkedBy"
         ],
         "properties": {
           "checkId": {
@@ -27717,6 +27723,9 @@
           "linkedAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "linkedBy": {
+            "$ref": "#/components/schemas/PersonRef"
           },
           "linkedByMemberId": {
             "type": "string"
@@ -41109,13 +41118,18 @@
           "observedAt",
           "verifiedAt",
           "verifiedByMemberId",
+          "verifiedBy",
           "linkedAt",
-          "linkedByMemberId"
+          "linkedByMemberId",
+          "linkedBy"
         ],
         "properties": {
           "linkedAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "linkedBy": {
+            "$ref": "#/components/schemas/PersonRef"
           },
           "linkedByMemberId": {
             "type": "string"
@@ -41139,6 +41153,9 @@
           "verifiedAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "verifiedBy": {
+            "$ref": "#/components/schemas/PersonRef"
           },
           "verifiedByMemberId": {
             "type": "string"
