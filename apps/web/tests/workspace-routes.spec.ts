@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page, type Request } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
 import { viewPaths } from "../src/routes/paths";
@@ -20,6 +20,7 @@ const restoreRisk: Risk = {
 const vendorRisk: Risk = { ...restoreRisk, id: "17", title: "Payroll vendor loses access logs" };
 // The roadmap screen's module: its source file on the dev server, its own chunk in a production build.
 const roadmapScreenModule = /\/(?:src\/routes\/screens\/RoadmapScreen\.tsx|assets\/RoadmapScreen-[\w-]+\.js)(?:\?|$)/;
+const riskRegisterScreenModule = /\/(?:src\/routes\/screens\/RiskRegisterScreen\.tsx|assets\/RiskRegisterScreen-[\w-]+\.js)(?:\?|$)/;
 
 async function mockSession(page: Page, getAccess: () => WorkspaceAccess | undefined) {
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
@@ -38,6 +39,38 @@ async function mockChecks(page: Page, access: WorkspaceAccess) {
 
 function pageHeading(page: Page, name: string) {
   return page.getByRole("heading", { name, exact: true, level: 1 });
+}
+
+async function openNavigation(page: Page) {
+  if ((page.viewportSize()?.width ?? 1440) >= 1024) {
+    return page.getByRole("navigation", { name: "Workspace navigation", exact: true });
+  }
+  await page.getByRole("button", { name: "Open navigation", exact: true }).click();
+  return page.getByRole("dialog", { name: "Navigation", exact: true });
+}
+
+/** Resolves once a screen's module and every script loading with it have arrived. */
+function screenCodeLoaded(page: Page, screenModule: RegExp) {
+  const loading = new Set<Request>();
+  page.on("request", (request) => {
+    if (request.resourceType() === "script") loading.add(request);
+  });
+  page.on("requestfinished", (request) => loading.delete(request));
+  page.on("requestfailed", (request) => loading.delete(request));
+  const screen = page.waitForResponse(screenModule);
+  return async () => {
+    await screen;
+    await expect.poll(() => loading.size).toBe(0);
+  };
+}
+
+async function countRiskReads(page: Page) {
+  const reads = { count: 0 };
+  await page.route(riskPath, (route) => {
+    reads.count += 1;
+    return route.fulfill({ json: { access: operator, risks: [restoreRisk], nextBefore: null } });
+  });
+  return reads;
 }
 
 test("opens every workspace view at its own path", async ({ page }) => {
@@ -98,16 +131,10 @@ test("moves back and forward across routes without reloading the workspace", asy
   await page.goto("/");
   await expect(pageHeading(page, "Overview")).toBeVisible();
 
-  const compact = (page.viewportSize()?.width ?? 1440) < 1024;
-  const openNavigation = async () => {
-    if (!compact) return page.getByRole("navigation", { name: "Workspace navigation", exact: true });
-    await page.getByRole("button", { name: "Open navigation", exact: true }).click();
-    return page.getByRole("dialog", { name: "Navigation", exact: true });
-  };
-  await (await openNavigation()).getByRole("link", { name: "Evidence", exact: true }).click();
+  await (await openNavigation(page)).getByRole("link", { name: "Evidence", exact: true }).click();
   await expect(page).toHaveURL("/evidence");
   await expect(pageHeading(page, "Evidence")).toBeVisible();
-  await (await openNavigation()).getByRole("link", { name: "Roadmap", exact: true }).click();
+  await (await openNavigation(page)).getByRole("link", { name: "Roadmap", exact: true }).click();
   await expect(page).toHaveURL("/roadmap");
   await expect(pageHeading(page, "Roadmap")).toBeVisible();
 
@@ -185,4 +212,30 @@ test("keeps the loaded risks under the failure banner and retries the older page
   await expect(risks).toContainText(vendorRisk.title);
   await expect(risks).toContainText(restoreRisk.title);
   await expect(failure).toHaveCount(0);
+});
+
+test("lists the risks on a direct link when the session answers after the screen's code has loaded", async ({ page }) => {
+  // The screen is ready before the session is, so it renders and starts its read in the same update that signs the member in.
+  const codeLoaded = screenCodeLoaded(page, riskRegisterScreenModule);
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+  await page.route("**/api/session", async (route) => {
+    await codeLoaded();
+    return route.fulfill({ json: operator });
+  });
+  const reads = await countRiskReads(page);
+  await page.goto("/risk-register");
+  await expect(page.getByRole("list", { name: "Recorded risks" })).toContainText(restoreRisk.title);
+  expect(reads.count).toBe(1);
+});
+
+test("lists the risks when the risk register is opened from the navigation", async ({ page }) => {
+  await mockSession(page, () => operator);
+  await mockChecks(page, operator);
+  const reads = await countRiskReads(page);
+  await page.goto("/");
+  await expect(pageHeading(page, "Overview")).toBeVisible();
+  await (await openNavigation(page)).getByRole("link", { name: "Risk register", exact: true }).click();
+  await expect(page).toHaveURL("/risk-register");
+  await expect(page.getByRole("list", { name: "Recorded risks" })).toContainText(restoreRisk.title);
+  expect(reads.count).toBe(1);
 });

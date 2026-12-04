@@ -38,7 +38,10 @@ export function useQuerySessionScope(sessionKey: string | undefined, onAccessCha
   useEffect(() => {
     if (previousSessionKey.current === sessionKey) return;
     previousSessionKey.current = sessionKey;
-    queryClient.removeQueries();
+    // By now the screens of the previous scope have unmounted, so their queries are inactive, and a
+    // screen rendered with the new scope has already started its read. Removing that active query
+    // would cancel the read and leave the screen waiting for an answer that never comes.
+    queryClient.removeQueries({ type: "inactive" });
   }, [queryClient, sessionKey]);
 
   useEffect(() => {
