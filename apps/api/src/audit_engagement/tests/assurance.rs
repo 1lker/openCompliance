@@ -166,20 +166,62 @@ impl Workspace {
             .execute(&self.pool)
             .await
             .unwrap();
-            sqlx::query(
-                "INSERT INTO program_policy_publications (workspace_id, policy_id, revision, published_by_member_id, request_id, effective_from)
-                 VALUES ($1, $2, $3, 'operator', $4, $5::date)",
-            )
-            .bind(&self.id)
-            .bind(id)
-            .bind(revision)
-            .bind(format!("publish-{revision}"))
-            .bind(effective_from)
-            .execute(&self.pool)
-            .await
-            .unwrap();
+            self.publish(id, revision, effective_from).await;
         }
         id.to_string()
+    }
+
+    async fn publish(&self, policy: i64, revision: i32, effective_from: &str) {
+        sqlx::query(
+            "INSERT INTO program_policy_publications (workspace_id, policy_id, revision, published_by_member_id, request_id, effective_from)
+             VALUES ($1, $2, $3, 'operator', $4, $5::date)",
+        )
+        .bind(&self.id)
+        .bind(policy)
+        .bind(revision)
+        .bind(format!("publish-{revision}"))
+        .bind(effective_from)
+        .execute(&self.pool)
+        .await
+        .unwrap();
+    }
+
+    /// Records, reviews and publishes the next revision of a policy made with [`Self::policy`].
+    async fn revise(&self, policy: &str, revision: i32, effective_from: &str) {
+        let policy: i64 = policy.parse().unwrap();
+        for statement in [
+            "INSERT INTO program_policy_revisions (workspace_id, policy_id, revision, title, content, created_by_member_id, request_id)
+             VALUES ($1, $2, $3, 'Change management', 'Revision ' || $3, 'operator', 'revision-' || $3)",
+            "INSERT INTO program_policy_reviews (workspace_id, policy_id, revision, decision, reason, reviewed_by_member_id, request_id)
+             VALUES ($1, $2, $3, 'approved', 'Approved', 'operator', 'review-' || $3)",
+        ] {
+            sqlx::query(statement)
+                .bind(&self.id)
+                .bind(policy)
+                .bind(revision)
+                .execute(&self.pool)
+                .await
+                .unwrap();
+        }
+        self.publish(policy, revision, effective_from).await;
+    }
+
+    /// The policy revisions an engagement's detail pins, in order.
+    async fn pinned(&self, id: &str) -> Vec<i64> {
+        let (status, detail) = call(&self.app, &format!("{ENGAGEMENTS}/{id}"), &self.operator, None).await;
+        assert_eq!(status, StatusCode::OK, "{detail}");
+        detail["policies"]
+            .as_array()
+            .map(|rows| rows.iter().map(|row| row["revision"].as_i64().unwrap()).collect())
+            .unwrap_or_default()
+    }
+
+    async fn sql(&self, statements: &[&str]) {
+        for statement in statements {
+            if let Err(error) = sqlx::query(statement).bind(&self.id).execute(&self.pool).await {
+                panic!("{error} in {statement}");
+            }
+        }
     }
 
     async fn create(&self, request: &str, extra: Value) -> (StatusCode, Value) {
@@ -300,8 +342,8 @@ async fn an_engagement_recorded_before_types_exports_the_same_handoff_after_the_
 /// handoff.json of the legacy engagement as the release before types exported it.
 const LEGACY_HANDOFF: &str = r#"{"formatVersion":1,"engagement":{"id":"legacy-audit","workspaceId":"legacy","title":"Northwind SOC 2 fieldwork","periodFrom":"2025-01-01","periodUntil":"2025-07-01","periodState":"ended","state":"released","accessStartsOn":"2025-07-02","accessEndsOn":"2999-12-31","releasedAt":"2025-07-02T09:30:00Z","completedAt":null,"completedByMemberId":null,"activeReviewers":1,"removedReviewers":0,"reviewItems":0,"itemsToReview":0,"invitedByDisplayName":null,"createdByMemberId":"operator","createdByDisplayName":"Priya Shah","createdAt":"2025-07-02T09:00:00Z","revokedByMemberId":null,"revokedByDisplayName":null,"revokedAt":null},"auditTeam":[{"memberId":"auditor","displayName":"Daniel Okafor","lead":true,"invitedAt":"2025-07-02T09:00:00Z","invitedByMemberId":"operator","invitedByDisplayName":"Priya Shah","removedAt":null,"removedByDisplayName":null,"signedIn":false}],"checks":[],"reports":[],"feedback":[]}"#;
 
-const POINT_IN_TIME: [&str; 3] = ["soc2_type1", "iso27001_stage1", "gdpr_review"];
-const PERIOD: [&str; 3] = ["soc2_type2", "iso27001_stage2", "iso27001_surveillance"];
+const POINT_IN_TIME: [&str; 2] = ["soc2_type1", "iso27001_stage1"];
+const PERIOD: [&str; 4] = ["soc2_type2", "iso27001_stage2", "iso27001_surveillance", "gdpr_review"];
 
 /// Each type takes its own dates and states its framework pack, scope and auditor firm; each one
 /// exports. Only an operator states them, from the same workspace only, while the engagement is open.
@@ -415,7 +457,7 @@ async fn each_type_takes_its_dates_and_only_an_operator_states_them_from_this_wo
     }
 
     let type1 = &created[0];
-    let type2 = &created[3];
+    let type2 = &created[POINT_IN_TIME.len()];
     let path = format!("{ENGAGEMENTS}/{type2}/assurance");
     let restated = json!({"assuranceType": "iso27001_surveillance", "scopeEntryIds": [ledger]});
     let (status, body) = w.post(&w.auditor, "auditor", &path, restated.clone()).await;
@@ -457,13 +499,16 @@ async fn each_type_takes_its_dates_and_only_an_operator_states_them_from_this_wo
     assert_eq!(engagement.get("frameworkPack"), None);
     assert_eq!(engagement["periodFrom"], "2026-01-01");
     assert_eq!(w.events(type2, "audit_engagement_assurance_set").await, 1);
+    let type1_path = format!("{ENGAGEMENTS}/{type1}/assurance");
+    let (status, body) = w
+        .post(&w.operator, "operator", &type1_path, json!({"assuranceType": "gdpr_review"}))
+        .await;
+    assert_eq!(
+        (status, body["error"].as_str()),
+        (StatusCode::CONFLICT, Some("assurance_type_dates_mismatch"))
+    );
     let (status, engagement) = w
-        .post(
-            &w.operator,
-            "operator",
-            &format!("{ENGAGEMENTS}/{type1}/assurance"),
-            json!({"assuranceType": "gdpr_review"}),
-        )
+        .post(&w.operator, "operator", &type1_path, json!({"assuranceType": "iso27001_stage1"}))
         .await;
     assert_eq!(status, StatusCode::OK, "{engagement}");
     assert_eq!(engagement["asOfOn"], "2026-03-31");
@@ -783,4 +828,284 @@ async fn a_type_2_lists_a_march_outage_of_its_period_as_a_gap() {
         ])
     );
     assert!(w.events(id, "audit_engagement_read").await > 0);
+}
+
+/// While an engagement is open its policy pins follow what is published: a revision published
+/// after creation that takes effect on or before the as-of date (or inside the period) is pinned,
+/// one taking effect after it is not. Closing fixes the pins and the exported text.
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn an_open_engagement_pins_the_revisions_in_force_as_they_are_published_until_it_closes() {
+    let w = Workspace::new().await;
+    let policy = w.policy("change-management", &["2026-01-01"]).await;
+    let (status, type1) = w
+        .create("type1", json!({"assuranceType": "soc2_type1", "asOfOn": "2026-03-15", "policyIds": [policy]}))
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{type1}");
+    let type1 = type1["id"].as_str().unwrap().to_owned();
+    let (status, type2) = w
+        .create("type2", json!({
+            "assuranceType": "soc2_type2", "periodFrom": "2026-01-01", "periodUntil": "2026-07-01",
+            "policyIds": [policy],
+        }))
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{type2}");
+    let type2 = type2["id"].as_str().unwrap().to_owned();
+    assert_eq!(w.pinned(&type1).await, [1]);
+
+    w.revise(&policy, 2, "2026-03-01").await;
+    assert_eq!(w.pinned(&type1).await, [2], "a revision in force on the as-of date replaces the pin");
+    let handoff: Value =
+        serde_json::from_slice(&handoff_bytes(&w.app, &w.operator, &w.id, "operator", &type1).await)
+            .unwrap();
+    assert_eq!(handoff["policies"][0]["revision"], 2);
+    assert_eq!(handoff["policies"][0]["content"], "Revision 2");
+
+    w.revise(&policy, 3, "2026-04-01").await;
+    assert_eq!(w.pinned(&type1).await, [2], "a revision in force after the as-of date is not pinned");
+    assert_eq!(w.pinned(&type2).await, [1, 2, 3]);
+
+    let close = |id: &str| format!("{ENGAGEMENTS}/{id}/complete");
+    let (status, closed) = w.post(&w.operator, "operator", &close(&type1), json!({})).await;
+    assert_eq!(status, StatusCode::OK, "{closed}");
+    let first = handoff_bytes(&w.app, &w.operator, &w.id, "operator", &type1).await;
+    w.revise(&policy, 4, "2026-03-10").await;
+    assert_eq!(w.pinned(&type1).await, [2], "a closed engagement keeps its pins");
+    assert_eq!(first, handoff_bytes(&w.app, &w.operator, &w.id, "operator", &type1).await);
+    assert_eq!(w.pinned(&type2).await, [1, 2, 3, 4]);
+}
+
+/// Continuity lists every repository in scope at some time in the period, also one that never
+/// collected and was taken out of scope later, so the gap stays visible. A repository taken out
+/// of scope before the period, or never selected, is not listed. Before GitHub was set up the
+/// period reads not connected.
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_repository_taken_out_of_scope_after_the_period_keeps_its_gaps() {
+    let w = Workspace::new().await;
+    let selection = w.check("approved-change", "2026-02-10T12:00:00Z").await;
+    w.sql(&[
+        "INSERT INTO github_repositories (workspace_id, installation_id, repository_id, full_name, accessible, decision, decided_name, decided_at)
+         VALUES ($1, 7, 42, 'northwind/payments-api', true, 'selected', 'northwind/payments-api', '2026-02-01T00:00:00Z'),
+                ($1, 7, 43, 'northwind/ledger', true, 'selected', 'northwind/ledger', '2026-02-01T00:00:00Z')",
+        "INSERT INTO github_repositories (workspace_id, installation_id, repository_id, full_name, accessible, decision, reason, decided_by_member_id, decided_name, decided_at)
+         VALUES ($1, 7, 44, 'northwind/sandbox', true, 'out_of_scope', 'Experiments', 'operator', 'northwind/sandbox', '2026-11-01T00:00:00Z'),
+                ($1, 7, 45, 'northwind/legacy', true, 'out_of_scope', 'Archived', 'operator', 'northwind/legacy', '2025-12-15T00:00:00Z')",
+        "INSERT INTO access_events (workspace_id, member_id, kind, github_repository_id, occurred_at)
+         VALUES ($1, 'operator', 'github_repository_selected', 42, '2026-02-01T00:00:00Z'),
+                ($1, 'operator', 'github_repository_selected', 43, '2026-02-01T00:00:00Z'),
+                ($1, 'operator', 'github_repository_out_of_scope', 44, '2026-11-01T00:00:00Z'),
+                ($1, 'operator', 'github_repository_selected', 45, '2025-11-01T00:00:00Z'),
+                ($1, 'operator', 'github_repository_out_of_scope', 45, '2025-12-15T00:00:00Z')",
+        "INSERT INTO github_collection_checkpoints (workspace_id, installation_id, repository_id, checkpoint)
+         VALUES ($1, 7, 42, '2026-07-01T00:00:00Z')",
+        "INSERT INTO github_collection_runs (workspace_id, installation_id, repository_id, window_from, window_until, captured, check_ids)
+         VALUES ($1, 7, 42, '2026-02-01T00:00:00Z', '2026-07-01T00:00:00Z', 0, '{}')",
+        "INSERT INTO connector_health_events (workspace_id, provider, state, recorded_at)
+         VALUES ($1, 'github', 'verified', '2026-02-01T00:00:00Z')",
+    ])
+    .await;
+    let (status, engagement) = w
+        .create("continuity", json!({
+            "assuranceType": "soc2_type2", "periodFrom": "2026-01-01", "periodUntil": "2026-07-01",
+            "selections": [selection],
+        }))
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{engagement}");
+    let path = format!("{ENGAGEMENTS}/{}/continuity", engagement["id"].as_str().unwrap());
+    let ledger_intervals = json!([
+        {"from": "2026-01-01T00:00:00Z", "until": "2026-02-01T00:00:00Z", "state": "not_connected"},
+        {"from": "2026-02-01T00:00:00Z", "until": "2026-07-01T00:00:00Z", "state": "not_collected"},
+    ]);
+    for moment in ["selected", "taken out of scope"] {
+        let (status, continuity) = call(&w.app, &path, &w.operator, None).await;
+        assert_eq!(status, StatusCode::OK, "{continuity}");
+        let checks = continuity["checks"].as_array().unwrap();
+        let listed: Vec<&str> = checks.iter().map(|check| check["repositoryId"].as_str().unwrap()).collect();
+        assert_eq!(listed, ["42", "43"], "{moment}: {continuity}");
+        assert_eq!(checks[1]["intervals"], ledger_intervals, "{moment}");
+        assert_eq!(checks[1]["gaps"], 2, "{moment}");
+        w.sql(&[
+            "UPDATE github_repositories SET decision = 'out_of_scope', reason = 'Archived', decided_by_member_id = 'operator',
+                 decided_at = '2026-11-02T00:00:00Z' WHERE workspace_id = $1 AND repository_id = 43",
+            "INSERT INTO access_events (workspace_id, member_id, kind, github_repository_id, occurred_at)
+             VALUES ($1, 'operator', 'github_repository_out_of_scope', 43, '2026-11-02T00:00:00Z')",
+        ])
+        .await;
+    }
+}
+
+/// Continuity says it covers GitHub: whether GitHub is connected, and which other connected
+/// connectors it does not check.
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn continuity_names_github_and_the_connectors_it_does_not_check() {
+    let w = Workspace::new().await;
+    let selection = w.check("approved-change", "2026-02-10T12:00:00Z").await;
+    let (_, engagement) = w
+        .create("coverage", json!({
+            "assuranceType": "soc2_type2", "periodFrom": "2026-01-01", "periodUntil": "2026-07-01",
+            "selections": [selection],
+        }))
+        .await;
+    let path = format!("{ENGAGEMENTS}/{}/continuity", engagement["id"].as_str().unwrap());
+    let coverage = || async {
+        let (status, continuity) = call(&w.app, &path, &w.operator, None).await;
+        assert_eq!(status, StatusCode::OK, "{continuity}");
+        (continuity["githubConnected"].clone(), continuity["uncheckedConnectors"].clone())
+    };
+    assert_eq!(coverage().await, (json!(false), json!([])));
+    w.sql(&["INSERT INTO connector_health_events (workspace_id, provider, state, recorded_at)
+             VALUES ($1, 'google_workspace', 'verified', '2026-01-05T00:00:00Z')"])
+        .await;
+    assert_eq!(coverage().await, (json!(false), json!(["google_workspace"])));
+    w.sql(&["INSERT INTO connector_health_events (workspace_id, provider, state, recorded_at)
+             VALUES ($1, 'github', 'verified', '2026-01-05T00:00:00Z'),
+                    ($1, 'google_workspace', 'revoked', '2026-01-06T00:00:00Z')"])
+        .await;
+    assert_eq!(coverage().await, (json!(true), json!([])));
+}
+
+/// Every role but an operator is refused the assurance change, and continuity follows the
+/// engagement's own scope; a missing engagement reads the same as a refused one.
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn only_an_operator_changes_the_assurance_and_continuity_follows_the_engagement_scope() {
+    let w = Workspace::new().await;
+    let other = Workspace::new().await;
+    let selection = w.check("approved-change", "2026-02-10T12:00:00Z").await;
+    let (_, engagement) = w
+        .create("roles", json!({
+            "assuranceType": "soc2_type2", "periodFrom": "2026-01-01", "periodUntil": "2026-07-01",
+            "selections": [selection],
+        }))
+        .await;
+    let id = engagement["id"].as_str().unwrap().to_owned();
+    let (status, _) = w.post(&w.operator, "operator", &format!("{ENGAGEMENTS}/{id}/release"), json!({})).await;
+    assert_eq!(status, StatusCode::OK);
+    let tester = sign_in(&w.app, &w.pool, &w.id, "tester", Role::Tester, None).await;
+    let participant = sign_in(&w.app, &w.pool, &w.id, "participant", Role::Participant, None).await;
+    let outsider = sign_in(&w.app, &w.pool, &w.id, "outsider", Role::Reviewer, None).await;
+    let continuity = format!("{ENGAGEMENTS}/{id}/continuity");
+    let assurance = format!("{ENGAGEMENTS}/{id}/assurance");
+    let change = json!({"assuranceType": "iso27001_stage2"});
+    for (cookie, member) in [(&tester, "tester"), (&participant, "participant"), (&outsider, "outsider"), (&w.auditor, "auditor")] {
+        let (status, body) = w.post(cookie, member, &assurance, change.clone()).await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{member}: {body}");
+        let (status, body) = call(&w.app, &continuity, cookie, None).await;
+        let expected = if member == "auditor" { StatusCode::OK } else { StatusCode::NOT_FOUND };
+        assert_eq!(status, expected, "{member}: {body}");
+    }
+    let (status, _) = call(&w.app, &continuity, &other.operator, None).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let (status, _) = call(&w.app, &format!("{ENGAGEMENTS}/missing/continuity"), &w.operator, None).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert_eq!(w.events(&id, "audit_engagement_assurance_set").await, 0);
+}
+
+/// A retry that names the same scope entries in another order, or pads the firm name, replays the
+/// engagement; a retry that changes the type is a reused request ID.
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_retry_that_only_reorders_the_scope_replays_the_engagement() {
+    let w = Workspace::new().await;
+    let selection = w.check("approved-change", "2026-02-10T12:00:00Z").await;
+    let a = w.scope_entry("Payments API").await;
+    let b = w.scope_entry("Ledger").await;
+    let body = |kind: &str, scope: Value, firm: &str| json!({
+        "assuranceType": kind, "periodFrom": "2026-01-01", "periodUntil": "2026-07-01",
+        "selections": [selection], "scopeEntryIds": scope, "auditorFirm": firm,
+    });
+    let (status, first) = w.create("same", body("soc2_type2", json!([a, b]), "Ledger LLP")).await;
+    assert_eq!(status, StatusCode::CREATED, "{first}");
+    let (status, replay) = w.create("same", body("soc2_type2", json!([b, a]), " Ledger LLP ")).await;
+    assert_eq!(status, StatusCode::OK, "{replay}");
+    assert_eq!(replay["id"], first["id"]);
+    let (status, reused) = w.create("same", body("iso27001_stage2", json!([a, b]), "Ledger LLP")).await;
+    assert_eq!(
+        (status, reused["error"].as_str()),
+        (StatusCode::CONFLICT, Some("request_id_reused"))
+    );
+}
+
+/// A closed engagement keeps the scope names it had at close, so its handoff.json stays the same
+/// after an entry is renamed; while it is open it shows the current name.
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_closed_engagement_keeps_the_scope_names_it_had_at_close() {
+    let w = Workspace::new().await;
+    let selection = w.check("approved-change", "2026-02-10T12:00:00Z").await;
+    let scope = w.scope_entry("Payments API").await;
+    let (_, engagement) = w
+        .create("rename", json!({
+            "assuranceType": "soc2_type2", "periodFrom": "2026-01-01", "periodUntil": "2026-07-01",
+            "selections": [selection], "scopeEntryIds": [scope],
+        }))
+        .await;
+    let id = engagement["id"].as_str().unwrap().to_owned();
+    let rename = |revision: i32, name: &str| {
+        format!(
+            "INSERT INTO program_scope_entry_revisions (workspace_id, scope_entry_id, revision, name, description, revised_by_member_id, request_id)
+             VALUES ($1, {scope}, {revision}, '{name}', 'Customer payments', 'operator', 'rename-{revision}')"
+        )
+    };
+    w.sql(&[&rename(2, "Payments service")]).await;
+    let (status, closed) = w.post(&w.operator, "operator", &format!("{ENGAGEMENTS}/{id}/complete"), json!({})).await;
+    assert_eq!(status, StatusCode::OK, "{closed}");
+    assert_eq!(closed["scopeEntries"][0]["name"], "Payments service");
+    let first = handoff_bytes(&w.app, &w.operator, &w.id, "operator", &id).await;
+    w.sql(&[&rename(3, "Payments platform")]).await;
+    let (_, detail) = call(&w.app, &format!("{ENGAGEMENTS}/{id}"), &w.operator, None).await;
+    assert_eq!(detail["engagement"]["scopeEntries"][0]["name"], "Payments service", "{detail}");
+    assert_eq!(first, handoff_bytes(&w.app, &w.operator, &w.id, "operator", &id).await);
+}
+
+/// A point-in-time engagement takes a GitHub window that ends on or before its as-of date,
+/// however early it starts, refuses one that ends after it, and its detail reads the window.
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_type_1_pins_a_github_window_that_ends_by_its_as_of_date() {
+    let w = Workspace::new().await;
+    let selection = w.check("approved-change", "2026-01-01T12:00:00Z").await;
+    w.sql(&["INSERT INTO github_collection_checkpoints (workspace_id, installation_id, repository_id)
+             VALUES ($1, 7, 800)"])
+        .await;
+    let mut runs = Vec::new();
+    for (from, until) in [
+        ("2025-12-01T00:00:00Z", "2026-01-03T00:00:00Z"),
+        ("2026-01-01T00:00:00Z", "2026-01-04T00:00:00Z"),
+    ] {
+        runs.push(
+            sqlx::query_scalar::<_, String>(
+                "INSERT INTO github_collection_runs (workspace_id, installation_id, repository_id, window_from, window_until, captured, check_ids)
+                 VALUES ($1, 7, 800, $2::timestamptz, $3::timestamptz, 0, '{}') RETURNING id::text",
+            )
+            .bind(&w.id)
+            .bind(from)
+            .bind(until)
+            .fetch_one(&w.pool)
+            .await
+            .unwrap(),
+        );
+    }
+    let (status, engagement) = w
+        .create("type1-window", json!({"assuranceType": "soc2_type1", "asOfOn": "2026-01-02", "selections": [selection]}))
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{engagement}");
+    let id = engagement["id"].as_str().unwrap();
+    let pin = format!("{ENGAGEMENTS}/{id}/github-window-sample");
+    let (status, body) = w
+        .post(&w.operator, "operator", &pin, json!({"collectionRunId": runs[1], "samples": []}))
+        .await;
+    assert_eq!(
+        (status, body["error"].as_str()),
+        (StatusCode::CONFLICT, Some("github_window_outside_engagement_period"))
+    );
+    let (status, body) = w
+        .post(&w.operator, "operator", &pin, json!({"collectionRunId": runs[0], "samples": []}))
+        .await;
+    assert!(status.is_success(), "{status}: {body}");
+    let (status, detail) = call(&w.app, &format!("{ENGAGEMENTS}/{id}"), &w.operator, None).await;
+    assert_eq!(status, StatusCode::OK, "{detail}");
+    assert_eq!(detail["githubWindowSample"]["window"]["collectionRunId"], runs[0]);
 }
