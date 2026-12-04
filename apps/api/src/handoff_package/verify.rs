@@ -42,17 +42,19 @@ impl Report {
         self.problems.is_empty()
     }
 
-    /// The report as printed by `verify-handoff`.
+    /// The report as printed by `verify-handoff`. Names and manifest fields come from the
+    /// package, so every control character in them is printed escaped: a package cannot move the
+    /// cursor, erase a line or hide text on the auditor's terminal.
     pub(crate) fn render(&self) -> String {
         let mut out = String::new();
         for line in &self.verified {
-            let _ = writeln!(out, "Verified: {line}");
+            let _ = writeln!(out, "Verified: {}", printable(line));
         }
         for line in &self.notes {
-            let _ = writeln!(out, "Note: {line}");
+            let _ = writeln!(out, "Note: {}", printable(line));
         }
         for line in &self.problems {
-            let _ = writeln!(out, "Problem: {line}");
+            let _ = writeln!(out, "Problem: {}", printable(line));
         }
         if self.passed() && self.origin_checked {
             let _ = writeln!(
@@ -82,6 +84,19 @@ impl Report {
     fn problem(&mut self, line: impl Into<String>) {
         self.problems.push(line.into());
     }
+}
+
+/// `line` with each control character replaced by its Rust escape, such as `\u{1b}`.
+fn printable(line: &str) -> String {
+    line.chars()
+        .map(|character| {
+            if character.is_control() {
+                character.escape_default().to_string()
+            } else {
+                character.to_string()
+            }
+        })
+        .collect()
 }
 
 /// Exit status when the package verified.
@@ -133,7 +148,7 @@ pub(crate) fn verify(file: &mut (impl Read + Seek), expected_fingerprint: Option
                     "archive: the package is cut short or is not a ZIP archive".to_owned()
                 }
                 ReadError::Malformed => {
-                    "archive: the ZIP records contradict each other or point outside the file"
+                    "archive: the ZIP layout is not exactly what the exporter writes; it holds hidden or extra bytes, comments, attributes or records that contradict each other"
                         .to_owned()
                 }
                 ReadError::Unsupported(name) => format!(
@@ -206,7 +221,7 @@ pub(crate) fn verify(file: &mut (impl Read + Seek), expected_fingerprint: Option
     report.verified.insert(
         0,
         format!(
-            "package digest sha256:{} (SHA-256 of {MANIFEST_FILE}, as listed in the export history)",
+            "manifest digest sha256:{} (SHA-256 of {MANIFEST_FILE}, as listed in the export history)",
             sha256_hex(&manifest_bytes)
         ),
     );

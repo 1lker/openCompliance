@@ -66,7 +66,7 @@ pub(crate) struct Header {
 
 #[derive(Debug)]
 pub(crate) enum PackageError {
-    /// The archive would pass the classic ZIP limits of 4 GiB and 65,535 entries.
+    /// A file name is longer than a ZIP entry name can be.
     TooLarge,
     Signing(SigningError),
     Unavailable,
@@ -153,20 +153,18 @@ pub(crate) fn sign(
         .map_err(PackageError::Signing)?;
     let length = zip::archive_len(
         [
-            (MANIFEST_FILE.len(), manifest.len() as u64),
-            (SIGNATURE_FILE.len(), signature.len() as u64),
-            (HANDOFF_FILE.len(), handoff.len() as u64),
+            (MANIFEST_FILE, manifest.len() as u64),
+            (SIGNATURE_FILE, signature.len() as u64),
+            (HANDOFF_FILE, handoff.len() as u64),
         ]
         .into_iter()
         .chain(
             documents
                 .iter()
-                .map(|document| (document.path.len(), document.size)),
+                .map(|document| (document.path.as_str(), document.size)),
         ),
-    );
-    if length > u64::from(u32::MAX) {
-        return Err(PackageError::TooLarge);
-    }
+    )
+    .map_err(|_| PackageError::TooLarge)?;
     let mut writer = zip::Writer::new(header.exported_at);
     let mut prefix = Vec::new();
     for (name, bytes) in [
@@ -221,7 +219,7 @@ impl SignedPackage {
                     .and_then(|bytes| {
                         let mut chunk = writer
                             .entry(&document.path, &bytes)
-                            .map_err(|_| io::Error::other("package too large"))?;
+                            .map_err(|_| io::Error::other("document file name too long"))?;
                         chunk.extend_from_slice(&bytes);
                         Ok(Bytes::from(chunk))
                     });
@@ -230,11 +228,7 @@ impl SignedPackage {
                 }
                 return Some((chunk, state));
             }
-            let end = writer
-                .finish()
-                .map(Bytes::from)
-                .map_err(|_| io::Error::other("package too large"));
-            Some((end, state))
+            Some((Ok(Bytes::from(writer.finish())), state))
         })
     }
 }

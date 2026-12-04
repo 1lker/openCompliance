@@ -105,11 +105,12 @@ pub(crate) fn sha256_hex(bytes: &[u8]) -> String {
     format!("{:x}", Sha256::digest(bytes))
 }
 
-/// A path the package may hold: relative, forward slashes, no empty, `.` or `..` component.
+/// A path the package may hold: relative, forward slashes, no control character, no empty, `.`
+/// or `..` component.
 pub(crate) fn valid_path(path: &str) -> bool {
     !path.is_empty()
         && !path.contains('\\')
-        && !path.contains('\0')
+        && !path.chars().any(char::is_control)
         && path
             .split('/')
             .all(|part| !part.is_empty() && part != "." && part != "..")
@@ -139,7 +140,17 @@ mod tests {
     #[test]
     fn only_relative_plain_paths_are_valid() {
         assert!(valid_path("documents/12/v3/policy.pdf"));
-        for path in ["", "/etc/passwd", "../x", "a//b", "a/./b", "a\\b", "a/"] {
+        for path in [
+            "",
+            "/etc/passwd",
+            "../x",
+            "a//b",
+            "a/./b",
+            "a\\b",
+            "a/",
+            "a\u{1b}[2Kb",
+            "a\rb",
+        ] {
             assert!(!valid_path(path), "{path}");
         }
     }

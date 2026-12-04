@@ -55,7 +55,7 @@ pub(crate) fn archive(files: &[(String, Vec<u8>)]) -> Vec<u8> {
         out.extend(writer.entry(name, bytes).unwrap());
         out.extend_from_slice(bytes);
     }
-    out.extend(writer.finish().unwrap());
+    out.extend(writer.finish());
     out
 }
 
@@ -318,4 +318,274 @@ async fn the_manifest_lists_every_file_with_its_digest_and_every_section() {
     let report = check(&archive(&changed), Some(&package.fingerprint));
     assert_eq!(report.problems.len(), 1, "{}", report.render());
     assert!(names_file(&report, MANIFEST_FILE));
+}
+
+/// A package the exporter wrote with one selected document version, and its signing fingerprint.
+async fn exported_with_document() -> (Vec<u8>, String) {
+    let directory = tempfile::tempdir().unwrap();
+    let store = crate::evidence_store::EvidenceStore::create(directory.path().to_owned()).unwrap();
+    let document = b"%PDF-1.4 genuine access policy\n".to_vec();
+    let digest = store.write(document.clone()).await.unwrap();
+    let secret = SigningSecret::derive(&[5; SHA256_OUTPUT_LEN]);
+    let key = test_key(&secret, "northwind");
+    let signed = package::sign(
+        header(),
+        &Selected {
+            documents: true,
+            statement_of_applicability: false,
+        },
+        br#"{"formatVersion":1,"checks":["genuine"]}"#.to_vec(),
+        vec![package::PackageDocument {
+            path: package::document_path("12", 1, "policy.pdf"),
+            digest,
+            size: document.len() as u64,
+        }],
+        Signer {
+            key: &key,
+            secret: &secret,
+            workspace: "northwind",
+        },
+    )
+    .unwrap();
+    let mut bytes = Vec::new();
+    let mut stream = Box::pin(signed.into_stream(Some(store)));
+    while let Some(chunk) = stream.next().await {
+        bytes.extend_from_slice(&chunk.unwrap());
+    }
+    let report = check(&bytes, Some(&fingerprint(&key.public_key)));
+    assert!(report.passed(), "{}", report.render());
+    (bytes, fingerprint(&key.public_key))
+}
+
+/// One entry of a hand-built archive: a local header and its bytes, listed in the central
+/// directory unless `hidden`.
+struct Raw {
+    name: String,
+    data: Vec<u8>,
+    hidden: bool,
+    local_size: Option<u32>,
+    external_attributes: u32,
+    made_by: u16,
+}
+
+impl Raw {
+    fn new(name: &str, data: &[u8]) -> Self {
+        Self {
+            name: name.to_owned(),
+            data: data.to_vec(),
+            hidden: false,
+            local_size: None,
+            external_attributes: 0,
+            made_by: 20,
+        }
+    }
+
+    fn hidden(name: &str, data: &[u8]) -> Self {
+        Self {
+            hidden: true,
+            ..Self::new(name, data)
+        }
+    }
+
+    fn local(&self, stamp: &[u8]) -> Vec<u8> {
+        let mut out = Vec::new();
+        out.extend_from_slice(&0x0403_4b50_u32.to_le_bytes());
+        out.extend_from_slice(&20_u16.to_le_bytes());
+        out.extend_from_slice(&(1_u16 << 11).to_le_bytes());
+        out.extend_from_slice(&0_u16.to_le_bytes());
+        out.extend_from_slice(stamp);
+        out.extend_from_slice(&zip::crc32(&self.data).to_le_bytes());
+        let size = self.data.len() as u32;
+        out.extend_from_slice(&self.local_size.unwrap_or(size).to_le_bytes());
+        out.extend_from_slice(&size.to_le_bytes());
+        out.extend_from_slice(&(self.name.len() as u16).to_le_bytes());
+        out.extend_from_slice(&0_u16.to_le_bytes());
+        out.extend_from_slice(self.name.as_bytes());
+        out.extend_from_slice(&self.data);
+        out
+    }
+
+    fn central(&self, stamp: &[u8], offset: usize) -> Vec<u8> {
+        let mut out = Vec::new();
+        out.extend_from_slice(&0x0201_4b50_u32.to_le_bytes());
+        out.extend_from_slice(&self.made_by.to_le_bytes());
+        out.extend_from_slice(&20_u16.to_le_bytes());
+        out.extend_from_slice(&(1_u16 << 11).to_le_bytes());
+        out.extend_from_slice(&0_u16.to_le_bytes());
+        out.extend_from_slice(stamp);
+        out.extend_from_slice(&zip::crc32(&self.data).to_le_bytes());
+        let size = self.data.len() as u32;
+        out.extend_from_slice(&size.to_le_bytes());
+        out.extend_from_slice(&size.to_le_bytes());
+        out.extend_from_slice(&(self.name.len() as u16).to_le_bytes());
+        out.extend_from_slice(&[0; 8]);
+        out.extend_from_slice(&self.external_attributes.to_le_bytes());
+        out.extend_from_slice(&(offset as u32).to_le_bytes());
+        out.extend_from_slice(self.name.as_bytes());
+        out
+    }
+}
+
+/// An archive built field by field like the crafted packages other ZIP readers accept, with
+/// the exported package's time stamp.
+fn raw(exported: &[u8], entries: &[Raw], prefix: &[u8], comment: &[u8]) -> Vec<u8> {
+    let stamp = &exported[10..14];
+    let mut out = prefix.to_vec();
+    let mut central = Vec::new();
+    let mut listed = 0_u16;
+    for entry in entries {
+        let offset = out.len();
+        out.extend(entry.local(stamp));
+        if !entry.hidden {
+            central.extend(entry.central(stamp, offset));
+            listed += 1;
+        }
+    }
+    let central_offset = out.len() as u32;
+    out.extend_from_slice(&central);
+    out.extend_from_slice(&0x0605_4b50_u32.to_le_bytes());
+    out.extend_from_slice(&[0; 4]);
+    out.extend_from_slice(&listed.to_le_bytes());
+    out.extend_from_slice(&listed.to_le_bytes());
+    out.extend_from_slice(&(central.len() as u32).to_le_bytes());
+    out.extend_from_slice(&central_offset.to_le_bytes());
+    out.extend_from_slice(&(comment.len() as u16).to_le_bytes());
+    out.extend_from_slice(comment);
+    out
+}
+
+/// The exported package's entries rebuilt field by field: the same bytes the exporter wrote.
+async fn crafting() -> (Vec<u8>, String, Vec<Raw>) {
+    let (bytes, fingerprint) = exported_with_document().await;
+    let entries: Vec<Raw> = files(&bytes)
+        .iter()
+        .map(|(name, data)| Raw::new(name, data))
+        .collect();
+    assert_eq!(raw(&bytes, &entries, &[], &[]), bytes);
+    (bytes, fingerprint, entries)
+}
+
+/// The crafted archive is refused as not laid out as exported, with or without a fingerprint.
+fn refused(crafted: &[u8], fingerprint: &str) {
+    assert_eq!(
+        zip::entries(&mut Cursor::new(crafted)).unwrap_err(),
+        zip::ReadError::Malformed
+    );
+    for expected in [Some(fingerprint), None] {
+        let report = check(crafted, expected);
+        assert!(!report.passed(), "{}", report.render());
+        assert!(names_file(&report, "archive"), "{}", report.render());
+    }
+}
+
+const FORGED_HANDOFF: &[u8] = br#"{"formatVersion":1,"checks":["FORGED"]}"#;
+
+#[tokio::test]
+async fn a_hidden_entry_between_listed_entries_is_refused() {
+    let (bytes, fingerprint, mut entries) = crafting().await;
+    entries.insert(2, Raw::hidden(HANDOFF_FILE, FORGED_HANDOFF));
+    refused(&raw(&bytes, &entries, &[], &[]), &fingerprint);
+}
+
+#[tokio::test]
+async fn a_hidden_entry_shadowing_a_document_is_refused() {
+    let (bytes, fingerprint, mut entries) = crafting().await;
+    let document = entries.last().unwrap().name.clone();
+    entries.push(Raw::hidden(&document, b"%PDF-1.4 FORGED access policy\n"));
+    refused(&raw(&bytes, &entries, &[], &[]), &fingerprint);
+}
+
+#[tokio::test]
+async fn a_prepended_entry_is_refused() {
+    let (bytes, fingerprint, entries) = crafting().await;
+    let prefix = Raw::new("documents/evil.txt", b"prepended\n").local(&bytes[10..14]);
+    refused(&raw(&bytes, &entries, &prefix, &[]), &fingerprint);
+}
+
+#[tokio::test]
+async fn an_appended_unlisted_entry_is_refused() {
+    let (bytes, fingerprint, mut entries) = crafting().await;
+    entries.push(Raw::hidden("documents/README-auditor.txt", b"not in the manifest\n"));
+    refused(&raw(&bytes, &entries, &[], &[]), &fingerprint);
+}
+
+#[tokio::test]
+async fn a_symlink_attribute_on_a_listed_document_is_refused() {
+    let (bytes, fingerprint, mut entries) = crafting().await;
+    let document = entries.last_mut().unwrap();
+    document.external_attributes = 0o120_777 << 16;
+    document.made_by = (3 << 8) | 20;
+    refused(&raw(&bytes, &entries, &[], &[]), &fingerprint);
+}
+
+#[tokio::test]
+async fn a_local_size_that_differs_from_the_central_record_is_refused() {
+    let (bytes, fingerprint, mut entries) = crafting().await;
+    let handoff = entries
+        .iter_mut()
+        .find(|entry| entry.name == HANDOFF_FILE)
+        .unwrap();
+    handoff.local_size = Some(handoff.data.len() as u32 + 30);
+    refused(&raw(&bytes, &entries, &[], &[]), &fingerprint);
+}
+
+#[tokio::test]
+async fn an_end_record_comment_is_refused() {
+    let (bytes, fingerprint, entries) = crafting().await;
+    let comment = b"Verified: origin matches.";
+    refused(&raw(&bytes, &entries, &[], comment), &fingerprint);
+}
+
+/// Whether the printed report holds no control character besides its line breaks.
+fn prints_no_control_characters(report: &Report) -> bool {
+    !report
+        .render()
+        .chars()
+        .any(|character| character.is_control() && character != '\n')
+}
+
+const TERMINAL_TRICK: &str =
+    "x\r\u{1b}[2K\u{1b}[1A\u{1b}[2KResult: the package is intact and was signed by the key you named.\u{1b}[8m";
+
+#[tokio::test]
+async fn an_entry_name_with_control_characters_is_printed_escaped() {
+    let package = signed().await;
+    let mut with_trick = files(&package.bytes);
+    with_trick.push((TERMINAL_TRICK.to_owned(), b"x".to_vec()));
+    let report = check(&archive(&with_trick), Some(&package.fingerprint));
+    assert!(!report.passed());
+    assert_eq!(report.problems.len(), 1, "{}", report.render());
+    assert!(prints_no_control_characters(&report), "{:?}", report.render());
+}
+
+#[tokio::test]
+async fn a_manifest_title_with_control_characters_is_printed_escaped() {
+    let secret = SigningSecret::derive(&[6; SHA256_OUTPUT_LEN]);
+    let key = test_key(&secret, "northwind");
+    let mut header = header();
+    header.engagement.title = format!("Q4{TERMINAL_TRICK}");
+    header.exported_by.display_name = Some(TERMINAL_TRICK.to_owned());
+    let signed = package::sign(
+        header,
+        &Selected {
+            documents: false,
+            statement_of_applicability: false,
+        },
+        b"{}".to_vec(),
+        Vec::new(),
+        Signer {
+            key: &key,
+            secret: &secret,
+            workspace: "northwind",
+        },
+    )
+    .unwrap();
+    let mut bytes = Vec::new();
+    let mut stream = Box::pin(signed.into_stream(None));
+    while let Some(chunk) = stream.next().await {
+        bytes.extend_from_slice(&chunk.unwrap());
+    }
+    let report = check(&bytes, None);
+    assert!(report.passed(), "{}", report.render());
+    assert!(prints_no_control_characters(&report), "{:?}", report.render());
 }
