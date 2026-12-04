@@ -9501,8 +9501,8 @@ export interface operations {
             query?: {
                 /** @description Use nextBefore from the preceding page */
                 before?: string;
-                /** @description Only controls whose current definition has this evidence type: continuous_automated, periodic_manual, event_driven, policy or one_time_design; not_set for controls without one */
-                evidenceCadence?: string;
+                /** @description Only controls whose current definition has this evidence type; not_set for controls without one */
+                evidenceCadence?: components["schemas"]["EvidenceCadence"] | "not_set";
             };
             header?: never;
             path?: never;

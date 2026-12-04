@@ -4,7 +4,8 @@
     "title": "Open Compliance API",
     "description": "",
     "license": {
-      "name": ""
+      "name": "Apache-2.0",
+      "identifier": "Apache-2.0"
     },
     "version": "0.1.0"
   },
@@ -4637,10 +4638,20 @@
           {
             "name": "evidenceCadence",
             "in": "query",
-            "description": "Only controls whose current definition has this evidence type: continuous_automated, periodic_manual, event_driven, policy or one_time_design; not_set for controls without one",
+            "description": "Only controls whose current definition has this evidence type; not_set for controls without one",
             "required": false,
             "schema": {
-              "type": "string"
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/EvidenceCadence"
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "not_set"
+                  ]
+                }
+              ]
             }
           }
         ],
