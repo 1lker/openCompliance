@@ -21,10 +21,12 @@ import ExceptionForm from "./ExceptionForm";
 import { renewalTarget } from "./route";
 import type { CheckException, ExceptionResponse, VerifiedRetest } from "./transport";
 import { useCheckException } from "./useCheckException";
+import { useEarlierExceptions } from "./useEarlierExceptions";
 import VerifiedRetestPicker from "./VerifiedRetestPicker";
 import "./check-exceptions.css";
 
 const decisionLabels: Record<"approved" | "rejected", string> = { approved: "Approved", rejected: "Rejected" };
+const undecidableNote = "The evidence it was proposed on changed. A new proposal is the way forward.";
 
 function ExceptionRecord({ proposal }: { proposal: CheckException }) {
   const { decision } = proposal;
@@ -70,25 +72,56 @@ function ExceptionRecord({ proposal }: { proposal: CheckException }) {
   );
 }
 
-/** The earlier exceptions of the check, newest first: what this one renews. */
-function RenewalChain({ earlier }: { earlier: CheckException[] }) {
+/**
+ * The earlier exceptions of the check, newest first: what this one renews. `earlier` is the newest
+ * page and `nextBefore` pages through the older ones. An exception that can no longer be decided
+ * says so, and `onPropose` (given when the viewer may propose) opens the proposal that replaces
+ * `proposeTarget`, the newest of them.
+ */
+function RenewalChain({ checkId, earlier, nextBefore, proposeTarget, onPropose, onAccessError }: {
+  checkId: string;
+  earlier: CheckException[];
+  nextBefore: string | null;
+  proposeTarget?: string;
+  onPropose?: () => void;
+  onAccessError: (failure: ApiError) => void;
+}) {
   const headingId = useId();
-  if (earlier.length === 0) return null;
+  const more = useEarlierExceptions(checkId, nextBefore, onAccessError);
+  const items = [...earlier, ...more.older];
+  if (items.length === 0) return null;
   return (
     <VStack as="section" aria-labelledby={headingId} gap={2}>
       <Heading level={5} id={headingId}>Earlier exceptions</Heading>
       <List aria-labelledby={headingId} density="compact" className="exception-renewal-chain">
-        {earlier.map((item) => (
+        {items.map((item) => (
           <ListItem key={item.id} label={<ExceptionStateText state={item.state} proposedAt={item.proposedAt} expiresAt={item.expiresAt} />}
             description={(
-              <HStack gap={3} wrap="wrap">
-                <Text type="supporting" color="secondary">Proposed <DateText value={item.proposedAt} /></Text>
-                {item.state !== "expired" && <DueText date={item.expiresAt} state="none" prefix="Expires" />}
-                {item.riskTitle && <Text type="supporting" color="secondary">Risk {item.riskTitle}</Text>}
-              </HStack>
+              <VStack gap={1}>
+                <HStack gap={3} wrap="wrap">
+                  <Text type="supporting" color="secondary">Proposed <DateText value={item.proposedAt} /></Text>
+                  {item.state !== "expired" && <DueText date={item.expiresAt} state="none" prefix="Expires" />}
+                  {item.riskTitle && <Text type="supporting" color="secondary">Risk {item.riskTitle}</Text>}
+                </HStack>
+                {item.state === "undecidable" && (
+                  <HStack gap={2} wrap="wrap" vAlign="center">
+                    <Text type="supporting" color="secondary">{undecidableNote}</Text>
+                    {onPropose && item.id === proposeTarget && (
+                      <Button label="Propose a new exception" variant="ghost" size="sm" onClick={onPropose} />
+                    )}
+                  </HStack>
+                )}
+              </VStack>
             )} />
         ))}
       </List>
+      {more.failed && (
+        <Banner status="error" role="alert" title="Could not load earlier exceptions."
+          endContent={<Button label="Retry" variant="secondary" onClick={more.load} />} />
+      )}
+      {more.hasMore && !more.failed && (
+        <HStack><Button label="Show earlier exceptions" variant="secondary" isLoading={more.loading} onClick={more.load} /></HStack>
+      )}
     </VStack>
   );
 }
@@ -212,6 +245,7 @@ export default function ExceptionGovernance({
             isDisabled={vm.status === "loading"} onClick={vm.conflict === "revision" ? reloadEvidence : () => void vm.reload()} />} />
       )}
       {vm.confirmation && <Text as="p" role="status">{vm.confirmation}</Text>}
+      {proposal?.state === "undecidable" && <Text as="p" type="supporting" color="secondary">{undecidableNote}</Text>}
       {proposal && <ExceptionRecord proposal={proposal} />}
       {proposal?.verifiedRetest && <RetestSummary retest={proposal.verifiedRetest} />}
       {vm.data?.coveredBy && !proposal && <CoveredBy covering={vm.data.coveredBy} />}
@@ -223,8 +257,11 @@ export default function ExceptionGovernance({
       )}
       {proposal?.decision?.decision === "approved" && <CoveredRuns checkId={checkId} exceptionId={proposal.id} />}
       {vm.data && (
-        <RenewalChain earlier={vm.data.earlier.filter((item) =>
-          item.id !== vm.data?.coveredBy?.exceptionId && item.id !== vm.pendingElsewhere?.id)} />
+        <RenewalChain key={`${checkId}:${vm.data.earlierNextBefore}`} checkId={checkId} nextBefore={vm.data.earlierNextBefore}
+          earlier={vm.data.earlier.filter((item) =>
+            item.id !== vm.data?.coveredBy?.exceptionId && item.id !== vm.pendingElsewhere?.id)}
+          proposeTarget={vm.replacedByProposal} onPropose={vm.canPropose ? () => open("proposal") : undefined}
+          onAccessError={vm.ownerAccessError} />
       )}
       {canEdit && !showingForm && (
         <HStack gap={2} wrap="wrap">

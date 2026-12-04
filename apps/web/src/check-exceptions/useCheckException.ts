@@ -7,7 +7,7 @@ import {
 } from "./transport";
 import { beyondMaximumText } from "./ExceptionForm";
 
-const bounded = (signal: AbortSignal) => AbortSignal.any([signal, AbortSignal.timeout(10_000)]);
+export const bounded = (signal: AbortSignal) => AbortSignal.any([signal, AbortSignal.timeout(10_000)]);
 const expiryRecheckInterval = 5_000;
 
 export function useCheckException(
@@ -117,11 +117,12 @@ export function useCheckException(
 
   // A decided or expired exception is renewed by a new proposal that names it. A later run of the
   // same rule and target with no exception of its own renews the newest exception of an earlier run,
-  // and waits while the server says one proposed on another run can still be decided.
+  // and waits while the server says one proposed on another run can still be decided. A proposal
+  // that can no longer be decided is not renewed: a new proposal stands in for it.
   const newest = proposal ? undefined : data?.earlier[0];
   const pendingElsewhere = proposal ? undefined : data?.earlier.find((item) => item.id === data.proposalWaitsFor);
   const renewalOf = proposal ?? newest;
-  const renewable = !!renewalOf && renewalOf.state !== "pending";
+  const renewable = !!renewalOf && renewalOf.state !== "pending" && renewalOf.state !== "undecidable";
   const canPropose = !historical && status === "ready" && data?.eligible && (!proposal || renewable)
     && !pendingElsewhere && !coveredInForce && scope.access.role === "operator" && !conflict;
   const canDecide = !historical && status === "ready" && data?.eligible && proposal?.state === "pending"
@@ -186,6 +187,8 @@ export function useCheckException(
     data, status, formOpen, saving, rechecking, error, confirmation, conflict, canPropose, canDecide, canLinkRetest, reload, save,
     pendingElsewhere,
     renewsExceptionId: renewable ? renewalOf?.id : undefined,
+    /** The newest earlier exception when it can no longer be decided: a new proposal stands in for it. */
+    replacedByProposal: newest?.state === "undecidable" ? newest.id : undefined,
     openForm: () => { setError(""); setConfirmation(""); setFormOpen(true); },
     closeForm: () => { if (!pending.current) setFormOpen(false); },
     ownerAccessError,

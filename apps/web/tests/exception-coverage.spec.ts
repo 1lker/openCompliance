@@ -42,7 +42,7 @@ const latestExpiresAt = "2027-12-04T09:30:00.123456Z";
 const maximumMonths = 12;
 
 type Envelope = {
-  exception: CheckException | null; earlier?: CheckException[]; coveredBy?: CoveringException | null;
+  exception: CheckException | null; earlier?: CheckException[]; earlierNextBefore?: string; coveredBy?: CoveringException | null;
   latestExpiresAt?: string; maximumMonths?: number; proposalWaitsFor?: string;
 };
 
@@ -162,15 +162,96 @@ test("a reviewer sees the exception waiting for a decision without being told to
   await contained(page);
 });
 
-test("a pending exception that can no longer be decided does not hold up a proposal on this run", async ({ page }) => {
-  const stale: CheckException = { ...exception, state: "pending", decision: null };
-  await workspace(page, later, { exception: null, earlier: [stale] });
+const undecidable: CheckException = { ...exception, state: "undecidable", decision: null };
+const rejectedAt = (id: string, proposedAt: string): CheckException => ({
+  ...exception, id, proposedAt, expiresAt: "2026-11-30T00:00:00Z", state: "rejected",
+  decision: { ...exception.decision!, decision: "rejected", decidedAt: proposedAt },
+});
+
+test("a proposal whose evidence changed reads as no longer decidable and a new proposal replaces it", async ({ page }) => {
+  await workspace(page, later, { exception: null, earlier: [undecidable] });
+  const writes: Record<string, unknown>[] = [];
+  await page.route(new RegExp(`/api/checks/${later.id}/exceptions$`), (request) => {
+    if (request.request().method() !== "POST") return request.fallback();
+    writes.push(request.request().postDataJSON());
+    return request.fulfill({ status: 400, json: { error: "invalid_expiry" } });
+  });
   await page.goto(`/?view=evidence&check=${later.id}`);
-  await expect(governance(page).getByRole("button", { name: "Propose exception", exact: true })).toBeVisible();
   await expect(governance(page).getByRole("region", { name: "Exception waiting for a decision" })).toHaveCount(0);
-  await expect(governance(page).getByRole("region", { name: "Earlier exceptions" }).getByRole("listitem")).toHaveCount(1);
+  const chain = governance(page).getByRole("region", { name: "Earlier exceptions" });
+  await expect(chain.getByRole("listitem")).toHaveCount(1);
+  await expect(chain.locator('[data-status-form="plain"]', { hasText: "Can no longer be decided" })).toBeVisible();
+  await expect(chain.getByText(/^Waiting since/)).toHaveCount(0);
+  await expect(governance(page).locator(".astryx-badge")).toHaveCount(0);
+  await expect(governance(page).getByRole("button", { name: /Renew exception|Record exception decision/ })).toHaveCount(0);
   await accessible(page);
   await contained(page);
+  // Both controls open the same proposal, which names nothing to renew.
+  await chain.getByRole("button", { name: "Propose a new exception", exact: true }).click();
+  const form = governance(page).getByRole("region", { name: "Propose exception", exact: true });
+  await form.getByRole("combobox", { name: /^Exception owner/ }).click();
+  await page.getByRole("option", { name: `${owner.displayName} · Operator`, exact: true }).click();
+  await form.getByRole("textbox", { name: /^Proposal rationale/ }).fill("The evidence moved; the gap is the same.");
+  await form.getByLabel("Expires at (UTC)").fill("2027-01-05T09:00");
+  await form.getByRole("button", { name: "Submit exception proposal", exact: true }).click();
+  await expect.poll(() => writes.length).toBe(1);
+  expect(writes[0]).not.toHaveProperty("renewsExceptionId");
+});
+
+test("a reviewer sees a proposal that can no longer be decided without being asked to decide or propose",
+  async ({ page }) => {
+    await workspace(page, later, { exception: null, earlier: [undecidable] }, reviewer);
+    await page.goto(`/?view=evidence&check=${later.id}`);
+    const chain = governance(page).getByRole("region", { name: "Earlier exceptions" });
+    await expect(chain.locator('[data-status-form="plain"]', { hasText: "Can no longer be decided" })).toBeVisible();
+    await expect(governance(page).getByRole("button", { name: /propose|decision/i })).toHaveCount(0);
+    await accessible(page);
+    await contained(page);
+  });
+
+test("earlier exceptions page by a cursor: the newest page comes with the check, older ones on request",
+  async ({ page }) => {
+    const newest = [rejectedAt("30", "2026-11-18T10:00:00Z"), rejectedAt("29", "2026-11-17T10:00:00Z")];
+    await workspace(page, later, { exception: null, earlier: newest, earlierNextBefore: "29" });
+    const asked: (string | null)[] = [];
+    await page.route(`**/api/checks/${later.id}/exceptions/earlier*`, (request) => {
+      asked.push(new URL(request.request().url()).searchParams.get("before"));
+      return request.fulfill({ json: {
+        access: operator, earlier: [rejectedAt("28", "2026-11-16T10:00:00Z")], nextBefore: null,
+      } });
+    });
+    await page.goto(`/?view=evidence&check=${later.id}`);
+    const chain = governance(page).getByRole("region", { name: "Earlier exceptions" });
+    await expect(chain.getByRole("listitem")).toHaveCount(2);
+    await chain.getByRole("button", { name: "Show earlier exceptions", exact: true }).click();
+    await expect(chain.getByRole("listitem")).toHaveCount(3);
+    await expect(chain.getByRole("button", { name: "Show earlier exceptions" })).toHaveCount(0);
+    expect(asked).toEqual(["29"]);
+    await accessible(page);
+    await contained(page);
+  });
+
+test("earlier exceptions that fail to load keep the page and can be retried", async ({ page }) => {
+  const newest = [rejectedAt("30", "2026-11-18T10:00:00Z")];
+  await workspace(page, later, { exception: null, earlier: newest, earlierNextBefore: "30" });
+  let attempts = 0;
+  await page.route(`**/api/checks/${later.id}/exceptions/earlier*`, (request) => {
+    attempts += 1;
+    return attempts === 1
+      ? request.fulfill({ status: 500, json: { error: "unavailable" } })
+      : request.fulfill({ json: { access: operator, earlier: [rejectedAt("29", "2026-11-17T10:00:00Z")], nextBefore: null } });
+  });
+  await page.goto(`/?view=evidence&check=${later.id}`);
+  const chain = governance(page).getByRole("region", { name: "Earlier exceptions" });
+  await chain.getByRole("button", { name: "Show earlier exceptions", exact: true }).click();
+  const failure = governance(page).getByRole("alert").filter({ hasText: "Could not load earlier exceptions." });
+  await expect(failure).toBeVisible();
+  await expect(chain.getByRole("listitem")).toHaveCount(1);
+  await accessible(page);
+  await governance(page).getByRole("button", { name: "Retry", exact: true }).click();
+  await expect(chain.getByRole("listitem")).toHaveCount(2);
+  await expect(failure).toHaveCount(0);
+  expect(attempts).toBe(2);
 });
 
 test("an approved exception lists the later runs it covered, newest first, with older pages", async ({ page }) => {
