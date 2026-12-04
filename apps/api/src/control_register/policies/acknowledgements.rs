@@ -17,7 +17,7 @@ use crate::{
     ApiError, ApiFailure, AppState,
     access::{self, Member, Role},
     api_error, check_review,
-    control_register::{ControlQuery, PAGE_SIZE, invalid, not_found, operator, positive_id},
+    control_register::{ControlQuery, PAGE_SIZE, invalid, not_found, positive_id},
     people::{self, NamesPeople, PersonRef, person_sql},
     valid_id,
 };
@@ -144,7 +144,7 @@ pub(crate) async fn list_for_policy(
     headers: HeaderMap,
     query: Result<Query<ControlQuery>, QueryRejection>,
 ) -> Result<Json<PolicyAcknowledgementPage>, ApiFailure> {
-    let (mut tx, member) = operator(&state, &headers, false).await?;
+    let (mut tx, member) = crate::access::guard(&state, &headers).await?;
     let id = positive_id(&id)?;
     let revision = revision_number(&revision)?;
     let Query(query) = query.map_err(|_| invalid())?;
@@ -187,7 +187,7 @@ pub(crate) async fn assign(
     headers: HeaderMap,
     payload: Result<Json<AssignPolicyAcknowledgement>, JsonRejection>,
 ) -> Result<(StatusCode, Json<PolicyAcknowledgementResponse>), ApiFailure> {
-    let (mut tx, member) = operator(&state, &headers, true).await?;
+    let (mut tx, member) = crate::access::guard(&state, &headers).await?;
     let id = positive_id(&id)?;
     let revision = revision_number(&revision)?;
     let Json(input) = payload.map_err(|_| invalid())?;
@@ -300,7 +300,7 @@ pub(crate) async fn list_mine(
     headers: HeaderMap,
     query: Result<Query<ControlQuery>, QueryRejection>,
 ) -> Result<Json<PolicyAcknowledgementPage>, ApiFailure> {
-    let (mut tx, member) = access::policy_participant(&state, &headers, false).await?;
+    let (mut tx, member) = access::guard(&state, &headers).await?;
     let Query(query) = query.map_err(|_| invalid())?;
     let before = query.before.as_deref().map(positive_id).transpose()?;
     let assignments=sqlx::query_as::<_,PolicyAcknowledgementAssignment>(&format!(
@@ -329,7 +329,7 @@ pub(crate) async fn detail(
     Path(id): Path<String>,
     headers: HeaderMap,
 ) -> Result<Json<PolicyAcknowledgementDetail>, ApiFailure> {
-    let (mut tx, member) = access::policy_participant(&state, &headers, false).await?;
+    let (mut tx, member) = access::guard(&state, &headers).await?;
     let id = positive_id(&id)?;
     let grant = live_assignment(&mut tx, &member, id, false).await?;
     let policy = pinned_text(&mut tx, &member, &grant).await?;
@@ -363,7 +363,7 @@ pub(crate) async fn acknowledge(
     headers: HeaderMap,
     payload: Result<Json<AcknowledgePolicy>, JsonRejection>,
 ) -> Result<(StatusCode, Json<PolicyAcknowledgementResponse>), ApiFailure> {
-    let (mut tx, member) = access::policy_participant(&state, &headers, true).await?;
+    let (mut tx, member) = access::guard(&state, &headers).await?;
     let id = positive_id(&id)?;
     let Json(input) = payload.map_err(|_| invalid())?;
     bind_actor(

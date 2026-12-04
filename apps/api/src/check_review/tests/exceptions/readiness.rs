@@ -324,11 +324,9 @@ async fn exception_readiness_shows_scoped_pinned_history_and_stable_pages() {
     assert_eq!(other["exceptions"].as_array().unwrap().len(), 1);
     assert_eq!(other["access"]["workspaceId"], other_workspace);
     assert!(!other.to_string().contains(&check_digest));
+    let wrong_role = (StatusCode::FORBIDDEN, json!({"error":"role_not_allowed"}));
     for unauthorized in [&reviewer, &tester, &participant] {
-        assert_eq!(
-            call(&app, READINESS, unauthorized, None).await,
-            (StatusCode::NOT_FOUND, json!({"error":"not_found"}))
-        );
+        assert_eq!(call(&app, READINESS, unauthorized, None).await, wrong_role);
     }
     assert_eq!(
         result(send(&app, READINESS, None, ORIGIN, None).await).await,

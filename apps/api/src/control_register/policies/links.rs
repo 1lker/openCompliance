@@ -25,7 +25,7 @@ use crate::{
     ApiError, ApiFailure, AppState,
     access::{self, Member},
     control_register::{
-        ControlQuery, PAGE_SIZE, current_control_definitions, invalid, operator, positive_id,
+        ControlQuery, PAGE_SIZE, current_control_definitions, invalid, positive_id,
         revisions::{current_revision, require_control},
     },
     framework_packs::catalogue::{self, PolicyNeed},
@@ -309,7 +309,7 @@ pub(crate) async fn required(
     headers: HeaderMap,
     query: Result<Query<RequiredQuery>, QueryRejection>,
 ) -> Result<Json<RequiredPolicyPage>, ApiFailure> {
-    let (mut tx, member) = operator(&state, &headers, false).await?;
+    let (mut tx, member) = access::guard(&state, &headers).await?;
     let Query(query) = query.map_err(|_| invalid())?;
     let after = query.after.as_deref().map(positive_id).transpose()?;
     let packs = sqlx::query_as::<_, (String, String, String)>(&format!(
@@ -459,7 +459,7 @@ pub(crate) async fn for_policy(
     headers: HeaderMap,
     query: Result<Query<ControlQuery>, QueryRejection>,
 ) -> Result<Json<PolicyControlLinkPage>, ApiFailure> {
-    let (mut tx, member) = operator(&state, &headers, false).await?;
+    let (mut tx, member) = access::guard(&state, &headers).await?;
     let id = positive_id(&id)?;
     let Query(query) = query.map_err(|_| invalid())?;
     let before = query.before.as_deref().map(positive_id).transpose()?;
@@ -486,7 +486,7 @@ pub(crate) async fn for_control(
     headers: HeaderMap,
     query: Result<Query<ControlQuery>, QueryRejection>,
 ) -> Result<Json<PolicyControlLinkPage>, ApiFailure> {
-    let (mut tx, member) = operator(&state, &headers, false).await?;
+    let (mut tx, member) = access::guard(&state, &headers).await?;
     let id = positive_id(&id)?;
     let Query(query) = query.map_err(|_| invalid())?;
     let before = query.before.as_deref().map(positive_id).transpose()?;
@@ -516,7 +516,7 @@ pub(crate) async fn link(
     headers: HeaderMap,
     payload: Result<Json<LinkPolicyControls>, JsonRejection>,
 ) -> Result<(StatusCode, Json<PolicyControlLinksResponse>), ApiFailure> {
-    let (mut tx, member) = operator(&state, &headers, true).await?;
+    let (mut tx, member) = access::guard(&state, &headers).await?;
     let id = positive_id(&id)?;
     let Json(input) = payload.map_err(|_| invalid())?;
     bind_actor(
@@ -649,7 +649,7 @@ pub(crate) async fn unlink(
     headers: HeaderMap,
     payload: Result<Json<UnlinkPolicyControl>, JsonRejection>,
 ) -> Result<Json<PolicyControlLinkResponse>, ApiFailure> {
-    let (mut tx, member) = operator(&state, &headers, true).await?;
+    let (mut tx, member) = access::guard(&state, &headers).await?;
     let id = positive_id(&id)?;
     let link_id = positive_id(&link_id)?;
     let Json(input) = payload.map_err(|_| invalid())?;

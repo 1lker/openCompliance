@@ -141,11 +141,12 @@ async fn control_definitions_preserve_scope_current_owner_and_idempotent_request
     );
     let hidden = (StatusCode::NOT_FOUND, json!({"error":"not_found"}));
     assert_eq!(call(&app, CONTROLS, None, None).await, unauthorized);
+    let wrong_role = (StatusCode::FORBIDDEN, json!({"error":"role_not_allowed"}));
     for cookie in [&reviewer, &tester] {
-        assert_eq!(call(&app, CONTROLS, Some(cookie), None).await, hidden);
+        assert_eq!(call(&app, CONTROLS, Some(cookie), None).await, wrong_role);
         assert_eq!(
             call(&app, CONTROLS, Some(cookie), Some(body.clone())).await,
-            hidden
+            wrong_role
         );
     }
     assert_eq!(
@@ -348,7 +349,8 @@ async fn control_revisions_are_scoped_serialized_and_replay_the_original_snapsho
     let path = format!("{CONTROLS}/{id}/revisions");
     let hidden = (StatusCode::NOT_FOUND, json!({"error":"not_found"}));
     assert_eq!(call(&app, &path, Some(&foreign), None).await, hidden);
-    assert_eq!(call(&app, &path, Some(&reviewer), None).await, hidden);
+    let wrong_role = (StatusCode::FORBIDDEN, json!({"error":"role_not_allowed"}));
+    assert_eq!(call(&app, &path, Some(&reviewer), None).await, wrong_role);
 
     let edit = |actor: &str, request: &str, expected: i32, title: &str| {
         let mut body = original.clone();
@@ -587,7 +589,8 @@ async fn control_evidence_links_are_scoped_idempotent_and_pin_both_revisions() {
         call(&app, &review_path, Some(&reviewer), None).await.0,
         StatusCode::OK
     );
-    assert_eq!(call(&app, &path, Some(&reviewer), None).await, hidden);
+    let wrong_role = (StatusCode::FORBIDDEN, json!({"error":"role_not_allowed"}));
+    assert_eq!(call(&app, &path, Some(&reviewer), None).await, wrong_role);
     assert_eq!(call(&app, &path, Some(&foreign), None).await, hidden);
     let mut foreign_request = original_link.clone();
     foreign_request["workspaceId"] = json!(foreign_workspace);
@@ -769,7 +772,10 @@ async fn control_evidence_links_are_scoped_idempotent_and_pin_both_revisions() {
             "id": current["link"]["id"], "controlId": id, "controlRevision": 2, "controlTitle": "Updated change approval"
         }])
     );
-    assert_eq!(call(&app, &reverse, Some(&reviewer), None).await, hidden);
+    assert_eq!(
+        call(&app, &reverse, Some(&reviewer), None).await,
+        wrong_role
+    );
     assert_eq!(
         call(
             &app,
@@ -908,18 +914,26 @@ async fn manual_evidence_is_scoped_metadata_and_replays_its_original_control_rev
             .0,
         StatusCode::OK
     );
-    for cookie in [&reviewer, &tester, &foreign] {
-        assert_eq!(call(&app, &path, Some(cookie), None).await, hidden);
+    let wrong_role = (StatusCode::FORBIDDEN, json!({"error":"role_not_allowed"}));
+    for (cookie, refused) in [
+        (&reviewer, &wrong_role),
+        (&tester, &wrong_role),
+        (&foreign, &hidden),
+    ] {
+        assert_eq!(call(&app, &path, Some(cookie), None).await, *refused);
     }
-    for (cookie, actor, ws) in [
-        (&reviewer, "reviewer", &workspace),
-        (&tester, "tester", &workspace),
-        (&foreign, "operator", &other_workspace),
+    for (cookie, actor, ws, refused) in [
+        (&reviewer, "reviewer", &workspace, &wrong_role),
+        (&tester, "tester", &workspace, &wrong_role),
+        (&foreign, "operator", &other_workspace, &hidden),
     ] {
         let mut denied = body.clone();
         denied["memberId"] = json!(actor);
         denied["workspaceId"] = json!(ws);
-        assert_eq!(call(&app, &path, Some(cookie), Some(denied)).await, hidden);
+        assert_eq!(
+            call(&app, &path, Some(cookie), Some(denied)).await,
+            *refused
+        );
     }
     let mut stale_actor = body.clone();
     stale_actor["memberId"] = json!("peer");
@@ -1024,7 +1038,7 @@ async fn manual_evidence_is_scoped_metadata_and_replays_its_original_control_rev
     .await;
     assert_eq!(older["evidence"], json!([first]));
     assert!(older["nextBefore"].is_null());
-    assert_eq!(call(&app, &path, Some(&reviewer), None).await, hidden);
+    assert_eq!(call(&app, &path, Some(&reviewer), None).await, wrong_role);
 
     let (check_count, outcome, grants, automated_links, receipts): (i64, String, i64, i64, i64) =
         sqlx::query_as(

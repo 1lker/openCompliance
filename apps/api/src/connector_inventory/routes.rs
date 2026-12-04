@@ -182,7 +182,7 @@ async fn same_operator(
     headers: &HeaderMap,
     expected: &Member,
 ) -> Result<sqlx::Transaction<'static, sqlx::Postgres>, ApiFailure> {
-    let (tx, member) = access::member_manager(state, headers, true).await?;
+    let (tx, member) = access::guard_locking_workspace(state, headers).await?;
     if member.workspace_id != expected.workspace_id || member.member_id != expected.member_id {
         return Err(api_error(StatusCode::FORBIDDEN, "operator_required"));
     }
@@ -221,7 +221,7 @@ pub(crate) async fn list(
     google: GoogleConfig,
     headers: HeaderMap,
 ) -> Result<Json<Inventory>, ApiFailure> {
-    let (mut tx, member) = access::member_manager(&state, &headers, false).await?;
+    let (mut tx, member) = access::guard_locking_workspace(&state, &headers).await?;
     let mut connectors = Vec::new();
     let selected = github_selection(&mut tx, &state, &member.workspace_id).await?;
     for bootstrap in bootstraps(&state, &google, &member.workspace_id, selected) {
@@ -259,7 +259,7 @@ pub(crate) async fn validate(
     headers: HeaderMap,
 ) -> Result<Json<Validation>, ApiFailure> {
     state.access.require_origin(&headers)?;
-    let (mut tx, member) = access::member_manager(&state, &headers, false).await?;
+    let (mut tx, member) = access::guard_locking_workspace(&state, &headers).await?;
     let provider = provider(&provider_name)?;
     // A restored key file is read again before the connector is described and checked.
     if provider == Provider::Github
@@ -346,7 +346,7 @@ pub(crate) async fn change_scope(
     headers: HeaderMap,
     payload: Result<Json<ScopeRequest>, JsonRejection>,
 ) -> Result<Json<Change>, ApiFailure> {
-    let (mut tx, member) = access::member_manager(&state, &headers, true).await?;
+    let (mut tx, member) = access::guard_locking_workspace(&state, &headers).await?;
     let bootstrap = bootstrap_for(
         &mut tx,
         &state,
@@ -433,7 +433,7 @@ pub(crate) async fn rotate_secret_reference(
     payload: Result<Json<SecretReferenceRequest>, JsonRejection>,
 ) -> Result<Json<Validation>, ApiFailure> {
     state.access.require_origin(&headers)?;
-    let (mut tx, member) = access::member_manager(&state, &headers, false).await?;
+    let (mut tx, member) = access::guard_locking_workspace(&state, &headers).await?;
     let bootstrap = bootstrap_for(
         &mut tx,
         &state,
@@ -538,7 +538,7 @@ async fn set_connected(
     // Disconnecting Google Workspace also ends its stored access, as the Google Workspace screen
     // does: collection stops first, then Google is asked to revoke the token, then it is deleted.
     let ending = if !connected && provider == Provider::GoogleWorkspace {
-        let (mut tx, first) = access::member_manager(&state, &headers, true).await?;
+        let (mut tx, first) = access::guard_locking_workspace(&state, &headers).await?;
         let bootstrap =
             bootstrap_for(&mut tx, &state, &google, &first.workspace_id, provider).await?;
         let started = google_routes::screen::begin_ending(
@@ -556,7 +556,7 @@ async fn set_connected(
     } else {
         None
     };
-    let (mut tx, member) = access::member_manager(&state, &headers, true).await?;
+    let (mut tx, member) = access::guard_locking_workspace(&state, &headers).await?;
     if let Some((first, _)) = &ending
         && (first.workspace_id != member.workspace_id || first.member_id != member.member_id)
     {

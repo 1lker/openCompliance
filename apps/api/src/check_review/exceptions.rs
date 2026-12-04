@@ -372,7 +372,7 @@ async fn earlier_page(
     id: &str,
     before: Option<i64>,
 ) -> Result<(Vec<CheckException>, Option<String>), ReviewFailure> {
-    let reviewer = (member.role != Role::Operator).then_some(member.member_id.as_str());
+    let reviewer = (!member.is_operator()).then_some(member.member_id.as_str());
     let mut earlier = sqlx::query_as::<_, CheckException>(&format!(
         "{SUBJECT_EXCEPTION_SELECT} AND ($3::bigint IS NULL OR p.id < $3) AND {} ORDER BY p.id DESC LIMIT $5",
         coverage::reviewer_sees("$4"),
@@ -430,9 +430,6 @@ pub(crate) async fn earlier(
     query: Result<Query<EarlierQuery>, QueryRejection>,
 ) -> Result<Json<EarlierExceptionPage>, ReviewFailure> {
     let (mut tx, member) = authorize(&state, &headers, &id, false).await?;
-    if !matches!(member.role, Role::Operator | Role::Reviewer) {
-        return Err(not_found());
-    }
     let Query(query) = query.map_err(|_| invalid("invalid_request"))?;
     let before = query.before.as_deref().map(positive_id).transpose()?;
     let (mut earlier, next_before) = earlier_page(&state, &mut tx, &member, &id, before).await?;
@@ -496,12 +493,11 @@ pub(crate) async fn propose(
     headers: HeaderMap,
     payload: Result<Json<ProposeException>, JsonRejection>,
 ) -> Result<(StatusCode, Json<ExceptionResponse>), ReviewFailure> {
-    let (mut tx, member) = authorize_member(&state, &headers, true).await?;
+    let (mut tx, member) = authorize_member(&state, &headers).await?;
     require_check(&mut tx, &member, &id, CheckLock::None).await?;
     let Json(input) = payload.map_err(|_| invalid("invalid_request"))?;
     validate(
         &member,
-        Role::Operator,
         &input.workspace_id,
         &input.member_id,
         &input.request_id,
@@ -665,7 +661,7 @@ pub(crate) async fn decide(
     headers: HeaderMap,
     payload: Result<Json<DecideException>, JsonRejection>,
 ) -> Result<Json<ExceptionResponse>, ReviewFailure> {
-    let (mut tx, member) = authorize_member(&state, &headers, true).await?;
+    let (mut tx, member) = authorize_member(&state, &headers).await?;
     // An approval records the runs that arrived while it was written; take the subject before the
     // check row, as a proposal does.
     coverage::lock_subject(&mut tx, &member.workspace_id, &id)
@@ -675,7 +671,6 @@ pub(crate) async fn decide(
     let Json(input) = payload.map_err(|_| invalid("invalid_request"))?;
     validate(
         &member,
-        Role::Reviewer,
         &input.workspace_id,
         &input.member_id,
         &input.request_id,
@@ -783,7 +778,6 @@ pub(crate) async fn decide(
 
 fn validate(
     member: &Member,
-    role: Role,
     workspace: &str,
     actor: &str,
     request_id: &str,
@@ -794,14 +788,6 @@ fn validate(
     }
     if member.member_id != actor {
         return Err(api_error(StatusCode::FORBIDDEN, "session_changed").into());
-    }
-    if member.role != role {
-        let error = if role == Role::Reviewer {
-            "reviewer_role_required"
-        } else {
-            "operator_role_required"
-        };
-        return Err(api_error(StatusCode::FORBIDDEN, error).into());
     }
     if !valid_id(request_id) || !valid_revision(digest) {
         return Err(invalid("invalid_request"));

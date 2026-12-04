@@ -14,7 +14,7 @@ use std::{
 use axum::{
     Router,
     body::{Body, to_bytes},
-    http::{HeaderMap, Request, StatusCode, header},
+    http::{HeaderMap, Method, Request, StatusCode, header},
 };
 use serde_json::{Value, json};
 use sqlx::PgPool;
@@ -28,6 +28,7 @@ use crate::{
     deployment_check::live::{Probe, ProbeId, Report, Setup, Target, Thresholds},
     github_routes::Connection,
     github_transport::{AppCredentials, GitHubTransport},
+    route_guard,
 };
 
 use super::{InFlight, NextStep, SetupCheck, check, next_step};
@@ -136,7 +137,7 @@ async fn only_an_operator_reads_the_setup_check_for_its_own_workspace() {
 
     assert_eq!(get(&app, None).await.0, StatusCode::UNAUTHORIZED);
     for cookie in [&reviewer, &tester, &participant] {
-        assert_eq!(get(&app, Some(cookie)).await.0, StatusCode::NOT_FOUND);
+        assert_eq!(get(&app, Some(cookie)).await.0, StatusCode::FORBIDDEN);
     }
     let (status, own) = get(&app, Some(&operator)).await;
     assert_eq!(status, StatusCode::OK);
@@ -281,10 +282,19 @@ async fn another_workspaces_connector_reads_exactly_like_no_connector() {
         serde_json::to_value(probe).unwrap()
     };
 
-    let Ok(without) = check(&state, &headers, &target(Setup::Disabled)).await else {
+    let serve = |target| {
+        route_guard::serving(
+            &state.access,
+            Method::GET,
+            "/workspace/setup-check",
+            check(&state, &headers, target),
+        )
+    };
+    let (disabled, ready) = (target(Setup::Disabled), target(Setup::Ready(connector)));
+    let Ok(without) = serve(&disabled).await else {
         panic!("the operator reads the setup check");
     };
-    let Ok(with_other) = check(&state, &headers, &target(Setup::Ready(connector))).await else {
+    let Ok(with_other) = serve(&ready).await else {
         panic!("the operator reads the setup check");
     };
     assert_eq!(github_app(&with_other), github_app(&without));

@@ -13,7 +13,7 @@ use super::{
 };
 use crate::{
     AppState,
-    access::{self, Member, Role},
+    access::{self, Member},
     check_review::{
         CheckLock, ReviewErrorBody, ReviewFailure, authorize_member, database_error,
         evidence_revision, invalid, not_found, require_check, store_error, unavailable,
@@ -56,12 +56,11 @@ pub(crate) async fn link(
     headers: HeaderMap,
     payload: Result<Json<LinkVerifiedRetest>, JsonRejection>,
 ) -> Result<(StatusCode, Json<ExceptionResponse>), ReviewFailure> {
-    let (mut tx, member) = authorize_member(&state, &headers, true).await?;
+    let (mut tx, member) = authorize_member(&state, &headers).await?;
     require_check(&mut tx, &member, &id, CheckLock::None).await?;
     let Json(input) = payload.map_err(|_| invalid("invalid_request"))?;
     validate(
         &member,
-        Role::Operator,
         &input.workspace_id,
         &input.member_id,
         &input.request_id,

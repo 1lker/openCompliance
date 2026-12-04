@@ -864,6 +864,7 @@ async fn only_operators_of_the_workspace_read_or_change_policy_links() {
         format!("/api/controls/{control}/policies"),
     ];
     let hidden = (StatusCode::NOT_FOUND, json!({"error":"not_found"}));
+    let wrong_role = (StatusCode::FORBIDDEN, json!({"error":"role_not_allowed"}));
     for path in &reads {
         assert_eq!(
             call(&setup.app, path, None, None).await,
@@ -883,7 +884,7 @@ async fn only_operators_of_the_workspace_read_or_change_policy_links() {
         for path in &reads {
             assert_eq!(
                 call(&setup.app, path, Some(cookie), None).await,
-                hidden,
+                wrong_role,
                 "{member} {path}"
             );
         }
@@ -891,7 +892,7 @@ async fn only_operators_of_the_workspace_read_or_change_policy_links() {
         body["controlIds"] = json!([control]);
         assert_eq!(
             call(&setup.app, &link_path, Some(cookie), Some(body)).await,
-            hidden
+            wrong_role
         );
         assert_eq!(
             call(
@@ -901,7 +902,7 @@ async fn only_operators_of_the_workspace_read_or_change_policy_links() {
                 Some(setup.actor(member, "denied"))
             )
             .await,
-            hidden
+            wrong_role
         );
     }
     for path in &reads[1..] {

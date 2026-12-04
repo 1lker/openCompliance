@@ -23,7 +23,7 @@ use crate::{
     control_register::{
         ControlQuery, PAGE_SIZE,
         framework_references::Framework,
-        invalid, not_found, operator,
+        invalid, not_found,
         policies::links::{self as policy_links, PolicyStanding},
         positive_id,
         revisions::{current_revision, require_control},
@@ -154,7 +154,7 @@ pub(crate) async fn requirements(
     path: Result<Path<PackPath>, PathRejection>,
     query: Result<Query<GapQuery>, QueryRejection>,
 ) -> Result<Json<GapView>, ApiFailure> {
-    let (mut tx, member) = operator(&state, &headers, false).await?;
+    let (mut tx, member) = crate::access::guard(&state, &headers).await?;
     let Path(path) = path.map_err(|_| not_found())?;
     let Query(query) = query.map_err(|_| invalid())?;
     let pack = active_pack(&mut tx, &member, &path, false).await?;
@@ -375,7 +375,7 @@ pub(crate) async fn map(
     path: Result<Path<PackPath>, PathRejection>,
     payload: Result<Json<MapControl>, JsonRejection>,
 ) -> Result<(StatusCode, Json<MappingResponse>), ApiFailure> {
-    let (mut tx, member) = operator(&state, &headers, true).await?;
+    let (mut tx, member) = crate::access::guard(&state, &headers).await?;
     let Path(path) = path.map_err(|_| not_found())?;
     let Json(input) = payload.map_err(|_| invalid())?;
     input.binding.authorize(&member)?;
@@ -519,7 +519,7 @@ pub(crate) async fn for_control(
     headers: HeaderMap,
     query: Result<Query<ControlQuery>, QueryRejection>,
 ) -> Result<Json<ControlRequirementPage>, ApiFailure> {
-    let (mut tx, member) = operator(&state, &headers, false).await?;
+    let (mut tx, member) = crate::access::guard(&state, &headers).await?;
     let id = positive_id(&id)?;
     let Query(query) = query.map_err(|_| invalid())?;
     let before = query.before.as_deref().map(positive_id).transpose()?;
