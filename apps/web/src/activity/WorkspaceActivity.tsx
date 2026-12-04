@@ -20,12 +20,14 @@ import {
   type ActivityEvent,
 } from "./transport";
 import { useWorkspaceActivity } from "./useWorkspaceActivity";
+import { vendorReadEventLabels } from "./vendorEventLabels";
 
 const labels = new Map([
   ...controlEventLabels,
   ...checkExceptionEventLabels,
   ...policyEventLabels,
   ...documentEventLabels,
+  ...vendorReadEventLabels,
   ["access_issued", "Access granted"],
   ["access_revoked", "Access revoked"],
   ["member_added", "Member added"],

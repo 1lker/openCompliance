@@ -2,6 +2,7 @@ import { ApiError, decodeWorkspaceAccess, type WorkspaceAccess } from "../api";
 import type { components, paths } from "../generated/schema";
 import { sameAccess } from "../workspace-session/selectors";
 import { controlEventLabels } from "./controlEventLabels";
+import { vendorReadEventLabels } from "./vendorEventLabels";
 
 type ActivityPage = paths["/api/workspace/activity"]["get"]["responses"][200]["content"]["application/json"];
 export type ActivityEvent = components["schemas"]["ActivityEvent"] & {
@@ -129,6 +130,10 @@ function decodeEvent(value: unknown): ActivityEvent {
       || externalFindingId !== null || auditItemId !== null) throw new Error("Invalid activity statement target");
   } else if (applicabilityStatementId != null) {
     throw new Error("Invalid activity statement target");
+  }
+  if (vendorReadEventLabels.has(kind) && (auditEngagementId === null || !isPositiveId(auditItemId)
+    || checkId !== null || externalFindingId !== null)) {
+    throw new Error("Invalid activity vendor target");
   }
   return {
     id, recordedAt, kind, memberId, checkId, externalFindingId, auditEngagementId, auditItemId, ...control, ...policy, ...document,

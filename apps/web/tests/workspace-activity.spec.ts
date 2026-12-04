@@ -231,6 +231,64 @@ test("rejects incomplete, invalid and unexpected control or policy targets", asy
   }
 });
 
+const vendorRead = {
+  ...first, id: "20", kind: "audit_vendor_read", memberId: "assigned-reviewer",
+  auditEngagementId: "engagement-fixture", auditItemId: "12",
+} satisfies LegacyEvent;
+
+test("lists an audit reviewer's vendor reads with the engagement and the vendor", async ({ page }) => {
+  await mockSession(page, () => operator);
+  await page.route(activityPath, (route) => route.fulfill({ json: { access: operator, events: [
+    vendorRead,
+    { ...vendorRead, id: "19", kind: "audit_vendor_revisions_read" },
+    first,
+  ], nextBefore: null } }));
+
+  await page.goto("/?view=activity");
+  const list = activityList(page);
+  await expect(list.getByRole("listitem")).toHaveCount(3);
+  for (const label of ["Vendor viewed", "Vendor history viewed"]) {
+    const row = list.getByRole("listitem").filter({ hasText: label });
+    await expect(row).toContainText("Member: assigned-reviewer");
+    await expect(row).toContainText("Audit engagement: engagement-fixture");
+    await expect(row).toContainText("Audit item: 12");
+  }
+  await expect(list.getByRole("link")).toHaveCount(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
+});
+
+test("rejects a vendor read that does not name its engagement and vendor", async ({ page }) => {
+  await mockSession(page, () => operator);
+  const invalidTargets = [
+    { auditEngagementId: null },
+    { auditItemId: null },
+    { auditItemId: "0" },
+    { auditItemId: "vendor-fixture" },
+    { checkId: "unexpected-check" },
+    { externalFindingId: "unexpected-finding" },
+  ] as const;
+  let target: (typeof invalidTargets)[number] = invalidTargets[0];
+  await page.route(activityPath, (route) => {
+    const before = new URL(route.request().url()).searchParams.get("before");
+    return route.fulfill({ json: before === first.id
+      ? { access: operator, events: [{ ...vendorRead, id: "3", memberId: "invalid-event-member", ...target }], nextBefore: null }
+      : { access: operator, events: [first], nextBefore: first.id } });
+  });
+
+  await page.goto("/?view=activity");
+  const list = activityList(page);
+  await expect(list).toContainText(first.memberId);
+  for (const invalidTarget of invalidTargets) {
+    target = invalidTarget;
+    const response = page.waitForResponse((item) => new URL(item.url()).searchParams.get("before") === first.id);
+    await page.getByRole("button", { name: /^(Load older activity|Retry loading older activity)$/ }).click();
+    expect((await response).status()).toBe(200);
+    await expect(page.getByRole("alert")).toHaveText("Could not load older activity.");
+    await expect(list.getByRole("listitem")).toHaveCount(1);
+    await expect(list).not.toContainText("invalid-event-member");
+  }
+});
+
 test("hides Activity navigation and blocks direct reads for anonymous, demo and restricted roles", async ({ page }) => {
   let access: WorkspaceAccess | undefined;
   let activityReads = 0;
