@@ -18352,7 +18352,8 @@
                 "type": "null"
               },
               {
-                "$ref": "#/components/schemas/PersonRef"
+                "$ref": "#/components/schemas/PersonRef",
+                "description": "The creator by display name. People by name are left out of the handoff export, which\nkeeps its format."
               }
             ]
           },
@@ -18408,17 +18409,6 @@
             "type": "integer",
             "format": "int64",
             "description": "Selected checks and reports that take a reviewer disposition."
-          },
-          "reviewer": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/PersonRef",
-                "description": "The reviewer by display name. People by name are left out of the handoff export, which\nkeeps its format."
-              }
-            ]
           },
           "revokedAt": {
             "type": [

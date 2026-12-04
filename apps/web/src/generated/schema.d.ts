@@ -2922,7 +2922,6 @@ export interface components {
              * @description Selected checks and reports that take a reviewer disposition.
              */
             reviewItems: number;
-            reviewer?: null | components["schemas"]["PersonRef"];
             /** Format: date-time */
             revokedAt?: string | null;
             revokedBy?: null | components["schemas"]["PersonRef"];
