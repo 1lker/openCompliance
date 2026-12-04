@@ -69,3 +69,21 @@
 .oc-identifier code {
   white-space: nowrap;
 }
+
+/*
+ * Script moves focus to a record's title, a status line or a section heading so a screen reader announces it. Such a
+ * target is not a control and is never in the Tab order (tabindex -1), so it draws no ring however the page was
+ * reached: from a pointer, the keyboard or a link. The next Tab goes to the first control after it, and that control
+ * shows its own ring. Every control that holds tabindex -1 while it waits for an arrow key keeps its ring, so the
+ * rule skips native controls and the widget roles.
+ */
+[tabindex="-1"]:focus:not(
+  a, button, input, select, textarea, summary, [contenteditable],
+  [role="button"], [role="link"], [role="checkbox"], [role="radio"], [role="switch"], [role="tab"], [role="option"],
+  [role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"], [role="treeitem"], [role="gridcell"],
+  [role="row"], [role="columnheader"], [role="rowheader"], [role="slider"], [role="spinbutton"], [role="scrollbar"],
+  [role="textbox"], [role="searchbox"], [role="combobox"], [role="listbox"], [role="menu"], [role="menubar"],
+  [role="tablist"], [role="toolbar"], [role="radiogroup"], [role="tree"], [role="treegrid"], [role="grid"]
+) {
+  outline: none;
+}
