@@ -68,7 +68,7 @@ impl Check {
     }
 }
 
-#[derive(Debug, Deserialize, Serialize, sqlx::Type, ToSchema)]
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, sqlx::Type, ToSchema)]
 #[serde(rename_all = "snake_case")]
 #[sqlx(type_name = "check_status", rename_all = "snake_case")]
 pub(crate) enum CheckStatus {

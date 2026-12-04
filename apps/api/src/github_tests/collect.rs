@@ -1,0 +1,240 @@
+//! Reads what the settings rules need from GitHub, with a token limited to the read
+//! permissions the installation has accepted. A read whose permission is not accepted is
+//! not attempted and becomes a gap that names the permission.
+
+use std::num::NonZeroU64;
+
+use serde_json::Value;
+
+use super::{
+    evaluate::{Gap, OrganizationFacts, RepositoryFacts, Source},
+    rules::{
+        ADMINISTRATION, CONTENTS, METADATA, ORGANIZATION_ADMINISTRATION, REPOSITORY_PERMISSIONS,
+    },
+};
+use crate::{
+    connector_contract::{CoverageReason, github::reason},
+    github_transport::{Answer, AppCredentials, GitHubTransport, Installation, SourceError},
+};
+
+/// Where GitHub looks for a CODEOWNERS file, in its own order:
+/// https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-code-owners#codeowners-file-location
+const CODEOWNERS_PATHS: [&[&str]; 3] = [
+    &[".github", "CODEOWNERS"],
+    &["CODEOWNERS"],
+    &["docs", "CODEOWNERS"],
+];
+
+pub(crate) fn gap(error: SourceError) -> Gap {
+    Gap::because(reason(Some(error)))
+}
+
+/// Whether the installation has accepted read (or more) on `permission`.
+pub(crate) fn granted(installation: &Installation, permission: &str) -> bool {
+    installation
+        .permissions
+        .get(permission)
+        .is_some_and(|level| level == "read" || level == "write")
+}
+
+fn require(installation: &Installation, permission: &'static str) -> Result<(), Gap> {
+    if granted(installation, permission) {
+        Ok(())
+    } else {
+        Err(Gap::missing(permission))
+    }
+}
+
+fn status(value: &Value, pointer: &str) -> Option<String> {
+    value
+        .pointer(pointer)
+        .and_then(Value::as_str)
+        .map(str::to_owned)
+}
+
+/// Reads one selected repository. `Err` when the repository itself could not be read.
+pub(crate) async fn repository(
+    transport: &GitHubTransport,
+    credentials: &AppCredentials,
+    installation: &Installation,
+    repository_id: NonZeroU64,
+) -> Result<RepositoryFacts, Gap> {
+    require(installation, METADATA)?;
+    let permissions: Vec<&str> = REPOSITORY_PERMISSIONS
+        .into_iter()
+        .filter(|permission| granted(installation, permission))
+        .collect();
+    let token = transport
+        .settings_token(credentials, Some(&[repository_id]), &permissions)
+        .await
+        .map_err(gap)?;
+    let id = repository_id.to_string();
+    let described = match transport
+        .read_setting(&token, &["repositories", &id], &[])
+        .await
+    {
+        Ok(Answer::Body(body)) => body,
+        Ok(_) => return Err(Gap::because(CoverageReason::SourceUnavailable)),
+        Err(error) => return Err(gap(error)),
+    };
+    let (Some(owner), Some(name), Some(branch)) = (
+        status(&described, "/owner/login"),
+        status(&described, "/name"),
+        status(&described, "/default_branch"),
+    ) else {
+        return Err(Gap::because(CoverageReason::SourceUnavailable));
+    };
+    if described.get("id").and_then(Value::as_u64) != Some(repository_id.get()) {
+        return Err(Gap::because(CoverageReason::SourceUnavailable));
+    }
+    let base = ["repos", owner.as_str(), name.as_str()];
+    let administration = require(installation, ADMINISTRATION);
+
+    let protection: Source<Option<Value>> = match administration {
+        Err(gap) => Err(gap),
+        Ok(()) => {
+            let path = [&base[..], &["branches", branch.as_str(), "protection"]].concat();
+            match transport.read_setting(&token, &path, &[]).await {
+                Ok(Answer::Body(body)) => Ok(Some(body)),
+                Ok(Answer::NotFound) => Ok(None),
+                Ok(Answer::Empty(_)) => Err(Gap::because(CoverageReason::SourceUnavailable)),
+                Err(error) => Err(gap(error)),
+            }
+        }
+    };
+
+    let rules: Source<Vec<Value>> = {
+        let path = [&base[..], &["rules", "branches", branch.as_str()]].concat();
+        match transport.read_setting_pages(&token, &path).await {
+            (rules, None) => Ok(rules),
+            (_, Some(error)) => Err(gap(error)),
+        }
+    };
+
+    let code_owners_file: Source<bool> = match require(installation, CONTENTS) {
+        Err(gap) => Err(gap),
+        Ok(()) => {
+            let mut found = Ok(false);
+            for location in CODEOWNERS_PATHS {
+                let path = [&base[..], &["contents"], location].concat();
+                match transport
+                    .read_setting(&token, &path, &[("ref", branch.as_str())])
+                    .await
+                {
+                    Ok(Answer::Body(_)) => {
+                        found = Ok(true);
+                        break;
+                    }
+                    Ok(Answer::NotFound) => {}
+                    Ok(Answer::Empty(_)) => {
+                        found = Err(Gap::because(CoverageReason::SourceUnavailable));
+                    }
+                    Err(error) => found = Err(gap(error)),
+                }
+            }
+            found
+        }
+    };
+
+    let dependabot_alerts: Source<bool> = match administration {
+        Err(gap) => Err(gap),
+        Ok(()) => {
+            let path = [&base[..], &["vulnerability-alerts"]].concat();
+            match transport.read_setting(&token, &path, &[]).await {
+                // GitHub answers 204 when alerts are enabled and 404 when they are not:
+                // https://docs.github.com/en/rest/repos/repos#check-if-vulnerability-alerts-are-enabled-for-a-repository
+                Ok(Answer::Empty(_)) => Ok(true),
+                Ok(Answer::NotFound) => Ok(false),
+                Ok(Answer::Body(_)) => Err(Gap::because(CoverageReason::SourceUnavailable)),
+                Err(error) => Err(gap(error)),
+            }
+        }
+    };
+
+    let shown = (
+        status(&described, "/security_and_analysis/secret_scanning/status"),
+        status(
+            &described,
+            "/security_and_analysis/secret_scanning_push_protection/status",
+        ),
+    );
+    let secret_scanning = match (&shown, administration) {
+        ((Some(_), Some(_)), _) => Ok(shown),
+        (_, Err(gap)) => Err(gap),
+        (_, Ok(())) => {
+            let path = [&base[..], &["code-security-configuration"]].concat();
+            match transport.read_setting(&token, &path, &[]).await {
+                Ok(Answer::Body(body)) => Ok((
+                    status(&body, "/configuration/secret_scanning"),
+                    status(&body, "/configuration/secret_scanning_push_protection"),
+                )),
+                Ok(_) => Ok(shown),
+                Err(error) => Err(gap(error)),
+            }
+        }
+    };
+
+    Ok(RepositoryFacts {
+        default_branch: branch,
+        protection,
+        rules,
+        code_owners_file,
+        dependabot_alerts,
+        secret_scanning,
+    })
+}
+
+/// Reads the installation's organization. GitHub documents the full organization only for
+/// owners, so an empty field is a gap that names the permission, never a failure.
+pub(crate) async fn organization(
+    transport: &GitHubTransport,
+    credentials: &AppCredentials,
+    installation: &Installation,
+) -> OrganizationFacts {
+    let administration = granted(installation, ORGANIZATION_ADMINISTRATION);
+    let hidden = if administration {
+        Gap::because(CoverageReason::SourceUnavailable)
+    } else {
+        Gap::missing(ORGANIZATION_ADMINISTRATION)
+    };
+    let permission = if administration {
+        ORGANIZATION_ADMINISTRATION
+    } else {
+        METADATA
+    };
+    let token = match transport
+        .settings_token(credentials, None, &[permission])
+        .await
+    {
+        Ok(token) => token,
+        Err(error) => {
+            return OrganizationFacts {
+                rest: Err(gap(error)),
+                graphql: None,
+                hidden,
+            };
+        }
+    };
+    let login = installation.account_login.as_str();
+    let rest = match transport.read_setting(&token, &["orgs", login], &[]).await {
+        Ok(Answer::Body(body)) => Ok(body
+            .get("two_factor_requirement_enabled")
+            .and_then(Value::as_bool)),
+        Ok(_) => Err(Gap::because(CoverageReason::SourceUnavailable)),
+        Err(error) => Err(gap(error)),
+    };
+    let graphql = match rest {
+        Ok(None) => Some(
+            transport
+                .organization_requires_two_factor(&token, login)
+                .await
+                .map_err(gap),
+        ),
+        _ => None,
+    };
+    OrganizationFacts {
+        rest,
+        graphql,
+        hidden,
+    }
+}

@@ -212,6 +212,10 @@
       "scope": "Every system in program scope.",
       "evidenceType": "record",
       "reviewInterval": "yearly",
+      "supportingRules": [
+        "github.required-approving-reviews@1",
+        "github.code-owner-review-required@1"
+      ],
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -514,6 +518,10 @@
       "scope": "Every system in program scope.",
       "evidenceType": "policy",
       "reviewInterval": "yearly",
+      "supportingRules": [
+        "github.secret-scanning-enabled@1",
+        "github.org-2fa-required@1"
+      ],
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -564,6 +572,14 @@
       "evidenceType": "automated_rule",
       "reviewInterval": "monthly",
       "automatedRule": "github.change-approval@1",
+      "supportingRules": [
+        "github.production-branch-protected@1",
+        "github.required-approving-reviews@1",
+        "github.stale-approvals-dismissed@1",
+        "github.force-push-and-deletion-blocked@1",
+        "github.required-status-checks@1",
+        "github.code-owner-review-required@1"
+      ],
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -623,6 +639,9 @@
       "scope": "Production systems and the code and infrastructure that run them.",
       "evidenceType": "record",
       "reviewInterval": "quarterly",
+      "supportingRules": [
+        "github.required-status-checks@1"
+      ],
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -820,6 +839,9 @@
       "scope": "Production systems and the code and infrastructure that run them.",
       "evidenceType": "recurring_manual_evidence",
       "reviewInterval": "monthly",
+      "supportingRules": [
+        "github.dependabot-alerts-enabled@1"
+      ],
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -995,6 +1017,9 @@
       "scope": "Production systems and the code and infrastructure that run them.",
       "evidenceType": "record",
       "reviewInterval": "yearly",
+      "supportingRules": [
+        "github.secret-scanning-enabled@1"
+      ],
       "mappings": [
         {
           "framework": "aicpa-soc2-security",

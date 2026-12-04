@@ -24,6 +24,7 @@ mod github_schedule;
 mod github_schedule_store;
 mod github_source;
 mod github_store;
+mod github_tests;
 mod github_transport;
 mod github_window_store;
 mod google_routes;
@@ -194,6 +195,10 @@ pub(crate) struct AppState {
         github_repositories::routes::list,
         github_repositories::routes::verify,
         github_repositories::routes::decisions,
+        github_tests::routes::list,
+        github_tests::routes::run_now,
+        github_tests::manifest::read,
+        github_tests::manifest::convert,
         github_schedule::history,
         github_schedule::configure,
         github_remediation::history,
@@ -909,6 +914,19 @@ fn app(state: AppState, web_dist: &Path) -> Router {
             "/connectors/github/repositories/decisions",
             post(github_repositories::routes::decisions)
                 .layer(DefaultBodyLimit::max(control_register::BODY_LIMIT)),
+        )
+        .route("/connectors/github/tests", get(github_tests::routes::list))
+        .route(
+            "/connectors/github/tests/run",
+            post(github_tests::routes::run_now).layer(DefaultBodyLimit::max(1024)),
+        )
+        .route(
+            "/connectors/github/app-manifest",
+            get(github_tests::manifest::read),
+        )
+        .route(
+            "/connectors/github/app-manifest/conversions",
+            post(github_tests::manifest::convert).layer(DefaultBodyLimit::max(1024)),
         )
         .route(
             "/connectors/github/capture",

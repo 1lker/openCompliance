@@ -29,6 +29,7 @@ use crate::{
     github_schedule_store::{
         self as schedules, Completion, Job, LEASE_SECONDS, ScheduleRun, ScheduleSettings, Scope,
     },
+    github_tests,
     github_transport::{
         RATE_LIMIT_FALLBACK_WAIT, Repository, SOURCE_TIME_RESOLUTION, SourceError, WindowCaptures,
     },
@@ -400,6 +401,15 @@ pub(crate) async fn run_once(
         if run.reason != Some(NOT_SELECTED) {
             finished.push((run.complete, run.reason));
         }
+    }
+
+    // The settings tests run once per job for every selected repository; a source that
+    // cannot be read is recorded as insufficient evidence and never stops the schedule.
+    if github_tests::run::run(&state.pool, connection, &job.workspace, &repositories)
+        .await
+        .is_err()
+    {
+        tracing::warn!("Could not record the GitHub settings tests");
     }
 
     let mut tx = state.pool.begin().await?;

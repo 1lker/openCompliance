@@ -1,0 +1,1365 @@
+//! The settings rules against hand-written GitHub responses (pass, fail and insufficient
+//! evidence for every rule), the reads against a synthetic GitHub (paging, refused and
+//! unaccepted permissions, rate limits), and the routes through the real router.
+
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    num::NonZeroU64,
+    path::Path as FsPath,
+    process::Command,
+    sync::{Arc, Mutex},
+};
+
+use axum::{
+    Json, Router,
+    body::{Body, to_bytes},
+    extract::{Path, Query, State},
+    http::{HeaderMap, Method, Request, StatusCode, header},
+    response::{IntoResponse, Response},
+    routing::{get, post},
+};
+use serde_json::{Value, json};
+use tokio::net::TcpListener;
+use tower::ServiceExt;
+use url::Url;
+
+use super::{
+    collect,
+    evaluate::{self, Gap, OrganizationFacts, RepositoryFacts},
+    manifest,
+    rules::{self, ADMINISTRATION, CONTENTS, ORGANIZATION_ADMINISTRATION, REPOSITORY_RULES},
+    run,
+};
+use crate::{
+    AppState,
+    access::{self, AccessPolicy, OidcSessionPolicy, Role},
+    connector_contract::{CoverageReason, CoverageState, Outcome, Target},
+    github_repositories::SelectedRepository,
+    github_routes::Connection,
+    github_schedule,
+    github_transport::{AppCredentials, GitHubTransport, Installation},
+    test_catalog,
+};
+
+// ---------------------------------------------------------------------------------------
+// Hand-written GitHub responses
+// ---------------------------------------------------------------------------------------
+
+/// Classic protection as GET /repos/{owner}/{repo}/branches/{branch}/protection returns it.
+fn classic(reviews: u64, dismiss_stale: bool, code_owners: bool, contexts: &[&str]) -> Value {
+    json!({
+        "url": "https://api.github.com/repos/northwind/payments-api/branches/main/protection",
+        "required_status_checks": {"strict": true, "contexts": contexts, "checks": contexts.iter().map(|context| json!({"context": context, "app_id": null})).collect::<Vec<_>>()},
+        "required_pull_request_reviews": {
+            "dismiss_stale_reviews": dismiss_stale,
+            "require_code_owner_reviews": code_owners,
+            "require_last_push_approval": false,
+            "required_approving_review_count": reviews
+        },
+        "enforce_admins": {"enabled": true},
+        "allow_force_pushes": {"enabled": false},
+        "allow_deletions": {"enabled": false}
+    })
+}
+
+/// One rule as GET /repos/{owner}/{repo}/rules/branches/{branch} lists it.
+fn ruleset_rule(kind: &str, parameters: Value) -> Value {
+    json!({
+        "type": kind,
+        "parameters": parameters,
+        "ruleset_source_type": "Organization",
+        "ruleset_source": "northwind",
+        "ruleset_id": 42
+    })
+}
+
+fn pull_request_rule(reviews: u64, dismiss_stale: bool, code_owners: bool) -> Value {
+    ruleset_rule(
+        "pull_request",
+        json!({
+            "required_approving_review_count": reviews,
+            "dismiss_stale_reviews_on_push": dismiss_stale,
+            "require_code_owner_review": code_owners,
+            "require_last_push_approval": false,
+            "required_review_thread_resolution": false
+        }),
+    )
+}
+
+fn facts(
+    protection: Result<Option<Value>, Gap>,
+    rules: Result<Vec<Value>, Gap>,
+) -> RepositoryFacts {
+    RepositoryFacts {
+        default_branch: "main".to_owned(),
+        protection,
+        rules,
+        code_owners_file: Ok(true),
+        dependabot_alerts: Ok(true),
+        secret_scanning: Ok((Some("enabled".to_owned()), Some("enabled".to_owned()))),
+    }
+}
+
+fn missing_administration() -> Gap {
+    Gap::missing(ADMINISTRATION)
+}
+
+fn outcomes(facts: &RepositoryFacts) -> Vec<Outcome> {
+    evaluate::repository(facts)
+        .iter()
+        .map(|evaluation| evaluation.outcome)
+        .collect()
+}
+
+// ---------------------------------------------------------------------------------------
+// Each rule: pass, fail, insufficient evidence
+// ---------------------------------------------------------------------------------------
+
+#[test]
+fn branch_protection_passes_on_either_source_and_fails_only_when_both_read_none() {
+    use Outcome::*;
+    // Classic protection alone.
+    let classic_only = facts(Ok(Some(classic(1, true, true, &["ci"]))), Ok(Vec::new()));
+    assert_eq!(evaluate::branch_protected(&classic_only).outcome, Passed);
+    // An organization ruleset alone, with classic protection unreadable: the rules for a
+    // branch need only metadata, and one active rule is enough.
+    let ruleset_only = facts(
+        Err(missing_administration()),
+        Ok(vec![ruleset_rule("deletion", json!(null))]),
+    );
+    let evaluation = evaluate::branch_protected(&ruleset_only);
+    assert_eq!(evaluation.outcome, Passed);
+    assert!(evaluation.gaps.is_empty());
+    // GitHub reports the branch unprotected and no rule applies.
+    let unprotected = facts(Ok(None), Ok(Vec::new()));
+    assert_eq!(evaluate::branch_protected(&unprotected).outcome, Failed);
+    // Unprotected classic but the rules could not be read: never a failure.
+    let unread_rules = facts(Ok(None), Err(Gap::because(CoverageReason::RateLimit)));
+    let evaluation = evaluate::branch_protected(&unread_rules);
+    assert_eq!(evaluation.outcome, InsufficientEvidence);
+    assert_eq!(
+        evaluation.gaps,
+        vec![Gap::because(CoverageReason::RateLimit)]
+    );
+    // No rule and protection not readable without the permission: insufficient, naming it.
+    let unread_classic = facts(Err(missing_administration()), Ok(Vec::new()));
+    let evaluation = evaluate::branch_protected(&unread_classic);
+    assert_eq!(evaluation.outcome, InsufficientEvidence);
+    assert_eq!(evaluation.gaps, vec![missing_administration()]);
+}
+
+#[test]
+fn the_highest_required_review_count_of_any_source_is_the_effective_one() {
+    use Outcome::*;
+    let classic_zero_rule_two = facts(
+        Ok(Some(classic(0, false, false, &[]))),
+        Ok(vec![pull_request_rule(2, false, false)]),
+    );
+    assert_eq!(
+        evaluate::approving_reviews(&classic_zero_rule_two).outcome,
+        Passed
+    );
+    let classic_one = facts(Ok(Some(classic(1, false, false, &[]))), Ok(Vec::new()));
+    assert_eq!(evaluate::approving_reviews(&classic_one).outcome, Passed);
+    let zero_everywhere = facts(
+        Ok(Some(classic(0, false, false, &[]))),
+        Ok(vec![pull_request_rule(0, false, false)]),
+    );
+    assert_eq!(
+        evaluate::approving_reviews(&zero_everywhere).outcome,
+        Failed
+    );
+    let unprotected = facts(Ok(None), Ok(Vec::new()));
+    assert_eq!(evaluate::approving_reviews(&unprotected).outcome, Failed);
+    let unread = facts(
+        Err(missing_administration()),
+        Ok(vec![pull_request_rule(0, false, false)]),
+    );
+    assert_eq!(
+        evaluate::approving_reviews(&unread).outcome,
+        InsufficientEvidence
+    );
+    // A rule that requires one approval passes even while classic protection is unread.
+    let rule_enough = facts(
+        Err(missing_administration()),
+        Ok(vec![pull_request_rule(1, false, false)]),
+    );
+    assert_eq!(evaluate::approving_reviews(&rule_enough).outcome, Passed);
+}
+
+#[test]
+fn stale_approvals_pass_with_dismissal_or_last_push_approval_in_any_source() {
+    use Outcome::*;
+    let classic_dismisses = facts(Ok(Some(classic(1, true, false, &[]))), Ok(Vec::new()));
+    assert_eq!(
+        evaluate::stale_approvals(&classic_dismisses).outcome,
+        Passed
+    );
+    let mut last_push = pull_request_rule(1, false, false);
+    last_push["parameters"]["require_last_push_approval"] = json!(true);
+    let rule_last_push = facts(Ok(None), Ok(vec![last_push]));
+    assert_eq!(evaluate::stale_approvals(&rule_last_push).outcome, Passed);
+    let neither = facts(
+        Ok(Some(classic(1, false, false, &[]))),
+        Ok(vec![pull_request_rule(1, false, false)]),
+    );
+    assert_eq!(evaluate::stale_approvals(&neither).outcome, Failed);
+    let unread = facts(
+        Err(missing_administration()),
+        Ok(vec![pull_request_rule(1, false, false)]),
+    );
+    assert_eq!(
+        evaluate::stale_approvals(&unread).outcome,
+        InsufficientEvidence
+    );
+}
+
+#[test]
+fn force_push_and_deletion_fail_when_every_source_allows_either() {
+    use Outcome::*;
+    let blocked = facts(Ok(Some(classic(1, true, true, &[]))), Ok(Vec::new()));
+    assert_eq!(evaluate::force_push_and_deletion(&blocked).outcome, Passed);
+    let by_rules = facts(
+        Ok(None),
+        Ok(vec![
+            ruleset_rule("non_fast_forward", json!(null)),
+            ruleset_rule("deletion", json!(null)),
+        ]),
+    );
+    assert_eq!(evaluate::force_push_and_deletion(&by_rules).outcome, Passed);
+    let mut allows_force = classic(1, true, true, &[]);
+    allows_force["allow_force_pushes"]["enabled"] = json!(true);
+    let force_allowed = facts(
+        Ok(Some(allows_force)),
+        Ok(vec![ruleset_rule("deletion", json!(null))]),
+    );
+    assert_eq!(
+        evaluate::force_push_and_deletion(&force_allowed).outcome,
+        Failed
+    );
+    // Deletion is blocked by a rule but force pushes depend on unread classic protection.
+    let unread = facts(
+        Err(missing_administration()),
+        Ok(vec![ruleset_rule("deletion", json!(null))]),
+    );
+    assert_eq!(
+        evaluate::force_push_and_deletion(&unread).outcome,
+        InsufficientEvidence
+    );
+}
+
+#[test]
+fn status_checks_need_at_least_one_required_check() {
+    use Outcome::*;
+    let classic_ci = facts(
+        Ok(Some(classic(1, true, true, &["ci/test"]))),
+        Ok(Vec::new()),
+    );
+    assert_eq!(evaluate::status_checks(&classic_ci).outcome, Passed);
+    let rule_ci = facts(
+        Ok(None),
+        Ok(vec![ruleset_rule(
+            "required_status_checks",
+            json!({"required_status_checks": [{"context": "build", "integration_id": 15368}], "strict_required_status_checks_policy": true}),
+        )]),
+    );
+    assert_eq!(evaluate::status_checks(&rule_ci).outcome, Passed);
+    let none = facts(
+        Ok(Some(classic(1, true, true, &[]))),
+        Ok(vec![pull_request_rule(1, true, true)]),
+    );
+    assert_eq!(evaluate::status_checks(&none).outcome, Failed);
+    let unread = facts(
+        Ok(Some(classic(1, true, true, &[]))),
+        Err(Gap::because(CoverageReason::PaginationGap)),
+    );
+    assert_eq!(
+        evaluate::status_checks(&unread).outcome,
+        InsufficientEvidence
+    );
+}
+
+#[test]
+fn code_owner_review_needs_the_requirement_and_a_codeowners_file() {
+    use Outcome::*;
+    let required = facts(Ok(Some(classic(1, true, true, &[]))), Ok(Vec::new()));
+    assert_eq!(evaluate::code_owner_review(&required).outcome, Passed);
+    let mut no_file = required.clone();
+    no_file.code_owners_file = Ok(false);
+    assert_eq!(evaluate::code_owner_review(&no_file).outcome, Failed);
+    let not_required = facts(
+        Ok(Some(classic(1, true, false, &[]))),
+        Ok(vec![pull_request_rule(1, true, false)]),
+    );
+    assert_eq!(evaluate::code_owner_review(&not_required).outcome, Failed);
+    let mut contents_unread = required.clone();
+    contents_unread.code_owners_file = Err(Gap::missing(CONTENTS));
+    let evaluation = evaluate::code_owner_review(&contents_unread);
+    assert_eq!(evaluation.outcome, InsufficientEvidence);
+    assert_eq!(evaluation.gaps, vec![Gap::missing(CONTENTS)]);
+}
+
+#[test]
+fn dependabot_alerts_and_secret_scanning_read_their_own_settings() {
+    use Outcome::*;
+    let mut on = facts(Ok(None), Ok(Vec::new()));
+    assert_eq!(evaluate::dependabot_alerts(&on).outcome, Passed);
+    assert_eq!(evaluate::secret_scanning(&on).outcome, Passed);
+    on.dependabot_alerts = Ok(false);
+    on.secret_scanning = Ok((Some("enabled".to_owned()), Some("disabled".to_owned())));
+    assert_eq!(evaluate::dependabot_alerts(&on).outcome, Failed);
+    assert_eq!(evaluate::secret_scanning(&on).outcome, Failed);
+    on.dependabot_alerts = Err(missing_administration());
+    // GitHub hides the statuses from a caller it does not treat as an administrator.
+    on.secret_scanning = Ok((None, None));
+    assert_eq!(
+        evaluate::dependabot_alerts(&on).outcome,
+        InsufficientEvidence
+    );
+    assert_eq!(evaluate::secret_scanning(&on).outcome, InsufficientEvidence);
+}
+
+#[test]
+fn organization_two_factor_never_fails_on_a_hidden_or_defaulted_value() {
+    use Outcome::*;
+    let hidden = Gap::missing(ORGANIZATION_ADMINISTRATION);
+    let case = |rest, graphql| OrganizationFacts {
+        rest,
+        graphql,
+        hidden,
+    };
+    assert_eq!(
+        evaluate::organization_two_factor(&case(Ok(Some(true)), None)).outcome,
+        Passed
+    );
+    assert_eq!(
+        evaluate::organization_two_factor(&case(Ok(Some(false)), None)).outcome,
+        Failed
+    );
+    assert_eq!(
+        evaluate::organization_two_factor(&case(Ok(None), Some(Ok(Some(true))))).outcome,
+        Passed
+    );
+    // A GraphQL false may be a default shown to a non-owner: insufficient, never failed.
+    let defaulted = evaluate::organization_two_factor(&case(Ok(None), Some(Ok(Some(false)))));
+    assert_eq!(defaulted.outcome, InsufficientEvidence);
+    assert_eq!(defaulted.gaps, vec![hidden]);
+    let unread = evaluate::organization_two_factor(&case(
+        Err(Gap::because(CoverageReason::SourceUnavailable)),
+        None,
+    ));
+    assert_eq!(unread.outcome, InsufficientEvidence);
+}
+
+#[test]
+fn a_recorded_result_never_passes_with_a_gap_and_names_the_permission_to_accept() {
+    let unread = facts(Err(missing_administration()), Ok(Vec::new()));
+    let target = Target {
+        id: "101".to_owned(),
+        name: "northwind/payments-api".to_owned(),
+    };
+    let now = chrono::Utc::now();
+    let result = run::result(
+        rules::BRANCH_PROTECTED,
+        target.clone(),
+        evaluate::branch_protected(&unread),
+        now,
+        now,
+    );
+    assert_eq!(result.outcome(), Outcome::InsufficientEvidence);
+    assert_eq!(result.collection().coverage.state(), CoverageState::Unknown);
+    assert_eq!(
+        result.collection().coverage.reasons(),
+        &[CoverageReason::MissingPermission]
+    );
+    assert!(result.observations().iter().any(|fact| {
+        fact.key == format!("{}{ADMINISTRATION}", run::MISSING_PERMISSION_KEY)
+            && fact.detail == ADMINISTRATION
+    }));
+    // A complete read records the rule's result with complete coverage and no permission.
+    let read = facts(Ok(Some(classic(1, true, true, &["ci"]))), Ok(Vec::new()));
+    let result = run::result(
+        rules::BRANCH_PROTECTED,
+        target,
+        evaluate::branch_protected(&read),
+        now,
+        now,
+    );
+    assert_eq!(result.outcome(), Outcome::Passed);
+    assert_eq!(
+        result.collection().coverage.state(),
+        CoverageState::Complete
+    );
+    assert!(
+        !result
+            .observations()
+            .iter()
+            .any(|fact| fact.key.starts_with(run::MISSING_PERMISSION_KEY))
+    );
+}
+
+#[test]
+fn every_rule_is_in_the_shipped_catalog_and_mapped_to_a_starter_control() {
+    let library = crate::control_register::starter_controls::library::deserialize(
+        crate::control_register::starter_controls::library::SHIPPED,
+    )
+    .unwrap();
+    for rule in REPOSITORY_RULES.iter().chain(&rules::ORGANIZATION_RULES) {
+        let entry = test_catalog::rule_of(rule.version).expect("the rule is shipped");
+        assert!(
+            entry.starter_entries(&library).next().is_some(),
+            "{}",
+            rule.id
+        );
+    }
+    test_catalog::ensure_shipped_valid().unwrap();
+}
+
+#[test]
+fn the_shipped_manifest_grants_exactly_the_read_permissions_the_github_rules_use_and_no_webhook() {
+    let manifest = manifest::manifest();
+    let granted: BTreeMap<String, String> =
+        serde_json::from_value(manifest["default_permissions"].clone()).unwrap();
+    assert!(granted.values().all(|level| level == "read"), "{granted:?}");
+    let used: BTreeSet<String> = test_catalog::SHIPPED
+        .iter()
+        .filter(|entry| entry.rule.provider == crate::connector_contract::Provider::Github)
+        .flat_map(|entry| entry.rule.permissions)
+        .map(|permission| permission.trim_end_matches(":read").to_owned())
+        .collect();
+    assert_eq!(granted.keys().cloned().collect::<BTreeSet<_>>(), used);
+    assert_eq!(manifest["hook_attributes"]["active"], json!(false));
+    assert_eq!(manifest["public"], json!(false));
+    assert_eq!(manifest["default_events"], json!([]));
+}
+
+// ---------------------------------------------------------------------------------------
+// Reads against a synthetic GitHub
+// ---------------------------------------------------------------------------------------
+
+const REPOSITORY: u64 = 101;
+const INSTALLATION_ID: u64 = 2;
+
+#[derive(Default)]
+struct GitHub {
+    /// The permissions the installation's owner has accepted.
+    accepted: BTreeMap<String, String>,
+    /// Paths answered with a status instead of their fixture.
+    refused: BTreeMap<String, StatusCode>,
+    /// Every request path, in order, and every token request body.
+    requests: Vec<String>,
+    token_requests: Vec<Value>,
+    two_factor: Value,
+    graphql_two_factor: Value,
+    /// Classic protection, or `None` for GitHub's 404 "Branch not protected".
+    protection: Option<Value>,
+    /// The rules for the branch, served across pages of `rules_page` items.
+    rules: Vec<Value>,
+    codeowners_at: Option<&'static str>,
+    dependabot_alerts: bool,
+}
+
+#[derive(Clone)]
+struct Synthetic(Arc<Mutex<GitHub>>);
+
+impl Synthetic {
+    fn new(accepted: &[&str]) -> Self {
+        Self(Arc::new(Mutex::new(GitHub {
+            accepted: accepted
+                .iter()
+                .map(|permission| ((*permission).to_owned(), "read".to_owned()))
+                .collect(),
+            two_factor: json!(true),
+            graphql_two_factor: json!(null),
+            protection: Some(classic(2, true, true, &["ci/test"])),
+            rules: vec![
+                pull_request_rule(1, true, true),
+                ruleset_rule("non_fast_forward", json!(null)),
+                ruleset_rule("deletion", json!(null)),
+                ruleset_rule(
+                    "required_status_checks",
+                    json!({"required_status_checks": [{"context": "build"}]}),
+                ),
+            ],
+            codeowners_at: Some("docs/CODEOWNERS"),
+            dependabot_alerts: true,
+            ..GitHub::default()
+        })))
+    }
+
+    fn with<T>(&self, change: impl FnOnce(&mut GitHub) -> T) -> T {
+        change(&mut self.0.lock().unwrap())
+    }
+
+    fn router(self) -> Router {
+        Router::new()
+            .route("/app/installations/{id}", get(installation))
+            .route("/app/installations/{id}/access_tokens", post(token))
+            .route("/repositories/{id}", get(repository))
+            .route(
+                "/repos/{owner}/{name}/branches/{branch}/protection",
+                get(protection),
+            )
+            .route(
+                "/repos/{owner}/{name}/rules/branches/{branch}",
+                get(rules_for_branch),
+            )
+            .route("/repos/{owner}/{name}/contents/{*path}", get(contents))
+            .route(
+                "/repos/{owner}/{name}/vulnerability-alerts",
+                get(vulnerability_alerts),
+            )
+            .route("/orgs/{org}", get(organization))
+            .route("/graphql", post(graphql))
+            .route("/app-manifests/{code}/conversions", post(conversion))
+            .fallback(|| async { StatusCode::NOT_FOUND })
+            .with_state(self)
+    }
+
+    /// The status a refused path answers with, recording the request either way.
+    fn answer(&self, path: String) -> Option<StatusCode> {
+        self.with(|github| {
+            github.requests.push(path.clone());
+            github.refused.get(&path).copied()
+        })
+    }
+}
+
+async fn installation(State(source): State<Synthetic>) -> Json<Value> {
+    let accepted = source.with(|github| github.accepted.clone());
+    Json(json!({
+        "id": INSTALLATION_ID,
+        "account": {"id": 9001, "login": "northwind", "type": "Organization"},
+        "permissions": accepted,
+    }))
+}
+
+async fn token(State(source): State<Synthetic>, Json(request): Json<Value>) -> Response {
+    let accepted = source.with(|github| {
+        github.token_requests.push(request.clone());
+        github.accepted.clone()
+    });
+    // GitHub refuses a token that asks for a permission the installation has not accepted.
+    let asked = request["permissions"]
+        .as_object()
+        .cloned()
+        .unwrap_or_default();
+    if asked
+        .keys()
+        .any(|permission| !accepted.contains_key(permission))
+    {
+        return StatusCode::UNPROCESSABLE_ENTITY.into_response();
+    }
+    (
+        StatusCode::CREATED,
+        Json(json!({"token": "settings-token", "permissions": asked})),
+    )
+        .into_response()
+}
+
+async fn repository(State(source): State<Synthetic>, Path(id): Path<u64>) -> Response {
+    if let Some(status) = source.answer(format!("/repositories/{id}")) {
+        return status.into_response();
+    }
+    if id != REPOSITORY {
+        return StatusCode::NOT_FOUND.into_response();
+    }
+    Json(json!({
+        "id": REPOSITORY,
+        "name": "payments-api",
+        "full_name": "northwind/payments-api",
+        "owner": {"login": "northwind"},
+        "default_branch": "main",
+        "security_and_analysis": {
+            "secret_scanning": {"status": "enabled"},
+            "secret_scanning_push_protection": {"status": "enabled"}
+        }
+    }))
+    .into_response()
+}
+
+async fn protection(State(source): State<Synthetic>) -> Response {
+    let path = "/repos/northwind/payments-api/branches/main/protection".to_owned();
+    if let Some(status) = source.answer(path) {
+        return status.into_response();
+    }
+    match source.with(|github| github.protection.clone()) {
+        Some(protection) => Json(protection).into_response(),
+        None => (
+            StatusCode::NOT_FOUND,
+            Json(json!({"message": "Branch not protected"})),
+        )
+            .into_response(),
+    }
+}
+
+async fn rules_for_branch(
+    State(source): State<Synthetic>,
+    Query(query): Query<BTreeMap<String, String>>,
+    headers: HeaderMap,
+) -> Response {
+    let page: usize = query
+        .get("page")
+        .and_then(|page| page.parse().ok())
+        .unwrap_or(1);
+    let path = format!("/repos/northwind/payments-api/rules/branches/main?page={page}");
+    if let Some(status) = source.answer(path) {
+        return status.into_response();
+    }
+    assert_eq!(headers[header::AUTHORIZATION], "Bearer settings-token");
+    // Two rules per page, so the reads must follow the Link header to the end.
+    let rules = source.with(|github| github.rules.clone());
+    let pages = rules.len().div_ceil(2).max(1);
+    let items: Vec<Value> = rules.into_iter().skip((page - 1) * 2).take(2).collect();
+    let mut response = Json(items).into_response();
+    if page < pages {
+        let host = headers[header::HOST].to_str().unwrap().to_owned();
+        let link = format!(
+            "<http://{host}/repos/northwind/payments-api/rules/branches/main?per_page=100&page={}>; rel=\"next\", <http://{host}/repos/northwind/payments-api/rules/branches/main?per_page=100&page={pages}>; rel=\"last\"",
+            page + 1
+        );
+        response
+            .headers_mut()
+            .insert(header::LINK, link.parse().unwrap());
+    }
+    response
+}
+
+async fn contents(
+    State(source): State<Synthetic>,
+    Path((_, _, path)): Path<(String, String, String)>,
+) -> Response {
+    let _ = source.answer(format!("/contents/{path}"));
+    if source.with(|github| github.codeowners_at) == Some(path.as_str()) {
+        Json(json!({"type": "file", "path": path})).into_response()
+    } else {
+        StatusCode::NOT_FOUND.into_response()
+    }
+}
+
+async fn vulnerability_alerts(State(source): State<Synthetic>) -> StatusCode {
+    let path = "/repos/northwind/payments-api/vulnerability-alerts".to_owned();
+    if let Some(status) = source.answer(path) {
+        return status;
+    }
+    if source.with(|github| github.dependabot_alerts) {
+        StatusCode::NO_CONTENT
+    } else {
+        StatusCode::NOT_FOUND
+    }
+}
+
+async fn organization(State(source): State<Synthetic>, Path(org): Path<String>) -> Response {
+    if let Some(status) = source.answer(format!("/orgs/{org}")) {
+        return status.into_response();
+    }
+    let two_factor = source.with(|github| github.two_factor.clone());
+    Json(json!({"login": org, "id": 9001, "two_factor_requirement_enabled": two_factor}))
+        .into_response()
+}
+
+async fn graphql(State(source): State<Synthetic>) -> Json<Value> {
+    let _ = source.answer("/graphql".to_owned());
+    let value = source.with(|github| github.graphql_two_factor.clone());
+    Json(json!({"data": {"organization": {"requiresTwoFactorAuthentication": value}}}))
+}
+
+async fn conversion(Path(code): Path<String>) -> Response {
+    if code != "fresh" {
+        return (StatusCode::NOT_FOUND, Json(json!({"message": "Not Found"}))).into_response();
+    }
+    (
+        StatusCode::CREATED,
+        Json(json!({
+            "id": 31337, "slug": "open-compliance-northwind", "name": "Open Compliance Northwind",
+            "html_url": "https://github.com/apps/open-compliance-northwind",
+            "owner": {"login": "northwind"}, "pem": "-----BEGIN RSA PRIVATE KEY-----\nsynthetic\n-----END RSA PRIVATE KEY-----\n",
+            "webhook_secret": null, "client_id": "Iv1.synthetic", "client_secret": "synthetic"
+        })),
+    )
+        .into_response()
+}
+
+fn private_key() -> Vec<u8> {
+    let key = Command::new("openssl")
+        .args([
+            "genpkey",
+            "-algorithm",
+            "RSA",
+            "-pkeyopt",
+            "rsa_keygen_bits:2048",
+        ])
+        .output()
+        .unwrap();
+    assert!(key.status.success());
+    key.stdout
+}
+
+async fn serve(
+    source: &Synthetic,
+) -> (GitHubTransport, AppCredentials, tokio::task::JoinHandle<()>) {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let api = Url::parse(&format!("http://{}/", listener.local_addr().unwrap())).unwrap();
+    let routes = source.clone().router();
+    let server = tokio::spawn(async move {
+        axum::serve(listener, routes).await.unwrap();
+    });
+    let credentials = AppCredentials::new(
+        NonZeroU64::MIN,
+        NonZeroU64::new(INSTALLATION_ID).unwrap(),
+        &private_key(),
+    )
+    .unwrap();
+    (GitHubTransport::with_api(api).unwrap(), credentials, server)
+}
+
+const ALL: [&str; 4] = [
+    "metadata",
+    ADMINISTRATION,
+    CONTENTS,
+    ORGANIZATION_ADMINISTRATION,
+];
+
+async fn read(
+    source: &Synthetic,
+) -> (
+    Installation,
+    Result<RepositoryFacts, Gap>,
+    OrganizationFacts,
+) {
+    let (transport, credentials, server) = serve(source).await;
+    let installation = transport.installation(&credentials).await.unwrap();
+    let repository = collect::repository(
+        &transport,
+        &credentials,
+        &installation,
+        NonZeroU64::new(REPOSITORY).unwrap(),
+    )
+    .await;
+    let organization = collect::organization(&transport, &credentials, &installation).await;
+    server.abort();
+    (installation, repository, organization)
+}
+
+#[tokio::test]
+#[ignore = "requires openssl"]
+async fn a_fully_accepted_installation_reads_every_source_through_every_page() {
+    let source = Synthetic::new(&ALL);
+    let (installation, repository, organization) = read(&source).await;
+    assert!(installation.organization);
+    let facts = repository.unwrap();
+    // Four rules arrive on two pages; the second page is read.
+    assert_eq!(facts.rules.as_ref().unwrap().len(), 4);
+    assert_eq!(facts.code_owners_file, Ok(true));
+    assert_eq!(
+        outcomes(&facts),
+        vec![Outcome::Passed; REPOSITORY_RULES.len()]
+    );
+    assert_eq!(
+        evaluate::organization_two_factor(&organization).outcome,
+        Outcome::Passed
+    );
+    source.with(|github| {
+        assert!(github.requests.iter().any(|path| path.ends_with("page=2")));
+        // The repository token names the one repository and asks only for read permissions.
+        let repository_token = &github.token_requests[0];
+        assert_eq!(repository_token["repository_ids"], json!([REPOSITORY]));
+        assert!(
+            repository_token["permissions"]
+                .as_object()
+                .unwrap()
+                .values()
+                .all(|level| level == "read")
+        );
+        // The organization was confirmed by REST alone.
+        assert!(!github.requests.iter().any(|path| path == "/graphql"));
+    });
+}
+
+#[tokio::test]
+#[ignore = "requires openssl"]
+async fn an_unaccepted_permission_is_never_requested_and_is_named_as_the_gap() {
+    // The installation predates the settings tests: only the pull request permissions.
+    let source = Synthetic::new(&["metadata", "pull_requests"]);
+    let (_, repository, organization) = read(&source).await;
+    let facts = repository.unwrap();
+    assert_eq!(facts.protection, Err(missing_administration()));
+    assert_eq!(facts.dependabot_alerts, Err(missing_administration()));
+    assert_eq!(facts.code_owners_file, Err(Gap::missing(CONTENTS)));
+    let evaluations = evaluate::repository(&facts);
+    // The rules for the branch need only metadata, so protection still passes on them.
+    assert_eq!(evaluations[0].outcome, Outcome::Passed);
+    assert_eq!(evaluations[6].outcome, Outcome::InsufficientEvidence);
+    assert_eq!(evaluations[6].gaps, vec![missing_administration()]);
+    // GitHub shows no two-factor value without the organization permission.
+    source.with(|github| github.two_factor = json!(null));
+    let (_, _, organization_hidden) = read(&source).await;
+    let evaluation = evaluate::organization_two_factor(&organization_hidden);
+    assert_eq!(evaluation.outcome, Outcome::InsufficientEvidence);
+    assert_eq!(
+        evaluation.gaps,
+        vec![Gap::missing(ORGANIZATION_ADMINISTRATION)]
+    );
+    assert_eq!(
+        evaluate::organization_two_factor(&organization).outcome,
+        Outcome::Passed
+    );
+    source.with(|github| {
+        assert!(
+            !github
+                .requests
+                .iter()
+                .any(|path| path.ends_with("/protection")
+                    || path.ends_with("/vulnerability-alerts")
+                    || path.starts_with("/contents/"))
+        );
+        for request in &github.token_requests {
+            let asked = request["permissions"].as_object().unwrap();
+            assert!(
+                asked.keys().all(|permission| permission == "metadata"),
+                "{request}"
+            );
+        }
+        assert!(github.requests.iter().any(|path| path == "/graphql"));
+    });
+}
+
+#[tokio::test]
+#[ignore = "requires openssl"]
+async fn refused_rate_limited_and_unprotected_answers_keep_their_meaning() {
+    let source = Synthetic::new(&ALL);
+    source.with(|github| {
+        github.protection = None;
+        github.rules.clear();
+        github.dependabot_alerts = false;
+        github.codeowners_at = None;
+    });
+    let (_, repository, _) = read(&source).await;
+    let facts = repository.unwrap();
+    // 404 from the protection call with no rule is a real "not protected".
+    assert_eq!(evaluate::branch_protected(&facts).outcome, Outcome::Failed);
+    assert_eq!(evaluate::dependabot_alerts(&facts).outcome, Outcome::Failed);
+    assert_eq!(facts.code_owners_file, Ok(false));
+
+    // The same with the rules refused or rate limited is insufficient evidence.
+    source.with(|github| {
+        github.refused.insert(
+            "/repos/northwind/payments-api/rules/branches/main?page=1".to_owned(),
+            StatusCode::FORBIDDEN,
+        );
+    });
+    let (_, repository, _) = read(&source).await;
+    let evaluation = evaluate::branch_protected(&repository.unwrap());
+    assert_eq!(evaluation.outcome, Outcome::InsufficientEvidence);
+    assert_eq!(
+        evaluation.gaps,
+        vec![Gap::because(CoverageReason::MissingPermission)]
+    );
+    source.with(|github| {
+        github.refused.insert(
+            "/repos/northwind/payments-api/rules/branches/main?page=1".to_owned(),
+            StatusCode::TOO_MANY_REQUESTS,
+        );
+    });
+    let (_, repository, _) = read(&source).await;
+    let evaluation = evaluate::branch_protected(&repository.unwrap());
+    assert_eq!(
+        evaluation.gaps,
+        vec![Gap::because(CoverageReason::RateLimit)]
+    );
+
+    // A repository the token cannot read leaves every repository rule insufficient.
+    source.with(|github| {
+        github
+            .refused
+            .insert(format!("/repositories/{REPOSITORY}"), StatusCode::FORBIDDEN);
+    });
+    let (_, repository, _) = read(&source).await;
+    assert_eq!(
+        repository,
+        Err(Gap::because(CoverageReason::MissingPermission))
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires openssl"]
+async fn a_manifest_code_is_exchanged_once_for_the_app_id_and_key() {
+    let source = Synthetic::new(&ALL);
+    let (transport, _, server) = serve(&source).await;
+    let created = transport.convert_manifest("fresh").await.unwrap();
+    assert_eq!(created.id.get(), 31337);
+    assert!(created.pem.contains("PRIVATE KEY"));
+    assert!(transport.convert_manifest("spent").await.is_err());
+    server.abort();
+}
+
+// ---------------------------------------------------------------------------------------
+// Routes through the real router
+// ---------------------------------------------------------------------------------------
+
+const ORIGIN: &str = "http://127.0.0.1:3000";
+const DATABASE: &str = "OPEN_COMPLIANCE_COLLECTION_POLICY_TEST_DATABASE_URL";
+/// The fingerprint the collection policy tests share, so activating it never moves the
+/// generation another test of the same database holds.
+const POLICY_FINGERPRINT: [u8; 32] = [0x4a; 32];
+
+struct Harness {
+    pool: sqlx::PgPool,
+    state: AppState,
+    router: Router,
+    workspace: String,
+    operator: String,
+    server: tokio::task::JoinHandle<()>,
+}
+
+async fn session(
+    pool: &sqlx::PgPool,
+    policy: &AccessPolicy,
+    workspace: &str,
+    member: &str,
+    role: Role,
+) -> String {
+    let oidc = policy.oidc.as_ref().unwrap();
+    let mut tx = pool.begin().await.unwrap();
+    access::grant(&mut tx, workspace, member, role, None)
+        .await
+        .unwrap();
+    crate::oidc_store::link(&mut tx, workspace, member, &oidc.issuer, member)
+        .await
+        .unwrap();
+    let token = access::random_token().unwrap();
+    let digest = access::digest_token(&token).unwrap();
+    sqlx::query(
+        "INSERT INTO sessions (digest, workspace_id, member_id, authentication_method, identity_issuer,
+                               identity_subject, identity_acr, oidc_generation)
+         VALUES ($1, $2, $3, 'oidc', $4, $3, $5, $6)",
+    )
+    .bind(digest.as_slice())
+    .bind(workspace)
+    .bind(member)
+    .bind(&oidc.issuer)
+    .bind(&oidc.acr)
+    .bind(oidc.generation)
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+    policy.cookie(&token, 3600)[0]
+        .1
+        .to_str()
+        .unwrap()
+        .split(';')
+        .next()
+        .unwrap()
+        .to_owned()
+}
+
+async fn harness(source: &Synthetic) -> Harness {
+    let pool = sqlx::PgPool::connect(&std::env::var(DATABASE).unwrap())
+        .await
+        .unwrap();
+    sqlx::migrate!().run(&pool).await.unwrap();
+    let generation = crate::oidc_store::activate_policy(&pool, Some(&POLICY_FINGERPRINT), false)
+        .await
+        .unwrap()
+        .unwrap();
+    let mut policy = AccessPolicy::new(ORIGIN, false, false).unwrap();
+    policy.oidc = Some(OidcSessionPolicy {
+        issuer: "https://issuer.example.invalid".into(),
+        acr: "fixture-mfa".into(),
+        generation,
+    });
+    let (transport, credentials, server) = serve(source).await;
+    let workspace = access::random_token().unwrap();
+    sqlx::query("INSERT INTO workspaces (id) VALUES ($1) ON CONFLICT DO NOTHING")
+        .bind(&workspace)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let connection =
+        Connection::fixture_without_repository(workspace.clone(), credentials, transport);
+    let operator = session(&pool, &policy, &workspace, "operator", Role::Operator).await;
+    let state = AppState {
+        pool: pool.clone(),
+        evidence_store: None,
+        access: policy,
+        oidc: None,
+        github: Some(Arc::new(connection)),
+    };
+    let router = crate::app(state.clone(), FsPath::new("unused"));
+    // The repository is selected for the workspace, as #183's selection records it.
+    let scope_entry: i64 = sqlx::query_scalar(
+        "INSERT INTO program_scope_entries
+             (workspace_id, kind, name, description, created_by_member_id, request_id)
+         VALUES ($1, 'system', 'Payments platform', 'The services that move money', 'operator', 'scope-1')
+         RETURNING id",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let harness = Harness {
+        pool,
+        state,
+        router,
+        workspace,
+        operator,
+        server,
+    };
+    harness.select(scope_entry).await;
+    harness
+}
+
+async fn call(
+    router: &Router,
+    cookie: &str,
+    method: Method,
+    path: &str,
+    body: Option<Value>,
+) -> (StatusCode, Value) {
+    let mut request = Request::builder()
+        .method(method)
+        .uri(path)
+        .header(header::ORIGIN, ORIGIN)
+        .header(header::COOKIE, cookie);
+    let body = match body {
+        Some(body) => {
+            request = request.header(header::CONTENT_TYPE, "application/json");
+            Body::from(body.to_string())
+        }
+        None => Body::empty(),
+    };
+    let response = router
+        .clone()
+        .oneshot(request.body(body).unwrap())
+        .await
+        .unwrap();
+    let status = response.status();
+    let bytes = to_bytes(response.into_body(), 1024 * 1024).await.unwrap();
+    (
+        status,
+        serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+    )
+}
+
+impl Harness {
+    async fn select(&self, scope_entry: i64) {
+        // The synthetic installation lists one repository; the operator verifies and selects it.
+        sqlx::query(
+            "INSERT INTO github_repositories
+                 (workspace_id, installation_id, repository_id, full_name, accessible, archived,
+                  observed_at, decision, scope_entry_id, decided_by_member_id, decided_at, decided_name)
+             VALUES ($1, $2::numeric, $3::numeric, 'northwind/payments-api', true, false,
+                     statement_timestamp(), 'selected', $4, 'operator', statement_timestamp(),
+                     'northwind/payments-api')",
+        )
+        .bind(&self.workspace)
+        .bind(i64::try_from(INSTALLATION_ID).unwrap())
+        .bind(i64::try_from(REPOSITORY).unwrap())
+        .bind(scope_entry)
+        .execute(&self.pool)
+        .await
+        .unwrap();
+    }
+
+    async fn run_now(&self, cookie: &str, member: &str, workspace: &str) -> (StatusCode, Value) {
+        call(
+            &self.router,
+            cookie,
+            Method::POST,
+            "/api/connectors/github/tests/run",
+            Some(json!({"workspaceId": workspace, "memberId": member})),
+        )
+        .await
+    }
+}
+
+fn outcome_by_rule(target: &Value) -> BTreeMap<String, String> {
+    target["tests"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|test| {
+            (
+                test["ruleId"].as_str().unwrap().to_owned(),
+                test["outcome"].as_str().unwrap().to_owned(),
+            )
+        })
+        .collect()
+}
+
+#[tokio::test]
+#[ignore = "requires openssl and OPEN_COMPLIANCE_COLLECTION_POLICY_TEST_DATABASE_URL"]
+async fn run_now_records_every_test_per_selected_repository_and_names_missing_permissions() {
+    let source = Synthetic::new(&["metadata", "pull_requests", CONTENTS]);
+    let test = harness(&source).await;
+    let (status, before) = call(
+        &test.router,
+        &test.operator,
+        Method::GET,
+        "/api/connectors/github/tests",
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{before}");
+    assert_eq!(before["repositories"][0]["tests"], json!([]));
+    assert_eq!(before["lastRunAt"], Value::Null);
+
+    let (status, report) = test
+        .run_now(&test.operator, "operator", &test.workspace)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{report}");
+    let repository = &report["repositories"][0];
+    assert_eq!(repository["targetId"], REPOSITORY.to_string());
+    let outcomes = outcome_by_rule(repository);
+    assert_eq!(outcomes.len(), REPOSITORY_RULES.len());
+    assert_eq!(outcomes["github.production-branch-protected"], "passed");
+    assert_eq!(
+        outcomes["github.dependabot-alerts-enabled"],
+        "insufficient_evidence"
+    );
+    assert_eq!(report["organization"]["name"], "northwind");
+    let missing: Vec<&str> = report["missingPermissions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|item| item["permission"].as_str().unwrap())
+        .collect();
+    assert!(missing.contains(&ADMINISTRATION), "{report}");
+    let checks: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM connector_check_records WHERE workspace_id = $1 AND rule_id LIKE 'github.%' AND rule_id <> 'github.change-approval'",
+    )
+    .bind(&test.workspace)
+    .fetch_one(&test.pool)
+    .await
+    .unwrap();
+    assert_eq!(checks, i64::try_from(REPOSITORY_RULES.len() + 1).unwrap());
+
+    // Once the owner accepts the permission, the next run reads the settings.
+    source.with(|github| {
+        github
+            .accepted
+            .insert(ADMINISTRATION.to_owned(), "read".to_owned());
+        github
+            .accepted
+            .insert(ORGANIZATION_ADMINISTRATION.to_owned(), "read".to_owned());
+    });
+    let (status, report) = test
+        .run_now(&test.operator, "operator", &test.workspace)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{report}");
+    assert!(
+        outcome_by_rule(&report["repositories"][0])
+            .values()
+            .all(|outcome| outcome == "passed"),
+        "{report}"
+    );
+    assert_eq!(report["missingPermissions"], json!([]));
+    test.server.abort();
+}
+
+#[tokio::test]
+#[ignore = "requires openssl and OPEN_COMPLIANCE_COLLECTION_POLICY_TEST_DATABASE_URL"]
+async fn a_scheduled_job_runs_the_settings_tests_for_each_selected_repository() {
+    let source = Synthetic::new(&ALL);
+    let test = harness(&source).await;
+    let (status, body) = call(
+        &test.router,
+        &test.operator,
+        Method::POST,
+        "/api/connectors/github/schedule",
+        Some(json!({"workspaceId": test.workspace, "memberId": "operator", "intervalHours": 24, "enabled": true})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    sqlx::query(
+        "UPDATE github_check_schedules SET next_due_at = LEAST(next_due_at, statement_timestamp()), lease_expires_at = NULL
+         WHERE workspace_id = $1",
+    )
+    .bind(&test.workspace)
+    .execute(&test.pool)
+    .await
+    .unwrap();
+    let settings = github_schedule::settings().unwrap();
+    assert!(
+        github_schedule::run_once(&test.state, &settings)
+            .await
+            .unwrap()
+    );
+    let (status, report) = call(
+        &test.router,
+        &test.operator,
+        Method::GET,
+        "/api/connectors/github/tests",
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{report}");
+    assert_eq!(
+        outcome_by_rule(&report["repositories"][0]).len(),
+        REPOSITORY_RULES.len(),
+        "{report}"
+    );
+    assert_eq!(
+        outcome_by_rule(&report["organization"])["github.org-2fa-required"],
+        "passed"
+    );
+    test.server.abort();
+}
+
+#[tokio::test]
+#[ignore = "requires openssl and OPEN_COMPLIANCE_COLLECTION_POLICY_TEST_DATABASE_URL"]
+async fn only_operators_of_the_workspace_read_run_and_convert() {
+    let source = Synthetic::new(&ALL);
+    let test = harness(&source).await;
+    let foreign = access::random_token().unwrap();
+    sqlx::query("INSERT INTO workspaces (id) VALUES ($1)")
+        .bind(&foreign)
+        .execute(&test.pool)
+        .await
+        .unwrap();
+    let other = session(
+        &test.pool,
+        &test.state.access,
+        &foreign,
+        "other-operator",
+        Role::Operator,
+    )
+    .await;
+    // Another workspace's operator: the connection is not theirs to read or run.
+    let (status, _) = call(
+        &test.router,
+        &other,
+        Method::GET,
+        "/api/connectors/github/tests",
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let (status, _) = test
+        .run_now(&other, "other-operator", &test.workspace)
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let conversion = |workspace: &str, member: &str| json!({"workspaceId": workspace, "memberId": member, "code": "fresh"});
+    let (status, _) = call(
+        &test.router,
+        &other,
+        Method::POST,
+        "/api/connectors/github/app-manifest/conversions",
+        Some(conversion(&test.workspace, "other-operator")),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+
+    for (member, role, refused) in [
+        ("tester", Role::Tester, StatusCode::FORBIDDEN),
+        ("participant", Role::Participant, StatusCode::NOT_FOUND),
+    ] {
+        let cookie = session(
+            &test.pool,
+            &test.state.access,
+            &test.workspace,
+            member,
+            role,
+        )
+        .await;
+        for (method, path, body) in [
+            (Method::GET, "/api/connectors/github/tests", None),
+            (Method::GET, "/api/connectors/github/app-manifest", None),
+            (
+                Method::POST,
+                "/api/connectors/github/tests/run",
+                Some(json!({"workspaceId": test.workspace, "memberId": member})),
+            ),
+            (
+                Method::POST,
+                "/api/connectors/github/app-manifest/conversions",
+                Some(conversion(&test.workspace, member)),
+            ),
+        ] {
+            let (status, _) = call(&test.router, &cookie, method, path, body).await;
+            assert_eq!(status, refused, "{member} {path}");
+        }
+    }
+    // Without a session nothing is read.
+    let (status, _) = call(
+        &test.router,
+        "",
+        Method::GET,
+        "/api/connectors/github/tests",
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    // The operator acting for another member is refused.
+    let (status, _) = test
+        .run_now(&test.operator, "tester", &test.workspace)
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    // Nothing was recorded by any refused call.
+    let checks: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM connector_check_records WHERE workspace_id = ANY($1) AND rule_id <> 'github.change-approval'",
+    )
+    .bind(vec![test.workspace.clone(), foreign])
+    .fetch_one(&test.pool)
+    .await
+    .unwrap();
+    assert_eq!(checks, 0);
+
+    // The operator exchanges a code once; a malformed code never reaches GitHub.
+    let (status, created) = call(
+        &test.router,
+        &test.operator,
+        Method::POST,
+        "/api/connectors/github/app-manifest/conversions",
+        Some(conversion(&test.workspace, "operator")),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{created}");
+    assert_eq!(created["appId"], "31337");
+    let (status, _) = call(
+        &test.router,
+        &test.operator,
+        Method::POST,
+        "/api/connectors/github/app-manifest/conversions",
+        Some(json!({"workspaceId": test.workspace, "memberId": "operator", "code": "../app"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let (status, manifest) = call(
+        &test.router,
+        &test.operator,
+        Method::GET,
+        "/api/connectors/github/app-manifest",
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        manifest["manifest"]["hook_attributes"]["active"],
+        json!(false)
+    );
+    test.server.abort();
+}
+
+#[test]
+fn selected_repository_targets_use_the_immutable_id() {
+    let selected = SelectedRepository {
+        id: NonZeroU64::new(REPOSITORY).unwrap(),
+        full_name: "northwind/payments-api".to_owned(),
+    };
+    let evaluation = evaluate::unreadable(Gap::because(CoverageReason::SourceUnavailable));
+    let now = chrono::Utc::now();
+    let result = run::result(
+        rules::DEPENDABOT_ALERTS,
+        Target {
+            id: selected.id.to_string(),
+            name: selected.full_name.clone(),
+        },
+        evaluation,
+        now,
+        now,
+    );
+    assert_eq!(result.collection().target.id, "101");
+    assert_eq!(result.outcome(), Outcome::InsufficientEvidence);
+}

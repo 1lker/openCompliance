@@ -15,6 +15,7 @@ use crate::{
     connector_contract::{Provider, RuleIdentity, github, google},
     control_register::starter_controls::library::{self, Library, LibraryEntry},
     framework_packs::catalogue,
+    github_tests,
 };
 
 pub(crate) mod routes;
@@ -79,6 +80,15 @@ pub(crate) const SHIPPED: &[CatalogRule] = &[
             insufficient_when: "One or more selected accounts could not be read, for example because consent was withdrawn, a permission is missing or Google was unavailable.",
         }],
     },
+    github_tests::rules::CATALOG[0],
+    github_tests::rules::CATALOG[1],
+    github_tests::rules::CATALOG[2],
+    github_tests::rules::CATALOG[3],
+    github_tests::rules::CATALOG[4],
+    github_tests::rules::CATALOG[5],
+    github_tests::rules::CATALOG[6],
+    github_tests::rules::CATALOG[7],
+    github_tests::rules::CATALOG[8],
 ];
 
 /// A defect in catalog data, or a disagreement between the catalog and the starter control
@@ -188,15 +198,14 @@ pub(crate) fn validate(
         }
     }
     for entry in &library.entries {
-        let Some(rule) = entry.automated_rule.as_deref() else {
-            continue;
-        };
-        if find_version(rules, rule).is_none() {
-            problems.push(CatalogProblem::UnknownRule {
-                rule: rule.to_owned(),
-                entry: entry.id.clone(),
-                codes: entry_requirements(entry).iter().map(code).collect(),
-            });
+        for rule in entry.named_rules() {
+            if find_version(rules, rule).is_none() {
+                problems.push(CatalogProblem::UnknownRule {
+                    rule: rule.to_owned(),
+                    entry: entry.id.clone(),
+                    codes: entry_requirements(entry).iter().map(code).collect(),
+                });
+            }
         }
     }
     if problems.is_empty() {
@@ -301,12 +310,10 @@ impl CatalogRule {
         &self,
         library: &'a Library,
     ) -> impl Iterator<Item = &'a LibraryEntry> {
-        library.entries.iter().filter(|entry| {
-            entry
-                .automated_rule
-                .as_deref()
-                .is_some_and(|named| self.knows_version(named))
-        })
+        library
+            .entries
+            .iter()
+            .filter(|entry| entry.named_rules().any(|named| self.knows_version(named)))
     }
 
     /// The requirements the rule can support: the union of the codes of the starter library
