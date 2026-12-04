@@ -13,7 +13,9 @@ use crate::{
     audit_engagement::team_open,
     checks::CheckStatus,
     connector_contract::{CoverageReason, CoverageState, Provider, github, health::HealthState},
-    control_register::{LATEST_CONTROL_REVISION, ORIGINAL_DEFINITION, PAGE_SIZE},
+    control_register::{
+        LATEST_CONTROL_REVISION, ORIGINAL_DEFINITION, PAGE_SIZE, starter_controls::library::Library,
+    },
 };
 
 /// Whose results a catalog read may include.
@@ -206,6 +208,16 @@ pub(crate) struct IntendedControl {
     rule_version: String,
 }
 
+/// A starter library entry that names the rule: adopting it gives the workspace a control
+/// the rule is meant to evidence.
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = TestStarterControl)]
+pub(crate) struct StarterControl {
+    entry_id: String,
+    title: String,
+}
+
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[schema(as = TestRuleDetail)]
@@ -219,6 +231,8 @@ pub(crate) struct RuleDetail {
     controls: Vec<PinnedControl>,
     /// Controls whose current revision names this rule, whether or not it has run.
     intended_controls: Vec<IntendedControl>,
+    /// Starter library entries that name this rule, which give intended controls once adopted.
+    starter_controls: Vec<StarterControl>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) access: Option<Member>,
 }
@@ -412,7 +426,12 @@ async fn latest_results(
     .await
 }
 
-fn entry(catalog_rule: &CatalogRule, sources: &Sources, scopes: Vec<ScopeState>) -> CatalogEntry {
+fn entry(
+    catalog_rule: &CatalogRule,
+    library: &'static Library,
+    sources: &Sources,
+    scopes: Vec<ScopeState>,
+) -> CatalogEntry {
     let provider = catalog_rule.provider();
     let connector_health = sources.health(provider);
     let state = if connector_health == HealthState::NotConfigured {
@@ -435,7 +454,7 @@ fn entry(catalog_rule: &CatalogRule, sources: &Sources, scopes: Vec<ScopeState>)
         resource_scope: catalog_rule.resource_scope,
         cadence,
         requirements: catalog_rule
-            .requirements
+            .requirements(library)
             .iter()
             .filter_map(|requirement| {
                 let (framework_name, title) = requirement_names(requirement)?;
@@ -463,6 +482,7 @@ pub(crate) async fn catalog(
     viewer: Viewer<'_>,
     sources: &Sources,
     rules: &[CatalogRule],
+    library: &'static Library,
 ) -> Result<Catalog, sqlx::Error> {
     let mut by_rule: BTreeMap<String, Vec<ResultRow>> = BTreeMap::new();
     for row in latest_results(connection, viewer, None).await? {
@@ -480,7 +500,7 @@ pub(crate) async fn catalog(
         if viewer.reviewer.is_some() && !recorded && scopes.is_empty() {
             continue;
         }
-        entries.push(entry(catalog_rule, sources, scopes));
+        entries.push(entry(catalog_rule, library, sources, scopes));
     }
     let unknown = by_rule
         .into_iter()
@@ -558,12 +578,14 @@ impl From<sqlx::Error> for DetailError {
 }
 
 /// One rule's entry, a page of its visible runs newest first, and, for operators,
-/// the controls that pin one of its checks.
+/// the controls that pin one of its checks, the controls that name it and the starter
+/// entries that would add one.
 pub(crate) async fn rule(
     connection: &mut PgConnection,
     viewer: Viewer<'_>,
     sources: &Sources,
     rules: &[CatalogRule],
+    library: &'static Library,
     rule_id: &str,
     after: Option<&str>,
 ) -> Result<RuleDetail, DetailError> {
@@ -661,17 +683,28 @@ pub(crate) async fn rule(
         .fetch_all(&mut *connection)
         .await?
     };
-    let intended_controls = if viewer.reviewer.is_some() {
-        Vec::new()
+    let (intended_controls, starter_controls) = if viewer.reviewer.is_some() {
+        (Vec::new(), Vec::new())
     } else {
-        intended_controls(connection, viewer, catalog_rule).await?
+        let starter_controls = catalog_rule
+            .starter_entries(library)
+            .map(|entry| StarterControl {
+                entry_id: entry.id.clone(),
+                title: entry.title.clone(),
+            })
+            .collect();
+        (
+            intended_controls(connection, viewer, catalog_rule).await?,
+            starter_controls,
+        )
     };
     Ok(RuleDetail {
-        entry: entry(catalog_rule, sources, scopes),
+        entry: entry(catalog_rule, library, sources, scopes),
         runs,
         next_after: next_after.flatten(),
         controls,
         intended_controls,
+        starter_controls,
         access: None,
     })
 }

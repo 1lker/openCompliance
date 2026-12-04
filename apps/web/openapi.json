@@ -15701,7 +15701,7 @@
         ],
         "responses": {
           "200": {
-            "description": "The rule's entry, its runs newest first and the controls that pin it",
+            "description": "The rule's entry, its runs newest first, the controls that pin it and name it, and the starter controls that name it",
             "content": {
               "application/json": {
                 "schema": {
@@ -31021,7 +31021,8 @@
           "entry",
           "runs",
           "controls",
-          "intendedControls"
+          "intendedControls",
+          "starterControls"
         ],
         "properties": {
           "access": {
@@ -31063,6 +31064,13 @@
             "items": {
               "$ref": "#/components/schemas/TestRun"
             }
+          },
+          "starterControls": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TestStarterControl"
+            },
+            "description": "Starter library entries that name this rule, which give intended controls once adopted."
           }
         }
       },
@@ -31228,6 +31236,22 @@
           "versionKnown": {
             "type": "boolean",
             "description": "False when the result names a version this release does not describe."
+          }
+        }
+      },
+      "TestStarterControl": {
+        "type": "object",
+        "description": "A starter library entry that names the rule: adopting it gives the workspace a control\nthe rule is meant to evidence.",
+        "required": [
+          "entryId",
+          "title"
+        ],
+        "properties": {
+          "entryId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
           }
         }
       },

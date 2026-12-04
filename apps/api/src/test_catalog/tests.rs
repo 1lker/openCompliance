@@ -1,4 +1,4 @@
-use std::{num::NonZeroU64, path::Path, process::Command, sync::Arc};
+use std::{collections::BTreeSet, num::NonZeroU64, path::Path, process::Command, sync::Arc};
 
 use axum::{
     Extension, Router,
@@ -13,7 +13,7 @@ use tower::ServiceExt;
 use url::Url;
 
 use super::{
-    CatalogProblem, CatalogRule, RequirementRef, RuleVersion, SHIPPED, ensure_valid, validate,
+    CatalogProblem, RuleVersion, SHIPPED, ensure_valid, startup_check, validate,
     view::{self, Sources, Viewer},
 };
 use crate::{
@@ -25,6 +25,7 @@ use crate::{
         health::{self, HealthChange, HealthState},
         store,
     },
+    control_register::starter_controls::library::{self, Library, LibraryEntry},
     github_approval,
     github_routes::Connection,
     github_transport::{AppCredentials, GitHubTransport},
@@ -35,6 +36,8 @@ const ORIGIN: &str = "http://127.0.0.1:3000";
 const GITHUB: &str = "github.change-approval";
 const GOOGLE: &str = "google-workspace.selected-super-admin-2sv";
 const DIGEST: &str = "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+const SOC2: (&str, &str) = ("aicpa-soc2-security", "2017");
+const GDPR: (&str, &str) = ("eu-gdpr", "2016-679");
 
 const RETIRED: RuleIdentity = RuleIdentity {
     id: "github.retired-branch-protection",
@@ -320,7 +323,8 @@ async fn select_for_reviewer(pool: &PgPool, workspace: &str, reviewer: &str, che
     .unwrap();
 }
 
-async fn pin_to_control(pool: &PgPool, workspace: &str, check_id: &str) -> String {
+/// Pins `check_id` to revision 1 of `control`.
+async fn pin(pool: &PgPool, workspace: &str, control: i64, check_id: &str) {
     sqlx::query(
         "INSERT INTO review_evidence_receipts (workspace_id, check_id, evidence_revision_digest, evidence)
          VALUES ($1, $2, $3, '{}') ON CONFLICT DO NOTHING",
@@ -329,19 +333,6 @@ async fn pin_to_control(pool: &PgPool, workspace: &str, check_id: &str) -> Strin
     .bind(check_id)
     .bind(DIGEST)
     .execute(pool)
-    .await
-    .unwrap();
-    let control: i64 = sqlx::query_scalar(
-        "INSERT INTO program_controls
-             (workspace_id, title, objective, scope, owner_member_id, applicability,
-              next_review_on, created_by_member_id, request_id)
-         VALUES ($1, 'Independent change approval', 'Every production change is approved by a second person.',
-                 'Payments API', 'operator', 'applicable', '2027-03-01', 'operator', $2)
-         RETURNING id",
-    )
-    .bind(workspace)
-    .bind(access::random_token().unwrap())
-    .fetch_one(pool)
     .await
     .unwrap();
     sqlx::query(
@@ -358,7 +349,101 @@ async fn pin_to_control(pool: &PgPool, workspace: &str, check_id: &str) -> Strin
     .execute(pool)
     .await
     .unwrap();
+}
+
+async fn pin_to_control(pool: &PgPool, workspace: &str, check_id: &str) -> String {
+    let control: i64 = sqlx::query_scalar(
+        "INSERT INTO program_controls
+             (workspace_id, title, objective, scope, owner_member_id, applicability,
+              next_review_on, created_by_member_id, request_id)
+         VALUES ($1, 'Independent change approval', 'Every production change is approved by a second person.',
+                 'Payments API', 'operator', 'applicable', '2027-03-01', 'operator', $2)
+         RETURNING id",
+    )
+    .bind(workspace)
+    .bind(access::random_token().unwrap())
+    .fetch_one(pool)
+    .await
+    .unwrap();
+    pin(pool, workspace, control, check_id).await;
     control.to_string()
+}
+
+async fn post(app: &Router, path: &str, cookie: &str, body: Value) -> (StatusCode, Value) {
+    let response = app
+        .clone()
+        .oneshot(
+            Request::post(path)
+                .header(header::ORIGIN, ORIGIN)
+                .header(header::CONTENT_TYPE, "application/json")
+                .header(header::COOKIE, cookie)
+                .body(Body::from(body.to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let status = response.status();
+    let bytes = to_bytes(response.into_body(), 1024 * 1024).await.unwrap();
+    (
+        status,
+        serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+    )
+}
+
+fn shipped_library() -> &'static Library {
+    library::require_valid().unwrap()
+}
+
+/// The library entry that names `rule` as its automated test.
+fn naming_entry<'a>(library: &'a Library, rule: &str) -> &'a LibraryEntry {
+    library
+        .entries
+        .iter()
+        .find(|entry| entry.automated_rule.as_deref() == Some(rule))
+        .unwrap()
+}
+
+fn naming_entry_mut<'a>(library: &'a mut Library, rule: &str) -> &'a mut LibraryEntry {
+    library
+        .entries
+        .iter_mut()
+        .find(|entry| entry.automated_rule.as_deref() == Some(rule))
+        .unwrap()
+}
+
+/// Every `(framework, edition, code)` the library entries naming `rule` map to.
+fn library_codes(library: &Library, rule: &str) -> BTreeSet<(String, String, String)> {
+    library
+        .entries
+        .iter()
+        .filter(|entry| entry.automated_rule.as_deref() == Some(rule))
+        .flat_map(|entry| &entry.mappings)
+        .flat_map(|mapping| {
+            mapping.requirements.iter().map(|code| {
+                (
+                    mapping.framework.clone(),
+                    mapping.edition.clone(),
+                    code.clone(),
+                )
+            })
+        })
+        .collect()
+}
+
+/// The `(framework, edition, code)` triples a catalog entry lists.
+fn listed_codes(entry: &Value) -> BTreeSet<(String, String, String)> {
+    entry["requirements"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|requirement| {
+            (
+                requirement["framework"].as_str().unwrap().to_owned(),
+                requirement["edition"].as_str().unwrap().to_owned(),
+                requirement["identifier"].as_str().unwrap().to_owned(),
+            )
+        })
+        .collect()
 }
 
 /// A control created through the register API that names `rule` as its automated test, or one
@@ -402,32 +487,116 @@ async fn create_control(
 
 #[test]
 fn shipped_catalog_is_valid() {
-    assert_eq!(validate(SHIPPED), Ok(()));
+    assert_eq!(validate(SHIPPED, shipped_library()), Ok(()));
     assert!(ensure_valid(SHIPPED).is_ok());
 }
 
 #[test]
-fn catalog_naming_an_unknown_requirement_refuses_to_start() {
-    let mut rules: Vec<CatalogRule> = SHIPPED.to_vec();
-    rules[0].requirements = &[RequirementRef {
-        framework: "aicpa-soc2-security",
-        edition: "2017",
-        identifier: "CC99.9",
-    }];
-    assert!(matches!(
-        validate(&rules).unwrap_err().as_slice(),
-        [CatalogProblem::UnknownRequirement {
-            identifier: "CC99.9",
-            ..
-        }]
-    ));
-    assert!(ensure_valid(&rules).is_err());
+fn each_rule_supports_the_union_of_the_codes_of_the_library_entries_that_name_it() {
+    let shipped = shipped_library();
+    for rule in SHIPPED {
+        let derived: Vec<(String, String, String)> = rule
+            .requirements(shipped)
+            .iter()
+            .map(|requirement| {
+                (
+                    requirement.framework.to_owned(),
+                    requirement.edition.to_owned(),
+                    requirement.identifier.to_owned(),
+                )
+            })
+            .collect();
+        let unique: BTreeSet<_> = derived.iter().cloned().collect();
+        assert_eq!(unique.len(), derived.len(), "{}", rule.rule.id);
+        assert_eq!(unique, library_codes(shipped, rule.rule.version));
+    }
+    let google = SHIPPED.iter().find(|rule| rule.rule.id == GOOGLE).unwrap();
+    assert!(google.requirements(shipped).iter().any(|requirement| {
+        (requirement.framework, requirement.edition) == GDPR && requirement.identifier == "ART-32"
+    }));
+
+    // A second entry naming the rule adds its codes once.
+    let mut library = shipped.clone();
+    let mut second = naming_entry(&library, github::RULE.version).clone();
+    second.id = "change-approval-second".into();
+    second.mappings[0].requirements = vec!["CC8.1".into(), "CC3.1".into()];
+    library.entries.push(second);
+    let github = SHIPPED.iter().find(|rule| rule.rule.id == GITHUB).unwrap();
+    let codes: Vec<&str> = github
+        .requirements(&library)
+        .iter()
+        .filter(|requirement| (requirement.framework, requirement.edition) == SOC2)
+        .map(|requirement| requirement.identifier)
+        .collect();
+    assert_eq!(codes.iter().filter(|code| **code == "CC8.1").count(), 1);
+    assert!(codes.contains(&"CC3.1"));
+    assert_eq!(validate(SHIPPED, &library), Ok(()));
+}
+
+#[test]
+fn a_catalog_that_disagrees_with_the_library_refuses_to_start_naming_the_rule_and_codes() {
+    // A library entry names a rule version the catalog does not describe.
+    let mut library = shipped_library().clone();
+    naming_entry_mut(&mut library, github::RULE.version).automated_rule =
+        Some("github.change-approval@9".into());
+    let problems = validate(SHIPPED, &library).unwrap_err();
+    let unknown = problems
+        .iter()
+        .find_map(|problem| match problem {
+            CatalogProblem::UnknownRule { rule, codes, .. } => Some((rule, codes)),
+            _ => None,
+        })
+        .unwrap();
+    assert_eq!(unknown.0, "github.change-approval@9");
+    assert!(
+        unknown
+            .1
+            .contains(&"aicpa-soc2-security/2017 CC8.1".to_owned())
+    );
+    // The catalog rule it used to name is now named by no entry.
+    assert!(problems.contains(&CatalogProblem::UnnamedRule(GITHUB)));
+    let refused = startup_check(SHIPPED, &library).unwrap_err().to_string();
+    for named in [
+        "github.change-approval@9",
+        GITHUB,
+        "aicpa-soc2-security/2017 CC8.1",
+    ] {
+        assert!(refused.contains(named), "{named}: {refused}");
+    }
+
+    // A catalog rule no library entry names.
+    let mut library = shipped_library().clone();
+    naming_entry_mut(&mut library, google::RULE.version).automated_rule = None;
+    assert_eq!(
+        validate(SHIPPED, &library),
+        Err(vec![CatalogProblem::UnnamedRule(GOOGLE)])
+    );
+    assert!(startup_check(SHIPPED, &library).is_err());
+
+    // A code the library gives a rule that no shipped pack has.
+    let mut library = shipped_library().clone();
+    let entry = naming_entry_mut(&mut library, google::RULE.version);
+    let gdpr = entry
+        .mappings
+        .iter_mut()
+        .find(|mapping| (mapping.framework.as_str(), mapping.edition.as_str()) == GDPR)
+        .unwrap();
+    gdpr.requirements.push("ART-99".into());
+    assert_eq!(
+        validate(SHIPPED, &library),
+        Err(vec![CatalogProblem::UnknownRequirement {
+            rule: GOOGLE,
+            codes: vec!["eu-gdpr/2016-679 ART-99".into()],
+        }])
+    );
+    let refused = startup_check(SHIPPED, &library).unwrap_err().to_string();
+    assert!(refused.contains(GOOGLE) && refused.contains("eu-gdpr/2016-679 ART-99"));
 
     let mut stale = SHIPPED.to_vec();
     stale[1].versions = &[];
-    assert!(ensure_valid(&stale).is_err());
-    let duplicate = [SHIPPED[0], SHIPPED[0]];
-    assert!(ensure_valid(&duplicate).is_err());
+    assert!(startup_check(&stale, shipped_library()).is_err());
+    let duplicate = [SHIPPED[0], SHIPPED[0], SHIPPED[1]];
+    assert!(startup_check(&duplicate, shipped_library()).is_err());
 }
 
 #[tokio::test]
@@ -467,8 +636,10 @@ async fn every_shipped_rule_appears_once_with_version_permissions_scope_cadence_
         assert!(!listed["permissions"].as_array().unwrap().is_empty());
         assert!(!listed["resourceScope"].as_str().unwrap().is_empty());
         assert_eq!(
-            listed["requirements"].as_array().unwrap().len(),
-            shipped.requirements.len()
+            listed_codes(listed),
+            library_codes(shipped_library(), shipped.rule.version),
+            "{}",
+            shipped.rule.id
         );
         for requirement in listed["requirements"].as_array().unwrap() {
             assert!(!requirement["title"].as_str().unwrap().is_empty());
@@ -941,7 +1112,7 @@ async fn older_result_keeps_its_version_and_conditions_after_a_rule_version_chan
     let versions: &'static [RuleVersion] = Box::leak(Box::new([NEXT, SHIPPED[0].versions[0]]));
     changed.versions = versions;
     let rules = [changed, SHIPPED[1]];
-    assert_eq!(validate(&rules), Ok(()));
+    assert_eq!(validate(&rules, shipped_library()), Ok(()));
 
     let mut connection = pool.acquire().await.unwrap();
     let detail = view::rule(
@@ -955,6 +1126,7 @@ async fn older_result_keeps_its_version_and_conditions_after_a_rule_version_chan
             github_interval_hours: None,
         },
         &rules,
+        shipped_library(),
         GITHUB,
         None,
     )
@@ -1277,6 +1449,7 @@ async fn a_rule_lists_the_controls_that_name_it_apart_from_those_that_pin_it_and
     let (status, detail) = get(&app, &format!("/api/test-catalog/{GITHUB}"), &reviewer).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(detail["intendedControls"], json!([]));
+    assert_eq!(detail["starterControls"], json!([]));
 
     // The connector state is the one the catalog entry already carries, never a pass.
     let (_, catalog) = get(&app, "/api/test-catalog", &operator).await;
@@ -1291,5 +1464,111 @@ async fn a_rule_lists_the_controls_that_name_it_apart_from_those_that_pin_it_and
     assert_eq!(
         other_detail["intendedControls"].as_array().unwrap().len(),
         1
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn adopted_starter_controls_are_each_rules_intended_controls_apart_from_pinned_ones() {
+    let pool = database().await;
+    let workspace = access::random_token().unwrap();
+    let app = app(&pool, Some(&workspace));
+    let operator = sign_in(&pool, &app, &workspace, "operator", Role::Operator).await;
+    let shipped = shipped_library();
+    let rules = [
+        (GITHUB, github::RULE.version),
+        (GOOGLE, google::RULE.version),
+    ];
+
+    // Before adoption each rule names the starter entries that would give it a control.
+    for (rule, version) in rules {
+        let (status, detail) = get(&app, &format!("/api/test-catalog/{rule}"), &operator).await;
+        assert_eq!(status, StatusCode::OK, "{detail}");
+        assert_eq!(detail["intendedControls"], json!([]));
+        let entry = naming_entry(shipped, version);
+        assert_eq!(
+            detail["starterControls"],
+            json!([{"entryId": entry.id, "title": entry.title}])
+        );
+    }
+
+    // Every catalog entry lists exactly the codes of the library entries that name it.
+    let (_, catalog) = get(&app, "/api/test-catalog", &operator).await;
+    for (rule, version) in rules {
+        assert_eq!(
+            listed_codes(entry(&catalog, rule)),
+            library_codes(shipped, version),
+            "{rule}"
+        );
+    }
+    assert!(listed_codes(entry(&catalog, GOOGLE)).contains(&(
+        GDPR.0.to_owned(),
+        GDPR.1.to_owned(),
+        "ART-32".to_owned()
+    )));
+
+    let (status, body) = post(
+        &app,
+        &format!("/api/framework-packs/shipped/{}/{}/activation", SOC2.0, SOC2.1),
+        &operator,
+        json!({"workspaceId": workspace, "memberId": "operator", "requestId": "activate-soc2", "active": true}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let entries: Vec<&str> = rules
+        .iter()
+        .map(|(_, version)| naming_entry(shipped, version).id.as_str())
+        .collect();
+    let (status, body) = post(
+        &app,
+        "/api/starter-controls/adoptions",
+        &operator,
+        json!({
+            "workspaceId": workspace, "memberId": "operator", "requestId": "adopt-automated",
+            "libraryVersion": shipped.version,
+            "packs": [{"framework": SOC2.0, "edition": SOC2.1}],
+            "entryIds": entries, "ownerMemberId": "operator"
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+
+    // With the starter set adopted and nothing pinned, each rule lists its adopted control.
+    let mut adopted = Vec::new();
+    for (rule, version) in rules {
+        let (_, detail) = get(&app, &format!("/api/test-catalog/{rule}"), &operator).await;
+        let intended = detail["intendedControls"].as_array().unwrap();
+        assert_eq!(intended.len(), 1, "{rule}");
+        assert_eq!(
+            intended[0]["title"],
+            naming_entry(shipped, version).title.as_str()
+        );
+        assert_eq!(intended[0]["ruleVersion"], version);
+        assert_eq!(detail["controls"], json!([]), "{rule}");
+        adopted.push(intended[0]["controlId"].as_str().unwrap().to_owned());
+    }
+
+    // A pinned result shows the control as pinned, and it stays an intended control too.
+    let check = record_github(
+        &pool,
+        &workspace,
+        12,
+        "2026-11-20T09:00:00Z",
+        github_approval::Outcome::Passed,
+    )
+    .await;
+    pin(&pool, &workspace, adopted[0].parse().unwrap(), &check).await;
+    let (_, detail) = get(&app, &format!("/api/test-catalog/{GITHUB}"), &operator).await;
+    assert_eq!(detail["controls"][0]["controlId"], adopted[0].as_str());
+    assert_eq!(detail["controls"][0]["checkId"], check.as_str());
+    assert_eq!(
+        detail["intendedControls"][0]["controlId"],
+        adopted[0].as_str()
+    );
+    let (_, detail) = get(&app, &format!("/api/test-catalog/{GOOGLE}"), &operator).await;
+    assert_eq!(detail["controls"], json!([]));
+    assert_eq!(
+        detail["intendedControls"][0]["controlId"],
+        adopted[1].as_str()
     );
 }

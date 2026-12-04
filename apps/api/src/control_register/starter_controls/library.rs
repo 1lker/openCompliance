@@ -11,8 +11,6 @@ use axum::http::StatusCode;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
-use open_compliance_api::google_workspace;
-
 use crate::{
     ApiFailure, api_error,
     control_register::{
@@ -21,19 +19,18 @@ use crate::{
         text,
     },
     framework_packs::{catalogue, format::ValidPack},
-    github_approval,
+    test_catalog,
 };
 
 const SHIPPED: &str = include_str!("../../../starter-controls/library.json");
 const FORMAT_VERSION: u32 = 1;
 const ENTRY_ID_MAX: usize = 64;
 
-/// Automated rules the product ships, by the identifier their check results carry.
-fn shipped_rules() -> [&'static str; 2] {
-    [
-        github_approval::RULE_VERSION,
-        google_workspace::RULE_VERSION,
-    ]
+/// Whether the identifier names the version a shipped test catalog rule runs now.
+fn shipped_rule(identifier: &str) -> bool {
+    test_catalog::SHIPPED
+        .iter()
+        .any(|entry| entry.rule.version == identifier)
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize, ToSchema)]
@@ -159,13 +156,13 @@ fn loaded() -> &'static Result<Library, Vec<String>> {
 
 /// Validates the shipped library before the server starts, so an invalid library stops
 /// startup instead of serving an empty or partial set.
-pub(crate) fn require_valid() -> io::Result<()> {
+pub(crate) fn require_valid() -> io::Result<&'static Library> {
     startup_check(loaded())
 }
 
-fn startup_check(loaded: &Result<Library, Vec<String>>) -> io::Result<()> {
+fn startup_check(loaded: &Result<Library, Vec<String>>) -> io::Result<&Library> {
     match loaded {
-        Ok(_) => Ok(()),
+        Ok(library) => Ok(library),
         Err(problems) => Err(io::Error::other(format!(
             "The shipped starter control library failed validation: {}",
             problems.join("; ")
@@ -235,8 +232,7 @@ pub(crate) fn validate(mut library: Library, packs: &[ValidPack]) -> Result<Libr
             }
         }
         match (&entry.automated_rule, entry.evidence_type) {
-            (Some(rule), EvidenceType::AutomatedRule)
-                if shipped_rules().contains(&rule.as_str()) => {}
+            (Some(rule), EvidenceType::AutomatedRule) if shipped_rule(rule) => {}
             (None, evidence) if evidence != EvidenceType::AutomatedRule => {}
             _ => problems.push(format!(
                 "{id}: automated rule does not match a shipped rule"
@@ -364,7 +360,11 @@ mod tests {
             .iter()
             .filter_map(|entry| entry.automated_rule.as_deref())
             .collect();
-        assert_eq!(named, HashSet::from(shipped_rules()));
+        let shipped: HashSet<&str> = test_catalog::SHIPPED
+            .iter()
+            .map(|entry| entry.rule.version)
+            .collect();
+        assert_eq!(named, shipped);
         let mut broken = library.clone();
         let entry = broken
             .entries

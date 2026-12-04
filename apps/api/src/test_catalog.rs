@@ -1,16 +1,19 @@
 //! Versioned catalog of the rules connectors run, shipped with the release.
 //!
-//! Each entry describes one rule in plain language, the provider permissions and
-//! resource scope it needs, and the framework requirements it can support. The
-//! catalog is validated against the shipped framework packs when the API starts.
+//! Each entry describes one rule in plain language and the provider permissions and
+//! resource scope it needs. The framework requirements a rule can support and the
+//! controls it is meant for come from the starter control library entries that name
+//! it, so the catalog, the library and the framework views read one source. The API
+//! refuses to start when the catalog and the library disagree.
 
-use std::{collections::HashSet, io};
+use std::{collections::HashSet, fmt, io};
 
 use serde::Serialize;
 use utoipa::ToSchema;
 
 use crate::{
     connector_contract::{Provider, RuleIdentity, github, google},
+    control_register::starter_controls::library::{self, Library, LibraryEntry},
     framework_packs::catalogue,
 };
 
@@ -32,12 +35,13 @@ pub(crate) struct RuleVersion {
     pub(crate) insufficient_when: &'static str,
 }
 
-/// A shipped framework requirement the rule can provide evidence for.
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct RequirementRef {
-    pub(crate) framework: &'static str,
-    pub(crate) edition: &'static str,
-    pub(crate) identifier: &'static str,
+/// A framework requirement the rule can provide evidence for, as a starter library entry
+/// that names the rule maps it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct RequirementRef<'a> {
+    pub(crate) framework: &'a str,
+    pub(crate) edition: &'a str,
+    pub(crate) identifier: &'a str,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -45,24 +49,9 @@ pub(crate) struct CatalogRule {
     pub(crate) rule: RuleIdentity,
     pub(crate) resource_scope: &'static str,
     pub(crate) how_to_fix: &'static str,
-    pub(crate) requirements: &'static [RequirementRef],
     /// Newest first. The first entry is the version this release runs; earlier
     /// entries stay so results recorded under them keep their conditions.
     pub(crate) versions: &'static [RuleVersion],
-}
-
-const SOC2: (&str, &str) = ("aicpa-soc2-security", "2017");
-const ISO27001: (&str, &str) = ("iso-iec-27001", "2022");
-
-const fn requirement(
-    pack: (&'static str, &'static str),
-    identifier: &'static str,
-) -> RequirementRef {
-    RequirementRef {
-        framework: pack.0,
-        edition: pack.1,
-        identifier,
-    }
 }
 
 pub(crate) const SHIPPED: &[CatalogRule] = &[
@@ -70,7 +59,6 @@ pub(crate) const SHIPPED: &[CatalogRule] = &[
         rule: github::RULE,
         resource_scope: "Merged pull requests in the repository the GitHub connection is set up for.",
         how_to_fix: "Require an approving review from someone other than the author before merging, and ask for a new review after pushing more changes. When evidence is insufficient, give the GitHub App read access to pull requests and run the check again.",
-        requirements: &[requirement(SOC2, "CC8.1"), requirement(ISO27001, "A.8.32")],
         versions: &[RuleVersion {
             version: github::RULE.version,
             checks: "Every merged pull request was approved by someone other than its author, on its final changes, before it was merged.",
@@ -83,11 +71,6 @@ pub(crate) const SHIPPED: &[CatalogRule] = &[
         rule: google::RULE,
         resource_scope: "The super admin accounts selected in the connected Google Workspace tenant.",
         how_to_fix: "Turn on 2-Step Verification for each listed account and enforce it in the Google Admin console. When evidence is insufficient, reconnect Google Workspace with read access to users and run the check again.",
-        requirements: &[
-            requirement(SOC2, "CC6.1"),
-            requirement(ISO27001, "A.8.2"),
-            requirement(ISO27001, "A.8.5"),
-        ],
         versions: &[RuleVersion {
             version: google::RULE.version,
             checks: "Every selected super admin account is active, enrolled in 2-Step Verification and has it enforced.",
@@ -98,22 +81,76 @@ pub(crate) const SHIPPED: &[CatalogRule] = &[
     },
 ];
 
-/// A defect in catalog data. Any problem stops the API from starting.
+/// A defect in catalog data, or a disagreement between the catalog and the starter control
+/// library. Any problem stops the API from starting.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum CatalogProblem {
     DuplicateRule(&'static str),
     MissingVersion(&'static str),
     CurrentVersionMismatch(&'static str),
     DuplicateVersion(&'static str),
+    /// A library entry names a rule version the catalog does not describe, so its codes
+    /// reach no catalog rule.
+    UnknownRule {
+        rule: String,
+        entry: String,
+        codes: Vec<String>,
+    },
+    /// No library entry names the rule, so it would list no requirement and no intended
+    /// control.
+    UnnamedRule(&'static str),
+    /// A code a library entry gives the rule is not a requirement of a shipped pack.
     UnknownRequirement {
         rule: &'static str,
-        framework: &'static str,
-        edition: &'static str,
-        identifier: &'static str,
+        codes: Vec<String>,
     },
 }
 
-pub(crate) fn validate(rules: &[CatalogRule]) -> Result<(), Vec<CatalogProblem>> {
+/// One code as `framework/edition identifier`, the form startup errors name codes in.
+fn code(requirement: &RequirementRef) -> String {
+    format!(
+        "{}/{} {}",
+        requirement.framework, requirement.edition, requirement.identifier
+    )
+}
+
+impl fmt::Display for CatalogProblem {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::DuplicateRule(rule) => write!(formatter, "{rule} is listed twice"),
+            Self::MissingVersion(rule) => write!(formatter, "{rule} describes no version"),
+            Self::CurrentVersionMismatch(rule) => {
+                write!(
+                    formatter,
+                    "{rule} does not describe the version it runs first"
+                )
+            }
+            Self::DuplicateVersion(version) => write!(formatter, "{version} is described twice"),
+            Self::UnknownRule { rule, entry, codes } => write!(
+                formatter,
+                "starter entry {entry} names {rule}, which the test catalog does not describe, for {}",
+                codes.join(", ")
+            ),
+            Self::UnnamedRule(rule) => write!(
+                formatter,
+                "{rule} is named by no starter entry, so it supports no requirement"
+            ),
+            Self::UnknownRequirement { rule, codes } => write!(
+                formatter,
+                "{rule} is mapped to {}, which no shipped framework pack has",
+                codes.join(", ")
+            ),
+        }
+    }
+}
+
+/// Checks the catalog on its own and against the starter control library: every rule the
+/// library names is in the catalog, every catalog rule is named by at least one library
+/// entry, and every code a rule gets from the library is a requirement of a shipped pack.
+pub(crate) fn validate(
+    rules: &[CatalogRule],
+    library: &Library,
+) -> Result<(), Vec<CatalogProblem>> {
     let mut problems = Vec::new();
     let mut seen = HashSet::new();
     for entry in rules {
@@ -134,15 +171,32 @@ pub(crate) fn validate(rules: &[CatalogRule]) -> Result<(), Vec<CatalogProblem>>
                 problems.push(CatalogProblem::DuplicateVersion(version.version));
             }
         }
-        for requirement in entry.requirements {
-            if requirement_names(requirement).is_none() {
-                problems.push(CatalogProblem::UnknownRequirement {
-                    rule: id,
-                    framework: requirement.framework,
-                    edition: requirement.edition,
-                    identifier: requirement.identifier,
-                });
-            }
+        if entry.starter_entries(library).next().is_none() {
+            problems.push(CatalogProblem::UnnamedRule(id));
+        }
+        let unknown: Vec<String> = entry
+            .requirements(library)
+            .iter()
+            .filter(|requirement| requirement_names(requirement).is_none())
+            .map(code)
+            .collect();
+        if !unknown.is_empty() {
+            problems.push(CatalogProblem::UnknownRequirement {
+                rule: id,
+                codes: unknown,
+            });
+        }
+    }
+    for entry in &library.entries {
+        let Some(rule) = entry.automated_rule.as_deref() else {
+            continue;
+        };
+        if find_version(rules, rule).is_none() {
+            problems.push(CatalogProblem::UnknownRule {
+                rule: rule.to_owned(),
+                entry: entry.id.clone(),
+                codes: entry_requirements(entry).iter().map(code).collect(),
+            });
         }
     }
     if problems.is_empty() {
@@ -152,15 +206,42 @@ pub(crate) fn validate(rules: &[CatalogRule]) -> Result<(), Vec<CatalogProblem>>
     }
 }
 
-/// Refuses to start with a catalog that names an unknown requirement or version.
+/// Refuses to start with a catalog that names an unknown requirement or version, or that
+/// disagrees with the shipped starter control library.
 pub(crate) fn ensure_valid(rules: &[CatalogRule]) -> io::Result<()> {
-    validate(rules).map_err(|problems| {
-        io::Error::other(format!("The shipped test catalog is invalid: {problems:?}"))
+    startup_check(rules, library::require_valid()?)
+}
+
+fn startup_check(rules: &[CatalogRule], library: &Library) -> io::Result<()> {
+    validate(rules, library).map_err(|problems| {
+        let problems: Vec<String> = problems.iter().map(ToString::to_string).collect();
+        io::Error::other(format!(
+            "The shipped test catalog is invalid: {}",
+            problems.join("; ")
+        ))
     })
 }
 
+/// Every code a library entry maps to, in the library's order.
+fn entry_requirements(entry: &LibraryEntry) -> Vec<RequirementRef<'_>> {
+    entry
+        .mappings
+        .iter()
+        .flat_map(|mapping| {
+            mapping
+                .requirements
+                .iter()
+                .map(|identifier| RequirementRef {
+                    framework: &mapping.framework,
+                    edition: &mapping.edition,
+                    identifier,
+                })
+        })
+        .collect()
+}
+
 /// The shipped framework's name and the requirement's title.
-fn requirement_names(requirement: &RequirementRef) -> Option<(&'static str, &'static str)> {
+fn requirement_names(requirement: &RequirementRef<'_>) -> Option<(&'static str, &'static str)> {
     let pack = &catalogue::find(requirement.framework, requirement.edition)?.file;
     pack.requirements
         .iter()
@@ -172,10 +253,15 @@ fn find<'a>(rules: &'a [CatalogRule], rule_id: &str) -> Option<&'a CatalogRule> 
     rules.iter().find(|entry| entry.rule.id == rule_id)
 }
 
+/// The rule that a rule identifier with its version names: any version described.
+fn find_version<'a>(rules: &'a [CatalogRule], identifier: &str) -> Option<&'a CatalogRule> {
+    rules.iter().find(|entry| entry.knows_version(identifier))
+}
+
 /// The shipped rule that a rule identifier with its version, such as
 /// `github.change-approval@1`, names: any version this release describes.
 pub(crate) fn rule_of(identifier: &str) -> Option<&'static CatalogRule> {
-    SHIPPED.iter().find(|entry| entry.knows_version(identifier))
+    find_version(SHIPPED, identifier)
 }
 
 impl CatalogRule {
@@ -185,6 +271,32 @@ impl CatalogRule {
 
     fn knows_version(&self, version: &str) -> bool {
         self.versions.iter().any(|known| known.version == version)
+    }
+
+    /// Starter library entries whose automated rule is a version of this rule: the controls
+    /// the rule is meant to evidence once they are adopted.
+    pub(crate) fn starter_entries<'a>(
+        &self,
+        library: &'a Library,
+    ) -> impl Iterator<Item = &'a LibraryEntry> {
+        library.entries.iter().filter(|entry| {
+            entry
+                .automated_rule
+                .as_deref()
+                .is_some_and(|named| self.knows_version(named))
+        })
+    }
+
+    /// The requirements the rule can support: the union of the codes of the starter library
+    /// entries that name it, in the library's order.
+    pub(crate) fn requirements<'a>(&self, library: &'a Library) -> Vec<RequirementRef<'a>> {
+        let mut union = Vec::new();
+        for requirement in self.starter_entries(library).flat_map(entry_requirements) {
+            if !union.contains(&requirement) {
+                union.push(requirement);
+            }
+        }
+        union
     }
 
     /// Whether the rule's state comes from the per-run record of its schedule rather

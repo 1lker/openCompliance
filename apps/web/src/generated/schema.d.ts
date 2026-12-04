@@ -6379,6 +6379,8 @@ export interface components {
             /** @description Pass as `after` to read older runs. */
             nextAfter?: string | null;
             runs: components["schemas"]["TestRun"][];
+            /** @description Starter library entries that name this rule, which give intended controls once adopted. */
+            starterControls: components["schemas"]["TestStarterControl"][];
         };
         /**
          * @description Where a rule stands in the workspace. A rule that is disabled or has never run
@@ -6439,6 +6441,14 @@ export interface components {
             targetName: string;
             /** @description False when the result names a version this release does not describe. */
             versionKnown: boolean;
+        };
+        /**
+         * @description A starter library entry that names the rule: adopting it gives the workspace a control
+         *     the rule is meant to evidence.
+         */
+        TestStarterControl: {
+            entryId: string;
+            title: string;
         };
         /**
          * @description Ordered from least to most critical.
@@ -19442,7 +19452,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The rule's entry, its runs newest first and the controls that pin it */
+            /** @description The rule's entry, its runs newest first, the controls that pin it and name it, and the starter controls that name it */
             200: {
                 headers: {
                     [name: string]: unknown;
