@@ -121,12 +121,22 @@ async fn subscriptions(fetch: &impl Fetch, config: &Config) -> Probe {
             "The identity lacks a permission the tests read with on a configured subscription. Assign Reader on it with deploy/azure/setup-read-only.sh; Verify connection names each missing permission.",
         );
     }
-    Probe::ok(
-        id,
-        match config.credentials.source() {
-            CredentialSource::ClientSecret => "client_secret_verified",
-            CredentialSource::ClientCertificate => "client_certificate_verified",
-            CredentialSource::AzureCli => "azure_cli_verified",
-        },
-    )
+    verified(config.credentials.source())
+}
+
+/// A passing check names the credential source in use.
+pub(super) fn verified(source: CredentialSource) -> Probe {
+    let id = ProbeId::AzureConnection;
+    match source {
+        CredentialSource::ClientSecret => Probe::ok(id, "client_secret_verified").with_hint(
+            "Signs in with the client secret file in OPEN_COMPLIANCE_AZURE_CLIENT_SECRET_FILE.",
+        ),
+        CredentialSource::ClientCertificate => Probe::ok(id, "client_certificate_verified")
+            .with_hint(
+                "Signs in with the certificate file in OPEN_COMPLIANCE_AZURE_CLIENT_CERTIFICATE_FILE.",
+            ),
+        CredentialSource::AzureCli => Probe::ok(id, "azure_cli_verified").with_hint(
+            "Signs in with the Azure CLI login on this host. For a deployed server, set OPEN_COMPLIANCE_AZURE_CLIENT_ID with a client secret or certificate file.",
+        ),
+    }
 }
