@@ -86,7 +86,7 @@ pub(crate) async fn list(
     cursor: Result<Query<AfterQuery>, QueryRejection>,
     headers: HeaderMap,
 ) -> Result<Json<SigningKeys>, ApiFailure> {
-    let (mut tx, member) = access::member_manager(&state, &headers, false).await?;
+    let (mut tx, member) = access::guard_locking_workspace(&state, &headers).await?;
     let after = after_cursor(cursor)?
         .map(|after| after.parse::<i64>().map_err(|_| access::invalid()))
         .transpose()?;
@@ -119,7 +119,7 @@ pub(crate) async fn rotate(
     headers: HeaderMap,
     payload: Result<Json<OperatorRequest>, JsonRejection>,
 ) -> Result<Json<SigningKeys>, ApiFailure> {
-    let (mut tx, member) = access::member_manager(&state, &headers, true).await?;
+    let (mut tx, member) = access::guard_locking_workspace(&state, &headers).await?;
     let Json(request) = payload.map_err(|_| access::invalid())?;
     let request_id = request.check(&member)?;
     let Some(Extension(secret)) = secret else {

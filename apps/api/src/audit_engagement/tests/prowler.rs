@@ -163,6 +163,7 @@ async fn scoped_retained_prowler_selections_are_exact_bounded_and_durable() {
             assert!(item["evidence"].get(field).is_none());
         }
     }
+    let wrong_role = (StatusCode::FORBIDDEN, json!({"error":"role_not_allowed"}));
     assert_eq!(
         call(
             &app,
@@ -171,7 +172,7 @@ async fn scoped_retained_prowler_selections_are_exact_bounded_and_durable() {
             None
         )
         .await,
-        hidden
+        wrong_role
     );
     let get_bytes = async || {
         let response = send(&app, &export, Some(&rev), Some(bind(&ws, "reviewer"))).await;

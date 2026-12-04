@@ -21,6 +21,7 @@ use tower::ServiceExt;
 use url::Url;
 
 use super::*;
+use crate::access::Role;
 use crate::evidence_store::EvidenceStore;
 use crate::github_transport::fake_listing;
 

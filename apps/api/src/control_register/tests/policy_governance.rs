@@ -338,8 +338,9 @@ async fn policy_versions_need_independent_approval_and_take_effect_on_their_date
     let governance = format!("{policy}/governance");
     let periodic = format!("{policy}/periodic-reviews");
     let retire = format!("{policy}/retire");
+    let wrong_role = (StatusCode::FORBIDDEN, json!({"error":"role_not_allowed"}));
     for cookie in [&reviewer, &tester, &participant] {
-        assert_eq!(call(&app, DUE, Some(cookie), None).await, hidden);
+        assert_eq!(call(&app, DUE, Some(cookie), None).await, wrong_role);
     }
     let (status, foreign_due) = call(&app, DUE, Some(&foreign), None).await;
     assert_eq!(
@@ -347,19 +348,20 @@ async fn policy_versions_need_independent_approval_and_take_effect_on_their_date
         (StatusCode::OK, &json!([]))
     );
     let next_year = utc_day(&pool, 365).await;
-    for (cookie, workspace_id, member) in [
-        (&reviewer, &workspace, "reviewer"),
-        (&tester, &workspace, "tester"),
-        (&participant, &workspace, "staff"),
-        (&foreign, &beta, "approver"),
+    for (cookie, workspace_id, member, refused) in [
+        (&reviewer, &workspace, "reviewer", &wrong_role),
+        (&tester, &workspace, "tester", &wrong_role),
+        (&participant, &workspace, "staff", &wrong_role),
+        (&foreign, &beta, "approver", &hidden),
     ] {
         for path in [&policy, &revisions, &comparison] {
-            assert_eq!(call(&app, path, Some(cookie), None).await, hidden, "{path}");
+            assert_eq!(
+                call(&app, path, Some(cookie), None).await,
+                *refused,
+                "{path}"
+            );
         }
-        assert_eq!(
-            download(&app, &at(1, "export"), cookie).await.0,
-            StatusCode::NOT_FOUND
-        );
+        assert_eq!(download(&app, &at(1, "export"), cookie).await.0, refused.0);
         let denied = json!({"workspaceId":workspace_id,"memberId":member,"requestId":"denied"});
         let mut review = denied.clone();
         review["decision"] = json!("approved");
@@ -378,7 +380,7 @@ async fn policy_versions_need_independent_approval_and_take_effect_on_their_date
         ] {
             assert_eq!(
                 call(&app, path, Some(cookie), Some(body)).await,
-                hidden,
+                *refused,
                 "{path}"
             );
         }

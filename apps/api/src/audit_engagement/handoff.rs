@@ -16,8 +16,8 @@ use serde::Serialize;
 use utoipa::ToSchema;
 
 use super::{
-    AccessMode, AuditEngagement, AuditSelection, AuditTarget, EngagementActor, MAX_SELECTIONS,
-    actor, applicability_statement, document_versions, engagement_in_scope, event, feedback,
+    AuditEngagement, AuditSelection, AuditTarget, EngagementActor, MAX_SELECTIONS,
+    applicability_statement, document_versions, engagement_in_scope, event, feedback,
     github_window_sample, invalid, manual_evidence, policies, prowler, selected_check,
     selected_report, selections, team,
 };
@@ -116,7 +116,7 @@ pub(crate) async fn export(
     headers: HeaderMap,
     payload: Result<Json<EngagementActor>, JsonRejection>,
 ) -> Result<Response, ApiFailure> {
-    let (mut tx, member) = actor(&state, &headers, AccessMode::Participate).await?;
+    let (mut tx, member) = access::guard(&state, &headers).await?;
     let Json(binding) = payload.map_err(|_| invalid())?;
     binding.validate(&member)?;
     if secret.is_some() {

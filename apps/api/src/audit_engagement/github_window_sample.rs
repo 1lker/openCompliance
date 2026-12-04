@@ -14,8 +14,8 @@ use sqlx::{FromRow, Postgres, Transaction};
 use utoipa::ToSchema;
 
 use super::{
-    AccessMode, AuditEngagement, AuditTarget, EngagementActor, MAX_SELECTIONS, actor, conflict,
-    engagement_in_scope, event, invalid, not_found, selected_check,
+    AuditEngagement, AuditTarget, EngagementActor, MAX_SELECTIONS, conflict, engagement_in_scope,
+    event, invalid, not_found, selected_check,
 };
 use crate::{
     ApiError, ApiFailure, AppState,
@@ -163,7 +163,7 @@ pub(crate) async fn list(
     headers: HeaderMap,
     query: Result<Query<ControlQuery>, QueryRejection>,
 ) -> Result<Json<GitHubCollectionWindowPage>, ApiFailure> {
-    let (mut tx, member) = access::workspace_operator(&state, &headers).await?;
+    let (mut tx, member) = access::guard(&state, &headers).await?;
     let Query(query) = query.map_err(|_| invalid())?;
     let before = query.before.as_deref().map(positive_id).transpose()?;
     let mut windows=sqlx::query_as::<_,GitHubCollectionWindow>(&format!(
@@ -205,7 +205,7 @@ pub(crate) async fn detail(
     Path(run_id): Path<String>,
     headers: HeaderMap,
 ) -> Result<Json<GitHubCollectionWindowDetail>, ApiFailure> {
-    let (mut tx, member) = access::workspace_operator(&state, &headers).await?;
+    let (mut tx, member) = access::guard(&state, &headers).await?;
     let run = window(&mut tx, &member, positive_id(&run_id)?).await?;
     let population = validated_population(&state, &mut tx, &member, &run).await?;
     let candidates = population
@@ -243,7 +243,7 @@ pub(crate) async fn attach(
     headers: HeaderMap,
     payload: Result<Json<AttachGitHubWindowSample>, JsonRejection>,
 ) -> Result<(StatusCode, Json<GitHubWindowSampleResponse>), ApiFailure> {
-    let (mut tx, member) = actor(&state, &headers, AccessMode::Manage).await?;
+    let (mut tx, member) = access::guard(&state, &headers).await?;
     let Json(input) = payload.map_err(|_| invalid())?;
     EngagementActor {
         workspace_id: input.workspace_id,

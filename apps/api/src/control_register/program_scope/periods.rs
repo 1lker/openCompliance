@@ -17,8 +17,7 @@ use crate::{
     access::{self, Member},
     api_error,
     control_register::{
-        PAGE_SIZE, evidence_requests::REQUEST_AWAITING_SUBMISSION, invalid, not_found, operator,
-        positive_id,
+        PAGE_SIZE, evidence_requests::REQUEST_AWAITING_SUBMISSION, invalid, not_found, positive_id,
     },
 };
 
@@ -102,7 +101,7 @@ pub(crate) async fn retire(
     headers: HeaderMap,
     payload: Result<Json<RetireScopeEntry>, JsonRejection>,
 ) -> Result<(StatusCode, Json<ScopeEntryResponse>), ApiFailure> {
-    let (mut tx, member) = operator(&state, &headers, true).await?;
+    let (mut tx, member) = crate::access::guard(&state, &headers).await?;
     let id = positive_id(&id)?;
     let Json(input) = payload.map_err(|_| invalid())?;
     bind_session(
@@ -194,7 +193,7 @@ pub(crate) async fn reenter(
     headers: HeaderMap,
     payload: Result<Json<ReenterScopeEntry>, JsonRejection>,
 ) -> Result<(StatusCode, Json<ScopeEntryResponse>), ApiFailure> {
-    let (mut tx, member) = operator(&state, &headers, true).await?;
+    let (mut tx, member) = crate::access::guard(&state, &headers).await?;
     let id = positive_id(&id)?;
     let Json(input) = payload.map_err(|_| invalid())?;
     bind_session(
@@ -323,7 +322,7 @@ pub(crate) async fn coverage(
     headers: HeaderMap,
     query: Result<Query<CoverageQuery>, QueryRejection>,
 ) -> Result<Json<ScopeCoverage>, ApiFailure> {
-    let (mut tx, member) = operator(&state, &headers, false).await?;
+    let (mut tx, member) = crate::access::guard(&state, &headers).await?;
     let id = positive_id(&id)?;
     let Query(query) = query.map_err(|_| invalid())?;
     let (from, until) = (valid_day(query.from)?, valid_day(query.until)?);
@@ -408,7 +407,7 @@ pub(crate) async fn open_work(
     Path(id): Path<String>,
     headers: HeaderMap,
 ) -> Result<Json<ScopeOpenWork>, ApiFailure> {
-    let (mut tx, member) = operator(&state, &headers, false).await?;
+    let (mut tx, member) = crate::access::guard(&state, &headers).await?;
     let id = positive_id(&id)?;
     let row = sqlx::query_as::<_, OpenWorkRow>(&format!(
         "WITH controls AS (

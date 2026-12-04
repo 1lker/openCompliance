@@ -14,7 +14,7 @@ use crate::{
     access::{self, Member},
     api_error,
     control_register::{
-        ControlActivity, TEXT_MAX, invalid, operator, positive_id, record_activity,
+        ControlActivity, TEXT_MAX, invalid, positive_id, record_activity,
         revisions::require_control, text,
     },
     valid_id,
@@ -53,7 +53,7 @@ pub(crate) async fn record(
     headers: HeaderMap,
     payload: Result<Json<ReassignEvidenceRequest>, JsonRejection>,
 ) -> Result<(StatusCode, Json<EvidenceRequestResponse>), ApiFailure> {
-    let (mut tx, member) = operator(&state, &headers, true).await?;
+    let (mut tx, member) = crate::access::guard(&state, &headers).await?;
     let control_id = positive_id(&id)?;
     let request_id = positive_id(&request_id)?;
     let Json(mut input) = payload.map_err(|_| invalid())?;

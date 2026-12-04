@@ -221,7 +221,7 @@ async fn operator_write(
     ApiFailure,
 > {
     state.access.require_origin(headers)?;
-    let (mut tx, member) = access::workspace_operator(state, headers).await?;
+    let (mut tx, member) = access::guard(state, headers).await?;
     let config = configured(config, &member)?;
     lock_policy(state, &mut tx).await?;
     Ok((tx, member, config))
@@ -242,7 +242,7 @@ pub(crate) async fn status(
     config: GoogleConfig,
     headers: HeaderMap,
 ) -> Result<Json<Status>, ApiFailure> {
-    let (mut tx, member) = access::workspace_operator(&state, &headers).await?;
+    let (mut tx, member) = access::guard(&state, &headers).await?;
     let config = configured(config, &member)?;
     let status = read_status(&mut tx, &config, &member.workspace_id)
         .await

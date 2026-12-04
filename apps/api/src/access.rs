@@ -15,6 +15,7 @@ use crate::{
     ApiError, ApiFailure, AppState, api_error,
     audit_engagement::team::access_ended::{self, AccessEndedRefusal, SessionRefusal},
     members, oidc_store,
+    route_guard::{self, Admission},
 };
 
 pub(crate) const DEMO_WORKSPACE: &str = "demo";
@@ -146,7 +147,7 @@ pub(crate) fn unique_cookie<'a>(headers: &'a HeaderMap, cookie_name: &str) -> Op
     matches.next().is_none().then_some(token)
 }
 
-#[derive(Clone, Copy, Deserialize, PartialEq, Serialize, sqlx::Type, ToSchema)]
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize, sqlx::Type, ToSchema)]
 #[serde(rename_all = "lowercase")]
 #[sqlx(type_name = "workspace_role", rename_all = "lowercase")]
 pub(crate) enum Role {
@@ -162,6 +163,41 @@ pub(crate) struct Member {
     pub(crate) workspace_id: String,
     pub(crate) member_id: String,
     pub(crate) role: Role,
+}
+
+/// What a member's role lets them see once a route has admitted them. Handlers ask these
+/// instead of comparing roles.
+impl Member {
+    /// Reads every record of the workspace, not only those shared with them.
+    pub(crate) fn is_operator(&self) -> bool {
+        self.role == Role::Operator
+    }
+
+    /// Reads only what an audit engagement or a grant shares with them.
+    pub(crate) fn is_reviewer(&self) -> bool {
+        self.role == Role::Reviewer
+    }
+
+    /// Refuses with `route_guard::WRONG_ROLE` unless the member holds `role`, for a route whose
+    /// action, named in the request body, decides the role it needs.
+    pub(crate) fn require_role(&self, role: Role) -> Result<(), ApiFailure> {
+        if self.role == role {
+            Ok(())
+        } else {
+            Err(route_guard::wrong_role())
+        }
+    }
+
+    /// Whether data kept per role, such as the kinds of work a queue lists, applies to the
+    /// member. Admission to a route comes from its declaration, never from this.
+    pub(crate) fn role_in(&self, roles: &[Role]) -> bool {
+        roles.contains(&self.role)
+    }
+
+    /// The member's own ID when they read only what is shared with them as a reviewer.
+    pub(crate) fn reviewer_scope(&self) -> Option<&str> {
+        self.is_reviewer().then_some(self.member_id.as_str())
+    }
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -200,22 +236,9 @@ fn unauthorized() -> ApiFailure {
     api_error(StatusCode::UNAUTHORIZED, "sign_in_required")
 }
 
-pub(crate) async fn member(
-    connection: &mut PgConnection,
-    policy: &AccessPolicy,
-    headers: &HeaderMap,
-) -> Result<Option<Member>, ApiFailure> {
-    match session_member(connection, policy, headers).await? {
-        Some(member) if !matches!(member.role, Role::Operator | Role::Reviewer | Role::Tester) => {
-            Err(api_error(StatusCode::NOT_FOUND, "not_found"))
-        }
-        member => Ok(member),
-    }
-}
-
 /// The member of a current session. A reviewer whose audit access has ended is refused with
 /// `access_ended`; `GET /api/session` explains why and ends their sessions.
-pub(crate) async fn session_member(
+async fn session_member(
     connection: &mut PgConnection,
     policy: &AccessPolicy,
     headers: &HeaderMap,
@@ -292,77 +315,71 @@ pub(crate) async fn sign_in_is_current(
     }
 }
 
-pub(crate) async fn policy_participant(
-    state: &AppState,
-    headers: &HeaderMap,
-    write: bool,
-) -> Result<(Transaction<'static, Postgres>, Member), ApiFailure> {
-    state.access.require_private_mode()?;
-    if write {
-        state.access.require_origin(headers)?;
-    }
-    let mut tx = state.pool.begin().await.map_err(unavailable)?;
-    let member = session_member(&mut tx, &state.access, headers)
-        .await?
-        .ok_or_else(unauthorized)?;
-    if member.role != Role::Participant || member.workspace_id == DEMO_WORKSPACE {
-        return Err(api_error(StatusCode::NOT_FOUND, "not_found"));
-    }
-    if write {
-        require_current_sign_in(&mut tx, &state.access).await?;
-    }
-    Ok((tx, member))
-}
-
-/// Any signed-in member of a private workspace, whatever their role. Callers apply their own role rules.
-pub(crate) async fn signed_in_member(
-    state: &AppState,
-    headers: &HeaderMap,
-) -> Result<(Transaction<'static, Postgres>, Member), ApiFailure> {
-    state.access.require_private_mode()?;
-    let mut tx = state.pool.begin().await.map_err(unavailable)?;
-    let member = session_member(&mut tx, &state.access, headers)
-        .await?
-        .ok_or_else(unauthorized)?;
+/// The member's role is admitted by the route being served, and the member belongs to a private
+/// workspace. A role the route does not admit is refused with `route_guard::WRONG_ROLE`.
+fn admitted(member: &Member, admission: Admission) -> Result<(), ApiFailure> {
     if member.workspace_id == DEMO_WORKSPACE {
         return Err(api_error(StatusCode::NOT_FOUND, "not_found"));
     }
+    if !admission.roles.contains(&member.role) {
+        return Err(route_guard::wrong_role());
+    }
+    Ok(())
+}
+
+fn undeclared() -> ApiFailure {
+    tracing::error!("A handler asked for access outside a declared route");
+    api_error(StatusCode::INTERNAL_SERVER_ERROR, "access_unavailable")
+}
+
+/// The check `route_guard` applies before a handler runs: private mode, the request origin of a
+/// write, a current session under the sign-in policy, and the route's roles.
+pub(crate) async fn admit(
+    state: &AppState,
+    headers: &HeaderMap,
+    admission: Admission,
+) -> Result<(), ApiFailure> {
+    state.access.require_private_mode()?;
+    if admission.write {
+        state.access.require_origin(headers)?;
+    }
+    let mut connection = state.pool.acquire().await.map_err(unavailable)?;
+    let member = session_member(&mut connection, &state.access, headers)
+        .await?
+        .ok_or_else(unauthorized)?;
+    if admission.record_refusal && member.workspace_id != DEMO_WORKSPACE {
+        return Ok(());
+    }
+    admitted(&member, admission)
+}
+
+/// The one guard of a route's transaction. It reads the session again inside the transaction,
+/// holding the membership row, applies the route's declared requirement, and for a write holds
+/// the sign-in policy row until the transaction ends.
+pub(crate) async fn guard(
+    state: &AppState,
+    headers: &HeaderMap,
+) -> Result<(Transaction<'static, Postgres>, Member), ApiFailure> {
+    let admission = route_guard::admission().ok_or_else(undeclared)?;
+    let mut tx = state.pool.begin().await.map_err(unavailable)?;
+    let member = transaction_member(&mut tx, state, headers, admission).await?;
+    admitted(&member, admission)?;
     Ok((tx, member))
 }
 
-pub(crate) async fn workspace_operator(
+/// `guard` for membership administration: a write locks the session's workspace row before any
+/// membership row, so concurrent membership changes in one workspace run one after another.
+pub(crate) async fn guard_locking_workspace(
     state: &AppState,
     headers: &HeaderMap,
 ) -> Result<(Transaction<'static, Postgres>, Member), ApiFailure> {
-    state.access.require_private_mode()?;
-    let mut tx = state.pool.begin().await.map_err(unavailable)?;
-    let operator = member(&mut tx, &state.access, headers)
-        .await?
-        .ok_or_else(unauthorized)?;
-    if operator.role != Role::Operator || operator.workspace_id == DEMO_WORKSPACE {
-        return Err(api_error(StatusCode::NOT_FOUND, "not_found"));
-    }
-    Ok((tx, operator))
-}
-
-/// Operator guard for membership administration. Every other role receives 403 with no
-/// workspace data. The workspace row is locked before any membership row, so concurrent
-/// membership changes in one workspace run one after another.
-pub(crate) async fn member_manager(
-    state: &AppState,
-    headers: &HeaderMap,
-    write: bool,
-) -> Result<(Transaction<'static, Postgres>, Member), ApiFailure> {
-    state.access.require_private_mode()?;
-    if write {
-        state.access.require_origin(headers)?;
-    }
+    let admission = route_guard::admission().ok_or_else(undeclared)?;
     let digest = state
         .access
         .session_digest(headers)
         .ok_or_else(unauthorized)?;
     let mut tx = state.pool.begin().await.map_err(unavailable)?;
-    if write {
+    if admission.write {
         let workspace =
             sqlx::query_scalar::<_, String>("SELECT workspace_id FROM sessions WHERE digest = $1")
                 .bind(digest.as_slice())
@@ -374,19 +391,75 @@ pub(crate) async fn member_manager(
             .await
             .map_err(unavailable)?;
     }
-    let member = session_member(&mut tx, &state.access, headers)
+    let member = transaction_member(&mut tx, state, headers, admission).await?;
+    admitted(&member, admission)?;
+    Ok((tx, member))
+}
+
+/// The outcome of `guard_recording_refusal`.
+pub(crate) enum Guarded {
+    Admitted(Transaction<'static, Postgres>, Member),
+    /// The route does not admit the member's role: the caller records the attempt in this
+    /// transaction and answers with `route_guard::WRONG_ROLE`.
+    WrongRole(Transaction<'static, Postgres>, Member),
+}
+
+/// `guard` for a route declared with `Requirement::MembersRecordingRefusals`.
+pub(crate) async fn guard_recording_refusal(
+    state: &AppState,
+    headers: &HeaderMap,
+) -> Result<Guarded, ApiFailure> {
+    let admission = route_guard::admission().ok_or_else(undeclared)?;
+    let mut tx = state.pool.begin().await.map_err(unavailable)?;
+    let member = transaction_member(&mut tx, state, headers, admission).await?;
+    match admitted(&member, admission) {
+        Ok(()) => Ok(Guarded::Admitted(tx, member)),
+        Err((status, _)) if status == route_guard::WRONG_ROLE => Ok(Guarded::WrongRole(tx, member)),
+        Err(failure) => Err(failure),
+    }
+}
+
+/// The admitted member of the route being served, for a handler that does slow work before it
+/// opens the transaction that writes. That transaction calls `require_same_member` first.
+pub(crate) async fn current_member(
+    state: &AppState,
+    headers: &HeaderMap,
+) -> Result<Member, ApiFailure> {
+    let (tx, member) = guard(state, headers).await?;
+    tx.rollback().await.map_err(unavailable)?;
+    Ok(member)
+}
+
+/// Inside a later transaction: the session still belongs to `expected`, whose role the route
+/// still admits; for a write, the sign-in policy row is held until the transaction ends.
+pub(crate) async fn require_same_member(
+    tx: &mut Transaction<'_, Postgres>,
+    state: &AppState,
+    headers: &HeaderMap,
+    expected: &Member,
+) -> Result<(), ApiFailure> {
+    let admission = route_guard::admission().ok_or_else(undeclared)?;
+    let member = transaction_member(tx, state, headers, admission).await?;
+    admitted(&member, admission)?;
+    if member.workspace_id != expected.workspace_id || member.member_id != expected.member_id {
+        return Err(api_error(StatusCode::FORBIDDEN, "session_changed"));
+    }
+    Ok(())
+}
+
+async fn transaction_member(
+    tx: &mut PgConnection,
+    state: &AppState,
+    headers: &HeaderMap,
+    admission: Admission,
+) -> Result<Member, ApiFailure> {
+    let member = session_member(tx, &state.access, headers)
         .await?
         .ok_or_else(unauthorized)?;
-    if member.workspace_id == DEMO_WORKSPACE {
-        return Err(api_error(StatusCode::NOT_FOUND, "not_found"));
+    if admission.write {
+        require_current_sign_in(tx, &state.access).await?;
     }
-    if member.role != Role::Operator {
-        return Err(api_error(StatusCode::FORBIDDEN, "operator_required"));
-    }
-    if write {
-        require_current_sign_in(&mut tx, &state.access).await?;
-    }
-    Ok((tx, member))
+    Ok(member)
 }
 
 pub(crate) async fn require_workspace_role(

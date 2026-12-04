@@ -17,7 +17,7 @@ use super::{
 use crate::{
     ApiError, ApiFailure, AppState,
     access::{self, Member, Role},
-    control_register::{ControlQuery, invalid, not_found, operator, positive_id, text},
+    control_register::{ControlQuery, invalid, not_found, positive_id, text},
     valid_id,
 };
 
@@ -79,7 +79,7 @@ pub(crate) async fn update(
     headers: HeaderMap,
     payload: Result<Json<UpdatePolicyGovernance>, JsonRejection>,
 ) -> Result<Json<PolicySummaryResponse>, ApiFailure> {
-    let (mut tx, member) = operator(&state, &headers, true).await?;
+    let (mut tx, member) = crate::access::guard(&state, &headers).await?;
     let id = positive_id(&id)?;
     let Json(input) = payload.map_err(|_| invalid())?;
     bind_session(&member, &input.workspace_id, &input.member_id)?;
@@ -136,7 +136,7 @@ pub(crate) async fn retire(
     headers: HeaderMap,
     payload: Result<Json<RetirePolicy>, JsonRejection>,
 ) -> Result<(StatusCode, Json<PolicySummaryResponse>), ApiFailure> {
-    let (mut tx, member) = operator(&state, &headers, true).await?;
+    let (mut tx, member) = crate::access::guard(&state, &headers).await?;
     let id = positive_id(&id)?;
     let Json(input) = payload.map_err(|_| invalid())?;
     bind_actor(
@@ -206,7 +206,7 @@ pub(crate) async fn record_review(
     headers: HeaderMap,
     payload: Result<Json<RecordPolicyReview>, JsonRejection>,
 ) -> Result<(StatusCode, Json<PolicySummaryResponse>), ApiFailure> {
-    let (mut tx, member) = operator(&state, &headers, true).await?;
+    let (mut tx, member) = crate::access::guard(&state, &headers).await?;
     let id = positive_id(&id)?;
     let Json(input) = payload.map_err(|_| invalid())?;
     bind_actor(
@@ -291,7 +291,7 @@ pub(crate) async fn review_due(
     headers: HeaderMap,
     query: Result<Query<ControlQuery>, QueryRejection>,
 ) -> Result<Json<PolicyPage>, ApiFailure> {
-    let (mut tx, member) = operator(&state, &headers, false).await?;
+    let (mut tx, member) = crate::access::guard(&state, &headers).await?;
     let Query(query) = query.map_err(|_| invalid())?;
     let before = query.before.as_deref().map(positive_id).transpose()?;
     let page = summaries(&mut tx, &member, before, true).await?;

@@ -21,7 +21,7 @@ use period::{
 
 use crate::{
     ApiError, ApiFailure, AppState,
-    access::{self, Member, Role},
+    access::{self, Member},
     api_error, check_review,
     check_review_store::{self as reviews, Receipt},
     control_register::{applicability_statements::StatementHeader, positive_id},
@@ -429,7 +429,7 @@ pub(crate) async fn list(
     cursor: Result<Query<AfterQuery>, QueryRejection>,
     headers: HeaderMap,
 ) -> Result<Json<AuditEngagementPage>, ApiFailure> {
-    let (mut tx, member) = actor(&state, &headers, AccessMode::Read).await?;
+    let (mut tx, member) = access::guard(&state, &headers).await?;
     let after = after_cursor(cursor)?;
     let query = format!(
         "SELECT e.*, {PERIOD_STATE_SQL}, {ENGAGEMENT_FIELDS}, {PEOPLE_SQL}, {ASSURANCE_SQL}
@@ -438,7 +438,7 @@ pub(crate) async fn list(
     );
     let mut engagements = sqlx::query_as::<_, AuditEngagement>(&query)
         .bind(&member.workspace_id)
-        .bind(member.role == Role::Operator)
+        .bind(member.is_operator())
         .bind(&member.member_id)
         .bind(after)
         .bind(PAGE_SIZE as i64 + 1)
@@ -485,7 +485,7 @@ pub(crate) async fn create(
     headers: HeaderMap,
     payload: Result<Json<CreateAuditEngagement>, JsonRejection>,
 ) -> Result<(StatusCode, Json<AuditEngagement>), CreateFailure> {
-    let (mut tx, member) = actor(&state, &headers, AccessMode::Manage).await?;
+    let (mut tx, member) = access::guard(&state, &headers).await?;
     let Json(mut input) = payload.map_err(|_| invalid())?;
     input.actor.validate(&member)?;
     let (period_from, period_until) = validate(&mut input)?;
@@ -662,7 +662,7 @@ pub(crate) async fn read(
     Path(id): Path<String>,
     headers: HeaderMap,
 ) -> Result<Json<AuditEngagementDetail>, ApiFailure> {
-    let (mut tx, member) = actor(&state, &headers, AccessMode::Read).await?;
+    let (mut tx, member) = access::guard(&state, &headers).await?;
     let mut engagement = engagement_in_scope(&mut tx, &member, &id, false).await?;
     let selections = named_selections(
         &mut tx,
@@ -851,7 +851,7 @@ pub(crate) async fn revoke(
     headers: HeaderMap,
     payload: Result<Json<EngagementActor>, JsonRejection>,
 ) -> Result<Json<AuditEngagement>, ApiFailure> {
-    let (mut tx, member) = actor(&state, &headers, AccessMode::Manage).await?;
+    let (mut tx, member) = access::guard(&state, &headers).await?;
     let Json(binding) = payload.map_err(|_| invalid())?;
     binding.validate(&member)?;
     let mut engagement = engagement_in_scope(&mut tx, &member, &id, true).await?;
@@ -894,7 +894,7 @@ pub(crate) async fn read_check(
     Path((id, check_id, digest)): Path<(String, String, String)>,
     headers: HeaderMap,
 ) -> Result<Json<AuditCheckEvidence>, ApiFailure> {
-    let (mut tx, member) = actor(&state, &headers, AccessMode::Read).await?;
+    let (mut tx, member) = access::guard(&state, &headers).await?;
     let engagement = engagement_in_scope(&mut tx, &member, &id, false).await?;
     let receipt = selected_check(&mut tx, &member, &engagement, &check_id, &digest).await?;
     event(
@@ -952,7 +952,7 @@ pub(crate) async fn read_report(
     Path((id, finding_id, report_id)): Path<(String, String, String)>,
     headers: HeaderMap,
 ) -> Result<Json<AuditReportEvidence>, ApiFailure> {
-    let (mut tx, member) = actor(&state, &headers, AccessMode::Read).await?;
+    let (mut tx, member) = access::guard(&state, &headers).await?;
     let engagement = engagement_in_scope(&mut tx, &member, &id, false).await?;
     let mut report =
         selected_report(&mut tx, &member, &engagement, &finding_id, &report_id).await?;
@@ -987,7 +987,7 @@ pub(crate) async fn read_report_file(
     Path((id, finding_id, report_id)): Path<(String, String, String)>,
     headers: HeaderMap,
 ) -> Result<Response, ApiFailure> {
-    let (mut tx, member) = actor(&state, &headers, AccessMode::Read).await?;
+    let (mut tx, member) = access::guard(&state, &headers).await?;
     let engagement = engagement_in_scope(&mut tx, &member, &id, false).await?;
     selected_report(&mut tx, &member, &engagement, &finding_id, &report_id).await?;
     let file = report_files::stored(
@@ -1188,7 +1188,7 @@ async fn engagement_in_scope(
     );
     sqlx::query_as::<_, AuditEngagement>(&query)
         .bind(&member.workspace_id)
-        .bind(member.role == Role::Operator)
+        .bind(member.is_operator())
         .bind(&member.member_id)
         .bind(id)
         .fetch_optional(connection)
@@ -1199,38 +1199,6 @@ async fn engagement_in_scope(
 }
 
 #[derive(Clone, Copy)]
-enum AccessMode {
-    Read,
-    Manage,
-    Participate,
-}
-
-async fn actor(
-    state: &AppState,
-    headers: &HeaderMap,
-    mode: AccessMode,
-) -> Result<(Transaction<'static, Postgres>, Member), ApiFailure> {
-    state.access.require_private_mode()?;
-    let write = !matches!(mode, AccessMode::Read);
-    if write {
-        state.access.require_origin(headers)?;
-    }
-    let mut tx = state.pool.begin().await.map_err(access::unavailable)?;
-    let sign_in_required = || api_error(StatusCode::UNAUTHORIZED, "sign_in_required");
-    let member = access::member(&mut tx, &state.access, headers)
-        .await?
-        .ok_or_else(sign_in_required)?;
-    if member.role == Role::Tester
-        || (matches!(mode, AccessMode::Manage) && member.role != Role::Operator)
-    {
-        return Err(not_found());
-    }
-    if write {
-        access::require_current_sign_in(&mut tx, &state.access).await?;
-    }
-    Ok((tx, member))
-}
-
 enum AuditTarget<'a> {
     List,
     Engagement(&'a str),

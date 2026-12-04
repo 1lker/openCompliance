@@ -14,8 +14,8 @@ use sqlx::{PgConnection, Postgres, Transaction};
 use utoipa::ToSchema;
 
 use super::{
-    AccessMode, AuditSelection, MAX_SELECTIONS, actor, check_digest, document_versions, invalid,
-    manual_evidence, pin_check, policies, prowler,
+    AuditSelection, MAX_SELECTIONS, check_digest, document_versions, invalid, manual_evidence,
+    pin_check, policies, prowler,
 };
 use crate::{
     ApiError, ApiFailure, AppState,
@@ -510,7 +510,7 @@ pub(crate) async fn preview(
     headers: HeaderMap,
     payload: Result<Json<PeriodPreviewRequest>, axum::extract::rejection::JsonRejection>,
 ) -> Result<Json<PeriodPreview>, ApiFailure> {
-    let (mut tx, member) = actor(&state, &headers, AccessMode::Manage).await?;
+    let (mut tx, member) = access::guard(&state, &headers).await?;
     let Json(input) = payload.map_err(|_| invalid())?;
     let window = window_of(input.period_from, input.period_until, input.as_of_on);
     let Some(window) = window.filter(|_| {

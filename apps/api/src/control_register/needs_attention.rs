@@ -8,7 +8,6 @@ use super::{
     PAGE_SIZE, current_control_definitions, date_overdue,
     evidence_requests::{self, PINNED_REQUEST_JOINS, REQUEST_AWAITING_SUBMISSION},
     evidence_schedule::freshness_join,
-    operator,
 };
 use crate::{
     ApiError, ApiFailure, AppState,
@@ -226,7 +225,7 @@ pub(crate) async fn list(
     window: Option<Extension<DueSoonWindow>>,
     headers: HeaderMap,
 ) -> Result<Json<NeedsAttention>, ApiFailure> {
-    let (mut tx, member) = operator(&state, &headers, false).await?;
+    let (mut tx, member) = crate::access::guard(&state, &headers).await?;
     let vendor_group = |kind: &str| {
         group(
             &format!(

@@ -31,11 +31,12 @@ async fn policies_publish_only_reviewed_current_versions_and_retain_the_last_pub
     let creation = json!({"workspaceId":workspace,"memberId":"writer","requestId":"initial-policy",
         "title":"  Release approval policy  ","content":"Keep [literal text] and <markup>.\r\nRecord the decision."});
     let hidden = (StatusCode::NOT_FOUND, json!({"error":"not_found"}));
+    let wrong_role = (StatusCode::FORBIDDEN, json!({"error":"role_not_allowed"}));
     for cookie in [&reviewer, &tester] {
-        assert_eq!(call(&app, POLICIES, Some(cookie), None).await, hidden);
+        assert_eq!(call(&app, POLICIES, Some(cookie), None).await, wrong_role);
         assert_eq!(
             call(&app, POLICIES, Some(cookie), Some(creation.clone())).await,
-            hidden
+            wrong_role
         );
     }
     let mut invalid = creation.clone();
@@ -68,9 +69,13 @@ async fn policies_publish_only_reviewed_current_versions_and_retain_the_last_pub
     let path = format!("{POLICIES}/{id}");
     let history = format!("{path}/revisions");
     let revision_path = |revision, action| format!("{history}/{revision}/{action}");
-    for cookie in [&reviewer, &tester, &foreign] {
-        assert_eq!(call(&app, &path, Some(cookie), None).await, hidden);
-        assert_eq!(call(&app, &history, Some(cookie), None).await, hidden);
+    for (cookie, refused) in [
+        (&reviewer, &wrong_role),
+        (&tester, &wrong_role),
+        (&foreign, &hidden),
+    ] {
+        assert_eq!(call(&app, &path, Some(cookie), None).await, *refused);
+        assert_eq!(call(&app, &history, Some(cookie), None).await, *refused);
     }
     let (status, initial) = call(&app, &path, Some(&writer), None).await;
     assert_eq!(status, StatusCode::OK, "{initial}");
