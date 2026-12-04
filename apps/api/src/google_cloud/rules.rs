@@ -179,7 +179,7 @@ fn verdict(failed: bool) -> Outcome {
     }
 }
 
-fn listed<'a>(listing: &'a Listing) -> impl Iterator<Item = &'a Value> {
+fn listed(listing: &Listing) -> impl Iterator<Item = &Value> {
     listing.items.iter()
 }
 
