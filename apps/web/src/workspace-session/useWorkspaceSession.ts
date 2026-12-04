@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ApiError, type WorkspaceAccess } from "../api";
+import { ApiError, loadSession, type WorkspaceAccess } from "../api";
 import { useWorkspaceSignOut } from "../EvidenceAccess";
 import { isEvidenceDocumentsRoute } from "../evidence-documents/route";
 import { isFocusedExceptionRoute } from "../evidence/exceptionRoute";
@@ -19,6 +19,7 @@ import {
 import type { PendingSessionDenial, WorkspaceState, WorkspaceView } from "./types";
 import { useDataViewLifecycle } from "./useDataViewLifecycle";
 import { useReviewScopeState } from "./useReviewScopeState";
+import { useSignInLanding } from "./useSignInLanding";
 import { useSessionViewAccess } from "./useSessionViewAccess";
 import { useWorkspaceNavigation } from "./useWorkspaceNavigation";
 
@@ -150,6 +151,8 @@ export function useWorkspaceSession() {
 
   const onFailure = useCallback((error: unknown) => {
     const failure = accessFailure(error);
+    // A reviewer refused mid-use may have had their audit access end: the session answer says why.
+    if (failure.kind === "sign_in" && accessRef.current?.role === "reviewer") void loadSession().catch(() => undefined);
     if (failure.kind === "sign_in" || failure.kind === "denied") {
       discardScope(failure);
     } else {
@@ -170,6 +173,13 @@ export function useWorkspaceSession() {
 
   const searchRef = useRef(search);
   searchRef.current = search;
+
+  const { signedIn, land: landAfterSignIn, consumeLanding } = useSignInLanding({
+    access,
+    searchRef,
+    onNavigateSearch,
+    refresh,
+  });
   const dropInvalidEvidenceCursor = useCallback(
     () => onNavigateSearch(withoutPageCursor(searchRef.current), { replace: true }),
     [onNavigateSearch],
@@ -202,6 +212,7 @@ export function useWorkspaceSession() {
     discardScope,
     onFailure,
     onInvalidEvidenceCursor: dropInvalidEvidenceCursor,
+    landAfterSignIn,
     setAccess,
     setSessionResolved,
     setVerifiedNavRevision,
@@ -218,6 +229,7 @@ export function useWorkspaceSession() {
     latestSession200SeqRef,
     accessRef,
     verifiedNavRevisionRef,
+    consumeLanding,
     discardScope,
     setAccess,
     setSessionResolved,
@@ -301,6 +313,7 @@ export function useWorkspaceSession() {
     restoreSelectionFocus,
     clearSelectionFocus,
     refresh,
+    signedIn,
     endSession,
     navigate,
     onNavigateSearch,

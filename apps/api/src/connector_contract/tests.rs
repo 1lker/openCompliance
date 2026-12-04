@@ -350,13 +350,24 @@ async fn google_checks_are_reviewable_evidence_that_health_and_manual_evidence_n
         &operator,
         Some(json!({
             "workspaceId":workspace,"memberId":"operator","requestId":"q4-access",
-            "title":"Q4 access review","periodFrom":"2026-11-01","periodUntil":"2026-12-01",
+            "title":"Q4 access review","periodFrom":"2026-11-01","accessStartsOn":"2026-01-01", "accessEndsOn":"2999-12-31", "periodUntil":"2026-12-01",
             "reviewerMemberId":"auditor",
             "selections":[{"kind":"check","checkId":failing.check_id,"evidenceRevisionDigest":digest}]
         })),
     )
     .await;
     assert_eq!(code, StatusCode::CREATED, "{engagement}");
+    let (code, released) = call(
+        &app,
+        &format!(
+            "/api/audit-engagements/{}/release",
+            engagement["id"].as_str().unwrap()
+        ),
+        &operator,
+        Some(json!({"workspaceId":workspace,"memberId":"operator"})),
+    )
+    .await;
+    assert_eq!(code, StatusCode::OK, "{released}");
 
     // Health changes and disconnection never alter or remove stored results.
     let mut tx = pool.begin().await.unwrap();

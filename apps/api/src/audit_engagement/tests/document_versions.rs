@@ -145,12 +145,13 @@ impl Fixture {
             &self.operator,
             Some(json!({
                 "workspaceId":self.workspace, "memberId":"operator", "requestId":name,
-                "title":name, "periodFrom":"2026-01-10", "periodUntil":"2026-01-20",
+                "title":name, "periodFrom":"2026-01-10", "accessStartsOn":"2026-01-01", "accessEndsOn":"2999-12-31", "periodUntil":"2026-01-20",
                 "reviewerMemberId":"auditor", "selections":[], "documentVersionSelections":selections,
             })),
         )
         .await;
         assert_eq!(status, StatusCode::CREATED, "{engagement}");
+        release(&self.app, &self.operator, &engagement).await;
         engagement["id"].as_str().unwrap().to_owned()
     }
 
@@ -319,13 +320,14 @@ async fn fixture() -> Fixture {
         &operator,
         Some(json!({
             "workspaceId":workspace, "memberId":"operator", "requestId":"documents",
-            "title":"Access review sample", "periodFrom":"2026-01-10", "periodUntil":"2026-01-20",
+            "title":"Access review sample", "periodFrom":"2026-01-10", "accessStartsOn":"2026-01-01", "accessEndsOn":"2999-12-31", "periodUntil":"2026-01-20",
             "reviewerMemberId":"auditor", "selections":[],
             "documentVersionSelections":[{"controlId":control,"pinId":pin}],
         })),
     )
     .await;
     assert_eq!(status, StatusCode::CREATED, "{engagement}");
+    release(&app, &operator, &engagement).await;
     let engagement = engagement["id"].as_str().unwrap().to_owned();
 
     let (status, uploaded) = request(

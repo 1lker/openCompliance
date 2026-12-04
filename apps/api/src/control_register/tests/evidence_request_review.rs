@@ -240,11 +240,20 @@ async fn review_pins_submitted_custody_and_creates_one_follow_up_on_the_original
     assert_eq!(&unchanged["request"], parent);
 
     let audit = json!({"workspaceId":workspace,"memberId":"operator","requestId":"audit","title":"Original custody review",
-        "reviewerMemberId":"auditor","periodFrom":"2026-01-01","periodUntil":"2026-02-01","selections":[],
+        "reviewerMemberId":"auditor","periodFrom":"2026-01-01","accessStartsOn":"2026-01-01", "accessEndsOn":"2999-12-31", "periodUntil":"2026-02-01","selections":[],
         "manualEvidenceSelections":[{"controlId":id,"manualEvidenceId":evidence_id}]});
     let (status, engagement) =
         call(&app, "/api/audit-engagements", Some(&operator), Some(audit)).await;
     assert_eq!(status, StatusCode::CREATED, "{engagement}");
+    let release = format!(
+        "/api/audit-engagements/{}/release",
+        engagement["id"].as_str().unwrap()
+    );
+    let binding = json!({"workspaceId":workspace,"memberId":"operator"});
+    assert_eq!(
+        call(&app, &release, Some(&operator), Some(binding)).await.0,
+        StatusCode::OK
+    );
     let export = format!(
         "/api/audit-engagements/{}/export",
         engagement["id"].as_str().unwrap()
