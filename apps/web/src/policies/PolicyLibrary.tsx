@@ -115,7 +115,13 @@ export default function PolicyLibrary({ access, onAccessChange }: {
       <RequiredPolicies state={requiredState} actionLabel={hasPolicies ? "Link policy" : "New policy"}
         canAct={vm.canChoose && records.page !== undefined}
         onAct={(row) => (hasPolicies ? setLinkStart({ controls: [{ id: row.controlId, title: row.controlTitle }] }) : vm.create())}
-        onAddStarter={(entryId, opener) => { starterOpener.current = opener; toast.clearFailures(); setStarterEntry(entryId); }}
+        onAddStarter={(entryId, opener) => {
+          // WebKit does not focus a clicked button, and the drawer returns focus to what had it.
+          opener.focus();
+          starterOpener.current = opener;
+          toast.clearFailures();
+          setStarterEntry(entryId);
+        }}
         onRetry={required.refetch} />
       <Region title="All policies" headingId="all-policies-heading">
         {records.page && (
