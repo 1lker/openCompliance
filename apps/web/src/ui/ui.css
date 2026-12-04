@@ -61,6 +61,11 @@
   flex: none;
 }
 
+/* A status wraps between its words, never inside the date it carries. */
+.oc-status-text time {
+  white-space: nowrap;
+}
+
 .oc-identifier code {
   white-space: nowrap;
 }
