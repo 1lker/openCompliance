@@ -42,7 +42,7 @@ export default function ScheduleDrawer({
 
   useEffect(() => {
     if (isOpen) setInterval(String(intervalHours));
-  }, [isOpen]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [isOpen]);
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();

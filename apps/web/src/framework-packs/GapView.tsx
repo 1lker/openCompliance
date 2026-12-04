@@ -123,7 +123,7 @@ export default function GapView({ access, pack, requirement, onNavigateSearch, o
   onNavigateSearch: (nextSearch: string, options?: { replace?: boolean }) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
-  const read = useCallback((signal: AbortSignal) => readGaps(access, pack, signal), [access, pack.origin, pack.framework, pack.edition]); // eslint-disable-line react-hooks/exhaustive-deps
+  const read = useCallback((signal: AbortSignal) => readGaps(access, pack, signal), [access, pack.origin, pack.framework, pack.edition]);
   const gaps = useFrameworkResource<Gaps>(read, onAccessChange);
   const showToast = useToast();
   const narrow = useIsNarrow();
