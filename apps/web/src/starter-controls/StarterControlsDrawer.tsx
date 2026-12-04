@@ -83,7 +83,7 @@ function CodeGroups({ groups }: { groups: CodeGroup[] }) {
   ));
 }
 
-type Created = { count: number; packKeys: string[] };
+type Created = { count: number; packKeys: string[]; controlIds: string[] };
 
 /**
  * The starter controls flow: choose and activate frameworks, choose the controls, choose the owner, then review
@@ -97,10 +97,13 @@ export default function StarterControlsDrawer({ access, search, openOn, entryId,
   search: string;
   /** The step the flow opens on, or undefined while it is closed. */
   openOn: StarterStep | undefined;
-  /** A starter control to open the flow on: once the starter set is read, only this entry is selected. */
+  /**
+   * A starter control to open the flow on. The flow offers only this entry, selects it and decides nothing about the
+   * others; when it is no longer offered, the flow says so and offers nothing else.
+   */
   entryId?: string;
   /** Called when the flow closes; `created` is set when it added controls, so the screen behind can reload. */
-  onClose: (result: { created: boolean }) => void;
+  onClose: (result: { created: boolean; controlIds: string[] }) => void;
   onNavigateSearch: (nextSearch: string, options?: { replace?: boolean }) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
@@ -161,7 +164,7 @@ export default function StarterControlsDrawer({ access, search, openOn, entryId,
   }, [openOn]);
 
   // The frameworks that are active when the flow opens start chosen, and so is the one a requirement view opened it from.
-  // A flow opened on one starter control starts with only that control selected.
+  // A flow opened on one starter control starts with that control selected, if it is still offered.
   useEffect(() => {
     if (!isOpen) {
       seeded.current = false;
@@ -182,7 +185,11 @@ export default function StarterControlsDrawer({ access, search, openOn, entryId,
     setUpdateIds(library.mappingUpdates.map((update) => update.controlId));
   }, [isOpen, library, search, entryId]);
 
-  const offered = useMemo(() => (library ? offeredEntries(library, packs) : []), [library, packs]);
+  const offered = useMemo(() => {
+    if (!library) return [];
+    const entries = offeredEntries(library, packs);
+    return entryId === undefined ? entries : entries.filter((entry) => entry.id === entryId);
+  }, [library, packs, entryId]);
   const selectedIds = entryIds ?? offered.filter((entry) => entry.status !== "not_adopted").map((entry) => entry.id);
   const chosenPacks = library?.packs.filter((pack) => packs.includes(libraryPackKey(pack))) ?? [];
   const toActivate = chosenPacks.filter((pack) => !pack.active);
@@ -237,8 +244,9 @@ export default function StarterControlsDrawer({ access, search, openOn, entryId,
       toast.done(`${created.count === 1 ? "1 control" : `${created.count} controls`} created from the starter set.`, { href: workspaceHref("controls") });
     }
     const addedControls = created !== undefined || options.added === true;
+    const controlIds = created?.controlIds ?? [];
     reset();
-    onClose({ created: addedControls });
+    onClose({ created: addedControls, controlIds });
   }
 
   function openControls() {
@@ -292,9 +300,10 @@ export default function StarterControlsDrawer({ access, search, openOn, entryId,
   const create = useMutation({
     mutationFn: () => adopt(access, {
       libraryVersion: library!.version, packs, entryIds: selectedIds, ownerMemberId: owner, requestId: requestId.current,
+      shownEntryIds: entryId === undefined ? undefined : offered.map((entry) => entry.id),
     }, bounded(new AbortController().signal)),
     onSuccess: (adoption) => {
-      setCreated({ count: adoption.created.length, packKeys: [...packs] });
+      setCreated({ count: adoption.created.length, packKeys: [...packs], controlIds: adoption.created.map((control) => control.controlId) });
       refreshAfterCreating();
       goTo("review");
     },
@@ -459,15 +468,20 @@ export default function StarterControlsDrawer({ access, search, openOn, entryId,
               onClick={() => { setEntryIds([]); changed(); }} />
           </HStack>
           <Text type="supporting">{library.note}</Text>
-          {adoptedCount > 0 && (
+          {entryId === undefined && adoptedCount > 0 && (
             <Text type="supporting">
               {adoptedCount === 1 ? "1 starter control is already in this workspace and is not offered again."
                 : `${adoptedCount} starter controls are already in this workspace and are not offered again.`}
             </Text>
           )}
           {offered.length === 0 ? (
-            <EmptyState headingLevel={3} title="Nothing left to add"
-              description="Every starter control for these frameworks is already in this workspace." />
+            entryId === undefined ? (
+              <EmptyState headingLevel={3} title="Nothing left to add"
+                description="Every starter control for these frameworks is already in this workspace." />
+            ) : (
+              <EmptyState headingLevel={3} title="No longer offered"
+                description="This starter control was added since the page loaded, or its framework is no longer chosen. Close this to see the current list." />
+            )
           ) : (
             <CheckboxList label="Starter controls" isLabelHidden value={selectedIds} hasDividers isDisabled={busy}
               onChange={(value) => { setEntryIds(value); changed(); }}>

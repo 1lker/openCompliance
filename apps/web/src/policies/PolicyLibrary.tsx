@@ -20,7 +20,7 @@ import { policyLinkKeys, reportAccessError, useLinkQuery } from "./queries";
 import PolicyDraftForm from "./PolicyDraftForm";
 import PolicyRecord from "./PolicyRecord";
 import PolicyRegister from "./PolicyRegister";
-import RequiredPolicies, { type RequiredPoliciesState } from "./RequiredPolicies";
+import RequiredPolicies, { type CreatedFromRow, type RequiredPoliciesState } from "./RequiredPolicies";
 import "./policies.css";
 import { usePolicyLibrary } from "./usePolicyLibrary";
 
@@ -51,7 +51,8 @@ export default function PolicyLibrary({ access, search, onNavigateSearch, onAcce
   const toast = useActionToast();
   const [linkStart, setLinkStart] = useState<LinkStart>();
   const [starterEntry, setStarterEntry] = useState<string>();
-  const starterOpener = useRef<HTMLButtonElement | null>(null);
+  /** The control a row's flow created and the starter entry that row stood for. */
+  const [createdFromRow, setCreatedFromRow] = useState<CreatedFromRow>();
   const newButton = useRef<HTMLButtonElement>(null);
   const rows = useRef(new Map<string, HTMLButtonElement | null>());
   const opened = useRef<string | undefined>(undefined);
@@ -117,10 +118,10 @@ export default function PolicyLibrary({ access, search, onNavigateSearch, onAcce
       <RequiredPolicies state={requiredState} actionLabel={hasPolicies ? "Link policy" : "New policy"}
         canAct={vm.canChoose && records.page !== undefined}
         onAct={(row) => (hasPolicies ? setLinkStart({ controls: [{ id: row.controlId, title: row.controlTitle }] }) : vm.create())}
+        createdFromRow={createdFromRow}
         onAddStarter={(entryId, opener) => {
           // WebKit does not focus a clicked button, and the drawer returns focus to what had it.
           opener.focus();
-          starterOpener.current = opener;
           toast.clearFailures();
           setStarterEntry(entryId);
         }}
@@ -139,11 +140,14 @@ export default function PolicyLibrary({ access, search, onNavigateSearch, onAcce
           setLinkStart(undefined);
           toast.done(`${links[0]?.policy.title ?? "Policy"} linked to ${links.length === 1 ? links[0]?.controlTitle : `${links.length} controls`}.`);
         }} />
-      {starterEntry !== undefined && (
-        <StarterControlsDrawer access={access} search={search} openOn="controls" entryId={starterEntry}
-          onClose={() => { setStarterEntry(undefined); starterOpener.current?.focus(); required.refetch(); }}
-          onNavigateSearch={onNavigateSearch} onAccessChange={onAccessChange} />
-      )}
+      <StarterControlsDrawer access={access} search={search} openOn={starterEntry === undefined ? undefined : "controls"}
+        entryId={starterEntry}
+        onClose={({ controlIds }) => {
+          if (starterEntry !== undefined && controlIds[0] !== undefined) setCreatedFromRow({ controlId: controlIds[0], entryId: starterEntry });
+          setStarterEntry(undefined);
+          required.refetch();
+        }}
+        onNavigateSearch={onNavigateSearch} onAccessChange={onAccessChange} />
       {panel.kind === "new" && (
         <PolicyDraftForm busy={vm.writing} error={vm.error} onCancel={vm.cancel} onSave={(draft) => vm.submit({ kind: "create", draft })} />
       )}

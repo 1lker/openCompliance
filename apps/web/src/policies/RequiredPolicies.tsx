@@ -16,6 +16,9 @@ import {
 } from "./linksTransport";
 import { stackedRegisterQuery, useNarrowViewport } from "./useNarrowViewport";
 
+/** A control created from a row's starter entry: once the list shows it, its row is the row that was opened. */
+export type CreatedFromRow = { controlId: string; entryId: string };
+
 export type RequiredPoliciesState =
   | { status: "loading" }
   | { status: "error" }
@@ -111,11 +114,16 @@ function NextReview({ row }: { row: RequiredPolicy | undefined }) {
  * with why each framework lists it, the policy linked to it and whether a revision of that policy is in force. A
  * listed policy whose starter control is not adopted is missing, and its action adds that starter control.
  */
-export default function RequiredPolicies({ state, actionLabel, canAct, onAct, onAddStarter, onRetry }: {
+export default function RequiredPolicies({ state, actionLabel, canAct, createdFromRow, onAct, onAddStarter, onRetry }: {
   state: RequiredPoliciesState;
   /** `Link policy` when the library has policies, `New policy` when it has none. */
   actionLabel: "Link policy" | "New policy";
   canAct: boolean;
+  /**
+   * The control a row's flow just created. Its row keeps the identity of the row the flow was opened from, so the row
+   * stays on the page, the opener stays the same button, and the drawer's focus return lands on its new action.
+   */
+  createdFromRow?: CreatedFromRow;
   onAct: (row: RequiredPolicy) => void;
   /** Opens the starter controls flow on the entry; `opener` takes focus back when it closes. */
   onAddStarter: (entryId: string, opener: HTMLButtonElement) => void;
@@ -123,7 +131,9 @@ export default function RequiredPolicies({ state, actionLabel, canAct, onAct, on
 }) {
   const narrow = useNarrowViewport(stackedRegisterQuery);
   const listed: ListedRow[] = state.status === "ready" ? [
-    ...state.rows.map((row): ListedRow => ({ id: `control:${row.controlId}`, kind: "adopted", row })),
+    ...state.rows.map((row): ListedRow => ({
+      id: row.controlId === createdFromRow?.controlId ? `entry:${createdFromRow.entryId}` : `control:${row.controlId}`, kind: "adopted", row,
+    })),
     ...state.notAdopted.map((policy): ListedRow => ({ id: `entry:${policy.starterEntryId}`, kind: "not_adopted", policy })),
   ] : [];
   const missing = listed.filter((item) => item.kind === "not_adopted" || item.row.status === "missing").length;
