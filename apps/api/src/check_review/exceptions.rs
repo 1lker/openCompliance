@@ -331,15 +331,14 @@ pub(crate) async fn read(
         .transpose()?;
     let (mut earlier, earlier_next_before) =
         earlier_page(&state, &mut tx, &member, &id, newest).await?;
+    // The listed earlier exceptions are settled: one whose evidence cannot be read now is still
+    // pending, as it is wherever else pending exceptions are listed.
     let waits_for = match newest_of_subject(&mut tx, &member, &id).await? {
-        Some(newest)
-            if newest.check_id != id
-                && awaits_decision(&state, &mut tx, &member.workspace_id, &newest).await =>
-        {
+        Some(newest) if newest.check_id != id => {
             let newest = newest.id.to_string();
             earlier
                 .iter()
-                .any(|item| item.id == newest)
+                .any(|item| item.id == newest && matches!(item.state, ExceptionState::Pending))
                 .then_some(newest)
         }
         _ => None,
@@ -585,7 +584,7 @@ pub(crate) async fn propose(
         // A proposal pending on another run of the subject is decided first.
         None => match newest_of_subject(&mut tx, &member, &id).await? {
             Some(newest)
-                if awaits_decision(&state, &mut tx, &member.workspace_id, &newest).await =>
+                if awaits_decision(&state, &mut tx, &member.workspace_id, &newest).await? =>
             {
                 return Err(conflict("exception_pending"));
             }
@@ -932,7 +931,7 @@ async fn require_renewable(
     if newest.id != renewed {
         return Err(conflict("exception_already_renewed"));
     }
-    if awaits_decision(state, tx, &member.workspace_id, &newest).await {
+    if awaits_decision(state, tx, &member.workspace_id, &newest).await? {
         return Err(conflict("exception_pending"));
     }
     Ok(newest.check_id)
@@ -947,22 +946,37 @@ struct NewestException {
 
 /// Whether a reviewer can still decide the exception: it is pending and its run is still at the
 /// evidence revision it was proposed on. Once that revision moves, a decision is refused
-/// (`revision_changed`), so the exception no longer holds up proposals and renewals.
+/// (`revision_changed`), so the exception no longer holds up proposals and renewals. When the
+/// run's evidence cannot be read now there is no verdict, so the exception is still waiting: the
+/// failure is logged once and returned for the caller to answer with.
 async fn awaits_decision(
     state: &AppState,
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     workspace: &str,
     exception: &NewestException,
-) -> bool {
-    matches!(exception.state, ExceptionState::Pending)
-        && current_eligible(
-            state,
-            tx,
-            workspace,
-            &exception.check_id,
-            &exception.evidence_revision_digest,
-        )
-        .await
+) -> Result<bool, ReviewFailure> {
+    if !matches!(exception.state, ExceptionState::Pending) {
+        return Ok(false);
+    }
+    match require_current(
+        state,
+        tx,
+        workspace,
+        &exception.check_id,
+        &exception.evidence_revision_digest,
+    )
+    .await
+    {
+        Ok(_) => Ok(true),
+        Err(failure) if refused(&failure) => Ok(false),
+        Err(failure) => {
+            tracing::error!(
+                check = %exception.check_id,
+                "Evidence of a check with a pending exception could not be read"
+            );
+            Err(failure)
+        }
+    }
 }
 
 /// The newest exception of the subject of the check `id`, whichever run it was recorded on.
