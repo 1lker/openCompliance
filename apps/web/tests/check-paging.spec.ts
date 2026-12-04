@@ -316,7 +316,7 @@ test("finds one of 1,000 checks by search in the engagement picker and pins it",
   await searchBox(page).press("Enter");
   await expect(pickerRows(page)).toHaveCount(1);
   await page.getByRole("button", { name: "Select Change approval 0777" }).click();
-  await expect(page.getByLabel("Selected evidence items").getByText(digest)).toBeVisible();
+  await expect(page.getByLabel("Selected evidence items").getByText("Change approval 0777", { exact: true })).toBeVisible();
 
   await page.getByRole("dialog", { name: "Create audit engagement" }).getByRole("button", { name: "Create engagement" }).click();
   await expect(page.getByRole("dialog", { name: "Create audit engagement" })).toHaveCount(0);
