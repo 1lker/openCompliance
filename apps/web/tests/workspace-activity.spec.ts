@@ -189,7 +189,8 @@ test("shows control and policy revision targets alongside legacy activity", asyn
     await expect(row).toContainText("Control");
     await expect(row).toContainText(controlId);
     await expect(row).toContainText(`Revision: ${revision}`);
-    await expect(row).toContainText(operator.memberId);
+    await expect(row).toContainText("Unknown member");
+    await expect(row).not.toContainText(operator.memberId);
     for (const value of Object.values(privateFields)) await expect(row).not.toContainText(value);
   }
   for (const [, label] of policyKinds) {
@@ -245,7 +246,9 @@ test("names who acted and the member each event concerns", async ({ page }) => {
   };
   const unnamed = { ...first, id: "9007199254740995", kind: "signed_in", memberId: "unnamed-member",
     member: person("unnamed-member", ""), actor: null, previousMember: null };
-  await page.route(activityPath, (route) => route.fulfill({ json: { access: operator, events: [named, departed, unnamed], nextBefore: null } }));
+  // An event the response sent no person for: it names no one by ID, it says the member is unknown.
+  const unknown = { ...first, id: "9007199254740994", kind: "evidence_exported", memberId: "removed-reviewer" };
+  await page.route(activityPath, (route) => route.fulfill({ json: { access: operator, events: [named, departed, unnamed, unknown], nextBefore: null } }));
 
   await page.goto("/?view=activity");
   const list = activityList(page);
@@ -259,7 +262,9 @@ test("names who acted and the member each event concerns", async ({ page }) => {
   const signedIn = list.getByRole("listitem").filter({ hasText: "Signed in" });
   await expect(signedIn).toContainText("Name not set");
   await expect(signedIn).toContainText("unnamed-member");
-  for (const memberId of [operator.memberId, "lena-fischer", "marco-alvarez"]) {
+  const exported = list.getByRole("listitem").filter({ hasText: "Evidence exported" });
+  await expect(exported).toContainText("Unknown member");
+  for (const memberId of [operator.memberId, "lena-fischer", "marco-alvarez", unknown.memberId]) {
     await expect(list).not.toContainText(memberId);
   }
 });
@@ -346,7 +351,7 @@ test("rejects incomplete, invalid and unexpected control, policy or report file 
 
   await page.goto("/?view=activity");
   const list = activityList(page);
-  await expect(list).toContainText(first.memberId);
+  await expect(list).toContainText("Access revoked");
   for (const invalidTarget of invalidTargets) {
     target = invalidTarget;
     const response = page.waitForResponse((item) => new URL(item.url()).searchParams.get("before") === first.id);
@@ -410,7 +415,7 @@ test("rejects a vendor read that does not name its engagement and vendor", async
 
   await page.goto("/?view=activity");
   const list = activityList(page);
-  await expect(list).toContainText(first.memberId);
+  await expect(list).toContainText("Access revoked");
   for (const invalidTarget of invalidTargets) {
     target = invalidTarget;
     const response = page.waitForResponse((item) => new URL(item.url()).searchParams.get("before") === first.id);
@@ -486,20 +491,20 @@ test("aborts a held page on actor change and clears history on a mismatched resp
   });
 
   await page.goto("/?view=activity");
-  await expect(activityList(page)).toContainText(first.memberId);
+  await expect(activityList(page)).toContainText("Access revoked");
   const oldRequest = page.waitForRequest((request) => new URL(request.url()).searchParams.get("before") === first.id);
   await page.getByRole("button", { name: "Load older activity", exact: true }).click();
   await oldRequest;
   try {
     access = other;
     await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-    await expect(activityList(page)).toContainText("new-member");
-    await expect(page.getByText(first.memberId, { exact: true })).toHaveCount(0);
+    await expect(activityList(page)).toContainText("Signed in");
+    await expect(activityList(page)).not.toContainText("Access revoked");
   } finally {
     held.resolve();
     await settled.promise;
   }
-  await expect(page.getByText(older.memberId, { exact: true })).toHaveCount(0);
+  await expect(page.getByText("Pinned check viewed")).toHaveCount(0);
 
   await page.getByRole("button", { name: "Load older activity", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Activity unavailable", exact: true })).toBeVisible();
@@ -508,7 +513,7 @@ test("aborts a held page on actor change and clears history on a mismatched resp
 
   omitAccess = true;
   await page.getByRole("button", { name: "Recheck access", exact: true }).click();
-  await expect(activityList(page)).toContainText("new-member");
+  await expect(activityList(page)).toContainText("Signed in");
   await page.getByRole("button", { name: "Load older activity", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Activity unavailable", exact: true })).toBeVisible();
   await expect(activityList(page)).toHaveCount(0);
@@ -528,11 +533,11 @@ test("clears recorded activity when the next successful response is unreadable",
   });
 
   await page.goto("/?view=activity");
-  await expect(activityList(page)).toContainText(first.memberId);
+  await expect(activityList(page)).toContainText("Access revoked");
   await page.getByRole("button", { name: "Load older activity", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Activity unavailable", exact: true })).toBeVisible();
   await expect(activityList(page)).toHaveCount(0);
-  await expect(page.getByText(first.memberId, { exact: true })).toHaveCount(0);
+  await expect(page.getByText("Access revoked")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Recheck access", exact: true })).toBeVisible();
 });
 
@@ -567,7 +572,7 @@ test("opens Activity through workspace navigation and ignores an older page afte
   expect(activityReads).toBe(0);
   await (await workspaceNavigation(page)).getByRole("link", { name: "Activity", exact: true }).click();
   await expect(page).toHaveURL("/activity");
-  await expect(activityList(page)).toContainText(first.memberId);
+  await expect(activityList(page)).toContainText("Access revoked");
   const olderRequest = page.waitForRequest((request) => new URL(request.url()).searchParams.has("before"));
   await page.getByRole("button", { name: "Load older activity", exact: true }).click();
   await olderRequest;

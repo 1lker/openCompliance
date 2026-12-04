@@ -868,6 +868,14 @@ async fn manual_evidence_is_scoped_metadata_and_replays_its_original_control_rev
     );
     let operator = sign_in(&pool, &app, &workspace, "operator", Role::Operator).await;
     let peer = sign_in(&pool, &app, &workspace, "peer", Role::Operator).await;
+    sqlx::query(
+        "INSERT INTO workspace_member_profiles (workspace_id, member_id, display_name)
+         VALUES ($1, 'operator', 'Priya Shah')",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
     let reviewer = sign_in(&pool, &app, &workspace, "reviewer", Role::Reviewer).await;
     let tester = sign_in(&pool, &app, &workspace, "tester", Role::Tester).await;
     let foreign = sign_in(&pool, &app, &other_workspace, "operator", Role::Operator).await;
@@ -968,6 +976,10 @@ async fn manual_evidence_is_scoped_metadata_and_replays_its_original_control_rev
     assert_eq!(first["evidenceOn"], "2025-06-14");
     assert_eq!(first["documentDigest"], body["documentDigest"]);
     assert_eq!(first["submittedByMemberId"], "operator");
+    assert_eq!(
+        first["submittedBy"],
+        json!({"id":"operator","displayName":"Priya Shah","active":true})
+    );
     let recorded = first["recordedAt"]
         .as_str()
         .unwrap()
@@ -1012,6 +1024,10 @@ async fn manual_evidence_is_scoped_metadata_and_replays_its_original_control_rev
     assert_eq!(status, StatusCode::CREATED, "{second}");
     assert_eq!(second["evidence"]["controlRevision"], 2);
     assert_eq!(second["evidence"]["submittedByMemberId"], "peer");
+    assert_eq!(
+        second["evidence"]["submittedBy"],
+        json!({"id":"peer","displayName":"","active":true})
+    );
     let (_, history) = call(&app, &path, Some(&operator), None).await;
     assert_eq!(history["evidence"], json!([second["evidence"], first]));
     let cursor = second["evidence"]["id"].as_str().unwrap();

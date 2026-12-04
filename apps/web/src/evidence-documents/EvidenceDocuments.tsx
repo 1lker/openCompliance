@@ -85,7 +85,7 @@ function DocumentList({ documents, selectedId, onSelect }: {
       key: "ownerMemberId",
       header: "Owner",
       width: pixel(128),
-      renderCell: (document) => <MemberPerson person={document.owner} memberId={document.ownerMemberId} />,
+      renderCell: (document) => <MemberPerson person={document.owner} />,
     },
     {
       key: "classification",

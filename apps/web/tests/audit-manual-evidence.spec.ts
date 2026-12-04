@@ -23,9 +23,14 @@ const control = {
 const evidence = {
   id: "23", title: "November access register", controlRevision: 1,
   evidenceOn: "2026-11-01", documentReference: "NOVEMBER-REGISTER.pdf",
-  documentDigest: `sha256:${"a".repeat(64)}`, submittedByMemberId: "operator", recordedAt: "2026-12-02T12:00:00Z",
-  acceptance: null, document: null,
+  documentDigest: `sha256:${"a".repeat(64)}`, submittedByMemberId: "operator", submittedBy: person("operator", "Priya Shah"),
+  recordedAt: "2026-12-02T12:00:00Z", acceptance: null, document: null,
 } satisfies components["schemas"]["ManualEvidence"];
+const pinnedEvidence = (id: string, title: string) => ({
+  controlId: control.id, manualEvidenceId: id, title, controlTitle: control.title, controlRevision: 1,
+}) satisfies components["schemas"]["PinnedManualEvidence"];
+const pinnedRecord = pinnedEvidence(evidence.id, evidence.title);
+const ledgerLabel = `Manual evidence · ${evidence.title}, control ${control.title}, revision 1`;
 const stored = {
   documentId: "81", version: 2, digest: evidence.documentDigest, fileName: "november-register.pdf",
   contentType: "application/pdf", sizeBytes: 4096,
@@ -73,7 +78,7 @@ test("operator pins scoped manual evidence explicitly and preserves the exact cr
     return route.fulfill({ status: 201, json: engagement });
   });
   await page.route("**/api/audit-engagements/audit-1", (route) => route.fulfill({
-    json: { access: operator, engagement, selections: [], manualEvidenceSelections: [{ controlId: "12", manualEvidenceId: "23" }] },
+    json: { access: operator, engagement, selections: [], manualEvidenceSelections: [pinnedRecord] },
   }));
 
   await page.goto("/?view=engagements");
@@ -126,7 +131,7 @@ test("assigned reviewer opens a manual feedback thread and inspects its exact cu
   await page.route("**/api/audit-engagements/audit-1", (route) => route.fulfill({
     json: {
       access: reviewer, engagement, selections: [],
-      manualEvidenceSelections: [{ controlId: "12", manualEvidenceId: "23" }, { controlId: "12", manualEvidenceId: "24" }],
+      manualEvidenceSelections: [pinnedRecord, pinnedEvidence("24", "Unselected private reference")],
     },
   }));
   const reads: string[] = [];
@@ -161,10 +166,13 @@ test("assigned reviewer opens a manual feedback thread and inspects its exact cu
   await expect(ledger.getByText(followUp.message)).toBeVisible();
   await ledger.getByRole("button", { name: "Open thread 71" }).click();
   await expect(page.getByRole("button", { name: "Resolve follow-up", exact: true })).toBeVisible();
-  await ledger.getByRole("button", { name: "Inspect Manual evidence 23 for control 12, revision 1" }).click();
+  await ledger.getByRole("button", { name: `Inspect ${ledgerLabel}` }).click();
   await expect(pinned.getByRole("heading")).toBeFocused();
   await expect(pinned.getByText(evidence.documentReference, { exact: true })).toBeVisible();
   await expect(pinned.getByText(truncateMiddle(evidence.documentDigest), { exact: true })).toBeVisible();
+  await expect(pinned.getByText("Priya Shah", { exact: true })).toBeVisible();
+  await expect(pinned).not.toContainText(evidence.submittedByMemberId);
+  await expect(ledger).not.toContainText("for control 12");
   await expect(pinned.getByRole("link")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Record disposition" })).toHaveCount(0);
   expect(feedbackRequests).toBeGreaterThan(0);
@@ -179,7 +187,7 @@ test("assigned reviewer opens a manual feedback thread and inspects its exact cu
   await expect(pinned.getByText("Unselected private reference")).toHaveCount(0);
   expect(reads).toEqual(["23", "24"]);
   changedDigest = true;
-  await ledger.getByRole("button", { name: "Inspect Manual evidence 23 for control 12, revision 1" }).click();
+  await ledger.getByRole("button", { name: `Inspect ${ledgerLabel}` }).click();
   const mismatch = pinned.getByRole("alert").filter({ hasText: "The selected custody record does not match this feedback." });
   await expect(mismatch).toBeVisible();
   await pinned.getByRole("button", { name: "Retry manual evidence" }).click();
@@ -238,7 +246,7 @@ for (const access of [operator, reviewer]) {
     await page.route("**/api/audit-engagements", (route) =>
       route.fulfill({ json: { access, engagements: [engagement], nextAfter: null } }));
     await page.route("**/api/audit-engagements/audit-1", (route) => route.fulfill({
-      json: { access, engagement, selections: [], manualEvidenceSelections: [{ controlId: "12", manualEvidenceId: "23" }] },
+      json: { access, engagement, selections: [], manualEvidenceSelections: [pinnedRecord] },
     }));
     await page.route("**/api/audit-engagements/audit-1/feedback*", (route) =>
       route.fulfill({ json: { access, entries: [], nextBefore: null } }));

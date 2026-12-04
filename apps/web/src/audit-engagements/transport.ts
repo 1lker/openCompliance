@@ -37,6 +37,7 @@ import {
   type ExternalFindingDetails,
   type ExternalFindingPage,
   type ManualEvidenceSelection,
+  type PinnedManualEvidenceSelection,
   type RecordPeriod,
   type SelectedDocumentVersion,
   type ReviewResponse,
@@ -79,11 +80,13 @@ export async function withdrawAuditDocumentVersion(
   return payload.selection;
 }
 
-function isManualSelection(value: unknown): value is ManualEvidenceSelection {
+function isPinnedManualEvidence(value: unknown): value is PinnedManualEvidenceSelection {
   const id = /^[1-9][0-9]*$/;
   return isRecord(value)
     && typeof value.controlId === "string" && id.test(value.controlId)
-    && typeof value.manualEvidenceId === "string" && id.test(value.manualEvidenceId);
+    && typeof value.manualEvidenceId === "string" && id.test(value.manualEvidenceId)
+    && typeof value.title === "string" && typeof value.controlTitle === "string"
+    && typeof value.controlRevision === "number" && Number.isSafeInteger(value.controlRevision) && value.controlRevision > 0;
 }
 
 export async function parseErrorResponse(response: Response): Promise<EngagementApiError> {
@@ -171,7 +174,7 @@ export async function getAuditEngagement(
     || (payload.manualEvidenceSelections !== undefined
       && (!Array.isArray(payload.manualEvidenceSelections)
         || payload.selections.length + payload.manualEvidenceSelections.length > 50
-        || !payload.manualEvidenceSelections.every(isManualSelection)))
+        || !payload.manualEvidenceSelections.every(isPinnedManualEvidence)))
     || (payload.reviewers !== undefined
       && (!Array.isArray(payload.reviewers) || !payload.reviewers.every(isEngagementReviewer)))) {
     throw new Error("Invalid audit engagement detail");

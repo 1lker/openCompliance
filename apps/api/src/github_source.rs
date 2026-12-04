@@ -72,6 +72,21 @@ pub(crate) struct PullRequestReview {
 #[derive(Deserialize)]
 struct User {
     id: Option<NonZeroU64>,
+    login: Option<String>,
+}
+
+/// GitHub's longest username, 39 characters, plus the `[bot]` suffix an app's account carries.
+const MAX_LOGIN_BYTES: usize = 39 + "[bot]".len();
+
+/// A login as GitHub writes one: letters, digits, `-`, `_` (managed users) and `[bot]`. Anything
+/// else is not recorded, so the capture never carries text a reader could mistake for a sentence.
+fn recorded_login(login: String) -> Option<String> {
+    let valid = !login.is_empty()
+        && login.len() <= MAX_LOGIN_BYTES
+        && login
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'[' | b']'));
+    valid.then_some(login)
 }
 
 #[derive(Clone, Copy, Deserialize, PartialEq, Eq)]
@@ -146,7 +161,9 @@ pub(crate) fn normalize(
     let mut review_ids = BTreeMap::new();
     let mut reviews = Vec::new();
     for source in review_pages.records {
-        let reviewer_id = source.user.and_then(|user| user.id);
+        let (reviewer_id, reviewer_login) = source.user.map_or((None, None), |user| {
+            (user.id, user.login.and_then(recorded_login))
+        });
         let commit_sha = source
             .commit_id
             .and_then(|value| CommitSha::try_from(value).ok());
@@ -179,6 +196,7 @@ pub(crate) fn normalize(
         reviews.push(Review {
             id: source.id,
             reviewer_id,
+            reviewer_login,
             submitted_at: source.submitted_at,
             state,
             commit_sha,
@@ -468,6 +486,33 @@ mod tests {
         assert_eq!(review.id.unwrap().get(), 101);
         assert!(review.submitted_at < snapshot.merged_at);
         assert_eq!(evaluate(&snapshot).outcome, Outcome::Passed);
+    }
+
+    #[test]
+    fn records_the_reviewers_login_beside_the_account_id_and_never_a_login_that_is_not_one() {
+        let snapshot = fixture(APPROVED, "[]");
+        let review = &snapshot.reviews.as_ref().unwrap()[0];
+        assert_eq!(review.reviewer_login.as_deref(), Some("sample-reviewer"));
+        assert_eq!(review.reviewer_id.unwrap().get(), 9_007_199_254_740_994);
+
+        let long = "a".repeat(MAX_LOGIN_BYTES + 1);
+        for (login, expected) in [
+            ("dependabot[bot]", Some("dependabot[bot]")),
+            ("octo_acme", Some("octo_acme")),
+            ("two words", None),
+            ("line\\nbreak", None),
+            ("", None),
+            (long.as_str(), None),
+        ] {
+            let reviews = APPROVED.replace("sample-reviewer", login);
+            let snapshot = fixture(&reviews, "[]");
+            let review = &snapshot.reviews.as_ref().unwrap()[0];
+            assert_eq!(review.reviewer_login.as_deref(), expected, "{login:?}");
+            assert_eq!(evaluate(&snapshot).outcome, Outcome::Passed, "{login:?}");
+        }
+        let anonymous = APPROVED.replace(r#", "login": "sample-reviewer""#, "");
+        let snapshot = fixture(&anonymous, "[]");
+        assert_eq!(snapshot.reviews.as_ref().unwrap()[0].reviewer_login, None);
     }
 
     #[test]

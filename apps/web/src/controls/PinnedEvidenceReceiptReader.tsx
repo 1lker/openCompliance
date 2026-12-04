@@ -12,6 +12,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import type { CSSProperties, KeyboardEvent, Ref } from "react";
 import { CheckTimestamp } from "../WorkspaceOverview";
+import { observationDetail } from "../evidence/observationDetail";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import type { PinnedReceiptErrorKind, PinnedReceiptState } from "./usePinnedEvidenceReceipt";
 
@@ -274,7 +275,7 @@ export default function PinnedEvidenceReceiptReader({
                         description={
                           <VStack as="span" gap={1}>
                             <Text as="span" color="secondary" style={preserveLines}>
-                              {observation.detail}
+                              {observationDetail(observation.detail)}
                             </Text>
                             <Text as="span" type="supporting" color="secondary" hasTabularNumbers>
                               <CheckTimestamp value={observation.recordedAt} />

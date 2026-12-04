@@ -145,7 +145,10 @@ test.describe("a workspace outside the example", () => {
     const roster = page.waitForResponse("**/api/example/roster");
     await page.goto(`/?view=findings&finding=${finding.id}`);
     await roster;
-    await expect(page.getByRole("region", { name: "Report history", exact: true })).toContainText(daniel.id);
+    const history = page.getByRole("region", { name: "Report history", exact: true });
+    // A report the response sent no person for names no one by ID and takes no name from another workspace's roster.
+    await expect(history).toContainText("Unknown member");
+    await expect(history).not.toContainText(daniel.id);
     await expect(page.getByText("Example Person")).toHaveCount(0);
   });
 

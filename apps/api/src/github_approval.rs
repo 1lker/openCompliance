@@ -22,14 +22,59 @@ pub(crate) struct ApprovalSnapshot {
     pub(crate) dismissals: Option<Vec<Dismissal>>,
 }
 
-#[derive(Debug, Deserialize, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[derive(Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Review {
     pub(crate) id: Option<NonZeroU64>,
     pub(crate) reviewer_id: Option<NonZeroU64>,
+    /// The reviewer's GitHub login when the capture was made, for readers. It is a label that can
+    /// change: the rule compares `reviewer_id` only, and equality and order ignore the login. A
+    /// capture made before it was stored has none, and its stored bytes stay as they were.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) reviewer_login: Option<String>,
     pub(crate) submitted_at: Option<DateTime<Utc>>,
     pub(crate) state: Option<ReviewState>,
     pub(crate) commit_sha: Option<CommitSha>,
+}
+
+type ReviewFacts<'a> = (
+    Option<NonZeroU64>,
+    Option<NonZeroU64>,
+    Option<DateTime<Utc>>,
+    Option<ReviewState>,
+    Option<&'a CommitSha>,
+);
+
+impl Review {
+    fn facts(&self) -> ReviewFacts<'_> {
+        (
+            self.id,
+            self.reviewer_id,
+            self.submitted_at,
+            self.state,
+            self.commit_sha.as_ref(),
+        )
+    }
+}
+
+impl PartialEq for Review {
+    fn eq(&self, other: &Self) -> bool {
+        self.facts() == other.facts()
+    }
+}
+
+impl Eq for Review {}
+
+impl PartialOrd for Review {
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl Ord for Review {
+    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+        self.facts().cmp(&other.facts())
+    }
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq, PartialOrd, Ord, Serialize)]
@@ -243,6 +288,7 @@ mod tests {
         Review {
             id: id(review_id),
             reviewer_id: id(reviewer_id),
+            reviewer_login: None,
             submitted_at: time(submitted),
             state: Some(ReviewState::Approved),
             commit_sha: sha(HEAD),
@@ -396,6 +442,54 @@ mod tests {
         assert_eq!(
             evaluate(&snapshot(vec![review(3, 2, 10), outdated])).outcome,
             Outcome::InsufficientEvidence
+        );
+    }
+
+    #[test]
+    fn a_reviewers_login_is_a_label_the_rule_never_compares() {
+        let named = |login: &str, reviewer_id| Review {
+            reviewer_login: Some(login.to_owned()),
+            ..review(3, reviewer_id, 10)
+        };
+        assert_eq!(named("octocat", 2), named("hubot", 2));
+        assert_eq!(
+            named("octocat", 2).cmp(&named("hubot", 2)),
+            std::cmp::Ordering::Equal
+        );
+        // The same review seen under two logins is one review, not a conflicting duplicate.
+        assert_eq!(
+            evaluate(&snapshot(vec![named("octocat", 2), named("hubot", 2)])).outcome,
+            Outcome::Passed
+        );
+        // Who may approve follows the account ID: the author's own review does not count under
+        // any login, and another account's does under any login.
+        assert_eq!(
+            evaluate(&snapshot(vec![named("someone-else", 1)])).outcome,
+            Outcome::Failed
+        );
+        assert_eq!(
+            evaluate(&snapshot(vec![named("sample-author", 2)])).outcome,
+            Outcome::Passed
+        );
+    }
+
+    #[test]
+    fn a_review_without_a_login_serializes_as_it_did_before_logins_were_stored() {
+        let stored = serde_json::json!({
+            "id": 3, "reviewerId": 2, "submittedAt": "2025-11-24T16:00:10Z",
+            "state": "approved", "commitSha": HEAD,
+        });
+        let review: Review = serde_json::from_value(stored.clone()).unwrap();
+        assert_eq!(review.reviewer_login, None);
+        assert_eq!(serde_json::to_value(&review).unwrap(), stored);
+
+        let named = Review {
+            reviewer_login: Some("octocat".to_owned()),
+            ..review
+        };
+        assert_eq!(
+            serde_json::to_value(&named).unwrap()["reviewerLogin"],
+            "octocat"
         );
     }
 

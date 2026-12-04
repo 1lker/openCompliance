@@ -200,7 +200,7 @@ function idTargets(event: ActivityEvent) {
   });
 }
 
-/** The person an event names: by name when the server sent one, else by member ID. */
+/** The person an event names: by name when the server sent one, else its member ID, which `people` reads as "Unknown member". */
 function eventPerson(person: ActivityEvent["member"], memberId: string) {
   return person ?? memberId;
 }

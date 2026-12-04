@@ -189,7 +189,7 @@ export function EngagementDetailSheet({
   if (!detail) return null;
 
   const { engagement, selections } = detail;
-  const titles = selectionTitles(selections);
+  const titles = selectionTitles(selections, detail.manualEvidenceSelections);
   const revoked = Boolean(engagement.revokedAt);
   const completed = engagement.state === "completed";
   const locked = revoked || completed;

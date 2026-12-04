@@ -22,7 +22,7 @@ use crate::{
     access::{self, Member},
     api_error,
     evidence_store::validate_digest,
-    people::PersonRef,
+    people::{NamesPeople, PersonRef, person_json},
     valid_id,
 };
 
@@ -32,7 +32,11 @@ pub(crate) fn evidence_fields(evidence: &str) -> String {
         "{evidence}.id::text AS id, {evidence}.control_revision, {evidence}.title, {evidence}.document_reference,
          {evidence}.document_digest, {evidence}.evidence_on, {evidence}.covers_from, {evidence}.covers_to,
          {evidence}.valid_until, {evidence}.recorded_at, {evidence}.submitted_by_member_id,
-         {} AS acceptance, {} AS document",
+         {} AS submitted_by, {} AS acceptance, {} AS document",
+        person_json(
+            &format!("{evidence}.workspace_id"),
+            &format!("{evidence}.submitted_by_member_id")
+        ),
         acceptance_json(evidence),
         evidence_file_json(evidence)
     )
@@ -215,6 +219,11 @@ pub(crate) struct ManualEvidence {
     /// day the evidence is about and governs every period check.
     recorded_at: DateTime<Utc>,
     submitted_by_member_id: String,
+    /// The submitter by display name. People by name are left out of the handoff export, which
+    /// keeps its format.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[sqlx(json(nullable))]
+    submitted_by: Option<PersonRef>,
     /// The review that accepted this record through an evidence request; null for a record
     /// entered directly or not accepted.
     #[sqlx(json)]
@@ -297,7 +306,19 @@ pub(crate) async fn require_dated_by_upload(
     dated_by_upload(uploaded_at, evidence_on, declared_end)
 }
 
+impl NamesPeople for ManualEvidence {
+    fn people(&mut self) -> Vec<&mut PersonRef> {
+        self.submitted_by.iter_mut().collect()
+    }
+}
+
 impl ManualEvidence {
+    /// The record as the handoff export carries it: without the people it names.
+    pub(crate) fn without_people(mut self) -> Self {
+        self.submitted_by = None;
+        self
+    }
+
     fn matches(&self, input: &RecordManualEvidence) -> bool {
         self.control_revision == input.expected_revision
             && self.title == input.title

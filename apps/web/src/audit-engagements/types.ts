@@ -16,6 +16,8 @@ export type AuditSelection = components["schemas"]["AuditSelection"];
 /** A selection as the engagement detail reads it back, with the title people know it by. */
 export type PinnedSelection = components["schemas"]["PinnedSelection"];
 export type ManualEvidenceSelection = components["schemas"]["ManualEvidenceSelection"];
+/** Manual evidence as the engagement detail reads it back, with the titles people know it by. */
+export type PinnedManualEvidenceSelection = components["schemas"]["PinnedManualEvidence"];
 export type AuditManualEvidence = components["schemas"]["AuditManualEvidence"];
 export type SelectedManualEvidence = {
   selection: ManualEvidenceSelection;

@@ -9,6 +9,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useLayoutEffect, useRef } from "react";
 import type { WorkspaceAccess } from "../api";
+import { personInSentence } from "../program-scope/ScopeRecords";
 import { Identifier } from "../ui/Identifier";
 import { EvidenceAcceptanceText, EvidenceDates, EvidenceFile } from "./ManualEvidenceDetails";
 import ManualEvidenceForm from "./ManualEvidenceForm";
@@ -87,7 +88,7 @@ export default function ControlManualEvidence({
                   <Text type="supporting">SHA-256</Text>
                   <Identifier value={item.documentDigest} label="SHA-256 hash" />
                 </HStack>
-                <Text type="supporting">Submitted by <bdi>{item.submittedByMemberId}</bdi></Text>
+                <Text type="supporting">Submitted by <bdi>{personInSentence(item.submittedBy ?? item.submittedByMemberId)}</bdi></Text>
                 <EvidenceAcceptanceText acceptance={item.acceptance} />
               </VStack>
             )} />

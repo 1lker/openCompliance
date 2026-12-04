@@ -73,12 +73,12 @@ function Since({ value }: { value: string }) {
   return <DateText value={value} withTime={!datePattern.test(value)} />;
 }
 
-/** The owner by name; the member ID stands in only for a release that sends no person. */
+/** The owner by name; a response that sends no person reads "Unknown member". */
 function Owner({ row }: { row: AttentionRow }) {
   if (!row.ownerMemberId) return <>{NO_OWNER_LABEL}</>;
   return (
     <>
-      Owner <bdi>{row.owner ? personInSentence(row.owner, row.ownerActive) : row.ownerMemberId}</bdi>
+      Owner <bdi>{personInSentence(row.owner ?? row.ownerMemberId, row.ownerActive)}</bdi>
       {row.owner || row.ownerActive ? "" : ` (${FORMER_OPERATOR_LABEL.toLowerCase()})`}
     </>
   );

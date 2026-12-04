@@ -83,7 +83,7 @@ export default function PolicyRecord({ access, detail, vm }: { access: Workspace
       </HStack>
       <div className="policy-strip">
         <MetadataList orientation="horizontal" columns="multi">
-          <MetadataListItem label="Owner"><MemberPerson person={policy.owner} memberId={policy.ownerMemberId} /></MetadataListItem>
+          <MetadataListItem label="Owner"><MemberPerson person={policy.owner} /></MetadataListItem>
           <MetadataListItem label="In force">
             {policy.inForceRevision === null ? "Nothing in force yet"
               : <>Revision {policy.inForceRevision} since <PolicyDate value={policy.effectiveFrom} missing="" /></>}

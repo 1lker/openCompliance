@@ -189,6 +189,27 @@ test("shows the selected check and exposes its evidence at this width", async ({
   await expectAccessible(page);
 });
 
+test("a review is named by its reviewer's login, and one recorded before logins were stored in words, never by account or review number", async ({ page }) => {
+  const commit = "a".repeat(40);
+  const observation = (detail: string) => [{ ...approvedCheck.observations[0], detail }];
+  const named = { ...approvedCheck, id: "check-50", title: "Release approval",
+    observations: observation(`GitHub records a review by octocat as approved. Reviewed commit ${commit}.`) };
+  const older = { ...approvedCheck, id: "check-51", title: "Hotfix approval",
+    observations: observation(`GitHub records review #3 by actor #2 as approved. Reviewed commit ${commit}.`) };
+  await routeChecks(page, (route) => route.fulfill({ json: { checks: [named, older] } }));
+  await page.goto(evidencePath);
+
+  const namedDetails = page.getByRole("article", { name: named.title, exact: true });
+  await expect(namedDetails).toContainText("GitHub records a review by octocat as approved.");
+  await page.getByRole("table", { name: "Checks", exact: true })
+    .getByRole("button", { name: `${older.title} ${older.repository}`, exact: true }).click();
+  const olderDetails = page.getByRole("article", { name: older.title, exact: true });
+  await expect(olderDetails).toContainText("GitHub records a review by a GitHub account whose login was not recorded as approved.");
+  await expect(olderDetails).toContainText(`Reviewed commit ${commit}.`);
+  await expect(olderDetails).not.toContainText("actor #");
+  await expect(olderDetails).not.toContainText("review #3");
+});
+
 test("opens a different check using the keyboard with visible focus", async ({ page, browserName }) => {
   await routeChecks(page, (route) => route.fulfill({ json: { checks: sampleChecks } }));
   await page.goto(evidencePath);

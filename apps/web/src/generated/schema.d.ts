@@ -3244,7 +3244,7 @@ export interface components {
             documentVersions?: components["schemas"]["SelectedDocumentVersion"][];
             engagement: components["schemas"]["AuditEngagement"];
             githubWindowSample?: null | components["schemas"]["GitHubWindowSample"];
-            manualEvidenceSelections?: components["schemas"]["ManualEvidenceSelection"][];
+            manualEvidenceSelections?: components["schemas"]["PinnedManualEvidence"][];
             prowlerEvidence?: components["schemas"]["SelectedProwlerEvidence"][];
             /** @description The audit team. Reviewers see the current team; operators also see removed reviewers. */
             reviewers: components["schemas"]["EngagementReviewer"][];
@@ -5373,6 +5373,11 @@ export interface components {
              *     day the evidence is about and governs every period check.
              */
             recordedAt: string;
+            /**
+             * @description The submitter by display name. People by name are left out of the handoff export, which
+             *     keeps its format.
+             */
+            submittedBy?: null | components["schemas"]["PersonRef"];
             submittedByMemberId: string;
             title: string;
         };
@@ -5818,6 +5823,16 @@ export interface components {
         /** @enum {string} */
         PinnedExceptionCheckResult: "failed";
         /** @description A selected check revision or external report with the title people know it by. */
+        /** @description A pinned manual evidence record as the engagement lists it: by its title and the title of the
+         *     control it was recorded for, at the revision it was recorded for. */
+        PinnedManualEvidence: {
+            controlId: string;
+            /** Format: int32 */
+            controlRevision: number;
+            controlTitle: string;
+            manualEvidenceId: string;
+            title: string;
+        };
         PinnedSelection: {
             checkId: string;
             evidenceRevisionDigest: string;
@@ -6099,6 +6114,11 @@ export interface components {
             resourceId: string;
             scannerVersion: string;
             sourceDigest: string;
+            /**
+             * @description The submitter by display name. People by name are left out of what an engagement pins and
+             *     of the handoff export, which keeps its format.
+             */
+            submittedBy?: null | components["schemas"]["PersonRef"];
             submittedByMemberId: string;
         };
         ProwlerEvidencePage: {

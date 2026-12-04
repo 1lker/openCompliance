@@ -17,6 +17,7 @@ import { DateText } from "../ui/DateText";
 import { Identifier } from "../ui/Identifier";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { CheckSourceFacts } from "./CheckSourceFacts";
+import { observationDetail } from "./observationDetail";
 
 export function CheckDetail({
   check,
@@ -89,7 +90,7 @@ export function CheckDetail({
                 description={
                   <VStack as="span" gap={1}>
                     <Text color="secondary">
-                      <span className="observation-detail">{observation.detail}</span>
+                      <span className="observation-detail">{observationDetail(observation.detail)}</span>
                     </Text>
                     <Text type="supporting" color="secondary">
                       <DateText value={observation.recordedAt} withTime />

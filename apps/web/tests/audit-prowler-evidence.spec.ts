@@ -90,6 +90,7 @@ const prowlerInPeriodCurrentRev: ProwlerEvidence = {
   reportedCoverage: "partial",
   freshnessAtImport: "recent",
   submittedByMemberId: "operator",
+  submittedBy: person("operator", "Priya Shah"),
   recordedAt: "2026-01-25T15:00:00Z",
 };
 
@@ -715,6 +716,11 @@ test("assigned reviewer inspects frozen Prowler projections with zero operator c
   await expect(pinned.getByText(prowlerInPeriodCurrentRev.resourceId, { exact: true })).toBeVisible();
   await expect(pinned.getByText(prowlerInclusiveStartOldRev.resourceId, { exact: true })).toBeVisible();
   await expect(pinned.getByText(/separate from control readiness and reviewer disposition/i)).toBeVisible();
+  // Who submitted a result reads as a name; a member the response sent no person for is "Unknown member", never the ID.
+  await expect(pinned.getByText("Priya Shah", { exact: true })).toBeVisible();
+  await expect(pinned.getByText("Unknown member", { exact: true })).toHaveCount(1);
+  await expect(pinned.getByText("operator", { exact: true })).toHaveCount(0);
+  await expect(pinned).not.toContainText(prowlerInclusiveStartOldRev.submittedByMemberId);
 
   // Never render untrusted raw report/secrets or readiness conflation or links or operator actions.
   await expect(page.getByText("SYNTHETIC-RAW-REPORT-MUST-NOT-RENDER")).toHaveCount(0);

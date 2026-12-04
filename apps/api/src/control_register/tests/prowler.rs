@@ -48,6 +48,14 @@ async fn attaches_scoped_report_to_exact_control_revision_and_preserves_reported
     let operator = sign_in(&pool, &app, &workspace, "operator", Role::Operator).await;
     let reviewer = sign_in(&pool, &app, &workspace, "reviewer", Role::Reviewer).await;
     let foreign = sign_in(&pool, &app, &other_workspace, "operator", Role::Operator).await;
+    sqlx::query(
+        "INSERT INTO workspace_member_profiles (workspace_id, member_id, display_name)
+         VALUES ($1, 'operator', 'Priya Shah')",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
     let mut control_input = json!({
         "workspaceId":workspace,"memberId":"operator","requestId":"control","title":"AWS S3 access",
         "objective":"Require restricted S3 access.","scope":"AWS account",
@@ -138,6 +146,12 @@ async fn attaches_scoped_report_to_exact_control_revision_and_preserves_reported
         format!("sha256:{:x}", Sha256::digest(original.as_bytes()))
     );
     assert_eq!(saved["submittedByMemberId"], "operator");
+    assert_eq!(
+        saved["submittedBy"],
+        json!({"id":"operator","displayName":"Priya Shah","active":true})
+    );
+    let (_, listed) = call(&app, &path, Some(&operator), None).await;
+    assert_eq!(listed["evidence"][0]["submittedBy"], saved["submittedBy"]);
     assert_eq!(saved["reportedVerdict"], "pass");
     assert_eq!(saved["reportedCoverage"], "partial");
     assert_eq!(saved["freshnessAtImport"], "stale");

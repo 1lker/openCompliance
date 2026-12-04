@@ -17,6 +17,7 @@ import { Identifier } from "../ui/Identifier";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { LifecycleText } from "../ui/status/LifecycleText";
+import { observationDetail } from "../evidence/observationDetail";
 import { parsePinnedCheckEvidence } from "./helpers";
 import type { AuditCheckEvidence, AuditReportEvidence, AuditSelection } from "./types";
 
@@ -139,7 +140,7 @@ export function PinnedEvidencePanel({
                   description={
                     <VStack as="span" gap={1}>
                       <Text color="secondary">
-                        <span className="engagements-pre">{observation.detail}</span>
+                        <span className="engagements-pre">{observationDetail(observation.detail)}</span>
                       </Text>
                       <Text type="supporting" color="secondary">
                         <CheckTimestamp value={observation.recordedAt} />

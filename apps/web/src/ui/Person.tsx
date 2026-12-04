@@ -15,6 +15,8 @@ export type PersonRecord = { id: string; displayName: string; active?: boolean }
 
 export const NO_OWNER_LABEL = "No owner";
 export const UNNAMED_PERSON_LABEL = "Name not set";
+/** A member ID with no person in the response: a gap to close on the server, never shown as the ID. */
+export const UNKNOWN_MEMBER_LABEL = "Unknown member";
 export const INACTIVE_PERSON_LABEL = "Left the workspace";
 export const FORMER_OPERATOR_LABEL = "No longer an operator";
 

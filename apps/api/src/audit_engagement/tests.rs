@@ -951,6 +951,14 @@ async fn engagements_pin_manual_evidence_and_export_only_selected_records() {
         None,
     )
     .await;
+    sqlx::query(
+        "INSERT INTO workspace_member_profiles (workspace_id, member_id, display_name)
+         VALUES ($1, 'operator', 'Priya Shah')",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
 
     let definition = |workspace: &str| {
         json!({
@@ -1055,7 +1063,13 @@ async fn engagements_pin_manual_evidence_and_export_only_selected_records() {
     let (status, detail) = call(&app, &base, &auditor, None).await;
     assert_eq!(status, StatusCode::OK, "{detail}");
     assert_eq!(detail["selections"], json!([]));
-    assert_eq!(detail["manualEvidenceSelections"], json!([selected]));
+    assert_eq!(
+        detail["manualEvidenceSelections"],
+        json!([{
+            "controlId":control, "manualEvidenceId":selected["manualEvidenceId"],
+            "title":"Custodian report", "controlTitle":"Release review", "controlRevision":1
+        }])
+    );
     assert_eq!(
         call(&app, &manual_path(control), &auditor, None).await,
         hidden
@@ -1071,7 +1085,13 @@ async fn engagements_pin_manual_evidence_and_export_only_selected_records() {
     let (status, pinned) = call(&app, &item_path, &auditor, None).await;
     assert_eq!(status, StatusCode::OK, "{pinned}");
     assert_eq!(pinned["access"]["memberId"], "auditor");
-    assert_eq!(pinned["evidence"], in_period["evidence"]);
+    let submitter = json!({"id":"operator","displayName":"Priya Shah"});
+    assert_eq!(in_period["evidence"]["submittedBy"]["active"], true);
+    assert_eq!(pinned["evidence"]["submittedBy"], submitter);
+    assert_eq!(
+        pinned["evidence"],
+        crate::people::without_status(&in_period["evidence"])
+    );
     assert_eq!(
         call(&app, &inspect(control, &unselected), &auditor, None).await,
         hidden
@@ -1101,9 +1121,11 @@ async fn engagements_pin_manual_evidence_and_export_only_selected_records() {
     let (status, handoff) = call(&app, &export, &auditor, Some(binding.clone())).await;
     assert_eq!(status, StatusCode::OK, "{handoff}");
     assert_eq!(handoff["formatVersion"], 1);
+    let mut as_exported = in_period["evidence"].clone();
+    as_exported.as_object_mut().unwrap().remove("submittedBy");
     assert_eq!(
         handoff["manualEvidence"],
-        json!([{"controlId":control,"evidence":in_period["evidence"]}])
+        json!([{"controlId":control,"evidence":as_exported}])
     );
     assert_eq!(handoff["checks"], json!([]));
     assert_eq!(handoff["reports"], json!([]));

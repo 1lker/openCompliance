@@ -172,7 +172,9 @@ test("submits a past request with an exact historical custody record and recogni
   await expect(notifications(page).getByText("Evidence submitted.", { exact: true })).toBeVisible();
   await expect(panel.getByRole("heading", { name: "Evidence requests", exact: true })).toBeFocused();
   const row = panel.getByRole("listitem").filter({ hasText: open.prompt });
-  await expect(row).toContainText(`Submitted by ${assignee.memberId}`);
+  // The response sent no person for the submitter: the row says so, never the member ID.
+  await expect(row).toContainText("Submitted by Unknown member");
+  await expect(row).not.toContainText(assignee.memberId);
   await expect(row).toContainText(truncateMiddle(originalEvidence.documentDigest));
   await expect(section).toHaveCount(0);
   await expect(row.getByRole("link")).toHaveCount(0);
@@ -379,7 +381,8 @@ test("loads the exact custody record before accepting and retries the same revie
   await accept.press("Enter");
   const saved = panel.getByRole("region", { name: "Internal review", exact: true });
   await expect(saved).toContainText("Accepted");
-  await expect(saved).toContainText(`Reviewed by ${requester.memberId}`);
+  await expect(saved).toContainText("Reviewed by Unknown member");
+  await expect(saved).not.toContainText(requester.memberId);
   await expect(panel).toContainText(truncateMiddle(originalEvidence.documentDigest));
   await expect(notifications(page).getByText("Evidence acceptance recorded.", { exact: true })).toBeVisible();
   await expect(panel.getByRole("heading", { name: "Evidence requests", exact: true })).toBeFocused();
@@ -502,7 +505,8 @@ test("a concurrent review retires the write form while the exact refresh retries
   await expect(form).toHaveCount(0);
   await retry.press("Enter");
   const saved = panel.getByRole("region", { name: "Internal review", exact: true });
-  await expect(saved).toContainText(`Reviewed by ${assignee.memberId}`);
+  await expect(saved).toContainText("Reviewed by Unknown member");
+  await expect(saved).not.toContainText(assignee.memberId);
   await expect(notifications(page).getByText("A review is already recorded.", { exact: true })).toBeVisible();
   expect(writes).toBe(1);
   expect(reads).toBe(3);

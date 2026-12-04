@@ -418,11 +418,14 @@ test("prefills existing choices, explicitly reloads a stale risk and pages its p
   await list.getByRole("button", { name: "View risk history" }).click();
   const history = page.getByRole("region", { name: "Risk history" });
   const revisions = history.getByRole("list", { name: "Risk revisions" });
-  await expect(revisions.getByRole("listitem").filter({ hasText: /Revision 3/ })).toContainText("Reassessed by third-operator");
+  await expect(revisions.getByRole("listitem").filter({ hasText: /Revision 3/ })).toContainText("Reassessed by Unknown member");
   await history.getByRole("button", { name: "Load older risk revisions", exact: true }).click();
   await expect(revisions.getByRole("listitem")).toHaveCount(4);
   await expect(revisions.getByRole("listitem").filter({ hasText: /Revision 1/ })).toContainText(original.riskStatement);
-  await expect(revisions.getByRole("listitem").filter({ hasText: /Revision 2/ })).toContainText(revisionTwo.ownerMemberId);
+  // The revision history response names no people: its owners and authors read "Unknown member", never the member ID.
+  const revisionTwoRow = revisions.getByRole("listitem").filter({ hasText: /Revision 2/ });
+  await expect(revisionTwoRow).toContainText("Owner Unknown member");
+  await expect(revisionTwoRow).not.toContainText(revisionTwo.ownerMemberId);
   expect(cursors.filter((cursor) => cursor !== null)).toEqual(["3"]);
   const scan = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
   expect(scan.violations.map(({ id }) => id)).toEqual([]);

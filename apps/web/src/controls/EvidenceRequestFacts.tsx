@@ -16,7 +16,7 @@ import { LifecycleText } from "../ui/status/LifecycleText";
 import { WrittenText } from "../ui/WrittenText";
 import ManualEvidenceDetails from "./ManualEvidenceDetails";
 
-/** Who did something to the request and when: the person by name, or the member ID as plain text from older releases. */
+/** Who did something to the request and when: the person by name, or "Unknown member" when the response sent none. */
 function RecordedBy({ label, person, member, timestamp }: {
   label: string; person: PersonRecord | undefined; member: string; timestamp: string;
 }) {
