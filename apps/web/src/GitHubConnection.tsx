@@ -186,12 +186,15 @@ function ConfiguredView({
 }) {
   const repositories = useRepositories(connection, signal, onAccessFailure);
   const selected = selectedRepositories(repositories.state);
+  // The deployment's configured repository is read only until a repository is decided.
+  const bootstrapRead = repositories.state.kind === "ready"
+    && repositories.state.report.repositories.every((repository) => repository.decision === null);
   const blocked = collectionBlock(connector) !== undefined;
   return (
     <VStack gap={6} style={{ overflowWrap: "anywhere" }}>
       <VStack gap={6} maxWidth="26rem">
         {connector && <CollectionNotice connector={connector} />}
-        {connection.repository && (
+        {connection.repository && bootstrapRead && (
           <MetadataList label={{ position: "top" }}>
             <MetadataListItem label="Repository">
               <Code>{connection.repository}</Code>

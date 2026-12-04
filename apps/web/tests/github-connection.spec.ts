@@ -261,6 +261,8 @@ test("cancels a held verification when the configured operator changes", async (
   const finishedVerification = new Promise<void>((resolve) => { finishVerification = resolve; });
 
   await page.route(connectionPath, (route) => route.fulfill({ json: connection }));
+  // Nothing is decided for either operator, so the configured repository stays in the header.
+  await routeRepositories(page, () => ({ ...reportOf([]), memberId: connection.memberId }));
   await page.route(verificationPath, async (route) => {
     const requested = route.request().postDataJSON();
     if (requested.memberId === "replacement") {
@@ -324,6 +326,7 @@ test("hides prior verification when the workspace session changes ahead of the c
   await page.route(verificationPath, (route) => route.fulfill({
     json: { ...reachable, coverage: { checkpoint, lastWindow: completeWindow } },
   }));
+  await routeRepositories(page, () => ({ ...reportOf([]), workspaceId: access.workspaceId, memberId: access.memberId }));
 
   try {
     await page.goto("/?view=github");

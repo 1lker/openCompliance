@@ -123,6 +123,7 @@ export const LIFECYCLES = {
   repository_change: {
     undecided: attention("Not decided"),
     no_scope_entry: attention("Needs a scope entry"),
+    scope_entry_retired: attention("Scope entry retired"),
     no_longer_accessible: attention("No longer accessible"),
     renamed: attention("Renamed"),
     transferred: attention("Transferred"),

@@ -180,6 +180,7 @@ function ActivityRow({ event, people }: { event: ActivityEvent; people: ReturnTy
             )}
           </HStack>
           {namedTargets(event).map(({ label, value }) => <ActivityText key={label} label={label} value={value} />)}
+          {event.githubRepositoryName !== null && <ActivityId label="Repository" value={event.githubRepositoryName} />}
           {ids.length > 0 && (
             <HStack gap={3} wrap="wrap">
               {ids.map(({ field, label, value }) => <ActivityId key={field} label={label} value={value} />)}

@@ -218,21 +218,30 @@ test("lists a rename, a transfer and a revoked repository under Not covered", as
     accessible: false, coverage: "incomplete", health: "failing",
   });
   const unscoped = selected("204", "example/upgraded", { scopeEntry: null, decidedBy: null, decidedAtUpgrade: true });
-  await routeRepositories(page, () => reportOf([renamed, moved, revoked, unscoped], [
+  const retired = selected("205", "example/retired-scope", { scopeEntry: { id: "21", name: "Legacy payments" } });
+  await routeRepositories(page, () => reportOf([renamed, moved, revoked, unscoped, retired], [
     notCovered(renamed, "renamed", "example/old-name"),
     notCovered(moved, "transferred", "example/service"),
     notCovered(revoked, "no_longer_accessible"),
     notCovered(unscoped, "no_scope_entry"),
+    notCovered(retired, "scope_entry_retired"),
   ]));
   await openPage(page);
 
   const uncovered = notCoveredRegion(page);
-  await expect(uncovered.getByText("4 repositories")).toBeVisible();
+  await expect(uncovered.getByText("5 repositories")).toBeVisible();
   await expect(rowOf(uncovered, "example/new-name")).toContainText("example/old-name");
   await expect(rowOf(uncovered, "other-org/service")).toContainText("example/service");
   await expect(rowOf(uncovered, "example/revoked")).toHaveCount(1);
   await expect(rowOf(uncovered, "example/upgraded")).toHaveCount(1);
-  await expect(repositoriesRegion(page).getByText("3 of 4 selected repositories complete")).toBeVisible();
+  await expect(rowOf(uncovered, "example/retired-scope").locator('[data-status-form="attention"]')).toHaveCount(1);
+  await expect(repositoriesRegion(page).getByText("4 of 5 selected repositories complete")).toBeVisible();
+
+  // A repository whose scope entry left the program can be mapped to an entry in scope again.
+  await uncovered.getByRole("button", { name: "Decide example/retired-scope" }).click();
+  await expect(drawer(page).getByRole("radio", { name: /Select this repository/ })).toBeEnabled();
+  await drawer(page).getByRole("button", { name: "Cancel" }).click();
+  await expect(drawer(page)).toBeHidden();
 
   // GitHub no longer lists the revoked repository, so it can only be marked out of scope.
   await uncovered.getByRole("button", { name: "Decide example/revoked" }).click();
@@ -410,3 +419,17 @@ for (const [route, refuse] of [
     await expect(page.getByRole("button", { name: "Record pull request" })).toHaveCount(0);
   });
 }
+
+test("shows the configured repository only until a repository is decided", async ({ page }) => {
+  const sandbox = repository("104", "example/sandbox");
+  let current = reportOf([sandbox], [notCovered(sandbox, "undecided")]);
+  await routeRepositories(page, () => current);
+  await openPage(page);
+  await expect(repositoriesRegion(page)).toBeVisible();
+  await expect(page.getByText("example/dispatch", { exact: true })).toBeVisible();
+
+  current = reportOf([selected("101", "example/billing"), sandbox], [notCovered(sandbox, "undecided")]);
+  await page.reload();
+  await expect(rowOf(repositoriesRegion(page), "example/billing")).toHaveCount(1);
+  await expect(page.getByText("example/dispatch", { exact: true })).toHaveCount(0);
+});

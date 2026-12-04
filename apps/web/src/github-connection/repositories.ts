@@ -17,6 +17,7 @@ export type RepositoryCoverage = "complete" | "incomplete" | "not_collected";
 export type RepositoryChange =
   | "undecided"
   | "no_scope_entry"
+  | "scope_entry_retired"
   | "no_longer_accessible"
   | "renamed"
   | "transferred"
@@ -73,7 +74,7 @@ const decisions: readonly string[] = ["selected", "out_of_scope"] satisfies Repo
 const coverages: readonly string[] = ["complete", "incomplete", "not_collected"] satisfies RepositoryCoverage[];
 const healths: readonly string[] = ["unchecked", "healthy", "degraded", "failing", "disconnected"] satisfies ConnectorHealth[];
 const changes: readonly string[] = [
-  "undecided", "no_scope_entry", "no_longer_accessible", "renamed", "transferred", "archived",
+  "undecided", "no_scope_entry", "scope_entry_retired", "no_longer_accessible", "renamed", "transferred", "archived",
 ] satisfies RepositoryChange[];
 
 function isId(value: unknown): value is string {
