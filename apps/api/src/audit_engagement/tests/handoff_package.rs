@@ -414,12 +414,18 @@ async fn without_signing_set_up_no_package_is_exported() {
     assert_eq!(recorded, 0);
 }
 
-/// Waits until `sessions` database sessions wait for a lock the session `holder` holds, so the
-/// requests under test are queued behind it.
+/// Waits until `sessions` database sessions are queued behind a lock the session `holder` holds,
+/// directly or behind another queued session, so the requests under test wait on it.
 async fn wait_for_blocked(pool: &PgPool, holder: i32, sessions: i64) {
     for _ in 0..200 {
         let blocked: i64 = sqlx::query_scalar(
-            "SELECT count(*) FROM pg_stat_activity WHERE $1 = ANY (pg_blocking_pids(pid))",
+            "WITH RECURSIVE queued (pid) AS (
+                 SELECT pid FROM pg_stat_activity WHERE $1 = ANY (pg_blocking_pids(pid))
+                 UNION
+                 SELECT waiting.pid FROM pg_stat_activity waiting
+                 JOIN queued ON queued.pid = ANY (pg_blocking_pids(waiting.pid))
+             )
+             SELECT count(*) FROM queued",
         )
         .bind(holder)
         .fetch_one(pool)
@@ -495,9 +501,10 @@ async fn two_rotations_at_once_each_rotate_and_record_one_event_per_key() {
 
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
-async fn two_rotations_racing_to_create_the_first_key_record_one_creation() {
+async fn two_rotations_racing_a_concurrently_created_first_key_record_events_only_for_their_keys() {
     let f = fixture(true).await;
-    // An uncommitted first key makes both rotations wait at their insert; it is then rolled back.
+    // A first key created at the same moment, as a first export does: the rotation that waits on
+    // its insert inserts nothing and records nothing; the next one rotates that key.
     let mut holder = f.pool.begin().await.unwrap();
     sqlx::query(
         "INSERT INTO handoff_signing_keys (workspace_id, public_key, fingerprint, sealed_private_key)
@@ -511,17 +518,15 @@ async fn two_rotations_racing_to_create_the_first_key_record_one_creation() {
     let pid = backend(&mut holder).await;
     let rotations = rotate_twice(&f);
     wait_for_blocked(&f.pool, pid, 2).await;
-    holder.rollback().await.unwrap();
+    holder.commit().await.unwrap();
     for rotation in rotations {
         let (status, body) = rotation.await.unwrap();
         assert_eq!(status, StatusCode::OK, "{body}");
     }
     let inserted = keys_created_by_operators(&f).await;
     assert_eq!(inserted, 1);
-    assert_eq!(
-        f.events(KEY_CREATED).await + f.events(KEY_ROTATED).await,
-        inserted
-    );
+    assert_eq!(f.events(KEY_ROTATED).await, inserted);
+    assert_eq!(f.events(KEY_CREATED).await, 0);
 }
 
 #[tokio::test]
