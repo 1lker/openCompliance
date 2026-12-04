@@ -239,50 +239,118 @@ async fn every_route_answers_every_role_by_its_declared_requirement() {
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
-fn source_files(directory: &Path, files: &mut Vec<PathBuf>) {
-    for entry in fs::read_dir(directory).unwrap() {
-        let path = entry.unwrap().path();
-        if path.is_dir() {
-            if path.file_name().is_some_and(|name| name != "tests") {
-                source_files(&path, files);
-            }
-        } else if path.extension().is_some_and(|extension| extension == "rs")
-            && !path
-                .file_name()
-                .is_some_and(|name| name.to_string_lossy().ends_with("tests.rs"))
-        {
-            files.push(path);
-        }
-    }
-}
-
-/// Whether a line compares a member's role: `x.role == …`, `… != x.role`, `matches!(x.role, …)`
-/// or `match x.role {`.
-fn compares_a_role(line: &str) -> bool {
-    let word = |byte: u8| byte.is_ascii_alphanumeric() || byte == b'_';
-    // Whitespace goes, except one space between two words, so `match member.role` stays apart.
-    let mut compact = String::with_capacity(line.len());
-    let mut pending_space = false;
-    for character in line.chars() {
-        if character.is_whitespace() {
-            pending_space = true;
+/// Collects `file` and, through its `mod` declarations, the files of the modules it declares;
+/// `directory` holds those files. A module declared under `#[cfg(test)]` is test code, whatever
+/// its file is called, and is left out with everything it declares.
+fn production_files(file: &Path, directory: &Path, files: &mut Vec<PathBuf>) {
+    let source = fs::read_to_string(file).unwrap();
+    let mut test_only = false;
+    for line in source.lines().map(str::trim) {
+        if line.starts_with("#[") {
+            test_only |= line == "#[cfg(test)]";
             continue;
         }
-        if pending_space
-            && compact.bytes().last().is_some_and(word)
-            && character.is_ascii()
-            && word(character as u8)
-        {
-            compact.push(' ');
+        if line.starts_with("//") {
+            continue;
         }
-        pending_space = false;
-        compact.push(character);
+        if let Some(name) = without_visibility(line)
+            .strip_prefix("mod ")
+            .and_then(|rest| rest.strip_suffix(';'))
+            && !test_only
+        {
+            let child = [
+                directory.join(format!("{name}.rs")),
+                directory.join(name).join("mod.rs"),
+            ]
+            .into_iter()
+            .find(|path| path.exists())
+            .unwrap_or_else(|| panic!("{} declares `mod {name};` with no file", file.display()));
+            production_files(&child, &directory.join(name), files);
+        }
+        test_only = false;
     }
-    let line = compact;
-    let bytes = line.as_bytes();
+    files.push(file.to_owned());
+}
+
+fn crate_files(root: &Path) -> Vec<PathBuf> {
+    let mut files = Vec::new();
+    for crate_root in ["main.rs", "lib.rs"] {
+        if root.join(crate_root).exists() {
+            production_files(&root.join(crate_root), root, &mut files);
+        }
+    }
+    files
+}
+
+fn without_visibility(line: &str) -> &str {
+    ["pub(crate) ", "pub(super) ", "pub "]
+        .iter()
+        .find_map(|visibility| line.strip_prefix(visibility))
+        .unwrap_or(line)
+}
+
+/// The code lines of a production file with their numbers, leaving out comments and the
+/// `#[cfg(test)]` modules written inline.
+fn code_lines(source: &str) -> Vec<(usize, &str)> {
+    let lines: Vec<&str> = source.lines().collect();
+    let mut code = Vec::new();
+    let mut index = 0;
+    while index < lines.len() {
+        let line = lines[index].trim();
+        let opens_test_module = line == "#[cfg(test)]"
+            && lines.get(index + 1).is_some_and(|next| {
+                let next = without_visibility(next.trim());
+                next.starts_with("mod ") && next.ends_with('{')
+            });
+        if opens_test_module {
+            let mut depth = 0_i64;
+            for next in &lines[index + 1..] {
+                index += 1;
+                depth += next.matches('{').count() as i64 - next.matches('}').count() as i64;
+                if depth <= 0 {
+                    break;
+                }
+            }
+        } else if !line.is_empty() && !line.starts_with("//") {
+            code.push((index + 1, line));
+        }
+        index += 1;
+    }
+    code
+}
+
+/// The lines that compare a member's role: `x.role == …`, `… != x.role`, `matches!(x.role, …)`,
+/// `match x.role {` or `….contains(&x.role)`, also when the expression spans several lines.
+fn role_comparisons(code: &[(usize, &str)]) -> Vec<usize> {
+    let word = |byte: u8| byte.is_ascii_alphanumeric() || byte == b'_';
+    // The code as one string without whitespace, except one space between two words, so
+    // `match member.role` stays apart; `line_of[i]` is the line of byte `i`.
+    let mut compact = String::new();
+    let mut line_of = Vec::new();
+    for &(number, line) in code {
+        let mut pending_space = true;
+        for character in line.chars() {
+            if character.is_whitespace() {
+                pending_space = true;
+                continue;
+            }
+            if pending_space
+                && compact.as_bytes().last().is_some_and(|&last| word(last))
+                && character.is_ascii()
+                && word(character as u8)
+            {
+                compact.push(' ');
+            }
+            pending_space = false;
+            compact.push(character);
+            line_of.resize(compact.len(), number);
+        }
+    }
+    let bytes = compact.as_bytes();
+    let mut found = Vec::new();
     let mut from = 0;
-    while let Some(found) = line[from..].find(".role") {
-        let start = from + found;
+    while let Some(offset) = compact[from..].find(".role") {
+        let start = from + offset;
         let end = start + ".role".len();
         from = end;
         if bytes
@@ -291,32 +359,84 @@ fn compares_a_role(line: &str) -> bool {
         {
             continue;
         }
-        let after = &line[end..];
+        let after = &compact[end..];
         let mut expression = start;
         while expression > 0 && (word(bytes[expression - 1]) || bytes[expression - 1] == b'.') {
             expression -= 1;
         }
-        let before = &line[..expression];
+        let before = &compact[..expression];
         if after.starts_with("==")
             || after.starts_with("!=")
             || before.ends_with("==")
             || before.ends_with("!=")
             || before.ends_with("matches!(")
             || (before.ends_with("match ") && after.starts_with('{'))
+            || before.ends_with("contains(&")
+            || before.ends_with("contains(")
         {
-            return true;
+            found.push(line_of[start]);
         }
     }
-    false
+    found
+}
+
+/// Session lookups only the guard makes.
+const SESSION_LOOKUPS: [&str; 3] = ["session_member(", "session_holder(", "access::member("];
+
+/// Every way to put a route or a service on a router, which outside `route_guard.rs` would skip
+/// the route's declaration.
+const ROUTE_BUILDERS: [&str; 7] = [
+    "routing::",
+    "Router::",
+    "route_service(",
+    "nest_service(",
+    "fallback_service(",
+    ".nest(",
+    ".fallback(",
+];
+
+fn lines_with(code: &[(usize, &str)], tokens: &[&str]) -> Vec<usize> {
+    code.iter()
+        .filter(|(_, line)| tokens.iter().any(|token| line.contains(token)))
+        .map(|(number, _)| *number)
+        .collect()
+}
+
+/// The lines that add a route outside `route_guard.rs`.
+fn undeclared_routes(code: &[(usize, &str)]) -> Vec<usize> {
+    lines_with(code, &ROUTE_BUILDERS)
+}
+
+/// The lines that check access the guard's way without being the guard.
+fn own_access_checks(code: &[(usize, &str)]) -> Vec<usize> {
+    let mut found = lines_with(code, &SESSION_LOOKUPS);
+    found.extend(role_comparisons(code));
+    found
+}
+
+/// The lines of a production file that do what only the guard may.
+fn guard_bypasses(source: &str) -> BTreeSet<usize> {
+    let code = code_lines(source);
+    undeclared_routes(&code)
+        .into_iter()
+        .chain(own_access_checks(&code))
+        .collect()
 }
 
 #[test]
 fn handlers_hold_no_role_comparison_no_session_lookup_and_no_undeclared_route() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
-    let mut files = Vec::new();
-    source_files(&root, &mut files);
-    // The guard itself, and the example's role switch, whose roster pairs members with roles.
-    let exempt = ["access.rs", "route_guard.rs", "approval_example/roster.rs"];
+    let files = crate_files(&root);
+    for module in ["access.rs", "vendors.rs", "test_catalog/routes.rs"] {
+        assert!(
+            files.contains(&root.join(module)),
+            "the module walk missed {module}"
+        );
+    }
+    // Only the guard builds the router. The guard, and the example's role switch, whose roster
+    // pairs members with roles, also read roles and sessions.
+    let router = "route_guard.rs";
+    let access_exempt = ["access.rs", router, "approval_example/roster.rs"];
     let mut found = Vec::new();
     for file in files {
         let relative = file
@@ -324,27 +444,18 @@ fn handlers_hold_no_role_comparison_no_session_lookup_and_no_undeclared_route() 
             .unwrap()
             .to_string_lossy()
             .into_owned();
-        if exempt.contains(&relative.as_str()) {
-            continue;
-        }
         let source = fs::read_to_string(&file).unwrap();
-        let code = source
-            .split("#[cfg(test)]\nmod tests {")
-            .next()
-            .unwrap_or_default();
-        for (number, line) in code.lines().enumerate() {
-            let trimmed = line.trim_start();
-            if trimmed.starts_with("//") {
-                continue;
-            }
-            let session_lookup = ["session_member(", "session_holder(", "access::member("]
-                .iter()
-                .any(|lookup| trimmed.contains(lookup));
-            // A route built with axum's own routing would skip its declaration.
-            let undeclared_route = trimmed.contains("routing::");
-            if session_lookup || undeclared_route || compares_a_role(trimmed) {
-                found.push(format!("{relative}:{}: {trimmed}", number + 1));
-            }
+        let code = code_lines(&source);
+        let mut bypasses = BTreeSet::new();
+        if relative != router {
+            bypasses.extend(undeclared_routes(&code));
+        }
+        if !access_exempt.contains(&relative.as_str()) {
+            bypasses.extend(own_access_checks(&code));
+        }
+        let lines: Vec<&str> = source.lines().collect();
+        for number in bypasses {
+            found.push(format!("{relative}:{number}: {}", lines[number - 1].trim()));
         }
     }
     assert!(
@@ -352,6 +463,10 @@ fn handlers_hold_no_role_comparison_no_session_lookup_and_no_undeclared_route() 
         "register routes through route_guard and authorize through access::guard instead:\n{}",
         found.join("\n")
     );
+}
+
+fn compares_a_role(source: &str) -> bool {
+    !role_comparisons(&code_lines(source)).is_empty()
 }
 
 #[test]
@@ -363,10 +478,89 @@ fn the_role_comparison_check_finds_comparisons_and_ignores_role_values() {
         "if !matches!(member.role, Role::Operator | Role::Reviewer) {"
     ));
     assert!(compares_a_role("let reader = match member.role {"));
+    assert!(compares_a_role(
+        "if !matches!(\n    member.role,\n    Role::Operator | Role::Reviewer\n) {"
+    ));
+    assert!(compares_a_role(
+        "if ![Role::Operator, Role::Reviewer].contains(&member.role) {"
+    ));
+    assert!(compares_a_role(
+        "let allowed = ADMITTED\n    .contains(\n        &member\n            .role,\n    );"
+    ));
     assert!(!compares_a_role(
         "people::as_seen_by(member.role, &mut rows);"
     ));
     assert!(!compares_a_role(".bind(input.role)"));
     assert!(!compares_a_role("if member.is_operator() {"));
     assert!(!compares_a_role("let roles = member.roles;"));
+    assert!(!compares_a_role(
+        "#[cfg(test)]\nmod tests {\n    assert!(member.role == Role::Operator);\n}"
+    ));
+}
+
+#[test]
+fn the_route_check_finds_every_way_to_add_a_route() {
+    // A route on a nested router, mounted with `route_service` and `Handler::with_state`.
+    let nested = "use axum::handler::Handler as _;
+let nested: Router<AppState> = Router::new().nest(
+    \"/extra\",
+    Router::new().route_service(\"/members\", members.with_state(state.clone())),
+);
+let api = api.merge(nested);";
+    assert_eq!(guard_bypasses(nested), BTreeSet::from([2, 4]), "{nested}");
+    for line in [
+        "let api = api.route(\"/extra\", axum::routing::get(members));",
+        "let extra = axum::Router::<AppState>::new();",
+        "let extra = MethodRouter::new().get(members);",
+        "router.route_service(\"/extra\", service)",
+        "router.nest_service(\"/files\", ServeDir::new(directory))",
+        "router.fallback_service(service)",
+        "router.nest(\"/extra\", extra)",
+        "router.fallback(members)",
+    ] {
+        assert_eq!(guard_bypasses(line), BTreeSet::from([1]), "{line}");
+    }
+    assert!(
+        guard_bypasses("#[cfg(test)]\nmod tests {\n    let app = Router::new();\n}").is_empty()
+    );
+    assert!(guard_bypasses("// Router::new() is built in route_guard.rs").is_empty());
+}
+
+#[test]
+fn test_code_is_found_by_its_module_declaration_not_its_file_name() {
+    let root = std::env::temp_dir().join(format!(
+        "route-guard-modules-{}",
+        access::random_token().unwrap()
+    ));
+    fs::create_dir_all(root.join("connector")).unwrap();
+    for (file, source) in [
+        (
+            "main.rs",
+            "mod connector;\nmod connector_tests;\n#[cfg(test)]\nmod tests;\n",
+        ),
+        ("connector.rs", "#[cfg(test)]\nmod fixtures;\nmod checks;\n"),
+        ("connector/checks.rs", ""),
+        ("connector/fixtures.rs", ""),
+        ("connector_tests.rs", ""),
+        ("tests.rs", "mod nested;\n"),
+    ] {
+        fs::write(root.join(file), source).unwrap();
+    }
+    let found: BTreeSet<PathBuf> = crate_files(&root)
+        .into_iter()
+        .map(|file| file.strip_prefix(&root).unwrap().to_owned())
+        .collect();
+    fs::remove_dir_all(&root).unwrap();
+    assert_eq!(
+        found,
+        BTreeSet::from(
+            [
+                "main.rs",
+                "connector.rs",
+                "connector/checks.rs",
+                "connector_tests.rs"
+            ]
+            .map(PathBuf::from)
+        )
+    );
 }

@@ -499,7 +499,7 @@ async fn undecidable_exceptions(
     member: &Member,
 ) -> Result<Vec<i64>, ApiFailure> {
     let decides = SOURCES.iter().any(|source| {
-        matches!(source.kind, WorkKind::ExceptionDecision) && source.roles.contains(&member.role)
+        matches!(source.kind, WorkKind::ExceptionDecision) && member.role_in(source.roles)
     });
     if !decides {
         return Ok(Vec::new());

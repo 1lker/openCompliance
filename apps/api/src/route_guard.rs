@@ -1,16 +1,22 @@
 //! Who may call each API route. A route states its requirement where it is registered, through
 //! [`ApiRoutes`] and the method builders below; `enforce` applies it before the handler runs, and
 //! `access::guard` applies it again inside the handler's transaction. The registered list is what
-//! the route matrix test walks.
+//! the route matrix test walks. [`app`] is the only place the application's router is built.
+
+use std::path::Path;
 
 use axum::{
     Extension, Router,
     extract::Request,
     handler::Handler,
-    http::{Method, StatusCode},
+    http::{HeaderValue, Method, StatusCode, header},
     middleware::{self, Next},
     response::{IntoResponse, Response},
     routing::{self, MethodRouter},
+};
+use tower_http::{
+    services::{ServeDir, ServeFile},
+    set_header::SetResponseHeaderLayer,
 };
 
 use crate::{
@@ -244,10 +250,36 @@ impl ApiRoutes {
         &self.declared
     }
 
-    /// The router, with the state each guard reads.
-    pub(crate) fn into_router(self, state: AppState) -> Router<AppState> {
-        self.router.layer(Extension(state))
+    /// The application: the declared routes under `/api`, and the web app's files on every
+    /// other path.
+    fn into_app(self, state: AppState, web_dist: &Path) -> Router {
+        let api = self
+            .router
+            .layer(Extension(state.clone()))
+            .fallback(api_not_found)
+            .layer(SetResponseHeaderLayer::overriding(
+                header::CACHE_CONTROL,
+                HeaderValue::from_static("no-store"),
+            ))
+            .with_state(state);
+
+        Router::new()
+            .nest("/api", api)
+            .nest_service("/assets", ServeDir::new(web_dist.join("assets")))
+            .fallback_service(
+                ServeDir::new(web_dist).fallback(ServeFile::new(web_dist.join("index.html"))),
+            )
     }
+}
+
+async fn api_not_found() -> ApiFailure {
+    api_error(StatusCode::NOT_FOUND, "not_found")
+}
+
+/// The application's router. Every API route in it comes from `api_routes`, so each one has a
+/// declared requirement; no other code builds a router.
+pub(crate) fn app(state: AppState, web_dist: &Path) -> Router {
+    crate::api_routes(&state.access).into_app(state, web_dist)
 }
 
 /// Runs `future` as the handler of a declared route, for a test that calls a handler's

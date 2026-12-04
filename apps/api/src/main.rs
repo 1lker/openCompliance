@@ -57,7 +57,7 @@ use std::{
 };
 
 use axum::{
-    Extension, Json, Router,
+    Extension, Json,
     extract::{
         DefaultBodyLimit, Path as RoutePath, Query, State,
         rejection::{JsonRejection, QueryRejection},
@@ -72,10 +72,6 @@ use sqlx::{
     postgres::{PgConnectOptions, PgPoolOptions},
 };
 use tokio::net::TcpListener;
-use tower_http::{
-    services::{ServeDir, ServeFile},
-    set_header::SetResponseHeaderLayer,
-};
 use utoipa::{OpenApi, ToSchema};
 
 use access::{AccessPolicy, Role};
@@ -84,6 +80,7 @@ use evidence_store::EvidenceStore;
 use route_guard::{
     ANY_MEMBER, ApiRoutes, OPERATOR, OPERATOR_OR_REVIEWER,
     Requirement::{Members, MembersOrPublicDemo, MembersRecordingRefusals, Public},
+    app,
 };
 
 static MIGRATIONS: Migrator = sqlx::migrate!();
@@ -1836,24 +1833,6 @@ fn contract() -> io::Result<utoipa::openapi::OpenApi> {
     Ok(contract)
 }
 
-fn app(state: AppState, web_dist: &Path) -> Router {
-    let api = api_routes(&state.access)
-        .into_router(state.clone())
-        .fallback(api_not_found)
-        .layer(SetResponseHeaderLayer::overriding(
-            header::CACHE_CONTROL,
-            HeaderValue::from_static("no-store"),
-        ))
-        .with_state(state);
-
-    Router::new()
-        .nest("/api", api)
-        .nest_service("/assets", ServeDir::new(web_dist.join("assets")))
-        .fallback_service(
-            ServeDir::new(web_dist).fallback(ServeFile::new(web_dist.join("index.html"))),
-        )
-}
-
 #[utoipa::path(
     get,
     path = "/api/health",
@@ -2179,10 +2158,6 @@ async fn finish_export(
     .await
     .map_err(access::unavailable)?;
     tx.commit().await.map_err(access::unavailable)
-}
-
-async fn api_not_found() -> ApiFailure {
-    api_error(StatusCode::NOT_FOUND, "not_found")
 }
 
 fn api_error(status: StatusCode, error: &'static str) -> ApiFailure {
