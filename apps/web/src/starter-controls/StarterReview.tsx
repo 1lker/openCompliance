@@ -15,11 +15,10 @@ import type { PersonRecord } from "../ui/Person";
  * The last step of the starter controls flow: what was added, who owns it, and for each framework
  * how many requirements have a control now and how many still have none.
  */
-export function StarterReview({ created, owner, ownerMemberId, packs, onLeave, isLoading, hasFailed, onRetry }: {
+export function StarterReview({ created, owner, packs, onLeave, isLoading, hasFailed, onRetry }: {
   /** What this flow just created; absent when the flow was reopened on this step. */
   created?: { count: number };
   owner?: PersonRecord | null;
-  ownerMemberId: string;
   packs: readonly PackSummary[];
   /** The click handler of a link that takes the person out of the flow, so the flow closes before the page changes. */
   onLeave: (event: MouseEvent) => void;
@@ -33,7 +32,7 @@ export function StarterReview({ created, owner, ownerMemberId, packs, onLeave, i
         <VStack gap={1}>
           <Text as="p" weight="semibold">{created.count === 1 ? "1 control created" : `${created.count} controls created`}</Text>
           <Text type="supporting">Owner</Text>
-          <MemberPerson person={owner} memberId={ownerMemberId} />
+          <MemberPerson person={owner} />
           <Text type="supporting">You can change the owner on each control.</Text>
         </VStack>
       )}

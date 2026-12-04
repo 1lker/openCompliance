@@ -490,7 +490,7 @@ export default function StarterControlsDrawer({ access, search, openOn, onClose,
         </VStack>
       )}
       {step === "review" && (
-        <StarterReview created={created} owner={ownerRead.data} ownerMemberId={owner} packs={reviewPacks} onLeave={leave}
+        <StarterReview created={created} owner={ownerRead.data} packs={reviewPacks} onLeave={leave}
           isLoading={coverageRead.isFetching} hasFailed={coverageRead.isError} onRetry={() => void coverageRead.refetch()} />
       )}
     </VStack>
