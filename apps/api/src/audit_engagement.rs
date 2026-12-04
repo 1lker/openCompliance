@@ -22,10 +22,10 @@ use crate::{
     api_error, check_review,
     check_review_store::{self as reviews, Receipt},
     control_register::{applicability_statements::StatementHeader, positive_id},
-    external_findings::Report,
+    external_findings::{REPORT_FIELDS, Report},
     github_store::{self, ReviewCapture},
     page_cursor::{AfterQuery, after_cursor},
-    people::{PersonRef, person_sql},
+    people::{self, NamesPeople, PersonRef, person_sql},
     valid_id,
 };
 
@@ -140,6 +140,19 @@ pub(crate) struct AuditEngagement {
     revoked_by: Option<PersonRef>,
 }
 
+impl NamesPeople for AuditEngagement {
+    fn people(&mut self) -> Vec<&mut PersonRef> {
+        [
+            &mut self.reviewer,
+            &mut self.created_by,
+            &mut self.revoked_by,
+        ]
+        .into_iter()
+        .flatten()
+        .collect()
+    }
+}
+
 /// The engagement's people by display name, selected next to the columns of `audit_engagements e`.
 const PEOPLE_SQL: &str = concat!(
     person_sql!("e.workspace_id", "e.reviewer_member_id"),
@@ -227,6 +240,7 @@ pub(crate) async fn list(
     };
     event(&mut tx, &member, "audit_engagement_read", AuditTarget::List).await?;
     tx.commit().await.map_err(access::unavailable)?;
+    people::as_seen_by(member.role, &mut engagements);
     Ok(Json(AuditEngagementPage {
         access: member,
         engagements,
@@ -397,7 +411,7 @@ pub(crate) async fn read(
     headers: HeaderMap,
 ) -> Result<Json<AuditEngagementDetail>, ApiFailure> {
     let (mut tx, member) = actor(&state, &headers, AccessMode::Read).await?;
-    let engagement = engagement_in_scope(&mut tx, &member, &id, false).await?;
+    let mut engagement = engagement_in_scope(&mut tx, &member, &id, false).await?;
     let selections = selections(
         &mut tx,
         &member.workspace_id,
@@ -407,7 +421,7 @@ pub(crate) async fn read(
     .await?;
     let manual_evidence_selections = manual_evidence::selections(&mut tx, &engagement).await?;
     let prowler_evidence = prowler::selected(&mut tx, &engagement).await?;
-    let applicability_statement =
+    let mut applicability_statement =
         applicability_statement::header(&mut tx, &member, &engagement).await?;
     let github_window_sample = github_window_sample::read(&mut tx, &engagement).await?;
     let document_versions = document_versions::selections(&mut tx, &engagement).await?;
@@ -429,6 +443,8 @@ pub(crate) async fn read(
     )
     .await?;
     tx.commit().await.map_err(access::unavailable)?;
+    people::as_seen_by(member.role, [&mut engagement]);
+    people::as_seen_by(member.role, &mut applicability_statement);
     Ok(Json(AuditEngagementDetail {
         access: member,
         engagement,
@@ -605,7 +621,8 @@ pub(crate) async fn read_report(
 ) -> Result<Json<AuditReportEvidence>, ApiFailure> {
     let (mut tx, member) = actor(&state, &headers, AccessMode::Read).await?;
     let engagement = engagement_in_scope(&mut tx, &member, &id, false).await?;
-    let report = selected_report(&mut tx, &member, &engagement, &finding_id, &report_id).await?;
+    let mut report =
+        selected_report(&mut tx, &member, &engagement, &finding_id, &report_id).await?;
     event(
         &mut tx,
         &member,
@@ -614,6 +631,7 @@ pub(crate) async fn read_report(
     )
     .await?;
     tx.commit().await.map_err(access::unavailable)?;
+    people::as_seen_by(member.role, [&mut report]);
     Ok(Json(AuditReportEvidence {
         access: member,
         report,
@@ -627,14 +645,14 @@ async fn selected_report(
     finding_id: &str,
     report_id: &str,
 ) -> Result<Report, ApiFailure> {
-    sqlx::query_as(
-        "SELECT r.* FROM audit_engagement_reports selection
+    sqlx::query_as(&format!(
+        "SELECT {REPORT_FIELDS} FROM audit_engagement_reports selection
          JOIN external_finding_reports r ON (r.workspace_id, r.finding_id, r.id) =
              (selection.workspace_id, selection.finding_id, selection.report_id)
          WHERE selection.workspace_id = $1 AND selection.engagement_id = $2
            AND selection.finding_id = $3 AND selection.report_id = $4
-           AND r.assessed_on >= $5 AND r.assessed_on < $6",
-    )
+           AND r.assessed_on >= $5 AND r.assessed_on < $6"
+    ))
     .bind(&member.workspace_id)
     .bind(&engagement.id)
     .bind(finding_id)

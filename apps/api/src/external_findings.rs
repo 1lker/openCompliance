@@ -17,7 +17,7 @@ use crate::{
     api_error,
     evidence_store::validate_digest,
     page_cursor::{AfterQuery, after_cursor},
-    people::{PersonRef, person_sql},
+    people::{self, NamesPeople, PersonRef, person_sql},
     valid_id,
 };
 
@@ -121,6 +121,16 @@ macro_rules! finding_people {
 }
 const FINDING_PEOPLE: &str = finding_people!();
 
+impl NamesPeople for Finding {
+    fn people(&mut self) -> Vec<&mut PersonRef> {
+        vec![
+            &mut self.created_by,
+            &mut self.tester,
+            &mut self.remediation_owner,
+        ]
+    }
+}
+
 impl Finding {
     fn matches(&self, input: &CreateFinding) -> bool {
         self.title == input.title
@@ -143,6 +153,22 @@ pub(crate) struct Report {
     document_digest: String,
     summary: String,
     outcome: ReportOutcome,
+    /// The member who recorded the report, by display name.
+    #[sqlx(json)]
+    recorded_by: PersonRef,
+}
+
+/// The columns of `external_finding_reports r` with the recorder by display name.
+pub(crate) const REPORT_FIELDS: &str = concat!(
+    "r.*, ",
+    person_sql!("r.workspace_id", "r.recorded_by_member_id"),
+    " AS recorded_by"
+);
+
+impl NamesPeople for Report {
+    fn people(&mut self) -> Vec<&mut PersonRef> {
+        vec![&mut self.recorded_by]
+    }
 }
 
 impl Report {
@@ -215,6 +241,7 @@ pub(crate) async fn list(
     };
     event(&mut tx, &member, "external_finding_read", None).await?;
     tx.commit().await.map_err(access::unavailable)?;
+    people::as_seen_by(member.role, &mut findings);
     Ok(Json(FindingPage {
         findings,
         next_after,
@@ -355,17 +382,17 @@ pub(crate) async fn read(
     headers: HeaderMap,
 ) -> Result<Json<FindingDetails>, ApiFailure> {
     let (mut tx, member) = authorize(&state, &headers, None).await?;
-    let finding = scoped_finding(&mut tx, &member, &id, false).await?;
+    let mut finding = scoped_finding(&mut tx, &member, &id, false).await?;
     let Query(page) = page.map_err(|_| invalid_request())?;
     if page.before_revision.is_some_and(|revision| revision <= 0) {
         return Err(invalid_request());
     }
-    let mut reports = sqlx::query_as::<_, Report>(
-        "SELECT * FROM external_finding_reports
-         WHERE workspace_id = $1 AND finding_id = $2
-           AND ($3::integer IS NULL OR revision_number < $3)
-         ORDER BY revision_number DESC LIMIT $4",
-    )
+    let mut reports = sqlx::query_as::<_, Report>(&format!(
+        "SELECT {REPORT_FIELDS} FROM external_finding_reports r
+         WHERE r.workspace_id = $1 AND r.finding_id = $2
+           AND ($3::integer IS NULL OR r.revision_number < $3)
+         ORDER BY r.revision_number DESC LIMIT $4"
+    ))
     .bind(&member.workspace_id)
     .bind(&id)
     .bind(page.before_revision)
@@ -381,6 +408,8 @@ pub(crate) async fn read(
     };
     event(&mut tx, &member, "external_finding_read", Some(&id)).await?;
     tx.commit().await.map_err(access::unavailable)?;
+    people::as_seen_by(member.role, [&mut finding]);
+    people::as_seen_by(member.role, &mut reports);
     Ok(Json(FindingDetails {
         finding,
         reports,
@@ -428,10 +457,10 @@ pub(crate) async fn record_report(
     }
     // Serialize retries and appends to the same finding before inspecting its report history.
     scoped_finding(&mut tx, &member, &id, true).await?;
-    let replay = sqlx::query_as::<_, Report>(
-        "SELECT * FROM external_finding_reports
-         WHERE workspace_id = $1 AND finding_id = $2 AND recorded_by_member_id = $3 AND request_id = $4",
-    )
+    let replay = sqlx::query_as::<_, Report>(&format!(
+        "SELECT {REPORT_FIELDS} FROM external_finding_reports r
+         WHERE r.workspace_id = $1 AND r.finding_id = $2 AND r.recorded_by_member_id = $3 AND r.request_id = $4"
+    ))
     .bind(&member.workspace_id)
     .bind(&id)
     .bind(&member.member_id)
@@ -439,11 +468,12 @@ pub(crate) async fn record_report(
     .fetch_optional(&mut *tx)
     .await
     .map_err(access::unavailable)?;
-    if let Some(report) = replay {
+    if let Some(mut report) = replay {
         if !report.matches(&input) {
             return Err(conflict("request_id_reused"));
         }
         tx.commit().await.map_err(access::unavailable)?;
+        people::as_seen_by(member.role, [&mut report]);
         return Ok((StatusCode::OK, Json(report)));
     }
 
@@ -469,12 +499,12 @@ pub(crate) async fn record_report(
             .checked_add(1)
             .ok_or_else(|| conflict("report_limit_reached"))?,
     };
-    let report = sqlx::query_as::<_, Report>(
-        "INSERT INTO external_finding_reports
+    let mut report = sqlx::query_as::<_, Report>(&format!(
+        "INSERT INTO external_finding_reports AS r
             (workspace_id, finding_id, revision_number, recorded_by_member_id, request_id,
              assessed_on, document_reference, document_digest, summary, outcome)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING *",
-    )
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING {REPORT_FIELDS}"
+    ))
     .bind(&member.workspace_id)
     .bind(&id)
     .bind(revision)
@@ -490,6 +520,7 @@ pub(crate) async fn record_report(
     .map_err(access::unavailable)?;
     event(&mut tx, &member, "external_report_recorded", Some(&id)).await?;
     tx.commit().await.map_err(access::unavailable)?;
+    people::as_seen_by(member.role, [&mut report]);
     Ok((StatusCode::CREATED, Json(report)))
 }
 

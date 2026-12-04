@@ -836,7 +836,7 @@ fn person(id: &str) -> PersonRef {
     PersonRef {
         id: id.into(),
         display_name: String::new(),
-        active: true,
+        active: Some(true),
     }
 }
 

@@ -5,6 +5,8 @@
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
+use crate::access::Role;
+
 /// A person a record names (owner, reviewer, recorder, actor, ...). `displayName` is empty when
 /// the member never set one.
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize, ToSchema)]
@@ -12,7 +14,33 @@ use utoipa::ToSchema;
 pub(crate) struct PersonRef {
     pub(crate) id: String,
     pub(crate) display_name: String,
-    pub(crate) active: bool,
+    /// Whether the member still belongs to this workspace, in any role. Whether they may still
+    /// own or be assigned work is a separate field of the record. Sent to operators only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(nullable = false)]
+    pub(crate) active: Option<bool>,
+}
+
+/// A record that names people.
+pub(crate) trait NamesPeople {
+    /// Every person the record names.
+    fn people(&mut self) -> Vec<&mut PersonRef>;
+}
+
+/// Leaves membership status out of `records` unless `viewer` is an operator: testers, reviewers
+/// and participants see who a record names, never whether that member left the workspace.
+pub(crate) fn as_seen_by<'a, T: NamesPeople + 'a>(
+    viewer: Role,
+    records: impl IntoIterator<Item = &'a mut T>,
+) {
+    if viewer == Role::Operator {
+        return;
+    }
+    for record in records {
+        for person in record.people() {
+            person.active = None;
+        }
+    }
 }
 
 /// SQL literal: the member `$member` of workspace `$workspace` (both SQL expressions given as

@@ -18,7 +18,7 @@ use crate::{
     ApiError, ApiFailure, AppState,
     access::{self, Member},
     api_error,
-    people::{PersonRef, person_sql},
+    people::{NamesPeople, PersonRef, person_sql},
     valid_id,
 };
 
@@ -27,10 +27,21 @@ pub(crate) mod export;
 const MAX_ENTRIES: usize = 250;
 pub(crate) const MAX_STATEMENT_RECEIPT_LINKS: i64 = 1000;
 const MAX_CITATIONS_PER_ENTRY: i64 = 30;
-const HEADER_FIELDS: &str = concat!("statement.id::text AS id, statement.title, statement.created_at, statement.created_by_member_id, ",
-    person_sql!("statement.workspace_id", "statement.created_by_member_id"), " AS created_by,
-    (SELECT count(*)::integer FROM applicability_statement_entries entry
-     WHERE (entry.workspace_id,entry.statement_id)=(statement.workspace_id,statement.id)) AS entry_count");
+/// The columns of a statement header, with `$author` as its author by name.
+macro_rules! header_fields {
+    ($author:expr) => {
+        concat!("statement.id::text AS id, statement.title, statement.created_at, statement.created_by_member_id, ",
+            $author, " AS created_by,
+            (SELECT count(*)::integer FROM applicability_statement_entries entry
+             WHERE (entry.workspace_id,entry.statement_id)=(statement.workspace_id,statement.id)) AS entry_count")
+    };
+}
+const HEADER_FIELDS: &str = header_fields!(person_sql!(
+    "statement.workspace_id",
+    "statement.created_by_member_id"
+));
+/// The export keeps its format and names the author by member ID only.
+const EXPORT_HEADER_FIELDS: &str = header_fields!("NULL::jsonb");
 const ENTRY_INPUT: &str = "jsonb_to_recordset($3::jsonb) AS authored(
     control_id bigint, control_revision integer, rationale text, implementation_status statement_implementation_status)";
 
@@ -113,6 +124,12 @@ pub(crate) struct StatementHeader {
     #[sqlx(json(nullable))]
     created_by: Option<PersonRef>,
     entry_count: i32,
+}
+
+impl NamesPeople for StatementHeader {
+    fn people(&mut self) -> Vec<&mut PersonRef> {
+        self.created_by.iter_mut().collect()
+    }
 }
 
 #[derive(Deserialize, Serialize, ToSchema)]
@@ -238,7 +255,7 @@ pub(crate) async fn detail(
     let id = positive_id(&id)?;
     let Query(query) = query.map_err(|_| invalid())?;
     let before = query.before.as_deref().map(positive_id).transpose()?;
-    let statement = read_header(&mut tx, &member, id).await?;
+    let statement = read_header(&mut tx, &member, id, true).await?;
     let detail = read_page(&mut tx, member, id, statement, before).await?;
     tx.commit().await.map_err(access::unavailable)?;
     Ok(Json(detail))
@@ -445,9 +462,15 @@ pub(crate) async fn read_header(
     connection: &mut PgConnection,
     member: &Member,
     id: i64,
+    with_author: bool,
 ) -> Result<StatementHeader, ApiFailure> {
+    let fields = if with_author {
+        HEADER_FIELDS
+    } else {
+        EXPORT_HEADER_FIELDS
+    };
     sqlx::query_as(&format!(
-        "SELECT {HEADER_FIELDS} FROM program_applicability_statements statement
+        "SELECT {fields} FROM program_applicability_statements statement
          WHERE statement.workspace_id=$1 AND statement.id=$2"
     ))
     .bind(&member.workspace_id)

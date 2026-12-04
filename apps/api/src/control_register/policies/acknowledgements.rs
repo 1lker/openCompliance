@@ -18,7 +18,7 @@ use crate::{
     access::{self, Member, Role},
     api_error, check_review,
     control_register::{ControlQuery, PAGE_SIZE, invalid, not_found, operator, positive_id},
-    people::{PersonRef, person_sql},
+    people::{self, NamesPeople, PersonRef, person_sql},
     valid_id,
 };
 
@@ -71,6 +71,12 @@ struct PolicyAcknowledgementAssignment {
     active: bool,
     #[schema(required = true)]
     acknowledged_at: Option<DateTime<Utc>>,
+}
+
+impl NamesPeople for PolicyAcknowledgementAssignment {
+    fn people(&mut self) -> Vec<&mut PersonRef> {
+        vec![&mut self.recipient]
+    }
 }
 
 #[derive(Serialize, ToSchema)]
@@ -327,7 +333,8 @@ pub(crate) async fn detail(
     let id = positive_id(&id)?;
     let grant = live_assignment(&mut tx, &member, id, false).await?;
     let policy = pinned_text(&mut tx, &member, &grant).await?;
-    let assignment = assignment(&mut tx, &member, id).await?;
+    let mut assignment = assignment(&mut tx, &member, id).await?;
+    people::as_seen_by(member.role, [&mut assignment]);
     tx.commit().await.map_err(access::unavailable)?;
     Ok(Json(PolicyAcknowledgementDetail {
         access: member,
@@ -399,7 +406,8 @@ pub(crate) async fn acknowledge(
         .await?;
         StatusCode::CREATED
     };
-    let assignment = assignment(&mut tx, &member, id).await?;
+    let mut assignment = assignment(&mut tx, &member, id).await?;
+    people::as_seen_by(member.role, [&mut assignment]);
     tx.commit().await.map_err(access::unavailable)?;
     Ok((
         status,
@@ -540,6 +548,7 @@ fn page(
     } else {
         None
     };
+    people::as_seen_by(access.role, &mut assignments);
     PolicyAcknowledgementPage {
         access,
         assignments,
