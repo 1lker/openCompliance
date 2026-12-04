@@ -68,6 +68,7 @@ async fn bundle_reports_the_latest_run_that_recorded_the_change_not_an_earlier_p
         repository_id: NonZeroU64::new(repository_id).unwrap(),
         captures,
         failure,
+        fits_before: None,
     };
 
     // The first attempt reads the change and then hits a rate limit. The second attempt

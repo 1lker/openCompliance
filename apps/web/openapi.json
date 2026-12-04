@@ -6218,7 +6218,7 @@
             }
           },
           "409": {
-            "description": "Revision changed, no periodic schedule, the period overlaps a requested period, or the request ID conflicts",
+            "description": "Revision changed, no periodic schedule, the period required no evidence under the revision it is judged by, the period overlaps a requested period, or the request ID conflicts",
             "content": {
               "application/json": {
                 "schema": {
@@ -22690,7 +22690,9 @@
           "start",
           "end",
           "state",
+          "revision",
           "evidenceCount",
+          "otherRevisionEvidence",
           "request"
         ],
         "properties": {
@@ -22702,7 +22704,14 @@
           "evidenceCount": {
             "type": "integer",
             "format": "int64",
-            "description": "Evidence records (manual records and linked check results) of any control revision that\ncover the period and were valid on its last day, or today while it is under way."
+            "description": "Evidence records (manual records and linked check results) on the period's revision or a\nlater one that cover the period and were valid on its last day, or today while it is\nunder way."
+          },
+          "otherRevisionEvidence": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OtherRevisionEvidence"
+            },
+            "description": "Records on revisions other than the period's that cover it, oldest revision first."
           },
           "request": {
             "oneOf": [
@@ -22713,6 +22722,11 @@
                 "$ref": "#/components/schemas/PeriodRequest"
               }
             ]
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The control revision the period is judged by: the one in force on its last day. The\nperiod under way follows the current revision; a period that ended before a revision was\nrecorded keeps the revision in force then."
           },
           "start": {
             "type": "string",
@@ -22728,6 +22742,7 @@
         "required": [
           "access",
           "asOf",
+          "revision",
           "evidenceCadence",
           "evidenceInterval",
           "periods",
@@ -22775,6 +22790,11 @@
               "$ref": "#/components/schemas/EvidencePeriod"
             },
             "description": "Up to 30 periods of the schedule within the range, newest first. Each period keeps the\ninterval that was in force when it began."
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The control's current revision."
           }
         }
       },
@@ -22783,7 +22803,8 @@
         "enum": [
           "covered",
           "gap",
-          "open"
+          "open",
+          "not_required"
         ]
       },
       "EvidenceRequest": {
@@ -26071,6 +26092,30 @@
           "custom"
         ]
       },
+      "OtherRevisionEvidence": {
+        "type": "object",
+        "description": "Evidence records that cover a period but were recorded on another control revision than the\none the period is judged by. Records on a later revision count for the period; records on an\nearlier revision never do.",
+        "required": [
+          "revision",
+          "evidenceCount",
+          "counted"
+        ],
+        "properties": {
+          "counted": {
+            "type": "boolean",
+            "description": "Whether these records count for the period: they are on a later revision."
+          },
+          "evidenceCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The control revision the records were recorded on."
+          }
+        }
+      },
       "Outcome": {
         "type": "string",
         "enum": [
@@ -26592,12 +26637,17 @@
           "submitted",
           "overdue",
           "assignee",
+          "assigneeActive",
           "reassignedFrom",
           "dueOn"
         ],
         "properties": {
           "assignee": {
             "$ref": "#/components/schemas/PersonRef"
+          },
+          "assigneeActive": {
+            "type": "boolean",
+            "description": "Whether the assignee may still be asked for evidence, as an operator of the workspace."
           },
           "dueOn": {
             "type": "string",

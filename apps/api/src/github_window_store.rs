@@ -314,6 +314,7 @@ mod tests {
             repository_id: id(repository_id),
             captures: vec![],
             failure,
+            fits_before: None,
         }
     }
 

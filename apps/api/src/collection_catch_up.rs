@@ -1,8 +1,9 @@
 //! Catch-up for scheduled source collection, shared by every provider.
 //!
 //! A run collects from the durable checkpoint up to its due time. When the source
-//! refuses a window as too large, the run splits it in half and records each complete
-//! part, so the checkpoint advances window by window. A rate limit is waited out inside
+//! refuses a window as too large, the run splits it where the source says it fits, or in
+//! half when the source cannot tell, and records each complete part, so the checkpoint
+//! advances window by window. A rate limit is waited out inside
 //! the run when the wait fits the run budget; otherwise the run ends and the schedule
 //! resumes once the wait has passed instead of a whole interval later.
 
@@ -15,7 +16,8 @@ use utoipa::ToSchema;
 
 use crate::oidc_routes::setting;
 
-/// Smallest window a split may produce, in whole seconds.
+/// Shortest part a refused window is cut down to, in whole seconds. The rest of the window after
+/// a cut may be shorter.
 pub(crate) const SMALLEST_WINDOW_SETTING: &str =
     "OPEN_COMPLIANCE_COLLECTION_SMALLEST_WINDOW_SECONDS";
 /// Wait after a rate-limited response that names none.
@@ -111,8 +113,12 @@ pub(crate) enum Step {
         complete: bool,
         reason: Option<&'static str>,
     },
-    /// The source refused the window as too large; nothing was recorded.
-    TooLarge(&'static str),
+    /// The source refused the window as too large; nothing was recorded. When the source
+    /// knows where the window fits, `fits_before` is the end of the largest part it accepts.
+    TooLarge {
+        reason: &'static str,
+        fits_before: Option<DateTime<Utc>>,
+    },
     /// The source rate limited the attempt, naming a wait when it gave one.
     RateLimited {
         wait: Option<Duration>,
@@ -219,8 +225,11 @@ pub(crate) async fn catch_up<C: WindowCollector>(
                     resume: Resume::Interval,
                 }));
             }
-            Step::TooLarge(reason) => match half(start, end, settings.smallest_window) {
-                Some(middle) => end = middle,
+            Step::TooLarge {
+                reason,
+                fits_before,
+            } => match split(start, end, fits_before, settings.smallest_window) {
+                Some(part_end) => end = part_end,
                 None => return stop(start, reason, Resume::Interval),
             },
             Step::RateLimited { wait, reason } => {
@@ -234,6 +243,24 @@ pub(crate) async fn catch_up<C: WindowCollector>(
             Step::ClaimLost => return Ok(None),
         }
     }
+}
+
+/// Where a refused window splits: at the end the source says fits, or at its midpoint
+/// when the source cannot tell. The part that ends at the split is never shorter than the
+/// smallest window; the rest of the window after it may be.
+fn split(
+    start: DateTime<Utc>,
+    end: DateTime<Utc>,
+    fits_before: Option<DateTime<Utc>>,
+    smallest: Duration,
+) -> Option<DateTime<Utc>> {
+    let Some(part_end) = fits_before else {
+        return half(start, end, smallest);
+    };
+    let long_enough = (part_end - start)
+        .to_std()
+        .is_ok_and(|length| length >= smallest);
+    (part_end < end && long_enough).then_some(part_end)
 }
 
 /// The midpoint of a window on whole microseconds, when both halves are at least the
@@ -326,6 +353,8 @@ mod tests {
         attempted: Vec<(DateTime<Utc>, DateTime<Utc>)>,
         recorded: Vec<(DateTime<Utc>, DateTime<Utc>)>,
         delay: Duration,
+        /// Whether a refusal names where the window fits.
+        names_fit: bool,
     }
 
     impl WindowCollector for Source {
@@ -339,13 +368,18 @@ mod tests {
             if let Some(step) = self.script.pop_front() {
                 return Ok(step);
             }
-            let count = self
+            let mut within = self
                 .records
                 .iter()
                 .filter(|record| from <= **record && **record < until)
-                .count();
-            if count > self.limit {
-                return Ok(Step::TooLarge("too_large"));
+                .copied()
+                .collect::<Vec<_>>();
+            if within.len() > self.limit {
+                within.sort_unstable();
+                return Ok(Step::TooLarge {
+                    reason: "too_large",
+                    fits_before: within.get(self.limit).copied().filter(|_| self.names_fit),
+                });
             }
             self.recorded.push((from, until));
             Ok(Step::Recorded {
@@ -373,6 +407,7 @@ mod tests {
             attempted: Vec::new(),
             recorded: Vec::new(),
             delay: Duration::ZERO,
+            names_fit: false,
         }
     }
 
@@ -424,6 +459,45 @@ mod tests {
                 .iter()
                 .all(|(from, until)| *until - *from >= smallest)
         );
+    }
+
+    #[tokio::test]
+    async fn splits_where_the_source_says_the_window_fits_instead_of_halving_the_full_range() {
+        // Each part costs one refused attempt and its own; halving refuses the full range
+        // again for every part.
+        let settings = CatchUpSettings::defaults(&LIMITS);
+        let mut busy = source(180, 50, vec![]);
+        busy.names_fit = true;
+        let result = catch_up(&mut busy, at(0), at(24), &settings, &budget())
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(result.complete);
+        assert_eq!(result.reached, at(24));
+        assert_eq!(busy.recorded.len(), 4);
+        assert_eq!(busy.attempted.len(), 2 * busy.recorded.len() - 1);
+        assert_eq!(busy.recorded.first().unwrap().0, at(0));
+        assert!(busy.recorded.windows(2).all(|pair| pair[0].1 == pair[1].0));
+        let mut halving = source(180, 50, vec![]);
+        catch_up(&mut halving, at(0), at(24), &settings, &budget())
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(halving.attempted.len() > busy.attempted.len());
+
+        // The first record past the limit sits at the window's start: no part fits.
+        let mut crowded = source(0, 2, vec![]);
+        crowded.records = vec![at(1); 3];
+        crowded.names_fit = true;
+        let result = catch_up(&mut crowded, at(1), at(4), &settings, &budget())
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(!result.complete);
+        assert_eq!(result.reason, Some("too_large"));
+        assert_eq!(result.reached, at(1));
+        assert_eq!(crowded.attempted, vec![(at(1), at(4))]);
+        assert!(crowded.recorded.is_empty());
     }
 
     #[tokio::test]
