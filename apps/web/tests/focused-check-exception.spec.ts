@@ -74,7 +74,7 @@ test("opens a workspace-bound retained Failed receipt from Overview without touc
   await page.route("**/api/workspace/readiness/exceptions?*", (route) => route.fulfill({ json: {
     access: actor, scope: "open", asOf: "2026-12-03T06:00:00Z", counts: { pending: 0, approved: 1, rejected: 0, expired: 0 },
     exceptions: [{ checkId: evidence.id, exceptionId: proposal.id, evidenceRevisionDigest: digest, checkTitle: evidence.title,
-      ownerMemberId: proposal.ownerMemberId, ownerActive: true, expiresAt: proposal.expiresAt, pinnedCheckResult: "failed",
+      ownerMemberId: proposal.ownerMemberId, owner: person(proposal.ownerMemberId, "Priya Shah"), ownerActive: true, expiresAt: proposal.expiresAt, pinnedCheckResult: "failed",
       state: "approved", recordedDecision: "approved", hasVerifiedRetest: false }], nextAfter: null,
   } }));
   await page.route(exceptionPath, (route) => {
