@@ -10,8 +10,9 @@ export function notifications(page: Page) {
 export async function expectOneToastOnly(page: Page) {
   const region = notifications(page);
   await expect(region.getByRole("button", { name: "Dismiss notification" })).toHaveCount(1);
-  const message = (await region.innerText()).trim();
-  expect(message).not.toBe("");
+  // The card's dismiss button is on screen before its text is, so read the text until it is there.
+  let message = "";
+  await expect.poll(async () => (message = (await region.innerText()).trim())).not.toBe("");
   await expect(page.getByRole("main").getByText(message, { exact: true })).toHaveCount(0);
 }
 

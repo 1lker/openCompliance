@@ -524,5 +524,65 @@
       "title": "Protecting systems during audit testing",
       "parent": "A.8"
     }
+  ],
+  "requiredPolicies": [
+    {
+      "policy": "information-security-policy",
+      "title": "Information security policy",
+      "need": "required",
+      "requirements": [
+        "5",
+        "A.5.1"
+      ],
+      "starterControl": "security-policy"
+    },
+    {
+      "policy": "risk-management-policy",
+      "title": "Risk management policy",
+      "need": "required",
+      "requirements": [
+        "6",
+        "8"
+      ],
+      "starterControl": "risk-management-policy"
+    },
+    {
+      "policy": "acceptable-use-policy",
+      "title": "Acceptable use policy",
+      "need": "required_when_applicable",
+      "requirements": [
+        "A.5.10"
+      ],
+      "starterControl": "acceptable-use"
+    },
+    {
+      "policy": "access-control-policy",
+      "title": "Access control policy",
+      "need": "required_when_applicable",
+      "requirements": [
+        "A.5.15",
+        "A.5.18",
+        "A.8.3"
+      ],
+      "starterControl": "access-control-rules"
+    },
+    {
+      "policy": "backup-policy",
+      "title": "Backup policy",
+      "need": "required_when_applicable",
+      "requirements": [
+        "A.8.13"
+      ],
+      "starterControl": "backup-policy"
+    },
+    {
+      "policy": "incident-response-policy",
+      "title": "Incident response policy",
+      "need": "required_when_applicable",
+      "requirements": [
+        "A.5.26"
+      ],
+      "starterControl": "incident-response"
+    }
   ]
 }

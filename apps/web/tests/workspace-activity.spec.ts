@@ -233,6 +233,25 @@ test("names the records an event is about by title, without their IDs", async ({
   await expect(list.getByRole("button", { name: /^Copy (check|control|policy|document|external finding|audit item|audit engagement)/ })).toHaveCount(0);
 });
 
+test("names each control a policy was linked to or unlinked from", async ({ page }) => {
+  await mockSession(page, () => operator);
+  const policy = { policyId: "41", policyRevision: 1, policyTitle: "Change management policy" };
+  const events = [
+    { ...first, id: "33", kind: "policy_control_unlinked", ...policy, controlId: "12", controlRevision: 2, controlTitle: "Access control rules" },
+    { ...first, id: "32", kind: "policy_control_linked", ...policy, controlId: "12", controlRevision: 1, controlTitle: "Access control rules" },
+    { ...first, id: "31", kind: "policy_control_linked", ...policy, controlId: "13", controlRevision: 3, controlTitle: "Change approval" },
+  ];
+  await page.route(activityPath, (route) => route.fulfill({ json: { access: operator, events, nextBefore: null } }));
+
+  await page.goto("/?view=activity");
+  const rows = activityList(page).getByRole("listitem");
+  await expect(rows).toHaveCount(3);
+  for (const [index, control] of [[0, "Access control rules, revision 2"], [1, "Access control rules, revision 1"], [2, "Change approval, revision 3"]] as const) {
+    await expect(rows.nth(index)).toContainText(`Control: ${control}`);
+    await expect(rows.nth(index)).toContainText("Policy: Change management policy, revision 1");
+  }
+});
+
 test("names who acted and the member each event concerns", async ({ page }) => {
   await mockSession(page, () => operator);
   const named = {

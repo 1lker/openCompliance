@@ -51,6 +51,8 @@ async function fixture(page: Page, policies: Policy[] = [summary, overdue]) {
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
   await page.route(/\/api\/program\/policies(?:\?|$)/, (route) =>
     route.fulfill({ json: { access: actor, policies, nextBefore: null } }));
+  await page.route(/\/api\/program\/policies\/required(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: actor, required: [], nextAfter: null } }));
   await page.route("**/api/program/policies/49", (route) => route.fulfill({
     json: { access: actor, policy: summary, currentRevision: draft, lastPublishedRevision: inForce, inForceRevision: inForce },
   }));
@@ -192,6 +194,8 @@ test("saving a new policy confirms with one toast and adds no text to the page",
     policies = [createdSummary, ...policies];
     return route.fulfill({ status: 201, json: { access: actor, revision: created } });
   });
+  await page.route(/\/api\/program\/policies\/required(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: actor, required: [], nextAfter: null } }));
   await page.route("**/api/program/policies/77", (route) => route.fulfill({
     json: { access: actor, policy: createdSummary, currentRevision: created, lastPublishedRevision: null, inForceRevision: null },
   }));

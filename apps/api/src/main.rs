@@ -140,6 +140,11 @@ pub(crate) struct AppState {
         control_register::policies::governance::review_due,
         control_register::policies::comparison::compare,
         control_register::policies::comparison::export,
+        control_register::policies::links::required,
+        control_register::policies::links::for_policy,
+        control_register::policies::links::link,
+        control_register::policies::links::unlink,
+        control_register::policies::links::for_control,
         control_register::applicability_statements::list,
         control_register::applicability_statements::create,
         control_register::applicability_statements::detail,
@@ -1603,6 +1608,25 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         .route(
             "/program/policies/{id}/revisions/{revision}/export",
             route_guard::get(OPERATOR, control_register::policies::comparison::export),
+        )
+        .route(
+            "/program/policies/required",
+            route_guard::get(OPERATOR, control_register::policies::links::required),
+        )
+        .route(
+            "/program/policies/{id}/controls",
+            route_guard::get(OPERATOR, control_register::policies::links::for_policy)
+                .post(OPERATOR, control_register::policies::links::link)
+                .layer(DefaultBodyLimit::max(2 * 1024)),
+        )
+        .route(
+            "/program/policies/{id}/controls/{link_id}/unlink",
+            route_guard::post(OPERATOR, control_register::policies::links::unlink)
+                .layer(DefaultBodyLimit::max(2 * 1024)),
+        )
+        .route(
+            "/controls/{id}/policies",
+            route_guard::get(OPERATOR, control_register::policies::links::for_control),
         )
         .route(
             "/policy-acknowledgements",
