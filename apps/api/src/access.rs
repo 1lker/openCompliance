@@ -255,6 +255,13 @@ async fn session_member(
     Ok(member)
 }
 
+/// The member of a current session, read with the session in one snapshot, holding the
+/// membership row until the transaction ends.
+///
+/// The row is locked first, by its own statement. A statement that locks the membership row
+/// while it reads the session waits for a role change in progress and then returns the new role
+/// with the session row as it was before that change, although the change deleted the session
+/// in the same commit. The read that follows the lock starts after whatever the lock waited for.
 async fn session_holder(
     connection: &mut PgConnection,
     policy: &AccessPolicy,
@@ -263,6 +270,19 @@ async fn session_holder(
     let Some(digest) = policy.session_digest(headers) else {
         return Ok(None);
     };
+    let locked = sqlx::query_scalar::<_, bool>(
+        "SELECT true FROM sessions s
+         JOIN workspace_members m USING (workspace_id, member_id)
+         WHERE s.digest = $1
+         FOR SHARE OF m",
+    )
+    .bind(digest.as_slice())
+    .fetch_optional(&mut *connection)
+    .await
+    .map_err(unavailable)?;
+    if locked.is_none() {
+        return Ok(None);
+    }
     sqlx::query_as(
         "SELECT m.workspace_id, m.member_id, m.role
          FROM sessions s
@@ -275,8 +295,7 @@ async fn session_holder(
                    AND s.oidc_generation = $4 AND EXISTS (
                        SELECT 1 FROM oidc_session_policy WHERE fingerprint IS NOT NULL AND generation = $4
                    ))
-           )
-         FOR SHARE OF m",
+           )",
     )
     .bind(digest.as_slice())
     .bind(policy.oidc.as_ref().map(|config| config.issuer.as_str()))
