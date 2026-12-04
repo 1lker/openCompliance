@@ -3,7 +3,10 @@
 use chrono::{DateTime, Utc};
 use sqlx::PgConnection;
 
-use crate::connector_contract::Provider;
+use crate::{
+    connector_contract::Provider,
+    people::{PersonRef, person_sql},
+};
 
 #[derive(sqlx::FromRow)]
 pub(crate) struct Row {
@@ -12,22 +15,22 @@ pub(crate) struct Row {
     pub(crate) previous_secret_reference: Option<String>,
     pub(crate) rotated_at: Option<DateTime<Utc>>,
     pub(crate) disconnected_at: Option<DateTime<Utc>>,
-    pub(crate) disconnected_by_member_id: Option<String>,
-    pub(crate) disconnected_by_name: Option<String>,
-    pub(crate) disconnected_by_active: Option<bool>,
+    #[sqlx(json(nullable))]
+    pub(crate) disconnected_by: Option<PersonRef>,
 }
 
-const ROW: &str = "SELECT inventory.resources, inventory.secret_reference,
+const ROW: &str = concat!(
+    "SELECT inventory.resources, inventory.secret_reference,
             inventory.previous_secret_reference, inventory.rotated_at,
-            inventory.disconnected_at, inventory.disconnected_by_member_id,
-            profile.display_name AS disconnected_by_name,
-            CASE WHEN inventory.disconnected_by_member_id IS NOT NULL
-                 THEN profile.deactivated_at IS NULL END AS disconnected_by_active
+            inventory.disconnected_at, ",
+    person_sql!(
+        "inventory.workspace_id",
+        "inventory.disconnected_by_member_id"
+    ),
+    " AS disconnected_by
      FROM connector_inventory inventory
-     LEFT JOIN workspace_member_profiles profile
-       ON profile.workspace_id = inventory.workspace_id
-      AND profile.member_id = inventory.disconnected_by_member_id
-     WHERE inventory.workspace_id = $1 AND inventory.provider = $2";
+     WHERE inventory.workspace_id = $1 AND inventory.provider = $2"
+);
 
 pub(crate) async fn read(
     connection: &mut PgConnection,

@@ -9,10 +9,8 @@ use super::constants::{
 };
 use crate::{
     access::{self, Member},
-    control_register::{
-        TODAY_UTC, date_overdue,
-        needs_attention::{OPERATOR_MEMBER, person_json},
-    },
+    control_register::{TODAY_UTC, date_overdue, needs_attention::OPERATOR_MEMBER},
+    people::{NamesPeople, PersonRef, person_json},
 };
 
 /// Tasks per page; matches the GitHub remediation history page.
@@ -236,8 +234,10 @@ pub(crate) struct VendorSource {
 pub(crate) struct FindingRemediation {
     id: String,
     status: RemediationTaskStatus,
+    /// The owner by display name; `active` (still a member of the workspace) is sent to
+    /// operators only.
     #[schema(required = true)]
-    owner: Option<RemediationPerson>,
+    owner: Option<PersonRef>,
     /// True when the owner is no longer a current operator, so the item needs a new owner.
     unowned: bool,
     /// Fixed when the item was opened; a new owner is recorded under the same severity.
@@ -248,6 +248,12 @@ pub(crate) struct FindingRemediation {
     overdue: bool,
     #[schema(required = true)]
     closure_note: Option<String>,
+}
+
+impl NamesPeople for FindingRemediation {
+    fn people(&mut self) -> Vec<&mut PersonRef> {
+        self.owner.iter_mut().collect()
+    }
 }
 
 #[derive(Deserialize, Serialize, ToSchema)]
@@ -279,7 +285,7 @@ pub(crate) struct RemediationHistoryEntry {
     note: Option<String>,
 }
 
-/// A member by name; `active` is false once they left the workspace or its operator role.
+/// A member by name; `active` is false once they left the workspace.
 #[derive(Deserialize, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct RemediationPerson {
@@ -318,7 +324,7 @@ pub(crate) fn finding_remediation_json(finding: &str) -> String {
              'closureNote', task.closure_note)
           FROM remediation_tasks task
           WHERE (task.workspace_id, task.id) = ({finding}.workspace_id, {finding}.remediation_task_id))",
-        owner = person_json("task.owner_member_id"),
+        owner = person_json("task.workspace_id", "task.owner_member_id"),
         overdue = date_overdue("task.due_on"),
     )
 }
@@ -333,7 +339,7 @@ fn task_select() -> String {
                 COALESCE(record.provider, CASE WHEN subject.id IS NOT NULL THEN 'github' END) AS provider,
                 COALESCE(first_failure.checked_at, subject.checked_at, finding.created_at,
                          vendor_review.reviewed_on::timestamp AT TIME ZONE 'UTC', task.opened_at) AS failed_at,
-                {owner} AS owner, NOT {OPERATOR_MEMBER} AS unowned, task.severity, task.default_due_on,
+                COALESCE({owner}, 'null'::jsonb) AS owner, NOT {OPERATOR_MEMBER} AS unowned, task.severity, task.default_due_on,
                 task.due_on, task.due_reason,
                 COALESCE(closure.proof_id IS NULL AND task.verified_at IS NULL AND {overdue}, false) AS overdue,
                 CASE WHEN task.verified_at IS NULL AND closure.proof_id IS NULL THEN 'open' ELSE 'verified' END AS status,
@@ -358,7 +364,7 @@ fn task_select() -> String {
                     'findingId', vendor_finding.id::text, 'findingTitle', vendor_finding.title
                 ) END AS vendor,
                 COALESCE(task.verified_at, proof.checked_at) AS verified_at,
-                {verifier} AS verified_by,
+                COALESCE({verifier}, 'null'::jsonb) AS verified_by,
                 COALESCE((
                     SELECT jsonb_agg(jsonb_build_object(
                         'kind', entry.kind, 'actor', {actor}, 'owner', {entry_owner}, 'recordedAt', entry.recorded_at
@@ -387,10 +393,10 @@ fn task_select() -> String {
          LEFT JOIN checks proof
            ON (proof.workspace_id, proof.id) = (task.workspace_id, COALESCE(task.proof_check_id, closure.proof_id))
          WHERE task.workspace_id = $1",
-        owner = person_json("task.owner_member_id"),
-        verifier = person_json("task.verified_by"),
-        actor = person_json("entry.actor_member_id"),
-        entry_owner = person_json("entry.owner_member_id"),
+        owner = person_json("$1", "task.owner_member_id"),
+        verifier = person_json("$1", "task.verified_by"),
+        actor = person_json("$1", "entry.actor_member_id"),
+        entry_owner = person_json("$1", "entry.owner_member_id"),
         overdue = date_overdue("task.due_on"),
     )
 }

@@ -2,6 +2,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
 import { scanAccessibility } from "./support/accessibility";
+import { person } from "./support/people";
 
 type Revision = components["schemas"]["PolicyRevision"];
 type Policy = components["schemas"]["PolicySummary"];
@@ -9,27 +10,30 @@ const actor = { workspaceId: "northwind", memberId: "marcus-lee", role: "operato
 const inForce: Revision = {
   policyId: "49", revision: 1, title: "Deployment access policy", state: "in_force", change: null,
   content: "Purpose.\n\nAccess is reviewed yearly.\n\nOwners approve access.",
-  createdAt: "2026-11-02T08:31:12Z", createdByMemberId: "priya-shah",
-  submission: { submittedAt: "2026-11-02T08:35:00Z", submittedByMemberId: "priya-shah" },
+  createdAt: "2026-11-02T08:31:12Z", createdByMemberId: "priya-shah", createdBy: person("priya-shah", "Priya Shah"),
+  submission: { submittedAt: "2026-11-02T08:35:00Z", submittedByMemberId: "priya-shah", submittedBy: person("priya-shah", "Priya Shah") },
   review: { decision: "approved", reason: "Independent approval for the deployment team.", reviewedAt: "2026-11-02T09:12:21Z",
-    reviewedByMemberId: actor.memberId, singleOperator: false },
-  publication: { publishedAt: "2026-11-02T09:12:21Z", publishedByMemberId: actor.memberId, effectiveFrom: "2026-11-02",
+    reviewedByMemberId: actor.memberId, reviewedBy: person(actor.memberId, "Marcus Lee"), singleOperator: false },
+  publication: { publishedAt: "2026-11-02T09:12:21Z", publishedByMemberId: actor.memberId, publishedBy: person(actor.memberId, "Marcus Lee"),
+    effectiveFrom: "2026-11-02",
     nextReviewOn: "2027-11-02", supersedesRevision: null, approvalRecorded: true },
 };
 const draft: Revision = {
   ...inForce, revision: 2, state: "in_review", content: "Purpose.\n\nAccess is reviewed every quarter.\n\nOwners approve access.",
-  createdAt: "2026-12-02T12:34:50Z", createdByMemberId: actor.memberId, change: { class: "material", reason: null },
-  submission: { submittedAt: "2026-12-02T12:40:00Z", submittedByMemberId: actor.memberId }, review: null, publication: null,
+  createdAt: "2026-12-02T12:34:50Z", createdByMemberId: actor.memberId, createdBy: person(actor.memberId, "Marcus Lee"),
+  change: { class: "material", reason: null },
+  submission: { submittedAt: "2026-12-02T12:40:00Z", submittedByMemberId: actor.memberId, submittedBy: person(actor.memberId, "Marcus Lee") },
+  review: null, publication: null,
 };
 const summary: Policy = {
   id: "49", title: draft.title, currentRevision: 2, currentState: "in_review", latestPublishedRevision: 1,
   lastPublishedAt: inForce.publication!.publishedAt, createdAt: inForce.createdAt, createdByMemberId: "priya-shah",
-  ownerMemberId: "priya-shah", reviewIntervalMonths: 12, inForceRevision: 1, effectiveFrom: "2026-11-02",
+  createdBy: person("priya-shah", "Priya Shah"), ownerMemberId: "priya-shah", owner: person("priya-shah", "Priya Shah"), reviewIntervalMonths: 12, inForceRevision: 1, effectiveFrom: "2026-11-02",
   nextReviewOn: "2027-11-02", reviewDue: false, retiredAt: null,
 };
 const overdue: Policy = {
   ...summary, id: "12", title: "Acceptable use policy", currentRevision: 3, currentState: "in_force", latestPublishedRevision: 3,
-  inForceRevision: 3, ownerMemberId: "dana-okafor", effectiveFrom: "2025-10-01", nextReviewOn: "2026-10-01", reviewDue: true,
+  inForceRevision: 3, ownerMemberId: "dana-okafor", owner: person("dana-okafor", "Dana Okafor"), effectiveFrom: "2025-10-01", nextReviewOn: "2026-10-01", reviewDue: true,
 };
 const changes = [
   { kind: "unchanged", text: "Purpose.\n" },
@@ -81,7 +85,8 @@ test("the register shows state, revision in force, owner and next review, with s
   await expect(table.getByRole("button", { name: draft.title, exact: true })).toBeVisible();
   await expect(page.getByText("2 policies", { exact: true })).toBeVisible();
   await expect(table).toContainText("In review");
-  await expect(table).toContainText("priya-shah");
+  await expect(table).toContainText("Priya Shah");
+  await expect(table).not.toContainText("priya-shah");
   await expect(table).toContainText("Overdue · due 1 Oct 2026");
   await expect(page.locator("main code")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "New policy", exact: true })).toHaveCount(1);
@@ -108,10 +113,11 @@ test("a record opens with its header strip and shows what changed since the revi
   await open(page);
   await expect(page.getByRole("navigation", { name: "Policy navigation" })).toContainText("Policies");
   const strip = page.locator(".policy-strip");
-  await expect(strip).toContainText("priya-shah");
+  await expect(strip).toContainText("Priya Shah");
+  await expect(strip).not.toContainText("priya-shah");
   await expect(strip).toContainText("Revision 1 since 2 Nov 2026");
   await expect(strip).toContainText("2 Nov 2027");
-  await expect(strip).toContainText("Revision 2 by marcus-lee");
+  await expect(strip).toContainText("Revision 2 by Marcus Lee");
   await expect(strip.locator('time[datetime="2026-12-02T12:34:50Z"]')).toHaveText(/12:34 UTC$/);
   await expect(page.locator("main code")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Review revision", exact: true })).toBeVisible();

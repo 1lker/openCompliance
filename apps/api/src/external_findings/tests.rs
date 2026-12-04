@@ -209,7 +209,7 @@ async fn external_findings_preserve_assigned_tester_reports_and_retest_history()
     }
     assert_eq!(
         call(&app, FINDINGS, &tester, None).await.1["findings"],
-        json!([finding])
+        crate::people::without_status(&json!([finding]))
     );
     assert_eq!(
         call(&app, FINDINGS, &other_tester, None).await.1["findings"],
@@ -279,8 +279,8 @@ async fn external_findings_preserve_assigned_tester_reports_and_retest_history()
         )
     );
     assert_eq!(
-        call(&app, &detail, &owner, None).await.1["reports"],
-        json!([later, report])
+        crate::people::without_status(&call(&app, &detail, &owner, None).await.1["reports"]),
+        crate::people::without_status(&json!([later, report]))
     );
 
     assert_eq!(
@@ -363,7 +363,10 @@ async fn external_findings_preserve_assigned_tester_reports_and_retest_history()
     let older_path = format!("{detail}?beforeRevision={}", newest["nextBeforeRevision"]);
     let (status, older) = call(&app, &older_path, &owner, None).await;
     assert_eq!(status, StatusCode::OK);
-    assert_eq!(older["reports"], json!([later, report]));
+    assert_eq!(
+        crate::people::without_status(&older["reports"]),
+        crate::people::without_status(&json!([later, report]))
+    );
     assert!(older["nextBeforeRevision"].is_null());
     assert_eq!(call(&app, &older_path, &reissued, None).await, missing);
     assert_eq!(

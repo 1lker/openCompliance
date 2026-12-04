@@ -13,6 +13,7 @@ import type { ApiError, WorkspaceAccess } from "../api";
 import { evidenceHref } from "../overview-workflow/workflowState";
 import { DateText } from "../ui/DateText";
 import { Identifier } from "../ui/Identifier";
+import { Person } from "../ui/Person";
 import { DueText } from "../ui/status/DueText";
 import { ExceptionStateText } from "../ui/status/ExceptionStateText";
 import { CoveredBy, CoveredRuns } from "./ExceptionCoverage";
@@ -30,8 +31,14 @@ function ExceptionRecord({ proposal }: { proposal: CheckException }) {
   return (
     <VStack gap={3}>
       <MetadataList label={{ position: "top" }}>
-        <MetadataListItem label="Owner"><Identifier value={proposal.ownerMemberId} label="owner member ID" /></MetadataListItem>
-        <MetadataListItem label="Proposed by"><Identifier value={proposal.proposedByMemberId} label="proposer member ID" /></MetadataListItem>
+        <MetadataListItem label="Owner">
+          {proposal.owner ? <Person person={proposal.owner} /> : <Identifier value={proposal.ownerMemberId} label="owner member ID" />}
+        </MetadataListItem>
+        <MetadataListItem label="Proposed by">
+          {proposal.proposedBy
+            ? <Person person={proposal.proposedBy} />
+            : <Identifier value={proposal.proposedByMemberId} label="proposer member ID" />}
+        </MetadataListItem>
         <MetadataListItem label="Proposed"><DateText value={proposal.proposedAt} withTime /></MetadataListItem>
         <MetadataListItem label="Expires"><DateText value={proposal.expiresAt} withTime /></MetadataListItem>
         {proposal.riskTitle && (
@@ -49,7 +56,11 @@ function ExceptionRecord({ proposal }: { proposal: CheckException }) {
         {decision && (
           <>
             <MetadataListItem label="Recorded decision">{decisionLabels[decision.decision]}</MetadataListItem>
-            <MetadataListItem label="Decided by"><Identifier value={decision.decidedByMemberId} label="decider member ID" /></MetadataListItem>
+            <MetadataListItem label="Decided by">
+              {decision.decidedBy
+                ? <Person person={decision.decidedBy} />
+                : <Identifier value={decision.decidedByMemberId} label="decider member ID" />}
+            </MetadataListItem>
             <MetadataListItem label="Decided"><DateText value={decision.decidedAt} withTime /></MetadataListItem>
             <MetadataListItem label="Decision rationale"><Text className="auditor-prose">{decision.reason}</Text></MetadataListItem>
           </>

@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
 import { scanAccessibility } from "./support/accessibility";
+import { person } from "./support/people";
 
 type Vendor = components["schemas"]["Vendor"];
 type VendorDetail = components["schemas"]["VendorDetail"];
@@ -10,26 +11,26 @@ type FindingRemediation = components["schemas"]["FindingRemediation"];
 
 const operator = { workspaceId: "northwind", memberId: "priya", role: "operator" } satisfies WorkspaceAccess;
 const reviewer = { workspaceId: "northwind", memberId: "auditor", role: "reviewer" } satisfies WorkspaceAccess;
-const priya = { id: "priya", displayName: "Priya Shah", active: true };
-const omar = { id: "omar", displayName: "Omar Haddad", active: true };
+const priya = person("priya", "Priya Shah");
+const omar = person("omar", "Omar Haddad");
 const note = "Ledger Payroll signed a 72-hour breach notice addendum on 3 Dec 2026.";
 
 const vendor: Vendor = {
-  id: "9", name: "Ledger Payroll", service: "Payroll processing", ownerMemberId: "priya", ownerName: "Priya Shah",
+  id: "9", name: "Ledger Payroll", service: "Payroll processing", ownerMemberId: "priya", owner: priya,
   status: "in_use", dataShared: "personal", processingRole: "processor", country: "Ireland",
   contractReference: "MSA-2026-11", contractSignedOn: "2026-03-30", dpaReference: "DPA-2026-04", dpaSignedOn: "2026-04-01",
   dpaExemptionReason: null, tier: "high", tierAnswers: { system_access: "no" }, tierAssessedOn: "2026-03-30",
   lastReviewedOn: "2026-11-20", nextReviewOn: "2027-11-20", reviewState: "upcoming", certificateState: "valid",
   certificateName: "ISO/IEC 27001", certificateExpiresOn: "2027-06-30", approvedOn: "2026-04-02", approvedByMemberId: "priya",
-  approvedByName: "Priya Shah", approvalConditions: null, endedOn: null, dataDisposition: null, dispositionConfirmation: null,
+  approvedBy: priya, approvalConditions: null, endedOn: null, dataDisposition: null, dispositionConfirmation: null,
   change: "reviewed", revision: 5, createdAt: "2026-03-30T09:00:00Z", createdByMemberId: "priya",
-  revisedAt: "2026-11-20T10:00:00Z", revisedByMemberId: "priya", revisedByName: "Priya Shah",
+  revisedAt: "2026-11-20T10:00:00Z", revisedByMemberId: "priya", revisedBy: priya,
 };
 
 function review(remediation: FindingRemediation | null): VendorReview {
   return {
     id: "31", vendorId: vendor.id, vendorRevision: 5, reviewedOn: "2026-11-20", reviewerMemberId: "priya",
-    reviewerName: "Priya Shah", report: { documentId: "7", version: 2, title: "SOC 2 Type II report 2026", fileName: "soc2.pdf" },
+    reviewer: priya, report: { documentId: "7", version: 2, title: "SOC 2 Type II report 2026", fileName: "soc2.pdf" },
     questionnaire: null, certificate: null, documentsNotShared: 0, decision: "continue_with_conditions",
     decisionNotes: "Continue while the notice window is agreed.",
     findings: [{
@@ -43,7 +44,8 @@ const opened: FindingRemediation = {
   id: "41", status: "open", owner: priya, unowned: false, severity: "high", dueOn: "2026-12-20", overdue: false,
   closureNote: null,
 };
-const ownerLeft: FindingRemediation = { ...opened, owner: null, unowned: true };
+const ownerLeft: FindingRemediation = { ...opened, owner: person("omar", "Omar Haddad", false), unowned: true };
+const ownerNowReviewer: FindingRemediation = { ...opened, owner: omar, unowned: true };
 
 function detail(access: WorkspaceAccess, remediation: FindingRemediation | null): VendorDetail {
   return {
@@ -172,6 +174,8 @@ test("an operator gives an open item whose owner left a new owner, with severity
   await page.goto(`/?view=vendors&vendor=${vendor.id}`);
   const finding = page.getByRole("group", { name: "No breach notice window in the contract" });
   await expect(finding.getByText("Needs a new owner")).toBeVisible();
+  await expect(finding.getByText("Omar Haddad")).toBeVisible();
+  await expect(finding.getByText("Owner · Left the workspace")).toBeVisible();
   await expect(finding.getByRole("button", { name: "Open item" })).toHaveCount(0);
   const change = finding.getByRole("button", { name: "Change owner" });
   // Opened from the keyboard, so that WebKit, which does not focus a clicked button, has an opener to return to.
@@ -203,6 +207,23 @@ test("an operator gives an open item whose owner left a new owner, with severity
   await expect(finding.getByText("Needs a new owner")).toHaveCount(0);
   await expect(finding.locator(":focus")).toContainText("Omar Haddad");
   await expectNoViolations(page, "#astryx-app-shell-main");
+});
+
+test("an owner who stays on as a reviewer reads as no longer an operator", async ({ page }) => {
+  await routeVendor(page, operator, () => ownerNowReviewer);
+  await page.goto(`/?view=vendors&vendor=${vendor.id}`);
+  const finding = page.getByRole("group", { name: "No breach notice window in the contract" });
+  await expect(finding.getByText("Owner · No longer an operator")).toBeVisible();
+  await expect(finding.getByText("Left the workspace")).toHaveCount(0);
+});
+
+test("a reviewer sees the owner by name and nothing about their membership", async ({ page }) => {
+  // The response names the owner without membership status for a reviewer.
+  await routeVendor(page, reviewer, () => ({ ...ownerNowReviewer, owner: { id: "omar", displayName: "Omar Haddad" } }));
+  await page.goto(`/?view=vendors&vendor=${vendor.id}`);
+  const finding = page.getByRole("group", { name: "No breach notice window in the contract" });
+  await expect(finding.getByText("Omar Haddad")).toBeVisible();
+  await expect(finding.getByText(/No longer an operator|Left the workspace/)).toHaveCount(0);
 });
 
 test("a link to a remediation item opens the vendor at that item", async ({ page }) => {

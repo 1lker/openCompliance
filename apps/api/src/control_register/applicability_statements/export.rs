@@ -100,7 +100,7 @@ pub(crate) async fn read_snapshot(
     member: &Member,
     id: i64,
 ) -> Result<ApplicabilityStatementExport, ApiFailure> {
-    let statement = read_header(connection, member, id).await?;
+    let statement = read_header(connection, member, id, false).await?;
     let entry_count = require_complete_header(&statement)?;
     let entries = read_entries(connection, member, id, None, (MAX_ENTRIES + 1) as i64).await?;
     if entries.len() > MAX_ENTRIES {
@@ -139,4 +139,12 @@ fn unavailable() -> ApiFailure {
         StatusCode::INTERNAL_SERVER_ERROR,
         "applicability_statement_unavailable",
     )
+}
+
+/// Test helper: a statement header as the export carries it, without the author by name.
+#[cfg(test)]
+pub(crate) fn exported_header(statement: &serde_json::Value) -> serde_json::Value {
+    let mut header = statement.clone();
+    header.as_object_mut().unwrap().remove("createdBy");
+    header
 }

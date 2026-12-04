@@ -4,12 +4,16 @@ import { normalizeFrameworkCitation } from "../controls/frameworkReferenceTransp
 import { isRevisionNumber } from "../controls/controlChoices";
 import { ControlScopeError, requestControlResponse, type Control } from "../controls/transport";
 import type { paths } from "../generated/schema";
+import { peopleOf, type OptionalPeople } from "../people/personRecord";
 import { isProgramRecordId, listProgramRecords, trimProgramText } from "../program-scope/transport";
 
 type Collection = paths["/api/program/applicability-statements"];
 type Detail = paths["/api/program/applicability-statements/{id}"];
 type Create = Collection["post"]["requestBody"]["content"]["application/json"];
-export type Statement = Collection["get"]["responses"][200]["content"]["application/json"]["statements"][number];
+export type Statement = OptionalPeople<
+  Collection["get"]["responses"][200]["content"]["application/json"]["statements"][number],
+  "createdBy"
+>;
 export type StatementEntry = Detail["get"]["responses"][200]["content"]["application/json"]["entries"][number];
 export type StatementInput = Pick<Create, "title" | "entries">;
 type Implementation = NonNullable<StatementEntry["implementationStatus"]>;
@@ -38,13 +42,16 @@ function record(value: unknown): Record<string, unknown> {
 }
 
 export function decodeStatement(value: unknown): Statement {
-  const { id, title, createdAt, createdByMemberId, entryCount } = record(value);
+  const raw = record(value);
+  const { id, title, createdAt, createdByMemberId, entryCount } = raw;
+  const people = peopleOf(raw, { createdBy: "createdByMemberId" });
   if (!isProgramRecordId(id) || !validText(title, 160) || !isValidMemberId(createdByMemberId)
     || typeof createdAt !== "string" || !Number.isFinite(Date.parse(createdAt))
     || typeof entryCount !== "number" || !Number.isInteger(entryCount) || entryCount < 1 || entryCount > statementLimit) {
     throw new ControlScopeError();
   }
-  return { id, title, createdAt, createdByMemberId, entryCount };
+  if (!people) throw new ControlScopeError();
+  return { ...people, id, title, createdAt, createdByMemberId, entryCount };
 }
 
 function decodeCitations(value: unknown) {

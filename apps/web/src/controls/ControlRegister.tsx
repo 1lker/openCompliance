@@ -14,7 +14,8 @@ import { WorkspacePending } from "../WorkspaceFeedback";
 import { DateText } from "../ui/DateText";
 import ControlDefinitionForm from "./ControlDefinitionForm";
 import ControlDetailSection, { type ControlDetailPanel, useStaleControlPins } from "./ControlDetailSection";
-import { applicabilityLabel, ControlOwner } from "./ControlFields";
+import { MemberPerson } from "../people/useMemberPeople";
+import { applicabilityLabel } from "./ControlFields";
 import { controlsSearch, evidenceTypeFilterOptions, evidenceTypeLabel, parseEvidenceTypeFilter } from "./evidenceType";
 import type { Control } from "./transport";
 import { useControlRegister } from "./useControlRegister";
@@ -181,7 +182,7 @@ export default function ControlRegister({
                   />
                 ),
               },
-              { key: "owner", header: "Owner", width: proportional(1, { minWidth: 132 }), renderCell: (control) => <ControlOwner control={control} /> },
+              { key: "owner", header: "Owner", width: proportional(1, { minWidth: 132 }), renderCell: (control) => <MemberPerson person={control.owner} memberId={control.ownerMemberId} operator={control.ownerActive} /> },
               {
                 key: "evidenceType",
                 header: "Evidence type",

@@ -3,6 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 import type { Check, WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
 import { scanAccessibility } from "./support/accessibility";
+import { person } from "./support/people";
 
 const actor = { workspaceId: "focused-exception-fixture", memberId: "fixture-operator", role: "operator" } satisfies WorkspaceAccess;
 const evidence: Check = {
@@ -25,9 +26,10 @@ const digest = receiptDigest(evidence);
 const rawReceipt = { evidence, evidenceRevisionDigest: digest, captureDigest };
 const proposal: components["schemas"]["CheckException"] = {
   id: "9007199254740995", checkId: evidence.id, ownerMemberId: "original-owner", reason: "Original approval exception rationale",
+  owner: person("original-owner", "Rosa Diaz"), proposedBy: person(actor.memberId, "Sam Okoro"),
   expiresAt: "2026-12-20T02:00:00Z", proposedAt: "2026-12-02T02:00:00Z", proposedByMemberId: actor.memberId,
   state: "approved", decision: { decision: "approved", reason: "Independent evidence decision", decidedByMemberId: "scope-reviewer",
-    decidedAt: "2026-12-02T04:00:00Z" },
+    decidedBy: person("scope-reviewer", "Ivy Chen"), decidedAt: "2026-12-02T04:00:00Z" },
   compensatingControl: { controlId: "81", controlRevision: 2, controlTitle: "Temporary deployment safeguard" },
 };
 const exceptionBody = { access: actor, checkId: evidence.id, evidenceRevisionDigest: digest, eligible: false, exception: proposal };
@@ -72,7 +74,7 @@ test("opens a workspace-bound retained Failed receipt from Overview without touc
   await page.route("**/api/workspace/readiness/exceptions?*", (route) => route.fulfill({ json: {
     access: actor, scope: "open", asOf: "2026-12-03T06:00:00Z", counts: { pending: 0, approved: 1, rejected: 0, expired: 0 },
     exceptions: [{ checkId: evidence.id, exceptionId: proposal.id, evidenceRevisionDigest: digest, checkTitle: evidence.title,
-      ownerMemberId: proposal.ownerMemberId, ownerActive: true, expiresAt: proposal.expiresAt, pinnedCheckResult: "failed",
+      ownerMemberId: proposal.ownerMemberId, owner: person(proposal.ownerMemberId, "Priya Shah"), ownerActive: true, expiresAt: proposal.expiresAt, pinnedCheckResult: "failed",
       state: "approved", recordedDecision: "approved", hasVerifiedRetest: false }], nextAfter: null,
   } }));
   await page.route(exceptionPath, (route) => {
@@ -98,6 +100,9 @@ test("opens a workspace-bound retained Failed receipt from Overview without touc
   const governance = snapshot.getByRole("region", { name: "Historical exception governance", exact: true });
   await expect(governance).toContainText(proposal.reason);
   await expect(governance).toContainText("Temporary deployment safeguard");
+  // The owner, proposer and decider are named; their member IDs are not shown.
+  for (const name of ["Rosa Diaz", "Sam Okoro", "Ivy Chen"]) await expect(governance).toContainText(name);
+  for (const id of ["original-owner", "scope-reviewer"]) await expect(governance).not.toContainText(id);
   await expect(governance.getByRole("button", { name: "Choose verified retest", exact: true })).toBeVisible();
   await expect(governance.getByRole("button", { name: /Propose exception|Record exception decision/ })).toHaveCount(0);
   expect(exact).toEqual(["proposal", "receipt"]);

@@ -1,6 +1,5 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { Code } from "@astryxdesign/core/Code";
 import { Heading } from "@astryxdesign/core/Heading";
 import { HStack } from "@astryxdesign/core/HStack";
 import { Link } from "@astryxdesign/core/Link";
@@ -13,6 +12,7 @@ import { useEffect } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import type { ExceptionsSnapshot } from "../overview-workflow/workflowState";
 import { CheckTimestamp } from "../WorkspaceOverview";
+import { Person } from "../ui/Person";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { exceptionHref, exceptionKey, type ExceptionRow } from "./transport";
 import { useExceptionReadiness } from "./useExceptionReadiness";
@@ -145,11 +145,10 @@ export default function ExceptionReadiness({
                           {item.recordedDecision ? states[item.recordedDecision] : "None recorded"}
                         </Text>
                         <Text type="supporting" color="secondary">
-                          Expires <CheckTimestamp value={item.expiresAt} /> · Owner{" "}
-                          <Code>{item.ownerMemberId}</Code>
-                          {item.ownerActive ? "" : " (inactive)"} ·{" "}
+                          Expires <CheckTimestamp value={item.expiresAt} /> ·{" "}
                           {item.hasVerifiedRetest ? "Verified retest recorded" : "No verified retest"}
                         </Text>
+                        <Person person={item.owner} secondary="Owner" operator={item.ownerActive} />
                       </VStack>
                     }
                   />

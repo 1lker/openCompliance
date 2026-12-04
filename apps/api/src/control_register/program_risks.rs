@@ -19,7 +19,9 @@ use super::{
 use crate::{
     ApiError, ApiFailure, AppState,
     access::{self, Member, Role},
-    api_error, valid_id,
+    api_error,
+    people::{PersonRef, person_sql},
+    valid_id,
 };
 
 pub(crate) mod revisions;
@@ -28,7 +30,10 @@ pub(crate) mod treatment_controls;
 const FIELDS: &str = concat!(
     "risk.id::text AS id, snapshot.title, snapshot.risk_statement, snapshot.owner_member_id,
     snapshot.likelihood, snapshot.impact, risk.created_at, risk.created_by_member_id,
-    snapshot.revision, snapshot.revised_at, snapshot.revised_by_member_id,
+    snapshot.revision, snapshot.revised_at, snapshot.revised_by_member_id, ",
+    person_sql!("risk.workspace_id", "snapshot.owner_member_id"), " AS owner, ",
+    person_sql!("risk.workspace_id", "risk.created_by_member_id"), " AS created_by, ",
+    person_sql!("risk.workspace_id", "snapshot.revised_by_member_id"), " AS revised_by,
     EXISTS (SELECT 1 FROM workspace_members owner
             WHERE owner.workspace_id=risk.workspace_id AND owner.member_id=snapshot.owner_member_id
               AND owner.role='operator') AS owner_active,
@@ -170,6 +175,13 @@ struct ProgramRisk {
     revision: i32,
     revised_at: DateTime<Utc>,
     revised_by_member_id: String,
+    /// The owner by display name.
+    #[sqlx(json)]
+    owner: PersonRef,
+    #[sqlx(json)]
+    created_by: PersonRef,
+    #[sqlx(json)]
+    revised_by: PersonRef,
     /// Check exceptions that name this risk as the one they accept, newest first.
     #[sqlx(json)]
     exceptions: Vec<RiskException>,

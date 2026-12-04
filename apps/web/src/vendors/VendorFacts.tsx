@@ -14,7 +14,7 @@ export function VendorStatusText({ status }: { status: VendorStatus }) {
 
 export function VendorOwner({ vendor }: { vendor: Vendor }) {
   return (
-    <Person person={{ id: vendor.ownerMemberId, displayName: vendor.ownerName ?? "", active: true }} />
+    <Person person={vendor.owner} />
   );
 }
 

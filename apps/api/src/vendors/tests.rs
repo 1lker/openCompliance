@@ -337,7 +337,7 @@ async fn vendor_with_personal_data_needs_dpa_reference_or_recorded_reason_to_be_
         let approved = &approved["vendor"];
         assert_eq!(approved["status"], "approved");
         assert_eq!(approved["approvedByMemberId"], "priya");
-        assert_eq!(approved["approvedByName"], "Priya Shah");
+        assert_eq!(approved["approvedBy"]["displayName"], "Priya Shah");
         assert_eq!(approved["approvedOn"], fx.today.to_string());
         assert_eq!(approved["approvalConditions"], "Annual report on file");
         assert_eq!(approved["revision"], 2);

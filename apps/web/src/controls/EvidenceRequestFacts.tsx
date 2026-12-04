@@ -8,7 +8,7 @@ import type { EvidenceRequest } from "./evidenceRequestTransport";
 import { DateText } from "../ui/DateText";
 import { Identifier } from "../ui/Identifier";
 import { formatDateTime } from "../ui/format";
-import { INACTIVE_PERSON_LABEL, Person, type PersonRecord } from "../ui/Person";
+import { FORMER_OPERATOR_LABEL, Person, type PersonRecord } from "../ui/Person";
 import { DispositionText } from "../ui/status/DispositionText";
 import { DueText } from "../ui/status/DueText";
 import { LifecycleText } from "../ui/status/LifecycleText";
@@ -18,7 +18,7 @@ import ManualEvidenceDetails from "./ManualEvidenceDetails";
 function RecordedBy({ label, person, member, timestamp }: {
   label: string; person: PersonRecord | undefined; member: string; timestamp: string;
 }) {
-  if (!person) return <ScopeRecordTime label={`${label} by`} member={member} timestamp={timestamp} plain />;
+  if (!person) return <ScopeRecordTime label={`${label} by`} member={member} timestamp={timestamp} />;
   return <Person person={person} secondary={`${label} ${formatDateTime(timestamp)}`} />;
 }
 
@@ -36,11 +36,11 @@ export default function EvidenceRequestFacts({ request, hideSubmission }: { requ
           {request.period.reassignedFromMemberId && " · Asked of the control owner because the named assignee is no longer an active operator"}
         </Text>
       )}
-      {request.assignee ? <Person person={request.assignee} secondary="Assignee" /> : (
+      {request.assignee ? <Person person={request.assignee} secondary="Assignee" operator={request.assigneeActive} /> : (
         <HStack gap={1} vAlign="center" wrap="wrap">
           <Text type="supporting">Assignee</Text>
           <Identifier value={request.assigneeMemberId} label="member ID" />
-          {!request.assigneeActive && <Text type="supporting" color="secondary">{INACTIVE_PERSON_LABEL}</Text>}
+          {!request.assigneeActive && <Text type="supporting" color="secondary">{FORMER_OPERATOR_LABEL}</Text>}
         </HStack>
       )}
       <RecordedBy label="Requested" person={request.requestedBy} member={request.requestedByMemberId} timestamp={request.requestedAt} />

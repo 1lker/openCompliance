@@ -3,6 +3,7 @@ import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
 import { scanAccessibility } from "./support/accessibility";
 import { routeChecks } from "./support/checkRoutes";
+import { person } from "./support/people";
 
 type Row = components["schemas"]["ExceptionReadinessRow"];
 type Bucket = components["schemas"]["ExceptionReadinessScope"];
@@ -14,17 +15,18 @@ const later = "2026-12-03T10:00:00.123457Z";
 const digest = `sha256:${"a".repeat(64)}`;
 const pending: Row = {
   exceptionId: "9007199254740992", checkId: "example.pending-check", checkTitle: "Pinned pending deployment check",
-  evidenceRevisionDigest: digest, pinnedCheckResult: "failed", ownerMemberId: actor.memberId, ownerActive: true,
-  expiresAt: "2026-12-06T15:00:00.000001Z", state: "pending", recordedDecision: null, hasVerifiedRetest: false,
+  evidenceRevisionDigest: digest, pinnedCheckResult: "failed", ownerMemberId: actor.memberId, owner: person(actor.memberId, "Priya Shah"),
+  ownerActive: true, expiresAt: "2026-12-06T15:00:00.000001Z", state: "pending", recordedDecision: null, hasVerifiedRetest: false,
 };
 const approved: Row = { ...pending, exceptionId: "9007199254740993", checkId: "example.approved-check",
   checkTitle: "Pinned approved deployment check", state: "approved", recordedDecision: "approved", hasVerifiedRetest: true };
 const newer: Row = { ...pending, exceptionId: "1", checkId: "example.later-check", checkTitle: "One microsecond later",
   expiresAt: "2026-12-06T15:00:00.000002Z" };
 const rejected: Row = { ...pending, exceptionId: "7", checkId: "example.rejected-check", checkTitle: "Pinned rejected deployment check",
+  ownerMemberId: "sam-okafor", owner: person("sam-okafor", "Sam Okafor", false), ownerActive: false,
   expiresAt: "2026-12-01T07:00:01Z", state: "rejected", recordedDecision: "rejected" };
 const expired: Row = { ...approved, exceptionId: "9", checkId: "example.expired-check",
-  checkTitle: `Pinned expired deployment check ${"x".repeat(200)}`, ownerMemberId: "former-operator", ownerActive: false,
+  checkTitle: `Pinned expired deployment check ${"x".repeat(200)}`, ownerMemberId: "marco-alvarez", owner: person("marco-alvarez", "Marco Alvarez"), ownerActive: false,
   expiresAt: "2026-12-02T08:00:01.123456Z", state: "expired" };
 const counts = { pending: 1, approved: 1, rejected: 1, expired: 1 };
 
@@ -89,7 +91,15 @@ test("shows Open and Closed exception facts without fetching underlying evidence
   await expect(row).toContainText("Exception state · Expired");
   await expect(row).toContainText("Recorded decision · Approved");
   await expect(row).toContainText("Verified retest recorded");
-  await expect(row).toContainText("former-operator (inactive)");
+  await expect(row).toContainText("Marco Alvarez");
+  await expect(row).toContainText("Owner · No longer an operator");
+  await expect(row).not.toContainText("marco-alvarez");
+  await expect(row).not.toContainText("Left the workspace");
+  const leaver = rows.getByRole("listitem").filter({ hasText: rejected.checkTitle });
+  await expect(leaver).toContainText("Sam Okafor");
+  await expect(leaver).toContainText("Owner · Left the workspace");
+  await expect(leaver).not.toContainText("sam-okafor");
+  await expect(leaver).not.toContainText("No longer an operator");
   await expect(row.locator(`time[datetime="${expired.expiresAt}"]`)).toHaveCount(1);
   expect(extra).toEqual([]);
   const scan = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));

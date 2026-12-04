@@ -1,12 +1,12 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { Code } from "@astryxdesign/core/Code";
 import { Collapsible } from "@astryxdesign/core/Collapsible";
 import { Heading } from "@astryxdesign/core/Heading";
 import { HStack } from "@astryxdesign/core/HStack";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import type { WorkspaceAccess } from "../api";
+import { personInSentence } from "../program-scope/ScopeRecords";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import { ControlFields } from "./ControlFields";
 import { useControlHistory } from "./useControlHistory";
@@ -39,7 +39,7 @@ export default function ControlHistory({
               trigger={(
                 <HStack as="span" vAlign="center" wrap="wrap" gap={2}>
                   <Text as="span" weight="semibold">Revision {control.revision}</Text>
-                  <Text as="span" color="secondary"><Code>{control.revisedByMemberId}</Code></Text>
+                  <Text as="span" color="secondary"><bdi>{personInSentence(control.revisedBy ?? control.revisedByMemberId)}</bdi></Text>
                   <Text as="span" color="secondary"><CheckTimestamp value={control.revisedAt} /></Text>
                 </HStack>
               )}

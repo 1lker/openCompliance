@@ -80,10 +80,7 @@ export function RemediationOwnerPanel({
                 <RemediationStatusText status={isVerified ? "verified" : "open"} />
               </MetadataListItem>
               <MetadataListItem label="Owner">
-                <VStack gap={0.5}>
-                  {ownerId && <RemediationOwner memberId={ownerId} currentMemberId={access.memberId} />}
-                  {ownerRemoved && <Text type="supporting" color="secondary">History retained</Text>}
-                </VStack>
+                {ownerId && <RemediationOwner memberId={ownerId} viewer={access} left={ownerRemoved} />}
               </MetadataListItem>
               <MetadataListItem label="Opened (UTC)">
                 <TabularTimestamp value={task.openedAt} />

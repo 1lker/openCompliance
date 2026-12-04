@@ -71,7 +71,7 @@ export default function RiskForm({
           <TextArea label="Risk statement" value={riskStatement} onChange={setRiskStatement} rows={3} isRequired isDisabled={locked} />
           <AssignmentMemberSelector access={access} role="operator" label="Risk owner" value={ownerMemberId}
             onChange={setOwnerMemberId} onReturnedIdsChange={setOwners} onAuthFailure={onOwnerAccessError}
-            isRequired isDisabled={locked} />
+            isRequired isDisabled={locked} knownPeople={initial?.owner ? [initial.owner] : undefined} />
           <RiskScopePicker access={access} selected={scopeEntries} onChange={setScopeEntries}
             onAccessError={onScopeAccessError} disabled={locked} />
           <VStack as="section" aria-labelledby="risk-assessment-heading" gap={3}>

@@ -23,9 +23,10 @@ use crate::{
     api_error, check_review,
     check_review_store::{self as reviews, Receipt},
     control_register::{applicability_statements::StatementHeader, positive_id},
-    external_findings::{REPORT_COLUMNS, Report, report_files},
+    external_findings::{RECORDED_BY, REPORT_COLUMNS, Report, report_files},
     github_store::{self, ReviewCapture},
     page_cursor::{AfterQuery, after_cursor},
+    people::{self, NamesPeople, PersonRef, person_sql},
     valid_id, vendors,
 };
 
@@ -241,7 +242,32 @@ pub(crate) struct AuditEngagement {
     #[schema(required = true)]
     revoked_by_display_name: Option<String>,
     revoked_at: Option<DateTime<Utc>>,
+    /// The creator by display name. People by name are left out of the handoff export, which
+    /// keeps its format.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[sqlx(json(nullable))]
+    created_by: Option<PersonRef>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[sqlx(json(nullable))]
+    revoked_by: Option<PersonRef>,
 }
+
+impl NamesPeople for AuditEngagement {
+    fn people(&mut self) -> Vec<&mut PersonRef> {
+        [&mut self.created_by, &mut self.revoked_by]
+            .into_iter()
+            .flatten()
+            .collect()
+    }
+}
+
+/// The engagement's people by display name, selected next to the columns of `audit_engagements e`.
+const PEOPLE_SQL: &str = concat!(
+    person_sql!("e.workspace_id", "e.created_by_member_id"),
+    " AS created_by, ",
+    person_sql!("e.workspace_id", "e.revoked_by_member_id"),
+    " AS revoked_by"
+);
 
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
@@ -304,7 +330,7 @@ pub(crate) async fn list(
     let (mut tx, member) = actor(&state, &headers, AccessMode::Read).await?;
     let after = after_cursor(cursor)?;
     let query = format!(
-        "SELECT e.*, {PERIOD_STATE_SQL}, {ENGAGEMENT_FIELDS} FROM audit_engagements e WHERE {SCOPE}
+        "SELECT e.*, {PERIOD_STATE_SQL}, {ENGAGEMENT_FIELDS}, {PEOPLE_SQL} FROM audit_engagements e WHERE {SCOPE}
          AND ($4::text IS NULL OR e.id > $4) ORDER BY e.id LIMIT $5 FOR SHARE OF e"
     );
     let mut engagements = sqlx::query_as::<_, AuditEngagement>(&query)
@@ -324,6 +350,7 @@ pub(crate) async fn list(
     };
     event(&mut tx, &member, "audit_engagement_read", AuditTarget::List).await?;
     tx.commit().await.map_err(access::unavailable)?;
+    people::as_seen_by(member.role, &mut engagements);
     Ok(Json(AuditEngagementPage {
         access: member,
         engagements,
@@ -505,7 +532,7 @@ pub(crate) async fn read(
     headers: HeaderMap,
 ) -> Result<Json<AuditEngagementDetail>, ApiFailure> {
     let (mut tx, member) = actor(&state, &headers, AccessMode::Read).await?;
-    let engagement = engagement_in_scope(&mut tx, &member, &id, false).await?;
+    let mut engagement = engagement_in_scope(&mut tx, &member, &id, false).await?;
     let selections = selections(
         &mut tx,
         &member.workspace_id,
@@ -515,7 +542,7 @@ pub(crate) async fn read(
     .await?;
     let manual_evidence_selections = manual_evidence::selections(&mut tx, &engagement).await?;
     let prowler_evidence = prowler::selected(&mut tx, &engagement).await?;
-    let applicability_statement =
+    let mut applicability_statement =
         applicability_statement::header(&mut tx, &member, &engagement).await?;
     let github_window_sample = github_window_sample::read(&mut tx, &engagement).await?;
     let vendor_ids = vendors::selection::selected(
@@ -546,6 +573,8 @@ pub(crate) async fn read(
     )
     .await?;
     tx.commit().await.map_err(access::unavailable)?;
+    people::as_seen_by(member.role, [&mut engagement]);
+    people::as_seen_by(member.role, &mut applicability_statement);
     Ok(Json(AuditEngagementDetail {
         access: member,
         engagement,
@@ -726,7 +755,8 @@ pub(crate) async fn read_report(
 ) -> Result<Json<AuditReportEvidence>, ApiFailure> {
     let (mut tx, member) = actor(&state, &headers, AccessMode::Read).await?;
     let engagement = engagement_in_scope(&mut tx, &member, &id, false).await?;
-    let report = selected_report(&mut tx, &member, &engagement, &finding_id, &report_id).await?;
+    let mut report =
+        selected_report(&mut tx, &member, &engagement, &finding_id, &report_id).await?;
     event(
         &mut tx,
         &member,
@@ -735,6 +765,7 @@ pub(crate) async fn read_report(
     )
     .await?;
     tx.commit().await.map_err(access::unavailable)?;
+    people::as_seen_by(member.role, [&mut report]);
     Ok(Json(AuditReportEvidence {
         access: member,
         report,
@@ -781,7 +812,7 @@ async fn selected_report(
     report_id: &str,
 ) -> Result<Report, ApiFailure> {
     sqlx::query_as(&format!(
-        "SELECT {REPORT_COLUMNS} FROM audit_engagement_reports selection
+        "SELECT {REPORT_COLUMNS}, {RECORDED_BY} FROM audit_engagement_reports selection
          JOIN external_finding_reports r ON (r.workspace_id, r.finding_id, r.id) =
              (selection.workspace_id, selection.finding_id, selection.report_id)
          WHERE selection.workspace_id = $1 AND selection.engagement_id = $2
@@ -951,7 +982,7 @@ async fn engagement_in_scope(
 ) -> Result<AuditEngagement, ApiFailure> {
     let lock = if write { "UPDATE" } else { "SHARE" };
     let query = format!(
-        "SELECT e.*, {PERIOD_STATE_SQL}, {ENGAGEMENT_FIELDS} FROM audit_engagements e
+        "SELECT e.*, {PERIOD_STATE_SQL}, {ENGAGEMENT_FIELDS}, {PEOPLE_SQL} FROM audit_engagements e
          WHERE {SCOPE} AND e.id = $4 FOR {lock} OF e"
     );
     sqlx::query_as(&query)

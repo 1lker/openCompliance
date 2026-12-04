@@ -2,9 +2,9 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { Control } from "../src/controls/transport";
 import type { components } from "../src/generated/schema";
+import type { Risk } from "../src/risk-register/transport";
 import { scanAccessibility } from "./support/accessibility";
 
-type Risk = components["schemas"]["ProgramRisk"];
 type LinkInput = components["schemas"]["LinkTreatmentControl"];
 type Link = components["schemas"]["TreatmentControlLink"];
 const risksPath = /\/api\/program\/risks(?:\?|$)/;

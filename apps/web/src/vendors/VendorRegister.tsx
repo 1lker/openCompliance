@@ -22,6 +22,7 @@ import type { ApiError, WorkspaceAccess } from "../api";
 import { useIsNarrow } from "../my-work/useIsNarrow";
 import { DateText } from "../ui/DateText";
 import { PageHeader } from "../ui/PageHeader";
+import { personInSentence } from "../program-scope/ScopeRecords";
 import { Person } from "../ui/Person";
 import { buildVendorSearch, parseVendorRoute, type VendorRoute, type VendorTab } from "./route";
 import {
@@ -46,7 +47,7 @@ import {
   type VendorTask,
 } from "./VendorDrawers";
 import { FindingRemediation } from "./FindingRemediation";
-import { CertificateText, person, ReviewDue, VendorOwner, VendorStatusText } from "./VendorFacts";
+import { CertificateText, ReviewDue, VendorOwner, VendorStatusText } from "./VendorFacts";
 import { History } from "./VendorHistory";
 
 function todayUtc() {
@@ -138,7 +139,7 @@ function VendorList({ route, state, operator, loadingMore, onRetry, onMore, onOp
       <VStack gap={1}>
         <Link href={`?${new URLSearchParams({ view: "vendors", vendor: vendor.id })}`}
           onClick={(event) => { event.preventDefault(); onOpen(vendor.id); }}>{vendor.name}</Link>
-        <Text type="supporting">{[vendor.ownerName ?? "Name not set", vendor.tier ? `${tierLabels[vendor.tier]} tier` : "No tier"].join(" · ")}</Text>
+        <Text type="supporting">{[personInSentence(vendor.owner), vendor.tier ? `${tierLabels[vendor.tier]} tier` : "No tier"].join(" · ")}</Text>
         <VendorStatusText status={vendor.status} />
         <ReviewDue vendor={vendor} prefix="Next review" />
       </VStack>
@@ -376,7 +377,7 @@ function ReviewItem({ review, access, item, onSaved, onAccessChange }: {
       )}
       description={(
         <VStack gap={2}>
-          <Person person={person(review.reviewerMemberId, review.reviewerName)} secondary="Reviewer" />
+          <Person person={review.reviewer} secondary="Reviewer" />
           {examined.map((line) => <Text key={line}>{line}</Text>)}
           {review.certificate && (
             <Text>Certificate: {review.certificate.name}, expires <DateText value={review.certificate.expiresOn} /></Text>
@@ -425,9 +426,9 @@ function Details({ vendor, tiering }: { vendor: Vendor; tiering: Tiering }) {
       </MetadataListItem>
       {answers.map((item) => <MetadataListItem key={item.question} label={item.question}>{item.answer}</MetadataListItem>)}
       <MetadataListItem label="Approval">
-        {vendor.approvedOn && vendor.approvedByMemberId ? (
+        {vendor.approvedOn && vendor.approvedBy ? (
           <VStack gap={1}>
-            <Person person={person(vendor.approvedByMemberId, vendor.approvedByName)} secondary="Approver" />
+            <Person person={vendor.approvedBy} secondary="Approver" />
             <Text>Approved <DateText value={vendor.approvedOn} />{vendor.approvalConditions ? `: ${vendor.approvalConditions}` : ""}</Text>
           </VStack>
         ) : "Not approved yet"}

@@ -27,6 +27,8 @@ import {
 } from "./transport";
 import { useDocumentUploadRequests } from "./uploadRequests";
 import { useEvidenceDocuments, type DetailState } from "./useEvidenceDocuments";
+import { MemberPerson } from "../people/useMemberPeople";
+import { personInSentence } from "../program-scope/ScopeRecords";
 import "./evidence-documents.css";
 
 function ClassificationText({ value }: { value: Classification }) {
@@ -80,7 +82,7 @@ function DocumentList({ documents, selectedId, onSelect }: {
       key: "ownerMemberId",
       header: "Owner",
       width: pixel(128),
-      renderCell: (document) => <Text><bdi>{document.ownerMemberId}</bdi></Text>,
+      renderCell: (document) => <MemberPerson person={document.owner} memberId={document.ownerMemberId} />,
     },
     {
       key: "classification",
@@ -125,7 +127,7 @@ function VersionTable({ detail }: { detail: DocumentDetail }) {
               <Text weight="semibold">Version {version.version}</Text>
               <Text><bdi>{version.fileName}</bdi> · {formatBytes(version.sizeBytes)}</Text>
               <Text type="supporting" color="secondary">
-                Uploaded by <bdi>{version.uploadedByMemberId}</bdi>, <CheckTimestamp value={version.uploadedAt} compact />
+                Uploaded by <bdi>{personInSentence(version.uploadedBy ?? version.uploadedByMemberId)}</bdi>, <CheckTimestamp value={version.uploadedAt} compact />
               </Text>
               <DigestValue digest={version.digest} />
             </VStack>
@@ -191,7 +193,7 @@ function DocumentDetailPanel({ detail, isLoadingMoreVersions, onBack, onRetry, o
           <Heading level={2} id="document-detail-heading" tabIndex={-1}>{document.title}</Heading>
           <HStack gap={4} wrap="wrap" vAlign="center">
             <ClassificationText value={document.classification} />
-            <Text color="secondary">Owner <bdi>{document.ownerMemberId}</bdi></Text>
+            <Text color="secondary">Owner <bdi>{personInSentence(document.owner ?? document.ownerMemberId)}</bdi></Text>
             <Text color="secondary">
               {document.versionCount === 1 ? "1 version" : `${document.versionCount} versions`}
             </Text>

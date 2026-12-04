@@ -119,7 +119,7 @@ export function FindingRemediation({ finding, access, linked, onSaved, onAccessC
               <RemediationStatusText status={item.status} closedByDecision />
               {open && item.unowned ? (
                 <HStack gap={2} vAlign="center" wrap="wrap">
-                  {item.owner && <Person person={item.owner} secondary="Owner" />}
+                  {item.owner && <Person person={item.owner} secondary="Owner" operator={operator ? false : undefined} />}
                   <LifecycleText kind="remediation" state="needs_owner" />
                 </HStack>
               ) : (

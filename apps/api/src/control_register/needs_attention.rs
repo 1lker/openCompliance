@@ -12,6 +12,7 @@ use crate::{
     ApiError, ApiFailure, AppState,
     access::{self, Member},
     my_work::DueSoonWindow,
+    people::{PersonRef, person_json},
     vendors,
 };
 
@@ -46,9 +47,9 @@ struct AttentionRow {
     owner_member_id: Option<String>,
     /// Whether the owner is a current operator of this workspace.
     owner_active: bool,
-    /// Display name of the owner from their member profile; null when none is recorded.
+    /// The owner by display name; null when the record has no owner.
     #[schema(required = true)]
-    owner_name: Option<String>,
+    owner: Option<PersonRef>,
     /// UTC date or timestamp that makes the record need attention, when one applies.
     #[schema(required = true)]
     since: Option<String>,
@@ -128,20 +129,6 @@ pub(crate) const OPERATOR_MEMBER: &str = "EXISTS (
     WHERE member.workspace_id=$1 AND member.member_id=owner_member_id AND member.role='operator'
 )";
 
-/// SQL: the member in column `id` of the workspace (`$1`) as `{id, displayName, active}`, or JSON
-/// null when no member is recorded. `active` means a current operator.
-pub(crate) fn person_json(id: &str) -> String {
-    format!(
-        "CASE WHEN {id} IS NULL THEN 'null'::jsonb ELSE jsonb_build_object(
-            'id',{id},
-            'displayName',COALESCE((SELECT profile.display_name FROM workspace_member_profiles profile
-                                    WHERE profile.workspace_id=$1 AND profile.member_id={id}),''),
-            'active',EXISTS (SELECT 1 FROM workspace_members member
-                             WHERE member.workspace_id=$1 AND member.member_id={id} AND member.role='operator')
-         ) END"
-    )
-}
-
 /// SQL: remediation tasks of every source in the workspace (`$1`) that are still open: no later
 /// complete passing run of the subject and no recorded closure. The source's title is the task's
 /// human name; the due date is fixed when the task was recorded. A vendor finding's task also
@@ -200,13 +187,12 @@ pub(crate) const EXPIRED_EXCEPTIONS: &str =
       )";
 
 fn group(source: &str, order: &str) -> String {
+    let owner = person_json("$1", "(ranked.item->>'ownerMemberId')");
     format!(
         "(SELECT jsonb_build_object(
             'total',count(*),'partial',count(*)>$2,
-            'rows',COALESCE(jsonb_agg(item || jsonb_build_object('ownerName',(
-                SELECT profile.display_name FROM workspace_member_profiles profile
-                WHERE profile.workspace_id=$1 AND profile.member_id=item->>'ownerMemberId'
-            )) ORDER BY {order}) FILTER (WHERE item_rank<=$2),'[]'::jsonb)
+            'rows',COALESCE(jsonb_agg(item || jsonb_build_object('owner',{owner}) ORDER BY {order})
+                            FILTER (WHERE item_rank<=$2),'[]'::jsonb)
          ) FROM (SELECT *,row_number() OVER (ORDER BY {order}) AS item_rank FROM {source}) ranked)"
     )
 }
