@@ -13,14 +13,14 @@ use sqlx::PgConnection;
 use utoipa::ToSchema;
 
 use super::{
-    AuditEngagement, AuditTarget, EngagementActor, conflict, engagement_in_scope, event, invalid,
-    not_found,
+    AuditEngagement, AuditTarget, EngagementActor, MAX_SELECTIONS, conflict, engagement_in_scope,
+    event, invalid, not_found,
     period::{CreateConflict, CreateFailure},
-    team,
+    pinned_records, team,
 };
 use crate::{
     ApiError, ApiFailure, AppState, access,
-    control_register::positive_id,
+    control_register::{PAGE_SIZE as SCOPE_PERIODS, positive_id},
     framework_packs::{
         Origin,
         format::{EDITION_MAX, IDENTIFIER_MAX},
@@ -135,8 +135,9 @@ pub(crate) struct ScopeEntryRef {
     /// system, entity or environment.
     kind: String,
     name: String,
-    /// Every stretch of days the scope register holds the entry in scope, oldest first. Left out
-    /// of the handoff export and of a change record.
+    /// The stretches of days the scope register holds the entry in scope, oldest first: its
+    /// newest in-scope periods, as many as the register's entry detail lists. A closed engagement
+    /// keeps them as they stood at close. Left out of a change record.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     in_scope: Vec<InScopeDates>,
 }
@@ -197,37 +198,69 @@ impl AssuranceValues {
 pub(crate) struct AssuranceChange {
     id: String,
     reason: String,
-    changed_by: PersonRef,
+    changed_by_member_id: String,
+    /// The person by display name. Left out of the handoff export, which names people by
+    /// member ID.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(required = true, nullable = false)]
+    changed_by: Option<PersonRef>,
     changed_at: DateTime<Utc>,
     previous: AssuranceValues,
     current: AssuranceValues,
 }
 
 impl AssuranceChange {
-    pub(super) fn person(&mut self) -> &mut PersonRef {
-        &mut self.changed_by
+    pub(super) fn person(&mut self) -> Option<&mut PersonRef> {
+        self.changed_by.as_mut()
+    }
+
+    /// The change as the handoff export records it: the person by member ID alone.
+    pub(super) fn for_handoff(self) -> Self {
+        Self {
+            changed_by: None,
+            ..self
+        }
     }
 }
 
-/// The in-scope stretches of the scope entry `a.scope_entry_id` of workspace `a.workspace_id`.
-macro_rules! in_scope_sql {
-    () => {
+/// The in-scope stretches of the scope entry `a.scope_entry_id` of workspace `a.workspace_id`, as
+/// the scope register states them now: its newest periods, oldest first.
+fn in_scope_sql() -> String {
+    format!(
         "COALESCE((SELECT json_agg(json_build_object('inScopeFrom', p.in_scope_from, 'retiredOn', p.retired_on)
                                    ORDER BY p.in_scope_from, p.id)
-                   FROM program_scope_periods p
-                   WHERE (p.workspace_id, p.scope_entry_id) = (a.workspace_id, a.scope_entry_id)), '[]'::json)"
-    };
+                   FROM (SELECT newest.id, newest.in_scope_from, newest.retired_on FROM program_scope_periods newest
+                         WHERE (newest.workspace_id, newest.scope_entry_id) = (a.workspace_id, a.scope_entry_id)
+                         ORDER BY newest.id DESC LIMIT {SCOPE_PERIODS}) p), '[]'::json)"
+    )
 }
 
-/// Selected next to the columns of `audit_engagements e`.
-pub(super) const ASSURANCE_SQL: &str = concat!(
-    "
+/// Selected next to the columns of `audit_engagements e`. A closed engagement names its scope
+/// entries and their in-scope stretches as they stood at close. Without `changes`, the
+/// engagement's fieldwork changes are left out.
+pub(super) fn assurance_sql(changes: bool) -> String {
+    let in_scope = in_scope_sql();
+    let changes = if changes {
+        concat!(
+            "(SELECT json_agg(json_build_object('id', c.id::text, 'reason', c.reason,
+                                       'changedByMemberId', c.member_id, 'changedBy', ",
+            person_sql!("c.workspace_id", "c.member_id"),
+            ",
+                                       'changedAt', c.recorded_at, 'previous', c.previous_values,
+                                       'current', c.new_values) ORDER BY c.id)
+     FROM audit_engagement_assurance_changes c
+     WHERE (c.workspace_id, c.engagement_id) = (e.workspace_id, e.id))"
+        )
+    } else {
+        "NULL::json"
+    };
+    format!(
+        "
     (SELECT json_build_object('origin', p.origin, 'framework', p.framework, 'edition', p.edition, 'name', p.name)
      FROM framework_packs p WHERE (p.workspace_id, p.id) = (e.workspace_id, e.framework_pack_id)) AS framework_pack,
     (SELECT json_agg(json_build_object('id', s.id::text, 'kind', s.kind, 'name', COALESCE(closed.name, s.name),
-                                       'inScope', ",
-    in_scope_sql!(),
-    ")
+                                       'inScope', CASE WHEN e.completed_at IS NOT NULL AND a.in_scope IS NOT NULL
+                                                       THEN a.in_scope::json ELSE {in_scope} END)
                      ORDER BY COALESCE(closed.name, s.name), s.id)
      FROM audit_engagement_scope_entries a
      JOIN program_scope_current_entries s ON (s.workspace_id, s.id) = (a.workspace_id, a.scope_entry_id)
@@ -235,27 +268,23 @@ pub(super) const ASSURANCE_SQL: &str = concat!(
        ON e.completed_at IS NOT NULL
       AND (closed.workspace_id, closed.scope_entry_id, closed.revision) = (a.workspace_id, a.scope_entry_id, a.revision)
      WHERE (a.workspace_id, a.engagement_id) = (e.workspace_id, e.id)) AS scope_entries,
-    (SELECT json_agg(json_build_object('id', c.id::text, 'reason', c.reason, 'changedBy', ",
-    person_sql!("c.workspace_id", "c.member_id"),
-    ",
-                                       'changedAt', c.recorded_at, 'previous', c.previous_values,
-                                       'current', c.new_values) ORDER BY c.id)
-     FROM audit_engagement_assurance_changes c
-     WHERE (c.workspace_id, c.engagement_id) = (e.workspace_id, e.id)) AS assurance_changes"
-);
+    {changes} AS assurance_changes"
+    )
+}
 
-/// Records the revision of each scope entry of an engagement being closed, so the names it shows
-/// while closed are the names at close.
+/// Records the revision and in-scope stretches of each scope entry of an engagement being closed,
+/// so the names and dates it shows while closed, and exports, are those at close.
 pub(super) async fn freeze_scope(
     connection: &mut PgConnection,
     engagement: &AuditEngagement,
 ) -> Result<(), ApiFailure> {
-    sqlx::query(
-        "UPDATE audit_engagement_scope_entries a SET revision = s.revision
+    sqlx::query(&format!(
+        "UPDATE audit_engagement_scope_entries a SET revision = s.revision, in_scope = ({})::jsonb
          FROM program_scope_current_entries s
          WHERE (s.workspace_id, s.id) = (a.workspace_id, a.scope_entry_id)
            AND a.workspace_id = $1 AND a.engagement_id = $2",
-    )
+        in_scope_sql()
+    ))
     .bind(&engagement.workspace_id)
     .bind(&engagement.id)
     .execute(connection)
@@ -350,14 +379,14 @@ pub(super) async fn store(
     }
     // The period's end is exclusive and the register's bounds inclusive, so the last day is the one
     // before it; a point-in-time engagement's period is its as-of date alone.
-    let refused = sqlx::query_scalar::<_, Option<sqlx::types::Json<Vec<ScopeEntryRef>>>>(concat!(
-        "SELECT json_agg(json_build_object('id', s.id::text, 'kind', s.kind, 'name', s.name, 'inScope', ",
-        in_scope_sql!(),
-        ") ORDER BY s.name, s.id)
+    let refused = sqlx::query_scalar::<_, Option<sqlx::types::Json<Vec<ScopeEntryRef>>>>(&format!(
+        "SELECT json_agg(json_build_object('id', s.id::text, 'kind', s.kind, 'name', s.name, 'inScope', {})
+                         ORDER BY s.name, s.id)
          FROM (SELECT workspace_id, id AS scope_entry_id FROM program_scope_entries
                WHERE workspace_id = $1 AND id = ANY($2)) a
          JOIN program_scope_current_entries s ON (s.workspace_id, s.id) = (a.workspace_id, a.scope_entry_id)
-         WHERE NOT program_scope_entry_in_scope(a.workspace_id, a.scope_entry_id, $3, $4::date - 1)"
+         WHERE NOT program_scope_entry_in_scope(a.workspace_id, a.scope_entry_id, $3, $4::date - 1)",
+        in_scope_sql()
     ))
     .bind(workspace_id)
     .bind(&attributes.scope_entry_ids)
@@ -440,7 +469,7 @@ pub(crate) struct SetAssurance {
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Origin or actor binding refused", body = ApiError),
         (status = 404, description = "The engagement, framework pack or a scope entry is unavailable in this scope", body = ApiError),
-        (status = 409, description = "The engagement is closed or revoked, the type does not take the engagement's dates (assurance_type_dates_mismatch), or a scope entry is not in scope on the engagement's dates (scope_entry_not_in_scope, listed in scopeEntries)", body = super::period::CreateConflict)
+        (status = 409, description = "The engagement is closed or revoked, the type does not take the engagement's dates (assurance_type_dates_mismatch), a scope entry is not in scope on the engagement's dates (scope_entry_not_in_scope, listed in scopeEntries), or the scope entries would take the engagement past 50 pinned records (audit_selection_limit)", body = super::period::CreateConflict)
     )
 )]
 pub(crate) async fn set(
@@ -472,6 +501,9 @@ pub(crate) async fn set(
         return Err(conflict("assurance_type_dates_mismatch").into());
     }
     store(&mut tx, &engagement, input.assurance_type, &attributes).await?;
+    if pinned_records(&mut tx, &engagement).await? > MAX_SELECTIONS {
+        return Err(conflict("audit_selection_limit").into());
+    }
     let change = match reason {
         Some(reason) => {
             let changed = engagement_in_scope(&mut tx, &member, &id, false).await?;

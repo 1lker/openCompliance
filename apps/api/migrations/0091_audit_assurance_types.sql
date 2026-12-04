@@ -20,12 +20,14 @@ ALTER TABLE audit_engagements
     );
 
 -- Program scope entries the engagement covers, from its own workspace only. Closing the
--- engagement records the revision of each entry, so its name stays as it was at close.
+-- engagement records the revision and in-scope stretches of each entry, so its name and dates
+-- stay as they were at close.
 CREATE TABLE audit_engagement_scope_entries (
     workspace_id text NOT NULL,
     engagement_id text NOT NULL,
     scope_entry_id bigint NOT NULL,
     revision integer CHECK (revision > 0),
+    in_scope jsonb CHECK (jsonb_typeof(in_scope) = 'array'),
     PRIMARY KEY (workspace_id, engagement_id, scope_entry_id),
     FOREIGN KEY (workspace_id, engagement_id) REFERENCES audit_engagements (workspace_id, id),
     FOREIGN KEY (workspace_id, scope_entry_id) REFERENCES program_scope_entries (workspace_id, id)

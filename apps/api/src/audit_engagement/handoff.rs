@@ -17,9 +17,9 @@ use utoipa::ToSchema;
 
 use super::{
     AuditEngagement, AuditSelection, AuditTarget, EngagementActor, MAX_SELECTIONS,
-    applicability_statement, document_versions, engagement_in_scope, event, feedback,
-    github_window_sample, invalid, manual_evidence, policies, prowler, selected_check,
-    selected_report, selections, team,
+    applicability_statement, assurance::AssuranceChange, document_versions, engagement_in_scope,
+    event, feedback, github_window_sample, invalid, manual_evidence, policies, prowler,
+    selected_check, selected_report, selections, team,
 };
 use crate::{
     ApiError, ApiFailure, AppState, access, api_error,
@@ -150,6 +150,7 @@ pub(crate) async fn export(
         + usize::from(github_window_sample.is_some())
         + document_selections.len()
         + policies::count(&policies)
+        + engagement.scope_entries.as_ref().map_or(0, Vec::len)
         > MAX_SELECTIONS
     {
         return Err(too_large());
@@ -296,8 +297,13 @@ pub(crate) async fn export(
             revoked_by: None,
             completed_by: None,
             lifecycle: None,
-            assurance_changes: None,
-            ..engagement.without_scope_dates()
+            assurance_changes: engagement.assurance_changes.map(|changes| {
+                changes
+                    .into_iter()
+                    .map(AssuranceChange::for_handoff)
+                    .collect()
+            }),
+            ..engagement
         },
         audit_team,
         checks,

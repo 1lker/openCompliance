@@ -14,7 +14,7 @@ use sqlx::{PgConnection, Postgres, Transaction};
 use utoipa::ToSchema;
 
 use assurance::{
-    ASSURANCE_SQL, AssuranceChange, AssuranceType, FrameworkPackRef, Lifecycle, ScopeEntryRef,
+    AssuranceChange, AssuranceType, FrameworkPackRef, Lifecycle, ScopeEntryRef, assurance_sql,
 };
 use period::{
     CreateFailure, EvidenceWindow, Governing, GoverningDateKind, PERIOD_STATE_SQL, PeriodRecord,
@@ -239,7 +239,7 @@ pub(crate) struct CreateAuditEngagement {
     /// A framework pack recorded in this workspace; it names the edition.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     framework_pack: Option<assurance::FrameworkPackKey>,
-    /// Program scope entries of this workspace.
+    /// Program scope entries of this workspace, included in the shared 50-item limit.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     scope_entry_ids: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -328,7 +328,8 @@ pub(crate) struct AuditEngagement {
     #[serde(skip_serializing_if = "Option::is_none")]
     auditor_firm: Option<String>,
     /// Changes to the type, framework pack, scope or auditor firm made after the engagement was
-    /// released, oldest first, each with its reason. Left out of the handoff export.
+    /// released, oldest first, each with its reason. Read on the engagement, left out of the
+    /// engagement list; the handoff export carries every one.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[sqlx(json(nullable))]
     assurance_changes: Option<Vec<AssuranceChange>>,
@@ -344,17 +345,6 @@ impl AuditEngagement {
             },
             None => EvidenceWindow::period(self.period_from, self.period_until),
         }
-    }
-
-    /// The engagement without the scope register's dates, as the handoff export states it.
-    fn without_scope_dates(mut self) -> Self {
-        self.scope_entries = self.scope_entries.map(|entries| {
-            entries
-                .into_iter()
-                .map(ScopeEntryRef::without_dates)
-                .collect()
-        });
-        self
     }
 
     fn with_lifecycle(mut self) -> Self {
@@ -376,7 +366,7 @@ impl NamesPeople for AuditEngagement {
             self.assurance_changes
                 .iter_mut()
                 .flatten()
-                .map(AssuranceChange::person),
+                .filter_map(AssuranceChange::person),
         )
         .collect()
     }
@@ -455,8 +445,9 @@ pub(crate) async fn list(
 ) -> Result<Json<AuditEngagementPage>, ApiFailure> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let after = after_cursor(cursor)?;
+    let assurance = assurance_sql(false);
     let query = format!(
-        "SELECT e.*, {PERIOD_STATE_SQL}, {ENGAGEMENT_FIELDS}, {PEOPLE_SQL}, {ASSURANCE_SQL}
+        "SELECT e.*, {PERIOD_STATE_SQL}, {ENGAGEMENT_FIELDS}, {PEOPLE_SQL}, {assurance}
          FROM audit_engagements e WHERE {SCOPE}
          AND ($4::text IS NULL OR e.id > $4) ORDER BY e.id LIMIT $5 FOR SHARE OF e"
     );
@@ -711,6 +702,7 @@ pub(crate) async fn read(
         + usize::from(github_window_sample.is_some())
         + document_versions.len()
         + policies::count(&policies)
+        + engagement.scope_entries.as_ref().map_or(0, Vec::len)
         > MAX_SELECTIONS
     {
         return Err(handoff::too_large());
@@ -1191,6 +1183,32 @@ async fn check_digest(
     }
 }
 
+/// Every record the engagement pins and counts toward `MAX_SELECTIONS`: its evidence selections,
+/// statement, GitHub window, vendors, document versions, policies and program scope entries.
+async fn pinned_records(
+    connection: &mut PgConnection,
+    engagement: &AuditEngagement,
+) -> Result<usize, ApiFailure> {
+    let count = sqlx::query_scalar::<_, i64>(
+        "SELECT (SELECT count(*) FROM audit_engagement_checks WHERE workspace_id = $1 AND engagement_id = $2)
+              + (SELECT count(*) FROM audit_engagement_reports WHERE workspace_id = $1 AND engagement_id = $2)
+              + (SELECT count(*) FROM audit_engagement_prowler_evidence WHERE workspace_id = $1 AND engagement_id = $2)
+              + (SELECT count(*) FROM audit_engagement_manual_evidence WHERE workspace_id = $1 AND engagement_id = $2)
+              + (SELECT count(*) FROM audit_engagement_applicability_statements WHERE workspace_id = $1 AND engagement_id = $2)
+              + (SELECT count(*) FROM audit_engagement_github_windows WHERE workspace_id = $1 AND engagement_id = $2)
+              + (SELECT count(*) FROM audit_engagement_vendors WHERE workspace_id = $1 AND engagement_id = $2)
+              + (SELECT count(*) FROM audit_engagement_document_versions WHERE workspace_id = $1 AND engagement_id = $2)
+              + (SELECT count(*) FROM audit_engagement_policies WHERE workspace_id = $1 AND engagement_id = $2)
+              + (SELECT count(*) FROM audit_engagement_scope_entries WHERE workspace_id = $1 AND engagement_id = $2)",
+    )
+    .bind(&engagement.workspace_id)
+    .bind(&engagement.id)
+    .fetch_one(connection)
+    .await
+    .map_err(access::unavailable)?;
+    Ok(usize::try_from(count).unwrap_or(usize::MAX))
+}
+
 async fn engagement_in_scope(
     connection: &mut PgConnection,
     member: &Member,
@@ -1198,8 +1216,9 @@ async fn engagement_in_scope(
     write: bool,
 ) -> Result<AuditEngagement, ApiFailure> {
     let lock = if write { "UPDATE" } else { "SHARE" };
+    let assurance = assurance_sql(true);
     let query = format!(
-        "SELECT e.*, {PERIOD_STATE_SQL}, {ENGAGEMENT_FIELDS}, {PEOPLE_SQL}, {ASSURANCE_SQL}
+        "SELECT e.*, {PERIOD_STATE_SQL}, {ENGAGEMENT_FIELDS}, {PEOPLE_SQL}, {assurance}
          FROM audit_engagements e
          WHERE {SCOPE} AND e.id = $4 FOR {lock} OF e"
     );
@@ -1314,7 +1333,7 @@ fn validate(input: &mut CreateAuditEngagement) -> Result<(NaiveDate, NaiveDate),
         || period_from.year() < 1
         || period_until.year() > 9999
         || total == 0
-        || total > MAX_SELECTIONS
+        || total + input.scope_entry_ids.len() > MAX_SELECTIONS
     {
         return Err(invalid());
     }
