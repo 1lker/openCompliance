@@ -22,7 +22,7 @@ import { WorkspacePending } from "../WorkspaceFeedback";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import { views } from "../workspace-nav";
 import { cadenceText, EntryState, lastCompleteRun, PROVIDER_LABELS, PROVIDER_SETUP, reasonText, testHref, versionLabel } from "./display";
-import { readRule, type TestCatalogEntry, type TestRuleDetail, type TestRuleVersion, type TestRun, type TestStarterControl } from "./transport";
+import { readRule, type TestCatalogEntry, type TestDetachedControl, type TestRuleDetail, type TestRuleVersion, type TestRun, type TestStarterControl } from "./transport";
 
 type Section = "runs" | "details" | "mappings" | "versions";
 
@@ -127,50 +127,70 @@ function Runs({ entry, runs, narrow, operator, more, loadingMore, onMore }: {
 
 const listFormat = new Intl.ListFormat("en", { type: "conjunction" });
 
-/** One empty state for a test no control names: the starter controls that would name it, or how to name it by hand. */
-function NoIntendedControls({ starter }: { starter: TestStarterControl[] }) {
-  if (starter.length === 0) {
-    return (
-      <EmptyState title="No control names this test" isCompact
-        description={`Set a control's evidence type to ${evidenceTypeLabel("continuous_automated")} and choose this test.`} />
-    );
+const controlHref = (controlId: string, revision: number) =>
+  `/?${new URLSearchParams({ view: "controls", control: controlId, revision: String(revision) })}`;
+
+/**
+ * One empty state for a test no control names. A starter control adopted and since revised
+ * away from the test is named, with a link to it, and is never offered for adoption again.
+ */
+function NoIntendedControls({ starter, detached }: { starter: TestStarterControl[]; detached: TestDetachedControl[] }) {
+  const sentences: string[] = [];
+  if (detached.length > 0) {
+    sentences.push(detached.length === 1
+      ? "The control adopted from the starter library no longer names this test. Choose this test on it to name it again."
+      : "The controls adopted from the starter library no longer name this test. Choose this test on each to name it again.");
   }
-  const titles = listFormat.format(starter.map((control) => control.title));
-  return (
-    <EmptyState title="No control names this test" isCompact
-      description={`Adopt the starter ${starter.length === 1 ? "control" : "controls"} ${titles} on Frameworks to name this test.`}
-      actions={<Link href={views.frameworks.href} hasUnderline>Open Frameworks</Link>} />
-  );
+  if (starter.length > 0) {
+    const titles = listFormat.format(starter.map((control) => control.title));
+    sentences.push(`Adopt the starter ${starter.length === 1 ? "control" : "controls"} ${titles} on Frameworks to name this test.`);
+  }
+  if (sentences.length === 0) {
+    sentences.push(`Set a control's evidence type to ${evidenceTypeLabel("continuous_automated")} and choose this test.`);
+  }
+  const actions = detached.length > 0 || starter.length > 0 ? (
+    <>
+      {detached.map((control) => (
+        <Link key={control.controlId} href={controlHref(control.controlId, control.controlRevision)} hasUnderline>{control.title}</Link>
+      ))}
+      {starter.length > 0 && <Link href={views.frameworks.href} hasUnderline>Open Frameworks</Link>}
+    </>
+  ) : undefined;
+  return <EmptyState title="No control names this test" isCompact description={sentences.join(" ")} actions={actions} />;
 }
 
 function Mappings({ detail, reviewer }: { detail: TestRuleDetail; reviewer: boolean }) {
-  const { entry, controls, intendedControls, starterControls } = detail;
+  const { entry, controls, intendedControls, starterControls, detachedControls } = detail;
   return (
     <VStack gap={5}>
       {!reviewer && (
         <VStack as="section" gap={2} aria-labelledby="test-intended-heading">
-          <Heading level={3} id="test-intended-heading">Controls that name this test</Heading>
+          <VStack gap={1}>
+            <Heading level={3} id="test-intended-heading">Controls that name this test</Heading>
+            <Text type="supporting" color="secondary">Controls set to use this test as their evidence, whether or not it has run.</Text>
+          </VStack>
           <Table
             data={intendedControls}
             idKey="controlId"
-            emptyState={<NoIntendedControls starter={starterControls} />}
+            emptyState={<NoIntendedControls starter={starterControls} detached={detachedControls} />}
             columns={[
               {
                 key: "title", header: "Control",
                 renderCell: (control) => (
-                  <Link href={`/?${new URLSearchParams({ view: "controls", control: control.controlId, revision: String(control.controlRevision) })}`} hasUnderline>
-                    {control.title}
-                  </Link>
+                  <Link href={controlHref(control.controlId, control.controlRevision)} hasUnderline>{control.title}</Link>
                 ),
               },
-              { key: "version", header: "Names", renderCell: (control) => <Text type="body">{versionLabel(control.ruleVersion)}</Text> },
+              { key: "version", header: "Test version", renderCell: (control) => <Text type="body">{versionLabel(control.ruleVersion)}</Text> },
             ]}
           />
         </VStack>
       )}
       {!reviewer && (
         <VStack as="section" gap={2} aria-labelledby="test-controls-heading">
-          <Heading level={3} id="test-controls-heading">Controls that pin this test</Heading>
+          <VStack gap={1}>
+            <Heading level={3} id="test-controls-heading">Controls that pin this test</Heading>
+            <Text type="supporting" color="secondary">Controls that hold one of this test's results as evidence.</Text>
+          </VStack>
           <Table
             data={controls}
             idKey="controlId"
