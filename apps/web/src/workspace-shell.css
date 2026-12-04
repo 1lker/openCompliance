@@ -78,7 +78,7 @@
 }
 
 .workspace-sidebar-section-grouped {
-  margin-block-start: var(--spacing-2-5, var(--spacing-3));
+  margin-block-start: var(--spacing-3);
   padding-block-start: var(--spacing-1);
 }
 
@@ -138,7 +138,7 @@
 }
 
 .workspace-rail-dock {
-  padding-block: var(--spacing-2-5, var(--spacing-3)) var(--spacing-1-5, var(--spacing-2));
+  padding-block: var(--spacing-3) var(--spacing-1-5, var(--spacing-2));
   border-block-start: 1px solid var(--color-border);
   min-inline-size: 0;
 }

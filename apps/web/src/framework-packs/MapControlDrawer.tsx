@@ -57,7 +57,7 @@ export default function MapControlDrawer({ access, pack, requirements, start, is
     setError("");
     void load(null);
     return () => controller.abort();
-  }, [isOpen]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [isOpen]);
 
   const mappable = requirements.filter((requirement) => requirement.state !== "section");
   const chosen = mappable.find((requirement) => requirement.identifier === requirementId);

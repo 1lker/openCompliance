@@ -8,6 +8,7 @@
 - Every pull request needs an independent review of its current head before merge.
 - Name the [DESIGN.md](DESIGN.md) pattern you used in the pull request description.
 - In `apps/web`, show people, identifiers, dates and statuses only through the components in `apps/web/src/ui` (`Person`, `Identifier`, `DateText`, `CheckResultBadge`, `LifecycleText`, `DueText`): never a member ID as a label, a full digest, or a raw ISO date.
+- In `apps/web`, run `pnpm --dir apps/web lint` before opening a pull request; no workflow runs it. It refuses a new stylesheet import outside `src/ui` and a new inline `style`, but it cannot stop its two lists from growing. A diff to `apps/web/eslint-suppressions.json` or to the allowlist in `apps/web/eslint.config.js` may only delete lines or lower counts; a reviewer refuses one that adds to either.
 
 ## Permission tests
 
