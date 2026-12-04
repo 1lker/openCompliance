@@ -1219,7 +1219,7 @@
             }
           },
           "422": {
-            "description": "Handoff exceeds 12 MiB of uncompressed PostgreSQL receipt text, 8 MiB of serialized JSON besides the selected document contents, 1,000 feedback events, or the 4 GiB a ZIP archive holds",
+            "description": "Handoff exceeds 12 MiB of uncompressed PostgreSQL receipt text, 8 MiB of serialized JSON besides the selected document contents or 1,000 feedback events, or a selected document's file name is longer than a ZIP entry name can be",
             "content": {
               "application/json": {
                 "schema": {
@@ -24825,6 +24825,7 @@
           "exportedAt",
           "exportedBy",
           "packageDigest",
+          "packageSize",
           "keyFingerprint",
           "engagementState"
         ],
@@ -24850,6 +24851,11 @@
           "packageDigest": {
             "type": "string",
             "description": "SHA-256 of the package's signed manifest, prefixed with sha256:. verify-handoff prints the same value."
+          },
+          "packageSize": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Size of the package file in bytes."
           }
         }
       },
@@ -31125,7 +31131,8 @@
           "fingerprint",
           "activatedAt",
           "retiredAt",
-          "createdBy"
+          "createdBy",
+          "createdForExportId"
         ],
         "properties": {
           "activatedAt": {
@@ -31134,8 +31141,22 @@
             "description": "When the key started signing."
           },
           "createdBy": {
-            "$ref": "#/components/schemas/PersonRef",
-            "description": "Who created the key."
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PersonRef",
+                "description": "The operator who created or rotated in the key; null when the server created the\nworkspace's first key for an export."
+              }
+            ]
+          },
+          "createdForExportId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The export the server created the key for, when no operator created it."
           },
           "fingerprint": {
             "type": "string",

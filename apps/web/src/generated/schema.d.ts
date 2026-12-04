@@ -4624,6 +4624,11 @@ export interface components {
             keyFingerprint: string;
             /** @description SHA-256 of the package's signed manifest, prefixed with sha256:. verify-handoff prints the same value. */
             packageDigest: string;
+            /**
+             * Format: int64
+             * @description Size of the package file in bytes.
+             */
+            packageSize: number;
         };
         HandoffExports: {
             access: components["schemas"]["Member"];
@@ -6389,8 +6394,9 @@ export interface components {
              * @description When the key started signing.
              */
             activatedAt: string;
-            /** @description Who created the key. */
-            createdBy: components["schemas"]["PersonRef"];
+            createdBy: null | components["schemas"]["PersonRef"];
+            /** @description The export the server created the key for, when no operator created it. */
+            createdForExportId: string | null;
             /** @description SHA-256 of the raw public key, in groups for reading aloud. */
             fingerprint: string;
             id: string;
@@ -8067,7 +8073,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Handoff exceeds 12 MiB of uncompressed PostgreSQL receipt text, 8 MiB of serialized JSON besides the selected document contents, 1,000 feedback events, or the 4 GiB a ZIP archive holds */
+            /** @description Handoff exceeds 12 MiB of uncompressed PostgreSQL receipt text, 8 MiB of serialized JSON besides the selected document contents or 1,000 feedback events, or a selected document's file name is longer than a ZIP entry name can be */
             422: {
                 headers: {
                     [name: string]: unknown;
