@@ -16,9 +16,6 @@ type Props = {
   onAccessChange: (error?: ApiError) => void;
 };
 
-/** The header button that opens the starter controls flow; the flow itself is open while the URL names a step. */
-export const STARTER_CONTROLS_BUTTON_ID = "add-starter-controls";
-
 function PackImportAction({ access, search, onNavigateSearch, onAccessChange }: Props) {
   const [packOpen, setPackOpen] = useState(false);
   const packOpener = useRef<HTMLButtonElement>(null);
@@ -31,7 +28,7 @@ function PackImportAction({ access, search, onNavigateSearch, onAccessChange }: 
   return (
     <HStack gap={2} wrap="wrap">
       <Button ref={packOpener} variant="secondary" label="Import custom pack" onClick={() => { toast.clearFailures(); setPackOpen(true); }} />
-      <Button id={STARTER_CONTROLS_BUTTON_ID} variant="primary" label="Add starter controls"
+      <Button variant="primary" label="Add starter controls"
         onClick={() => { toast.clearFailures(); onNavigateSearch(starterSearch(search, "frameworks"), { replace: true }); }} />
       <ImportPackDrawer access={access} isOpen={packOpen}
         onClose={() => { setPackOpen(false); packOpener.current?.focus(); }}
