@@ -66,7 +66,12 @@ export const LIFECYCLES = {
     inconclusive: attention("Inconclusive"),
     resolved: done("Resolved"),
   },
-  remediation: { unassigned: attention("Unassigned"), open: progress("Open"), verified: done("Verified") },
+  remediation: {
+    unassigned: attention("Unassigned"),
+    needs_owner: attention("Needs a new owner"),
+    open: progress("Open"),
+    verified: done("Verified"),
+  },
   exception: {
     pending: progress("Pending decision"),
     approved: done("Approved"),

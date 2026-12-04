@@ -18,13 +18,11 @@ import {
   CirclePlay,
   CircleSlash,
   CircleStop,
-  ClipboardCheck,
   ClipboardList,
   Eye,
   FileCheck,
   FileClock,
   FileText,
-  FileX,
   Gavel,
   History,
   Hourglass,
@@ -42,7 +40,6 @@ import {
   Undo2,
   Unplug,
   UserX,
-  Wrench,
 } from "lucide-react";
 
 const iconProps = { size: "1em", "aria-hidden": true } as const;
@@ -89,9 +86,6 @@ const ocIcons = {
   "oc:connected": <Plug {...iconProps} />,
   "oc:notConnected": <Unplug {...iconProps} />,
   "oc:needsAttention": <CircleAlert {...iconProps} />,
-  "oc:taskOpen": <Wrench {...iconProps} />,
-  "oc:taskClosed": <ClipboardCheck {...iconProps} />,
-  "oc:exceptionRejected": <FileX {...iconProps} />,
   "oc:coverageCurrent": <CalendarCheck {...iconProps} />,
   "oc:coverageBehind": <History {...iconProps} />,
   "oc:coverageNotStarted": <CalendarClock {...iconProps} />,
