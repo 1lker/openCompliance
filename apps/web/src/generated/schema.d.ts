@@ -6025,6 +6025,11 @@ export interface components {
          * @enum {string}
          */
         PolicyLifecycleState: "draft" | "in_review" | "changes_requested" | "approved" | "in_force" | "superseded" | "retired";
+        /**
+         * @description Why a framework lists a policy.
+         * @enum {string}
+         */
+        PolicyNeed: "required" | "required_when_applicable" | "expected_by_auditors" | "required_when_proportionate";
         PolicyPage: {
             access: components["schemas"]["Member"];
             nextBefore: string | null;
@@ -6616,17 +6621,21 @@ export interface components {
             periodStart: string;
             reassignedFrom: null | components["schemas"]["PersonRef"];
         };
-        /** @description A control whose evidence is a policy and which is mapped to an active framework. */
+        /** @description A policy an active framework's pack lists, on the adopted starter control that carries it. */
         RequiredPolicy: {
             controlId: string;
             /** Format: int32 */
             controlRevision: number;
             controlTitle: string;
+            /** @description One entry per active framework that lists the policy, in pack order. */
+            needs: components["schemas"]["RequiredPolicyNeed"][];
             /** @description Current links; the policy the status comes from is first. */
             policies: components["schemas"]["RequiredPolicyLink"][];
             /** @description Requirements of active frameworks the control is mapped to. */
             requirements: components["schemas"]["LinkedRequirement"][];
             status: components["schemas"]["RequiredPolicyStatus"];
+            /** @description The policy's name in the pack list. */
+            title: string;
         };
         RequiredPolicyLink: {
             acknowledgements: null | components["schemas"]["AcknowledgementCounts"];
@@ -6636,6 +6645,13 @@ export interface components {
             linkedBy: components["schemas"]["PersonRef"];
             linkedByMemberId: string;
             policy: components["schemas"]["PolicyStanding"];
+        };
+        /** @description Why one active framework lists a required policy. */
+        RequiredPolicyNeed: {
+            edition: string;
+            framework: string;
+            need: components["schemas"]["PolicyNeed"];
+            packName: string;
         };
         RequiredPolicyPage: {
             access: components["schemas"]["Member"];
@@ -18233,7 +18249,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Up to 30 controls whose evidence is a policy and which are mapped to an active framework, oldest first, with their linked policies */
+            /** @description Up to 30 policies the active shipped frameworks list, each on the adopted starter control that carries it, oldest control first, with their linked policies */
             200: {
                 headers: {
                     [name: string]: unknown;

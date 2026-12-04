@@ -3,7 +3,7 @@
 //! framework mappings. Unlinking ends a link and keeps it as history. A link never changes a
 //! control's evidence or readiness.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use axum::{
     Json,
@@ -25,11 +25,10 @@ use crate::{
     ApiError, ApiFailure, AppState,
     access::{self, Member},
     control_register::{
-        ControlQuery, PAGE_SIZE, current_control_definitions,
-        evidence_schedule::{CadenceFilter, EvidenceCadence},
-        invalid, operator, positive_id,
+        ControlQuery, PAGE_SIZE, current_control_definitions, invalid, operator, positive_id,
         revisions::{current_revision, require_control},
     },
+    framework_packs::catalogue::{self, PolicyNeed},
     people::{PersonRef, person_sql},
 };
 
@@ -212,10 +211,24 @@ pub(crate) struct AcknowledgementCounts {
     acknowledged: i64,
 }
 
-/// A control whose evidence is a policy and which is mapped to an active framework.
+/// Why one active framework lists a required policy.
+#[derive(Clone, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct RequiredPolicyNeed {
+    framework: String,
+    edition: String,
+    pack_name: String,
+    need: PolicyNeed,
+}
+
+/// A policy an active framework's pack lists, on the adopted starter control that carries it.
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct RequiredPolicy {
+    /// The policy's name in the pack list.
+    title: String,
+    /// One entry per active framework that lists the policy, in pack order.
+    needs: Vec<RequiredPolicyNeed>,
     control_id: String,
     control_title: String,
     control_revision: i32,
@@ -284,7 +297,7 @@ pub(crate) struct PolicyControlLinkResponse {
     get, path="/api/program/policies/required", operation_id="listRequiredPolicies",
     params(("after"=Option<String>,Query,description="Use nextAfter from the preceding page")),
     responses(
-        (status=200,description="Up to 30 controls whose evidence is a policy and which are mapped to an active framework, oldest first, with their linked policies",body=RequiredPolicyPage),
+        (status=200,description="Up to 30 policies the active shipped frameworks list, each on the adopted starter control that carries it, oldest control first, with their linked policies",body=RequiredPolicyPage),
         (status=400,description="Invalid cursor",body=ApiError),
         (status=401,description="Sign-in required",body=ApiError),
         (status=404,description="Policies unavailable in this scope",body=ApiError),
@@ -299,34 +312,70 @@ pub(crate) async fn required(
     let (mut tx, member) = operator(&state, &headers, false).await?;
     let Query(query) = query.map_err(|_| invalid())?;
     let after = query.after.as_deref().map(positive_id).transpose()?;
-    let mut controls = sqlx::query_as::<_, (i64, i32, String)>(&format!(
-        "SELECT c.id, c.revision, c.definition->>'title'
+    let packs = sqlx::query_as::<_, (String, String, String)>(&format!(
+        "SELECT p.framework, p.edition, p.name FROM framework_packs p
+         WHERE p.workspace_id = $1 AND p.origin = 'shipped' AND {PACK_ACTIVE} ORDER BY p.id"
+    ))
+    .bind(&member.workspace_id)
+    .fetch_all(&mut *tx)
+    .await
+    .map_err(access::unavailable)?;
+    let mut listed: BTreeMap<&'static str, (&'static str, Vec<RequiredPolicyNeed>)> =
+        BTreeMap::new();
+    for (framework, edition, pack_name) in packs {
+        for item in catalogue::required_policies(&framework, &edition) {
+            listed
+                .entry(item.starter_control.as_str())
+                .or_insert((item.title.as_str(), Vec::new()))
+                .1
+                .push(RequiredPolicyNeed {
+                    framework: framework.clone(),
+                    edition: edition.clone(),
+                    pack_name: pack_name.clone(),
+                    need: item.need,
+                });
+        }
+    }
+    let entries: Vec<&str> = listed.keys().copied().collect();
+    let mut controls = sqlx::query_as::<_, (i64, i32, String, String, bool)>(&format!(
+        "SELECT c.id, c.revision, c.definition->>'title', entry.library_entry_id,
+                COALESCE(c.definition->>'applicability' = 'excluded', false)
          FROM ({definitions}) c
-         WHERE c.definition->>'evidenceCadence' = $4
+         JOIN control_adoption_entries entry
+           ON (entry.workspace_id, entry.control_id) = ($1, c.id)
+         WHERE entry.library_entry_id = ANY($4)
            AND ($2::bigint IS NULL OR c.id > $2)
-           AND EXISTS (
-               SELECT 1 FROM framework_requirement_mappings m
-               JOIN framework_pack_requirements r ON (r.workspace_id, r.id) = (m.workspace_id, m.requirement_id)
-               JOIN framework_packs p ON (p.workspace_id, p.id) = (r.workspace_id, r.pack_id)
-               WHERE (m.workspace_id, m.control_id) = ($1, c.id) AND {PACK_ACTIVE}
-           )
          ORDER BY c.id LIMIT $3",
         definitions = current_control_definitions(),
     ))
     .bind(&member.workspace_id)
     .bind(after)
     .bind((PAGE_SIZE + 1) as i64)
-    .bind(CadenceFilter::Is(EvidenceCadence::Policy).as_str())
+    .bind(&entries)
     .fetch_all(&mut *tx)
     .await
     .map_err(access::unavailable)?;
     let next_after = if controls.len() > PAGE_SIZE {
         controls.truncate(PAGE_SIZE);
-        controls.last().map(|(id, _, _)| id.to_string())
+        controls.last().map(|(id, ..)| id.to_string())
     } else {
         None
     };
-    let ids: Vec<i64> = controls.iter().map(|(id, _, _)| *id).collect();
+    // An excluded control drops the needs that hold only while it is applicable, and its row
+    // when no need is left.
+    let controls: Vec<(i64, i32, String, &'static str, Vec<RequiredPolicyNeed>)> = controls
+        .into_iter()
+        .filter_map(|(id, revision, title, entry, excluded)| {
+            let (policy, needs) = listed.get(entry.as_str())?;
+            let needs: Vec<RequiredPolicyNeed> = needs
+                .iter()
+                .filter(|need| !(excluded && need.need == PolicyNeed::RequiredWhenApplicable))
+                .cloned()
+                .collect();
+            (!needs.is_empty()).then_some((id, revision, title, *policy, needs))
+        })
+        .collect();
+    let ids: Vec<i64> = controls.iter().map(|(id, ..)| *id).collect();
     let mut requirements = requirements_of(&mut tx, &member, &ids).await?;
     let links = sqlx::query_as::<_, LinkRow>(&format!(
         "{LINK_SELECT} AND link.control_id = ANY($2) AND link.unlinked_at IS NULL
@@ -365,7 +414,7 @@ pub(crate) async fn required(
     }
     let required = controls
         .into_iter()
-        .map(|(id, revision, title)| {
+        .map(|(id, revision, title, policy, needs)| {
             let mut policies = linked.remove(&id).unwrap_or_default();
             policies.sort_by_key(|link| standing_rank(&link.policy));
             let status = status_of(
@@ -375,6 +424,8 @@ pub(crate) async fn required(
                     .collect::<Vec<_>>(),
             );
             RequiredPolicy {
+                title: policy.to_owned(),
+                needs,
                 control_id: id.to_string(),
                 control_title: title,
                 control_revision: revision,

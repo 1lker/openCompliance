@@ -1,5 +1,7 @@
 use super::*;
-use crate::control_register::starter_controls::library::{self, EvidenceType, Library};
+use crate::control_register::starter_controls::library::{self, Library};
+use crate::framework_packs::catalogue;
+use std::collections::BTreeSet;
 
 const POLICIES: &str = "/api/program/policies";
 const REQUIRED: &str = "/api/program/policies/required";
@@ -53,17 +55,17 @@ fn shipped() -> &'static Library {
     }
 }
 
-/// Titles of starter entries whose evidence is a policy and that map to one of `packs`.
-fn policy_entries(packs: &[(&str, &str)]) -> Vec<&'static str> {
+/// Titles of the starter controls that carry a policy one of `packs` lists.
+fn listed_controls(packs: &[(&str, &str)]) -> Vec<&'static str> {
+    let entries: BTreeSet<&str> = packs
+        .iter()
+        .flat_map(|(framework, edition)| catalogue::required_policies(framework, edition))
+        .map(|item| item.starter_control.as_str())
+        .collect();
     shipped()
         .entries
         .iter()
-        .filter(|entry| entry.evidence_type == EvidenceType::Policy)
-        .filter(|entry| {
-            packs
-                .iter()
-                .any(|(framework, edition)| !entry.codes(framework, edition).is_empty())
-        })
+        .filter(|entry| entries.contains(entry.id.as_str()))
         .map(|entry| entry.title.as_str())
         .collect()
 }
@@ -286,7 +288,7 @@ async fn required_policies_list_policy_controls_and_links_show_state_and_keep_hi
     setup.adopt(&[SOC2, ISO, GDPR]).await;
 
     let rows = setup.required().await;
-    assert_eq!(titles(&rows), sorted(policy_entries(&[SOC2, ISO, GDPR])));
+    assert_eq!(titles(&rows), sorted(listed_controls(&[SOC2, ISO, GDPR])));
     for row in &rows {
         assert_eq!(row["status"], "missing", "{row}");
         assert!(row["policies"].as_array().unwrap().is_empty());
@@ -295,7 +297,7 @@ async fn required_policies_list_policy_controls_and_links_show_state_and_keep_hi
 
     let change = setup.control(CHANGE_APPROVAL).await;
     let rules = setup.control("Access control rules").await;
-    let development = setup.control("Secure development practices").await;
+    let incident = setup.control("Incident response plan").await;
     let published = setup.policy("published", "Change management policy").await;
     setup.approve(&published, 1, "approve-1").await;
 
@@ -364,14 +366,14 @@ async fn required_policies_list_policy_controls_and_links_show_state_and_keep_hi
             .all(|row| row["controlTitle"] != CHANGE_APPROVAL)
     );
 
-    let draft = setup.policy("draft", "Secure development policy").await;
-    let (status, linked_draft) = setup.link(&draft, "link-draft", &[&development]).await;
+    let draft = setup.policy("draft", "Incident response policy").await;
+    let (status, linked_draft) = setup.link(&draft, "link-draft", &[&incident]).await;
     assert_eq!(status, StatusCode::CREATED, "{linked_draft}");
     let rows = setup.required().await;
-    let secure = row(&rows, "Secure development practices");
-    assert_eq!(secure["status"], "missing");
-    assert_eq!(secure["policies"][0]["policy"]["state"], "draft");
-    assert!(secure["policies"][0]["policy"]["inForceRevision"].is_null());
+    let incident_row = row(&rows, "Incident response plan");
+    assert_eq!(incident_row["status"], "missing");
+    assert_eq!(incident_row["policies"][0]["policy"]["state"], "draft");
+    assert!(incident_row["policies"][0]["policy"]["inForceRevision"].is_null());
 
     let mut revise = setup.actor("operator", "revise");
     revise["expectedRevision"] = json!(1);
@@ -676,11 +678,11 @@ async fn deactivating_a_framework_hides_its_rows_and_keeps_the_links() {
     let setup = setup().await;
     setup.set_active(GDPR, true).await;
     setup.adopt(&[GDPR]).await;
-    let expected = sorted(policy_entries(&[GDPR]));
+    let expected = sorted(listed_controls(&[GDPR]));
     assert!(!expected.is_empty());
     assert_eq!(titles(&setup.required().await), expected);
-    let notice = setup.control("Privacy notices").await;
-    let policy = setup.policy("privacy", "Privacy notice policy").await;
+    let notice = setup.control("Data protection policy").await;
+    let policy = setup.policy("privacy", "Data protection policy").await;
     let (status, linked) = setup.link(&policy, "link", &[&notice]).await;
     assert_eq!(status, StatusCode::CREATED, "{linked}");
     assert!(!identifiers(&linked["links"][0]["requirements"], GDPR.0).is_empty());
@@ -707,9 +709,108 @@ async fn deactivating_a_framework_hides_its_rows_and_keeps_the_links() {
     let rows = setup.required().await;
     assert_eq!(titles(&rows), expected);
     assert_eq!(
-        row(&rows, "Privacy notices")["policies"][0]["policy"]["policyId"],
+        row(&rows, "Data protection policy")["policies"][0]["policy"]["policyId"],
         policy.as_str()
     );
+}
+
+/// Each framework's need on a row, as `framework:need` pairs.
+fn needs(row: &Value) -> Vec<String> {
+    let mut needs: Vec<String> = row["needs"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|need| {
+            format!(
+                "{}:{}",
+                need["framework"].as_str().unwrap(),
+                need["need"].as_str().unwrap()
+            )
+        })
+        .collect();
+    needs.sort();
+    needs
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn rows_follow_each_packs_policy_list_with_its_need_and_the_controls_applicability() {
+    let setup = setup().await;
+    for pack in [SOC2, ISO, GDPR] {
+        setup.set_active(pack, true).await;
+    }
+    setup.adopt(&[SOC2, ISO, GDPR]).await;
+
+    let rows = setup.required().await;
+    assert_eq!(titles(&rows), sorted(listed_controls(&[SOC2, ISO, GDPR])));
+    assert!(
+        rows.iter()
+            .all(|row| row["controlTitle"] != "Secure development practices")
+    );
+    let access = row(&rows, "Access control rules");
+    assert_eq!(access["title"], "Access control policy");
+    assert_eq!(
+        needs(access),
+        [
+            "aicpa-soc2-security:expected_by_auditors",
+            "iso-iec-27001:required_when_applicable"
+        ]
+    );
+    assert_eq!(
+        needs(row(&rows, "Information security policy")),
+        [
+            "aicpa-soc2-security:expected_by_auditors",
+            "iso-iec-27001:required"
+        ]
+    );
+    assert_eq!(
+        needs(row(&rows, "Backup policy")),
+        ["iso-iec-27001:required_when_applicable"]
+    );
+    assert_eq!(
+        needs(row(&rows, "Data protection policy")),
+        ["eu-gdpr:required_when_proportionate"]
+    );
+
+    for title in [
+        "Access control rules",
+        "Backup policy",
+        "Information security policy",
+    ] {
+        sqlx::query(
+            "UPDATE program_controls SET applicability = 'excluded', applicability_rationale = 'Out of scope'
+             WHERE workspace_id = $1 AND title = $2",
+        )
+        .bind(&setup.workspace)
+        .bind(title)
+        .execute(&setup.pool)
+        .await
+        .unwrap();
+    }
+    let rows = setup.required().await;
+    assert!(
+        rows.iter()
+            .all(|row| row["controlTitle"] != "Backup policy")
+    );
+    assert_eq!(
+        needs(row(&rows, "Access control rules")),
+        ["aicpa-soc2-security:expected_by_auditors"]
+    );
+    assert_eq!(
+        needs(row(&rows, "Information security policy")),
+        [
+            "aicpa-soc2-security:expected_by_auditors",
+            "iso-iec-27001:required"
+        ]
+    );
+
+    setup.set_active(SOC2, false).await;
+    let rows = setup.required().await;
+    assert!(
+        rows.iter()
+            .all(|row| row["controlTitle"] != "Access control rules")
+    );
+    assert_eq!(titles(&rows).len(), listed_controls(&[ISO, GDPR]).len() - 2);
 }
 
 #[tokio::test]
