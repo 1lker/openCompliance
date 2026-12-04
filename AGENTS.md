@@ -14,3 +14,15 @@
 
 - Run the database-backed tests before pushing any change to routes, access checks or queries: `scripts/test-database.sh <admin-database-url> [prefix]`, for example `scripts/test-database.sh postgres://user:password@127.0.0.1:5432/postgres oc_test`. It needs `psql` and a role that may create databases, creates scratch databases named `<prefix>_main`, `_deploy`, `_oidc`, `_google`, `_policy`, `_capture_policy`, `_verify_policy`, `_writer_policy`, `_purge_policy` and `_example` (default prefix `oc_test`), runs `cargo test --workspace -- --include-ignored`, and never starts containers. Running it twice on the same server must pass both times. The script drops every database except `<prefix>_main` when it exits, whether the tests passed or not; keep `_main` between runs, and drop it when you are done with `psql <admin-database-url> -c "DROP DATABASE <prefix>_main WITH (FORCE)"`. The checks workflow runs the same script against a PostgreSQL service.
 - New database-backed tests keep `#[ignore]` with the variable they read, use a unique workspace ID per test, and must not assume an empty database.
+
+## API access
+
+- **The refusal rule (decided):** a signed-in member whose role a route does not admit gets **403** with `role_not_allowed`, on every route. A record of another workspace answers exactly like a missing record: **404** with a byte-identical body. A request without a current session gets **401** through the session-expiry path. Public demo mode and the sign-in policy are checked once, in the guard. The status lives in one constant, `route_guard::WRONG_ROLE` in `apps/api/src/route_guard.rs`.
+- One guard authorizes every route. A route states who may call it where it is registered; `route_guard` refuses everyone else before the handler runs, and the handler opens its transaction with `access::guard`, which reads the session again inside the transaction and, for any method other than GET, holds the sign-in policy row until the transaction ends. Handlers never compare roles and never look up a session themselves: `route_guard/tests.rs` fails the suite if one does. What a role may see once admitted (an operator reads the whole workspace, a reviewer what is shared with them) comes from the `Member` methods in `access.rs`.
+
+### Add an API route
+
+1. Register it in `api_routes` in `apps/api/src/main.rs` with `route_guard::get` / `post` / `put` / `delete` and its requirement: `OPERATOR`, `OPERATOR_OR_REVIEWER`, `ANY_MEMBER`, `Members(&[…roles])`, or `Public("why no session is needed")`. There is no other way to add a route.
+2. In the handler, call `access::guard(&state, &headers)` for the transaction and the member. Do not check roles or sessions in the handler.
+3. Add the handler to the OpenAPI `paths(...)` list.
+4. Run `cargo test route_guard` and the database-backed route matrix (`every_route_answers_every_role_by_its_declared_requirement`): it walks every registered route with every role and no session, and the contract test fails if the route is not in OpenAPI.
