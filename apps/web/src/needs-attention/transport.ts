@@ -6,6 +6,7 @@ import type { components } from "../generated/schema";
 import { evidenceHref } from "../overview-workflow/workflowState";
 import { isProgramRecordId } from "../program-scope/transport";
 import { scopedControlHref } from "../scoped-control-evidence/transport";
+import { vendorHref } from "../vendors/route";
 import { views } from "../workspace-nav";
 
 type Schemas = components["schemas"];
@@ -19,7 +20,7 @@ const needsAttentionPath = "/api/workspace/readiness/needs-attention";
 const pageSize = 30;
 const digestPattern = /^sha256:[a-f0-9]{64}$/;
 const recordKinds: readonly AttentionRow["recordKind"][] = [
-  "control", "risk", "remediation", "exception", "policy", "follow_up",
+  "control", "risk", "remediation", "exception", "policy", "follow_up", "vendor",
 ];
 
 export const attentionGroupKeys: readonly AttentionGroupKey[] = [
@@ -29,6 +30,10 @@ export const attentionGroupKeys: readonly AttentionGroupKey[] = [
   "scopeEvidenceGaps",
   "policyReviews",
   "auditorFollowUps",
+  "vendorReviewsOverdue",
+  "vendorReviewsDueSoon",
+  "vendorCertificatesExpired",
+  "vendorCertificatesExpiring",
 ];
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -125,5 +130,7 @@ export function attentionRowHref(row: AttentionRow): string {
       return views["risk-register"].href;
     case "policy":
       return views.policies.href;
+    case "vendor":
+      return vendorHref(row.id);
   }
 }

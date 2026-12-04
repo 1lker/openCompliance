@@ -1,7 +1,7 @@
 import type { IconName } from "@astryxdesign/core/Icon";
 import type { ComponentType, SVGProps } from "react";
 import type { WorkspaceAccess } from "./api";
-import { ApplicabilityIcon, ConnectorsIcon, FrameworksIcon, GoogleWorkspaceIcon, MembersIcon, NotificationsIcon, PoliciesIcon, SetupCheckIcon, TestsIcon } from "./nav-icons";
+import { ApplicabilityIcon, ConnectorsIcon, FrameworksIcon, GoogleWorkspaceIcon, MembersIcon, NotificationsIcon, PoliciesIcon, SetupCheckIcon, TestsIcon, VendorsIcon } from "./nav-icons";
 import { isRoleRestricted } from "./workspace-session/selectors";
 
 export const roleLabels: Record<WorkspaceAccess["role"], string> = {
@@ -21,6 +21,7 @@ export const views = {
   controls: { label: "Controls", href: "/?view=controls" },
   "program-scope": { label: "Program scope", href: "/?view=program-scope" },
   "risk-register": { label: "Risk register", href: "/?view=risk-register" },
+  vendors: { label: "Vendors", href: "/?view=vendors" },
   "applicability-statements": { label: "Applicability", href: "/?view=applicability-statements" },
   policies: { label: "Policies", href: "/?view=policies" },
   "assigned-policies": { label: "Assigned policies", href: "/?view=assigned-policies" },
@@ -48,6 +49,7 @@ export const viewIcons: Record<View, NavIcon> = {
   controls: "check",
   "program-scope": "funnel",
   "risk-register": "warning",
+  vendors: VendorsIcon,
   "applicability-statements": ApplicabilityIcon,
   policies: PoliciesIcon,
   "assigned-policies": "check",
@@ -76,6 +78,7 @@ export const roleViewKeys: Record<WorkspaceAccess["role"], readonly ViewKey[]> =
     "controls",
     "program-scope",
     "risk-register",
+    "vendors",
     "applicability-statements",
     "policies",
     "members",
@@ -87,7 +90,7 @@ export const roleViewKeys: Record<WorkspaceAccess["role"], readonly ViewKey[]> =
     "connectors",
     "tests",
   ],
-  reviewer: ["my-work", "overview", "evidence", "engagements", "roadmap", "tests"],
+  reviewer: ["my-work", "overview", "evidence", "engagements", "vendors", "roadmap", "tests"],
   tester: ["my-work", "findings", "roadmap"],
   participant: [],
 };
@@ -114,6 +117,7 @@ export const workflowNavGroups: readonly {
       "controls",
       "program-scope",
       "risk-register",
+      "vendors",
       "applicability-statements",
       "policies",
       "assigned-policies",

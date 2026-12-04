@@ -184,6 +184,8 @@ test.describe("statuses", () => {
     "lifecycle-record-retired": "plain",
     "lifecycle-record-in_review": "progress",
     "lifecycle-record-approved": "done",
+    "lifecycle-vendor-proposed": "progress",
+    "lifecycle-vendor-in_use": "on",
     "lifecycle-finding-awaiting_report": "progress",
     "lifecycle-finding-finding_confirmed": "attention",
     "lifecycle-finding-still_open": "attention",

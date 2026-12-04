@@ -55,6 +55,7 @@ export const LIFECYCLES = {
   },
   engagement: { active: on("Active"), revoked: plain("Revoked") },
   framework: { active: on("Active"), not_active: plain("Not active") },
+  vendor: { proposed: progress("Proposed"), approved: done("Approved"), in_use: on("In use"), ended: plain("Ended") },
   member: { active: on("Active"), ended: plain("Ended") },
   test: { enabled: on("Enabled"), disabled: plain("Disabled") },
   test_rule: { unknown_version: attention("Unknown rule version") },
