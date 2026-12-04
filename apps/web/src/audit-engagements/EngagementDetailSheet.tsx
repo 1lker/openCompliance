@@ -209,7 +209,7 @@ export function EngagementDetailSheet({
 
         <HStack gap={2} wrap="wrap" vAlign="center">
           <EngagementAccessState revoked={revoked} />
-          <EngagementPeriodState state={engagement.periodState} />
+          <EngagementPeriodState state={engagement.periodState} periodUntil={engagement.periodUntil} />
         </HStack>
 
         <Button

@@ -108,7 +108,7 @@ export function EngagementList({
                 renderCell: (engagement) => (
                   <VStack gap={1}>
                     <EngagementAccessState revoked={Boolean(engagement.revokedAt)} />
-                    <EngagementPeriodState state={engagement.periodState} />
+                    <EngagementPeriodState state={engagement.periodState} periodUntil={engagement.periodUntil} />
                   </VStack>
                 ),
               },

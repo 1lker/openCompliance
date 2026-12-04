@@ -1,6 +1,6 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { DueText, TimeNoteText, type TimeNote } from "../ui/status/DueText";
+import { DueText, TimeNoteText } from "../ui/status/DueText";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import type { GoverningDateKind, PeriodState, RecordPeriod } from "./types";
 
@@ -9,15 +9,14 @@ export function EngagementAccessState({ revoked }: { revoked: boolean }) {
   return <LifecycleText kind="engagement" state={revoked ? "revoked" : "active"} />;
 }
 
-const PERIOD_NOTES: Record<PeriodState, TimeNote> = {
-  not_started: "period_not_started",
-  in_progress: "period_in_progress",
-  ended: "period_over",
-};
-
-/** Where the engagement's period stands, as the server judged it on its own UTC date. */
-export function EngagementPeriodState({ state }: { state: PeriodState }) {
-  return <TimeNoteText note={PERIOD_NOTES[state]} />;
+/**
+ * Where the engagement's period stands, as the server judged it on its own UTC date. A period
+ * under way adds nothing to its dates; an ended one says when it ended.
+ */
+export function EngagementPeriodState({ state, periodUntil }: { state: PeriodState; periodUntil: string }) {
+  if (state === "ended") return <DueText date={periodUntil} state="period_ended" />;
+  if (state === "not_started") return <TimeNoteText note="period_not_started" />;
+  return null;
 }
 
 const GOVERNING_DATE_LABELS: Record<GoverningDateKind, string> = {

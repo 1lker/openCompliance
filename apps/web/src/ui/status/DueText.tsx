@@ -2,7 +2,7 @@ import { Text } from "@astryxdesign/core/Text";
 import type { ReactNode } from "react";
 import { DateText } from "../DateText";
 import { formatLateness } from "../format";
-import { StatusMark } from "./StatusMark";
+import { formOf, StatusMark, UNKNOWN_STATUS } from "./StatusMark";
 
 /** The server computes the state against its clock; the web only renders it. */
 export type TimeState =
@@ -64,7 +64,9 @@ export function DueText({
       </Text>
     );
   }
-  const { form, text } = TIME_FORMS[state];
+  const timeForm = formOf<TimeForm, null>(TIME_FORMS, state, null);
+  if (!timeForm) return <StatusMark {...UNKNOWN_STATUS} />;
+  const { form, text } = timeForm;
   const lateness = state === "overdue" && asOf ? formatLateness(date, asOf) : null;
   const label = <>{text(<DateText value={date} />, prefix)}{lateness ? ` · ${lateness}` : ""}</>;
   return form === "plain"
@@ -72,28 +74,26 @@ export function DueText({
     : <StatusMark form="attention" label={label} />;
 }
 
-/** A time fact shown without its date: where a period stands, or a period answer that is missing. */
+/** A time fact shown without its date: a period not started yet, or a period answer that is missing. */
 export type TimeNote =
   | "period_not_started"
-  | "period_in_progress"
-  | "period_over"
   | "checking_period"
   | "period_check_failed"
   | "period_unavailable"
   | "refused_on_submit";
 
-const TIME_NOTES: Record<TimeNote, { label: string; form: "plain" | "attention"; clock?: boolean }> = {
+type NoteForm = { label: string; form: "plain" | "attention"; clock?: boolean };
+
+const TIME_NOTES: Record<TimeNote, NoteForm> = {
   period_not_started: { label: "Period not started", form: "plain", clock: true },
-  period_in_progress: { label: "Period in progress", form: "plain", clock: true },
-  period_over: { label: "Period ended", form: "plain", clock: true },
   checking_period: { label: "Checking period", form: "plain" },
   period_check_failed: { label: "Period check failed", form: "attention" },
-  period_unavailable: { label: "Unavailable", form: "attention" },
+  period_unavailable: { label: UNKNOWN_STATUS.label, form: "attention" },
   refused_on_submit: { label: "Refused on submit", form: "attention" },
 };
 
 export function TimeNoteText({ note }: { note: TimeNote }) {
-  const { label, form, clock } = TIME_NOTES[note];
+  const { label, form, clock }: NoteForm = formOf(TIME_NOTES, note);
   return form === "plain"
     ? <StatusMark form="plain" icon={clock ? "clock" : undefined} label={label} />
     : <StatusMark form="attention" label={label} />;
