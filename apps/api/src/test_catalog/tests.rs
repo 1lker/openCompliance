@@ -250,7 +250,7 @@ fn account(id: &str) -> AccountObservation {
     }
 }
 
-async fn record_google(
+pub(crate) async fn record_google(
     pool: &PgPool,
     workspace: &str,
     at: &str,

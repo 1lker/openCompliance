@@ -2,6 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use axum::http::StatusCode;
 use chrono::{DateTime, TimeZone, Utc};
+use open_compliance_api::google_workspace::SourceError;
 use serde_json::{Value, json};
 
 use super::{ActivePack, Assembled, ConnectorState, Progress, assemble};
@@ -19,8 +20,8 @@ use crate::{
     test_catalog::{
         CatalogRule, RuleVersion, SHIPPED,
         tests::{
-            app, configure_google, database, get, post, record_github, schedule_github,
-            scheduled_run, sign_in,
+            app, configure_google, database, get, post, record_github, record_google,
+            schedule_github, scheduled_run, sign_in,
         },
     },
 };
@@ -529,6 +530,34 @@ async fn complete_github_run(pool: &sqlx::PgPool, workspace: &str) {
     .await;
 }
 
+/// One scheduled GitHub run of a repository; it read its whole window unless it records a reason.
+async fn repository_run(
+    pool: &sqlx::PgPool,
+    workspace: &str,
+    id: i64,
+    repository: i64,
+    at: &str,
+    reason: Option<&str>,
+) {
+    sqlx::query(
+        "INSERT INTO github_scheduled_check_runs
+             (workspace_id, id, installation_id, repository_id, due_at, window_from, recorded_at,
+              rule_version, outcome, complete, reason)
+         VALUES ($1, $2, 2, $3, $4::timestamptz, $4::timestamptz - interval '1 day',
+                 $4::timestamptz, $5, 'insufficient_evidence'::check_status,
+                 $6::text IS NULL OR $6 = 'no_changes', $6)",
+    )
+    .bind(workspace)
+    .bind(id)
+    .bind(repository)
+    .bind(at)
+    .bind(crate::connector_contract::github::RULE.version)
+    .bind(reason)
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn with_nothing_connected_every_connector_is_not_set_up_and_nothing_is_covered() {
@@ -725,6 +754,159 @@ async fn a_degraded_connector_counts_its_test_once_the_latest_run_read_the_whole
     assert_eq!(test["covers"], true);
     assert_eq!(test["partialRunReason"], Value::Null);
     assert_eq!(framework(&view, SOC2.0)["covered"], 2);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_github_test_counts_only_while_its_latest_run_read_the_whole_scope_whatever_it_read_before()
+ {
+    let pool = database().await;
+    let workspace = access::random_token().unwrap();
+    let app = app(&pool, Some(&workspace));
+    let operator = sign_in(&pool, &app, &workspace, "operator", Role::Operator).await;
+    activate(&app, &operator, &workspace, SOC2, true).await;
+    adopt_starter_set(&app, &operator, &workspace, &[SOC2]).await;
+    complete_github_run(&pool, &workspace).await;
+    let (_, view) = get(&app, ENDPOINT, &operator).await;
+    assert_eq!(test_of(&view, "github", GITHUB)["covers"], true);
+
+    // The next run stopped at the page limit: the earlier complete run stays recorded and no
+    // longer counts, whichever way the connector reads.
+    repository_run(
+        &pool,
+        &workspace,
+        2,
+        77,
+        "2026-11-21T09:05:00Z",
+        Some("source_page_limit"),
+    )
+    .await;
+    for health in [
+        None,
+        Some(HealthState::Verified),
+        Some(HealthState::Degraded),
+    ] {
+        if let Some(health) = health {
+            record_health(&pool, &workspace, Provider::Github, health).await;
+        }
+        let (_, view) = get(&app, ENDPOINT, &operator).await;
+        let test = test_of(&view, "github", GITHUB);
+        assert_eq!(test["covers"], false, "{health:?}");
+        assert_eq!(test["partialRunReason"], "source_page_limit", "{health:?}");
+        assert!(test["lastCompleteRunAt"].is_string(), "{health:?}");
+        assert_eq!(framework(&view, SOC2.0)["covered"], 0, "{health:?}");
+    }
+
+    // A later run that read the whole window counts again.
+    repository_run(&pool, &workspace, 3, 77, "2026-11-22T09:05:00Z", None).await;
+    let (_, view) = get(&app, ENDPOINT, &operator).await;
+    assert_eq!(test_of(&view, "github", GITHUB)["covers"], true);
+    assert_eq!(framework(&view, SOC2.0)["covered"], 2);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_google_workspace_test_counts_only_while_its_latest_result_read_the_whole_scope() {
+    let pool = database().await;
+    let workspace = access::random_token().unwrap();
+    let app = app(&pool, Some(&workspace));
+    let operator = sign_in(&pool, &app, &workspace, "operator", Role::Operator).await;
+    activate(&app, &operator, &workspace, SOC2, true).await;
+    adopt_starter_set(&app, &operator, &workspace, &[SOC2]).await;
+    configure_google(&pool, &workspace).await;
+    record_google(&pool, &workspace, "2026-11-19T10:00:00Z", None).await;
+    let (_, view) = get(&app, ENDPOINT, &operator).await;
+    assert_eq!(connector(&view, "google_workspace")["state"], "healthy");
+    assert_eq!(test_of(&view, "google_workspace", GOOGLE)["covers"], true);
+
+    record_google(
+        &pool,
+        &workspace,
+        "2026-11-20T10:00:00Z",
+        Some(SourceError::ScopeDenied),
+    )
+    .await;
+    let (_, view) = get(&app, ENDPOINT, &operator).await;
+    let test = test_of(&view, "google_workspace", GOOGLE);
+    assert_eq!(connector(&view, "google_workspace")["state"], "healthy");
+    assert_eq!(test["covers"], false);
+    assert!(test["lastCompleteRunAt"].is_string());
+    assert_eq!(test["partialReasons"], json!(["missing_permission"]));
+    assert_eq!(framework(&view, SOC2.0)["covered"], 0);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn one_scope_read_in_full_is_enough_and_a_test_counts_nothing_once_no_scope_was() {
+    let pool = database().await;
+    let workspace = access::random_token().unwrap();
+    let app = app(&pool, Some(&workspace));
+    let operator = sign_in(&pool, &app, &workspace, "operator", Role::Operator).await;
+    activate(&app, &operator, &workspace, SOC2, true).await;
+    adopt_starter_set(&app, &operator, &workspace, &[SOC2]).await;
+    schedule_github(&pool, &workspace).await;
+
+    // Repository 77's latest run read its whole window; repository 78's was rate limited.
+    repository_run(&pool, &workspace, 1, 77, "2026-11-20T09:05:00Z", None).await;
+    repository_run(
+        &pool,
+        &workspace,
+        2,
+        78,
+        "2026-11-20T09:06:00Z",
+        Some("source_rate_limited"),
+    )
+    .await;
+    record_health(&pool, &workspace, Provider::Github, HealthState::Degraded).await;
+    let (_, view) = get(&app, ENDPOINT, &operator).await;
+    let test = test_of(&view, "github", GITHUB);
+    assert_eq!(connector(&view, "github")["state"], "degraded");
+    assert_eq!(test["covers"], true);
+    assert_eq!(test["partialRunReason"], Value::Null);
+    assert_eq!(framework(&view, SOC2.0)["covered"], 2);
+
+    // Repository 77's next run was partial too: no scope was read whole, so nothing counts and
+    // the recorded reason is given.
+    repository_run(
+        &pool,
+        &workspace,
+        3,
+        77,
+        "2026-11-21T09:05:00Z",
+        Some("source_page_limit"),
+    )
+    .await;
+    let (_, view) = get(&app, ENDPOINT, &operator).await;
+    let test = test_of(&view, "github", GITHUB);
+    assert_eq!(test["covers"], false);
+    assert!(test["partialRunReason"].is_string());
+    assert_eq!(framework(&view, SOC2.0)["covered"], 0);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_connector_whose_first_run_read_part_of_its_scope_has_not_run_and_keeps_the_reason() {
+    let pool = database().await;
+    let workspace = access::random_token().unwrap();
+    let app = app(&pool, Some(&workspace));
+    let operator = sign_in(&pool, &app, &workspace, "operator", Role::Operator).await;
+    activate(&app, &operator, &workspace, SOC2, true).await;
+    adopt_starter_set(&app, &operator, &workspace, &[SOC2]).await;
+    configure_google(&pool, &workspace).await;
+    record_google(
+        &pool,
+        &workspace,
+        "2026-11-20T10:00:00Z",
+        Some(SourceError::ScopeDenied),
+    )
+    .await;
+    let (_, view) = get(&app, ENDPOINT, &operator).await;
+    let test = test_of(&view, "google_workspace", GOOGLE);
+    assert_eq!(connector(&view, "google_workspace")["state"], "never_run");
+    assert_eq!(test["covers"], false);
+    assert_eq!(test["lastCompleteRunAt"], Value::Null);
+    assert_eq!(test["partialReasons"], json!(["missing_permission"]));
+    assert_eq!(framework(&view, SOC2.0)["covered"], 0);
 }
 
 #[tokio::test]
