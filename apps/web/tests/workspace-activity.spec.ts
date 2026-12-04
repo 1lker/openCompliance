@@ -107,7 +107,8 @@ test("reads activity only after authorization and retries history by exact curso
 
   const list = activityList(page);
   const row = list.getByRole("listitem").filter({ hasText: "Access revoked" });
-  await expect(row).toContainText("former-reviewer");
+  await expect(row).toContainText("Unknown member");
+  await expect(row).not.toContainText("former-reviewer");
   await expect(row).toContainText("01:23 UTC");
   await expect(row).not.toContainText("01:23:45");
   await expect(row.locator("time")).toHaveAttribute("datetime", first.recordedAt);
@@ -294,7 +295,9 @@ test("lists a report file download with its finding, report and file, and reject
   const downloads = list.getByRole("listitem").filter({ hasText: "External report file downloaded" });
   await expect(downloads).toHaveCount(2);
 
-  const finding = downloads.filter({ hasText: "aisha-khan" });
+  await expect(list).not.toContainText("aisha-khan");
+  await expect(list).not.toContainText("marta-ruiz");
+  const finding = downloads.filter({ hasNotText: "eng-q4" });
   await expect(finding).toContainText("External finding");
   await expect(finding).toContainText("finding-101");
   await expect(finding).toContainText("Audit item");
@@ -304,7 +307,7 @@ test("lists a report file download with its finding, report and file, and reject
   await expect(finding).not.toContainText("Audit engagement");
   await expect(finding.locator("time")).toHaveAttribute("datetime", first.recordedAt);
 
-  const reviewer = downloads.filter({ hasText: "marta-ruiz" });
+  const reviewer = downloads.filter({ hasText: "eng-q4" });
   await expect(reviewer).toContainText("Audit engagement");
   await expect(reviewer).toContainText("eng-q4");
   await expect(reviewer).toContainText("finding-101");

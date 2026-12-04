@@ -169,7 +169,7 @@ test("a participant entered through the switch can leave from the top bar; a dir
   expect(switched).toEqual([{ memberId: "example-participant" }, { memberId: "example-operator" }]);
 });
 
-test("names the people in a finding by display name, shows the ID where the client has no name and flags only an empty roster name", async ({ page }) => {
+test("names the people in a finding by display name, reads Unknown member where the client has no name and flags only an empty roster name", async ({ page }) => {
   const tester = { workspaceId, memberId: "example-tester", role: "tester" } satisfies WorkspaceAccess;
   const finding = {
     id: "finding-1",
@@ -211,8 +211,9 @@ test("names the people in a finding by display name, shows the ID where the clie
   await expect(detail.getByText("Priya Shah")).toBeVisible();
   await expect(detail.getByText("example-tester")).toHaveCount(0);
   await expect(detail.getByText("example-operator")).toHaveCount(0);
-  // The client has no name for this member: the ID is the label and nothing claims a name is missing.
-  await expect(detail.getByText("outside-owner")).toBeVisible();
+  // The client has no name for this member: the record says so in words, never by the ID, and nothing claims a name is missing.
+  await expect(detail.getByText("Unknown member")).toBeVisible();
+  await expect(detail.getByText("outside-owner")).toHaveCount(0);
   // The roster lists this member with a blank display name: only then does the record say so.
   await expect(detail.getByText("Name not set")).toHaveCount(1);
   await expect(detail.getByText("example-unnamed")).toBeVisible();

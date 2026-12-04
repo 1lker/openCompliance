@@ -204,7 +204,7 @@ test("rechecks engagement access on a second missing response after the first re
     if (statementReads > 0) return route.fulfill({ status: 503, json: { error: "unavailable" } });
     return route.fulfill({ json: {
       access: reviewer, engagement, selections: [], applicabilityStatement: single,
-      manualEvidenceSelections: [{ controlId: "31", manualEvidenceId: "9" }],
+      manualEvidenceSelections: [{ controlId: "31", manualEvidenceId: "9", title: "Access register", controlTitle: "Quarterly access review", controlRevision: 1 }],
     } });
   });
   await page.route(pinnedPath, (route) => {

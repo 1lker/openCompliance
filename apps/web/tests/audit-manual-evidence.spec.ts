@@ -188,7 +188,7 @@ test("assigned reviewer opens a manual feedback thread and inspects its exact cu
   await pinned.getByRole("button", { name: `Inspect ${manualLabel("Unselected private reference")}` }).click();
   await expect(pinned.getByRole("alert").filter({ hasText: "Could not load pinned manual evidence" })).toBeVisible();
   await expect(pinned.getByText(evidence.documentReference, { exact: true })).toHaveCount(0);
-  await expect(pinned.getByText("Unselected private reference")).toHaveCount(0);
+  await expect(pinned.getByText("Unselected private reference", { exact: true })).toHaveCount(0);
   expect(reads).toEqual(["23", "24"]);
   changedDigest = true;
   await ledger.getByRole("button", { name: `Inspect ${ledgerLabel}` }).click();
