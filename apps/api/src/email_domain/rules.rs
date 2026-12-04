@@ -514,7 +514,7 @@ fn read_dmarc(tally: &mut Tally<'_>, lookup: &DmarcLookup) {
     let names = match lookup {
         DmarcLookup::Found { read, .. }
         | DmarcLookup::Several { read, .. }
-        | DmarcLookup::Missing { read }
+        | DmarcLookup::Missing { read, .. }
         | DmarcLookup::Unreadable { read, .. } => read,
     };
     for name in names {
@@ -569,12 +569,14 @@ fn dmarc_published(tally: &mut Tally<'_>, domain: &str) -> (Outcome, String) {
             );
             Outcome::Failed
         }
-        Some(DmarcLookup::Missing { .. }) => {
-            tally.note(
-                "missing",
-                "DMARC record",
-                format!("Neither {domain} nor any parent domain publishes a DMARC record."),
-            );
+        Some(DmarcLookup::Missing { suffix, .. }) => {
+            let detail = match suffix {
+                Some(suffix) => format!(
+                    "Neither {domain} nor its organisation's domain publishes a DMARC record. The record at {suffix} is the public suffix's own, not {domain}'s."
+                ),
+                None => format!("Neither {domain} nor any parent domain publishes a DMARC record."),
+            };
+            tally.note("missing", "DMARC record", detail);
             Outcome::Failed
         }
         Some(DmarcLookup::Unreadable { .. }) | None => Outcome::InsufficientEvidence,

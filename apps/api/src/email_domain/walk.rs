@@ -205,12 +205,12 @@ pub(crate) enum DmarcLookup {
         record: Dmarc,
         read: Vec<String>,
     },
-    /// Several records at one name: receivers discard them all.
-    Several {
-        at: String,
-        read: Vec<String>,
-    },
+    /// Several records at one name and no other record that applies: receivers discard them.
+    Several { at: String, read: Vec<String> },
+    /// No record of the domain's own organisation applies. `suffix` names the public suffix
+    /// whose record (`psd=y`) the walk found instead, if any.
     Missing {
+        suffix: Option<String>,
         read: Vec<String>,
     },
     Unreadable {
@@ -220,13 +220,52 @@ pub(crate) enum DmarcLookup {
     },
 }
 
+/// A name's one DMARC record, or what its answer amounts to otherwise.
+enum DmarcAt<'a> {
+    One(&'a String),
+    None,
+    Several,
+}
+
+fn dmarc_at(texts: &[String]) -> DmarcAt<'_> {
+    let valid: Vec<&String> = texts
+        .iter()
+        .filter(|text| records::is_dmarc(text))
+        .collect();
+    match valid.as_slice() {
+        [] => DmarcAt::None,
+        [one] => DmarcAt::One(one),
+        _ => DmarcAt::Several,
+    }
+}
+
+/// The last `labels` labels of `domain`.
+fn last_labels(domain: &str, labels: usize) -> &str {
+    let count = domain.split('.').count();
+    match count.checked_sub(labels + 1) {
+        Some(skip) => domain
+            .match_indices('.')
+            .nth(skip)
+            .map_or(domain, |(dot, _)| &domain[dot + 1..]),
+        None => domain,
+    }
+}
+
+/// The DMARC record that applies to `domain`, by RFC 9989 section 4.10: the domain's own
+/// record; failing that, the record of its Organizational Domain. The walk discards a name
+/// with several records and goes on, and stops at a record with a `psd` tag of `y` or `n`.
+/// The Organizational Domain is the one a `psd=n` record names, the domain one label below a
+/// `psd=y` record, or else the one with the fewest labels that has a record (section 4.10.2).
+/// A public suffix's record is never taken as the domain's own.
 pub(crate) fn dmarc_walk(reads: &Reads, domain: &str) -> Step<DmarcLookup> {
     let mut read = Vec::new();
+    let mut found: Vec<(String, &String)> = Vec::new();
+    let mut several = None;
     for candidate in dmarc_candidates(domain) {
         let name = dmarc_name(&candidate);
         let entry = need!(reads, &name);
         read.push(name.clone());
-        match &entry.read {
+        let texts = match &entry.read {
             Err(reason) => {
                 return Step::Done(DmarcLookup::Unreadable {
                     name,
@@ -234,33 +273,56 @@ pub(crate) fn dmarc_walk(reads: &Reads, domain: &str) -> Step<DmarcLookup> {
                     read,
                 });
             }
-            Ok(answer) => {
-                let valid: Vec<&String> = answer
-                    .texts
-                    .iter()
-                    .filter(|text| records::is_dmarc(text))
-                    .collect();
-                match valid.as_slice() {
-                    [] => {}
-                    [text] => {
-                        return Step::Done(DmarcLookup::Found {
-                            at: candidate,
-                            text: (*text).clone(),
-                            record: Dmarc::parse(text),
-                            read,
-                        });
-                    }
-                    _ => {
-                        return Step::Done(DmarcLookup::Several {
-                            at: candidate,
-                            read,
-                        });
-                    }
+            Ok(answer) => &answer.texts,
+        };
+        match dmarc_at(texts) {
+            DmarcAt::None => {}
+            DmarcAt::Several => {
+                several.get_or_insert(candidate);
+            }
+            DmarcAt::One(text) => {
+                let record = Dmarc::parse(text);
+                if candidate == domain {
+                    return Step::Done(DmarcLookup::Found {
+                        at: candidate,
+                        text: text.clone(),
+                        record,
+                        read,
+                    });
+                }
+                let stop = record.public_suffix() || record.organisational();
+                found.push((candidate, text));
+                if stop {
+                    break;
                 }
             }
         }
     }
-    Step::Done(DmarcLookup::Missing { read })
+    let applied = match found.last() {
+        Some((at, text)) if Dmarc::parse(text).public_suffix() => {
+            let organisational = last_labels(domain, at.split('.').count() + 1);
+            match found.iter().find(|(name, _)| name == organisational) {
+                Some(entry) => Some(entry),
+                None => {
+                    return Step::Done(DmarcLookup::Missing {
+                        suffix: Some(at.clone()),
+                        read,
+                    });
+                }
+            }
+        }
+        last => last,
+    };
+    Step::Done(match (applied, several) {
+        (Some((at, text)), _) => DmarcLookup::Found {
+            at: at.clone(),
+            text: (*text).clone(),
+            record: Dmarc::parse(text),
+            read,
+        },
+        (None, Some(at)) => DmarcLookup::Several { at, read },
+        (None, None) => DmarcLookup::Missing { suffix: None, read },
+    })
 }
 
 /// The name that authorises one domain's reports at another, and the wildcard form.
@@ -308,7 +370,7 @@ pub(crate) fn destinations(reads: &Reads, lookup: &DmarcLookup) -> Step<Vec<Dest
             continue;
         }
         let domain = records::address_domain(&address).to_owned();
-        if same_organisation(at, &domain) {
+        if !record.public_suffix() && same_organisation(at, &domain) {
             found.push(Destination {
                 address,
                 status: Authorisation::Internal,

@@ -231,6 +231,16 @@ impl Dmarc {
         tag(&self.tags, "t").is_some_and(|value| value.eq_ignore_ascii_case("y"))
     }
 
+    /// Whether the record is a public suffix's (RFC 9989 `psd=y`).
+    pub(crate) fn public_suffix(&self) -> bool {
+        tag(&self.tags, "psd").is_some_and(|value| value.eq_ignore_ascii_case("y"))
+    }
+
+    /// Whether the record names its domain as an Organizational Domain (RFC 9989 `psd=n`).
+    pub(crate) fn organisational(&self) -> bool {
+        tag(&self.tags, "psd").is_some_and(|value| value.eq_ignore_ascii_case("n"))
+    }
+
     pub(crate) fn aggregate_addresses(&self) -> Vec<String> {
         addresses(tag(&self.tags, "rua"))
     }
