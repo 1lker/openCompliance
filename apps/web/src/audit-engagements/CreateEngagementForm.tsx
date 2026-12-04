@@ -116,7 +116,6 @@ function CreateEngagementForm({
   const [leadMemberId, setLeadMemberId] = useState<string>();
   const reviewerDirectory = useReviewerDirectory(access, true);
   const [assurance, setAssurance] = useState<Omit<AssuranceInput, "policyIds">>({ firm: "", scopeIds: [] });
-  const choices = useAssuranceChoices(access, onAuthFailure);
   const [asOfOn, setAsOfOn] = useState("");
   const [periodDates, setPeriodFrom, setPeriodUntil] = usePeriodDates();
   const [accessStartsOn, setAccessStartsOn] = useState("");
@@ -230,6 +229,7 @@ function CreateEngagementForm({
   const normalizedTitle = title.trim();
   const normalizedReviewer = leadMemberId ?? "";
   const periodValid = isValidIsoDate(periodFrom) && isValidIsoDate(periodUntil) && periodFrom < periodUntil;
+  const choices = useAssuranceChoices(access, onAuthFailure, periodValid ? { from: periodFrom, until: periodUntil } : undefined);
   const firm = assurance.firm.trim();
   const assuranceValid = assurance.type !== undefined && firm.length <= MAX_FIRM_CHARS;
   const pack = parsePackKey(assurance.pack ?? null);

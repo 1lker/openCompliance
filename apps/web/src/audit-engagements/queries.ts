@@ -8,6 +8,9 @@ export const auditEngagementKeys = {
     [...auditEngagementKeys.all(access), engagementId, "continuity"] as const,
 };
 
+/** An engagement's period: its first UTC day and the first day after it, as ISO dates. */
+export type EngagementPeriod = { from: string; until: string };
+
 /**
  * Keys of the register lists the create drawer offers, each read on its own. Each sits under its
  * register's own prefix, so a change to one register refreshes only its own list, and ends in
@@ -15,6 +18,7 @@ export const auditEngagementKeys = {
  */
 export const assuranceChoiceKeys = {
   frameworkPacks: (access: WorkspaceAccess) => ["framework-packs", ...sessionScopeKey(access), "choices"] as const,
-  scopeEntries: (access: WorkspaceAccess) => ["program-scope", ...sessionScopeKey(access), "choices"] as const,
+  scopeEntries: (access: WorkspaceAccess, period: EngagementPeriod | undefined) =>
+    ["program-scope", ...sessionScopeKey(access), period?.from ?? null, period?.until ?? null, "choices"] as const,
   policies: (access: WorkspaceAccess) => ["policies", ...sessionScopeKey(access), "choices"] as const,
 };

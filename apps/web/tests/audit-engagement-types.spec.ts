@@ -259,3 +259,76 @@ test("the engagement shows each scope entry's in-scope dates, and its audit team
   await expect(changes.first()).not.toContainText("Auditor firm");
   await expectAccessible(page);
 });
+
+test("a past period offers a retired entry that was in scope then, not one that was not, and the choices follow the dates", async ({ page }) => {
+  const world = northwindWorld();
+  await mockOperatorWorld(page, world);
+  const access = { workspaceId: "northwind", memberId: "ilker-yoru", role: "operator" };
+  const register = [
+    { ...scopeRegisterEntry({ id: "22", name: "Old CRM", description: "Customer records", inScopeFrom: "2024-01-01" }), status: "retired", retiredOn: "2025-06-01" },
+    { ...scopeRegisterEntry({ id: "21", name: "Legacy billing", description: "Invoicing", inScopeFrom: "2025-01-01" }), status: "retired", retiredOn: "2026-09-01" },
+    scopeRegisterEntry({ id: "12", name: "Payments API", description: "Customer payments" }),
+  ];
+  // The register's rule: in scope on a day from periodFrom up to the day before periodUntil; without a period, in scope today or later.
+  const reads: string[] = [];
+  await page.route("**/api/program/scope*", (route) => {
+    const url = new URL(route.request().url());
+    reads.push(url.search);
+    const from = url.searchParams.get("periodFrom");
+    const until = url.searchParams.get("periodUntil");
+    const entries = register.filter((entry) => from !== null && until !== null
+      ? entry.inScopeFrom < until && (entry.retiredOn === null || entry.retiredOn > from)
+      : entry.retiredOn === null);
+    return route.fulfill({ json: { access, nextBefore: null, entries } });
+  });
+  await page.route("**/api/audit-engagements", async (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    const body = route.request().postDataJSON() as Record<string, unknown>;
+    world.writes.push({ path: "/api/audit-engagements", body });
+    const created = engagementRecord({
+      id: "eng-past", title: body.title, assuranceType: body.assuranceType, periodFrom: body.periodFrom,
+      periodUntil: body.periodUntil, lifecycle: "planned",
+      scopeEntries: [{ id: "21", kind: "system", name: "Legacy billing", inScope: [{ inScopeFrom: "2025-01-01", retiredOn: "2026-09-01" }] }],
+      accessStartsOn: body.accessStartsOn, accessEndsOn: body.accessEndsOn, activeReviewers: 1,
+    });
+    world.engagements.unshift(created);
+    world.reviewers["eng-past"] = [];
+    return route.fulfill({ status: 201, json: created });
+  });
+  await page.goto("/?view=engagements");
+
+  await page.getByRole("button", { name: "Create engagement" }).click();
+  const drawer = page.getByRole("dialog", { name: "Create audit engagement" });
+  await drawer.getByLabel("Engagement title").fill("FY2026 SOC 2 Type II");
+  await choose(page, /^Audit type/, /^SOC 2 Type 2/);
+  await drawer.getByRole("combobox", { name: /^Program scope/ }).click();
+  await expect(page.getByRole("option", { name: /^Legacy billing/ })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+
+  await drawer.getByLabel("Audit period start").fill("2025-01-01");
+  await drawer.getByLabel("Audit period end").fill("2025-05-01");
+  await drawer.getByRole("combobox", { name: /^Program scope/ }).click();
+  await expect(page.getByRole("option", { name: /^Old CRM/ })).toBeVisible();
+  await expect(page.getByRole("option", { name: /^Legacy billing/ })).toBeVisible();
+  await expect(page.getByRole("option", { name: /^Payments API/ })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+
+  await drawer.getByLabel("Audit period start").fill("2026-01-01");
+  await drawer.getByLabel("Audit period end").fill("2026-07-01");
+  await drawer.getByRole("combobox", { name: /^Program scope/ }).click();
+  await expect(page.getByRole("option", { name: /^Legacy billing/ })).toContainText(/1 Sept? 2026/);
+  await expect(page.getByRole("option", { name: /^Payments API/ })).toBeVisible();
+  await expect(page.getByRole("option", { name: /^Old CRM/ })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  expect(reads).toContain(`?${new URLSearchParams({ periodFrom: "2026-01-01", periodUntil: "2026-07-01" })}`);
+
+  await choose(page, /^Program scope/, /^Legacy billing/);
+  await choose(page, /^Policies/, /^Change management/);
+  await drawer.getByLabel("Access starts").fill("2026-07-06");
+  await drawer.getByLabel("Access ends").fill("2026-09-30");
+  await drawer.getByRole("button", { name: "Create engagement" }).click();
+
+  await expect(drawer).toHaveCount(0);
+  const created = world.writes.find(({ path }) => path === "/api/audit-engagements")!.body;
+  expect(created).toMatchObject({ periodFrom: "2026-01-01", periodUntil: "2026-07-01", scopeEntryIds: ["21"] });
+});
