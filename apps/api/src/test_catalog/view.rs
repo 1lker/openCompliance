@@ -462,7 +462,7 @@ fn entry(
     let interval = match provider {
         Provider::Github => sources.github_interval_hours,
         Provider::GoogleCloud => sources.google_cloud_interval_hours,
-        Provider::GoogleWorkspace => None,
+        Provider::GoogleWorkspace | Provider::Slack => None,
     };
     let cadence = match interval {
         Some(interval_hours) => Cadence::Scheduled { interval_hours },
