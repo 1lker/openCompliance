@@ -173,16 +173,16 @@ Create the role with `TrustedPrincipalArn=arn:aws:iam::111122223333:root` as abo
 
 ### Runs, schedule and results
 
-Open **AWS connection** in the evidence workspace as an operator. **Run now** runs every test once. **Schedule** sets an interval of 1–168 hours; scheduled runs start at the next poll and repeat at that interval, in UTC, until the operator turns the schedule off. A run that cannot assume the role, cannot list Regions or does not finish within the 180-second run lease records every test as insufficient evidence, and the schedule carries on. Each test records a connector check with the account, the Regions it read, its coverage and its observations. A Region that could not be read is named in the check and makes the result insufficient evidence, never a pass. GuardDuty and Security Hub are paid services: a Region where they are off is insufficient evidence, never a failure.
+Open **AWS account** in the evidence workspace as an operator. **Run now** runs every test once. **Enable schedule** sets an interval of 1–168 hours; scheduled runs start at the next poll and repeat at that interval, in UTC, until the operator turns the schedule off. A run that cannot assume the role, cannot list Regions or does not finish within the 180-second run lease records every test as insufficient evidence, and the schedule carries on. While the connector is disconnected under **Connectors**, neither Run now nor the schedule reads the account. Each test records a connector check with the account, the Regions it read, its coverage and its observations. A Region that could not be read is named in the check and makes the result insufficient evidence, never a pass. GuardDuty and Security Hub are paid services: a Region where they are off is insufficient evidence, never a failure.
 
 The root user tests read the IAM credential report. IAM builds it on request and keeps it for four hours; a run that finds it still being built records those two tests as insufficient evidence, and the next run reads it.
 
 ### Check it works
 
 1. Start from an install with [shared OIDC sign-in](../README.md#shared-sign-in-with-oidc) configured, add the settings above, start the app and sign in as an operator of the workspace. **Setup check** shows the AWS account as reachable.
-2. Open **AWS connection** and choose **Verify connection**. It assumes the role, confirms the account, lists the Regions a run reads and probes every permission. Every permission should show as granted.
+2. Open **AWS account** and choose **Verify connection**. It assumes the role, confirms the account, lists the Regions a run reads and probes every permission. Every permission should show as granted.
 3. Choose **Run now**. Each test shows its latest result: passed, failed, insufficient evidence or not applicable, with the Regions that could not be read.
-4. Open a result to read its check with its observations, or find the checks under **Checks** and in the **Test catalog**, where each AWS test lists the controls and framework requirements it supports.
+4. Open a result to read its check with its observations, or find the checks under **Evidence** and in **Tests**, where each AWS test lists the controls and framework requirements it supports.
 5. Set a schedule so the tests keep running.
 
 ## Google Workspace setup
