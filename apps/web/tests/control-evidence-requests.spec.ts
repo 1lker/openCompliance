@@ -69,7 +69,7 @@ async function fillRequest(page: Page, panel: Locator) {
   await form.getByRole("combobox", { name: /^Assignee\b/ }).click();
   const option = page.getByRole("option", { name: assignee.memberId, exact: true });
   await expect(option).toBeVisible();
-  await page.getByLabel("Filter operator member IDs").press("ArrowDown");
+  await page.getByLabel("Filter operator members").press("ArrowDown");
   await expect(option).toBeFocused();
   await page.keyboard.press("Enter");
   await form.getByLabel("Evidence requested").fill(`  ${open.prompt}  `);
