@@ -1220,6 +1220,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/controls/{id}/policies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listControlPolicies"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/controls/{id}/prowler-evidence": {
         parameters: {
             query?: never;
@@ -1908,6 +1924,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/program/policies/required": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listRequiredPolicies"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/program/policies/review-due": {
         parameters: {
             query?: never;
@@ -1950,6 +1982,38 @@ export interface paths {
         get: operations["compareProgramPolicyRevisions"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/program/policies/{id}/controls": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listProgramPolicyControls"];
+        put?: never;
+        post: operations["linkProgramPolicyControls"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/program/policies/{id}/controls/{link_id}/unlink": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["unlinkProgramPolicyControl"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5056,6 +5120,13 @@ export interface components {
             /** Format: int32 */
             libraryVersion: number;
         };
+        LinkPolicyControls: {
+            /** @description Controls to link, none of them already linked to the policy; at most 30. */
+            controlIds: string[];
+            memberId: string;
+            requestId: string;
+            workspaceId: string;
+        };
         LinkTreatmentControl: {
             controlId: string;
             /**
@@ -5086,6 +5157,14 @@ export interface components {
             controlRevision: number;
             controlTitle: string;
             id: string;
+        };
+        /** @description A requirement of an active framework that a control is mapped to. */
+        LinkedRequirement: {
+            edition: string;
+            framework: string;
+            identifier: string;
+            packName: string;
+            title: string;
         };
         ManualEvidence: components["schemas"]["EvidenceDates"] & {
             acceptance: null | components["schemas"]["EvidenceAcceptance"];
@@ -5590,6 +5669,50 @@ export interface components {
             from: components["schemas"]["PolicyRevision"];
             to: components["schemas"]["PolicyRevision"];
         };
+        /** @description A link between a policy and a control, current or ended. */
+        PolicyControlLink: {
+            controlId: string;
+            /**
+             * Format: int32
+             * @description The control's current revision when the link was recorded.
+             */
+            controlRevision: number;
+            controlTitle: string;
+            id: string;
+            /** Format: date-time */
+            linkedAt: string;
+            linkedBy: components["schemas"]["PersonRef"];
+            linkedByMemberId: string;
+            policy: components["schemas"]["PolicyStanding"];
+            /**
+             * Format: int32
+             * @description The policy's latest revision when the link was recorded.
+             */
+            policyRevision: number;
+            /** @description Requirements of active frameworks the control is mapped to. */
+            requirements: components["schemas"]["LinkedRequirement"][];
+            /**
+             * Format: date-time
+             * @description Set once the link is ended; the link is kept as history.
+             */
+            unlinkedAt: string | null;
+            unlinkedBy: null | components["schemas"]["PersonRef"];
+            unlinkedByMemberId: string | null;
+        };
+        PolicyControlLinkPage: {
+            access: components["schemas"]["Member"];
+            /** @description Current and ended links, newest first. */
+            links: components["schemas"]["PolicyControlLink"][];
+            nextBefore: string | null;
+        };
+        PolicyControlLinkResponse: {
+            access: components["schemas"]["Member"];
+            link: components["schemas"]["PolicyControlLink"];
+        };
+        PolicyControlLinksResponse: {
+            access: components["schemas"]["Member"];
+            links: components["schemas"]["PolicyControlLink"][];
+        };
         PolicyDetail: {
             access: components["schemas"]["Member"];
             currentRevision: components["schemas"]["PolicyRevision"];
@@ -5659,6 +5782,24 @@ export interface components {
         PolicyRevisionResponse: {
             access: components["schemas"]["Member"];
             revision: components["schemas"]["PolicyRevision"];
+        };
+        /** @description Where a policy stands today, from its latest revision and the revision in force. */
+        PolicyStanding: {
+            /** Format: int32 */
+            currentRevision: number;
+            /**
+             * Format: int32
+             * @description The latest published revision whose effective date has arrived.
+             */
+            inForceRevision: number | null;
+            /** Format: date */
+            nextReviewOn: string | null;
+            policyId: string;
+            /** @description True from the day after the next review date (UTC) while a revision is in force. */
+            reviewDue: boolean;
+            /** @description State of the latest revision. */
+            state: components["schemas"]["PolicyLifecycleState"];
+            title: string;
         };
         PolicySubmission: {
             /** Format: date-time */
@@ -6175,6 +6316,36 @@ export interface components {
             periodStart: string;
             reassignedFrom: null | components["schemas"]["PersonRef"];
         };
+        /** @description A control whose evidence is a policy and which is mapped to an active framework. */
+        RequiredPolicy: {
+            controlId: string;
+            /** Format: int32 */
+            controlRevision: number;
+            controlTitle: string;
+            /** @description Current links; the policy the status comes from is first. */
+            policies: components["schemas"]["RequiredPolicyLink"][];
+            /** @description Requirements of active frameworks the control is mapped to. */
+            requirements: components["schemas"]["LinkedRequirement"][];
+            status: components["schemas"]["RequiredPolicyStatus"];
+        };
+        RequiredPolicyLink: {
+            linkId: string;
+            /** Format: date-time */
+            linkedAt: string;
+            linkedBy: components["schemas"]["PersonRef"];
+            linkedByMemberId: string;
+            policy: components["schemas"]["PolicyStanding"];
+        };
+        RequiredPolicyPage: {
+            access: components["schemas"]["Member"];
+            nextAfter: string | null;
+            required: components["schemas"]["RequiredPolicy"][];
+        };
+        /**
+         * @description Whether a required policy has a linked revision in force.
+         * @enum {string}
+         */
+        RequiredPolicyStatus: "missing" | "published" | "due_for_review";
         Requirement: {
             controls: components["schemas"]["MappedControl"][];
             description: string | null;
@@ -6182,6 +6353,8 @@ export interface components {
             /** @description Starter controls for this requirement the team chose not to adopt. */
             notAdopted: components["schemas"]["NotAdoptedEntry"][];
             parent: string | null;
+            /** @description Policies currently linked to the mapped controls, each once. */
+            policies: components["schemas"]["PolicyStanding"][];
             state: components["schemas"]["RequirementState"];
             title: string;
         };
@@ -7134,6 +7307,11 @@ export interface components {
             provider: components["schemas"]["ConnectorProvider"];
             ruleId: string;
             scopes: components["schemas"]["TestScopeState"][];
+        };
+        UnlinkPolicyControl: {
+            memberId: string;
+            requestId: string;
+            workspaceId: string;
         };
         /** @description A free-text citation on a control that is not yet mapped to this pack. */
         UnmappedCitation: {
@@ -13763,6 +13941,68 @@ export interface operations {
             };
         };
     };
+    listControlPolicies: {
+        parameters: {
+            query?: {
+                /** @description Use nextBefore from the preceding page */
+                before?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Control ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Up to 30 links of policies to the control, current and ended, newest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PolicyControlLinkPage"];
+                };
+            };
+            /** @description Invalid control ID or cursor */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Control unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Control policies could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     listProwlerControlEvidence: {
         parameters: {
             query?: {
@@ -17445,6 +17685,65 @@ export interface operations {
             };
         };
     };
+    listRequiredPolicies: {
+        parameters: {
+            query?: {
+                /** @description Use nextAfter from the preceding page */
+                after?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Up to 30 controls whose evidence is a policy and which are mapped to an active framework, oldest first, with their linked policies */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RequiredPolicyPage"];
+                };
+            };
+            /** @description Invalid cursor */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Policies unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Required policies could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     listProgramPoliciesDueForReview: {
         parameters: {
             query?: {
@@ -17616,6 +17915,241 @@ export interface operations {
                 };
             };
             /** @description Revisions could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listProgramPolicyControls: {
+        parameters: {
+            query?: {
+                /** @description Use nextBefore from the preceding page */
+                before?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Policy ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Up to 30 links of the policy to controls, current and ended, newest first, with each control's requirements */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PolicyControlLinkPage"];
+                };
+            };
+            /** @description Invalid policy ID or cursor */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Policy unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Policy links could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    linkProgramPolicyControls: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Policy ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LinkPolicyControls"];
+            };
+        };
+        responses: {
+            /** @description The links recorded for an exact retry */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PolicyControlLinksResponse"];
+                };
+            };
+            /** @description Links recorded against the policy's latest revision and each control's current revision */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PolicyControlLinksResponse"];
+                };
+            };
+            /** @description Invalid input */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin or actor binding refused */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Policy or a control unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Retired policy, a control already linked, or request ID reused */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Links could not be recorded */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    unlinkProgramPolicyControl: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Policy ID */
+                id: string;
+                /** @description Link ID */
+                link_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UnlinkPolicyControl"];
+            };
+        };
+        responses: {
+            /** @description The link is ended and kept as history */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PolicyControlLinkResponse"];
+                };
+            };
+            /** @description Invalid input */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin or actor binding refused */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Policy or link unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Retired policy, link already ended, or request ID reused */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The link could not be ended */
             500: {
                 headers: {
                     [name: string]: unknown;

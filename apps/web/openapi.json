@@ -7851,6 +7851,86 @@
         }
       }
     },
+    "/api/controls/{id}/policies": {
+      "get": {
+        "tags": [
+          "control_register::policies::links"
+        ],
+        "operationId": "listControlPolicies",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Control ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "description": "Use nextBefore from the preceding page",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Up to 30 links of policies to the control, current and ended, newest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PolicyControlLinkPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid control ID or cursor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Control unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Control policies could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/controls/{id}/prowler-evidence": {
       "get": {
         "tags": [
@@ -12475,6 +12555,77 @@
         }
       }
     },
+    "/api/program/policies/required": {
+      "get": {
+        "tags": [
+          "control_register::policies::links"
+        ],
+        "operationId": "listRequiredPolicies",
+        "parameters": [
+          {
+            "name": "after",
+            "in": "query",
+            "description": "Use nextAfter from the preceding page",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Up to 30 controls whose evidence is a policy and which are mapped to an active framework, oldest first, with their linked policies",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequiredPolicyPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid cursor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Policies unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Required policies could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/program/policies/review-due": {
       "get": {
         "tags": [
@@ -12695,6 +12846,305 @@
           },
           "500": {
             "description": "Revisions could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/program/policies/{id}/controls": {
+      "get": {
+        "tags": [
+          "control_register::policies::links"
+        ],
+        "operationId": "listProgramPolicyControls",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Policy ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "description": "Use nextBefore from the preceding page",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Up to 30 links of the policy to controls, current and ended, newest first, with each control's requirements",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PolicyControlLinkPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid policy ID or cursor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Policy unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Policy links could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "control_register::policies::links"
+        ],
+        "operationId": "linkProgramPolicyControls",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Policy ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LinkPolicyControls"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The links recorded for an exact retry",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PolicyControlLinksResponse"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Links recorded against the policy's latest revision and each control's current revision",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PolicyControlLinksResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or actor binding refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Policy or a control unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Retired policy, a control already linked, or request ID reused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Links could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/program/policies/{id}/controls/{link_id}/unlink": {
+      "post": {
+        "tags": [
+          "control_register::policies::links"
+        ],
+        "operationId": "unlinkProgramPolicyControl",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Policy ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "link_id",
+            "in": "path",
+            "description": "Link ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UnlinkPolicyControl"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The link is ended and kept as history",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PolicyControlLinkResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or actor binding refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Policy or link unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Retired policy, link already ended, or request ID reused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The link could not be ended",
             "content": {
               "application/json": {
                 "schema": {
@@ -26726,6 +27176,34 @@
           }
         }
       },
+      "LinkPolicyControls": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId",
+          "controlIds"
+        ],
+        "properties": {
+          "controlIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Controls to link, none of them already linked to the policy; at most 30."
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "LinkTreatmentControl": {
         "type": "object",
         "required": [
@@ -26830,6 +27308,34 @@
             "type": "string"
           },
           "id": {
+            "type": "string"
+          }
+        }
+      },
+      "LinkedRequirement": {
+        "type": "object",
+        "description": "A requirement of an active framework that a control is mapped to.",
+        "required": [
+          "framework",
+          "edition",
+          "packName",
+          "identifier",
+          "title"
+        ],
+        "properties": {
+          "edition": {
+            "type": "string"
+          },
+          "framework": {
+            "type": "string"
+          },
+          "identifier": {
+            "type": "string"
+          },
+          "packName": {
+            "type": "string"
+          },
+          "title": {
             "type": "string"
           }
         }
@@ -28541,6 +29047,149 @@
           }
         }
       },
+      "PolicyControlLink": {
+        "type": "object",
+        "description": "A link between a policy and a control, current or ended.",
+        "required": [
+          "id",
+          "policy",
+          "controlId",
+          "controlTitle",
+          "policyRevision",
+          "controlRevision",
+          "linkedAt",
+          "linkedByMemberId",
+          "linkedBy",
+          "unlinkedAt",
+          "unlinkedByMemberId",
+          "unlinkedBy",
+          "requirements"
+        ],
+        "properties": {
+          "controlId": {
+            "type": "string"
+          },
+          "controlRevision": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The control's current revision when the link was recorded."
+          },
+          "controlTitle": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "linkedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "linkedBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "linkedByMemberId": {
+            "type": "string"
+          },
+          "policy": {
+            "$ref": "#/components/schemas/PolicyStanding"
+          },
+          "policyRevision": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The policy's latest revision when the link was recorded."
+          },
+          "requirements": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LinkedRequirement"
+            },
+            "description": "Requirements of active frameworks the control is mapped to."
+          },
+          "unlinkedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Set once the link is ended; the link is kept as history."
+          },
+          "unlinkedBy": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PersonRef"
+              }
+            ]
+          },
+          "unlinkedByMemberId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "PolicyControlLinkPage": {
+        "type": "object",
+        "required": [
+          "access",
+          "links",
+          "nextBefore"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "links": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PolicyControlLink"
+            },
+            "description": "Current and ended links, newest first."
+          },
+          "nextBefore": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "PolicyControlLinkResponse": {
+        "type": "object",
+        "required": [
+          "access",
+          "link"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "link": {
+            "$ref": "#/components/schemas/PolicyControlLink"
+          }
+        }
+      },
+      "PolicyControlLinksResponse": {
+        "type": "object",
+        "required": [
+          "access",
+          "links"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "links": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PolicyControlLink"
+            }
+          }
+        }
+      },
       "PolicyDetail": {
         "type": "object",
         "required": [
@@ -28830,6 +29479,54 @@
           },
           "revision": {
             "$ref": "#/components/schemas/PolicyRevision"
+          }
+        }
+      },
+      "PolicyStanding": {
+        "type": "object",
+        "description": "Where a policy stands today, from its latest revision and the revision in force.",
+        "required": [
+          "policyId",
+          "title",
+          "state",
+          "currentRevision",
+          "inForceRevision",
+          "nextReviewOn",
+          "reviewDue"
+        ],
+        "properties": {
+          "currentRevision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "inForceRevision": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The latest published revision whose effective date has arrived."
+          },
+          "nextReviewOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "policyId": {
+            "type": "string"
+          },
+          "reviewDue": {
+            "type": "boolean",
+            "description": "True from the day after the next review date (UTC) while a revision is in force."
+          },
+          "state": {
+            "$ref": "#/components/schemas/PolicyLifecycleState",
+            "description": "State of the latest revision."
+          },
+          "title": {
+            "type": "string"
           }
         }
       },
@@ -30719,6 +31416,109 @@
           }
         }
       },
+      "RequiredPolicy": {
+        "type": "object",
+        "description": "A control whose evidence is a policy and which is mapped to an active framework.",
+        "required": [
+          "controlId",
+          "controlTitle",
+          "controlRevision",
+          "requirements",
+          "status",
+          "policies"
+        ],
+        "properties": {
+          "controlId": {
+            "type": "string"
+          },
+          "controlRevision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "controlTitle": {
+            "type": "string"
+          },
+          "policies": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RequiredPolicyLink"
+            },
+            "description": "Current links; the policy the status comes from is first."
+          },
+          "requirements": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LinkedRequirement"
+            },
+            "description": "Requirements of active frameworks the control is mapped to."
+          },
+          "status": {
+            "$ref": "#/components/schemas/RequiredPolicyStatus"
+          }
+        }
+      },
+      "RequiredPolicyLink": {
+        "type": "object",
+        "required": [
+          "linkId",
+          "linkedAt",
+          "linkedByMemberId",
+          "linkedBy",
+          "policy"
+        ],
+        "properties": {
+          "linkId": {
+            "type": "string"
+          },
+          "linkedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "linkedBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "linkedByMemberId": {
+            "type": "string"
+          },
+          "policy": {
+            "$ref": "#/components/schemas/PolicyStanding"
+          }
+        }
+      },
+      "RequiredPolicyPage": {
+        "type": "object",
+        "required": [
+          "access",
+          "required",
+          "nextAfter"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "nextAfter": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "required": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RequiredPolicy"
+            }
+          }
+        }
+      },
+      "RequiredPolicyStatus": {
+        "type": "string",
+        "description": "Whether a required policy has a linked revision in force.",
+        "enum": [
+          "missing",
+          "published",
+          "due_for_review"
+        ]
+      },
       "Requirement": {
         "type": "object",
         "required": [
@@ -30728,7 +31528,8 @@
           "description",
           "state",
           "controls",
-          "notAdopted"
+          "notAdopted",
+          "policies"
         ],
         "properties": {
           "controls": {
@@ -30758,6 +31559,13 @@
               "string",
               "null"
             ]
+          },
+          "policies": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PolicyStanding"
+            },
+            "description": "Policies currently linked to the mapped controls, each once."
           },
           "state": {
             "$ref": "#/components/schemas/RequirementState"
@@ -34007,6 +34815,26 @@
             }
           }
         }
+      },
+      "UnlinkPolicyControl": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
       },
       "UnmappedCitation": {
         "type": "object",

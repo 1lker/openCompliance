@@ -130,6 +130,11 @@ pub(crate) struct AppState {
         control_register::policies::governance::review_due,
         control_register::policies::comparison::compare,
         control_register::policies::comparison::export,
+        control_register::policies::links::required,
+        control_register::policies::links::for_policy,
+        control_register::policies::links::link,
+        control_register::policies::links::unlink,
+        control_register::policies::links::for_control,
         control_register::applicability_statements::list,
         control_register::applicability_statements::create,
         control_register::applicability_statements::detail,
@@ -1310,6 +1315,24 @@ fn app(state: AppState, web_dist: &Path) -> Router {
         .route(
             "/program/policies/{id}/revisions/{revision}/export",
             get(control_register::policies::comparison::export),
+        )
+        .route(
+            "/program/policies/required",
+            get(control_register::policies::links::required),
+        )
+        .route(
+            "/program/policies/{id}/controls",
+            get(control_register::policies::links::for_policy)
+                .post(control_register::policies::links::link)
+                .layer(DefaultBodyLimit::max(2 * 1024)),
+        )
+        .route(
+            "/program/policies/{id}/controls/{link_id}/unlink",
+            post(control_register::policies::links::unlink).layer(DefaultBodyLimit::max(2 * 1024)),
+        )
+        .route(
+            "/controls/{id}/policies",
+            get(control_register::policies::links::for_control),
         )
         .route(
             "/policy-acknowledgements",

@@ -23,6 +23,7 @@ use crate::{
 pub(crate) mod acknowledgements;
 pub(crate) mod comparison;
 pub(crate) mod governance;
+pub(crate) mod links;
 pub(crate) mod transitions;
 
 const REVISION_SELECT: &str = concat!("SELECT draft.policy_id::text AS policy_id,draft.revision,draft.title,draft.content,

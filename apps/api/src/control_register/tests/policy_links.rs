@@ -1,0 +1,668 @@
+use super::*;
+use crate::control_register::starter_controls::library::{self, EvidenceType, Library};
+
+const POLICIES: &str = "/api/program/policies";
+const REQUIRED: &str = "/api/program/policies/required";
+const PACKS: &str = "/api/framework-packs/shipped";
+const SOC2: (&str, &str) = ("aicpa-soc2-security", "2017");
+const ISO: (&str, &str) = ("iso-iec-27001", "2022");
+const GDPR: (&str, &str) = ("eu-gdpr", "2016-679");
+const CHANGE_APPROVAL: &str = "Independent approval of production changes";
+
+struct Setup {
+    pool: PgPool,
+    app: Router,
+    workspace: String,
+    operator: String,
+    approver: String,
+}
+
+async fn setup() -> Setup {
+    let pool = PgPool::connect(
+        &std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap(),
+    )
+    .await
+    .unwrap();
+    sqlx::migrate!().run(&pool).await.unwrap();
+    let app = crate::app(
+        AppState {
+            pool: pool.clone(),
+            evidence_store: None,
+            access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+            oidc: None,
+            github: None,
+        },
+        Path::new("unused"),
+    );
+    let workspace = access::random_token().unwrap();
+    let operator = sign_in(&pool, &app, &workspace, "operator", Role::Operator).await;
+    let approver = sign_in(&pool, &app, &workspace, "approver", Role::Operator).await;
+    Setup {
+        pool,
+        app,
+        workspace,
+        operator,
+        approver,
+    }
+}
+
+fn shipped() -> &'static Library {
+    match library::shipped() {
+        Ok(library) => library,
+        Err((status, _)) => panic!("{status}"),
+    }
+}
+
+/// Titles of starter entries whose evidence is a policy and that map to one of `packs`.
+fn policy_entries(packs: &[(&str, &str)]) -> Vec<&'static str> {
+    shipped()
+        .entries
+        .iter()
+        .filter(|entry| entry.evidence_type == EvidenceType::Policy)
+        .filter(|entry| {
+            packs
+                .iter()
+                .any(|(framework, edition)| !entry.codes(framework, edition).is_empty())
+        })
+        .map(|entry| entry.title.as_str())
+        .collect()
+}
+
+impl Setup {
+    fn actor(&self, member: &str, request: &str) -> Value {
+        json!({"workspaceId":self.workspace,"memberId":member,"requestId":request})
+    }
+
+    async fn set_active(&self, (framework, edition): (&str, &str), active: bool) {
+        let mut body = self.actor("operator", &format!("{framework}-{active}"));
+        body["active"] = json!(active);
+        let (status, response) = call(
+            &self.app,
+            &format!("{PACKS}/{framework}/{edition}/activation"),
+            Some(&self.operator),
+            Some(body),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{response}");
+    }
+
+    async fn adopt(&self, packs: &[(&str, &str)]) {
+        let entries: Vec<&str> = shipped()
+            .entries
+            .iter()
+            .filter(|entry| {
+                packs
+                    .iter()
+                    .any(|(framework, edition)| !entry.codes(framework, edition).is_empty())
+            })
+            .map(|entry| entry.id.as_str())
+            .collect();
+        let mut body = self.actor("operator", "adopt");
+        body["libraryVersion"] = json!(shipped().version);
+        body["packs"] = json!(
+            packs
+                .iter()
+                .map(|(framework, edition)| json!({"framework":framework,"edition":edition}))
+                .collect::<Vec<_>>()
+        );
+        body["entryIds"] = json!(entries);
+        body["ownerMemberId"] = json!("operator");
+        let (status, response) = call(
+            &self.app,
+            "/api/starter-controls/adoptions",
+            Some(&self.operator),
+            Some(body),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED, "{response}");
+    }
+
+    async fn control(&self, title: &str) -> String {
+        let id: i64 = sqlx::query_scalar(
+            "SELECT id FROM program_controls WHERE workspace_id = $1 AND title = $2",
+        )
+        .bind(&self.workspace)
+        .bind(title)
+        .fetch_one(&self.pool)
+        .await
+        .unwrap();
+        id.to_string()
+    }
+
+    async fn policy(&self, request: &str, title: &str) -> String {
+        let mut body = self.actor("operator", request);
+        body["title"] = json!(title);
+        body["content"] =
+            json!("Changes to production are approved by someone other than the author.");
+        let (status, created) = call(&self.app, POLICIES, Some(&self.operator), Some(body)).await;
+        assert_eq!(status, StatusCode::CREATED, "{created}");
+        created["revision"]["policyId"].as_str().unwrap().to_owned()
+    }
+
+    async fn approve(&self, policy: &str, revision: i32, request: &str) {
+        let today: String =
+            sqlx::query_scalar("SELECT ((statement_timestamp() AT TIME ZONE 'UTC')::date)::text")
+                .fetch_one(&self.pool)
+                .await
+                .unwrap();
+        let mut body = self.actor("approver", request);
+        body["decision"] = json!("approved");
+        body["reason"] = json!("Ready.");
+        body["effectiveFrom"] = json!(today);
+        let (status, approved) = call(
+            &self.app,
+            &format!("{POLICIES}/{policy}/revisions/{revision}/review"),
+            Some(&self.approver),
+            Some(body),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED, "{approved}");
+    }
+
+    async fn link(&self, policy: &str, request: &str, controls: &[&str]) -> (StatusCode, Value) {
+        let mut body = self.actor("operator", request);
+        body["controlIds"] = json!(controls);
+        call(
+            &self.app,
+            &format!("{POLICIES}/{policy}/controls"),
+            Some(&self.operator),
+            Some(body),
+        )
+        .await
+    }
+
+    async fn required(&self) -> Vec<Value> {
+        let (status, page) = call(&self.app, REQUIRED, Some(&self.operator), None).await;
+        assert_eq!(status, StatusCode::OK, "{page}");
+        assert!(page["nextAfter"].is_null());
+        page["required"].as_array().unwrap().clone()
+    }
+
+    async fn events(&self, kind: &str) -> i64 {
+        sqlx::query_scalar(
+            "SELECT count(*) FROM access_events WHERE workspace_id = $1 AND kind = $2",
+        )
+        .bind(&self.workspace)
+        .bind(kind)
+        .fetch_one(&self.pool)
+        .await
+        .unwrap()
+    }
+}
+
+fn row<'a>(rows: &'a [Value], title: &str) -> &'a Value {
+    rows.iter()
+        .find(|row| row["controlTitle"] == title)
+        .unwrap_or_else(|| panic!("no required row for {title}"))
+}
+
+fn titles(rows: &[Value]) -> Vec<String> {
+    let mut titles: Vec<String> = rows
+        .iter()
+        .map(|row| row["controlTitle"].as_str().unwrap().to_owned())
+        .collect();
+    titles.sort();
+    titles
+}
+
+fn sorted(titles: Vec<&str>) -> Vec<String> {
+    let mut titles: Vec<String> = titles.into_iter().map(str::to_owned).collect();
+    titles.sort();
+    titles
+}
+
+fn identifiers(requirements: &Value, framework: &str) -> Vec<String> {
+    requirements
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|requirement| requirement["framework"] == framework)
+        .map(|requirement| requirement["identifier"].as_str().unwrap().to_owned())
+        .collect()
+}
+
+async fn requirement_policies(
+    setup: &Setup,
+    (framework, edition): (&str, &str),
+    code: &str,
+) -> Vec<Value> {
+    let (status, view) = call(
+        &setup.app,
+        &format!("{PACKS}/{framework}/{edition}/requirements"),
+        Some(&setup.operator),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{view}");
+    view["requirements"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|requirement| requirement["identifier"] == code)
+        .unwrap()["policies"]
+        .as_array()
+        .unwrap()
+        .clone()
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn required_policies_list_policy_controls_and_links_show_state_and_keep_history() {
+    let setup = setup().await;
+    for pack in [SOC2, ISO, GDPR] {
+        setup.set_active(pack, true).await;
+    }
+    setup.adopt(&[SOC2, ISO, GDPR]).await;
+
+    let rows = setup.required().await;
+    assert_eq!(titles(&rows), sorted(policy_entries(&[SOC2, ISO, GDPR])));
+    for row in &rows {
+        assert_eq!(row["status"], "missing", "{row}");
+        assert!(row["policies"].as_array().unwrap().is_empty());
+        assert!(!row["requirements"].as_array().unwrap().is_empty());
+    }
+
+    let change = setup.control(CHANGE_APPROVAL).await;
+    let rules = setup.control("Access control rules").await;
+    let development = setup.control("Secure development practices").await;
+    let published = setup.policy("published", "Change management policy").await;
+    setup.approve(&published, 1, "approve-1").await;
+
+    let (status, linked) = setup
+        .link(&published, "link-change", &[&change, &rules])
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{linked}");
+    let links = linked["links"].as_array().unwrap();
+    assert_eq!(links.len(), 2);
+    assert!(
+        links
+            .iter()
+            .all(|link| link["policyRevision"] == 1 && link["controlRevision"] == 1)
+    );
+    assert_eq!(
+        setup
+            .link(&published, "link-change", &[&rules, &change])
+            .await,
+        (StatusCode::OK, linked.clone())
+    );
+    assert_eq!(
+        setup.link(&published, "link-change", &[&change]).await,
+        (StatusCode::CONFLICT, json!({"error":"request_id_reused"}))
+    );
+    assert_eq!(
+        setup.link(&published, "link-again", &[&change]).await,
+        (
+            StatusCode::CONFLICT,
+            json!({"error":"control_already_linked"})
+        )
+    );
+    assert_eq!(setup.events("policy_control_linked").await, 2);
+
+    let (status, on_control) = call(
+        &setup.app,
+        &format!("/api/controls/{change}/policies"),
+        Some(&setup.operator),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{on_control}");
+    let link = &on_control["links"][0];
+    assert_eq!(link["policy"]["policyId"], published.as_str());
+    assert_eq!(link["policy"]["state"], "in_force");
+    assert_eq!(link["policy"]["inForceRevision"], 1);
+    assert!(link["unlinkedAt"].is_null());
+    assert_eq!(
+        identifiers(&link["requirements"], SOC2.0),
+        ["CC5.2", "CC8.1"]
+    );
+    assert_eq!(identifiers(&link["requirements"], ISO.0), ["A.8.32"]);
+    for (pack, code) in [(SOC2, "CC8.1"), (ISO, "A.8.32")] {
+        let policies = requirement_policies(&setup, pack, code).await;
+        assert_eq!(policies.len(), 1, "{code}");
+        assert_eq!(policies[0]["policyId"], published.as_str());
+        assert_eq!(policies[0]["inForceRevision"], 1);
+    }
+    assert!(requirement_policies(&setup, ISO, "A.8.25").await.is_empty());
+
+    let rows = setup.required().await;
+    let access_rules = row(&rows, "Access control rules");
+    assert_eq!(access_rules["status"], "published");
+    assert_eq!(access_rules["policies"][0]["policy"]["inForceRevision"], 1);
+    assert!(
+        rows.iter()
+            .all(|row| row["controlTitle"] != CHANGE_APPROVAL)
+    );
+
+    let draft = setup.policy("draft", "Secure development policy").await;
+    let (status, linked_draft) = setup.link(&draft, "link-draft", &[&development]).await;
+    assert_eq!(status, StatusCode::CREATED, "{linked_draft}");
+    let rows = setup.required().await;
+    let secure = row(&rows, "Secure development practices");
+    assert_eq!(secure["status"], "missing");
+    assert_eq!(secure["policies"][0]["policy"]["state"], "draft");
+    assert!(secure["policies"][0]["policy"]["inForceRevision"].is_null());
+
+    let mut revise = setup.actor("operator", "revise");
+    revise["expectedRevision"] = json!(1);
+    revise["title"] = json!("Change management policy");
+    revise["content"] = json!("Every production change is approved by a second engineer.");
+    revise["changeClass"] = json!("material");
+    let (status, revised) = call(
+        &setup.app,
+        &format!("{POLICIES}/{published}/revisions"),
+        Some(&setup.operator),
+        Some(revise),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{revised}");
+    let rows = setup.required().await;
+    let kept = &row(&rows, "Access control rules")["policies"][0]["policy"];
+    assert_eq!(
+        (kept["state"].as_str(), kept["currentRevision"].as_i64()),
+        (Some("draft"), Some(2))
+    );
+    assert_eq!(kept["inForceRevision"], 1);
+    assert_eq!(row(&rows, "Access control rules")["status"], "published");
+    setup.approve(&published, 2, "approve-2").await;
+    let rows = setup.required().await;
+    assert_eq!(
+        row(&rows, "Access control rules")["policies"][0]["policy"]["inForceRevision"],
+        2
+    );
+
+    let rules_link = links
+        .iter()
+        .find(|link| link["controlId"] == rules.as_str())
+        .unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let unlink_path = format!("{POLICIES}/{published}/controls/{rules_link}/unlink");
+    let (status, ended) = call(
+        &setup.app,
+        &unlink_path,
+        Some(&setup.operator),
+        Some(setup.actor("operator", "unlink")),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{ended}");
+    assert!(ended["link"]["unlinkedAt"].is_string());
+    assert_eq!(ended["link"]["unlinkedBy"]["id"], "operator");
+    assert_eq!(
+        call(
+            &setup.app,
+            &unlink_path,
+            Some(&setup.operator),
+            Some(setup.actor("operator", "unlink"))
+        )
+        .await,
+        (StatusCode::OK, ended.clone())
+    );
+    assert_eq!(
+        call(
+            &setup.app,
+            &unlink_path,
+            Some(&setup.operator),
+            Some(setup.actor("operator", "unlink-again"))
+        )
+        .await,
+        (StatusCode::CONFLICT, json!({"error":"link_already_ended"}))
+    );
+    assert_eq!(setup.events("policy_control_unlinked").await, 1);
+    let rows = setup.required().await;
+    assert_eq!(row(&rows, "Access control rules")["status"], "missing");
+    assert!(
+        row(&rows, "Access control rules")["policies"]
+            .as_array()
+            .unwrap()
+            .is_empty()
+    );
+    let (status, history) = call(
+        &setup.app,
+        &format!("{POLICIES}/{published}/controls"),
+        Some(&setup.operator),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{history}");
+    let history = history["links"].as_array().unwrap();
+    assert_eq!(history.len(), 2);
+    let earlier = history
+        .iter()
+        .find(|link| link["id"] == rules_link.as_str())
+        .unwrap();
+    assert!(earlier["unlinkedAt"].is_string());
+    assert_eq!(earlier["controlTitle"], "Access control rules");
+    let (status, relinked) = setup.link(&published, "relink", &[&rules]).await;
+    assert_eq!(status, StatusCode::CREATED, "{relinked}");
+    assert_eq!(relinked["links"][0]["policyRevision"], 2);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn deactivating_a_framework_hides_its_rows_and_keeps_the_links() {
+    let setup = setup().await;
+    setup.set_active(GDPR, true).await;
+    setup.adopt(&[GDPR]).await;
+    let expected = sorted(policy_entries(&[GDPR]));
+    assert!(!expected.is_empty());
+    assert_eq!(titles(&setup.required().await), expected);
+    let notice = setup.control("Privacy notices").await;
+    let policy = setup.policy("privacy", "Privacy notice policy").await;
+    let (status, linked) = setup.link(&policy, "link", &[&notice]).await;
+    assert_eq!(status, StatusCode::CREATED, "{linked}");
+    assert!(!identifiers(&linked["links"][0]["requirements"], GDPR.0).is_empty());
+
+    setup.set_active(GDPR, false).await;
+    assert!(setup.required().await.is_empty());
+    let (status, kept) = call(
+        &setup.app,
+        &format!("{POLICIES}/{policy}/controls"),
+        Some(&setup.operator),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{kept}");
+    assert!(kept["links"][0]["unlinkedAt"].is_null());
+    assert!(
+        kept["links"][0]["requirements"]
+            .as_array()
+            .unwrap()
+            .is_empty()
+    );
+
+    setup.set_active(GDPR, true).await;
+    let rows = setup.required().await;
+    assert_eq!(titles(&rows), expected);
+    assert_eq!(
+        row(&rows, "Privacy notices")["policies"][0]["policy"]["policyId"],
+        policy.as_str()
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn only_operators_of_the_workspace_read_or_change_policy_links() {
+    let setup = setup().await;
+    let reviewer = sign_in(
+        &setup.pool,
+        &setup.app,
+        &setup.workspace,
+        "reviewer",
+        Role::Reviewer,
+    )
+    .await;
+    let tester = sign_in(
+        &setup.pool,
+        &setup.app,
+        &setup.workspace,
+        "tester",
+        Role::Tester,
+    )
+    .await;
+    let participant = sign_in(
+        &setup.pool,
+        &setup.app,
+        &setup.workspace,
+        "staff",
+        Role::Participant,
+    )
+    .await;
+    let elsewhere = access::random_token().unwrap();
+    let foreign = sign_in(
+        &setup.pool,
+        &setup.app,
+        &elsewhere,
+        "operator",
+        Role::Operator,
+    )
+    .await;
+    setup.set_active(SOC2, true).await;
+    setup.adopt(&[SOC2]).await;
+    let control = setup.control(CHANGE_APPROVAL).await;
+    let policy = setup.policy("policy", "Change management policy").await;
+    let (status, linked) = setup.link(&policy, "link", &[&control]).await;
+    assert_eq!(status, StatusCode::CREATED, "{linked}");
+    let link = linked["links"][0]["id"].as_str().unwrap().to_owned();
+
+    let reads = [
+        REQUIRED.to_owned(),
+        format!("{POLICIES}/{policy}/controls"),
+        format!("/api/controls/{control}/policies"),
+    ];
+    let hidden = (StatusCode::NOT_FOUND, json!({"error":"not_found"}));
+    for path in &reads {
+        assert_eq!(
+            call(&setup.app, path, None, None).await,
+            (
+                StatusCode::UNAUTHORIZED,
+                json!({"error":"sign_in_required"})
+            )
+        );
+    }
+    let link_path = format!("{POLICIES}/{policy}/controls");
+    let unlink_path = format!("{POLICIES}/{policy}/controls/{link}/unlink");
+    for (member, cookie) in [
+        ("reviewer", &reviewer),
+        ("tester", &tester),
+        ("staff", &participant),
+    ] {
+        for path in &reads {
+            assert_eq!(
+                call(&setup.app, path, Some(cookie), None).await,
+                hidden,
+                "{member} {path}"
+            );
+        }
+        let mut body = setup.actor(member, "denied");
+        body["controlIds"] = json!([control]);
+        assert_eq!(
+            call(&setup.app, &link_path, Some(cookie), Some(body)).await,
+            hidden
+        );
+        assert_eq!(
+            call(
+                &setup.app,
+                &unlink_path,
+                Some(cookie),
+                Some(setup.actor(member, "denied"))
+            )
+            .await,
+            hidden
+        );
+    }
+    for path in &reads[1..] {
+        assert_eq!(
+            call(&setup.app, path, Some(&foreign), None).await,
+            hidden,
+            "{path}"
+        );
+    }
+    let (status, empty) = call(&setup.app, REQUIRED, Some(&foreign), None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(empty["required"].as_array().unwrap().is_empty());
+    let foreign_actor =
+        json!({"workspaceId":elsewhere,"memberId":"operator","requestId":"foreign"});
+    let mut foreign_link = foreign_actor.clone();
+    foreign_link["controlIds"] = json!([control]);
+    assert_eq!(
+        call(&setup.app, &link_path, Some(&foreign), Some(foreign_link)).await,
+        hidden
+    );
+    assert_eq!(
+        call(
+            &setup.app,
+            &unlink_path,
+            Some(&foreign),
+            Some(foreign_actor)
+        )
+        .await,
+        hidden
+    );
+    let foreign_policy = {
+        let (status, created) = call(
+            &setup.app,
+            POLICIES,
+            Some(&foreign),
+            Some(
+                json!({"workspaceId":elsewhere,"memberId":"operator","requestId":"own",
+                "title":"Northwind access policy","content":"Access is reviewed quarterly."}),
+            ),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED, "{created}");
+        created["revision"]["policyId"].as_str().unwrap().to_owned()
+    };
+    let mut other_control =
+        json!({"workspaceId":elsewhere,"memberId":"operator","requestId":"other-control"});
+    other_control["controlIds"] = json!([control]);
+    assert_eq!(
+        call(
+            &setup.app,
+            &format!("{POLICIES}/{foreign_policy}/controls"),
+            Some(&foreign),
+            Some(other_control)
+        )
+        .await,
+        hidden
+    );
+
+    let mut wrong_member = setup.actor("approver", "wrong-member");
+    wrong_member["controlIds"] = json!([control]);
+    assert_eq!(
+        call(
+            &setup.app,
+            &link_path,
+            Some(&setup.operator),
+            Some(wrong_member)
+        )
+        .await,
+        (
+            StatusCode::FORBIDDEN,
+            json!({"error":"session_binding_mismatch"})
+        )
+    );
+    for controls in [
+        json!([]),
+        json!([control, control]),
+        json!(["0"]),
+        json!(["x"]),
+    ] {
+        let mut invalid = setup.actor("operator", "invalid");
+        invalid["controlIds"] = controls;
+        assert_eq!(
+            call(&setup.app, &link_path, Some(&setup.operator), Some(invalid)).await,
+            (StatusCode::BAD_REQUEST, json!({"error":"invalid_request"}))
+        );
+    }
+    let (status, page) = call(
+        &setup.app,
+        &format!("{REQUIRED}?after=x"),
+        Some(&setup.operator),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{page}");
+    assert_eq!(setup.events("policy_control_linked").await, 1);
+    assert_eq!(setup.events("policy_control_unlinked").await, 0);
+}

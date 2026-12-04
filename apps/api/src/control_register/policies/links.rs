@@ -1,0 +1,886 @@
+//! Links between policies and the controls they support, and the required-policy list built
+//! from them. A link names a policy and a control; requirements follow through the control's
+//! framework mappings. Unlinking ends a link and keeps it as history. A link never changes a
+//! control's evidence or readiness.
+
+use std::collections::{BTreeSet, HashMap};
+
+use axum::{
+    Json,
+    extract::{
+        Path, Query, State,
+        rejection::{JsonRejection, QueryRejection},
+    },
+    http::{HeaderMap, StatusCode},
+};
+use chrono::{DateTime, NaiveDate, Utc};
+use serde::{Deserialize, Serialize};
+use sqlx::{FromRow, PgConnection};
+use utoipa::ToSchema;
+
+use super::{
+    PolicyLifecycleState, PolicySummary, SUMMARY_SELECT, bind_actor, conflict, require_policy,
+};
+use crate::{
+    ApiError, ApiFailure, AppState,
+    access::{self, Member},
+    control_register::{
+        ControlQuery, PAGE_SIZE, current_control_definitions,
+        evidence_schedule::{CadenceFilter, EvidenceCadence},
+        invalid, operator, positive_id,
+        revisions::{current_revision, require_control},
+    },
+    people::{PersonRef, person_sql},
+};
+
+/// SQL predicate: the framework pack aliased `p` is active in its workspace.
+const PACK_ACTIVE: &str = "COALESCE((SELECT a.active FROM framework_pack_activations a
+         WHERE (a.workspace_id, a.pack_id) = (p.workspace_id, p.id)
+         ORDER BY a.id DESC LIMIT 1), false)";
+
+const LINK_SELECT: &str = concat!(
+    "SELECT link.id, link.policy_id, link.control_id, link.policy_revision, link.control_revision,
+        link.linked_at, link.linked_by_member_id, ",
+    person_sql!("link.workspace_id", "link.linked_by_member_id"),
+    " AS linked_by,
+        link.unlinked_at, link.unlinked_by_member_id, ",
+    person_sql!("link.workspace_id", "link.unlinked_by_member_id"),
+    " AS unlinked_by,
+        COALESCE(latest.definition->>'title', c.title) AS control_title
+     FROM program_policy_control_links link
+     JOIN program_controls c ON (c.workspace_id, c.id) = (link.workspace_id, link.control_id)
+     LEFT JOIN LATERAL (
+         SELECT r.definition FROM program_control_revisions r
+         WHERE (r.workspace_id, r.control_id) = (c.workspace_id, c.id)
+         ORDER BY r.revision DESC LIMIT 1
+     ) latest ON TRUE
+     WHERE link.workspace_id = $1"
+);
+
+/// Where a policy stands today, from its latest revision and the revision in force.
+#[derive(Clone, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct PolicyStanding {
+    policy_id: String,
+    title: String,
+    /// State of the latest revision.
+    state: PolicyLifecycleState,
+    current_revision: i32,
+    /// The latest published revision whose effective date has arrived.
+    #[schema(required = true)]
+    in_force_revision: Option<i32>,
+    #[schema(required = true)]
+    next_review_on: Option<NaiveDate>,
+    /// True from the day after the next review date (UTC) while a revision is in force.
+    review_due: bool,
+}
+
+impl From<PolicySummary> for PolicyStanding {
+    fn from(summary: PolicySummary) -> Self {
+        Self {
+            policy_id: summary.id,
+            title: summary.title,
+            state: summary.current_state,
+            current_revision: summary.current_revision,
+            in_force_revision: summary.in_force_revision,
+            next_review_on: summary.next_review_on,
+            review_due: summary.review_due,
+        }
+    }
+}
+
+/// A requirement of an active framework that a control is mapped to.
+#[derive(Clone, FromRow, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct LinkedRequirement {
+    #[serde(skip)]
+    control_id: i64,
+    framework: String,
+    edition: String,
+    pack_name: String,
+    identifier: String,
+    title: String,
+}
+
+#[derive(FromRow)]
+struct LinkRow {
+    id: i64,
+    policy_id: i64,
+    control_id: i64,
+    policy_revision: i32,
+    control_revision: i32,
+    linked_at: DateTime<Utc>,
+    linked_by_member_id: String,
+    #[sqlx(json)]
+    linked_by: PersonRef,
+    unlinked_at: Option<DateTime<Utc>>,
+    unlinked_by_member_id: Option<String>,
+    #[sqlx(json(nullable))]
+    unlinked_by: Option<PersonRef>,
+    control_title: String,
+}
+
+/// A link between a policy and a control, current or ended.
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct PolicyControlLink {
+    id: String,
+    policy: PolicyStanding,
+    control_id: String,
+    control_title: String,
+    /// The policy's latest revision when the link was recorded.
+    policy_revision: i32,
+    /// The control's current revision when the link was recorded.
+    control_revision: i32,
+    linked_at: DateTime<Utc>,
+    linked_by_member_id: String,
+    linked_by: PersonRef,
+    /// Set once the link is ended; the link is kept as history.
+    #[schema(required = true)]
+    unlinked_at: Option<DateTime<Utc>>,
+    #[schema(required = true)]
+    unlinked_by_member_id: Option<String>,
+    #[schema(required = true)]
+    unlinked_by: Option<PersonRef>,
+    /// Requirements of active frameworks the control is mapped to.
+    requirements: Vec<LinkedRequirement>,
+}
+
+/// Whether a required policy has a linked revision in force.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum RequiredPolicyStatus {
+    /// No linked policy has a revision in force.
+    Missing,
+    /// A linked policy has a revision in force that is not due for review.
+    Published,
+    /// Every linked policy in force is past its next review date.
+    DueForReview,
+}
+
+/// The one rule for a required-policy row: published when a linked policy has a revision in
+/// force and is not due for review, due for review when every linked policy in force is due,
+/// missing otherwise. A draft, a revision in review or an approved revision not yet effective
+/// never counts as in force.
+fn status_of(policies: &[PolicyStanding]) -> RequiredPolicyStatus {
+    let in_force = policies
+        .iter()
+        .filter(|policy| policy.in_force_revision.is_some());
+    let mut status = RequiredPolicyStatus::Missing;
+    for policy in in_force {
+        if !policy.review_due {
+            return RequiredPolicyStatus::Published;
+        }
+        status = RequiredPolicyStatus::DueForReview;
+    }
+    status
+}
+
+/// Order of linked policies on a row: the one the status comes from first.
+fn standing_rank(policy: &PolicyStanding) -> u8 {
+    match (policy.in_force_revision, policy.review_due) {
+        (Some(_), false) => 0,
+        (Some(_), true) => 1,
+        (None, _) => 2,
+    }
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct RequiredPolicyLink {
+    link_id: String,
+    linked_at: DateTime<Utc>,
+    linked_by_member_id: String,
+    linked_by: PersonRef,
+    policy: PolicyStanding,
+}
+
+/// A control whose evidence is a policy and which is mapped to an active framework.
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct RequiredPolicy {
+    control_id: String,
+    control_title: String,
+    control_revision: i32,
+    /// Requirements of active frameworks the control is mapped to.
+    requirements: Vec<LinkedRequirement>,
+    status: RequiredPolicyStatus,
+    /// Current links; the policy the status comes from is first.
+    policies: Vec<RequiredPolicyLink>,
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct RequiredPolicyPage {
+    access: Member,
+    required: Vec<RequiredPolicy>,
+    #[schema(required = true)]
+    next_after: Option<String>,
+}
+
+#[derive(Deserialize)]
+pub(crate) struct RequiredQuery {
+    after: Option<String>,
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct PolicyControlLinkPage {
+    access: Member,
+    /// Current and ended links, newest first.
+    links: Vec<PolicyControlLink>,
+    #[schema(required = true)]
+    next_before: Option<String>,
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct LinkPolicyControls {
+    workspace_id: String,
+    member_id: String,
+    request_id: String,
+    /// Controls to link, none of them already linked to the policy; at most 30.
+    control_ids: Vec<String>,
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct UnlinkPolicyControl {
+    workspace_id: String,
+    member_id: String,
+    request_id: String,
+}
+
+#[derive(Serialize, ToSchema)]
+pub(crate) struct PolicyControlLinksResponse {
+    access: Member,
+    links: Vec<PolicyControlLink>,
+}
+
+#[derive(Serialize, ToSchema)]
+pub(crate) struct PolicyControlLinkResponse {
+    access: Member,
+    link: PolicyControlLink,
+}
+
+#[utoipa::path(
+    get, path="/api/program/policies/required", operation_id="listRequiredPolicies",
+    params(("after"=Option<String>,Query,description="Use nextAfter from the preceding page")),
+    responses(
+        (status=200,description="Up to 30 controls whose evidence is a policy and which are mapped to an active framework, oldest first, with their linked policies",body=RequiredPolicyPage),
+        (status=400,description="Invalid cursor",body=ApiError),
+        (status=401,description="Sign-in required",body=ApiError),
+        (status=404,description="Policies unavailable in this scope",body=ApiError),
+        (status=500,description="Required policies could not be read",body=ApiError)
+    )
+)]
+pub(crate) async fn required(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    query: Result<Query<RequiredQuery>, QueryRejection>,
+) -> Result<Json<RequiredPolicyPage>, ApiFailure> {
+    let (mut tx, member) = operator(&state, &headers, false).await?;
+    let Query(query) = query.map_err(|_| invalid())?;
+    let after = query.after.as_deref().map(positive_id).transpose()?;
+    let mut controls = sqlx::query_as::<_, (i64, i32, String)>(&format!(
+        "SELECT c.id, c.revision, c.definition->>'title'
+         FROM ({definitions}) c
+         WHERE c.definition->>'evidenceCadence' = $4
+           AND ($2::bigint IS NULL OR c.id > $2)
+           AND EXISTS (
+               SELECT 1 FROM framework_requirement_mappings m
+               JOIN framework_pack_requirements r ON (r.workspace_id, r.id) = (m.workspace_id, m.requirement_id)
+               JOIN framework_packs p ON (p.workspace_id, p.id) = (r.workspace_id, r.pack_id)
+               WHERE (m.workspace_id, m.control_id) = ($1, c.id) AND {PACK_ACTIVE}
+           )
+         ORDER BY c.id LIMIT $3",
+        definitions = current_control_definitions(),
+    ))
+    .bind(&member.workspace_id)
+    .bind(after)
+    .bind((PAGE_SIZE + 1) as i64)
+    .bind(CadenceFilter::Is(EvidenceCadence::Policy).as_str())
+    .fetch_all(&mut *tx)
+    .await
+    .map_err(access::unavailable)?;
+    let next_after = if controls.len() > PAGE_SIZE {
+        controls.truncate(PAGE_SIZE);
+        controls.last().map(|(id, _, _)| id.to_string())
+    } else {
+        None
+    };
+    let ids: Vec<i64> = controls.iter().map(|(id, _, _)| *id).collect();
+    let mut requirements = requirements_of(&mut tx, &member, &ids).await?;
+    let links = sqlx::query_as::<_, LinkRow>(&format!(
+        "{LINK_SELECT} AND link.control_id = ANY($2) AND link.unlinked_at IS NULL ORDER BY link.id"
+    ))
+    .bind(&member.workspace_id)
+    .bind(&ids)
+    .fetch_all(&mut *tx)
+    .await
+    .map_err(access::unavailable)?;
+    let standings = standings(&mut tx, &member, links.iter().map(|link| link.policy_id)).await?;
+    tx.commit().await.map_err(access::unavailable)?;
+
+    let mut linked: HashMap<i64, Vec<RequiredPolicyLink>> = HashMap::new();
+    for link in links {
+        let Some(policy) = standings.get(&link.policy_id) else {
+            continue;
+        };
+        linked
+            .entry(link.control_id)
+            .or_default()
+            .push(RequiredPolicyLink {
+                link_id: link.id.to_string(),
+                linked_at: link.linked_at,
+                linked_by_member_id: link.linked_by_member_id,
+                linked_by: link.linked_by,
+                policy: policy.clone(),
+            });
+    }
+    let required = controls
+        .into_iter()
+        .map(|(id, revision, title)| {
+            let mut policies = linked.remove(&id).unwrap_or_default();
+            policies.sort_by_key(|link| standing_rank(&link.policy));
+            let status = status_of(
+                &policies
+                    .iter()
+                    .map(|link| link.policy.clone())
+                    .collect::<Vec<_>>(),
+            );
+            RequiredPolicy {
+                control_id: id.to_string(),
+                control_title: title,
+                control_revision: revision,
+                requirements: requirements.remove(&id).unwrap_or_default(),
+                status,
+                policies,
+            }
+        })
+        .collect();
+    Ok(Json(RequiredPolicyPage {
+        access: member,
+        required,
+        next_after,
+    }))
+}
+
+#[utoipa::path(
+    get, path="/api/program/policies/{id}/controls", operation_id="listProgramPolicyControls",
+    params(("id"=String,Path,description="Policy ID"),("before"=Option<String>,Query,description="Use nextBefore from the preceding page")),
+    responses(
+        (status=200,description="Up to 30 links of the policy to controls, current and ended, newest first, with each control's requirements",body=PolicyControlLinkPage),
+        (status=400,description="Invalid policy ID or cursor",body=ApiError),
+        (status=401,description="Sign-in required",body=ApiError),
+        (status=404,description="Policy unavailable in this scope",body=ApiError),
+        (status=500,description="Policy links could not be read",body=ApiError)
+    )
+)]
+pub(crate) async fn for_policy(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+    query: Result<Query<ControlQuery>, QueryRejection>,
+) -> Result<Json<PolicyControlLinkPage>, ApiFailure> {
+    let (mut tx, member) = operator(&state, &headers, false).await?;
+    let id = positive_id(&id)?;
+    let Query(query) = query.map_err(|_| invalid())?;
+    let before = query.before.as_deref().map(positive_id).transpose()?;
+    require_policy(&mut tx, &member, id, false).await?;
+    let page = link_page(&mut tx, &member, "link.policy_id", id, before).await?;
+    tx.commit().await.map_err(access::unavailable)?;
+    Ok(Json(page.into_page(member)))
+}
+
+#[utoipa::path(
+    get, path="/api/controls/{id}/policies", operation_id="listControlPolicies",
+    params(("id"=String,Path,description="Control ID"),("before"=Option<String>,Query,description="Use nextBefore from the preceding page")),
+    responses(
+        (status=200,description="Up to 30 links of policies to the control, current and ended, newest first",body=PolicyControlLinkPage),
+        (status=400,description="Invalid control ID or cursor",body=ApiError),
+        (status=401,description="Sign-in required",body=ApiError),
+        (status=404,description="Control unavailable in this scope",body=ApiError),
+        (status=500,description="Control policies could not be read",body=ApiError)
+    )
+)]
+pub(crate) async fn for_control(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+    query: Result<Query<ControlQuery>, QueryRejection>,
+) -> Result<Json<PolicyControlLinkPage>, ApiFailure> {
+    let (mut tx, member) = operator(&state, &headers, false).await?;
+    let id = positive_id(&id)?;
+    let Query(query) = query.map_err(|_| invalid())?;
+    let before = query.before.as_deref().map(positive_id).transpose()?;
+    require_control(&mut tx, &member, id, false).await?;
+    let page = link_page(&mut tx, &member, "link.control_id", id, before).await?;
+    tx.commit().await.map_err(access::unavailable)?;
+    Ok(Json(page.into_page(member)))
+}
+
+#[utoipa::path(
+    post, path="/api/program/policies/{id}/controls", operation_id="linkProgramPolicyControls",
+    params(("id"=String,Path,description="Policy ID")),request_body=LinkPolicyControls,
+    responses(
+        (status=200,description="The links recorded for an exact retry",body=PolicyControlLinksResponse),
+        (status=201,description="Links recorded against the policy's latest revision and each control's current revision",body=PolicyControlLinksResponse),
+        (status=400,description="Invalid input",body=ApiError),
+        (status=401,description="Sign-in required",body=ApiError),
+        (status=403,description="Origin or actor binding refused",body=ApiError),
+        (status=404,description="Policy or a control unavailable in this scope",body=ApiError),
+        (status=409,description="Retired policy, a control already linked, or request ID reused",body=ApiError),
+        (status=500,description="Links could not be recorded",body=ApiError)
+    )
+)]
+pub(crate) async fn link(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+    payload: Result<Json<LinkPolicyControls>, JsonRejection>,
+) -> Result<(StatusCode, Json<PolicyControlLinksResponse>), ApiFailure> {
+    let (mut tx, member) = operator(&state, &headers, true).await?;
+    let id = positive_id(&id)?;
+    let Json(input) = payload.map_err(|_| invalid())?;
+    bind_actor(
+        &member,
+        &input.workspace_id,
+        &input.member_id,
+        &input.request_id,
+    )?;
+    let controls = input
+        .control_ids
+        .iter()
+        .map(|control| positive_id(control))
+        .collect::<Result<BTreeSet<i64>, _>>()?;
+    if controls.is_empty()
+        || controls.len() != input.control_ids.len()
+        || controls.len() > PAGE_SIZE
+    {
+        return Err(invalid());
+    }
+    require_policy(&mut tx, &member, id, true).await?;
+    let replay = sqlx::query_as::<_, LinkRow>(&format!(
+        "{LINK_SELECT} AND link.linked_by_member_id = $2 AND link.request_id = $3 ORDER BY link.id"
+    ))
+    .bind(&member.workspace_id)
+    .bind(&member.member_id)
+    .bind(&input.request_id)
+    .fetch_all(&mut *tx)
+    .await
+    .map_err(access::unavailable)?;
+    if !replay.is_empty() {
+        let recorded: BTreeSet<i64> = replay.iter().map(|link| link.control_id).collect();
+        if replay.iter().any(|link| link.policy_id != id) || recorded != controls {
+            return Err(conflict("request_id_reused"));
+        }
+        let links = assemble(&mut tx, &member, replay).await?;
+        tx.commit().await.map_err(access::unavailable)?;
+        return Ok((
+            StatusCode::OK,
+            Json(PolicyControlLinksResponse {
+                access: member,
+                links,
+            }),
+        ));
+    }
+    let policy_revision = head_revision(&mut tx, &member, id).await?;
+    let ids: Vec<i64> = controls.iter().copied().collect();
+    let mut revisions = Vec::with_capacity(ids.len());
+    for control in &ids {
+        require_control(&mut tx, &member, *control, true).await?;
+        revisions.push(current_revision(&mut tx, &member, *control).await?);
+    }
+    let already = sqlx::query_scalar::<_, bool>(
+        "SELECT EXISTS (SELECT 1 FROM program_policy_control_links
+         WHERE workspace_id = $1 AND policy_id = $2 AND control_id = ANY($3) AND unlinked_at IS NULL)",
+    )
+    .bind(&member.workspace_id)
+    .bind(id)
+    .bind(&ids)
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(access::unavailable)?;
+    if already {
+        return Err(conflict("control_already_linked"));
+    }
+    sqlx::query(
+        "INSERT INTO program_policy_control_links
+            (workspace_id, policy_id, control_id, policy_revision, control_revision, linked_by_member_id, request_id)
+         SELECT $1, $2, control, $3, revision, $4, $5
+         FROM UNNEST($6::bigint[], $7::integer[]) AS chosen (control, revision)",
+    )
+    .bind(&member.workspace_id)
+    .bind(id)
+    .bind(policy_revision)
+    .bind(&member.member_id)
+    .bind(&input.request_id)
+    .bind(&ids)
+    .bind(&revisions)
+    .execute(&mut *tx)
+    .await
+    .map_err(access::unavailable)?;
+    for _ in &ids {
+        super::record_event(
+            &mut tx,
+            &member,
+            id,
+            policy_revision,
+            "policy_control_linked",
+        )
+        .await?;
+    }
+    let created = sqlx::query_as::<_, LinkRow>(&format!(
+        "{LINK_SELECT} AND link.linked_by_member_id = $2 AND link.request_id = $3 ORDER BY link.id"
+    ))
+    .bind(&member.workspace_id)
+    .bind(&member.member_id)
+    .bind(&input.request_id)
+    .fetch_all(&mut *tx)
+    .await
+    .map_err(access::unavailable)?;
+    let links = assemble(&mut tx, &member, created).await?;
+    tx.commit().await.map_err(access::unavailable)?;
+    Ok((
+        StatusCode::CREATED,
+        Json(PolicyControlLinksResponse {
+            access: member,
+            links,
+        }),
+    ))
+}
+
+#[utoipa::path(
+    post, path="/api/program/policies/{id}/controls/{link_id}/unlink", operation_id="unlinkProgramPolicyControl",
+    params(("id"=String,Path,description="Policy ID"),("link_id"=String,Path,description="Link ID")),request_body=UnlinkPolicyControl,
+    responses(
+        (status=200,description="The link is ended and kept as history",body=PolicyControlLinkResponse),
+        (status=400,description="Invalid input",body=ApiError),
+        (status=401,description="Sign-in required",body=ApiError),
+        (status=403,description="Origin or actor binding refused",body=ApiError),
+        (status=404,description="Policy or link unavailable in this scope",body=ApiError),
+        (status=409,description="Retired policy, link already ended, or request ID reused",body=ApiError),
+        (status=500,description="The link could not be ended",body=ApiError)
+    )
+)]
+pub(crate) async fn unlink(
+    State(state): State<AppState>,
+    Path((id, link_id)): Path<(String, String)>,
+    headers: HeaderMap,
+    payload: Result<Json<UnlinkPolicyControl>, JsonRejection>,
+) -> Result<Json<PolicyControlLinkResponse>, ApiFailure> {
+    let (mut tx, member) = operator(&state, &headers, true).await?;
+    let id = positive_id(&id)?;
+    let link_id = positive_id(&link_id)?;
+    let Json(input) = payload.map_err(|_| invalid())?;
+    bind_actor(
+        &member,
+        &input.workspace_id,
+        &input.member_id,
+        &input.request_id,
+    )?;
+    require_policy(&mut tx, &member, id, true).await?;
+    let ended = sqlx::query_as::<_, (Option<String>, Option<String>)>(
+        "SELECT unlinked_by_member_id, unlink_request_id FROM program_policy_control_links
+         WHERE workspace_id = $1 AND policy_id = $2 AND id = $3 FOR UPDATE",
+    )
+    .bind(&member.workspace_id)
+    .bind(id)
+    .bind(link_id)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(access::unavailable)?
+    .ok_or_else(crate::control_register::not_found)?;
+    match ended {
+        (Some(by), Some(request)) => {
+            if by != member.member_id || request != input.request_id {
+                return Err(conflict("link_already_ended"));
+            }
+        }
+        _ => {
+            let reused = sqlx::query_scalar::<_, bool>(
+                "SELECT EXISTS (SELECT 1 FROM program_policy_control_links
+                 WHERE workspace_id = $1 AND unlinked_by_member_id = $2 AND unlink_request_id = $3)",
+            )
+            .bind(&member.workspace_id)
+            .bind(&member.member_id)
+            .bind(&input.request_id)
+            .fetch_one(&mut *tx)
+            .await
+            .map_err(access::unavailable)?;
+            if reused {
+                return Err(conflict("request_id_reused"));
+            }
+            sqlx::query(
+                "UPDATE program_policy_control_links
+                 SET unlinked_at = statement_timestamp(), unlinked_by_member_id = $3, unlink_request_id = $4
+                 WHERE workspace_id = $1 AND id = $2",
+            )
+            .bind(&member.workspace_id)
+            .bind(link_id)
+            .bind(&member.member_id)
+            .bind(&input.request_id)
+            .execute(&mut *tx)
+            .await
+            .map_err(access::unavailable)?;
+            let revision = head_revision(&mut tx, &member, id).await?;
+            super::record_event(&mut tx, &member, id, revision, "policy_control_unlinked").await?;
+        }
+    }
+    let row = sqlx::query_as::<_, LinkRow>(&format!("{LINK_SELECT} AND link.id = $2"))
+        .bind(&member.workspace_id)
+        .bind(link_id)
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(access::unavailable)?;
+    let link = assemble(&mut tx, &member, vec![row])
+        .await?
+        .pop()
+        .ok_or_else(|| access::unavailable(sqlx::Error::RowNotFound))?;
+    tx.commit().await.map_err(access::unavailable)?;
+    Ok(Json(PolicyControlLinkResponse {
+        access: member,
+        link,
+    }))
+}
+
+/// Policies currently linked to the controls mapped to each requirement of a pack, by
+/// requirement row ID, each policy once.
+pub(crate) async fn for_requirements(
+    connection: &mut PgConnection,
+    member: &Member,
+    pack: i64,
+) -> Result<HashMap<i64, Vec<PolicyStanding>>, ApiFailure> {
+    let pairs = sqlx::query_as::<_, (i64, i64)>(
+        "SELECT DISTINCT m.requirement_id, link.policy_id
+         FROM framework_requirement_mappings m
+         JOIN framework_pack_requirements r ON (r.workspace_id, r.id) = (m.workspace_id, m.requirement_id)
+         JOIN program_policy_control_links link
+           ON (link.workspace_id, link.control_id) = (m.workspace_id, m.control_id) AND link.unlinked_at IS NULL
+         WHERE m.workspace_id = $1 AND r.pack_id = $2
+         ORDER BY m.requirement_id, link.policy_id",
+    )
+    .bind(&member.workspace_id)
+    .bind(pack)
+    .fetch_all(&mut *connection)
+    .await
+    .map_err(access::unavailable)?;
+    let standings = standings(connection, member, pairs.iter().map(|(_, policy)| *policy)).await?;
+    let mut by_requirement: HashMap<i64, Vec<PolicyStanding>> = HashMap::new();
+    for (requirement, policy) in pairs {
+        if let Some(standing) = standings.get(&policy) {
+            by_requirement
+                .entry(requirement)
+                .or_default()
+                .push(standing.clone());
+        }
+    }
+    Ok(by_requirement)
+}
+
+struct LinkPage {
+    links: Vec<PolicyControlLink>,
+    next_before: Option<String>,
+}
+
+impl LinkPage {
+    fn into_page(self, access: Member) -> PolicyControlLinkPage {
+        PolicyControlLinkPage {
+            access,
+            links: self.links,
+            next_before: self.next_before,
+        }
+    }
+}
+
+async fn link_page(
+    connection: &mut PgConnection,
+    member: &Member,
+    column: &'static str,
+    id: i64,
+    before: Option<i64>,
+) -> Result<LinkPage, ApiFailure> {
+    let mut rows = sqlx::query_as::<_, LinkRow>(&format!(
+        "{LINK_SELECT} AND {column} = $2 AND ($3::bigint IS NULL OR link.id < $3)
+         ORDER BY link.id DESC LIMIT $4"
+    ))
+    .bind(&member.workspace_id)
+    .bind(id)
+    .bind(before)
+    .bind((PAGE_SIZE + 1) as i64)
+    .fetch_all(&mut *connection)
+    .await
+    .map_err(access::unavailable)?;
+    let next_before = if rows.len() > PAGE_SIZE {
+        rows.truncate(PAGE_SIZE);
+        rows.last().map(|link| link.id.to_string())
+    } else {
+        None
+    };
+    Ok(LinkPage {
+        links: assemble(connection, member, rows).await?,
+        next_before,
+    })
+}
+
+/// Adds each link's policy standing and its control's requirements.
+async fn assemble(
+    connection: &mut PgConnection,
+    member: &Member,
+    rows: Vec<LinkRow>,
+) -> Result<Vec<PolicyControlLink>, ApiFailure> {
+    let controls: Vec<i64> = rows
+        .iter()
+        .map(|row| row.control_id)
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect();
+    let requirements = requirements_of(connection, member, &controls).await?;
+    let standings = standings(connection, member, rows.iter().map(|row| row.policy_id)).await?;
+    rows.into_iter()
+        .map(|row| {
+            let policy = standings
+                .get(&row.policy_id)
+                .cloned()
+                .ok_or_else(|| access::unavailable(sqlx::Error::RowNotFound))?;
+            Ok(PolicyControlLink {
+                id: row.id.to_string(),
+                policy,
+                control_id: row.control_id.to_string(),
+                control_title: row.control_title,
+                policy_revision: row.policy_revision,
+                control_revision: row.control_revision,
+                linked_at: row.linked_at,
+                linked_by_member_id: row.linked_by_member_id,
+                linked_by: row.linked_by,
+                unlinked_at: row.unlinked_at,
+                unlinked_by_member_id: row.unlinked_by_member_id,
+                unlinked_by: row.unlinked_by,
+                requirements: requirements
+                    .get(&row.control_id)
+                    .cloned()
+                    .unwrap_or_default(),
+            })
+        })
+        .collect()
+}
+
+/// Requirements of active frameworks each control is mapped to, in pack order.
+async fn requirements_of(
+    connection: &mut PgConnection,
+    member: &Member,
+    controls: &[i64],
+) -> Result<HashMap<i64, Vec<LinkedRequirement>>, ApiFailure> {
+    let rows = sqlx::query_as::<_, LinkedRequirement>(&format!(
+        "SELECT m.control_id, p.framework, p.edition, p.name AS pack_name, r.identifier, r.title
+         FROM framework_requirement_mappings m
+         JOIN framework_pack_requirements r ON (r.workspace_id, r.id) = (m.workspace_id, m.requirement_id)
+         JOIN framework_packs p ON (p.workspace_id, p.id) = (r.workspace_id, r.pack_id)
+         WHERE m.workspace_id = $1 AND m.control_id = ANY($2) AND {PACK_ACTIVE}
+         ORDER BY m.control_id, p.id, r.position"
+    ))
+    .bind(&member.workspace_id)
+    .bind(controls)
+    .fetch_all(connection)
+    .await
+    .map_err(access::unavailable)?;
+    let mut by_control: HashMap<i64, Vec<LinkedRequirement>> = HashMap::new();
+    for row in rows {
+        by_control.entry(row.control_id).or_default().push(row);
+    }
+    Ok(by_control)
+}
+
+/// Standings of the given policies, by policy ID.
+async fn standings(
+    connection: &mut PgConnection,
+    member: &Member,
+    policies: impl Iterator<Item = i64>,
+) -> Result<HashMap<i64, PolicyStanding>, ApiFailure> {
+    let ids: Vec<i64> = policies.collect::<BTreeSet<_>>().into_iter().collect();
+    if ids.is_empty() {
+        return Ok(HashMap::new());
+    }
+    let summaries =
+        sqlx::query_as::<_, PolicySummary>(&format!("{SUMMARY_SELECT} AND policy.id = ANY($2)"))
+            .bind(&member.workspace_id)
+            .bind(&ids)
+            .fetch_all(connection)
+            .await
+            .map_err(access::unavailable)?;
+    summaries
+        .into_iter()
+        .map(|summary| {
+            let id = positive_id(&summary.id)?;
+            Ok((id, PolicyStanding::from(summary)))
+        })
+        .collect()
+}
+
+async fn head_revision(
+    connection: &mut PgConnection,
+    member: &Member,
+    id: i64,
+) -> Result<i32, ApiFailure> {
+    sqlx::query_scalar(
+        "SELECT max(revision) FROM program_policy_revisions WHERE workspace_id = $1 AND policy_id = $2",
+    )
+    .bind(&member.workspace_id)
+    .bind(id)
+    .fetch_one(connection)
+    .await
+    .map_err(access::unavailable)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn standing(
+        in_force: Option<i32>,
+        review_due: bool,
+        state: PolicyLifecycleState,
+    ) -> PolicyStanding {
+        PolicyStanding {
+            policy_id: "1".into(),
+            title: "Access control policy".into(),
+            state,
+            current_revision: 1,
+            in_force_revision: in_force,
+            next_review_on: None,
+            review_due,
+        }
+    }
+
+    #[test]
+    fn only_a_revision_in_force_makes_a_required_policy_published() {
+        use PolicyLifecycleState::*;
+        assert_eq!(status_of(&[]), RequiredPolicyStatus::Missing);
+        for state in [Draft, InReview, ChangesRequested, Approved, Retired] {
+            assert_eq!(
+                status_of(&[standing(None, false, state)]),
+                RequiredPolicyStatus::Missing,
+                "{state:?}"
+            );
+        }
+        assert_eq!(
+            status_of(&[
+                standing(None, false, Draft),
+                standing(Some(1), false, InForce)
+            ]),
+            RequiredPolicyStatus::Published
+        );
+        assert_eq!(
+            status_of(&[standing(Some(2), true, InForce)]),
+            RequiredPolicyStatus::DueForReview
+        );
+        assert_eq!(
+            status_of(&[
+                standing(Some(2), true, InForce),
+                standing(Some(1), false, Draft)
+            ]),
+            RequiredPolicyStatus::Published
+        );
+    }
+}
