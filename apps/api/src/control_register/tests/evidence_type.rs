@@ -816,8 +816,8 @@ async fn controls_adopted_before_the_change_take_their_type_from_the_snapshot_wi
     assert_eq!(
         periods["periods"],
         json!([{
-            "start": current_start, "end": current_end, "state": "covered",
-            "evidenceCount": 1, "request": null
+            "start": current_start, "end": current_end, "state": "covered", "revision": 1,
+            "evidenceCount": 1, "otherRevisionEvidence": [], "request": null
         }])
     );
     assert_eq!(job::run_for(&pool, None, Some("legacy")).await.unwrap(), 0);
