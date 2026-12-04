@@ -11,7 +11,7 @@ import WorkspaceActivity from "./activity/WorkspaceActivity";
 import ApplicabilityStatements from "./applicability-statements/ApplicabilityStatements";
 import { AppearanceMenu, useAppearance } from "./appearance";
 import AuditEngagements, { CREATE_ENGAGEMENT_BUTTON_ID } from "./AuditEngagements";
-import ControlRegister from "./controls/ControlRegister";
+import ControlRegister, { NEW_CONTROL_BUTTON_ID } from "./controls/ControlRegister";
 import EvidenceDocuments from "./evidence-documents/EvidenceDocuments";
 import { EvidenceSections, UploadDocumentAction } from "./evidence-documents/EvidenceSections";
 import { documentsSearch } from "./evidence-documents/route";
@@ -105,6 +105,7 @@ function WorkspaceApp({
     onAccessChange,
   } = useWorkspaceSession();
   const [memberAddRequest, setMemberAddRequest] = useState(0);
+  const [controlCreateRequest, setControlCreateRequest] = useState(0);
   const [engagementCreateRequest, setEngagementCreateRequest] = useState(0);
   const [connectorValidateRequest, setConnectorValidateRequest] = useState(0);
   const roleSwitch = (layout: "rail" | "collapsed" | "topbar") => access && <ExampleRoleMenu access={access} layout={layout} />;
@@ -268,7 +269,14 @@ function WorkspaceApp({
     content = verifyingNavigation ? (
       <WorkspacePending view="controls" />
     ) : route.kind === "catalogue" ? (
-      <ControlRegister key={sessionKey} access={access} search={search} onNavigateSearch={onNavigateSearch} onAccessChange={onAccessChange} />
+      <ControlRegister
+        key={sessionKey}
+        access={access}
+        search={search}
+        createRequest={controlCreateRequest}
+        onNavigateSearch={onNavigateSearch}
+        onAccessChange={onAccessChange}
+      />
     ) : route.kind === "evidence-request" ? (
       <FocusedEvidenceRequest key={`${sessionKey}:${search}`} access={access} focus={route.focus} onAccessChange={onAccessChange} />
     ) : (
@@ -448,6 +456,10 @@ function WorkspaceApp({
           googleHeaderAction
         ) : view === "my-work" && (access?.role === "operator" || access?.role === "reviewer") && !roleRestricted ? (
           <Button label="Program overview" href={views.overview.href} variant="secondary" />
+        ) : access?.role === "operator" && view === "controls" && parseControlsRoute(search).kind === "catalogue"
+          && !roleRestricted && !verifyingNavigation ? (
+          <Button id={NEW_CONTROL_BUTTON_ID} label="New control" variant="primary"
+            onClick={() => setControlCreateRequest((count) => count + 1)} />
         ) : access?.role === "operator" && view === "members" && !roleRestricted && !verifyingNavigation ? (
           <Button id={ADD_MEMBER_BUTTON_ID} label="Add member" variant="primary" onClick={() => setMemberAddRequest((count) => count + 1)} />
         ) : access?.role === "operator" && view === "engagements" && !roleRestricted && !verifyingNavigation ? (
