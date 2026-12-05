@@ -12,9 +12,9 @@ const HEADER_ROW_MIN_WIDTH = 1024;
  * The operator's views and the one primary action each shows in its header (DESIGN.md 4.6), on a workspace with no
  * records yet. A view whose rows carry their own action has none.
  */
-const operatorViews: { path: string; primary?: string }[] = [
+const operatorViews: { path: string; title?: string; primary?: string }[] = [
+  { path: viewPaths.overview, title: "Home" },
   { path: viewPaths["my-work"] },
-  { path: viewPaths.overview },
   { path: viewPaths.controls, primary: "New control" },
   { path: viewPaths["risk-register"], primary: "Add risk" },
   { path: viewPaths["program-scope"], primary: "Add scope entry" },
@@ -41,6 +41,11 @@ async function mockEmptyWorkspace(page: Page) {
     recentChecks: [],
   } }));
   await routeChecks(page, (route) => route.fulfill({ json: { access: operator, checks: [] } }));
+  const emptyGroup = { total: 0, items: [], nextCursor: null };
+  await page.route(/\/api\/my-work(?:\?|$)/, (route) => route.fulfill({ json: {
+    access: operator, asOf: "2026-12-03T09:00:00Z", dueSoonDays: 7,
+    groups: { overdue: emptyGroup, dueSoon: emptyGroup, upcoming: emptyGroup, waiting: emptyGroup, noDate: emptyGroup },
+  } }));
   const emptyPages: [RegExp, Record<string, unknown>][] = [
     [/\/api\/controls(?:\?|$)/, { controls: [], nextBefore: null }],
     [/\/api\/program\/risks(?:\?|$)/, { risks: [], nextBefore: null }],
@@ -107,6 +112,7 @@ test("every view opens with the same header, its one primary action in the heade
     const header = pageHeader(page);
     const heading = header.getByRole("heading", { level: 1 });
     await expect(heading).toBeVisible();
+    if (view.title) await expect(heading).toHaveText(view.title);
     await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
     if (view.primary) await expect(header.getByRole("button", { name: view.primary, exact: true })).toBeVisible();
     expect(await filledButtonLabels(page.locator("body")), view.path).toEqual(view.primary ? [view.primary] : []);
