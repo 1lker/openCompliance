@@ -4,7 +4,7 @@ import { Selector, SelectorOption } from "@astryxdesign/core/Selector";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import type { ReactNode } from "react";
 import { packKey } from "../framework-packs/transport";
-import { scopeDatesText } from "../program-scope/ScopeStatus";
+import { neverInScopeRetiredOn, scopeDatesText } from "../program-scope/ScopeStatus";
 import {
   ASSURANCE_TYPES, inScopeText, isPointInTime, MAX_FIRM_CHARS, type AssuranceType, type EngagementScopeEntry,
 } from "./assurance";
@@ -29,6 +29,12 @@ function policiesDescription(type: AssuranceType | undefined) {
 /** A register that could not be read leaves the engagement creatable without it. */
 function registerDescription(choices: RegisterChoices<unknown>, ready: string) {
   return choices.status === "error" ? "This list could not be loaded. You can create the engagement without it." : ready;
+}
+
+/** `In scope <dates>`; an entry that never held a day in scope says so on its own. */
+function scopeOptionDescription({ inScopeFrom, retiredOn }: { inScopeFrom: string; retiredOn: string | null }) {
+  const dates = scopeDatesText(inScopeFrom, retiredOn);
+  return neverInScopeRetiredOn(inScopeFrom, retiredOn) ? dates : `In scope ${dates}`;
 }
 
 /** Whether a register's picker takes input: loaded, with at least one record. */
@@ -103,7 +109,7 @@ export function EngagementAssuranceFields({
         description={registerDescription(scopeEntries, "Systems, entities and environments this audit covers.")}
         placeholder={scopeEntries.items.length > 0 ? "Choose scope entries" : "No program scope entries yet"}
         options={scopeEntries.items.map((entry) => ({
-          value: entry.id, label: entry.name, description: `In scope ${scopeDatesText(entry.inScopeFrom, entry.retiredOn)}`,
+          value: entry.id, label: entry.name, description: scopeOptionDescription(entry),
         }))}
         renderOption={(option) => <SelectorOption label={option.label ?? option.value} description={option.description} />}
         value={value.scopeIds}

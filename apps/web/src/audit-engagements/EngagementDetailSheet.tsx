@@ -33,9 +33,9 @@ import PinnedDocumentVersions from "./PinnedDocumentVersions";
 import PinnedManualEvidence from "./PinnedManualEvidence";
 import PinnedPolicies from "./PinnedPolicies";
 import AssuranceChanges from "./AssuranceChanges";
-import { ScopeDates } from "../program-scope/ScopeStatus";
+import { neverInScopeRetiredOn, ScopeDates } from "../program-scope/ScopeStatus";
 import EngagementContinuity from "./EngagementContinuity";
-import { assuranceLabel, isPointInTime } from "./assurance";
+import { assuranceLabel, isPointInTime, type EngagementScopeEntry } from "./assurance";
 import PinnedProwlerEvidence from "./PinnedProwlerEvidence";
 import PinnedStatement from "./PinnedStatement";
 import { ReviewerFeedbackForms } from "./ReviewerFeedbackForms";
@@ -43,6 +43,24 @@ import type { AuditSelection, FeedbackSelection, ManualFeedbackTarget } from "./
 import { useEngagementDetail } from "./useEngagementDetail";
 import { useEngagementFeedbackLedger } from "./useEngagementFeedback";
 import { useActionToast } from "../ui/feedback";
+
+type ScopeStretches = NonNullable<EngagementScopeEntry["inScope"]>;
+
+/** `In scope <dates>` for every stretch the entry held a day; an entry that never held one says so on its own. */
+function ScopeEntryDates({ inScope }: { inScope: ScopeStretches }) {
+  const held = inScope.filter(({ inScopeFrom, retiredOn }) => !neverInScopeRetiredOn(inScopeFrom, retiredOn));
+  const shown = held.length > 0 ? held : inScope;
+  return (
+    <>
+      {held.length > 0 && "In scope "}
+      {shown.map((dates, index) => (
+        <Fragment key={dates.inScopeFrom}>
+          {index > 0 && ", "}<ScopeDates from={dates.inScopeFrom} retiredOn={dates.retiredOn} />
+        </Fragment>
+      ))}
+    </>
+  );
+}
 
 export function EngagementDetailSheet({
   access,
@@ -349,11 +367,7 @@ export function EngagementDetailSheet({
                     <Text>{entry.name}</Text>
                     {entry.inScope && entry.inScope.length > 0 && (
                       <Text color="secondary" hasTabularNumbers>
-                        In scope {entry.inScope.map((dates, index) => (
-                          <Fragment key={dates.inScopeFrom}>
-                            {index > 0 && ", "}<ScopeDates from={dates.inScopeFrom} retiredOn={dates.retiredOn} />
-                          </Fragment>
-                        ))}
+                        <ScopeEntryDates inScope={entry.inScope} />
                       </Text>
                     )}
                   </VStack>
