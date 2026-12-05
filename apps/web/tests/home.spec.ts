@@ -458,7 +458,7 @@ test("keeps the overdue requests when their refresh fails, and Retry reads the f
   refresh = "failing";
   await answerFromQueue(page);
   // The failed refresh is a refresh, not a failed "Load more": the list stays, and the page says so.
-  const stale = overdue.getByRole("status");
+  const stale = overdue.getByRole("status").filter({ hasText: "loaded at" });
   await expect(stale).toBeVisible();
   await expect(overdue.getByRole("link", { name: overdueRequest.prompt })).toBeVisible();
   await expect(overdue.getByRole("alert")).toHaveCount(0);
