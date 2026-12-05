@@ -187,9 +187,7 @@ function VendorList({ route, state, operator, loadingMore, onRetry, onMore, onOp
           description={page ? "Showing the last loaded list." : undefined}
           endContent={<Button label="Retry" variant="secondary" onClick={onRetry} />} />
       )}
-      {state.status === "denied" ? (
-        <Banner status="warning" title="Your role cannot open the vendor register." />
-      ) : !page && state.status === "loading" ? (
+      {!page && state.status === "loading" ? (
         <VStack gap={2} aria-busy="true" aria-label="Loading vendors">
           {[0, 1, 2].map((row) => <Skeleton key={row} height={44} />)}
         </VStack>
