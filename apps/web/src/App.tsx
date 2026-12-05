@@ -17,6 +17,7 @@ import { createWorkspaceQueryClient, useQuerySessionScope } from "./data/queryCl
 import { EvidenceSections, UploadDocumentAction } from "./evidence-documents/EvidenceSections";
 import { isEvidenceDocumentsRoute } from "./evidence-documents/route";
 import { EvidenceExportAction, WorkspaceSignOut } from "./EvidenceAccess";
+import { isFocusedExceptionRoute } from "./evidence/exceptionRoute";
 import { ADD_MEMBER_BUTTON_ID } from "./members/MembersView";
 import { VALIDATE_CONNECTORS_BUTTON_ID } from "./connectors/ConnectorInventory";
 import ExampleRoleMenu from "./example-roles/ExampleRoleMenu";
@@ -48,7 +49,7 @@ function headerDescription(view: View, search: string): string | undefined {
   if (view === "my-work") return MY_WORK_DESCRIPTION;
   if (view === "notifications") return NOTIFICATIONS_DESCRIPTION;
   if (view === "controls" && parseControlsRoute(search).kind !== "catalogue") return undefined;
-  if (view === "evidence" && isEvidenceDocumentsRoute(search)) return undefined;
+  if (view === "evidence" && (isEvidenceDocumentsRoute(search) || isFocusedExceptionRoute(search))) return undefined;
   return viewDescription(view);
 }
 
