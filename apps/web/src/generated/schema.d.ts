@@ -3793,7 +3793,10 @@ export interface components {
         AttentionRecordKind: "control" | "risk" | "remediation" | "exception" | "policy" | "follow_up" | "vendor" | "evidence_request";
         AttentionRow: {
             checkId: string | null;
-            /** @description The control an evidence request asks evidence for. */
+            /**
+             * @description The control an evidence request asks evidence for, or whose review opened a remediation
+             *     task.
+             */
             controlId?: string | null;
             evidenceRevisionDigest: string | null;
             /**
@@ -4639,12 +4642,13 @@ export interface components {
             /**
              * Format: date
              * @description UTC day the next review is due: with a review interval, the latest review's day plus the
-             *     interval; otherwise the next review date the definition stores.
+             *     interval; otherwise the next review date the definition stores. Null on an older revision,
+             *     which keeps the next review date it recorded.
              */
             reviewDueOn?: string | null;
             /**
              * Format: int32
-             * @description Months between reviews; null when the control has none.
+             * @description Months between reviews; null when the control has none, and on an older revision.
              */
             reviewIntervalMonths?: number | null;
             /** Format: date-time */
@@ -4787,6 +4791,12 @@ export interface components {
             intervalMonths: number | null;
             /**
              * Format: int32
+             * @description The longest interval the control may take today: a review recorded today still falls due
+             *     by the last day of the date range.
+             */
+            intervalMonthsMax: number;
+            /**
+             * Format: int32
              * @description The current revision, which a review confirms or changes.
              */
             revision: number;
@@ -4797,7 +4807,7 @@ export interface components {
             schedule: components["schemas"]["ControlReviewSchedule"];
         };
         /**
-         * @description How close a control with a review interval is to its next review.
+         * @description How close a control is to its next review.
          * @enum {string}
          */
         ControlReviewState: "due_soon" | "due" | "overdue";
@@ -9487,7 +9497,10 @@ export interface components {
             /** @description Record ID, unique within its kind. */
             id: string;
             kind: components["schemas"]["WorkKind"];
-            /** @description Control that holds an evidence request. */
+            /**
+             * @description Control that holds an evidence request or whose review opened a remediation task; for a
+             *     vendor finding's remediation task, its vendor.
+             */
             parentId: string | null;
             /** @description The action that completes the work, for the row's button. */
             primaryAction: components["schemas"]["WorkAction"];
@@ -18105,7 +18118,7 @@ export interface operations {
                     "application/json": components["schemas"]["ControlReviewScheduleResponse"];
                 };
             };
-            /** @description Invalid interval */
+            /** @description Invalid interval, or one that would put the next review after the last day of the date range */
             400: {
                 headers: {
                     [name: string]: unknown;

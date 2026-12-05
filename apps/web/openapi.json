@@ -10378,7 +10378,7 @@
             }
           },
           "400": {
-            "description": "Invalid interval",
+            "description": "Invalid interval, or one that would put the next review after the last day of the date range",
             "content": {
               "application/json": {
                 "schema": {
@@ -23604,7 +23604,7 @@
               "string",
               "null"
             ],
-            "description": "The control an evidence request asks evidence for."
+            "description": "The control an evidence request asks evidence for, or whose review opened a remediation\ntask."
           },
           "evidenceRevisionDigest": {
             "type": [
@@ -26717,7 +26717,7 @@
                   "null"
                 ],
                 "format": "date",
-                "description": "UTC day the next review is due: with a review interval, the latest review's day plus the\ninterval; otherwise the next review date the definition stores."
+                "description": "UTC day the next review is due: with a review interval, the latest review's day plus the\ninterval; otherwise the next review date the definition stores. Null on an older revision,\nwhich keeps the next review date it recorded."
               },
               "reviewIntervalMonths": {
                 "type": [
@@ -26725,7 +26725,7 @@
                   "null"
                 ],
                 "format": "int32",
-                "description": "Months between reviews; null when the control has none."
+                "description": "Months between reviews; null when the control has none, and on an older revision."
               },
               "revisedAt": {
                 "type": "string",
@@ -27180,7 +27180,8 @@
           "intervalMonths",
           "dueOn",
           "state",
-          "revision"
+          "revision",
+          "intervalMonthsMax"
         ],
         "properties": {
           "dueOn": {
@@ -27196,6 +27197,11 @@
             "format": "int32",
             "description": "Months between reviews; null when the control has none."
           },
+          "intervalMonthsMax": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The longest interval the control may take today: a review recorded today still falls due\nby the last day of the date range."
+          },
           "revision": {
             "type": "integer",
             "format": "int32",
@@ -27208,7 +27214,7 @@
               },
               {
                 "$ref": "#/components/schemas/ControlReviewState",
-                "description": "Null for a control without an interval, and for one not yet due soon."
+                "description": "Null while the next review is not yet due soon."
               }
             ]
           }
@@ -27231,7 +27237,7 @@
       },
       "ControlReviewState": {
         "type": "string",
-        "description": "How close a control with a review interval is to its next review.",
+        "description": "How close a control is to its next review.",
         "enum": [
           "due_soon",
           "due",
@@ -43376,7 +43382,7 @@
               "string",
               "null"
             ],
-            "description": "Control that holds an evidence request."
+            "description": "Control that holds an evidence request or whose review opened a remediation task; for a\nvendor finding's remediation task, its vendor."
           },
           "primaryAction": {
             "$ref": "#/components/schemas/WorkAction",
