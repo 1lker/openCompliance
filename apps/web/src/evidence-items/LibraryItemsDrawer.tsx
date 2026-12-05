@@ -4,12 +4,13 @@ import { VStack } from "@astryxdesign/core/VStack";
 import { useEffect, useState } from "react";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import {
-  ITEM_CADENCE_LABELS, ITEM_NEED_LABELS, ITEM_TYPE_LABELS, type EvidenceItemLibraryChange,
+  cadenceText, ITEM_NEED_LABELS, ITEM_TYPE_LABELS, type EvidenceItemLibraryChange,
 } from "./transport";
 
 /**
  * The starter library's evidence items a control does not hold yet, and items a newer library
- * changed. Nothing changes until the operator takes the ones they want.
+ * changed. Nothing changes until the operator takes the ones they want. Every offered item starts
+ * chosen; what the operator unchecks stays unchecked while the offer is read again.
  */
 export function LibraryItemsDrawer({ isOpen, changes, busy, error, onApply, onClose }: {
   isOpen: boolean;
@@ -19,8 +20,9 @@ export function LibraryItemsDrawer({ isOpen, changes, busy, error, onApply, onCl
   onApply: (libraryItemIds: string[]) => void;
   onClose: () => void;
 }) {
-  const [chosen, setChosen] = useState<string[]>([]);
-  useEffect(() => { if (isOpen) setChosen(changes.map((change) => change.libraryItemId)); }, [isOpen, changes]);
+  const [skipped, setSkipped] = useState<string[]>([]);
+  useEffect(() => { if (isOpen) setSkipped([]); }, [isOpen]);
+  const chosen = changes.map((change) => change.libraryItemId).filter((id) => !skipped.includes(id));
   return (
     <FormDrawer
       title="Starter library items"
@@ -33,15 +35,18 @@ export function LibraryItemsDrawer({ isOpen, changes, busy, error, onApply, onCl
       error={error}
       disabledReason={chosen.length ? undefined : "Choose at least one item."}
     >
-      <CheckboxList label="Evidence items" isLabelHidden value={chosen} hasDividers isDisabled={busy} onChange={setChosen}>
+      <CheckboxList label="Evidence items" isLabelHidden value={chosen} hasDividers isDisabled={busy}
+        onChange={(next) => setSkipped(changes.map((change) => change.libraryItemId).filter((id) => !next.includes(id)))}>
         {changes.map((change) => (
           <CheckboxListItem key={change.libraryItemId} value={change.libraryItemId} label={change.shipped.name}
             description={(
               <VStack gap={1}>
-                {change.change === "changed" && <Text type="supporting">Updated in the library; adding it takes the new text.</Text>}
+                {change.change === "changed" && (
+                  <Text type="supporting">Updated in the library. Applying it records the new text as a new revision.</Text>
+                )}
                 <Text type="supporting" dir="auto">{change.shipped.description}</Text>
                 <Text type="supporting">
-                  {ITEM_TYPE_LABELS[change.shipped.type]} · {ITEM_CADENCE_LABELS[change.shipped.cadence]} · {change.shipped.providingRole} · {ITEM_NEED_LABELS[change.shipped.need]}
+                  {ITEM_TYPE_LABELS[change.shipped.type]} · {cadenceText(change.shipped)} · {change.shipped.providingRole} · {ITEM_NEED_LABELS[change.shipped.need]}
                 </Text>
               </VStack>
             )} />

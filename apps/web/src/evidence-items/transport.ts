@@ -1,7 +1,9 @@
 import type { WorkspaceAccess } from "../api";
 import type { components } from "../generated/schema";
 import type { ScopePage } from "../program-scope/transport";
+import { INTERVAL_LABELS } from "../controls/evidenceType";
 import { ControlScopeError, isControlDate, requestControlPayload } from "../controls/transport";
+import { isPersonOf } from "../people/personRecord";
 
 export type EvidenceItem = components["schemas"]["EvidenceItem"];
 export type EvidenceItemDefinition = components["schemas"]["EvidenceItemDefinition"];
@@ -34,6 +36,12 @@ export const ITEM_NEED_LABELS: Record<EvidenceItemNeed, string> = {
   suggested: "Suggested",
 };
 
+/** How often an item's evidence is collected, with the interval once there is one. */
+export function cadenceText({ cadence, interval }: Pick<EvidenceItemDefinition, "cadence" | "interval">) {
+  if (cadence === "periodic") return interval ? INTERVAL_LABELS[interval] : "Interval not set";
+  return ITEM_CADENCE_LABELS[cadence];
+}
+
 const recordId = /^[1-9][0-9]*$/;
 const states: readonly string[] = ["missing", "current", "due_soon", "stale", "not_applicable"];
 
@@ -45,25 +53,48 @@ function oneOf<T extends string>(labels: Record<T, string>, value: unknown): val
   return typeof value === "string" && Object.hasOwn(labels, value);
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/** A person as a response names them: an ID with a display name. */
+function isPerson(value: unknown) {
+  return isRecord(value) && typeof value.id === "string" && isPersonOf(value, value.id);
+}
+
+/** Every field of what an item asks for, which items, revisions and library changes all carry. */
+function isDefinition(value: Record<string, unknown>) {
+  return isText(value.name) && isText(value.description) && isText(value.providingRole)
+    && oneOf(ITEM_TYPE_LABELS, value.type) && oneOf(ITEM_CADENCE_LABELS, value.cadence) && oneOf(ITEM_NEED_LABELS, value.need)
+    && (value.interval === null || oneOf(INTERVAL_LABELS, value.interval))
+    && (value.requiredWhen === null || isText(value.requiredWhen))
+    && (value.rule === null || isText(value.rule));
+}
+
+function isLinkedDocument(value: unknown) {
+  return value === null || (isRecord(value) && typeof value.documentId === "string" && recordId.test(value.documentId)
+    && isText(value.title) && typeof value.version === "number" && Number.isSafeInteger(value.version) && value.version > 0
+    && isControlDate(value.evidenceOn));
+}
+
+function isTimestamp(value: unknown) {
+  return typeof value === "string" && Number.isFinite(Date.parse(value));
+}
+
 export function isEvidenceItem(value: unknown): value is EvidenceItem {
-  if (typeof value !== "object" || value === null) return false;
-  const item = value as Record<string, unknown>;
-  const document = item.latestDocument as Record<string, unknown> | null;
-  const person = item.revisedBy as Record<string, unknown> | null;
+  if (!isRecord(value)) return false;
+  const item = value;
   return typeof item.id === "string" && recordId.test(item.id)
     && (item.libraryItemId === null || isText(item.libraryItemId))
     && typeof item.revision === "number" && Number.isSafeInteger(item.revision) && item.revision > 0
-    && isText(item.name) && isText(item.description) && isText(item.providingRole)
-    && oneOf(ITEM_TYPE_LABELS, item.type) && oneOf(ITEM_CADENCE_LABELS, item.cadence) && oneOf(ITEM_NEED_LABELS, item.need)
+    && isDefinition(item)
     && (item.status === "active" || item.status === "not_applicable" || item.status === "retired")
     && typeof item.state === "string" && states.includes(item.state)
     && (item.notApplicableReason === null || isText(item.notApplicableReason))
     && (item.dueOn === null || isControlDate(item.dueOn))
-    && (document === null || (typeof document === "object" && typeof document.documentId === "string"
-      && typeof document.title === "string" && isControlDate(document.evidenceOn)))
-    && typeof item.documentCount === "number"
-    && typeof person === "object" && person !== null && typeof person.id === "string"
-    && typeof item.revisedAt === "string" && Number.isFinite(Date.parse(item.revisedAt));
+    && isLinkedDocument(item.latestDocument)
+    && typeof item.documentCount === "number" && Number.isSafeInteger(item.documentCount) && item.documentCount >= 0
+    && isPerson(item.revisedBy) && isTimestamp(item.revisedAt);
 }
 
 function itemsPath(controlId: string) {
@@ -150,10 +181,8 @@ function isLibraryChanges(value: unknown): value is Pick<EvidenceItemLibraryChan
     && changes.changes.every((change: unknown) => {
       if (typeof change !== "object" || change === null) return false;
       const entry = change as Record<string, unknown>;
-      const shipped = entry.shipped as Record<string, unknown> | null;
       return isText(entry.libraryItemId) && (entry.change === "added" || entry.change === "changed")
-        && typeof shipped === "object" && shipped !== null && isText(shipped.name)
-        && oneOf(ITEM_TYPE_LABELS, shipped.type) && oneOf(ITEM_CADENCE_LABELS, shipped.cadence) && oneOf(ITEM_NEED_LABELS, shipped.need);
+        && isRecord(entry.shipped) && isDefinition(entry.shipped);
     });
 }
 
@@ -187,16 +216,13 @@ export const ITEM_STATUS_LABELS: Record<EvidenceItemStatus, string> = {
 };
 
 function isRevision(value: unknown): value is components["schemas"]["EvidenceItemRevision"] {
-  if (typeof value !== "object" || value === null) return false;
-  const revision = value as Record<string, unknown>;
-  const definition = revision.definition as Record<string, unknown> | null;
-  const person = revision.revisedBy as Record<string, unknown> | null;
+  if (!isRecord(value)) return false;
+  const revision = value;
   return typeof revision.revision === "number" && Number.isSafeInteger(revision.revision) && revision.revision > 0
-    && typeof definition === "object" && definition !== null && isText(definition.name)
+    && isRecord(revision.definition) && isDefinition(revision.definition)
     && oneOf(ITEM_STATUS_LABELS, revision.status)
     && (revision.notApplicableReason === null || isText(revision.notApplicableReason))
-    && typeof person === "object" && person !== null && typeof person.id === "string"
-    && typeof revision.revisedAt === "string" && Number.isFinite(Date.parse(revision.revisedAt));
+    && isPerson(revision.revisedBy) && isTimestamp(revision.revisedAt);
 }
 
 /** One page of an item's revisions, newest first; `before` is the oldest revision of the page before. */

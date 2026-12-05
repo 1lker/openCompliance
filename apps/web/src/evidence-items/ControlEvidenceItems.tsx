@@ -8,13 +8,15 @@ import { Skeleton } from "@astryxdesign/core/Skeleton";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useMemo, useState } from "react";
-import type { WorkspaceAccess } from "../api";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
+import { ApiError, type WorkspaceAccess } from "../api";
+import { useStableRequestId } from "../audit-engagements/useStableRequestId";
 import { DocumentPinDrawer } from "../controls/DocumentPinDrawer";
 import { ControlApiError } from "../controls/transport";
-import { sessionScopeKey } from "../data/queryClient";
+import { shouldRetry } from "../data/queryClient";
 import { usePagedRecordsQuery } from "../data/usePagedRecordsQuery";
-import { newRequestId } from "../framework-packs/transport";
+import { bounded, isScopeFailure } from "../program-scope/useScopeRecords";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { Panel } from "../ui/Panel";
@@ -23,25 +25,31 @@ import { EvidenceItemStateText } from "../ui/status/EvidenceItemStateText";
 import { EvidenceItemFormDrawer, NotApplicableDrawer } from "./EvidenceItemForm";
 import { ItemHistoryDrawer } from "./ItemHistoryDrawer";
 import { LibraryItemsDrawer } from "./LibraryItemsDrawer";
+import { evidenceItemKeys } from "./queryKeys";
 import {
-  addEvidenceItem, applyLibraryChanges, definitionOf, readLibraryChanges, ITEM_CADENCE_LABELS, ITEM_NEED_LABELS, ITEM_TYPE_LABELS, linkEvidenceItemDocument,
+  addEvidenceItem, applyLibraryChanges, cadenceText, definitionOf, readLibraryChanges, ITEM_NEED_LABELS, ITEM_TYPE_LABELS, linkEvidenceItemDocument,
   listEvidenceItems, reviseEvidenceItem, type EvidenceItem, type EvidenceItemDefinition, type EvidenceItemLibraryChange, type ItemDocumentChoice,
 } from "./transport";
-import { INTERVAL_LABELS } from "../controls/evidenceType";
-
-/** Query keys of evidence items, scoped to the signed-in session. */
-export const evidenceItemKeys = {
-  control: (access: WorkspaceAccess, controlId: string) =>
-    ["evidence-items", ...sessionScopeKey(access), "control", controlId] as const,
-  libraryChanges: (access: WorkspaceAccess, controlId: string) =>
-    ["evidence-items", ...sessionScopeKey(access), "library-changes", controlId] as const,
-};
 
 const failureMessages: Record<string, string> = {
   revision_changed: "The item changed since you opened it. Close this and try again.",
   evidence_item_retired: "The item was retired.",
-  not_found: "That document version is no longer available.",
   library_changed: "The starter library changed. Close this and review the items again.",
+  request_id_reused: "This change conflicts with one already saved. Close this and review the item before trying again.",
+};
+
+const DOCUMENT_UNAVAILABLE = "That document version is no longer available.";
+
+/** One change to send: what it is, so a retry keeps its request ID, and how the screen takes the answer. */
+type Submission = {
+  /** The same payload is the same request, and keeps its request ID. */
+  payload: unknown;
+  send: (requestId: string) => Promise<EvidenceItem | null>;
+  done: string;
+  /** Said in the open drawer when the answer is not found: the one thing the change names that can be gone. */
+  missing?: string;
+  /** The item whose history the change adds to, or every item of the control. */
+  revises?: string | "all";
 };
 
 type Task =
@@ -56,13 +64,7 @@ function offerText(changes: EvidenceItemLibraryChange[]) {
     : `The starter library has ${count} new or updated ${noun} for this control.`;
 }
 
-function cadenceText(item: EvidenceItem) {
-  if (item.cadence === "periodic" && item.interval) return INTERVAL_LABELS[item.interval];
-  if (item.cadence === "periodic") return "Interval not set";
-  return ITEM_CADENCE_LABELS[item.cadence];
-}
-
-function ItemRow({ item, onTask }: { item: EvidenceItem; onTask: (task: Task) => void }) {
+function ItemRow({ item, busy, onTask }: { item: EvidenceItem; busy: boolean; onTask: (task: Task) => void }) {
   const applicable = item.status === "active";
   return (
     <li>
@@ -93,7 +95,7 @@ function ItemRow({ item, onTask }: { item: EvidenceItem; onTask: (task: Task) =>
             </VStack>
           )}
         </VStack>
-        <MoreMenu label={`More actions for ${item.name}`} items={[
+        <MoreMenu label={`More actions for ${item.name}`} isDisabled={busy} items={[
           { label: "Link document", onClick: () => onTask({ kind: "link", item }) },
           { label: "Edit", onClick: () => onTask({ kind: "edit", item }) },
           { label: "View history", onClick: () => onTask({ kind: "history", item }) },
@@ -131,72 +133,107 @@ export default function ControlEvidenceItems({ access, controlId, onAccessError 
   const changesKey = evidenceItemKeys.libraryChanges(access, controlId);
   const offered = useQuery({
     queryKey: changesKey,
-    queryFn: ({ signal }) => readLibraryChanges(access, controlId, signal),
+    queryFn: ({ signal }) => readLibraryChanges(access, controlId, bounded(signal)),
+    retry: (failureCount, failure) => !isScopeFailure(failure) && shouldRetry(failureCount, failure),
   });
+  const offerFailure = offered.error;
+  const { rejectScope } = list;
+  useEffect(() => { if (offerFailure) rejectScope(offerFailure); }, [offerFailure, rejectScope]);
   const [task, setTask] = useState<Task>();
-  const [requestId, setRequestId] = useState(newRequestId);
   const [error, setError] = useState("");
+  const [payloadKey, setPayloadKey] = useState("");
+  const { getRequestId, rotateRequestId } = useStableRequestId(payloadKey);
+  const requestIds = useRef(getRequestId);
+  requestIds.current = getRequestId;
 
   const mutation = useMutation({
-    mutationFn: (run: (requestId: string) => Promise<EvidenceItem | null>) => run(requestId),
-    onSuccess: (item, _run) => {
-      setRequestId(newRequestId());
+    mutationFn: ({ send, requestId }: { send: Submission["send"]; requestId: string; revises: Submission["revises"] }) => send(requestId),
+    onSuccess: (item, { revises }) => {
+      rotateRequestId();
       if (item) list.remember(item);
       else void queryClient.invalidateQueries({ queryKey: key, exact: true });
+      // An item's history is read again the next time it is opened, not shown from before the change.
+      if (revises) {
+        queryClient.removeQueries({
+          queryKey: evidenceItemKeys.history(access, controlId, revises === "all" ? undefined : revises),
+          exact: revises !== "all",
+        });
+      }
     },
   });
 
   function open(next: Task) {
     setError("");
-    const fresh = newRequestId();
-    setRequestId(fresh);
     toast.clearFailures();
     if (next.kind === "applicable") {
       const item = next.item;
-      void run(() => reviseEvidenceItem(access, controlId, item,
-        { ...definitionOf(item), status: "active", notApplicableReason: null }, fresh), "Marked applicable", false);
+      void run({
+        payload: { kind: "applicable", item: item.id, revision: item.revision },
+        send: (requestId) => reviseEvidenceItem(access, controlId, item,
+          { ...definitionOf(item), status: "active", notApplicableReason: null }, requestId),
+        done: "Marked applicable",
+        revises: item.id,
+      });
       return;
     }
     setTask(next);
   }
 
-  // `inline` failures show in the open drawer; the rest, started from a menu or dialog, in a toast.
-  async function run(work: (requestId: string) => Promise<EvidenceItem | null>, done: string, inline = true) {
+  /** The request ID of what is sent: the one it had before when the payload is the same, a new one otherwise. */
+  function requestIdFor(payload: unknown) {
+    flushSync(() => setPayloadKey(JSON.stringify(payload)));
+    return requestIds.current("item");
+  }
+
+  // A failure shows in the drawer or dialog the change was started from; one started from a menu, in a toast.
+  async function run({ payload, send, done, missing, revises }: Submission) {
     setError("");
+    const started = task;
+    const requestId = requestIdFor(payload);
     try {
-      await mutation.mutateAsync(work);
-      setTask(undefined);
+      await mutation.mutateAsync({ send, requestId, revises });
+      setTask((current) => (current === started ? undefined : current));
       toast.done(done);
     } catch (failure) {
+      // A not found answer names the control or the one thing the change points at. Reading the
+      // list again tells which: it withdraws the control when that is what is gone.
+      if (missing && failure instanceof ApiError && failure.status === 404) {
+        setError(missing);
+        list.load();
+        return;
+      }
       if (onAccessError(failure)) return;
       const code = failure instanceof ControlApiError ? failure.code : undefined;
       const message = (code && failureMessages[code]) ?? "The change could not be saved. Try again.";
-      if (inline) setError(message);
+      if (started) setError(message);
       else toast.failed(message);
     }
   }
 
   const busy = mutation.isPending;
   const save = (definition: EvidenceItemDefinition) => {
-    if (task?.kind === "edit") {
-      const item = task.item;
-      void run((id) => reviseEvidenceItem(access, controlId, item,
-        { ...definition, status: item.status, notApplicableReason: item.notApplicableReason }, id), "Evidence item saved");
-    } else {
-      void run((id) => addEvidenceItem(access, controlId, definition, id), "Evidence item added");
-    }
+    const item = task?.kind === "edit" ? task.item : undefined;
+    void run({
+      payload: { kind: task?.kind, item: item?.id, revision: item?.revision, definition },
+      send: (requestId) => item
+        ? reviseEvidenceItem(access, controlId, item,
+          { ...definition, status: item.status, notApplicableReason: item.notApplicableReason }, requestId)
+        : addEvidenceItem(access, controlId, definition, requestId),
+      done: item ? "Evidence item saved" : "Evidence item added",
+      revises: item?.id,
+    });
   };
 
   return (
     <VStack as="section" aria-labelledby="control-evidence-items-heading" gap={2}>
       <HStack gap={2} wrap="wrap" justify="between" vAlign="center">
         <Heading level={3} id="control-evidence-items-heading">Evidence items</Heading>
-        <Button label="Add item" variant="secondary" onClick={() => open({ kind: "add" })} />
+        <Button label="Add item" variant="secondary" isDisabled={busy} onClick={() => open({ kind: "add" })} />
       </HStack>
       {offered.data && offered.data.changes.length > 0 && (
         <HStack gap={2} wrap="wrap" vAlign="center">
           <Text color="secondary">{offerText(offered.data.changes)}</Text>
-          <Button label="Review items" variant="secondary" onClick={() => open({ kind: "library" })} />
+          <Button label="Review items" variant="secondary" isDisabled={busy} onClick={() => open({ kind: "library" })} />
         </HStack>
       )}
       {list.status === "loading" && !list.page && <Skeleton height={96} />}
@@ -209,7 +246,7 @@ export default function ControlEvidenceItems({ access, controlId, onAccessError 
       )}
       {items.length > 0 && (
         <Panel as="ul" layout="rows" aria-label="Evidence items">
-          {items.map((item) => <ItemRow key={item.id} item={item} onTask={open} />)}
+          {items.map((item) => <ItemRow key={item.id} item={item} busy={busy} onTask={open} />)}
         </Panel>
       )}
       {list.page?.nextBefore && (
@@ -235,11 +272,20 @@ export default function ControlEvidenceItems({ access, controlId, onAccessError 
           onApply={(libraryItemIds) => {
             const version = offered.data?.version;
             if (version === undefined) return;
-            void run(async (id) => {
-              const next = await applyLibraryChanges(access, controlId, version, libraryItemIds, id);
-              queryClient.setQueryData(changesKey, next);
-              return null;
-            }, libraryItemIds.length === 1 ? "Evidence item added" : "Evidence items added");
+            const taken = (offered.data?.changes ?? []).filter((change) => libraryItemIds.includes(change.libraryItemId));
+            const updated = taken.every((change) => change.change === "changed");
+            const added = taken.every((change) => change.change === "added");
+            const noun = libraryItemIds.length === 1 ? "Evidence item" : "Evidence items";
+            void run({
+              payload: { kind: "library", version, libraryItemIds: [...libraryItemIds].sort() },
+              send: async (requestId) => {
+                const next = await applyLibraryChanges(access, controlId, version, libraryItemIds, requestId);
+                queryClient.setQueryData(changesKey, next);
+                return null;
+              },
+              done: `${noun} ${added ? "added" : updated ? "updated" : "applied"}`,
+              revises: taken.some((change) => change.change === "changed") ? "all" : undefined,
+            });
           }}
           onClose={() => setTask(undefined)}
         />
@@ -253,8 +299,13 @@ export default function ControlEvidenceItems({ access, controlId, onAccessError 
           onSave={(reason) => {
             if (task?.kind !== "not_applicable") return;
             const item = task.item;
-            void run((id) => reviseEvidenceItem(access, controlId, item,
-              { ...definitionOf(item), status: "not_applicable", notApplicableReason: reason }, id), "Marked not applicable");
+            void run({
+              payload: { kind: "not_applicable", item: item.id, revision: item.revision, reason },
+              send: (requestId) => reviseEvidenceItem(access, controlId, item,
+                { ...definitionOf(item), status: "not_applicable", notApplicableReason: reason }, requestId),
+              done: "Marked not applicable",
+              revises: item.id,
+            });
           }}
           onClose={() => setTask(undefined)}
         />
@@ -270,7 +321,12 @@ export default function ControlEvidenceItems({ access, controlId, onAccessError 
           onPin={(choice: ItemDocumentChoice) => {
             if (task?.kind !== "link") return;
             const item = task.item;
-            void run((id) => linkEvidenceItemDocument(access, controlId, item.id, choice, id), "Document linked");
+            void run({
+              payload: { kind: "link", item: item.id, choice },
+              send: (requestId) => linkEvidenceItemDocument(access, controlId, item.id, choice, requestId),
+              done: "Document linked",
+              missing: DOCUMENT_UNAVAILABLE,
+            });
           }}
           onClose={() => setTask(undefined)}
         />
@@ -283,15 +339,20 @@ export default function ControlEvidenceItems({ access, controlId, onAccessError 
         <AlertDialog isOpen
           onOpenChange={(open) => { if (!open && !busy) setTask(undefined); }}
           title={`Retire ${task.item.name}?`}
-          description="The item leaves this control. Its history and linked documents stay."
-          actionLabel="Retire" isActionLoading={busy}
+          description={[error, "The item leaves this control. Its history and linked documents stay."].filter(Boolean).join(" ")}
+          actionLabel={error ? "Retry retirement" : "Retire"} isActionLoading={busy}
           onAction={() => {
             const item = task.item;
-            void run(async (id) => {
-              await reviseEvidenceItem(access, controlId, item,
-                { ...definitionOf(item), status: "retired", notApplicableReason: null }, id);
-              return null;
-            }, "Evidence item retired", false);
+            void run({
+              payload: { kind: "retire", item: item.id, revision: item.revision },
+              send: async (requestId) => {
+                await reviseEvidenceItem(access, controlId, item,
+                  { ...definitionOf(item), status: "retired", notApplicableReason: null }, requestId);
+                return null;
+              },
+              done: "Evidence item retired",
+              revises: item.id,
+            });
           }} />
       )}
     </VStack>

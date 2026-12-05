@@ -1,16 +1,16 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { HStack } from "@astryxdesign/core/HStack";
+import { List, ListItem } from "@astryxdesign/core/List";
 import { Skeleton } from "@astryxdesign/core/Skeleton";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import type { WorkspaceAccess } from "../api";
-import { sessionScopeKey } from "../data/queryClient";
 import { usePagedRecordsQuery } from "../data/usePagedRecordsQuery";
 import { DateText } from "../ui/DateText";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
-import { Panel } from "../ui/Panel";
 import { Person } from "../ui/Person";
+import { evidenceItemKeys } from "./queryKeys";
 import { ITEM_STATUS_LABELS, listEvidenceItemRevisions, type EvidenceItem, type EvidenceItemRevision } from "./transport";
 
 function Revisions({ access, controlId, item, onAccessError }: {
@@ -20,7 +20,7 @@ function Revisions({ access, controlId, item, onAccessError }: {
   onAccessError: (failure: unknown) => boolean;
 }) {
   const list = usePagedRecordsQuery<EvidenceItemRevision>(
-    ["evidence-items", ...sessionScopeKey(access), "history", controlId, item.id],
+    evidenceItemKeys.history(access, controlId, item.id),
     (before, signal) => listEvidenceItemRevisions(access, controlId, item.id, before, signal),
     (failure) => { onAccessError(failure); },
   );
@@ -33,25 +33,24 @@ function Revisions({ access, controlId, item, onAccessError }: {
           endContent={<Button label="Retry" variant="secondary" onClick={() => list.load()} />} />
       )}
       {revisions.length > 0 && (
-        <Panel as="ol" layout="rows" aria-label={`History of ${item.name}`}>
+        <List hasDividers aria-label={`History of ${item.name}`}>
           {revisions.map((revision) => (
-            <li key={revision.id}>
-              <VStack gap={1}>
-                <Text as="span" weight="semibold">
-                  Revision {revision.revision} · {ITEM_STATUS_LABELS[revision.status]}
-                </Text>
-                <Text type="supporting" dir="auto">{revision.definition.name}</Text>
-                {revision.notApplicableReason && (
-                  <Text type="supporting" dir="auto">Reason: {revision.notApplicableReason}</Text>
-                )}
-                <HStack gap={1.5} vAlign="center" wrap="wrap">
-                  <Person person={revision.revisedBy} />
-                  <Text type="supporting"><DateText value={revision.revisedAt} withTime /></Text>
-                </HStack>
-              </VStack>
-            </li>
+            <ListItem key={revision.id}
+              label={`Revision ${revision.revision} · ${ITEM_STATUS_LABELS[revision.status]}`}
+              description={(
+                <VStack gap={1}>
+                  <Text type="supporting" dir="auto">{revision.definition.name}</Text>
+                  {revision.notApplicableReason && (
+                    <Text type="supporting" dir="auto">Reason: {revision.notApplicableReason}</Text>
+                  )}
+                  <HStack gap={1.5} vAlign="center" wrap="wrap">
+                    <Person person={revision.revisedBy} />
+                    <Text type="supporting"><DateText value={revision.revisedAt} withTime /></Text>
+                  </HStack>
+                </VStack>
+              )} />
           ))}
-        </Panel>
+        </List>
       )}
       {list.page?.nextBefore && (
         <Button label="Load older revisions" variant="secondary"
