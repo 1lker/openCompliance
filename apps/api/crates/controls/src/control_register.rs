@@ -218,6 +218,7 @@ pub mod evidence_schedule;
 pub mod framework_references;
 pub mod manual_evidence;
 pub mod policies;
+pub mod policy_templates;
 pub mod program_risks;
 pub mod program_scope;
 pub mod prowler;
