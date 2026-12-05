@@ -150,7 +150,7 @@ export function ReviewIntervalDialog({ control, current, max, busy, error, onClo
               <FormLayout>
                 {error && <Banner status="error" role="alert" title={error} />}
                 <NumberInput label="Review every" units="months" value={months ?? undefined} onChange={(value) => setMonths(value ?? null)}
-                  description="The next review is due this long after the latest one. Leave empty to keep the next review date the control stores."
+                  description="The next review is due this long after the latest one. Leave empty to let each review decide when the next one is due."
                   hasClear min={1} max={max} isIntegerOnly isOptional isDisabled={busy}
                   status={invalid ? { type: "error", message: invalid } : undefined} />
               </FormLayout>

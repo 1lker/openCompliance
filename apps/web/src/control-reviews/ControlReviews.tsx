@@ -76,7 +76,7 @@ function isAccessFailure(failure: unknown) {
 }
 
 function intervalText(months: number | null) {
-  if (months === null) return "No interval: the next review is the date the control stores.";
+  if (months === null) return "No interval: each review decides when the next one is due.";
   if (months % 12 === 0) return months === 12 ? "Every year" : `Every ${months / 12} years`;
   return months === 1 ? "Every month" : `Every ${months} months`;
 }
