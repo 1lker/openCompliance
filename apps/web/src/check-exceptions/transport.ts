@@ -196,7 +196,7 @@ function decodeException(value: unknown): CheckException | null {
   }
   const recorded = decodeDecision(decision);
   if (((state === "pending" || state === "lapsed" || state === "undecidable") && recorded !== null) || (state === "approved" && recorded?.decision !== "approved")
-    || (state === "rejected" && recorded?.decision !== "rejected") || (state === "expired" && recorded?.decision === "rejected")) {
+    || (state === "rejected" && recorded?.decision !== "rejected") || (state === "expired" && recorded?.decision !== "approved")) {
     throw new ExceptionScopeError();
   }
   return {
