@@ -310,6 +310,7 @@ test("every column of the administrators table, its actions menu included, is wi
   await page.goto("/okta");
   const table = page.getByRole("table", { name: "Okta administrators" });
   await expect(table).toBeVisible();
+  await table.scrollIntoViewIfNeeded();
   for (const header of await table.getByRole("columnheader").all()) {
     await expect(header).toBeInViewport({ ratio: 1 });
   }
