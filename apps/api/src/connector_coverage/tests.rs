@@ -1196,6 +1196,86 @@ async fn an_aws_test_counts_only_while_its_configured_account_read_every_region(
     assert_eq!(test(&view, guardduty)["partialReasons"], json!([]));
 }
 
+/// A complete result of the Microsoft Entra ID test for `tenant`, as a run records it.
+async fn record_entra_result(pool: &sqlx::PgPool, workspace: &str, tenant: &str) {
+    let now = Utc::now();
+    let rule = crate::entra::rules::RULE;
+    let result = CheckResult::new(
+        Collection {
+            rule,
+            target: Target {
+                id: tenant.to_owned(),
+                name: tenant.to_owned(),
+            },
+            run: CollectionRun {
+                requested_scope: vec!["0a1b2c3d-1111-4a5b-8c9d-0e1f2a3b4c01".to_owned()],
+                window_from: None,
+                as_of: now,
+                collector_version: "microsoft-graph-collector@1",
+                started_at: now,
+                finished_at: now,
+            },
+            coverage: Coverage::complete(),
+        },
+        Outcome::Passed,
+        Vec::new(),
+        format!("{} for tenant {tenant}.", rule.title),
+    );
+    let mut tx = pool.begin().await.unwrap();
+    checks::record(&mut tx, workspace, &result).await.unwrap();
+    tx.commit().await.unwrap();
+}
+
+/// The coverage a deployment that reads Microsoft Entra ID tenant `tenant` shows the operator.
+async fn entra_coverage(
+    pool: &sqlx::PgPool,
+    operator: &str,
+    workspace: &str,
+    tenant: &str,
+) -> Value {
+    let config = std::sync::Arc::new(crate::entra::Config {
+        workspace: workspace.to_owned(),
+        tenant_id: tenant.to_owned(),
+        accounts: vec!["0a1b2c3d-1111-4a5b-8c9d-0e1f2a3b4c01".to_owned()],
+        credentials: crate::entra::Credentials::ClientSecret {
+            client_id: "4c8e2f17-9a3b-4d61-8e05-b7f2a1c9d340".to_owned(),
+            file: "/run/secrets/entra".into(),
+        },
+    });
+    let deployment = app(pool, None).layer(axum::Extension(config));
+    let (status, view) = get(&deployment, ENDPOINT, operator).await;
+    assert_eq!(status, StatusCode::OK, "{view}");
+    view
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn an_entra_test_counts_only_for_the_configured_tenant() {
+    const OLD_TENANT: &str = "2b7e9c41-5d3a-4f68-b0c2-71a9e8d4f356";
+    const NEW_TENANT: &str = "7c1d2e3f-4a5b-4c6d-8e9f-0a1b2c3d4e5f";
+    let pool = database().await;
+    let workspace = access::random_token().unwrap();
+    let operator = sign_in(
+        &pool,
+        &app(&pool, None),
+        &workspace,
+        "operator",
+        Role::Operator,
+    )
+    .await;
+    record_health(&pool, &workspace, Provider::Entra, HealthState::Verified).await;
+    let rule = crate::entra::rules::RULE.id;
+    record_entra_result(&pool, &workspace, OLD_TENANT).await;
+
+    let view = entra_coverage(&pool, &operator, &workspace, OLD_TENANT).await;
+    assert_eq!(test_of(&view, "entra", rule)["covers"], true);
+
+    // The deployment now reads another tenant that has not run: the old tenant's complete
+    // result does not stand in for it.
+    let view = entra_coverage(&pool, &operator, &workspace, NEW_TENANT).await;
+    assert_eq!(test_of(&view, "entra", rule)["covers"], false);
+}
+
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn a_connector_whose_first_run_read_part_of_its_scope_has_not_run_and_keeps_the_reason() {

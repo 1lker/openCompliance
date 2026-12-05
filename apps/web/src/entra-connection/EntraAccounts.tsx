@@ -127,7 +127,11 @@ function EnforcementCell({ account }: { account: EntraAccount }) {
     <VStack gap={0.5}>
       <Text>{enforcementLabels[enforcement]}</Text>
       {enforcement === "not_determined" && (
-        <Text type="supporting" color="secondary">Policy conditions or unread data leave it open</Text>
+        <Text type="supporting" color="secondary">
+          {policies.length > 0
+            ? <>Conditional Access leaves it open: <bdi>{policies.join(", ")}</bdi></>
+            : "Policy conditions or unread data leave it open"}
+        </Text>
       )}
       {enforcement === "enforced" && enforcedBy && (
         <Text type="supporting" color="secondary">

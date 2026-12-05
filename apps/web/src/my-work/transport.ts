@@ -74,6 +74,7 @@ const connectionViews = {
   email_domain: "email-domains",
   azure: "azure",
   aws: "aws",
+  entra: "entra",
 } as const satisfies Record<string, keyof typeof views | "github">;
 
 /** The response does not describe the signed-in member's own queue. */

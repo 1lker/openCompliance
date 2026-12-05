@@ -106,7 +106,7 @@ pub fn result_of(snapshot: &Snapshot, config: &Config) -> (CheckResult, Evidence
 /// evidence and names why.
 pub fn unread(config: &Config, error: AuthError) -> (CheckResult, Evidence) {
     let error = match error {
-        AuthError::Unreadable | AuthError::Refused => SourceError::Refused,
+        AuthError::Unreadable | AuthError::Refused => SourceError::NoToken,
         AuthError::Unavailable => SourceError::Unavailable,
     };
     let now = Utc::now();

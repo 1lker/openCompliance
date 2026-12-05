@@ -138,6 +138,19 @@ async fn read_file(path: &Path) -> Result<String, AuthError> {
     Ok(value.to_owned())
 }
 
+/// What the token endpoint's answer says about the credential. A rate limit or a timeout says
+/// nothing about it.
+pub(crate) fn token_status(status: reqwest::StatusCode) -> Result<(), AuthError> {
+    match status {
+        status if status.is_success() => Ok(()),
+        reqwest::StatusCode::TOO_MANY_REQUESTS | reqwest::StatusCode::REQUEST_TIMEOUT => {
+            Err(AuthError::Unavailable)
+        }
+        status if status.is_client_error() => Err(AuthError::Refused),
+        _ => Err(AuthError::Unavailable),
+    }
+}
+
 async fn client_credentials(
     client: &reqwest::Client,
     tenant: &str,
@@ -156,13 +169,7 @@ async fn client_credentials(
         .send()
         .await
         .map_err(|_| AuthError::Unavailable)?;
-    let status = response.status();
-    if status.is_client_error() {
-        return Err(AuthError::Refused);
-    }
-    if !status.is_success() {
-        return Err(AuthError::Unavailable);
-    }
+    token_status(response.status())?;
     response
         .json::<TokenResponse>()
         .await

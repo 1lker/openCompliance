@@ -12,7 +12,7 @@ use crate::{
     azure,
     connector_contract::Provider,
     google_cloud::Scope,
-    test_catalog_routes::{AwsConfig, AzureConfig, GoogleCloudConfig},
+    test_catalog_routes::{AwsConfig, AzureConfig, EntraConfig, GoogleCloudConfig},
 };
 
 /// The scopes of each connector that lists them. A connector that reads one scope, or that the
@@ -26,6 +26,7 @@ impl Configured {
         google_cloud: &GoogleCloudConfig,
         azure: AzureConfig,
         aws: &AwsConfig,
+        entra: &EntraConfig,
     ) -> Result<Self, sqlx::Error> {
         let mut scopes = vec![
             (Provider::Github, repositories(connection, workspace).await?),
@@ -44,6 +45,11 @@ impl Configured {
                 Provider::Aws,
                 BTreeSet::from([config.account_id().to_owned()]),
             ));
+        }
+        if let Some(Extension(config)) = entra
+            && config.workspace == workspace
+        {
+            scopes.push((Provider::Entra, BTreeSet::from([config.tenant_id.clone()])));
         }
         if let Some(projects) = projects(connection, workspace, google_cloud).await? {
             scopes.push((Provider::GoogleCloud, projects));

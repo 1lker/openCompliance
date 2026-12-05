@@ -5324,7 +5324,10 @@ export interface components {
             methods: string[];
             objectId: string;
             outcome: components["schemas"]["EntraAccountOutcome"];
-            /** @description The Conditional Access policies that require MFA for the account. */
+            /**
+             * @description The Conditional Access policies that decided enforcement: those that require MFA for the
+             *     account, or, when it is not determined, those whose conditions leave it open.
+             */
             policies: string[];
             /** @description Registered for MFA, which is weaker than capable; null when not read. */
             registered: boolean | null;

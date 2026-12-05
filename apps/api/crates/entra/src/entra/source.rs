@@ -20,15 +20,18 @@ pub enum SourceError {
     /// The object does not exist or is not visible to the app.
     NotFound,
     RateLimited,
-    /// A listing repeated a next link, so later pages could not be read.
+    /// A listing repeated a next link, or gave one that is not a Microsoft Graph address, so
+    /// later pages could not be read.
     PaginationGap,
     Unavailable,
+    /// Microsoft Entra ID gave the app registration no token, so nothing was asked.
+    NoToken,
 }
 
 impl SourceError {
     pub(crate) fn reason(self) -> CoverageReason {
         match self {
-            Self::Refused => CoverageReason::MissingPermission,
+            Self::Refused | Self::NoToken => CoverageReason::MissingPermission,
             Self::RateLimited => CoverageReason::RateLimit,
             Self::PaginationGap => CoverageReason::PaginationGap,
             Self::NotFound | Self::Unavailable => CoverageReason::SourceUnavailable,
@@ -94,8 +97,9 @@ pub struct Listing {
     pub gap: Option<SourceError>,
 }
 
-/// Reads a listing to its last page by following `@odata.nextLink`. A repeated link ends it
-/// with a pagination gap.
+/// Reads a listing to its last page by following `@odata.nextLink`. A next link that repeats an
+/// earlier page, is not text, or is not a Microsoft Graph address ends it with a pagination gap,
+/// never as the last page.
 pub async fn list_all(fetch: &impl Fetch, url: String) -> Listing {
     let mut listing = Listing::default();
     let mut seen = HashSet::new();
@@ -110,10 +114,16 @@ pub async fn list_all(fetch: &impl Fetch, url: String) -> Listing {
                 if let Some(items) = page["value"].as_array() {
                     listing.items.extend(items.iter().cloned());
                 }
-                next = page["@odata.nextLink"]
-                    .as_str()
-                    .filter(|link| !link.is_empty())
-                    .map(str::to_owned);
+                match page.get("@odata.nextLink") {
+                    None | Some(Value::Null) => {}
+                    Some(Value::String(link)) if link.starts_with(&format!("{GRAPH}/")) => {
+                        next = Some(link.clone());
+                    }
+                    Some(_) => {
+                        listing.gap = Some(SourceError::PaginationGap);
+                        break;
+                    }
+                }
             }
             Err(error) => {
                 listing.gap = Some(error);

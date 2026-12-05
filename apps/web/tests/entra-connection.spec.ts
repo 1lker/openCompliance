@@ -341,6 +341,20 @@ test("a read the tenant refused is named with its permission and licence and is 
   await expect(result).not.toContainText(/were not observed|could not be read in full/);
 });
 
+test("an enforcement that is not determined names the policy that leaves it open", async ({ page }) => {
+  const open = account(priya.objectId, {
+    ...priya,
+    enforcement: "not_determined",
+    enforcedBy: null,
+    policies: ["Admins outside trusted locations"],
+    outcome: "insufficient_evidence",
+  });
+  await openConnection(page, withEvidence({ accounts: [open] }));
+  const row = rowOf(accountsTable(page), "Priya Shah");
+  await expect(row).toContainText("Conditional Access leaves it open: Admins outside trusted locations");
+  await expect(row).toContainText("Insufficient evidence");
+});
+
 test("guests, service principals and unselected accounts are listed apart and not evaluated", async ({ page }) => {
   await openConnection(page, configured);
   const table = holdersTable(page);

@@ -368,6 +368,11 @@ async fn missing_enforcement_data_never_produces_a_pass() {
         account(&evidence, PRIYA).enforcement,
         Enforcement::NotDetermined
     );
+    // The receipt names the policy that left it open.
+    assert_eq!(
+        account(&evidence, PRIYA).policies,
+        vec!["Require MFA for administrators".to_owned()]
+    );
     assert_eq!(check.outcome(), Outcome::InsufficientEvidence);
 
     // A policy in report-only mode does not enforce.
@@ -506,4 +511,74 @@ fn settings_need_a_workspace_tenant_accounts_and_one_credential_file() {
         .copied()
         .collect();
     assert!(Config::from_settings(&policy, true, settings(&no_accounts)).is_err());
+}
+
+#[tokio::test]
+async fn a_next_link_that_cannot_be_followed_is_a_gap_never_the_last_page() {
+    for next in [
+        json!(42),
+        json!(""),
+        json!("/roleManagement/directory/roleAssignments?$skiptoken=2"),
+        json!("https://graph.example.com/v1.0/roleManagement/directory/roleAssignments"),
+        json!(collect::active_url()),
+    ] {
+        let mut fetch = tenant();
+        fetch.set(
+            collect::active_url(),
+            Ok(json!({
+                "value": [assignment(PRIYA, "user", "Priya Shah", GLOBAL_ADMIN)],
+                "@odata.nextLink": next,
+            })),
+        );
+        let (_, check) = evaluated(&fetch, &[PRIYA]).await;
+        assert_eq!(check.outcome(), Outcome::InsufficientEvidence, "{next}");
+        assert!(
+            check
+                .collection()
+                .coverage
+                .reasons()
+                .contains(&CoverageReason::PaginationGap),
+            "{next}"
+        );
+    }
+}
+
+#[test]
+fn a_rate_limited_or_timed_out_token_request_is_not_a_refused_credential() {
+    use super::auth::{AuthError, token_status};
+    use reqwest::StatusCode;
+    assert_eq!(
+        token_status(StatusCode::TOO_MANY_REQUESTS),
+        Err(AuthError::Unavailable)
+    );
+    assert_eq!(
+        token_status(StatusCode::REQUEST_TIMEOUT),
+        Err(AuthError::Unavailable)
+    );
+    assert_eq!(
+        token_status(StatusCode::UNAUTHORIZED),
+        Err(AuthError::Refused)
+    );
+    assert_eq!(
+        token_status(StatusCode::BAD_REQUEST),
+        Err(AuthError::Refused)
+    );
+    assert_eq!(token_status(StatusCode::OK), Ok(()));
+}
+
+#[test]
+fn a_run_without_a_token_reports_no_read_as_refused_for_a_permission_or_licence() {
+    let config = config(&[PRIYA]);
+    let (check, evidence) = super::run::unread(&config, super::auth::AuthError::Refused);
+    for state in [
+        evidence.eligible_assignments,
+        evidence.registration_details,
+        evidence.conditional_access,
+    ] {
+        assert_eq!(state, ReadState::Unread);
+    }
+    let reasons = check.collection().coverage.reasons();
+    assert!(reasons.contains(&CoverageReason::MissingPermission));
+    assert!(!reasons.contains(&CoverageReason::OutOfLicence));
+    assert_eq!(check.outcome(), Outcome::InsufficientEvidence);
 }

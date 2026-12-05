@@ -28888,7 +28888,7 @@
             "items": {
               "type": "string"
             },
-            "description": "The Conditional Access policies that require MFA for the account."
+            "description": "The Conditional Access policies that decided enforcement: those that require MFA for the\naccount, or, when it is not determined, those whose conditions leave it open."
           },
           "registered": {
             "type": [

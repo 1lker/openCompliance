@@ -209,7 +209,8 @@ pub struct AccountEvidence {
     pub enforcement: Enforcement,
     #[schema(required = true)]
     pub enforced_by: Option<EnforcementSource>,
-    /// The Conditional Access policies that require MFA for the account.
+    /// The Conditional Access policies that decided enforcement: those that require MFA for the
+    /// account, or, when it is not determined, those whose conditions leave it open.
     pub policies: Vec<String>,
     pub outcome: AccountOutcome,
     #[schema(required = true)]
@@ -396,17 +397,18 @@ fn enforcement(
         return (Enforcement::NotDetermined, None, Vec::new());
     };
     let mut covering = Vec::new();
-    let mut open = false;
+    let mut open = Vec::new();
     for policy in policies {
+        let name = || {
+            policy["displayName"]
+                .as_str()
+                .or(policy["id"].as_str())
+                .unwrap_or_default()
+                .to_owned()
+        };
         match applies(policy, account, templates, roles_known) {
-            Applies::Yes => covering.push(
-                policy["displayName"]
-                    .as_str()
-                    .or(policy["id"].as_str())
-                    .unwrap_or_default()
-                    .to_owned(),
-            ),
-            Applies::Open => open = true,
+            Applies::Yes => covering.push(name()),
+            Applies::Open => open.push(name()),
             Applies::No => {}
         }
     }
@@ -419,8 +421,9 @@ fn enforcement(
         );
     }
     // Without security defaults read as off, an uncovered account is not determined.
-    if open || snapshot.security_defaults.value != Ok(false) {
-        (Enforcement::NotDetermined, None, Vec::new())
+    if !open.is_empty() || snapshot.security_defaults.value != Ok(false) {
+        open.sort();
+        (Enforcement::NotDetermined, None, open)
     } else {
         (Enforcement::NotEnforced, None, Vec::new())
     }
@@ -807,6 +810,10 @@ fn observations(snapshot: &Snapshot, evidence: &Evidence) -> Vec<Observation> {
                     account.policies.join(", ")
                 ),
                 (Enforcement::NotEnforced, _) => "Not enforced".into(),
+                (Enforcement::NotDetermined, _) if !account.policies.is_empty() => format!(
+                    "Not determined: Conditional Access leaves it open: {}",
+                    account.policies.join(", ")
+                ),
                 (Enforcement::NotDetermined, _) => "Not determined".into(),
             },
             account.enforcement_observed_at,

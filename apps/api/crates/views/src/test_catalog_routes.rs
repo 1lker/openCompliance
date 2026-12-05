@@ -39,6 +39,7 @@ fn viewer(member: &Member) -> Viewer<'_> {
 pub(crate) type GoogleCloudConfig = Option<Extension<Arc<google_cloud::Config>>>;
 pub(crate) type AzureConfig = Option<Extension<Arc<azure::Config>>>;
 pub(crate) type AwsConfig = Option<Extension<Arc<aws_connector::Config>>>;
+pub(crate) type EntraConfig = Option<Extension<Arc<crate::entra::Config>>>;
 
 /// Each source's connection health for the workspace, as the connector inventory gates it. A
 /// source the deployment does not configure, one an operator disconnected, or GitHub with its
