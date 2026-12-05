@@ -212,8 +212,9 @@ test("explains each refusal to collect a window instead of the generic failure",
     return route.fulfill(nextResponse);
   });
   await page.goto("/?view=github");
-  await expect(page.getByText("No repositories listed", { exact: true })).toBeVisible();
-  await expect(page.getByText("No repository selected", { exact: true })).toBeVisible();
+  // The paused clock stops the page's timers, and the settings test results render on one. Whether that
+  // section leaves its skeleton depends on which read lands first, and nothing below reads it, so the
+  // form is the only thing to wait for.
   const form = page.getByRole("form", { name: "Date-window collection" });
   await form.getByLabel("From date (UTC, inclusive)").fill(fromDay);
   await form.getByLabel("Until date (UTC, exclusive)").fill(untilDay);
