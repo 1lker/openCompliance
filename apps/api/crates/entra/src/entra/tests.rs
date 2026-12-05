@@ -310,6 +310,16 @@ async fn an_eligible_assignment_is_found_when_granted_and_not_observed_when_refu
         .unwrap();
     assert!(fact.detail.contains(rules::ROLE_ELIGIBILITY));
     assert!(fact.detail.contains(rules::PIM_LICENCE));
+
+    // A policy that leaves out the role Priya is seen to hold may still cover her through an
+    // eligible role that was not read, so her enforcement is not determined.
+    let mut policy = admin_policy();
+    policy["conditions"]["users"]["includeRoles"] = json!([PRIVILEGED_ROLE_ADMIN]);
+    fetch.set(collect::policies_url(), Ok(json!({ "value": [policy] })));
+    let (refused, _) = evaluated(&fetch, &[PRIYA]).await;
+    let priya = account(&refused, PRIYA);
+    assert_eq!(priya.enforcement, Enforcement::NotDetermined);
+    assert_eq!(priya.outcome, AccountOutcome::InsufficientEvidence);
 }
 
 #[tokio::test]
