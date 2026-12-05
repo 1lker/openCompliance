@@ -16,7 +16,7 @@ use axum::{
 };
 use serde_json::{Value, json};
 
-use super::{Parameters, User, evaluate_enrollment};
+use super::{Parameters, User, evaluate_enrollment, evaluate_super_admins};
 use crate::google_workspace::{
     Outcome, READ_SCOPE, ROLE_SCOPE, SCOPES, SourceError, tests::directory_serving,
 };
@@ -323,5 +323,112 @@ fn parameters_refuse_an_id_a_directory_user_cannot_have() {
             .excluded_accounts()
             .len(),
         1
+    );
+}
+
+fn admin(id: &str, suspended: bool, archived: bool) -> User {
+    let mut value = user_json(id, true, true);
+    value["isAdmin"] = json!(true);
+    value["suspended"] = json!(suspended);
+    value["archived"] = json!(archived);
+    serde_json::from_value(value).unwrap()
+}
+
+fn admins(count: usize) -> Vec<User> {
+    let mut users = vec![user("900", true)];
+    users.extend((0..count).map(|n| admin(&format!("10{n}"), false, false)));
+    users
+}
+
+#[test]
+fn the_range_defaults_to_two_to_eight_and_counts_below_inside_and_above_it() {
+    let parameters = Parameters::default();
+    assert_eq!(
+        (parameters.min_super_admins(), parameters.max_super_admins()),
+        (2, 8)
+    );
+    for (count, outcome) in [
+        (0, Outcome::Failed),
+        (1, Outcome::Failed),
+        (2, Outcome::Passed),
+        (5, Outcome::Passed),
+        (8, Outcome::Passed),
+        (9, Outcome::Failed),
+    ] {
+        let evaluation = evaluate_super_admins(&admins(count), &parameters);
+        assert_eq!(evaluation.counted.len(), count);
+        assert_eq!(evaluation.outcome, outcome, "{count} super admins");
+    }
+    // The operator's own range replaces the default.
+    let range = Parameters::default().with_super_admin_limits(3, 3).unwrap();
+    assert_eq!(
+        evaluate_super_admins(&admins(3), &range).outcome,
+        Outcome::Passed
+    );
+    assert_eq!(
+        evaluate_super_admins(&admins(2), &range).outcome,
+        Outcome::Failed
+    );
+    assert_eq!(
+        evaluate_super_admins(&admins(4), &range).outcome,
+        Outcome::Failed
+    );
+}
+
+#[test]
+fn suspended_archived_and_break_glass_super_admins_are_not_counted() {
+    let mut users = admins(3);
+    users.push(admin("201", true, false));
+    users.push(admin("202", false, true));
+    users.push(admin("203", false, false));
+    let parameters = Parameters::default()
+        .with_break_glass_accounts(vec!["203".into(), "999".into()])
+        .unwrap();
+    let evaluation = evaluate_super_admins(&users, &parameters);
+    assert_eq!(evaluation.counted.len(), 3);
+    assert_eq!(evaluation.outcome, Outcome::Passed);
+    assert_eq!(evaluation.break_glass.len(), 1);
+    assert_eq!(evaluation.break_glass[0].user_id, "203");
+    assert_eq!(evaluation.break_glass_unlisted, ["999"]);
+    // Without the break-glass list the same tenant counts four.
+    assert_eq!(
+        evaluate_super_admins(&users, &Parameters::default())
+            .counted
+            .len(),
+        4
+    );
+    // Taking a break-glass account out of the count can leave the tenant below the minimum.
+    let few = [admin("1", false, false), admin("2", false, false)];
+    let parameters = Parameters::default()
+        .with_break_glass_accounts(vec!["2".into()])
+        .unwrap();
+    assert_eq!(
+        evaluate_super_admins(&few, &parameters).outcome,
+        Outcome::Failed
+    );
+}
+
+#[test]
+fn a_listing_with_no_user_says_nothing_about_the_count() {
+    assert_eq!(
+        evaluate_super_admins(&[], &Parameters::default()).outcome,
+        Outcome::InsufficientEvidence
+    );
+    let none = Parameters::default().with_super_admin_limits(0, 0).unwrap();
+    assert_eq!(
+        evaluate_super_admins(&[], &none).outcome,
+        Outcome::InsufficientEvidence
+    );
+}
+
+#[test]
+fn a_minimum_above_the_maximum_or_a_break_glass_id_that_cannot_be_one_is_refused() {
+    assert_eq!(
+        Parameters::default().with_super_admin_limits(5, 4),
+        Err(SourceError::Configuration)
+    );
+    assert_eq!(
+        Parameters::default().with_break_glass_accounts(vec!["a b".into()]),
+        Err(SourceError::Configuration)
     );
 }

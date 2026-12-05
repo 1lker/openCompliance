@@ -473,7 +473,8 @@
         "aws-root-mfa@1",
         "aws-root-no-access-keys@1",
         "microsoft-entra-id-admin-mfa@1",
-        "okta.admin-mfa@1"
+        "okta.admin-mfa@1",
+        "google-workspace.super-admin-count@1"
       ],
       "mappings": [
         {

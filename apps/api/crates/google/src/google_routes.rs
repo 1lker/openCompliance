@@ -187,18 +187,48 @@ impl Config {
 }
 
 const EXCLUDED_ACCOUNTS: &str = "OPEN_COMPLIANCE_GOOGLE_EXCLUDED_ACCOUNTS";
+const BREAK_GLASS_ACCOUNTS: &str = "OPEN_COMPLIANCE_GOOGLE_BREAK_GLASS_ACCOUNTS";
+const MIN_SUPER_ADMINS: &str = "OPEN_COMPLIANCE_GOOGLE_MIN_SUPER_ADMINS";
+const MAX_SUPER_ADMINS: &str = "OPEN_COMPLIANCE_GOOGLE_MAX_SUPER_ADMINS";
+
+/// A list setting of Directory user IDs separated by commas. Unset means none.
+fn user_id_list(key: &str) -> Vec<String> {
+    setting(key)
+        .map(|ids| ids.split(',').map(|id| id.trim().to_owned()).collect())
+        .unwrap_or_default()
+}
+
+fn not_user_ids(key: &str) -> io::Error {
+    io::Error::other(format!(
+        "{key} must list Google Directory user IDs separated by commas"
+    ))
+}
+
+/// A count setting, or `default` when it is unset.
+fn count(key: &str, default: usize) -> io::Result<usize> {
+    setting(key).map_or(Ok(default), |value| {
+        value
+            .trim()
+            .parse()
+            .map_err(|_| io::Error::other(format!("{key} must be a whole number of accounts")))
+    })
+}
 
 /// The optional settings of the tests over the full user list. Each unset setting keeps the
 /// default the library documents, and each refusal names the setting.
 fn load_parameters() -> io::Result<Parameters> {
-    let excluded = setting(EXCLUDED_ACCOUNTS)
-        .map(|ids| ids.split(',').map(|id| id.trim().to_owned()).collect())
-        .unwrap_or_default();
-    Parameters::new(excluded).map_err(|_| {
-        io::Error::other(format!(
-            "{EXCLUDED_ACCOUNTS} must list Google Directory user IDs separated by commas"
-        ))
-    })
+    let min = count(MIN_SUPER_ADMINS, Parameters::DEFAULT_MIN_SUPER_ADMINS)?;
+    let max = count(MAX_SUPER_ADMINS, Parameters::DEFAULT_MAX_SUPER_ADMINS)?;
+    Parameters::new(user_id_list(EXCLUDED_ACCOUNTS))
+        .map_err(|_| not_user_ids(EXCLUDED_ACCOUNTS))?
+        .with_break_glass_accounts(user_id_list(BREAK_GLASS_ACCOUNTS))
+        .map_err(|_| not_user_ids(BREAK_GLASS_ACCOUNTS))?
+        .with_super_admin_limits(min, max)
+        .map_err(|_| {
+            io::Error::other(format!(
+                "{MIN_SUPER_ADMINS} must not be above {MAX_SUPER_ADMINS}"
+            ))
+        })
 }
 
 pub(crate) async fn lock_policy(

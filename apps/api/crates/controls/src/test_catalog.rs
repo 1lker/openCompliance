@@ -66,6 +66,7 @@ pub const SHIPPED: &[CatalogRule] = &[
         ],
     },
     google_directory::ALL_USERS_2SV_CATALOG,
+    google_directory::SUPER_ADMIN_COUNT_CATALOG,
     CatalogRule {
         rule: gcp::BASIC_ROLES,
         resource_scope: "The allow policy of each Google Cloud project the connector reads. When the connector reads an organization, also the allow policies of the organization and of each folder above the project.",
@@ -263,6 +264,7 @@ pub fn replayable_rules() -> impl Iterator<Item = RuleIdentity> {
         google::RULE,
         google::ADMIN_RULE,
         google_directory::ALL_USERS_2SV,
+        google_directory::SUPER_ADMIN_COUNT,
     ]
     .into_iter()
     .chain(crate::email_domain::CATALOG.iter().map(|entry| entry.rule))

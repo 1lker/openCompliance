@@ -1,10 +1,10 @@
 //! The Google Workspace tests that read the full user list: 2-Step Verification enrollment of
-//! every active user. Each is a pure function of one reading, so a stored record carries every
-//! input and replays offline to the outcome the run recorded.
+//! every active user, and the number of super admins. Each is a pure function of one reading, so a
+//! stored record carries every input and replays offline to the outcome the run recorded.
 //!
-//! A record lists the accounts that decide the outcome in full: every account that fails, and
-//! every account the operator excluded. The accounts that pass are counted per organizational
-//! unit, because one exported record holds at most 64 KiB.
+//! A record lists the accounts that decide the outcome in full: every account that fails, every
+//! account the operator excluded and every super admin counted. The accounts that pass are counted
+//! per organizational unit, because one exported record holds at most 64 KiB.
 
 use std::collections::BTreeMap;
 
@@ -42,6 +42,30 @@ pub const ALL_USERS_2SV_CATALOG: CatalogRule = CatalogRule {
         passes_when: "The user list was read in full, at least one active user was judged, and every active user outside the excluded accounts is enrolled in 2-Step Verification.",
         fails_when: "An active user outside the excluded accounts is not enrolled in 2-Step Verification.",
         insufficient_when: "The user list could not be read in full, for example because the read-only user scope was not granted, Google limited requests or was unavailable, the list is empty, or no active user was left to judge.",
+    }],
+};
+
+pub const SUPER_ADMIN_COUNT: RuleIdentity = RuleIdentity {
+    id: "google-workspace.super-admin-count",
+    version: "google-workspace.super-admin-count@1",
+    provider: Provider::GoogleWorkspace,
+    permissions: &[READ_SCOPE],
+    check_prefix: "google-super-admin-count",
+    record_addressed: true,
+    title: "Number of super admin accounts within range",
+    statement: "The number of active Google Workspace super admin accounts, not counting the break-glass accounts the operator named, must be at least the minimum and at most the maximum the operator set.",
+};
+
+pub const SUPER_ADMIN_COUNT_CATALOG: CatalogRule = CatalogRule {
+    rule: SUPER_ADMIN_COUNT,
+    resource_scope: "Every super admin account of the connected Google Workspace tenant, read from the Directory user list, except the break-glass accounts the operator named.",
+    how_to_fix: "Keep at least the minimum number of active super admin accounts, so that one lock-out does not cut the tenant off, and remove the super admin role from every account that does not need it, giving it a narrower administrator role. Name the emergency accounts, by user ID, in the connector's break-glass accounts setting. When evidence is insufficient, reconnect Google Workspace with every requested read-only scope and run the check again.",
+    versions: &[RuleVersion {
+        version: SUPER_ADMIN_COUNT.version,
+        checks: "Reads every user of the tenant and counts the active super admins: accounts Google reports as super admins that are neither suspended nor archived, without the break-glass accounts. The record lists every counted account with its last sign-in and every break-glass account.",
+        passes_when: "The user list was read in full and the number of counted super admins is at least the minimum and at most the maximum the operator set, which are 2 and 8 until the operator changes them.",
+        fails_when: "The number of counted super admins is below the minimum or above the maximum.",
+        insufficient_when: "The user list could not be read in full, for example because the read-only user scope was not granted, Google limited requests or was unavailable, or the list is empty.",
     }],
 };
 
@@ -93,6 +117,16 @@ impl Run<'_> {
             source,
             observed_at: self.finished_at,
         }
+    }
+
+    /// The result of a rule whose list could not be read: insufficient evidence, never a pass.
+    fn unread(&self, rule: RuleIdentity, error: SourceError, description: String) -> CheckResult {
+        CheckResult::new(
+            self.collection(rule, Coverage::interrupted(false, reason(error))),
+            Outcome::InsufficientEvidence,
+            self.gap(&rule, error),
+            description,
+        )
     }
 
     /// Why a list is missing: the scope Google was not granted, or what went wrong reading it.
@@ -160,10 +194,9 @@ pub fn all_users_result(run: &Run<'_>, reading: &Reading, parameters: &Parameter
     let users = match &reading.users {
         Ok(users) => users,
         Err(error) => {
-            return CheckResult::new(
-                run.collection(ALL_USERS_2SV, Coverage::interrupted(false, reason(*error))),
-                Outcome::InsufficientEvidence,
-                run.gap(&ALL_USERS_2SV, *error),
+            return run.unread(
+                ALL_USERS_2SV,
+                *error,
                 format!(
                     "2-Step Verification enrollment of the users of Google Workspace {customer} could not be judged."
                 ),
@@ -246,6 +279,92 @@ pub fn all_users_result(run: &Run<'_>, reading: &Reading, parameters: &Parameter
         format!(
             "2-Step Verification enrollment of {} active users in Google Workspace {customer}.",
             enrollment.evaluated
+        ),
+    )
+}
+
+/// When an account last signed in, as Google reports it.
+fn last_sign_in(user: &User) -> String {
+    match user.last_login_time {
+        None => "no sign-in time reported".to_owned(),
+        // Google reports the first moment of 1970 for an account that never signed in.
+        Some(time) if time.timestamp() <= 0 => "never signed in".to_owned(),
+        Some(time) => format!("last signed in {}", time.format("%-d %b %Y")),
+    }
+}
+
+/// The super admin count rule over one reading.
+pub fn super_admin_count_result(
+    run: &Run<'_>,
+    reading: &Reading,
+    parameters: &Parameters,
+) -> CheckResult {
+    let customer = run.customer;
+    let users = match &reading.users {
+        Ok(users) => users,
+        Err(error) => {
+            return run.unread(
+                SUPER_ADMIN_COUNT,
+                *error,
+                format!(
+                    "The number of super admins of Google Workspace {customer} could not be judged."
+                ),
+            );
+        }
+    };
+    let admins = users::evaluate_super_admins(users, parameters);
+    let count = admins.counted.len();
+    let mut facts = vec![run.observation(
+        "summary".to_owned(),
+        "Active super admins",
+        format!(
+            "{count} active super admin accounts are counted; the allowed range is {} to {}. {} break-glass accounts are not counted.",
+            admins.min,
+            admins.max,
+            admins.break_glass.len() + admins.break_glass_unlisted.len(),
+        ),
+        SOURCE.to_owned(),
+    )];
+    facts.extend(admins.counted.iter().map(|user| {
+        run.observation(
+            format!("super-admin-{}", user.user_id),
+            "Super admin",
+            format!("{} in {}, {}.", who(user), unit(user), last_sign_in(user)),
+            format!("{SOURCE}, user {}", user.user_id),
+        )
+    }));
+    facts.extend(admins.break_glass.iter().map(|user| {
+        let role = if user.super_admin {
+            "a super admin"
+        } else {
+            "not a super admin"
+        };
+        run.observation(
+            format!("break-glass-{}", user.user_id),
+            "Break-glass account",
+            format!(
+                "{} is a break-glass account, {role}, and is not counted; {}.",
+                who(user),
+                last_sign_in(user),
+            ),
+            format!("{SOURCE}, user {}", user.user_id),
+        )
+    }));
+    facts.extend(admins.break_glass_unlisted.iter().map(|id| {
+        run.observation(
+            format!("break-glass-{id}"),
+            "Break-glass account not found",
+            format!("The operator named user ID {id} as a break-glass account, which the user list does not contain."),
+            "Open Compliance Google Workspace connection".to_owned(),
+        )
+    }));
+    CheckResult::new(
+        run.collection(SUPER_ADMIN_COUNT, Coverage::complete()),
+        evaluated(admins.outcome),
+        facts,
+        format!(
+            "{count} active super admins in Google Workspace {customer} (allowed {} to {}).",
+            admins.min, admins.max
         ),
     )
 }

@@ -5,7 +5,7 @@ use open_compliance_google_workspace::{
 };
 use serde_json::json;
 
-use super::{ALL_USERS_2SV, Run, all_users_result};
+use super::{ALL_USERS_2SV, Run, SUPER_ADMIN_COUNT, all_users_result, super_admin_count_result};
 use crate::connector_contract::{
     CheckResult, CoverageReason, CoverageState, Outcome,
     portable::{Bundle, FORMAT},
@@ -273,4 +273,139 @@ fn every_outcome_replays_offline_to_itself_and_an_edited_record_does_not() {
         record,
     };
     assert!(claimed.replay([ALL_USERS_2SV]).is_err());
+}
+
+fn admin(id: &str, unit: &str, suspended: bool, last_login: Option<&str>) -> User {
+    let mut value = json!({
+        "id": id,
+        "customerId": "Cfixture",
+        "primaryEmail": format!("admin-{id}@northwind.example"),
+        "name": {"fullName": format!("Admin {id}")},
+        "isAdmin": true,
+        "suspended": suspended,
+        "archived": false,
+        "isEnrolledIn2Sv": true,
+        "isEnforcedIn2Sv": true,
+        "orgUnitPath": unit
+    });
+    if let Some(time) = last_login {
+        value["lastLoginTime"] = json!(time);
+    }
+    serde_json::from_value(value).unwrap()
+}
+
+fn count(users: Vec<User>, parameters: &Parameters) -> CheckResult {
+    let granted = granted();
+    super_admin_count_result(&run(&granted), &reading(users), parameters)
+}
+
+#[test]
+fn super_admin_counts_below_inside_and_above_the_range_give_the_stated_outcomes() {
+    let range = Parameters::default().with_super_admin_limits(2, 3).unwrap();
+    let admins = |n: usize| -> Vec<User> {
+        (0..n)
+            .map(|n| {
+                admin(
+                    &format!("10{n}"),
+                    "/",
+                    false,
+                    Some("2026-12-01T09:30:00.000Z"),
+                )
+            })
+            .collect()
+    };
+    for (n, outcome) in [
+        (1, Outcome::Failed),
+        (2, Outcome::Passed),
+        (3, Outcome::Passed),
+        (4, Outcome::Failed),
+    ] {
+        let result = count(admins(n), &range);
+        assert_eq!(result.outcome(), outcome, "{n} super admins");
+        assert_eq!(result.collection().rule, SUPER_ADMIN_COUNT);
+        assert_eq!(replayed_as(&result, SUPER_ADMIN_COUNT), outcome);
+        let listed = result
+            .observations()
+            .iter()
+            .filter(|fact| fact.key.starts_with("super-admin-"))
+            .count();
+        assert_eq!(listed, n, "every counted super admin is listed");
+    }
+}
+
+fn replayed_as(result: &CheckResult, rule: crate::connector_contract::RuleIdentity) -> Outcome {
+    let bundle = Bundle {
+        format: FORMAT.to_owned(),
+        workspace_id: "northwind".to_owned(),
+        check_id: result.check_id().unwrap(),
+        record: result.document().unwrap(),
+    };
+    bundle.replay([rule]).unwrap().outcome
+}
+
+#[test]
+fn the_record_shows_each_counted_account_its_last_sign_in_and_the_break_glass_accounts_left_out() {
+    let parameters = Parameters::default()
+        .with_break_glass_accounts(vec!["103".into(), "404".into()])
+        .unwrap();
+    let result = count(
+        vec![
+            admin("101", "/", false, Some("2026-12-01T09:30:00.000Z")),
+            admin("102", "/IT", false, Some("1970-01-01T00:00:00.000Z")),
+            admin("103", "/", false, None),
+            admin("104", "/", true, None),
+        ],
+        &parameters,
+    );
+    assert_eq!(result.outcome(), Outcome::Passed);
+    let detail = |key: &str| {
+        result
+            .observations()
+            .iter()
+            .find(|fact| fact.key == key)
+            .unwrap_or_else(|| panic!("{key} missing"))
+            .detail
+            .clone()
+    };
+    assert!(detail("super-admin-101").contains("last signed in 1 Dec 2026"));
+    assert!(detail("super-admin-102").contains("never signed in"));
+    assert!(detail("break-glass-103").contains("not counted"));
+    assert!(detail("break-glass-404").contains("does not contain"));
+    assert!(detail("summary").starts_with("2 active super admin accounts are counted"));
+    assert!(
+        result
+            .observations()
+            .iter()
+            .all(|fact| fact.key != "super-admin-104"),
+        "a suspended super admin is not counted"
+    );
+}
+
+#[test]
+fn a_super_admin_count_over_a_listing_that_did_not_finish_names_the_scope_and_never_passes() {
+    let without_scope: Vec<String> = SCOPES
+        .iter()
+        .filter(|scope| **scope != READ_SCOPE)
+        .map(ToString::to_string)
+        .collect();
+    let missing = super_admin_count_result(
+        &run(&without_scope),
+        &Reading::unread(SourceError::ScopeDenied),
+        &Parameters::default(),
+    );
+    assert_eq!(missing.outcome(), Outcome::InsufficientEvidence);
+    assert_eq!(
+        missing.collection().coverage.reasons(),
+        [CoverageReason::MissingPermission]
+    );
+    assert!(missing.observations()[0].detail.contains(READ_SCOPE));
+    assert_eq!(
+        replayed_as(&missing, SUPER_ADMIN_COUNT),
+        Outcome::InsufficientEvidence
+    );
+
+    assert_eq!(
+        count(vec![], &Parameters::default()).outcome(),
+        Outcome::InsufficientEvidence
+    );
 }

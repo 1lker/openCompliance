@@ -56,27 +56,82 @@ impl User {
 }
 
 /// What the operator decided for the tests that read the user list.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Parameters {
     excluded_accounts: BTreeSet<String>,
+    break_glass_accounts: BTreeSet<String>,
+    min_super_admins: usize,
+    max_super_admins: usize,
+}
+
+impl Default for Parameters {
+    fn default() -> Self {
+        Self {
+            excluded_accounts: BTreeSet::new(),
+            break_glass_accounts: BTreeSet::new(),
+            min_super_admins: Self::DEFAULT_MIN_SUPER_ADMINS,
+            max_super_admins: Self::DEFAULT_MAX_SUPER_ADMINS,
+        }
+    }
 }
 
 impl Parameters {
+    /// The fewest active super admins the CISA SCuBA Google Workspace baseline allows
+    /// (GWS.COMMONCONTROLS.6.2v1: "Keep 2 to 8 super admin accounts"), so that one lock-out does not
+    /// cut the tenant off.
+    pub const DEFAULT_MIN_SUPER_ADMINS: usize = 2;
+    /// The most active super admins the same baseline allows, break-glass accounts not counted.
+    pub const DEFAULT_MAX_SUPER_ADMINS: usize = 8;
+
     /// Parameters naming accounts by their Directory user ID. `Configuration` when an ID cannot be
     /// one.
     pub fn new(excluded_accounts: Vec<String>) -> Result<Self, SourceError> {
-        if excluded_accounts.iter().any(|id| !valid_id(id)) {
+        Ok(Self {
+            excluded_accounts: user_ids(excluded_accounts)?,
+            ..Self::default()
+        })
+    }
+
+    /// The accounts the operator keeps for emergencies; the super admin count leaves them out.
+    pub fn with_break_glass_accounts(mut self, ids: Vec<String>) -> Result<Self, SourceError> {
+        self.break_glass_accounts = user_ids(ids)?;
+        Ok(self)
+    }
+
+    /// The range the number of active super admins must be in. `Configuration` when `min` is
+    /// above `max`.
+    pub fn with_super_admin_limits(mut self, min: usize, max: usize) -> Result<Self, SourceError> {
+        if min > max {
             return Err(SourceError::Configuration);
         }
-        Ok(Self {
-            excluded_accounts: excluded_accounts.into_iter().collect(),
-        })
+        self.min_super_admins = min;
+        self.max_super_admins = max;
+        Ok(self)
     }
 
     /// Accounts the operator excludes from the enrollment test, such as service accounts.
     pub fn excluded_accounts(&self) -> &BTreeSet<String> {
         &self.excluded_accounts
     }
+
+    pub fn break_glass_accounts(&self) -> &BTreeSet<String> {
+        &self.break_glass_accounts
+    }
+
+    pub fn min_super_admins(&self) -> usize {
+        self.min_super_admins
+    }
+
+    pub fn max_super_admins(&self) -> usize {
+        self.max_super_admins
+    }
+}
+
+fn user_ids(ids: Vec<String>) -> Result<BTreeSet<String>, SourceError> {
+    if ids.iter().any(|id| !valid_id(id)) {
+        return Err(SourceError::Configuration);
+    }
+    Ok(ids.into_iter().collect())
 }
 
 impl Directory {
@@ -182,6 +237,56 @@ pub fn evaluate_enrollment(users: &[User], parameters: &Parameters) -> Enrollmen
         Outcome::Passed
     };
     enrollment
+}
+
+/// The super admin count rule over a complete listing.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SuperAdmins {
+    pub outcome: Outcome,
+    /// Active super admins that count, ordered by user ID.
+    pub counted: Vec<User>,
+    /// Break-glass accounts the listing contains, in whatever state, which are not counted.
+    pub break_glass: Vec<User>,
+    /// Break-glass accounts the listing does not contain.
+    pub break_glass_unlisted: Vec<String>,
+    pub min: usize,
+    pub max: usize,
+}
+
+/// The number of active super admins, break-glass accounts left out, must be at least the minimum
+/// and at most the maximum. Counted from the full listing rather than a search for
+/// administrators, because Google's search index can lag behind the directory. A listing with no
+/// user is not evidence of any count.
+pub fn evaluate_super_admins(users: &[User], parameters: &Parameters) -> SuperAdmins {
+    let (break_glass, counted): (Vec<User>, Vec<User>) = users
+        .iter()
+        .filter(|user| {
+            parameters.break_glass_accounts.contains(&user.user_id)
+                || (user.super_admin && user.active())
+        })
+        .cloned()
+        .partition(|user| parameters.break_glass_accounts.contains(&user.user_id));
+    let count = counted.len();
+    let outcome = if users.is_empty() {
+        Outcome::InsufficientEvidence
+    } else if count < parameters.min_super_admins || count > parameters.max_super_admins {
+        Outcome::Failed
+    } else {
+        Outcome::Passed
+    };
+    SuperAdmins {
+        outcome,
+        counted,
+        break_glass,
+        break_glass_unlisted: parameters
+            .break_glass_accounts
+            .iter()
+            .filter(|id| users.iter().all(|user| &user.user_id != *id))
+            .cloned()
+            .collect(),
+        min: parameters.min_super_admins,
+        max: parameters.max_super_admins,
+    }
 }
 
 #[cfg(test)]

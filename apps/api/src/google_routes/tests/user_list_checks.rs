@@ -35,6 +35,7 @@ use crate::{
 };
 
 const ALL_USERS: &str = "google-workspace.all-users-2sv";
+const SUPER_ADMIN_COUNT: &str = "google-workspace.super-admin-count";
 
 struct Setup {
     pool: PgPool,
@@ -436,6 +437,12 @@ async fn a_listing_that_did_not_finish_or_a_scope_not_granted_is_insufficient_ev
             setup.replay(&check).await.outcome.as_str(),
             "insufficient_evidence"
         );
+        let (count_check, outcome, _) = setup.latest(SUPER_ADMIN_COUNT).await;
+        assert_eq!(outcome, "insufficient_evidence", "{refusal}");
+        assert_eq!(
+            setup.replay(&count_check).await.outcome.as_str(),
+            "insufficient_evidence"
+        );
     }
     setup.directory.lock().unwrap().list_refusal = None;
     setup.run_scheduled().await;
@@ -461,5 +468,93 @@ async fn a_listing_that_did_not_finish_or_a_scope_not_granted_is_insufficient_ev
     assert_eq!(
         setup.replay(&check).await.outcome.as_str(),
         "insufficient_evidence"
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn the_number_of_super_admins_below_inside_and_above_the_range_gives_the_stated_outcome() {
+    // The account "1002" is the operator's break-glass account.
+    let parameters = Parameters::default()
+        .with_break_glass_accounts(vec!["1002".into()])
+        .unwrap();
+    let setup = setup(parameters, &[("5001", user(true, "/Sales"))]).await;
+    let counted = |setup: &Setup| setup.directory.lock().unwrap().direct.len();
+    assert_eq!(counted(&setup), 1);
+
+    // One active super admin is below the minimum of two.
+    let (status, _) = setup.client.consent(&setup.operator).await;
+    assert_eq!(status, StatusCode::OK);
+    let (below, outcome, record) = setup.latest(SUPER_ADMIN_COUNT).await;
+    assert_eq!(outcome, "failed");
+    assert_eq!(record["coverage"]["state"], "complete");
+    assert_eq!(setup.replay(&below).await.outcome.as_str(), "failed");
+
+    // A break-glass account and a suspended super admin are not counted.
+    {
+        let mut google = setup.directory.lock().unwrap();
+        google.add_admin("1002", User::default());
+        google.add_admin(
+            "1003",
+            User {
+                suspended: true,
+                ..User::default()
+            },
+        );
+    }
+    setup.client.consent(&setup.operator).await;
+    let (_, outcome, record) = setup.latest(SUPER_ADMIN_COUNT).await;
+    assert_eq!(outcome, "failed");
+    let facts = keys(&record);
+    assert!(facts.contains(&"break-glass-1002"), "{facts:?}");
+    assert!(facts.contains(&"super-admin-1001"), "{facts:?}");
+    assert!(!facts.contains(&"super-admin-1003"), "{facts:?}");
+
+    // Two counted super admins are inside the range.
+    setup
+        .directory
+        .lock()
+        .unwrap()
+        .add_admin("1004", User::default());
+    setup.client.consent(&setup.operator).await;
+    let (inside, outcome, record) = setup.latest(SUPER_ADMIN_COUNT).await;
+    assert_eq!(outcome, "passed");
+    assert_eq!(setup.replay(&inside).await.outcome.as_str(), "passed");
+    let summary = record["observations"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|fact| fact["key"] == "summary")
+        .unwrap();
+    assert!(
+        summary["detail"]
+            .as_str()
+            .unwrap()
+            .starts_with("2 active super admin accounts are counted; the allowed range is 2 to 8."),
+        "{summary}"
+    );
+
+    // Nine are above the maximum of eight.
+    {
+        let mut google = setup.directory.lock().unwrap();
+        for id in 1005..=1011 {
+            google.add_admin(&id.to_string(), User::default());
+        }
+    }
+    setup.client.consent(&setup.operator).await;
+    let (above, outcome, _) = setup.latest(SUPER_ADMIN_COUNT).await;
+    assert_eq!(outcome, "failed");
+    assert_eq!(setup.replay(&above).await.outcome.as_str(), "failed");
+
+    // The result belongs to the starter control for privileged access, with its codes.
+    assert_eq!(
+        mapped_codes(&setup, SUPER_ADMIN_COUNT).await,
+        [
+            ("aicpa-soc2-security", "CC6.1"),
+            ("aicpa-soc2-security", "CC6.3"),
+            ("iso-iec-27001", "A.8.18"),
+            ("iso-iec-27001", "A.8.2"),
+        ]
+        .map(|(framework, code)| (framework.to_owned(), code.to_owned()))
     );
 }
