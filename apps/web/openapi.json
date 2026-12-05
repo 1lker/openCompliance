@@ -8526,7 +8526,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "contribution:own_controls"
       },
       "post": {
         "tags": [
@@ -8635,7 +8636,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "contribution:own_controls"
       }
     },
     "/api/controls/{id}/evidence-items/library-changes": {
@@ -8716,7 +8718,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "contribution:own_controls"
       },
       "post": {
         "tags": [
@@ -8825,7 +8828,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "contribution:own_controls"
       }
     },
     "/api/controls/{id}/evidence-items/{item}/documents": {
@@ -8945,7 +8949,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "contribution:own_controls"
       }
     },
     "/api/controls/{id}/evidence-items/{item}/revisions": {
@@ -9044,7 +9049,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "contribution:own_controls"
       },
       "post": {
         "tags": [
@@ -9162,7 +9168,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "contribution:own_controls"
       }
     },
     "/api/controls/{id}/evidence-links": {
