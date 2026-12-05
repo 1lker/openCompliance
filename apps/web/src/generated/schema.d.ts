@@ -4642,8 +4642,9 @@ export interface components {
             /**
              * Format: date
              * @description UTC day the next review is due: with a review interval, the latest review's day plus the
-             *     interval; otherwise the next review date the definition stores. Null on an older revision,
-             *     which keeps the next review date it recorded.
+             *     interval; otherwise the day the latest review set, or the next review date the definition
+             *     stores. Null when the latest review left the date empty: the control has no next review. An
+             *     older revision shows the next review date it recorded.
              */
             reviewDueOn?: string | null;
             /**
@@ -4746,6 +4747,13 @@ export interface components {
              */
             expectedRevision: number;
             memberId: string;
+            /**
+             * Format: date
+             * @description For a control without a review interval: the day its next review is due, or null for none.
+             *     A review that leaves the key out keeps the date the control reads. A control with an
+             *     interval sets its next review itself, so a key here is refused.
+             */
+            nextReviewOn?: string | null;
             /** @description What the reviewer found; for "not applicable", the reason the control no longer applies. */
             note: string;
             outcome: components["schemas"]["ControlReviewOutcome"];
@@ -4781,9 +4789,10 @@ export interface components {
             /**
              * Format: date
              * @description UTC day the next review is due: with an interval, the latest review's day plus the
-             *     interval; otherwise the next review date the definition stores.
+             *     interval; otherwise the day the latest review set, or the next review date the definition
+             *     stores. Null when the latest review left the date empty: the control has no next review.
              */
-            dueOn: string;
+            dueOn: string | null;
             /**
              * Format: int32
              * @description Months between reviews; null when the control has none.
@@ -18306,7 +18315,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Reviewed revision is stale, the outcome does not apply, or the request ID belongs to a different review */
+            /** @description Reviewed revision is stale, the outcome does not apply, the request ID belongs to a different review, or a next review date was given for a control that has a review interval */
             409: {
                 headers: {
                     [name: string]: unknown;

@@ -10607,7 +10607,7 @@
             }
           },
           "409": {
-            "description": "Reviewed revision is stale, the outcome does not apply, or the request ID belongs to a different review",
+            "description": "Reviewed revision is stale, the outcome does not apply, the request ID belongs to a different review, or a next review date was given for a control that has a review interval",
             "content": {
               "application/json": {
                 "schema": {
@@ -26717,7 +26717,7 @@
                   "null"
                 ],
                 "format": "date",
-                "description": "UTC day the next review is due: with a review interval, the latest review's day plus the\ninterval; otherwise the next review date the definition stores. Null on an older revision,\nwhich keeps the next review date it recorded."
+                "description": "UTC day the next review is due: with a review interval, the latest review's day plus the\ninterval; otherwise the day the latest review set, or the next review date the definition\nstores. Null when the latest review left the date empty: the control has no next review. An\nolder revision shows the next review date it recorded."
               },
               "reviewIntervalMonths": {
                 "type": [
@@ -27080,6 +27080,14 @@
           "memberId": {
             "type": "string"
           },
+          "nextReviewOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "For a control without a review interval: the day its next review is due, or null for none.\nA review that leaves the key out keeps the date the control reads. A control with an\ninterval sets its next review itself, so a key here is refused."
+          },
           "note": {
             "type": "string",
             "description": "What the reviewer found; for \"not applicable\", the reason the control no longer applies."
@@ -27185,9 +27193,12 @@
         ],
         "properties": {
           "dueOn": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "format": "date",
-            "description": "UTC day the next review is due: with an interval, the latest review's day plus the\ninterval; otherwise the next review date the definition stores."
+            "description": "UTC day the next review is due: with an interval, the latest review's day plus the\ninterval; otherwise the day the latest review set, or the next review date the definition\nstores. Null when the latest review left the date empty: the control has no next review."
           },
           "intervalMonths": {
             "type": [

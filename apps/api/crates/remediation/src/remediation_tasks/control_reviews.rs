@@ -51,7 +51,7 @@ pub struct RecordControlReview {
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Origin, session binding or operator role refused", body = ApiError),
         (status = 404, description = "Control or the requested operator owner unavailable in this scope", body = ApiError),
-        (status = 409, description = "Reviewed revision is stale, the outcome does not apply, or the request ID belongs to a different review", body = ApiError),
+        (status = 409, description = "Reviewed revision is stale, the outcome does not apply, the request ID belongs to a different review, or a next review date was given for a control that has a review interval", body = ApiError),
         (status = 500, description = "Review could not be recorded", body = ApiError)
     )
 )]
