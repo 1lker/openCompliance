@@ -305,10 +305,10 @@ function AccountsTable({ accounts, differences, roster, busy, onDecide }: {
       </VStack>
     ),
   }] : [
-    { key: "userId", header: "Administrator", width: proportional(2, { minWidth: 180 }), renderCell: name },
-    { key: "enrollment", header: "Enrollment", width: proportional(1.5, { minWidth: 140 }), renderCell: (account) => <EnrollmentCell account={account} /> },
-    { key: "enforcement", header: "Enforcement", width: proportional(1.5, { minWidth: 140 }), renderCell: (account) => <EnforcementCell account={account} /> },
-    { key: "outcome", header: "Result", width: proportional(1, { minWidth: 120 }), renderCell: (account) => <ResultCell account={account} /> },
+    { key: "userId", header: "Administrator", width: proportional(1.6), renderCell: name },
+    { key: "enrollment", header: "Enrollment", renderCell: (account) => <EnrollmentCell account={account} /> },
+    { key: "enforcement", header: "Enforcement", renderCell: (account) => <EnforcementCell account={account} /> },
+    { key: "outcome", header: "Result", renderCell: (account) => <ResultCell account={account} /> },
     { key: "actions", header: "Actions", width: pixel(72), renderCell: menu },
   ];
   return (
