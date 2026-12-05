@@ -2353,6 +2353,7 @@ mod routes {
             None,
             settings,
             None,
+            None,
             operator.clone(),
         );
         let Json(coverage) = serving(&state.access, Method::GET, "/connector-coverage", call)
