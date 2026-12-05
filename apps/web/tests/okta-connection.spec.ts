@@ -507,7 +507,7 @@ test("a participant who opens the Okta address sees View unavailable and the way
   });
   await page.goto("/?view=okta");
   await expect(page.getByRole("heading", { name: "View unavailable", exact: true })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Go to assigned policies" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Go to My work" })).toBeVisible();
   expect(reads).toBe(0);
 });
 
