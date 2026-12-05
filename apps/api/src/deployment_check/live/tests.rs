@@ -926,6 +926,7 @@ async fn a_connector_workspace_must_exist_and_other_workspaces_stay_out_of_a_sco
             ProbeId::GoogleClient,
             ProbeId::GoogleCloud,
             ProbeId::AzureConnection,
+            ProbeId::AwsAccount,
             ProbeId::ProwlerWorkspace,
             ProbeId::EvidenceDirectory,
             ProbeId::ClockSkew,

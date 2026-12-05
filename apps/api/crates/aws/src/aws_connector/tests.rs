@@ -851,7 +851,7 @@ mod migration {
                  ('northwind', 'priya', 'google_cloud_schedule_configured'),
                  ('northwind', 'priya', 'azure_schedule_configured'),
                  ('northwind', 'priya', 'email_domain_added'),
-                 ('northwind', 'priya', 'policy_control_linked');",
+                 ('northwind', 'priya', 'email_domain_schedule_changed');",
         )
         .execute(&pool)
         .await
