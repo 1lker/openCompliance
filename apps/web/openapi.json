@@ -35408,7 +35408,8 @@
           "workspaceId": {
             "type": "string"
           }
-        }
+        },
+        "additionalProperties": false
       },
       "OktaScope": {
         "type": "object",
