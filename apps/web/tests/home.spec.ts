@@ -719,6 +719,61 @@ test("shows one error banner for the page when its parts cannot be read, says No
   await expect(page.getByRole("region", { name: "Overdue evidence requests", exact: true }).getByRole("link", { name: overdueRequest.prompt })).toBeVisible();
 });
 
+test("shows the error banner, naming every failed part, when one part has nothing to show and another still shows an earlier result", async ({ page }) => {
+  await routeWorkspace(page, operator);
+  const reads = { queue: 0, counts: 0, overdue: 0 };
+  let failQueue = false;
+  let failCounts = true;
+  await page.route("**/api/my-work", (route) => {
+    reads.queue += 1;
+    return failQueue ? route.fulfill({ status: 503, json: { error: "unavailable" } }) : route.fulfill({ json: myWork });
+  });
+  await page.route("**/api/framework-packs", (route) => {
+    reads.counts += 1;
+    return failCounts ? route.fulfill({ status: 500, json: { error: "unavailable" } }) : route.fulfill({ json: { access: operator, packs: [soc2] } });
+  });
+  await page.route("**/api/workspace/readiness/evidence-requests*", (route) => {
+    reads.overdue += 1;
+    return route.fulfill({ json: { access: operator, scope: "mine", asOf: "2026-12-03", totalOverdue: 1, requests: [overdueRequest], nextAfter: null } });
+  });
+  await page.goto("/");
+  const row = queue(page).getByRole("row").filter({ hasText: checks[0]!.title });
+  await expect(row).toBeVisible();
+  const coverage = page.getByRole("region", { name: "Coverage", exact: true });
+  await expect(page.getByRole("alert").filter({ hasText: /Could not load the framework counts/ })).toBeVisible({ timeout: 20_000 });
+
+  // The queue fails to refresh while the counts still have nothing to show: one error banner names both.
+  failQueue = true;
+  await returnToTab(page);
+  const banner = page.getByRole("alert").filter({ hasText: /Could not load the framework counts/ }).filter({ hasText: /earlier results for the queue/ });
+  await expect(banner).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole("alert").filter({ hasText: /the queue|framework counts/ })).toHaveCount(1);
+  // It is the error form for the whole page, so no warning is left beside it, and one Retry serves both parts.
+  await expect(page.getByRole("status").filter({ hasText: "could not be refreshed" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Retry", exact: true })).toHaveCount(1);
+  // Each section says what it holds in its own place: the queue its earlier rows and their time, the counts that they are not available.
+  for (const name of ["Needs attention", "Coverage"]) {
+    await expect(page.getByRole("region", { name, exact: true }).getByRole("alert")).toHaveCount(0);
+  }
+  await expect(row).toBeVisible();
+  await expect(queue(page).getByText("Not available", { exact: true })).toHaveCount(0);
+  await expect(queue(page).locator(".oc-region-title-row")).toContainText(/Loaded .*20\d\d/);
+  await expect(coverage.getByText("Framework counts not available")).toBeVisible();
+  await expect(coverage.locator(".oc-region-title-row")).not.toContainText("Framework counts loaded");
+
+  failQueue = false;
+  failCounts = false;
+  const before = { ...reads };
+  await page.getByRole("button", { name: "Retry", exact: true }).click();
+  await expect(page.getByRole("alert").filter({ hasText: /the queue|framework counts/ })).toHaveCount(0);
+  await expect(page.getByRole("status").filter({ hasText: "could not be refreshed" })).toHaveCount(0);
+  await expect(coverage.getByRole("link", { name: "SOC 2 Security requirements with a control: 12 of 61", exact: true })).toBeVisible();
+  await expect(row).toBeVisible();
+  // Each part that failed is read once more, and no other.
+  expect({ queue: reads.queue - before.queue, counts: reads.counts - before.counts, overdue: reads.overdue - before.overdue })
+    .toEqual({ queue: 1, counts: 1, overdue: 0 });
+});
+
 test("draws the queue's row actions as secondary buttons on Home", async ({ page }) => {
   await routeWorkspace(page, operator);
   await page.goto("/");
