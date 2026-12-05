@@ -102,6 +102,7 @@ test("switches role from the account area with keyboard dismissal and focus retu
   const area = await accountArea(page);
   await expect(area.getByText("Example workspace", { exact: true })).toBeVisible();
   await expect(area.locator(".workspace-identity-name")).toHaveText("Priya Shah");
+  await expect(area.locator(".workspace-identity-meta").getByText("Operator", { exact: true })).toBeVisible();
   await expect(area.getByText(operator.memberId)).toHaveCount(0);
   await expect(area.getByText(workspaceId)).toHaveCount(0);
   const trigger = area.getByRole("button", { name: "Switch role" });

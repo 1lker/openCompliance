@@ -209,11 +209,27 @@ test.describe("one shell for every role", () => {
       await expect(page.getByRole("heading", { level: 1, name: "My work" })).toBeVisible();
       const nav = await openNavigation(page);
       await expect(nav.getByText(roleLabels[access.role], { exact: true })).toBeVisible();
-      await expect(nav.getByText(access.workspaceId, { exact: true })).toBeVisible();
       await expect(nav.getByRole("button", { name: /Appearance/ })).toBeVisible();
       await expect(nav.getByRole("button", { name: "About" })).toBeVisible();
       await expect(nav.getByRole("button", { name: "Sign out" })).toBeVisible();
       await expect(nav.getByRole("link", { name: "My work", exact: true })).toHaveAttribute("href", "/my-work");
+    });
+  }
+
+  for (const access of [operator, ...externalRoles]) {
+    test(`a ${access.role}'s account row never shows the workspace ID, in the rail, the drawer or the collapsed rail`, async ({ page }) => {
+      await routeWorkspace(page, access);
+      await page.goto("/my-work");
+      await expect(page.getByRole("heading", { level: 1, name: "My work" })).toBeVisible();
+      const nav = await openNavigation(page);
+      await expect(nav.getByText(roleLabels[access.role], { exact: true })).toBeVisible();
+      await expect(nav.getByText(access.workspaceId)).toHaveCount(0);
+      if (isCompact(page)) return;
+      await nav.getByRole("button", { name: "Collapse sidebar", exact: true }).click();
+      const monogram = nav.locator(".workspace-collapsed-monogram");
+      await expect(monogram).toBeVisible();
+      await expect(monogram).toHaveAccessibleName(new RegExp(`^${roleLabels[access.role]}`));
+      await expect(monogram).not.toHaveAccessibleName(new RegExp(access.workspaceId));
     });
   }
 
