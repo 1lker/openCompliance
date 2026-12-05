@@ -1,4 +1,5 @@
 import { decodeCheckSource, decodeObservationIdentifiers, type Check, type CheckStatus, type Observation, type WorkspaceAccess } from "../api";
+import { isPersonOf, optionalPersonOf } from "../people/personRecord";
 import {
   ReviewApiError,
   type CheckReview,
@@ -132,6 +133,7 @@ function parseDispositionRevision(value: unknown): DispositionRevision {
     || !recordedDispositions.has(value.disposition)
     || typeof value.rationale !== "string"
     || !isNonEmptyString(value.reviewerMemberId)
+    || !isPersonOf(value.reviewer, value.reviewerMemberId)
     || !isValidRevisionDigest(value.evidenceRevisionDigest)
     || !isValidTimestamp(value.recordedAt)
   ) {
@@ -144,6 +146,7 @@ function parseDispositionRevision(value: unknown): DispositionRevision {
     disposition: value.disposition as RecordedDisposition,
     rationale: value.rationale,
     reviewerMemberId: value.reviewerMemberId,
+    reviewer: value.reviewer,
     evidenceRevisionDigest: value.evidenceRevisionDigest,
     recordedAt: value.recordedAt,
   };
@@ -154,6 +157,7 @@ function parseFollowUpResponse(value: unknown): FollowUpResponse {
     !isRecord(value)
     || !isNonEmptyString(value.id)
     || !isNonEmptyString(value.authorMemberId)
+    || !isPersonOf(value.author, value.authorMemberId)
     || typeof value.note !== "string"
     || !isOptionalNullableString(value.sourceReference)
     || !isValidTimestamp(value.recordedAt)
@@ -164,6 +168,7 @@ function parseFollowUpResponse(value: unknown): FollowUpResponse {
   return {
     id: value.id,
     authorMemberId: value.authorMemberId,
+    author: value.author,
     note: value.note,
     sourceReference: value.sourceReference ?? null,
     recordedAt: value.recordedAt,
@@ -179,10 +184,12 @@ function parseReviewFollowUp(value: unknown): ReviewFollowUp {
     || !isOptionalNonEmptyNullableString(value.observationId)
     || typeof value.prompt !== "string"
     || !isNonEmptyString(value.requestedByMemberId)
+    || !isPersonOf(value.requestedBy, value.requestedByMemberId)
     || !isValidTimestamp(value.requestedAt)
     || !isValidRevisionDigest(value.evidenceRevisionDigest)
     || !Array.isArray(value.responses)
     || !isOptionalNonEmptyNullableString(value.resolvedByMemberId)
+    || optionalPersonOf(value.resolvedBy, value.resolvedByMemberId) === undefined
     || (value.resolvedAt !== undefined && value.resolvedAt !== null && !isValidTimestamp(value.resolvedAt))
     || !isOptionalNullableString(value.resolutionNote)
   ) {
@@ -195,10 +202,12 @@ function parseReviewFollowUp(value: unknown): ReviewFollowUp {
     observationId: value.observationId ?? null,
     prompt: value.prompt,
     requestedByMemberId: value.requestedByMemberId,
+    requestedBy: value.requestedBy,
     requestedAt: value.requestedAt,
     evidenceRevisionDigest: value.evidenceRevisionDigest,
     responses: value.responses.map(parseFollowUpResponse),
     resolvedByMemberId: value.resolvedByMemberId ?? null,
+    resolvedBy: optionalPersonOf(value.resolvedBy, value.resolvedByMemberId) ?? null,
     resolvedAt: value.resolvedAt ?? null,
     resolutionNote: value.resolutionNote ?? null,
   };
