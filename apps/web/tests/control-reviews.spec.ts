@@ -1,7 +1,9 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
+import type { RemediationTask } from "../src/connector-remediation/transport";
 import type { ControlReview, ControlReviewPage, ControlReviewSchedule } from "../src/control-reviews/transport";
 import type { Control } from "../src/controls/transport";
+import type { MyWork, WorkItem } from "../src/my-work/transport";
 import type { components } from "../src/generated/schema";
 import { scanAccessibility } from "./support/accessibility";
 import { person } from "./support/people";
@@ -38,7 +40,11 @@ const earlier: ControlReview = {
   reviewedAt: "2025-11-20T10:30:00Z",
   reviewedBy: person("tomas-reyes", "Tomás Reyes"),
 };
-const overdue: ControlReviewSchedule = { intervalMonths: 12, dueOn: "2026-11-20", state: "overdue", revision: 2 };
+/** Whole months from December 2026 to December 9999: the longest interval the server accepts this month. */
+const INTERVAL_MAX = 95_676;
+const overdue: ControlReviewSchedule = {
+  intervalMonths: 12, dueOn: "2026-11-20", state: "overdue", revision: 2, intervalMonthsMax: INTERVAL_MAX,
+};
 
 async function mockControl(page: Page, reviews: () => ControlReviewPage) {
   await page.route("**/api/session", (route) => route.fulfill({ json: operator }));
@@ -53,6 +59,7 @@ async function mockControl(page: Page, reviews: () => ControlReviewPage) {
     route.fulfill({ json: { access: operator, links: [], nextBefore: null } }));
   await page.route("**/api/controls/12/reviews", (route) =>
     route.request().method() === "GET" ? route.fulfill({ json: reviews() }) : route.fallback());
+  await page.route("**/api/remediations?*", (route) => route.fulfill({ json: { tasks: [] } }));
 }
 
 async function openControl(page: Page) {
@@ -73,7 +80,9 @@ test("records a review that confirms the control and clears the overdue state", 
       id: "8", revision: 2, outcome: body.outcome, note: body.note, resultRevision: null, remediationTaskId: null,
       reviewedAt: "2026-12-05T09:00:00Z", reviewedBy: person("priya-shah", "Priya Shah"),
     };
-    const schedule: ControlReviewSchedule = { intervalMonths: 12, dueOn: "2027-12-05", state: null, revision: 2 };
+    const schedule: ControlReviewSchedule = {
+      intervalMonths: 12, dueOn: "2027-12-05", state: null, revision: 2, intervalMonthsMax: INTERVAL_MAX,
+    };
     page1 = { access: operator, schedule, reviews: [review, earlier], nextBefore: null };
     return route.fulfill({ status: 201, json: { access: operator, review, schedule } });
   });
@@ -140,4 +149,257 @@ test("a needs-work review names the owner and severity of the fix", async ({ pag
     outcome: "needs_work", expectedRevision: 2,
     remediation: { ownerMemberId: "priya-shah", severity: "high" },
   });
+});
+
+const needsWork: ControlReview = {
+  id: "9",
+  revision: 2,
+  outcome: "needs_work",
+  note: "Two releases last month went out with a single approval.",
+  resultRevision: null,
+  remediationTaskId: "31",
+  reviewedAt: "2026-12-01T10:00:00Z",
+  reviewedBy: person("priya-shah", "Priya Shah"),
+};
+
+function remediationTask(overrides: Partial<RemediationTask> = {}): RemediationTask {
+  return {
+    id: "31", sourceKind: "control_review", sourceId: "9", checkId: null, title: control.title, targetName: null,
+    provider: null, failedAt: "2026-12-01T10:00:00Z", owner: person("tomas-reyes", "Tomás Reyes"), unowned: false,
+    severity: "high", defaultDueOn: "2026-12-31", dueOn: "2026-12-31", dueReason: null, overdue: false, status: "open",
+    closedBy: null, proofCheckId: null, proofCheckedAt: null, fixDocument: null, closureNote: null, vendor: null,
+    verifiedAt: null, verifiedBy: null, history: [],
+    ...overrides,
+  };
+}
+
+function reviewsPage(reviews: ControlReview[], schedule: ControlReviewSchedule = overdue, nextBefore: string | null = null): ControlReviewPage {
+  return { access: operator, schedule, reviews, nextBefore };
+}
+
+test("a needs-work review shows its remediation item, which closes by decision", async ({ page }) => {
+  await mockControl(page, () => reviewsPage([needsWork, earlier]));
+  let task = remediationTask();
+  const closed: unknown[] = [];
+  await page.route("**/api/remediations?*", (route) => {
+    const query = new URL(route.request().url()).searchParams;
+    expect(Object.fromEntries(query)).toEqual({ sourceKind: "control_review", sourceId: "9" });
+    return route.fulfill({ json: { workspaceId: "northwind", memberId: "priya-shah", tasks: [task], nextBefore: null } });
+  });
+  await page.route("**/api/remediations/31/close", (route) => {
+    closed.push(route.request().postDataJSON());
+    task = remediationTask({
+      status: "verified", closedBy: "decision", closureNote: "A second approver is now required on the release job.",
+      verifiedAt: "2026-12-05T09:00:00Z", verifiedBy: person("priya-shah", "Priya Shah"),
+    });
+    return route.fulfill({ json: task });
+  });
+
+  await openControl(page);
+  const item = page.getByRole("region", { name: "Reviews", exact: true }).getByRole("group", { name: "Remediation item" });
+  await expect(item.getByText("Tomás Reyes")).toBeVisible();
+  await expect(item.locator('time[datetime="2026-12-31"]')).toBeVisible();
+  await expect(item.getByRole("button", { name: "Change owner" })).toBeVisible();
+  await item.getByRole("button", { name: "Close item" }).click();
+  const drawer = page.getByRole("dialog", { name: "Close item" });
+  await drawer.getByLabel("Note").fill("A second approver is now required on the release job.");
+  await drawer.getByRole("button", { name: "Close item" }).click();
+
+  await expect(notifications(page).getByText("Remediation item closed.")).toBeVisible();
+  expect(closed).toEqual([{
+    workspaceId: "northwind", memberId: "priya-shah", note: "A second approver is now required on the release job.",
+  }]);
+  await expect(item.getByRole("button", { name: "Close item" })).toHaveCount(0);
+  await expect(item.getByText("A second approver is now required on the release job.")).toBeVisible();
+});
+
+test("My work opens a control review's remediation item on its control", async ({ page }) => {
+  const remediation: WorkItem = {
+    kind: "remediation_task", primaryAction: "open_check", id: "31", parentId: "12", revision: 2, checkId: null,
+    evidenceRevisionDigest: null, title: control.title, detail: null, dueOn: "2026-12-31", waitingSince: null, count: 1,
+  };
+  const empty = { total: 0, items: [], nextCursor: null };
+  const work: MyWork = {
+    access: operator, asOf: "2026-12-05T09:00:00Z", dueSoonDays: 7,
+    groups: { overdue: empty, dueSoon: empty, upcoming: { total: 1, items: [remediation], nextCursor: null }, waiting: empty, noDate: empty },
+  };
+  await page.route("**/api/**", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
+  await page.route("**/api/session", (route) => route.fulfill({ json: operator }));
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+  await page.route("**/api/my-work", (route) => route.fulfill({ json: work }));
+
+  await page.goto("/my-work");
+  const upcoming = page.getByRole("region", { name: "Upcoming" });
+  await expect(upcoming.getByRole("link", { name: "Open item", exact: true })).toHaveAttribute("href", "/controls?control=12&revision=2");
+  await expect(upcoming.getByRole("link", { name: "Open check", exact: true })).toHaveCount(0);
+});
+
+test("a changed review saves the edited control through the control form", async ({ page }) => {
+  let latest: Control = control;
+  await mockControl(page, () => reviewsPage([]));
+  await page.unroute("**/api/controls/12/revisions*");
+  await page.route("**/api/controls/12/revisions*", (route) =>
+    route.fulfill({ json: { access: operator, revisions: [latest], nextBefore: null } }));
+  const posted: components["schemas"]["RecordControlReview"][] = [];
+  await page.route("**/api/controls/12/reviews", (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    const body = route.request().postDataJSON() as components["schemas"]["RecordControlReview"];
+    posted.push(body);
+    latest = { ...control, ...body.definition!, revision: 3, reviewDueOn: "2027-12-05" };
+    const review: ControlReview = {
+      id: "10", revision: 2, outcome: "changed", note: body.note, resultRevision: 3, remediationTaskId: null,
+      reviewedAt: "2026-12-05T09:00:00Z", reviewedBy: person("priya-shah", "Priya Shah"),
+    };
+    const schedule: ControlReviewSchedule = { ...overdue, dueOn: "2027-12-05", state: null, revision: 3 };
+    return route.fulfill({ status: 201, json: { access: operator, review, schedule } });
+  });
+
+  await page.goto("/controls?control=12&revision=2");
+  const reviews = page.getByRole("region", { name: "Reviews", exact: true });
+  await reviews.getByRole("button", { name: "Record review" }).click();
+  const drawer = page.getByRole("dialog", { name: "Record review" });
+  await drawer.getByRole("radio", { name: /Changed/ }).check();
+  await drawer.getByLabel("Note").fill("Releases now need two approvers from different teams.");
+  await drawer.getByRole("button", { name: "Continue" }).click();
+  const form = page.getByRole("dialog", { name: "Edit control definition" });
+  await form.getByLabel("Title").fill("Approve production releases twice");
+  await form.getByRole("button", { name: "Save revision" }).click();
+
+  await expect(notifications(page).getByText("Review recorded with the changed control.")).toBeVisible();
+  expect(posted).toHaveLength(1);
+  expect(posted[0]).toMatchObject({ outcome: "changed", expectedRevision: 2, definition: { title: "Approve production releases twice" } });
+  await expect(page.getByRole("heading", { name: "Approve production releases twice" }).first()).toBeVisible();
+});
+
+test("a changed review recovers from a newer revision and refuses an unchanged definition", async ({ page }) => {
+  const newer: Control = { ...control, title: "Approve production releases with two people", revision: 3 };
+  let current: Control = control;
+  await mockControl(page, () => reviewsPage([], { ...overdue, revision: current.revision }));
+  await page.unroute("**/api/controls/12/revisions*");
+  await page.route("**/api/controls/12/revisions*", (route) =>
+    route.fulfill({ json: { access: operator, revisions: [current], nextBefore: null } }));
+  const posted: components["schemas"]["RecordControlReview"][] = [];
+  await page.route("**/api/controls/12/reviews", (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    const body = route.request().postDataJSON() as components["schemas"]["RecordControlReview"];
+    posted.push(body);
+    if (body.expectedRevision === 2) {
+      current = newer;
+      return route.fulfill({ status: 409, json: { error: "revision_changed" } });
+    }
+    return route.fulfill({ status: 409, json: { error: "control_unchanged" } });
+  });
+
+  await page.goto("/controls?control=12&revision=2");
+  const reviews = page.getByRole("region", { name: "Reviews", exact: true });
+  await reviews.getByRole("button", { name: "Record review" }).click();
+  const drawer = page.getByRole("dialog", { name: "Record review" });
+  await drawer.getByRole("radio", { name: /Changed/ }).check();
+  await drawer.getByLabel("Note").fill("Releases now need two approvers.");
+  await drawer.getByRole("button", { name: "Continue" }).click();
+  const form = page.getByRole("dialog", { name: "Edit control definition" });
+  await form.getByLabel("Title").fill("Approve production releases twice");
+  await form.getByRole("button", { name: "Save revision" }).click();
+
+  // Another operator saved revision 3 first: the form loads it and the review continues on it.
+  await form.getByRole("button", { name: "Load latest revision" }).click();
+  await expect(form.getByLabel("Title")).toHaveValue(newer.title);
+  await form.getByRole("button", { name: "Save revision" }).click();
+  await expect(form.getByRole("alert")).toBeVisible();
+  await expect(form).toBeVisible();
+  expect(posted.map((body) => body.expectedRevision)).toEqual([2, 3]);
+});
+
+test("a review that cannot load says so and retries, and focus returns to the button that opened a drawer", async ({ page }) => {
+  let fail = true;
+  const older: ControlReview = { ...earlier, id: "3", note: "First review after the control was adopted." };
+  await mockControl(page, () => reviewsPage([earlier], overdue, "7"));
+  await page.unroute("**/api/controls/12/reviews");
+  await page.route("**/api/controls/12/reviews*", (route) => {
+    const before = new URL(route.request().url()).searchParams.get("before");
+    // The first read fails on the server (retried, then shown); an older page fails as a bad request.
+    if (fail) return route.fulfill(before ? { status: 400, json: { error: "invalid_request" } } : { status: 500, json: { error: "access_unavailable" } });
+    return route.fulfill({ json: before ? reviewsPage([older]) : reviewsPage([earlier], overdue, "7") });
+  });
+
+  await openControl(page);
+  const reviews = page.getByRole("region", { name: "Reviews", exact: true });
+  await expect(reviews.getByRole("alert")).toBeVisible({ timeout: 20_000 });
+  fail = false;
+  await reviews.getByRole("alert").getByRole("button", { name: "Retry" }).click();
+  await expect(reviews.getByRole("alert")).toHaveCount(0);
+  await expect(reviews.getByRole("list", { name: "Recorded reviews" }).getByRole("listitem")).toHaveCount(1);
+
+  fail = true;
+  await reviews.getByRole("button", { name: "Load older reviews" }).click();
+  await expect(reviews.getByRole("alert")).toBeVisible();
+  fail = false;
+  await reviews.getByRole("alert").getByRole("button", { name: "Retry" }).click();
+  await expect(reviews.getByRole("list", { name: "Recorded reviews" }).getByRole("listitem")).toHaveCount(2);
+  await expect(reviews.getByRole("alert")).toHaveCount(0);
+
+  await reviews.getByRole("button", { name: "Set interval" }).click();
+  await expect(page.getByRole("dialog", { name: "Set review interval" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(reviews.getByRole("button", { name: "Set interval" })).toBeFocused();
+});
+
+test("the interval drawer keeps the next review within the date range", async ({ page }) => {
+  await mockControl(page, () => reviewsPage([earlier]));
+  const sent: unknown[] = [];
+  await page.route("**/api/controls/12/review-interval", (route) => {
+    sent.push(route.request().postDataJSON());
+    return route.fulfill({ status: 400, json: { error: "review_interval_too_long" } });
+  });
+
+  await openControl(page);
+  const reviews = page.getByRole("region", { name: "Reviews", exact: true });
+  await reviews.getByRole("button", { name: "Set interval" }).click();
+  const drawer = page.getByRole("dialog", { name: "Set review interval" });
+  const months = drawer.getByRole("spinbutton", { name: /Review every/ });
+  await months.fill(String(INTERVAL_MAX + 1));
+  await expect(drawer.getByRole("button", { name: "Save interval" })).toHaveAttribute("aria-disabled", "true");
+  await drawer.getByRole("button", { name: "Save interval" }).click({ force: true });
+  expect(sent).toHaveLength(0);
+
+  // The server holds the same bound: a refusal shows in the drawer, which stays open.
+  await months.fill(String(INTERVAL_MAX));
+  await drawer.getByRole("button", { name: "Save interval" }).click();
+  await expect(drawer.getByRole("alert")).toBeVisible();
+  expect(sent).toEqual([{ workspaceId: "northwind", memberId: "priya-shah", intervalMonths: INTERVAL_MAX }]);
+});
+
+test("a malformed review is refused at the transport, not rendered", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (failure) => errors.push(failure.message));
+  const malformed = { ...earlier, reviewedBy: {}, outcome: "skipped" } as unknown as ControlReview;
+  await mockControl(page, () => reviewsPage([malformed]));
+
+  await page.goto("/controls?control=12&revision=2");
+  await expect(page.getByRole("alert").filter({ hasText: "Control unavailable." })).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test("a retried review keeps its request ID, and a changed review gets a new one", async ({ page }) => {
+  await mockControl(page, () => reviewsPage([earlier]));
+  const posted: components["schemas"]["RecordControlReview"][] = [];
+  await page.route("**/api/controls/12/reviews", (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    posted.push(route.request().postDataJSON() as components["schemas"]["RecordControlReview"]);
+    return route.fulfill({ status: 409, json: { error: "request_id_reused" } });
+  });
+
+  await openControl(page);
+  await page.getByRole("region", { name: "Reviews", exact: true }).getByRole("button", { name: "Record review" }).click();
+  const drawer = page.getByRole("dialog", { name: "Record review" });
+  await drawer.getByLabel("Note").fill("Releases still need a second approver.");
+  await drawer.getByRole("button", { name: "Record review" }).click();
+  await expect(drawer.getByRole("alert")).toBeVisible();
+  await drawer.getByRole("button", { name: "Record review" }).click();
+  await expect.poll(() => posted.length).toBe(2);
+  await drawer.getByLabel("Note").fill("Releases still need a second approver from another team.");
+  await drawer.getByRole("button", { name: "Record review" }).click();
+  await expect.poll(() => posted.length).toBe(3);
+  expect(posted[1]!.requestId).toBe(posted[0]!.requestId);
+  expect(posted[2]!.requestId).not.toBe(posted[0]!.requestId);
 });
