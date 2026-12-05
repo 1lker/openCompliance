@@ -1,6 +1,7 @@
-//! The Google Workspace tests that read the full user list: 2-Step Verification enrollment of
-//! every active user, and the number of super admins. Each is a pure function of one reading, so a
-//! stored record carries every input and replays offline to the outcome the run recorded.
+//! The Google Workspace tests that read the full user list and the enforcement policies:
+//! 2-Step Verification enrollment of every active user, the number of super admins, and
+//! enforcement for every organizational unit and group. Each is a pure function of one reading, so
+//! a stored record carries every input and replays offline to the outcome the run recorded.
 //!
 //! A record lists the accounts that decide the outcome in full: every account that fails, every
 //! account the operator excluded and every super admin counted. The accounts that pass are counted
@@ -10,7 +11,8 @@ use std::collections::BTreeMap;
 
 use chrono::{DateTime, Utc};
 use open_compliance_google_workspace::{
-    self as directory, READ_SCOPE, Reading, SourceError,
+    self as directory, POLICY_SCOPE, READ_SCOPE, Reading, SourceError,
+    policy::{self, Enforcement, TargetKind},
     users::{self, Parameters, User},
 };
 
@@ -69,7 +71,33 @@ pub const SUPER_ADMIN_COUNT_CATALOG: CatalogRule = CatalogRule {
     }],
 };
 
+pub const ENFORCEMENT_POLICY: RuleIdentity = RuleIdentity {
+    id: "google-workspace.2sv-enforced-policy",
+    version: "google-workspace.2sv-enforced-policy@1",
+    provider: Provider::GoogleWorkspace,
+    permissions: &[READ_SCOPE, POLICY_SCOPE],
+    check_prefix: "google-2sv-policy",
+    record_addressed: true,
+    title: "2-Step Verification enforced for every unit and group",
+    statement: "2-Step Verification enforcement must be in force for every organizational unit and group that has an enforcement policy of its own, and for every active account outside the excluded accounts.",
+};
+
+pub const ENFORCEMENT_POLICY_CATALOG: CatalogRule = CatalogRule {
+    rule: ENFORCEMENT_POLICY,
+    resource_scope: "The 2-Step Verification enforcement policies of every organizational unit and group of the connected Google Workspace tenant, and the accounts under them.",
+    how_to_fix: "Turn on enforcement under Security, Authentication, 2-Step Verification in the Google Admin console for every organizational unit and group, with a start time that has passed. When evidence is insufficient, reconnect Google Workspace as a super administrator, approve every requested read-only scope including the policy scope, and run the check again.",
+    versions: &[RuleVersion {
+        version: ENFORCEMENT_POLICY.version,
+        checks: "Reads every 2-Step Verification enforcement policy of the tenant through the Cloud Identity Policy API and the full user list. Checks that each organizational unit and group with a policy of its own has enforcement in force now, and that every active user's own setting reports enforcement, which also covers a unit that takes its policy from the unit above and a unit with no policy at all.",
+        passes_when: "The policy list and the user list were read in full, an enforcement policy exists, every organizational unit and group with a policy of its own has an enforcement start time in the past, and every active user outside the excluded accounts reports enforcement on.",
+        fails_when: "A unit or group has an enforcement start time in the future or none, an active user outside the excluded accounts reports enforcement off, or no enforcement policy exists and the user list was not read. A failure found while the other list could not be read is still a failure.",
+        insufficient_when: "The policy list or the user list could not be read in full, a scope was not granted, the consenting account is not a super administrator, the policies of one unit disagree or a start time cannot be read, or the lists contradict each other.",
+    }],
+};
+
 const COLLECTOR_VERSION: &str = "google-directory-users-collector@1";
+const POLICY_COLLECTOR_VERSION: &str = "google-policy-collector@1";
+const POLICY_SOURCE: &str = "Google Cloud Identity Policy API policies.list";
 const SOURCE: &str = "Google Admin SDK Directory API users.list";
 
 fn evaluated(outcome: directory::Outcome) -> Outcome {
@@ -101,7 +129,11 @@ impl Run<'_> {
                 requested_scope: vec![self.customer.to_owned()],
                 window_from: None,
                 as_of: self.finished_at,
-                collector_version: COLLECTOR_VERSION,
+                collector_version: if rule == ENFORCEMENT_POLICY {
+                    POLICY_COLLECTOR_VERSION
+                } else {
+                    COLLECTOR_VERSION
+                },
                 started_at: self.started_at,
                 finished_at: self.finished_at,
             },
@@ -124,33 +156,36 @@ impl Run<'_> {
         CheckResult::new(
             self.collection(rule, Coverage::interrupted(false, reason(error))),
             Outcome::InsufficientEvidence,
-            self.gap(&rule, error),
+            vec![self.gap("evidence-gap", rule.permissions, error)],
             description,
         )
     }
 
-    /// Why a list is missing: the scope Google was not granted, or what went wrong reading it.
-    fn gap(&self, rule: &RuleIdentity, error: SourceError) -> Vec<Observation> {
-        let missing: Vec<&str> = rule
-            .permissions
+    /// Why a list is missing: a scope Google was not granted, or what went wrong reading it.
+    fn gap(&self, key: &str, scopes: &[&str], error: SourceError) -> Observation {
+        let missing: Vec<&str> = scopes
             .iter()
             .copied()
             .filter(|scope| !self.granted.iter().any(|granted| granted == scope))
             .collect();
-        let detail = if missing.is_empty() {
-            format!("Google could not be read in full: {error}.")
-        } else {
+        let detail = if !missing.is_empty() {
             format!(
                 "This connection was not granted {}. Reconnect Google Workspace, approve every requested read-only scope and run the check again.",
                 missing.join(" and ")
             )
+        } else if error == SourceError::ScopeDenied && scopes.contains(&POLICY_SCOPE) {
+            format!(
+                "Google refused to list the policies although {POLICY_SCOPE} was granted. Only a super administrator can read policies: reconnect Google Workspace as a super administrator and run the check again."
+            )
+        } else {
+            format!("Google could not be read in full: {error}.")
         };
-        vec![self.observation(
-            "evidence-gap".to_owned(),
+        self.observation(
+            key.to_owned(),
             "Evidence gap",
             detail,
             "Open Compliance Google Workspace connection".to_owned(),
-        )]
+        )
     }
 }
 
@@ -365,6 +400,146 @@ pub fn super_admin_count_result(
         format!(
             "{count} active super admins in Google Workspace {customer} (allowed {} to {}).",
             admins.min, admins.max
+        ),
+    )
+}
+
+fn enforcement_text(enforcement: Enforcement) -> String {
+    match enforcement {
+        Enforcement::InForce(from) => format!(
+            "enforcement has been in force since {}",
+            from.format("%-d %b %Y")
+        ),
+        Enforcement::Scheduled(from) => format!(
+            "enforcement is scheduled to start on {}, so it is not in force yet",
+            from.format("%-d %b %Y")
+        ),
+        Enforcement::Unset => {
+            "no enforcement start time is set, which Google treats as not enforced".to_owned()
+        }
+        Enforcement::Unreadable => {
+            "the enforcement start time cannot be read, or the policies of this target disagree"
+                .to_owned()
+        }
+    }
+}
+
+/// The enforcement rule over one reading, judged at the run's finish.
+pub fn enforcement_result(
+    run: &Run<'_>,
+    reading: &Reading,
+    parameters: &Parameters,
+) -> CheckResult {
+    let customer = run.customer;
+    let mut coverage = Coverage::complete();
+    let mut facts = Vec::new();
+    for (key, scope, error, observed) in [
+        (
+            "evidence-gap-policies",
+            POLICY_SCOPE,
+            reading.policies.as_ref().err().copied(),
+            reading.users.is_ok(),
+        ),
+        (
+            "evidence-gap-users",
+            READ_SCOPE,
+            reading.users.as_ref().err().copied(),
+            reading.policies.is_ok(),
+        ),
+    ] {
+        if let Some(error) = error {
+            coverage = coverage.and(observed, reason(error));
+            facts.push(run.gap(key, &[scope], error));
+        }
+    }
+    let Ok(policies) = &reading.policies else {
+        return CheckResult::new(
+            run.collection(ENFORCEMENT_POLICY, coverage),
+            Outcome::InsufficientEvidence,
+            facts,
+            format!(
+                "2-Step Verification enforcement of Google Workspace {customer} could not be judged."
+            ),
+        );
+    };
+    let evaluation = policy::evaluate_enforcement(
+        policies,
+        reading.users.as_deref().ok(),
+        parameters,
+        run.finished_at,
+    );
+    let in_force = evaluation
+        .targets
+        .iter()
+        .filter(|target| matches!(target.enforcement, Enforcement::InForce(_)))
+        .count();
+    let accounts = if reading.users.is_ok() {
+        format!(
+            "{} of {} active accounts report enforcement on",
+            evaluation.users_evaluated - evaluation.users_not_enforced.len(),
+            evaluation.users_evaluated,
+        )
+    } else {
+        "the accounts could not be read".to_owned()
+    };
+    facts.push(run.observation(
+        "summary".to_owned(),
+        "2-Step Verification enforcement",
+        format!(
+            "{in_force} of {} organizational units and groups with a policy of their own have enforcement in force; {accounts}. {} Google default policies were not counted.",
+            evaluation.targets.len(),
+            evaluation.defaults,
+        ),
+        POLICY_SOURCE.to_owned(),
+    ));
+    facts.extend(evaluation.targets.iter().map(|target| {
+        let kind = match target.kind {
+            TargetKind::OrgUnit => "Organizational unit",
+            TargetKind::Group => "Group",
+            TargetKind::Query => "Policy query",
+        };
+        run.observation(
+            format!("policy-{}", target.id),
+            "Enforcement policy",
+            format!(
+                "{kind} {}: {}.",
+                target.id,
+                enforcement_text(target.enforcement)
+            ),
+            format!("{POLICY_SOURCE}, {}", target.policy),
+        )
+    }));
+    let mut units: BTreeMap<&str, [usize; 2]> = BTreeMap::new();
+    for user in &evaluation.users_not_enforced {
+        units.entry(unit(user)).or_default()[0] += 1;
+    }
+    if let Ok(users) = &reading.users {
+        for user in users
+            .iter()
+            .filter(|user| user.active() && !parameters.excluded_accounts().contains(&user.user_id))
+        {
+            if let Some(counts) = units.get_mut(unit(user)) {
+                counts[1] += 1;
+            }
+        }
+    }
+    facts.extend(units.into_iter().map(|(path, [without, active])| {
+        run.observation(
+            format!("unit-{path}"),
+            "Organizational unit without enforcement",
+            format!(
+                "{without} of {active} active users in {path} do not have 2-Step Verification enforced."
+            ),
+            format!("{SOURCE}, organizational unit {path}"),
+        )
+    }));
+    CheckResult::new(
+        run.collection(ENFORCEMENT_POLICY, coverage),
+        evaluated(evaluation.outcome),
+        facts,
+        format!(
+            "2-Step Verification enforcement across {} organizational units and groups of Google Workspace {customer}.",
+            evaluation.targets.len()
         ),
     )
 }

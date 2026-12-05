@@ -63,6 +63,11 @@ pub(super) struct Directory {
     pub(super) consents: usize,
     /// The status the user list answers with instead of its users.
     pub(super) list_refusal: Option<StatusCode>,
+    /// The enforcement policies the Policy API lists.
+    pub(super) policies: Vec<Value>,
+    /// The status the Policy API answers with instead of its policies, such as 403 for an
+    /// administrator who is not a super administrator.
+    pub(super) policy_refusal: Option<StatusCode>,
 }
 
 pub(super) type Shared = Arc<Mutex<Directory>>;
@@ -89,6 +94,7 @@ pub(super) async fn serve(directory: Shared) -> String {
             get(assignments),
         )
         .route("/admin/directory/v1/groups/{group}/members", get(members))
+        .route("/v1/policies", get(list_policies))
         .route("/admin/directory/v1/users", get(list_users))
         .route("/admin/directory/v1/users/{id}", get(user))
         .with_state(directory);
@@ -221,6 +227,75 @@ async fn members(State(directory): State<Shared>, Path(group): Path<String>) -> 
         .map(|id| json!({"id": id, "type": "USER"}))
         .collect::<Vec<_>>()}))
     .into_response()
+}
+
+/// One enforcement policy of the unit `org_unit`, with the start time `enforced_from` when it has
+/// one.
+pub(super) fn policy(org_unit: &str, enforced_from: Option<&str>) -> Value {
+    let mut value = json!({});
+    if let Some(from) = enforced_from {
+        value["enforcedFrom"] = json!(from);
+    }
+    json!({
+        "name": format!("policies/{org_unit}"),
+        "customer": format!("customers/{CUSTOMER}"),
+        "type": "ADMIN",
+        "setting": {"type": "settings/security.two_step_verification_enforcement", "value": value},
+        "policyQuery": {
+            "query": format!("entity.org_units.exists(org_unit, org_unit.org_unit_id == orgUnitId('{org_unit}'))"),
+            "orgUnit": format!("orgUnits/{org_unit}"),
+            "sortOrder": 1.0
+        }
+    })
+}
+
+/// The policies over pages of two, with an empty page that still carries a token before the last.
+async fn list_policies(
+    State(directory): State<Shared>,
+    Query(query): Query<HashMap<String, String>>,
+) -> Response {
+    let mut directory = directory.lock().unwrap();
+    if !authorized(&directory, None) {
+        return StatusCode::UNAUTHORIZED.into_response();
+    }
+    let page = query.get("pageToken").cloned();
+    directory
+        .requests
+        .push(format!("policies:{}", page.as_deref().unwrap_or("first")));
+    if let Some(refusal) = directory.policy_refusal {
+        return (
+            refusal,
+            Json(json!({"error": {"status": "PERMISSION_DENIED"}})),
+        )
+            .into_response();
+    }
+    let filter = query.get("filter").map(String::as_str).unwrap_or_default();
+    assert!(
+        filter.contains(&format!("customers/{CUSTOMER}"))
+            && filter.contains(r"security\\.two_step_verification_enforcement"),
+        "{filter}"
+    );
+    let start: usize = match page.as_deref() {
+        None => 0,
+        Some("empty") => return Json(json!({"nextPageToken": "from-2"})).into_response(),
+        Some(token) => match token.strip_prefix("from-").and_then(|n| n.parse().ok()) {
+            Some(start) => start,
+            None => return StatusCode::BAD_REQUEST.into_response(),
+        },
+    };
+    let all = &directory.policies;
+    let end = (start + 2).min(all.len());
+    let slice = &all[start.min(end)..end];
+    if end < all.len() {
+        let next = if start == 0 {
+            "empty".to_owned()
+        } else {
+            format!("from-{end}")
+        };
+        Json(json!({"policies": slice, "nextPageToken": next})).into_response()
+    } else {
+        Json(json!({"policies": slice})).into_response()
+    }
 }
 
 fn user_resource(directory: &Directory, id: &str, user: &User) -> Value {

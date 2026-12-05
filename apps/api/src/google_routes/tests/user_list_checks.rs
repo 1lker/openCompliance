@@ -14,7 +14,8 @@ use axum::{
     http::{Request, StatusCode, header},
 };
 use open_compliance_google_workspace::{
-    Directory, READ_SCOPE, ROLE_SCOPE, oauth::OAuth, users::Parameters,
+    Directory, GROUP_MEMBER_SCOPE, POLICY_SCOPE, READ_SCOPE, ROLE_SCOPE, oauth::OAuth,
+    users::Parameters,
 };
 use ring::digest::SHA256_OUTPUT_LEN;
 use serde_json::{Value, json};
@@ -23,7 +24,7 @@ use tower::ServiceExt;
 use url::Url;
 
 use super::{
-    fake_google::{self, REFRESH, User},
+    fake_google::{self, REFRESH, User, policy},
     unattended::{BASE, Client, ORIGIN, Seen, force_due, sign_in},
 };
 use crate::{
@@ -36,6 +37,9 @@ use crate::{
 
 const ALL_USERS: &str = "google-workspace.all-users-2sv";
 const SUPER_ADMIN_COUNT: &str = "google-workspace.super-admin-count";
+const ENFORCEMENT: &str = "google-workspace.2sv-enforced-policy";
+const IN_FORCE: &str = "2026-01-15T00:00:00Z";
+const LATER: &str = "2027-03-01T00:00:00Z";
 
 struct Setup {
     pool: PgPool,
@@ -556,5 +560,217 @@ async fn the_number_of_super_admins_below_inside_and_above_the_range_gives_the_s
             ("iso-iec-27001", "A.8.2"),
         ]
         .map(|(framework, code)| (framework.to_owned(), code.to_owned()))
+    );
+}
+
+/// The detail of the observation `key` of a record.
+fn detail<'a>(record: &'a Value, key: &str) -> &'a str {
+    record["observations"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|fact| fact["key"] == key)
+        .unwrap_or_else(|| panic!("{key} is not in {record}"))["detail"]
+        .as_str()
+        .unwrap()
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn enforcement_is_judged_per_unit_and_group_and_per_account_and_each_outcome_replays() {
+    let setup = setup(
+        excluding(&[]),
+        &[
+            ("5001", user(true, "/Sales")),
+            ("5002", user(true, "/Engineering")),
+        ],
+    )
+    .await;
+    // The synthetic admin "1001" is in the root unit; every account here reports enforcement.
+    {
+        let mut google = setup.directory.lock().unwrap();
+        google.policies = vec![
+            policy("root", Some(IN_FORCE)),
+            policy("sales", Some(IN_FORCE)),
+            policy("engineering", Some(IN_FORCE)),
+        ];
+    }
+    let (status, _) = setup.client.consent(&setup.operator).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(
+        setup
+            .directory
+            .lock()
+            .unwrap()
+            .requests
+            .iter()
+            .any(|request| request == "policies:from-2"),
+        "an empty page with a token is not the last page"
+    );
+    let (enforced, outcome, record) = setup.latest(ENFORCEMENT).await;
+    assert_eq!(outcome, "passed");
+    assert_eq!(record["coverage"]["state"], "complete");
+    assert_eq!(
+        record["rule"]["version"],
+        "google-workspace.2sv-enforced-policy@1"
+    );
+    let facts = keys(&record);
+    for target in ["orgUnits/root", "orgUnits/sales", "orgUnits/engineering"] {
+        assert!(
+            facts.contains(&format!("policy-{target}").as_str()),
+            "{facts:?}"
+        );
+    }
+    assert_eq!(setup.replay(&enforced).await.outcome.as_str(), "passed");
+
+    // A unit whose start time is in the future is not enforced yet.
+    setup.directory.lock().unwrap().policies = vec![
+        policy("root", Some(IN_FORCE)),
+        policy("sales", Some(LATER)),
+        policy("engineering", Some(IN_FORCE)),
+    ];
+    setup.client.consent(&setup.operator).await;
+    let (scheduled, outcome, record) = setup.latest(ENFORCEMENT).await;
+    assert_eq!(outcome, "failed");
+    assert!(detail(&record, "policy-orgUnits/sales").contains("scheduled to start on 1 Mar 2027"));
+    assert_eq!(setup.replay(&scheduled).await.outcome.as_str(), "failed");
+
+    // A unit whose setting has no start time is not enforced.
+    setup.directory.lock().unwrap().policies = vec![
+        policy("root", Some(IN_FORCE)),
+        policy("sales", None),
+        policy("engineering", Some(IN_FORCE)),
+    ];
+    setup.client.consent(&setup.operator).await;
+    let (_, outcome, record) = setup.latest(ENFORCEMENT).await;
+    assert_eq!(outcome, "failed");
+    assert!(detail(&record, "policy-orgUnits/sales").contains("no enforcement start time is set"));
+
+    // No policy at all is Google's default, not enforced.
+    {
+        let mut google = setup.directory.lock().unwrap();
+        google.policies = Vec::new();
+        for user in google.users.values_mut() {
+            user.enforced = false;
+        }
+    }
+    setup.client.consent(&setup.operator).await;
+    let (none, outcome, record) = setup.latest(ENFORCEMENT).await;
+    assert_eq!(outcome, "failed");
+    assert_eq!(record["coverage"]["state"], "complete");
+    assert_eq!(setup.replay(&none).await.outcome.as_str(), "failed");
+
+    // An account in a unit that has no policy of its own reports no enforcement: named by unit.
+    {
+        let mut google = setup.directory.lock().unwrap();
+        google.policies = vec![policy("root", Some(IN_FORCE))];
+        for (id, user) in google.users.iter_mut() {
+            user.enforced = id != "5002";
+        }
+    }
+    setup.client.consent(&setup.operator).await;
+    let (_, outcome, record) = setup.latest(ENFORCEMENT).await;
+    assert_eq!(outcome, "failed");
+    assert!(
+        detail(&record, "unit-/Engineering").starts_with("1 of 1 active users in /Engineering"),
+        "{record}"
+    );
+
+    // The result belongs to both starter controls that name the test, with their codes.
+    assert_eq!(
+        mapped_codes(&setup, ENFORCEMENT).await,
+        [
+            ("aicpa-soc2-security", "CC6.1"),
+            ("eu-gdpr", "ART-32"),
+            ("iso-iec-27001", "A.5.17"),
+            ("iso-iec-27001", "A.8.5"),
+        ]
+        .map(|(framework, code)| (framework.to_owned(), code.to_owned()))
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_policy_read_that_was_refused_or_a_scope_not_granted_is_insufficient_evidence_never_a_pass()
+ {
+    let setup = setup(excluding(&[]), &[("5001", user(true, "/Sales"))]).await;
+    setup.directory.lock().unwrap().policies = vec![policy("root", Some(IN_FORCE))];
+    setup.client.consent(&setup.operator).await;
+    assert_eq!(setup.latest(ENFORCEMENT).await.1, "passed");
+    setup.enable_schedule().await;
+
+    // The consenting administrator is not a super administrator, or Google limits the reads.
+    for (refusal, reason, named) in [
+        (
+            StatusCode::FORBIDDEN,
+            "missing_permission",
+            "Only a super administrator",
+        ),
+        (
+            StatusCode::TOO_MANY_REQUESTS,
+            "rate_limit",
+            "could not be read in full",
+        ),
+        (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "source_unavailable",
+            "could not be read in full",
+        ),
+    ] {
+        setup.directory.lock().unwrap().policy_refusal = Some(refusal);
+        setup.run_scheduled().await;
+        let (check, outcome, record) = setup.latest(ENFORCEMENT).await;
+        assert_eq!(outcome, "insufficient_evidence", "{refusal}");
+        assert_eq!(record["coverage"]["reasons"], json!([reason]), "{refusal}");
+        assert!(
+            detail(&record, "evidence-gap-policies").contains(named),
+            "{refusal}: {record}"
+        );
+        assert_eq!(
+            setup.replay(&check).await.outcome.as_str(),
+            "insufficient_evidence"
+        );
+    }
+    // The other tests of the same run do not depend on the policy read.
+    assert_eq!(setup.latest(ALL_USERS).await.1, "passed");
+    setup.directory.lock().unwrap().policy_refusal = None;
+    setup.run_scheduled().await;
+    assert_eq!(setup.latest(ENFORCEMENT).await.1, "passed");
+
+    // The user list failing does not hide a policy that is not in force, and cannot pass.
+    setup.directory.lock().unwrap().list_refusal = Some(StatusCode::FORBIDDEN);
+    setup.run_scheduled().await;
+    let (_, outcome, record) = setup.latest(ENFORCEMENT).await;
+    assert_eq!(outcome, "insufficient_evidence");
+    assert_eq!(record["coverage"]["state"], "partial");
+    assert!(detail(&record, "evidence-gap-users").contains("could not be read in full"));
+    setup.directory.lock().unwrap().policies = vec![policy("root", Some(LATER))];
+    setup.run_scheduled().await;
+    let (_, outcome, record) = setup.latest(ENFORCEMENT).await;
+    assert_eq!(outcome, "failed");
+    assert_eq!(record["coverage"]["state"], "partial");
+    setup.directory.lock().unwrap().list_refusal = None;
+
+    // The administrator did not approve the policy scope: the result names it.
+    {
+        let mut google = setup.directory.lock().unwrap();
+        google.policies = vec![policy("root", Some(IN_FORCE))];
+        google.consent_scopes = vec![READ_SCOPE.to_owned(), ROLE_SCOPE.to_owned()];
+    }
+    let (status, _) = setup.client.consent(&setup.operator).await;
+    assert_eq!(status, StatusCode::OK);
+    let (check, outcome, record) = setup.latest(ENFORCEMENT).await;
+    assert_eq!(outcome, "insufficient_evidence");
+    assert_eq!(record["coverage"]["reasons"], json!(["missing_permission"]));
+    assert!(detail(&record, "evidence-gap-policies").contains(POLICY_SCOPE));
+    assert_eq!(
+        setup.replay(&check).await.outcome.as_str(),
+        "insufficient_evidence"
+    );
+    // The scope Google did not grant is also named in the administrator receipt.
+    let (_, _, receipt, _) = super::unattended::latest_run(&setup.pool, &setup.workspace).await;
+    assert_eq!(
+        receipt["missingScopes"],
+        json!([GROUP_MEMBER_SCOPE, POLICY_SCOPE])
     );
 }

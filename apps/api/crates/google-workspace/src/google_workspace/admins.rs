@@ -11,6 +11,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use reqwest::header::HeaderValue;
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use tokio::time::Instant;
+use url::Url;
 
 use super::{
     AccountObservation, COLLECTION_TIMEOUT, Directory, GROUP_MEMBER_SCOPE, MAX_BODY,
@@ -45,7 +46,12 @@ pub struct Collection {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Page<T> {
-    #[serde(default = "Vec::new", alias = "members", alias = "users")]
+    #[serde(
+        default = "Vec::new",
+        alias = "members",
+        alias = "users",
+        alias = "policies"
+    )]
     items: Vec<T>,
     next_page_token: Option<String>,
 }
@@ -253,10 +259,29 @@ impl Directory {
         Ok(found.into_values().collect())
     }
 
-    /// Every item of a paged list, read until no page token remains.
+    /// Every item of a paged list under the Directory API, read until no page token remains.
     pub(super) async fn pages<T: DeserializeOwned>(
         &self,
         path: &[&str],
+        fields: &str,
+        extra: &[(&str, &str)],
+        authorization: &HeaderValue,
+        deadline: Instant,
+    ) -> Result<Vec<T>, SourceError> {
+        self.pages_at(
+            self.directory_url(path),
+            fields,
+            extra,
+            authorization,
+            deadline,
+        )
+        .await
+    }
+
+    /// Every item of a paged list read from `url`, until no page token remains.
+    pub(super) async fn pages_at<T: DeserializeOwned>(
+        &self,
+        url: Url,
         fields: &str,
         extra: &[(&str, &str)],
         authorization: &HeaderValue,
@@ -272,8 +297,8 @@ impl Directory {
                 query.push(("pageToken", token));
             }
             let bytes = self
-                .get(
-                    path,
+                .fetch(
+                    url.clone(),
                     &query,
                     authorization,
                     MAX_PAGE_ITEMS * MAX_BODY,

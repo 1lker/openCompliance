@@ -233,6 +233,7 @@ pub(crate) async fn record_tests(
     let results = [
         google_directory::all_users_result(&run, reading, parameters),
         google_directory::super_admin_count_result(&run, reading, parameters),
+        google_directory::enforcement_result(&run, reading, parameters),
     ];
     for result in &results {
         store::record(connection, workspace, result)

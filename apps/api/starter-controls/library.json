@@ -507,7 +507,8 @@
         "slack.admins-2fa-or-sso@1",
         "aws-root-mfa@1",
         "microsoft-entra-id-admin-mfa@1",
-        "okta.admin-mfa@1"
+        "okta.admin-mfa@1",
+        "google-workspace.2sv-enforced-policy@1"
       ],
       "mappings": [
         {
@@ -547,7 +548,8 @@
         "github.org-2fa-required@1",
         "aws-root-no-access-keys@1",
         "aws-iam-password-policy@1",
-        "google-workspace.all-users-2sv@1"
+        "google-workspace.all-users-2sv@1",
+        "google-workspace.2sv-enforced-policy@1"
       ],
       "mappings": [
         {

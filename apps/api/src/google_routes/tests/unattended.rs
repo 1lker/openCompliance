@@ -300,7 +300,7 @@ async fn scheduled_collection_runs_without_a_browser_and_never_absorbs_roster_ch
     assert_eq!(status["unattended"], "available");
     assert_eq!(
         status["grant"]["grantedScopes"].as_array().unwrap().len(),
-        3
+        4
     );
     let differences = kinds(&status);
     assert_eq!(differences.len(), 30);
@@ -399,7 +399,7 @@ async fn scheduled_collection_runs_without_a_browser_and_never_absorbs_roster_ch
     assert_eq!(run["receipt"]["coverage"], "partial");
     assert_eq!(run["receipt"]["sourceErrors"]["discovery"], "scope_denied");
     assert_eq!(run["receipt"]["check"]["outcome"], "insufficient_evidence");
-    assert_eq!(run["receipt"]["missingScopes"].as_array().unwrap().len(), 2);
+    assert_eq!(run["receipt"]["missingScopes"].as_array().unwrap().len(), 3);
     directory.lock().unwrap().consent_scopes = fake_google::all_scopes();
     let (status, _) = client.consent(&operator).await;
     assert_eq!(status, StatusCode::OK);

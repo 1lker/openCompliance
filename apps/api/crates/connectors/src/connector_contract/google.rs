@@ -4,7 +4,8 @@
 
 use chrono::{DateTime, Utc};
 use open_compliance_google_workspace::{
-    self as directory, AccountObservation, READ_SCOPE, RULE_VERSION, SCOPES, Scope, SourceError,
+    self as directory, AccountObservation, DIRECTORY_SCOPES, READ_SCOPE, RULE_VERSION, Scope,
+    SourceError,
     admins::{self, Difference, DifferenceKind},
 };
 use serde::Deserialize;
@@ -34,7 +35,7 @@ pub const ADMIN_RULE: RuleIdentity = RuleIdentity {
     id: RULE.id,
     version: admins::RULE_VERSION,
     provider: Provider::GoogleWorkspace,
-    permissions: &SCOPES,
+    permissions: &DIRECTORY_SCOPES,
     check_prefix: "google-admin-2sv",
     record_addressed: true,
     title: "Administrator 2-Step Verification",
