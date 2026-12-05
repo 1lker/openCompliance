@@ -16,9 +16,9 @@ export function EvidenceSections({ current }: { current: "checks" | "documents" 
 }
 
 /**
- * Opens the upload drawer; from outside the documents view it first opens that view, where it is a
- * secondary action because the checks view has no primary. It is not drawn once the documents view
- * has found that storage is not set up: the view says so in its place.
+ * Opens the upload drawer; from outside the documents view it first opens that view. It is the
+ * documents view's primary action and a secondary one on the checks view, which has no primary. It is
+ * not drawn once the documents view has found that storage is not set up: the view says so in its place.
  */
 export function UploadDocumentAction({ onOpenDocuments }: { onOpenDocuments?: () => void }) {
   const storageSetUp = useDocumentStorageSetUp();
