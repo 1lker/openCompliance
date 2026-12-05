@@ -10,6 +10,7 @@ import { ApiError, type Overview, type WorkspaceAccess } from "../api";
 import { packsQuery } from "../framework-packs/queries";
 import { packKey } from "../framework-packs/transport";
 import { isScopeFailure } from "../framework-packs/useFrameworkPacks";
+import { useIsNarrow } from "../my-work/useIsNarrow";
 import { workspaceHref } from "../routes/paths";
 import { DateText } from "../ui/DateText";
 import { Mark } from "../ui/marks/Mark";
@@ -57,15 +58,21 @@ function CheckCounts({ overview }: { overview: Overview }) {
     ...(notApplicable > 0 ? [{ result: "not_applicable" as const, count: notApplicable }] : []),
   ];
   const noun = plural(total, "check", "checks");
+  const narrow = useIsNarrow();
+  const items = counts.map(({ result, count }) => (
+    <HStack as="span" key={result} gap={1.5} vAlign="center">
+      <ResultLabel result={result} count={count} />
+      <CountText count={count} total={total} noun={noun} />
+    </HStack>
+  ));
+  // Below 640 px the counts stack, one per line, rather than wrapping around their separators.
+  if (narrow) return <VStack as="p" gap={1} aria-label="Check results">{items}</VStack>;
   return (
     <HStack as="p" gap={3} vAlign="center" wrap="wrap" aria-label="Check results">
-      {counts.map(({ result, count }, index) => (
-        <Fragment key={result}>
+      {items.map((item, index) => (
+        <Fragment key={item.key}>
           {index > 0 && <Text type="body" color="secondary" aria-hidden>·</Text>}
-          <HStack as="span" gap={1.5} vAlign="center">
-            <ResultLabel result={result} count={count} />
-            <CountText count={count} total={total} noun={noun} />
-          </HStack>
+          {item}
         </Fragment>
       ))}
     </HStack>
@@ -78,6 +85,7 @@ function CheckCounts({ overview }: { overview: Overview }) {
  */
 function FrameworkCounts({ access, onAccessChange }: { access: WorkspaceAccess; onAccessChange: (error?: ApiError) => void }) {
   const packs = useQuery({ ...packsQuery(access), enabled: access.workspaceId !== "demo" });
+  const narrow = useIsNarrow();
   const scopeFailure = packs.error && isScopeFailure(packs.error) ? packs.error : undefined;
   useEffect(() => {
     if (scopeFailure) onAccessChange(scopeFailure instanceof ApiError ? scopeFailure : undefined);
@@ -94,17 +102,27 @@ function FrameworkCounts({ access, onAccessChange }: { access: WorkspaceAccess; 
     <>
       {failure}
       <VStack as="ul" gap={1} aria-label="Active frameworks">
-        {active.map((pack) => (
-          <HStack as="li" key={packKey(pack)} gap={1.5} vAlign="center" wrap="wrap">
-            <Mark kind="framework" id={pack.framework}><Text type="body">{pack.name}</Text></Mark>
-            <Text type="body" color="secondary" aria-hidden>·</Text>
-            <Text type="body" color="secondary">Requirements with a control:</Text>
-            <Link href={workspaceHref("frameworks", { pack: packKey(pack) })} hasUnderline
-              label={`${pack.name} requirements with a control: ${pack.mappedRequirementCount} of ${pack.requirementCount}`}>
-              <Text type="body" hasTabularNumbers>{`${pack.mappedRequirementCount} of ${pack.requirementCount}`}</Text>
-            </Link>
-          </HStack>
-        ))}
+        {active.map((pack) => {
+          const mark = <Mark kind="framework" id={pack.framework}><Text type="body">{pack.name}</Text></Mark>;
+          const mapped = (
+            <HStack as="span" gap={1.5} vAlign="center" wrap="wrap">
+              <Text type="body" color="secondary">Requirements with a control:</Text>
+              <Link href={workspaceHref("frameworks", { pack: packKey(pack) })} hasUnderline
+                label={`${pack.name} requirements with a control: ${pack.mappedRequirementCount} of ${pack.requirementCount}`}>
+                <Text type="body" hasTabularNumbers>{`${pack.mappedRequirementCount} of ${pack.requirementCount}`}</Text>
+              </Link>
+            </HStack>
+          );
+          return narrow ? (
+            <VStack as="li" key={packKey(pack)} gap={0.5}>{mark}{mapped}</VStack>
+          ) : (
+            <HStack as="li" key={packKey(pack)} gap={1.5} vAlign="center" wrap="wrap">
+              {mark}
+              <Text type="body" color="secondary" aria-hidden>·</Text>
+              {mapped}
+            </HStack>
+          );
+        })}
       </VStack>
     </>
   );
