@@ -189,7 +189,7 @@ test("retains the authenticated workspace shell across native navigation links",
     return drawer;
   };
 
-  await expect(heading("Overview")).toBeVisible();
+  await expect(heading("Home")).toBeVisible();
   await expect(page.getByRole("region", { name: "Recent checks", exact: true })
     .getByRole("link", { name: `${check.title} ${check.repository}`, exact: true })).toBeVisible();
   await expectNoHorizontalOverflow(page);
@@ -202,8 +202,8 @@ test("retains the authenticated workspace shell across native navigation links",
     await expect(toggle).toBeFocused();
   }
 
-  let active = "Overview";
-  for (const [name, path] of [["Evidence", "/evidence"], ["Roadmap", "/roadmap"], ["Overview", "/"]] as const) {
+  let active = "Home";
+  for (const [name, path] of [["Evidence", "/evidence"], ["Roadmap", "/roadmap"], ["Home", "/"]] as const) {
     const navigation = await openNavigation();
     await expect(navigation.getByRole("link", { name: active, exact: true })).toHaveAttribute("aria-current", "page");
     const link = navigation.getByRole("link", { name, exact: true });
@@ -589,7 +589,7 @@ test("ignores stale in-flight session monitor 401 after newer checks confirm the
 
   try {
     await page.goto("/");
-    await expect(page.getByRole("heading", { name: "Overview", exact: true, level: 1 })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Home", exact: true, level: 1 })).toBeVisible();
     await expect(page.getByRole("link", { name: `${check.title} ${check.repository}`, exact: true })).toBeVisible();
     expect(overviewCallCount).toBeGreaterThanOrEqual(1);
     expect(checksCallCount).toBe(0);
@@ -1067,7 +1067,7 @@ test("keeps cached evidence hidden across 401 then same-identity 200 session pro
   }
 });
 
-test("renders Overview from GET /api/overview without fetching GET /api/check-summaries and gates Overview <-> Evidence transitions", async ({ page }) => {
+test("renders Home from GET /api/overview without fetching GET /api/check-summaries and gates Home <-> Evidence transitions", async ({ page }) => {
   const recentFive: Check[] = [
     { ...check, id: "recent-1", title: "Recent check one", repository: "example/repo-a", checkedAt: "2026-11-26T10:05:00Z", status: "passed" },
     { ...check, id: "recent-2", title: "Recent check two", repository: "example/repo-b", checkedAt: "2026-11-26T10:04:00Z", status: "failed" },
@@ -1143,23 +1143,12 @@ test("renders Overview from GET /api/overview without fetching GET /api/check-su
 
   // 1. Initial Overview load fetches GET /api/overview ONLY (checksCalls === 0) and renders aggregate totals > recentChecks.length!
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: "Overview", exact: true, level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Home", exact: true, level: 1 })).toBeVisible();
   expect(overviewCalls).toBeGreaterThanOrEqual(1);
   expect(checksCalls).toBe(0);
 
-  const results = page.getByRole("region", { name: "Check results", exact: true });
-  await expect(results.getByRole("term").first()).toBeVisible();
-  const metrics = results.getByRole("term");
-  const totals = await metrics.evaluateAll((terms) => Object.fromEntries(terms.map((term) => [
-    term.textContent?.trim(), term.nextElementSibling?.textContent?.trim(),
-  ])));
-  expect(totals).toEqual({
-    "Total checks": "12",
-    Failed: "2",
-    "Insufficient evidence": "3",
-    Passed: "7",
-  });
-  await expect(page.getByText("4 repositories observed", { exact: true })).toBeVisible();
+  const results = page.getByRole("region", { name: "Coverage", exact: true }).getByLabel("Check results");
+  await expect(results.getByRole("link")).toHaveText(["2 of 12 checks", "3 of 12 checks", "7 of 12 checks"]);
   await expect(page.getByText("Showing 5 of 12", { exact: true })).toBeVisible();
   const recentRegion = page.getByRole("region", { name: "Recent checks", exact: true });
   await expect(recentRegion.getByRole("listitem")).toHaveCount(5);
@@ -1200,7 +1189,7 @@ test("renders Overview from GET /api/overview without fetching GET /api/check-su
   // 4. Evidence -> Overview waits behind WorkspacePending("overview") until GET /api/overview succeeds, making ZERO GET /api/check-summaries calls!
   holdOverview = new Promise<void>((resolve) => { releaseOverview = resolve; });
   try {
-    await clickNav("Overview");
+    await clickNav("Home");
     await expect(page).toHaveURL("/");
     await expect(page.getByRole("status").filter({ hasText: "Loading workspace overview" })).toBeVisible();
     await expect(page.getByRole("region", { name: "Recent checks", exact: true })).toHaveCount(0);

@@ -914,7 +914,7 @@ test("keeps Appearance popover strictly within short viewports and keeps Amber k
 
     activeAccess = operatorAccess;
     await page.goto("/");
-    await expect(page.getByRole("heading", { name: "Overview", exact: true, level: 1 })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Home", exact: true, level: 1 })).toBeVisible();
     await page.getByRole("button", { name: "Open navigation", exact: true }).click();
     const drawer = page.getByRole("dialog", { name: "Navigation", exact: true });
     await expect(drawer).toBeVisible();
@@ -973,7 +973,7 @@ test("keeps Appearance popover strictly within short viewports and keeps Amber k
 
     activeAccess = operatorAccess;
     await page.goto("/");
-    await expect(page.getByRole("heading", { name: "Overview", exact: true, level: 1 })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Home", exact: true, level: 1 })).toBeVisible();
     await page.addStyleTag({ content: "html { font-size: 200% !important; }" });
     await expectNoHorizontalOverflow(page);
     await page.getByRole("button", { name: "Open navigation", exact: true }).click();
@@ -1119,7 +1119,7 @@ test("maintains >= 3:1 field and control border contrast at rest, hover, and foc
   // 2. Signed-in Overview: Program scope Selector + GitHubSchedule Interval TextInput
   signedIn = true;
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: "Overview", exact: true, level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Home", exact: true, level: 1 })).toBeVisible();
   const scopeSelector = page.getByRole("combobox", { name: "Program scope" });
   await expect(scopeSelector).toBeVisible();
   for (const mode of ["light", "dark"] as const) {
