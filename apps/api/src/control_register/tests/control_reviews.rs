@@ -1015,6 +1015,179 @@ async fn every_view_reads_one_review_state_with_or_without_an_interval() {
     assert_eq!(cleared["schedule"]["state"], "due_soon");
 }
 
+/// The My work items of the member that are control reviews, in any group.
+async fn my_control_reviews(app: &Router, cookie: &str) -> Vec<String> {
+    let (status, work) = call(app, "/api/my-work", Some(cookie), None).await;
+    assert_eq!(status, StatusCode::OK, "{work}");
+    work["groups"]
+        .as_object()
+        .unwrap()
+        .values()
+        .flat_map(|group| group["items"].as_array().into_iter().flatten())
+        .filter(|item| item["kind"] == "control_review")
+        .map(|item| item["id"].as_str().unwrap().to_owned())
+        .collect()
+}
+
+async fn registered_with_review_state(app: &Router, cookie: &str, state: &str) -> Vec<String> {
+    let (status, listed) = call(
+        app,
+        &format!("{CONTROLS}?review={state}"),
+        Some(cookie),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{listed}");
+    listed["controls"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|control| control["id"].as_str().unwrap().to_owned())
+        .collect()
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_review_sets_or_clears_the_next_review_of_a_control_without_an_interval() {
+    let pool = database().await;
+    let app = router(&pool);
+    let workspace = access::random_token().unwrap();
+    let owner = sign_in(&pool, &app, &workspace, "owner", Role::Operator).await;
+    let past = utc_day(&pool, -30).await;
+    let control = create_control(&app, &owner, &workspace, "owner", "Change review", &past).await;
+    let reviews = format!("{CONTROLS}/{control}/reviews");
+    let read = || async {
+        let (status, page) = call(&app, &reviews, Some(&owner), None).await;
+        assert_eq!(status, StatusCode::OK, "{page}");
+        page["schedule"].clone()
+    };
+    let listed_control = || async {
+        let (_, listed) = call(&app, CONTROLS, Some(&owner), None).await;
+        listed["controls"][0].clone()
+    };
+    assert_eq!(read().await["state"], "overdue");
+    assert_eq!(my_overdue_controls(&app, &owner).await, vec![control.clone()]);
+
+    // A review that says nothing about the date keeps the date the control reads.
+    let kept = record_review(
+        &app,
+        &owner,
+        &control,
+        review(&workspace, "owner", "kept", 1, "confirmed_unchanged"),
+    )
+    .await;
+    assert_eq!(kept["schedule"]["dueOn"], json!(past));
+    assert_eq!(kept["schedule"]["state"], "overdue");
+
+    // A date in the review sets the next review: every view reads it, and no revision is made.
+    let later = utc_day(&pool, 90).await;
+    let mut set = review(&workspace, "owner", "set", 1, "confirmed_unchanged");
+    set["nextReviewOn"] = json!(later);
+    let recorded = record_review(&app, &owner, &control, set.clone()).await;
+    assert_eq!(recorded["schedule"]["dueOn"], json!(later));
+    assert_eq!(recorded["schedule"]["state"], Value::Null);
+    assert_eq!(read().await["dueOn"], json!(later));
+    let listed = listed_control().await;
+    assert_eq!(listed["reviewDueOn"], json!(later));
+    assert_eq!(listed["nextReviewOn"], json!(past));
+    assert!(my_overdue_controls(&app, &owner).await.is_empty());
+    assert!(overview_overdue_reviews(&app, &owner).await.is_empty());
+    assert_eq!(
+        registered_with_review_state(&app, &owner, "upcoming").await,
+        vec![control.clone()]
+    );
+    assert_eq!(revision_count(&app, &owner, &control).await, 1);
+
+    // An exact retry returns the saved review; the same request ID with another date is refused.
+    let (status, replay) = call(
+        &app,
+        &reviews,
+        Some(&owner),
+        Some(set.clone()),
+    )
+    .await;
+    assert_eq!(
+        (status, &replay["review"]),
+        (StatusCode::OK, &recorded["review"])
+    );
+    let mut moved = set;
+    moved["nextReviewOn"] = json!(utc_day(&pool, 120).await);
+    assert_eq!(
+        call(&app, &reviews, Some(&owner), Some(moved)).await,
+        (StatusCode::CONFLICT, json!({"error":"request_id_reused"}))
+    );
+
+    // Leaving the date empty clears it: the control has no next review, and no view lists it.
+    let mut clear = review(&workspace, "owner", "clear", 1, "confirmed_unchanged");
+    clear["nextReviewOn"] = Value::Null;
+    let cleared = record_review(&app, &owner, &control, clear).await;
+    assert_eq!(cleared["schedule"]["dueOn"], Value::Null);
+    assert_eq!(cleared["schedule"]["state"], Value::Null);
+    let listed = listed_control().await;
+    assert_eq!(listed["reviewDueOn"], Value::Null);
+    assert_eq!(listed["nextReviewOn"], json!(past));
+    assert!(my_control_reviews(&app, &owner).await.is_empty());
+    assert!(overview_overdue_reviews(&app, &owner).await.is_empty());
+    for state in ["overdue", "due_soon", "upcoming"] {
+        assert!(
+            registered_with_review_state(&app, &owner, state)
+                .await
+                .is_empty(),
+            "{state}"
+        );
+    }
+
+    // A revision made later keeps the date it recorded; only the current one reads the schedule.
+    let mut edit = definition("owner", "Change review", &past);
+    edit["workspaceId"] = json!(workspace);
+    edit["memberId"] = json!("owner");
+    edit["requestId"] = json!("edit-after");
+    edit["expectedRevision"] = json!(1);
+    let revisions = format!("{CONTROLS}/{control}/revisions");
+    assert_eq!(
+        call(&app, &revisions, Some(&owner), Some(edit)).await.0,
+        StatusCode::CREATED
+    );
+    let (_, history) = call(&app, &revisions, Some(&owner), None).await;
+    assert_eq!(history["revisions"][0]["reviewDueOn"], Value::Null);
+    assert_eq!(history["revisions"][1]["reviewDueOn"], json!(past));
+
+    // With an interval the review sets the next one itself, so a date is refused.
+    assert_eq!(
+        put(
+            &app,
+            &format!("{CONTROLS}/{control}/review-interval"),
+            &owner,
+            interval_body(&workspace, "owner", json!(12))
+        )
+        .await
+        .0,
+        StatusCode::OK
+    );
+    let mut dated = review(&workspace, "owner", "dated", 2, "confirmed_unchanged");
+    dated["nextReviewOn"] = json!(later);
+    assert_eq!(
+        call(&app, &reviews, Some(&owner), Some(dated)).await,
+        (StatusCode::CONFLICT, json!({"error":"review_interval_set"}))
+    );
+    let yearly = record_review(
+        &app,
+        &owner,
+        &control,
+        review(&workspace, "owner", "yearly", 2, "confirmed_unchanged"),
+    )
+    .await;
+    assert_eq!(
+        yearly["schedule"]["dueOn"],
+        json!(sqlx::query_scalar::<_, String>(
+            "SELECT (((statement_timestamp() AT TIME ZONE 'UTC')::date + interval '12 months')::date)::text"
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap())
+    );
+}
+
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn a_month_on_from_a_longer_month_falls_on_its_last_day() {
