@@ -334,7 +334,8 @@ export const connectorMarks: Record<ConnectorProvider, ConnectorMark> = {
     checkedOn: "2026-12-04",
   },
   okta: {
-    decision: "name-only",
+    decision: "tile",
+    tile: "directory",
     researchId: "okta",
     researchDecision: "name-only",
     owner: "Okta, Inc.",
