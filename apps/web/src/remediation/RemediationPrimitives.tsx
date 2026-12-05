@@ -21,14 +21,11 @@ export function RemediationStatusText({ status }: { status: RemediationDisplaySt
 
 /**
  * A person a task names (its owner, or who verified it), drawn as the person display the rest of the
- * product uses, with the relationship the task has to them ("Verified by") after the name. No person
- * is an empty owner slot, which says `No owner`.
+ * product uses. No person is an empty owner slot, which says `No owner`.
  */
-export function RemediationPerson({ person, viewer, relationship }: {
-  person: PersonRecord | null; viewer: MemberViewer; relationship?: string;
-}) {
+export function RemediationPerson({ person, viewer }: { person: PersonRecord | null; viewer: MemberViewer }) {
   const people = useMemberPeople(viewer);
-  return person ? <>{people(person, relationship)}</> : <Person person={null} />;
+  return person ? <>{people(person)}</> : <Person person={null} />;
 }
 
 export function TabularTimestamp({ value }: { value: string }) {
@@ -115,41 +112,34 @@ export function RemediationTimeline({
 
                   <Text type="supporting" color="secondary" hasTabularNumbers className="remediation-time">
                     <CheckTimestamp value={entry.occurredAt} />
+                    {isFailure && failureRun && (
+                      <>
+                        {" · "}Window <CheckTimestamp value={failureRun.windowFrom} /> to{" "}
+                        <CheckTimestamp value={failureRun.windowUntil} />
+                      </>
+                    )}
+                    {isVerified && entry.proofCheckId && (
+                      <>
+                        {" · "}<Link href={evidenceHref(entry.proofCheckId)} hasUnderline>Later passing check</Link>
+                        {entry.proofObservedAt && <> · observed <CheckTimestamp value={entry.proofObservedAt} /></>}
+                      </>
+                    )}
                   </Text>
 
                   {isFailure && entry.detail && (
-                    <Text as="p" type="supporting" className="remediation-plan-text">
+                    <Text as="p" type="body" className="remediation-plan-text">
                       {entry.detail}
                     </Text>
                   )}
 
-                  {isFailure && failureRun && (
-                    <Text type="supporting" color="secondary" hasTabularNumbers className="remediation-time">
-                      Window <CheckTimestamp value={failureRun.windowFrom} /> to{" "}
-                      <CheckTimestamp value={failureRun.windowUntil} />
-                    </Text>
-                  )}
-
                   {entry.kind === "assigned" && (
-                    <HStack gap={6} wrap="wrap" vAlign="start">
+                    <VStack gap={1.5}>
                       {entry.actor && people(entry.actor, "Assigned by")}
                       {entry.owner && people(entry.owner, "Owner")}
-                    </HStack>
-                  )}
-
-                  {isVerified && (
-                    <VStack gap={1.5}>
-                      {entry.actor && people(entry.actor, "Verified by")}
-                      {entry.proofCheckId && (
-                        <Text type="supporting" color="secondary" hasTabularNumbers>
-                          <Link href={evidenceHref(entry.proofCheckId)} hasUnderline>Later passing check</Link>
-                          {entry.proofObservedAt && (
-                            <> · observed <CheckTimestamp value={entry.proofObservedAt} /></>
-                          )}
-                        </Text>
-                      )}
                     </VStack>
                   )}
+
+                  {isVerified && entry.actor && people(entry.actor, "Verified by")}
                 </VStack>
               </li>
             );
