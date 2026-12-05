@@ -5,6 +5,7 @@ import type { components } from "../src/generated/schema";
 import { scanAccessibility } from "./support/accessibility";
 import { notifications } from "./support/toast";
 import { chooseAuditType } from "./support/engagementAssurance";
+import { chooseEvidenceSource } from "./support/engagementPicker";
 
 const project = process.env.OPEN_COMPLIANCE_AUDIT_TEST_PROJECT;
 const repoRoot = new URL("../../../", import.meta.url);
@@ -106,9 +107,9 @@ test("assigned tester reports and auditor reviews only selected evidence in Comp
     await opPage.getByRole("textbox", { name: /^Title/ }).fill(findingTitle);
     await opPage.getByRole("textbox", { name: /^Scope/ }).fill("Verify TLS 1.2+ cipher suite enforcement across public edge.");
     await opPage.getByRole("combobox", { name: /^Tester/ }).click();
-    await opPage.getByRole("option", { name: "alpha-tester · Tester", exact: true }).click();
+    await opPage.getByRole("option", { name: /^alpha-tester\b/ }).click();
     await opPage.getByRole("combobox", { name: /^Remediation owner/ }).click();
-    await opPage.getByRole("option", { name: "alpha-operator · Operator", exact: true }).click();
+    await opPage.getByRole("option", { name: /^alpha-operator\b/ }).click();
     await opPage.getByRole("button", { name: "Create finding", exact: true }).click();
 
     await expect(opPage.getByRole("heading", { name: findingTitle, exact: true, level: 2 })).toBeVisible();
@@ -176,10 +177,10 @@ test("assigned tester reports and auditor reviews only selected evidence in Comp
     await opPage.getByLabel("Access starts").fill("2026-12-01");
     await opPage.getByLabel("Access ends").fill("2027-12-31");
 
-    await opPage.getByRole("button", { name: "Select Alpha in-window passed check", exact: true }).click();
+    await opPage.getByRole("checkbox", { name: "Alpha in-window passed check", exact: true }).click();
     await expect(opPage.getByRole("button", { name: "Remove Alpha in-window passed check", exact: true })).toBeVisible();
 
-    await opPage.getByRole("radio", { name: "External reports", exact: true }).click();
+    await chooseEvidenceSource(opPage, "External reports");
     await opPage.getByRole("button", { name: `Load reports for ${findingTitle}`, exact: true }).click();
     await expect(opPage.getByText(`e2e-retest-${suffix}.pdf · Resolved`, { exact: true })).toBeVisible();
     await opPage.getByRole("checkbox", { name: /Revision 2 · 18 Jan 2026/ }).check();

@@ -3,7 +3,7 @@ import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
-import { AssignmentMemberSelector } from "../assignment-members/AssignmentMemberSelector";
+import { PersonPicker } from "../ui/pickers/PersonPicker";
 import { trimProgramText } from "../program-scope/transport";
 import { DateField } from "../ui/DateField";
 import { useServerError } from "../ui/feedback";
@@ -53,7 +53,7 @@ export default function EvidenceRequestForm({ access, control, busy, error, onCa
         onChange={(value) => { setRole(value as AssignableRole); setAssignee(""); setReturned(new Set()); }}>
         {ASSIGNABLE_ROLES.map((option) => <RadioListItem key={option} value={option} label={ROLE_LABELS[option]} />)}
       </RadioList>
-      <AssignmentMemberSelector key={role} access={access} role={role} label="Assignee" value={assigneeMemberId}
+      <PersonPicker key={role} access={access} role={role} label="Assignee" value={assigneeMemberId}
         onChange={setAssignee} onReturnedIdsChange={setReturned} onAuthFailure={onAuthFailure} status={status("assignee")}
         isDisabled={busy} width="100%" />
       <TextArea label="Evidence requested" value={prompt} onChange={setPrompt} status={status("prompt")} isDisabled={busy} />

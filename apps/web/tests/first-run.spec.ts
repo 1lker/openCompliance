@@ -5,6 +5,7 @@ import type { components } from "../src/generated/schema";
 import { scanAccessibility } from "./support/accessibility";
 import { person } from "./support/people";
 import { notifications } from "./support/toast";
+import { chosenPerson } from "./support/personPicker";
 
 type Pack = components["schemas"]["PackSummary"];
 type Library = components["schemas"]["StarterLibrary"];
@@ -150,7 +151,7 @@ test("an empty Controls page leads to owned starter controls without visiting Fr
   await expect(drawer.getByText("3 of 3 selected")).toBeVisible();
   expect(state.writes.map((write) => write.path)).toEqual(["activation:aicpa-soc2-security"]);
   await click(drawer.getByRole("button", { name: "Continue" }));
-  await expect(drawer.getByRole("combobox", { name: /^Owner/ })).toContainText("Priya Shah");
+  await expect(chosenPerson(drawer, "Owner")).toHaveText("Priya Shah");
   await click(drawer.getByRole("button", { name: "Create 3 controls" }));
 
   await expect(drawer.getByText("3 controls created")).toBeVisible();
@@ -462,7 +463,8 @@ test("a controls choice with the owner changed also asks before discarding", asy
   await mockWorkspace(page, ["aicpa-soc2-security"]);
   await page.goto("/controls?starter=owner");
   const drawer = drawerOf(page);
-  await drawer.getByRole("combobox", { name: /^Owner/ }).click();
+  await chosenPerson(drawer, "Owner").click();
+  await page.keyboard.type("Daniel");
   await page.getByRole("option", { name: /Daniel Okafor/ }).click();
   await drawer.getByRole("button", { name: "Cancel" }).click();
   await expect(page.getByRole("alertdialog", { name: "Discard changes?" })).toBeVisible();

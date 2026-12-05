@@ -24,13 +24,16 @@ pub struct MemberQuery {
     after: Option<String>,
 }
 
-/// A member offered in the picker, by display name (empty when the member has not set one).
+/// A member offered in the picker, by display name (empty when the member has not set one), with the
+/// contact email that tells two members of the same name apart.
 #[derive(Serialize, ToSchema, sqlx::FromRow)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct AssignmentMember {
     member_id: String,
     display_name: String,
     role: Role,
+    #[schema(required = true)]
+    contact_email: Option<String>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -38,7 +41,7 @@ pub(crate) struct AssignmentMember {
 pub struct MemberPage {
     access: Member,
     member_ids: Vec<String>,
-    /// The same members in the same order, with their display names.
+    /// The same members in the same order, with their display names and contact emails.
     members: Vec<AssignmentMember>,
     #[schema(required = true)]
     next_after: Option<String>,
@@ -54,7 +57,7 @@ pub struct MemberPage {
         ("after" = Option<String>, Query, description = "Copy nextAfter from the preceding page using the same role and prefix")
     ),
     responses(
-        (status = 200, description = "Up to 30 members of the active operator workspace with their display names and role, in ascending member ID order", body = MemberPage),
+        (status = 200, description = "Up to 30 members of the active operator workspace with their display names, role and contact email, in ascending member ID order", body = MemberPage),
         (status = 400, description = "Invalid role, prefix or cursor", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Operator session binding changed", body = ApiError),
@@ -85,7 +88,8 @@ pub async fn list(
         return Err(invalid());
     }
     let mut members = sqlx::query_as::<_, AssignmentMember>(
-        "SELECT member.member_id, COALESCE(profile.display_name, '') AS display_name, member.role
+        "SELECT member.member_id, COALESCE(profile.display_name, '') AS display_name, member.role,
+                profile.contact_email
          FROM workspace_members member
          LEFT JOIN workspace_member_profiles profile
            ON (profile.workspace_id, profile.member_id) = (member.workspace_id, member.member_id)

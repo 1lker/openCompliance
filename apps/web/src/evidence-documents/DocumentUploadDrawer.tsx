@@ -3,7 +3,7 @@ import { Selector } from "@astryxdesign/core/Selector";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useEffect, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
-import { AssignmentMemberSelector } from "../assignment-members/AssignmentMemberSelector";
+import { PersonPicker } from "../ui/pickers/PersonPicker";
 import { useStableRequestId } from "../audit-engagements/useStableRequestId";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import {
@@ -91,7 +91,8 @@ export function DocumentUploadDrawer({ access, limits, target, onClose, onUpload
           ? `Upload ${allowedTypesText(limits)}.`
           : null;
   const titleProblem = target?.kind === "new" && !title.trim() ? "Enter a document title." : null;
-  const missing = fileProblem ?? titleProblem;
+  const ownerProblem = target?.kind === "new" && !ownerMemberId ? "Choose the owner." : null;
+  const missing = fileProblem ?? titleProblem ?? ownerProblem;
   const { getRequestId, rotateRequestId } = useStableRequestId(JSON.stringify([
     target,
     file && [file.name, file.size, file.type, file.lastModified],
@@ -171,13 +172,15 @@ export function DocumentUploadDrawer({ access, limits, target, onClose, onUpload
             }))}
             isDisabled={busy}
           />
-          <AssignmentMemberSelector
+          <PersonPicker
             access={access}
             role="operator"
             label="Owner"
             value={ownerMemberId}
             onChange={setOwnerMemberId}
             onAuthFailure={onAccessChange}
+            isRequired
+            status={submitted && ownerProblem ? { type: "error", message: ownerProblem } : undefined}
             isDisabled={busy}
             width="100%"
           />

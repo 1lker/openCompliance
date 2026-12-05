@@ -7,6 +7,7 @@ import { routeChecks } from "./support/checkRoutes";
 import { person } from "./support/people";
 import { chooseAuditType } from "./support/engagementAssurance";
 import { truncateMiddle } from "../src/ui/truncate";
+import { chooseEvidenceSource, trayCount } from "./support/engagementPicker";
 
 const operator = { workspaceId: "alpha", memberId: "operator", role: "operator" } as const;
 const reviewer = { workspaceId: "alpha", memberId: "auditor", role: "reviewer" } as const;
@@ -93,7 +94,7 @@ test("operator pins scoped manual evidence explicitly and preserves the exact cr
   await form.getByLabel("Access starts").fill("2026-12-01");
   await form.getByLabel("Access ends").fill("2027-12-31");
   expect(controlsReads).toBe(0);
-  await form.getByRole("radio", { name: "Manual evidence", exact: true }).click();
+  await chooseEvidenceSource(page, "Manual evidence", form);
   const choices = form.getByRole("region", { name: "Manual evidence choices", exact: true });
   await choices.getByRole("button", { name: `Browse manual evidence for ${control.title}` }).click();
   await expect(choices.getByRole("button", { name: "Review Outside period register" })).toBeDisabled();
@@ -106,7 +107,7 @@ test("operator pins scoped manual evidence explicitly and preserves the exact cr
   await expect(form.getByRole("button", { name: "Create engagement", exact: true })).toBeDisabled();
   expect(writes).toHaveLength(0);
   await confirmation.getByRole("button", { name: "Pin manual evidence" }).click();
-  await expect(form.getByRole("heading", { name: "Pin evidence selections (1 / 50)" })).toBeVisible();
+  await expect(trayCount(form)).toHaveText("1 of 50 selected");
   const submit = form.getByRole("button", { name: "Create engagement", exact: true });
   await submit.click();
   await expect(form.getByRole("alert").filter({ hasText: "Could not create the audit engagement" })).toBeVisible();
@@ -231,7 +232,7 @@ test("a failed period check keeps Review disabled with a retry, then enables it"
   await form.getByLabel("Audit period end").fill(engagement.periodUntil);
   await form.getByLabel("Access starts").fill("2026-12-01");
   await form.getByLabel("Access ends").fill("2027-12-31");
-  await form.getByRole("radio", { name: "Manual evidence", exact: true }).click();
+  await chooseEvidenceSource(page, "Manual evidence", form);
   const choices = form.getByRole("region", { name: "Manual evidence choices", exact: true });
   await choices.getByRole("button", { name: `Browse manual evidence for ${control.title}` }).click();
 

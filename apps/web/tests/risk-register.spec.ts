@@ -6,6 +6,7 @@ import { scanAccessibility } from "./support/accessibility";
 import { person } from "./support/people";
 import { fieldError } from "./support/fields";
 import { expectOneToastOnly, notifications } from "./support/toast";
+import { chosenPerson, memberPage } from "./support/personPicker";
 
 type Risk = Omit<DecodedRisk, "exceptions"> & { exceptions?: RiskException[] };
 type CreateRisk = components["schemas"]["CreateProgramRisk"];
@@ -48,7 +49,7 @@ async function mockSession(page: Page, getAccess: () => WorkspaceAccess | undefi
     expect(url.searchParams.get("role")).toBe("operator");
     expect(url.searchParams.get("memberId")).toBe(getAccess()?.memberId);
     expect(url.searchParams.get("workspaceId")).toBe(getAccess()?.workspaceId);
-    return route.fulfill({ json: { access: getAccess(), memberIds: [owner], nextAfter: null } });
+    return route.fulfill({ json: memberPage(getAccess(), [[owner, "Lena Fischer"]]) });
   });
 }
 
@@ -80,9 +81,9 @@ async function openForm(page: Page) {
   return page.getByRole("region", { name: "Add risk", exact: true });
 }
 
-async function selectOption(page: Page, form: Locator, field: RegExp, option: string) {
+async function selectOption(page: Page, form: Locator, field: RegExp, option: string | RegExp) {
   await form.getByRole("combobox", { name: field }).click();
-  await page.getByRole("option", { name: option, exact: true }).click();
+  await page.getByRole("option", typeof option === "string" ? { name: option, exact: true } : { name: option }).click();
 }
 
 test("records qualitative risk and treatment with multiple exact scope choices and a canonical retry", { tag: "@matrix" }, async ({ page }) => {
@@ -129,7 +130,7 @@ test("records qualitative risk and treatment with multiple exact scope choices a
   const form = await openForm(page);
   await form.getByRole("textbox", { name: /^Title/ }).fill(" Payments outage ");
   await form.getByRole("textbox", { name: /^Risk statement/ }).fill(" Late failover can interrupt settlements. ");
-  await selectOption(page, form, /^Risk owner/, `${owner} · Operator`);
+  await selectOption(page, form, /^Risk owner/, /^Lena Fischer/);
   expect(catalogCursors).toHaveLength(0);
   await form.getByRole("button", { name: "Choose scope entries", exact: true }).click();
   await form.getByRole("button", { name: "Load older scope entries", exact: true }).click();
@@ -259,7 +260,7 @@ test("requires a returned operator and accepts a risk without assessment, scope 
   await form.getByRole("button", { name: "Save risk", exact: true }).click();
   await expect(fieldError(form, "Choose an active operator")).toBeVisible();
   expect(writes).toHaveLength(0);
-  await selectOption(page, form, /^Risk owner/, `${owner} · Operator`);
+  await selectOption(page, form, /^Risk owner/, /^Lena Fischer/);
   await form.getByRole("button", { name: "Save risk", exact: true }).click();
   await expect(notifications(page).getByText("Risk saved.")).toBeVisible();
   await expectOneToastOnly(page);
@@ -332,7 +333,7 @@ test("ignores a held risk receipt after an operator changes", async ({ page }) =
   const form = await openForm(page);
   await form.getByRole("textbox", { name: /^Title/ }).fill("Save held in the old workspace");
   await form.getByRole("textbox", { name: /^Risk statement/ }).fill("A scoped risk creation in progress.");
-  await selectOption(page, form, /^Risk owner/, `${owner} · Operator`);
+  await selectOption(page, form, /^Risk owner/, /^Lena Fischer/);
   const started = page.waitForRequest((request) => request.method() === "POST" && riskPath.test(request.url()));
   await form.getByRole("button", { name: "Save risk", exact: true }).click();
   await started;
@@ -355,7 +356,7 @@ test("prefills existing choices, explicitly reloads a stale risk and pages its p
   let memberReads = 0;
   await page.route("**/api/workspace/members?*", (route) => {
     memberReads += 1;
-    return route.fulfill({ json: { access: operator, memberIds: [owner], nextAfter: null } });
+    return route.fulfill({ json: memberPage(operator, [[owner, "Lena Fischer"]]) });
   });
   let catalogReads = 0;
   await page.route(scopePath, (route) => {
@@ -401,12 +402,14 @@ test("prefills existing choices, explicitly reloads a stale risk and pages its p
   const save = form.getByRole("button", { name: "Save reassessment" });
   const field = form.getByRole("textbox", { name: /^Title/ });
   await expect(field).toHaveValue(revisionTwo.title);
-  await expect(form.getByRole("combobox", { name: /^Risk owner/ })).toContainText(revisionTwo.ownerMemberId);
+  // The risk names no owner and the member read does not return them: "Unknown member", never the member ID.
+  await expect(chosenPerson(form, "Risk owner")).toHaveText("Unknown member");
   await expect(form.getByRole("list", { name: "Selected scope entries" })).toContainText(internalEntry.name);
   await expect(form.getByRole("combobox", { name: /^Likelihood/ })).toContainText("High");
   await expect(form.getByRole("combobox", { name: /^Impact/ })).toContainText("Medium");
   await expect(form.getByRole("textbox", { name: /^Treatment rationale/ })).toHaveValue("Exercise the backup path.");
-  expect(memberReads).toBe(0);
+  // One read looks the prefilled owner up by name; no page of members is read until the field opens.
+  expect(memberReads).toBe(1);
   expect(catalogReads).toBe(0);
   await field.fill("Discard this stale draft");
   await save.click();
@@ -418,11 +421,11 @@ test("prefills existing choices, explicitly reloads a stale risk and pages its p
   await expect(save).toBeDisabled();
   await form.getByRole("button", { name: "Load latest revision", exact: true }).click();
   await expect(field).toHaveValue(revisionThree.title);
-  await expect(form.getByRole("combobox", { name: /^Risk owner/ })).not.toContainText(revisionTwo.ownerMemberId);
+  await expect(chosenPerson(form, "Risk owner")).toHaveCount(0);
   await save.click();
   await expect(fieldError(form, "Choose an active operator")).toBeVisible();
   expect(writes).toHaveLength(1);
-  await selectOption(page, form, /^Risk owner/, `${owner} · Operator`);
+  await selectOption(page, form, /^Risk owner/, /^Lena Fischer/);
   await form.getByRole("button", { name: "Choose scope entries" }).click();
   await form.getByRole("combobox", { name: /^Scope entry/ }).click();
   await page.getByRole("option", { name: /^Payments/ }).click();
@@ -491,7 +494,7 @@ for (const mode of ["create", "reassess"] as const) {
     const form = page.getByRole("region", { name: isCreate ? "Add risk" : "Reassess risk", exact: true });
     await form.getByRole("textbox", { name: /^Title/ }).fill("Previously saved snapshot");
     await form.getByRole("textbox", { name: /^Risk statement/ }).fill("Captured before an external reassessment.");
-    if (isCreate) await selectOption(page, form, /^Risk owner/, `${owner} · Operator`);
+    if (isCreate) await selectOption(page, form, /^Risk owner/, /^Lena Fischer/);
     const save = form.getByRole("button", { name: isCreate ? "Save risk" : "Save reassessment" });
     await save.click();
     await expect(form.getByRole("alert")).toContainText("Could not save the risk.");

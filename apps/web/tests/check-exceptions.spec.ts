@@ -100,7 +100,7 @@ async function enterProposal(page: Page) {
   const form = governance(page).getByRole("region", { name: "Propose exception", exact: true });
   await expect(form.getByRole("heading", { name: "Propose exception" })).toBeFocused();
   await form.getByRole("combobox", { name: /^Exception owner/ }).click();
-  await page.getByRole("option", { name: `${ownerName} · Operator`, exact: true }).click();
+  await page.getByRole("option", { name: new RegExp(`^${ownerName}`) }).click();
   await form.getByRole("textbox", { name: /^Proposal rationale/ }).fill(` ${proposal.reason} `);
   await form.getByLabel("Expires at (UTC)").fill("2037-12-04T13:15");
   return form;
@@ -700,7 +700,7 @@ test("an operator renews an expired exception from the Needs attention link, nam
   const form = section.getByRole("region", { name: "Renew exception", exact: true });
   await expect(form.getByRole("heading", { name: "Renew exception" })).toBeFocused();
   await form.getByRole("combobox", { name: /^Exception owner/ }).click();
-  await page.getByRole("option", { name: `${ownerName} · Operator`, exact: true }).click();
+  await page.getByRole("option", { name: new RegExp(`^${ownerName}`) }).click();
   await form.getByRole("textbox", { name: /^Proposal rationale/ }).fill(proposal.reason);
   await form.getByLabel("Expires at (UTC)").fill("2037-12-04T13:15");
   await form.getByRole("combobox", { name: /^Accepted risk/ }).click();

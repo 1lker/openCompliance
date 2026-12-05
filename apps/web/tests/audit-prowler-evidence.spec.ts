@@ -9,6 +9,7 @@ import { routeChecks } from "./support/checkRoutes";
 import { person } from "./support/people";
 import { chooseAuditType } from "./support/engagementAssurance";
 import { truncateMiddle } from "../src/ui/truncate";
+import { chooseEvidenceSource, showTrayItems, trayCount } from "./support/engagementPicker";
 
 type AuditEngagement = components["schemas"]["AuditEngagement"];
 type CreateAuditEngagement = components["schemas"]["CreateAuditEngagement"];
@@ -360,23 +361,25 @@ test("operator selects retained Prowler evidence by exact control revision, enfo
   await expect(confirm.getByRole("button", { name: "Pin Prowler result", exact: true })).toBeEnabled();
 
   await confirm.getByRole("button", { name: "Pin Prowler result", exact: true }).click();
-  await expect(form.getByRole("heading", { name: "Pin evidence selections (1 / 50)" })).toBeVisible();
+  await expect(trayCount(form)).toHaveText("1 of 50 selected");
 
   await choices.getByRole("button", { name: "Review Prowler result 400" }).click();
   await expect(confirm.getByText("Scanner reported: Fail", { exact: true })).toBeVisible();
   await expect(confirm.getByText("Coverage: Complete", { exact: true })).toBeVisible();
   await expect(confirm.getByText("Freshness at import: Stale", { exact: true })).toBeVisible();
   await confirm.getByRole("button", { name: "Pin Prowler result", exact: true }).click();
-  await expect(form.getByRole("heading", { name: "Pin evidence selections (2 / 50)" })).toBeVisible();
+  await expect(trayCount(form)).toHaveText("2 of 50 selected");
   await expect(form.getByRole("heading", { name: "Prowler scanner results (2 selected)" })).toBeVisible();
 
   // Changing the UTC period so result 400 (observed 2026-01-01) falls outside marks that selected row
   // with the server's answer before submitting; submitting names it as refused and keeps the input.
   const submit = form.getByRole("button", { name: "Create engagement", exact: true });
-  const selectedItems = form.locator('[aria-label="Selected evidence items"]');
+  const selectedItems = form.locator('[aria-label="Selected items"]');
   await form.getByLabel("Audit period start").fill("2026-01-02");
+  await showTrayItems(form);
   await expect(selectedItems.getByText("Observed 1 Jan 2026 · outside period", { exact: true })).toBeVisible();
-  await expect(selectedItems.getByText("Observed 25 Jan 2026 · in period", { exact: true })).toBeVisible();
+  // The tray warns only about a record that needs attention; one inside the period carries no line.
+  await expect(selectedItems.getByText("Observed 25 Jan 2026 · in period", { exact: true })).toHaveCount(0);
   await submit.click();
   await expect(form.getByRole("alert").filter({ hasText: "1 selected record cannot be included." })).toBeVisible();
   const refusedRow = form.locator("[data-refused-row]");
@@ -388,21 +391,23 @@ test("operator selects retained Prowler evidence by exact control revision, enfo
   expect(refusedWrites).toHaveLength(1);
   expect(refusedWrites[0]?.prowlerEvidenceSelections).toHaveLength(2);
   await form.getByLabel("Audit period start").fill(engagement.periodFrom);
-  await expect(selectedItems.getByText("Observed 1 Jan 2026 · in period", { exact: true })).toBeVisible();
+  await expect(selectedItems.getByText("Observed 1 Jan 2026 · outside period", { exact: true })).toHaveCount(0);
+  await expect(refusedRow).toHaveCount(0);
   await expect(submit).toBeEnabled();
 
   // First attempt fails transiently; unrelated panel/source toggles preserve selections & requestId.
   await submit.click();
   await expect(form.getByRole("alert").filter({ hasText: "Could not create the audit engagement" })).toBeVisible();
 
-  await form.getByRole("radio", { name: "External reports", exact: true }).click();
-  await form.getByRole("radio", { name: "Checks", exact: true }).click();
+  await chooseEvidenceSource(page, "External reports", form);
+  await chooseEvidenceSource(page, "Checks", form);
   await form.getByRole("button", { name: "Hide Prowler results", exact: true }).click();
   await form.getByRole("button", { name: "Choose statement", exact: true }).click();
   await form.getByRole("button", { name: "Hide saved statements", exact: true }).click();
-  await expect(form.getByRole("heading", { name: "Pin evidence selections (2 / 50)" })).toBeVisible();
+  await expect(trayCount(form)).toHaveText("2 of 50 selected");
 
   // With the Prowler picker hidden, Selected items still distinguishes verdict, coverage, and freshness.
+  await showTrayItems(form);
   await expect(selectedItems.getByText("Scanner reported: Pass", { exact: true })).toBeVisible();
   await expect(selectedItems.getByText("Coverage: Partial", { exact: true })).toBeVisible();
   await expect(selectedItems.getByText("Freshness at import: Recent", { exact: true })).toBeVisible();
@@ -494,18 +499,18 @@ test("enforces the shared 50-item limit across checks, statement, Prowler result
   const form = await openFilledCreateForm(page);
   // Pin 48 checks
   for (let i = 1; i <= 48; i += 1) {
-    const check = form.getByRole("button", { name: `Select Check ${i}`, exact: true });
+    const check = form.getByRole("checkbox", { name: `Check ${i}`, exact: true });
     if (!(await check.isVisible())) await form.getByRole("button", { name: "Load more checks" }).click();
-    await check.click();
+    await check.check();
   }
-  await expect(form.getByRole("heading", { name: "Pin evidence selections (48 / 50)" })).toBeVisible();
+  await expect(trayCount(form)).toHaveText("48 of 50 selected");
 
   // Pin 1 applicability statement -> 49 / 50
   const statementRegion = form.getByRole("region", { name: "Applicability statement", exact: true });
   await statementRegion.getByRole("button", { name: "Choose statement" }).click();
   await statementRegion.getByRole("button", { name: "Review Q1 Statement (statement 16)" }).click();
   await statementRegion.getByRole("button", { name: "Pin statement" }).click();
-  await expect(form.getByRole("heading", { name: "Pin evidence selections (49 / 50)" })).toBeVisible();
+  await expect(trayCount(form)).toHaveText("49 of 50 selected");
 
   // Pin 1 Prowler result -> 50 / 50 (shared limit reached)
   await form.getByRole("button", { name: "Choose Prowler results", exact: true }).click();
@@ -514,14 +519,14 @@ test("enforces the shared 50-item limit across checks, statement, Prowler result
   await choices.getByRole("button", { name: "Review Prowler result 401" }).click();
   await choices.getByRole("button", { name: "Pin Prowler result", exact: true }).click();
 
-  await expect(form.getByRole("heading", { name: "Pin evidence selections (50 / 50)" })).toBeVisible();
+  await expect(trayCount(form)).toHaveText("50 of 50 selected");
   await expect(choices.getByText("Selection limit reached (50 / 50).")).toBeVisible();
   await expect(choices.getByRole("button", { name: "Review Prowler result 400" })).toBeDisabled();
   await expect(form.getByRole("button", { name: "Choose collection window", exact: true })).toBeDisabled();
 
   // Removing the pinned Prowler result drops count to 49 / 50 and re-enables selection
   await choices.getByRole("button", { name: "Unpin Prowler result 401", exact: true }).click();
-  await expect(form.getByRole("heading", { name: "Pin evidence selections (49 / 50)" })).toBeVisible();
+  await expect(trayCount(form)).toHaveText("49 of 50 selected");
   await expect(choices.getByRole("button", { name: "Review Prowler result 400" })).toBeEnabled();
   await expect(form.getByRole("button", { name: "Choose collection window", exact: true })).toBeEnabled();
 });

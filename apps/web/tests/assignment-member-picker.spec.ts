@@ -5,6 +5,7 @@ import { scanAccessibility } from "./support/accessibility";
 import { releasedTeam } from "./support/auditTeam";
 import { routeChecks } from "./support/checkRoutes";
 import { chooseAuditType } from "./support/engagementAssurance";
+import { chosenPerson, memberPage } from "./support/personPicker";
 
 const operatorAccess: WorkspaceAccess = {
   workspaceId: "alpha",
@@ -76,16 +77,10 @@ async function expectNoHorizontalOverflow(page: Page) {
   expect(layout.scrollWidth).toBeLessThanOrEqual(layout.clientWidth);
 }
 
-test("sends exact query params, validates runtime responses, handles loading/empty/error retries, and labels members by name", async ({ page }) => {
+test("offers people by name with their role from the first server page, asks the server again for each search, and names the chosen person", async ({ page }) => {
   await setupBaseRoutes(page);
-
   const memberRequests: Array<Record<string, string | null>> = [];
-  let testerAttempt = 0;
-  let releaseLoading!: () => void;
-  const loadingGate = new Promise<void>((resolve) => {
-    releaseLoading = resolve;
-  });
-
+  let failing = false;
   await page.route("**/api/workspace/members*", async (route) => {
     const url = new URL(route.request().url());
     const params = {
@@ -93,266 +88,75 @@ test("sends exact query params, validates runtime responses, handles loading/emp
       memberId: url.searchParams.get("memberId"),
       role: url.searchParams.get("role"),
       prefix: url.searchParams.get("prefix"),
-      after: url.searchParams.get("after"),
     };
     memberRequests.push(params);
-
-    if (params.role === "tester") {
-      if (!params.prefix) {
-        testerAttempt += 1;
-        if (testerAttempt === 1) {
-          await loadingGate;
-          // Malformed runtime payload (invalid member ID uppercase/space) must be rejected.
-          await route.fulfill({
-            json: {
-              access: operatorAccess,
-              memberIds: ["INVALID ID!"],
-              nextAfter: null,
-            },
-          });
-          return;
-        }
-        if (testerAttempt === 2) {
-          await route.fulfill({ status: 500, json: { error: "server_error" } });
-          return;
-        }
-        await route.fulfill({
-          json: {
-            access: operatorAccess,
-            memberIds: ["alpha-tester-1", "alpha-tester-2"],
-            members: [
-              { memberId: "alpha-tester-1", displayName: "Ada Lovelace" },
-              { memberId: "alpha-tester-2", displayName: "" },
-            ],
-            nextAfter: null,
-          } satisfies MemberPage,
-        });
-        return;
-      }
-
-      if (params.prefix === "Ada L") {
-        await route.fulfill({
-          json: {
-            access: operatorAccess,
-            memberIds: ["alpha-tester-1"],
-            members: [{ memberId: "alpha-tester-1", displayName: "Ada Lovelace" }],
-            nextAfter: null,
-          } satisfies MemberPage,
-        });
-        return;
-      }
-
-      if (params.prefix === "missing-prefix") {
-        await route.fulfill({
-          json: {
-            access: operatorAccess,
-            memberIds: [],
-            nextAfter: null,
-          } satisfies MemberPage,
-        });
-        return;
-      }
-
-      await route.fulfill({
-        json: {
-          access: operatorAccess,
-          memberIds: ["alpha-tester-2"],
-          nextAfter: null,
-        } satisfies MemberPage,
-      });
-      return;
+    if (params.role !== "tester") {
+      return route.fulfill({ json: { access: operatorAccess, memberIds: ["alpha-operator"], nextAfter: null } });
     }
-
-    if (params.role === "operator") {
-      await route.fulfill({
-        json: {
-          access: operatorAccess,
-          memberIds: [],
-          nextAfter: null,
-        } satisfies MemberPage,
-      });
-      return;
+    if (failing) {
+      return route.fulfill({ status: 500, json: { error: "server_error" } });
     }
-
-    await route.fulfill({ json: { access: operatorAccess, memberIds: [], nextAfter: null } });
+    const everyone = [
+      { memberId: "alpha-tester-1", displayName: "Ada Lovelace" },
+      { memberId: "alpha-tester-2", displayName: "" },
+    ];
+    const members = params.prefix
+      ? everyone.filter((member) => member.displayName.toLowerCase().startsWith(params.prefix!.toLowerCase()))
+      : everyone;
+    return route.fulfill({
+      json: { access: operatorAccess, memberIds: members.map((member) => member.memberId), members, nextAfter: null } satisfies MemberPage,
+    });
   });
 
   await page.goto("/?view=findings");
   await page.getByRole("button", { name: "New finding", exact: true }).first().click();
-
-  // Open Tester selector: shows loading spinner, then rejects malformed response and offers Retry.
-  const testerTrigger = page.getByRole("combobox", { name: /^Tester/ });
-  await testerTrigger.click();
-  await expect(page.getByText("Loading tester members...")).toBeVisible();
-  releaseLoading();
-  await expect(page.getByRole("alert").filter({ hasText: "Could not load workspace members. Try again." })).toBeVisible();
-
-  // Retry 1 hits 500, Retry 2 succeeds.
-  await page.getByRole("button", { name: "Retry", exact: true }).click();
-  await expect(page.getByRole("alert").filter({ hasText: "Could not load workspace members. Try again." })).toBeVisible();
-  await page.getByRole("button", { name: "Retry", exact: true }).click();
-  // Members with a name are labelled by it; a member ID never labels a named member.
-  const listbox = page.getByRole("listbox", { name: "Available tester members" });
-  await expect(listbox.getByRole("option")).toHaveCount(2);
-  await expect(listbox.getByRole("option", { name: "Ada Lovelace · Tester", exact: true })).toBeVisible();
-  await expect(listbox.getByRole("option", { name: /alpha-tester/ })).toHaveCount(0);
-
-  // The prefix matches the start of a display name and may contain a space.
-  const searchInput = page.getByLabel("Filter tester members");
-  await searchInput.fill("Ada L");
-  await expect(listbox.getByRole("option")).toHaveCount(1);
-  await expect(listbox.getByRole("option", { name: "Ada Lovelace · Tester", exact: true })).toBeVisible();
-  expect(memberRequests.some((entry) => entry.prefix === "Ada L" && entry.role === "tester")).toBe(true);
-
-  // A prefix with no results shows the empty status and no options.
-  await searchInput.fill("missing-prefix");
-  await expect(page.getByRole("status").filter({ hasText: "missing-prefix" })).toBeVisible();
-  await expect(page.getByRole("option")).toHaveCount(0);
-
-  // Valid literal prefix matching alpha-tester-2.
-  // A member ID prefix still matches; a member whose name is known to be empty is not labelled by the ID.
-  await searchInput.fill("alpha-tester-2");
-  await expect(listbox.getByRole("option")).toHaveCount(1);
-  await expect(listbox.getByRole("option", { name: "alpha-tester-2" })).toHaveCount(0);
-  await page.keyboard.press("Escape");
-  await expect(testerTrigger).toBeFocused();
-
-  // Empty provisioned members for operator role distinguishes no provisioned members.
-  const ownerTrigger = page.getByRole("combobox", { name: /^Remediation owner/ });
-  await ownerTrigger.click();
-  await expect(page.getByText("No provisioned operator members found in this workspace.")).toBeVisible();
-
-  // Verify exact query params sent.
-  expect(memberRequests[0]).toEqual({
-    workspaceId: "alpha",
-    memberId: "alpha-operator",
-    role: "tester",
-    prefix: null,
-    after: null,
+  const tester = page.getByRole("combobox", { name: /^Tester/ });
+  await tester.click();
+  await expect(page.getByRole("option", { name: /^Ada Lovelace/ })).toBeVisible();
+  await expect(page.getByRole("option", { name: /^Ada Lovelace/ })).toContainText("Tester");
+  await expect(page.getByRole("option", { name: /^Name not set/ })).toBeVisible();
+  // People are offered by name, never by member ID.
+  await expect(page.getByRole("option", { name: /alpha-tester/ })).toHaveCount(0);
+  expect(memberRequests.find((request) => request.role === "tester")).toEqual({
+    workspaceId: "alpha", memberId: "alpha-operator", role: "tester", prefix: null,
   });
-  expect(memberRequests.some((entry) => entry.prefix === "alpha-tester-2" && entry.role === "tester")).toBe(true);
-  expect(memberRequests.some((entry) => entry.role === "operator" && entry.prefix === null)).toBe(true);
+
+  await tester.pressSequentially("Ada");
+  await expect(page.getByRole("option")).toHaveCount(1);
+  expect(memberRequests.filter((request) => request.role === "tester").at(-1)?.prefix).toBe("Ada");
+  await page.getByRole("option", { name: /^Ada Lovelace/ }).click();
+  await expect(chosenPerson(page, "Tester")).toHaveText("Ada Lovelace");
+  await expect(tester).toHaveValue("");
+
+  // Clicking the chosen person puts the name back in the search box to choose someone else.
+  await chosenPerson(page, "Tester").click();
+  await expect(tester).toHaveValue("Ada Lovelace");
+  failing = true;
+  await page.keyboard.type("Gr");
+  await expect(page.getByText("People could not be loaded.", { exact: true }).filter({ visible: true }).first()).toBeVisible();
+  failing = false;
+  await page.keyboard.type("a");
+  await expect(page.getByText("People could not be loaded.", { exact: true })).toHaveCount(0);
 });
 
-test("supports keyboard search, Load more paging + retry, Escape focus restore, and stale request cancellation", async ({ page }) => {
+test("chooses a person with the keyboard alone", async ({ page }) => {
   await setupBaseRoutes(page);
-
-  let failLoadMore = true;
-  let releaseSlowInitial!: () => void;
-  const slowInitialGate = new Promise<void>((resolve) => {
-    releaseSlowInitial = resolve;
+  await page.route("**/api/workspace/members*", (route) => {
+    const role = new URL(route.request().url()).searchParams.get("role");
+    const members = role === "tester"
+      ? [{ memberId: "alpha-tester-1", displayName: "Ada Lovelace" }, { memberId: "alpha-tester-2", displayName: "Grace Hopper" }]
+      : [{ memberId: "alpha-operator", displayName: "Priya Shah" }];
+    return route.fulfill({ json: { access: operatorAccess, memberIds: members.map((member) => member.memberId), members, nextAfter: null } });
   });
-  let slowInitialStarted = false;
-
-  await page.route("**/api/workspace/members*", async (route) => {
-    const url = new URL(route.request().url());
-    const role = url.searchParams.get("role");
-    const prefix = url.searchParams.get("prefix");
-    const after = url.searchParams.get("after");
-
-    if (role !== "tester") {
-      await route.fulfill({ json: { access: operatorAccess, memberIds: ["alpha-operator"], nextAfter: null } });
-      return;
-    }
-
-    if (!prefix && !after) {
-      if (!slowInitialStarted) {
-        slowInitialStarted = true;
-        await slowInitialGate;
-      }
-      await route.fulfill({
-        json: {
-          access: operatorAccess,
-          memberIds: ["stale-tester"],
-          nextAfter: null,
-        } satisfies MemberPage,
-      });
-      return;
-    }
-
-    if (prefix === "alpha" && !after) {
-      await route.fulfill({
-        json: {
-          access: operatorAccess,
-          memberIds: ["alpha-tester-01", "alpha-tester-02"],
-          nextAfter: "alpha-tester-02",
-        } satisfies MemberPage,
-      });
-      return;
-    }
-
-    if (prefix === "alpha" && after === "alpha-tester-02") {
-      if (failLoadMore) {
-        failLoadMore = false;
-        await route.fulfill({ status: 503, json: { error: "temporary_unavailable" } });
-        return;
-      }
-      await route.fulfill({
-        json: {
-          access: operatorAccess,
-          memberIds: ["alpha-tester-02", "alpha-tester-03", "alpha-tester-04"],
-          nextAfter: null,
-        } satisfies MemberPage,
-      });
-      return;
-    }
-
-    await route.fulfill({ json: { access: operatorAccess, memberIds: [], nextAfter: null } });
-  });
-
   await page.goto("/?view=findings");
   await page.getByRole("button", { name: "New finding", exact: true }).first().click();
-
-  const testerTrigger = page.getByRole("combobox", { name: /^Tester/ });
-  await testerTrigger.click();
-
-  // Type literal prefix while initial request is still in flight -> stale response must be discarded!
-  const searchInput = page.getByLabel("Filter tester members");
-  await searchInput.fill("alpha");
-  await expect(page.getByRole("option", { name: "alpha-tester-01 · Tester", exact: true })).toBeVisible();
-  releaseSlowInitial();
-  await expect(page.getByRole("option", { name: "stale-tester" })).toHaveCount(0);
-
-  // Keyboard navigation in option list: ArrowDown from input -> ArrowDown -> End -> Home.
-  await searchInput.press("ArrowDown");
-  await expect(page.getByRole("option", { name: "alpha-tester-01 · Tester", exact: true })).toBeFocused();
+  const tester = page.getByRole("combobox", { name: /^Tester/ });
+  await tester.focus();
+  await page.keyboard.type("Grace");
+  await expect(page.getByRole("option", { name: /^Grace Hopper/ })).toBeVisible();
   await page.keyboard.press("ArrowDown");
-  await expect(page.getByRole("option", { name: "alpha-tester-02 · Tester", exact: true })).toBeFocused();
-  await page.keyboard.press("Home");
-  await expect(page.getByRole("option", { name: "alpha-tester-01 · Tester", exact: true })).toBeFocused();
-  await page.keyboard.press("End");
-  await expect(page.getByRole("option", { name: "alpha-tester-02 · Tester", exact: true })).toBeFocused();
-
-  // Escape closes popup without mutating selection and restores focus to trigger.
-  await page.keyboard.press("Escape");
-  await expect(testerTrigger).toBeFocused();
-  await expect(testerTrigger).toContainText("Select tester");
-
-  // Reopen, search "alpha", tab to Load more -> initial loadMore error preserves loaded items -> Retry succeeds.
-  await testerTrigger.click();
-  await page.getByLabel("Filter tester members").fill("alpha");
-  await expect(page.getByRole("option", { name: "alpha-tester-01 · Tester", exact: true })).toBeVisible();
-
-  const loadMoreBtn = page.getByRole("button", { name: "Load more", exact: true });
-  await loadMoreBtn.focus();
   await page.keyboard.press("Enter");
-  await expect(page.getByRole("alert").filter({ hasText: "Could not load more members. Try again." })).toBeVisible();
-  // Already-loaded items preserved!
-  await expect(page.getByRole("option", { name: "alpha-tester-01 · Tester", exact: true })).toBeVisible();
-  await expect(page.getByRole("option", { name: "alpha-tester-02 · Tester", exact: true })).toBeVisible();
-
-  await page.getByRole("button", { name: "Retry", exact: true }).click();
-  // Deduplicated page-2 items appear in order and focus lands on first newly loaded option.
-  await expect(page.getByRole("option", { name: "alpha-tester-03 · Tester", exact: true })).toBeVisible();
-  await expect(page.getByRole("option", { name: "alpha-tester-02 · Tester", exact: true })).toHaveCount(1);
-  await expect(page.getByRole("option", { name: "alpha-tester-03 · Tester", exact: true })).toBeFocused();
-
-  // Navigate with ArrowDown and commit with Space; popup closes and focus restores to trigger.
-  await page.keyboard.press("ArrowDown");
-  await expect(page.getByRole("option", { name: "alpha-tester-04 · Tester", exact: true })).toBeFocused();
-  await page.keyboard.press("Space");
-  await expect(testerTrigger).toBeFocused();
-  await expect(testerTrigger).toContainText("alpha-tester-04");
+  await expect(chosenPerson(page, "Tester")).toHaveText("Grace Hopper");
 });
 
 test("enforces returned-member-only submission, requestId idempotency, immediate form retirement, and reviewer !== operator", async ({ page }) => {
@@ -365,12 +169,12 @@ test("enforces returned-member-only submission, requestId idempotency, immediate
 
   await page.route("**/api/workspace/members*", (route) => {
     const role = new URL(route.request().url()).searchParams.get("role");
-    const memberIds = role === "tester"
-      ? ["alpha-tester"]
+    const people: Array<[string, string]> = role === "tester"
+      ? [["alpha-tester", "Tessa Tester"]]
       : role === "operator"
-        ? ["alpha-operator"]
-        : ["alpha-operator", "alpha-auditor"];
-    return route.fulfill({ json: { access: operatorAccess, memberIds, nextAfter: null } });
+        ? [["alpha-operator", "Oscar Operator"]]
+        : [["alpha-operator", "Oscar Operator"], ["alpha-auditor", "Audrey Auditor"]];
+    return route.fulfill({ json: memberPage(operatorAccess, people) });
   });
 
   await page.route("**/api/external-findings", async (route) => {
@@ -469,9 +273,9 @@ test("enforces returned-member-only submission, requestId idempotency, immediate
   expect(findingRequests).toHaveLength(0);
 
   await page.getByRole("combobox", { name: /^Tester/ }).click();
-  await page.getByRole("option", { name: "alpha-tester · Tester", exact: true }).click();
+  await page.getByRole("option", { name: /^Tessa Tester/ }).click();
   await page.getByRole("combobox", { name: /^Remediation owner/ }).click();
-  await page.getByRole("option", { name: "alpha-operator · Operator", exact: true }).click();
+  await page.getByRole("option", { name: /^Oscar Operator/ }).click();
 
   await page.getByRole("button", { name: "Create finding", exact: true }).click();
   await expect(page.getByRole("alert").filter({ hasText: "Could not create finding. Try again." })).toBeVisible();
@@ -490,7 +294,7 @@ test("enforces returned-member-only submission, requestId idempotency, immediate
   await drawer.getByLabel("Audit period end").fill("2026-01-20");
   await drawer.getByLabel("Access starts").fill("2026-12-01");
   await drawer.getByLabel("Access ends").fill("2027-12-31");
-  await drawer.getByRole("button", { name: "Select Production change approval" }).click();
+  await drawer.getByRole("checkbox", { name: "Production change approval", exact: true }).click();
   await drawer.getByRole("button", { name: "Create engagement", exact: true }).click();
   await expect(drawer.getByText("Could not create the audit engagement. Try again.")).toBeVisible();
   await drawer.getByRole("button", { name: "Create engagement", exact: true }).click();
@@ -527,9 +331,7 @@ test("discards cached records and clears selections on 401, 403, and access mism
     }
     return route.fulfill({
       json: {
-        access: operatorAccess,
-        memberIds: role === "tester" ? ["alpha-tester"] : ["alpha-operator"],
-        nextAfter: null,
+        ...memberPage(operatorAccess, role === "tester" ? [["alpha-tester", "Tessa Tester"]] : [["alpha-operator", "Oscar Operator"]]),
       } satisfies MemberPage,
     });
   });
@@ -538,8 +340,8 @@ test("discards cached records and clears selections on 401, 403, and access mism
   await page.goto("/?view=findings");
   await page.getByRole("button", { name: "New finding", exact: true }).first().click();
   await page.getByRole("combobox", { name: /^Tester/ }).click();
-  await page.getByRole("option", { name: "alpha-tester · Tester", exact: true }).click();
-  await expect(page.getByRole("combobox", { name: /^Tester/ })).toContainText("alpha-tester");
+  await page.getByRole("option", { name: /^Tessa Tester/ }).click();
+  await expect(chosenPerson(page, "Tester")).toHaveText("Tessa Tester");
 
   mode = "403";
   await page.getByRole("combobox", { name: /^Remediation owner/ }).click();
@@ -559,13 +361,13 @@ test("discards cached records and clears selections on 401, 403, and access mism
   await page.goto("/?view=findings");
   await page.getByRole("button", { name: "New finding", exact: true }).first().click();
   await page.getByRole("combobox", { name: /^Tester/ }).click();
-  await page.getByRole("option", { name: "alpha-tester · Tester", exact: true }).click();
+  await page.getByRole("option", { name: /^Tessa Tester/ }).click();
 
   mode = "mismatch";
   currentSession = { workspaceId: "beta", memberId: "beta-operator", role: "operator" };
   await page.getByRole("combobox", { name: /^Remediation owner/ }).click();
   await expect(page.getByRole("heading", { name: "Assign external finding", exact: true })).toHaveCount(0);
-  await expect(page.getByText("alpha-tester")).toHaveCount(0);
+  await expect(page.getByText("Tessa Tester")).toHaveCount(0);
 });
 
 test("meets Light and Dark + Blue accent WCAG 2.2 AA contrast, >= 44px compact targets, and 320px reflow", { tag: "@matrix" }, async ({ page }) => {
@@ -574,11 +376,12 @@ test("meets Light and Dark + Blue accent WCAG 2.2 AA contrast, >= 44px compact t
     const role = new URL(route.request().url()).searchParams.get("role");
     return route.fulfill({
       json: {
-        access: operatorAccess,
-        memberIds: role === "tester"
-          ? ["alpha-tester", "alpha-tester-with-a-very-long-identifier-for-wrapping"]
-          : ["alpha-operator"],
-        nextAfter: "alpha-tester-with-a-very-long-identifier-for-wrapping",
+        ...(role === "tester"
+          ? memberPage(operatorAccess, [
+            ["alpha-tester", "Tessa Tester"],
+            ["alpha-tester-with-a-very-long-identifier-for-wrapping", "Alexandria Tester-With-A-Very-Long-Display-Name-For-Wrapping"],
+          ], "alpha-tester-with-a-very-long-identifier-for-wrapping")
+          : memberPage(operatorAccess, [["alpha-operator", "Oscar Operator"]])),
       } satisfies MemberPage,
     });
   });
@@ -595,9 +398,9 @@ test("meets Light and Dark + Blue accent WCAG 2.2 AA contrast, >= 44px compact t
   }
 
   await testerTrigger.click();
-  await expect(page.getByRole("option", { name: "alpha-tester · Tester", exact: true })).toBeVisible();
+  await expect(page.getByRole("option", { name: /^Tessa Tester/ })).toBeVisible();
   if (viewportWidth < 1024) {
-    const option = page.getByRole("option", { name: "alpha-tester · Tester", exact: true });
+    const option = page.getByRole("option", { name: /^Tessa Tester/ });
     await expect.poll(async () => (await option.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
   }
   await expectAccessible(page);
@@ -613,7 +416,7 @@ test("meets Light and Dark + Blue accent WCAG 2.2 AA contrast, >= 44px compact t
   await page.goto("/?view=findings");
   await page.getByRole("button", { name: "New finding", exact: true }).first().click();
   await page.getByRole("combobox", { name: /^Tester/ }).click();
-  await expect(page.getByRole("option", { name: "alpha-tester · Tester", exact: true })).toBeVisible();
+  await expect(page.getByRole("option", { name: /^Tessa Tester/ })).toBeVisible();
   await expectAccessible(page);
   await expectNoHorizontalOverflow(page);
 

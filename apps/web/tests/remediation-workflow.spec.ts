@@ -11,6 +11,7 @@ import type {
 import { scanAccessibility } from "./support/accessibility";
 import { routeChecks } from "./support/checkRoutes";
 import { person } from "./support/people";
+import { chosenPerson, memberPage } from "./support/personPicker";
 
 function toOverview(checks: readonly Check[], access: WorkspaceAccess): Overview {
   let latestCheckedAt: string | null = null;
@@ -63,15 +64,11 @@ test.beforeEach(async ({ page }) => {
   await page.route("**/api/workspace/members?*", (route) => {
     const query = new URL(route.request().url()).searchParams;
     return route.fulfill({
-      json: {
-        access: {
-          workspaceId: query.get("workspaceId"),
-          memberId: query.get("memberId"),
-          role: "operator",
-        },
-        memberIds: ["operator-1", "operator-2"],
-        nextAfter: null,
-      },
+      json: memberPage({
+        workspaceId: query.get("workspaceId"),
+        memberId: query.get("memberId"),
+        role: "operator",
+      }, [["operator-1", "Olga Rivera"], ["operator-2", "Oskar Lindqvist"]]),
     });
   });
 });
@@ -482,7 +479,7 @@ test("reuses stable requestId across retries, rotates on target/success, separat
 
   await expect(assignButton).toBeDisabled();
   await ownerForm.getByRole("combobox", { name: /Remediation owner/ }).click();
-  await page.getByRole("option", { name: /operator-1/ }).click();
+  await page.getByRole("option", { name: /Olga Rivera/ }).click();
 
   // 1. First attempt fails with 500; retry for the SAME target reuses the EXACT same `requestId`.
   await assignButton.click();
@@ -511,8 +508,9 @@ test("reuses stable requestId across retries, rotates on target/success, separat
     .toContainText("Could not save remediation ownership");
   const failedOp1RequestId = assignRequests[3]?.requestId;
 
-  await editForm.getByRole("combobox", { name: /Remediation owner/ }).click();
-  await page.getByRole("option", { name: /operator-2/ }).click();
+  await chosenPerson(editForm, "Remediation owner").click();
+  await page.keyboard.type("Oskar");
+  await page.getByRole("option", { name: /Oskar Lindqvist/ }).click();
   await editForm.getByRole("button", { name: "Save owner" }).click();
   await expect(remediation.getByText("Marco Alvarez").first()).toBeVisible();
   expect(assignRequests).toHaveLength(5);
@@ -2345,9 +2343,9 @@ test("reassigning names the current owner in the owner picker before the member 
 
   await page.goto(`/?view=evidence&check=${failedCheckId}`);
   const remediation = page.getByRole("region", { name: "Remediation", exact: true });
-  const picker = (await openOwnerChange(page, remediation)).getByRole("combobox", { name: /Remediation owner/ });
-  await expect(picker).toContainText("Priya Shah");
-  await expect(picker).not.toContainText("operator-1");
+  const owner = chosenPerson(await openOwnerChange(page, remediation), "Remediation owner");
+  await expect(owner).toHaveText("Priya Shah");
+  await expect(owner).not.toContainText("operator-1");
 });
 
 /** Where a person's text sits: every piece on the name's line, and the initials beside that line. */
