@@ -150,11 +150,12 @@ async fn scheduled(
     okta: &Option<Arc<Config>>,
     headers: &HeaderMap,
     workspace: &str,
+    member: &str,
     interval_hours: i32,
     enabled: bool,
 ) -> Answer {
     let request = serde_json::from_value(json!({
-        "workspaceId": workspace, "memberId": "priya", "intervalHours": interval_hours,
+        "workspaceId": workspace, "memberId": member, "intervalHours": interval_hours,
         "enabled": enabled,
     }));
     serving(
@@ -382,6 +383,7 @@ async fn reviewers_testers_and_participants_are_refused_every_okta_route() {
         };
         refused(shown(&state, &okta, &headers).await);
         refused(started(&state, &okta, &headers, &workspace, member).await);
+        refused(scheduled(&state, &okta, &headers, &workspace, member, 6, false).await);
         refused(
             decided(
                 &state,
@@ -397,6 +399,15 @@ async fn reviewers_testers_and_participants_are_refused_every_okta_route() {
         count(
             &pool,
             "SELECT count(*) FROM okta_admin_roster WHERE workspace_id = $1",
+            &workspace
+        )
+        .await,
+        0
+    );
+    assert_eq!(
+        count(
+            &pool,
+            "SELECT count(*) FROM okta_check_schedules WHERE workspace_id = $1",
             &workspace
         )
         .await,
@@ -442,6 +453,19 @@ async fn another_workspaces_okta_connection_reads_exactly_like_none() {
         .unwrap_err();
     assert_eq!(decision, decision_none);
     assert_eq!(decision.0, StatusCode::NOT_FOUND);
+
+    // Turning the schedule on or off answers the same 404 either way, before the inventory is
+    // asked about the connection.
+    for enabled in [true, false] {
+        let schedule = scheduled(&state, &okta, &operator, &other, "omar", 6, enabled)
+            .await
+            .unwrap_err();
+        let schedule_none = scheduled(&state, &None, &operator, &other, "omar", 6, enabled)
+            .await
+            .unwrap_err();
+        assert_eq!(schedule, schedule_none);
+        assert_eq!(schedule.0, StatusCode::NOT_FOUND);
+    }
     assert_eq!(
         count(
             &pool,
@@ -452,6 +476,18 @@ async fn another_workspaces_okta_connection_reads_exactly_like_none() {
             + count(
                 &pool,
                 "SELECT count(*) FROM okta_runs WHERE workspace_id = $1",
+                &owner
+            )
+            .await
+            + count(
+                &pool,
+                "SELECT count(*) FROM okta_check_schedules WHERE workspace_id = $1",
+                &other
+            )
+            .await
+            + count(
+                &pool,
+                "SELECT count(*) FROM okta_check_schedules WHERE workspace_id = $1",
                 &owner
             )
             .await,
@@ -615,14 +651,14 @@ async fn the_schedule_is_off_until_an_operator_enables_it() {
     );
 
     for hours in [0, 169] {
-        let (status, error) = scheduled(&state, &okta, &operator, &workspace, hours, true)
+        let (status, error) = scheduled(&state, &okta, &operator, &workspace, "priya", hours, true)
             .await
             .unwrap_err();
         assert_eq!(status, StatusCode::BAD_REQUEST);
         assert_eq!(error["error"], "invalid_schedule_interval");
     }
 
-    let (_, on) = scheduled(&state, &okta, &operator, &workspace, 6, true)
+    let (_, on) = scheduled(&state, &okta, &operator, &workspace, "priya", 6, true)
         .await
         .unwrap();
     assert_eq!(on["schedule"], json!({"enabled": true, "intervalHours": 6}));
@@ -635,7 +671,7 @@ async fn the_schedule_is_off_until_an_operator_enables_it() {
     let claim = claim_due(&pool, &workspace).await.unwrap();
     assert!(claim.is_some(), "an enabled schedule is due at once");
 
-    let (_, off) = scheduled(&state, &okta, &operator, &workspace, 6, false)
+    let (_, off) = scheduled(&state, &okta, &operator, &workspace, "priya", 6, false)
         .await
         .unwrap();
     assert_eq!(
@@ -666,7 +702,7 @@ async fn the_schedule_is_off_until_an_operator_enables_it() {
     .execute(&pool)
     .await
     .unwrap();
-    let (status, error) = scheduled(&state, &okta, &operator, &workspace, 6, true)
+    let (status, error) = scheduled(&state, &okta, &operator, &workspace, "priya", 6, true)
         .await
         .unwrap_err();
     assert_eq!(status, StatusCode::CONFLICT);
