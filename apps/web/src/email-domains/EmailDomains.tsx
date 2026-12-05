@@ -133,6 +133,7 @@ export default function EmailDomains({ access, onAccessChange, onHeaderAction }:
       if (outcome.message) toast.failed("The schedule could not be turned off. Try again.", { retry: () => void disableSchedule() });
       return;
     }
+    toast.clearFailures();
     toast.done("Schedule turned off.");
   }
 

@@ -247,6 +247,40 @@ test("keeps the schedule on when turning it off fails, and turns it off on Retry
   await expect(page.getByText("No schedule. Domains are read when you choose Run now.")).toBeVisible();
 });
 
+test("a turn-off that fails and is then done from the menu leaves no failure toast behind", async ({ page }) => {
+  let failing = true;
+  await open(page, listed);
+  await page.route("**/api/email-domains/schedule", (route) => {
+    if (failing && route.request().method() === "DELETE") return route.fulfill({ status: 500, json: { error: "unavailable" } });
+    return route.fallback();
+  });
+  await page.getByRole("button", { name: "Schedule actions" }).click();
+  await page.getByRole("menuitem", { name: "Disable schedule" }).click();
+  const retry = page.getByRole("button", { name: "Retry" });
+  await expect(retry).toBeVisible();
+  failing = false;
+  await page.getByRole("button", { name: "Schedule actions" }).click();
+  await page.getByRole("menuitem", { name: "Disable schedule" }).click();
+  await expect(page.getByRole("button", { name: "Enable schedule" })).toBeVisible();
+  await expect(retry).toHaveCount(0);
+});
+
+test("opening Edit schedule after a failed turn-off clears the failure toast", async ({ page }) => {
+  await open(page, listed);
+  await page.route("**/api/email-domains/schedule", (route) => {
+    if (route.request().method() === "DELETE") return route.fulfill({ status: 500, json: { error: "unavailable" } });
+    return route.fallback();
+  });
+  await page.getByRole("button", { name: "Schedule actions" }).click();
+  await page.getByRole("menuitem", { name: "Disable schedule" }).click();
+  await expect(page.getByRole("button", { name: "Retry" })).toBeVisible();
+  await page.getByRole("button", { name: "Schedule actions" }).click();
+  await page.getByRole("menuitem", { name: "Edit schedule" }).click();
+  await expect(page.getByRole("dialog", { name: "Edit schedule" })).toBeVisible();
+  // The toast viewport moves into the modal; a toast that is still there would be in the page's markup.
+  await expect(page.locator("button", { hasText: "Retry" })).toHaveCount(0);
+});
+
 test("lists a parked domain whatever the hidden DKIM selectors field holds", async ({ page }) => {
   const writes: Array<{ method: string; path: string; body: unknown }> = [];
   await open(page, empty, writes);
