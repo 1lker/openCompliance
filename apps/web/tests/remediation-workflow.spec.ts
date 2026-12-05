@@ -10,6 +10,7 @@ import type {
 } from "../src/remediation";
 import { scanAccessibility } from "./support/accessibility";
 import { routeChecks } from "./support/checkRoutes";
+import { person } from "./support/people";
 
 function toOverview(checks: readonly Check[], access: WorkspaceAccess): Overview {
   let latestCheckedAt: string | null = null;
@@ -40,6 +41,14 @@ function toOverview(checks: readonly Check[], access: WorkspaceAccess): Overview
 }
 
 const scope = { workspaceId: "approval-example", memberId: "operator-1" };
+const memberNames: Record<string, string> = {
+  "operator-1": "Priya Shah", "operator-2": "Marco Alvarez", "former-operator": "Dana Okafor",
+};
+
+/** The member as a task response names them next to their member ID. */
+function named(memberId: string) {
+  return person(memberId, memberNames[memberId] ?? "Lena Fischer", memberId !== "former-operator");
+}
 
 test.beforeEach(async ({ page }) => {
   await page.route("**/api/workspace/members?*", (route) => {
@@ -367,7 +376,9 @@ test("reuses stable requestId across retries, rotates on target/success, separat
           kind: "assigned",
           taskId: "101",
           actorMemberId: scope.memberId,
+          actor: named(scope.memberId),
           ownerMemberId: body.ownerMemberId,
+          owner: named(body.ownerMemberId),
           proofRunId: null,
           proofCheckId: null,
           recordedAt: "2026-11-25T02:15:00Z",
@@ -380,6 +391,7 @@ test("reuses stable requestId across retries, rotates on target/success, separat
           openedAt: "2026-11-25T02:15:00Z",
           assignedAt: "2026-11-25T02:15:00Z",
           ownerMemberId: body.ownerMemberId,
+          owner: named(body.ownerMemberId),
           proof: null,
           // Backend returns newest-first (`ORDER BY entry.id DESC`).
           history: [entry],
@@ -390,7 +402,9 @@ test("reuses stable requestId across retries, rotates on target/success, separat
           kind: "assigned",
           taskId: task.id,
           actorMemberId: scope.memberId,
+          actor: named(scope.memberId),
           ownerMemberId: body.ownerMemberId,
+          owner: named(body.ownerMemberId),
           proofRunId: null,
           proofCheckId: null,
           recordedAt: "2026-11-25T03:00:00Z",
@@ -398,6 +412,7 @@ test("reuses stable requestId across retries, rotates on target/success, separat
         task = {
           ...task,
           ownerMemberId: body.ownerMemberId,
+          owner: named(body.ownerMemberId),
           assignedAt: "2026-11-25T03:00:00Z",
           history: [entry, ...task.history],
         };
@@ -421,7 +436,9 @@ test("reuses stable requestId across retries, rotates on target/success, separat
       kind: "verified",
       taskId: task!.id,
       actorMemberId: scope.memberId,
+      actor: named(scope.memberId),
       ownerMemberId: null,
+      owner: null,
       proofRunId: body.proofRunId,
       proofCheckId: body.proofCheckId,
       recordedAt: "2026-11-26T09:10:00Z",
@@ -434,6 +451,7 @@ test("reuses stable requestId across retries, rotates on target/success, separat
         observedAt: laterPassedAt,
         verifiedAt: "2026-11-26T09:10:00Z",
         verifiedBy: scope.memberId,
+        verifiedByPerson: named(scope.memberId),
       },
       history: [verifiedEntry, ...task!.history],
     };
@@ -462,7 +480,7 @@ test("reuses stable requestId across retries, rotates on target/success, separat
   await expect(remediation.locator('.astryx-banner-message[role="alert"]'))
     .toContainText("Could not save remediation ownership");
   await assignButton.click();
-  await expect(remediation.getByText("operator-1").first()).toBeVisible();
+  await expect(remediation.getByText("Priya Shah").first()).toBeVisible();
 
   expect(assignRequests).toHaveLength(2);
   expect(assignRequests[0]?.requestId).toBe(assignRequests[1]?.requestId);
@@ -490,7 +508,7 @@ test("reuses stable requestId across retries, rotates on target/success, separat
   await editForm.getByRole("combobox", { name: /Remediation owner/ }).click();
   await page.getByRole("option", { name: /operator-2/ }).click();
   await editForm.getByRole("button", { name: "Save owner" }).click();
-  await expect(remediation.getByText("operator-2").first()).toBeVisible();
+  await expect(remediation.getByText("Marco Alvarez").first()).toBeVisible();
   expect(assignRequests).toHaveLength(5);
   expect(assignRequests[4]?.requestId).not.toBe(failedOp1RequestId);
   expect(receipts.size).toBe(3);
@@ -526,9 +544,9 @@ test("reuses stable requestId across retries, rotates on target/success, separat
   await expect(timelineItems).toHaveCount(4);
   await expect(timelineItems.nth(0)).toContainText("Failed scheduled run recorded");
   await expect(timelineItems.nth(1)).toContainText("Remediation opened and owner assigned");
-  await expect(timelineItems.nth(1)).toContainText("operator-1");
+  await expect(timelineItems.nth(1)).toContainText("Priya Shah");
   await expect(timelineItems.nth(2)).toContainText("Remediation owner assigned");
-  await expect(timelineItems.nth(2)).toContainText("operator-2");
+  await expect(timelineItems.nth(2)).toContainText("Marco Alvarez");
   await expect(timelineItems.nth(3)).toContainText("Later passing verification proof attached");
 
   await expectNoHorizontalOverflow(page);
@@ -556,7 +574,9 @@ test("renders truncated history notice, retains history after owner removal, and
       kind: "assigned",
       taskId: "102",
       actorMemberId: "operator-1",
+      actor: named("operator-1"),
       ownerMemberId: seq === 31 ? "former-operator" : `operator-${(seq % 2) + 1}`,
+      owner: named(seq === 31 ? "former-operator" : `operator-${(seq % 2) + 1}`),
       proofRunId: null,
       proofCheckId: null,
       recordedAt: `2026-11-25T02:15:${second}Z`,
@@ -571,19 +591,23 @@ test("renders truncated history notice, retains history after owner removal, and
     openedAt: "2026-11-25T02:00:00Z",
     assignedAt: "2026-11-25T02:15:31Z",
     ownerMemberId: null,
+    owner: null,
     proof: {
       runId: "49",
       checkId: laterPassedCheckId,
       observedAt: laterPassedAt,
       verifiedAt: "2026-11-26T09:10:00Z",
       verifiedBy: "former-operator",
+      verifiedByPerson: named("former-operator"),
     },
     history: [
       {
         kind: "verified",
         taskId: "102",
         actorMemberId: "former-operator",
+        actor: named("former-operator"),
         ownerMemberId: null,
+        owner: null,
         proofRunId: "49",
         proofCheckId: laterPassedCheckId,
         recordedAt: "2026-11-26T09:10:00Z",
@@ -601,13 +625,16 @@ test("renders truncated history notice, retains history after owner removal, and
     openedAt: "2026-11-20T02:00:00Z",
     assignedAt: "2026-11-20T02:00:00Z",
     ownerMemberId: "operator-1",
+    owner: named("operator-1"),
     proof: null,
     history: [
       {
         kind: "assigned",
         taskId: "99",
         actorMemberId: "operator-1",
+        actor: named("operator-1"),
         ownerMemberId: "operator-1",
+        owner: named("operator-1"),
         proofRunId: null,
         proofCheckId: null,
         recordedAt: "2026-11-20T02:00:00Z",
@@ -663,14 +690,14 @@ test("renders truncated history notice, retains history after owner removal, and
 
   await page.goto(`/?view=evidence&check=${failedCheckId}`);
   const remediation = page.getByRole("region", { name: "Remediation", exact: true });
-  // The removed owner reads as a person who left, with the member ID as secondary text.
-  const owner = remediation.locator(".oc-person", { hasText: "former-operator" });
+  // The removed owner reads as a person who left, by name.
+  const owner = remediation.locator(".oc-person", { hasText: "Dana Okafor" });
   await expect(owner).toContainText("Left the workspace");
   await expect(remediation.getByText("No owner", { exact: true })).toHaveCount(0);
   await expect(remediation.getByText("Retained remediation history")).toBeVisible();
   await expect(remediation.getByText("Latest 30 entries shown", { exact: true })).toBeVisible();
   await expect(remediation.getByText("Showing the latest 30 remediation history entries")).toBeVisible();
-  await expect(remediation.getByText("former-operator").first()).toBeVisible();
+  await expect(remediation.getByText("Dana Okafor").first()).toBeVisible();
 
   const proofLink = remediation.getByRole("group", { name: "Failure and verification comparison" })
     .getByRole("link", { name: laterPassedCheckId });
@@ -694,7 +721,8 @@ test("renders truncated history notice, retains history after owner removal, and
   await expect(section).toBeVisible();
   await expect(section.getByText("Latest 30 history entries", { exact: true })).toBeVisible();
   await expect(section.getByText("30+ retained", { exact: true })).toBeVisible();
-  await expect(section.getByText("Unknown member").first()).toBeVisible();
+  await expect(section.getByText("Dana Okafor").first()).toBeVisible();
+  await expect(section.getByText("Unknown member")).toHaveCount(0);
   await expect(section.getByText("No owner", { exact: true })).toHaveCount(0);
   await expectNoHorizontalOverflow(page);
   await expectAccessible(page);
@@ -736,7 +764,7 @@ test("uses recorded checks outside the five recent checks and excludes unknown o
   ];
   const task: RemediationTask = {
     id: "101", failureRunId: failedRun.id, failureCheckId: failedCheckId, observedAt: failedAt,
-    openedAt: failedAt, assignedAt: failedAt, ownerMemberId: scope.memberId,
+    openedAt: failedAt, assignedAt: failedAt, ownerMemberId: scope.memberId, owner: named(scope.memberId),
     proof: null, history: [], historyTruncated: false,
   };
   const access = { ...scope, role: "operator" } as const;
@@ -821,13 +849,16 @@ test("handles 404 unavailable, 500 retry, 409 invalid proof conflict, empty proo
     openedAt: "2026-11-25T02:15:00Z",
     assignedAt: "2026-11-25T02:15:00Z",
     ownerMemberId: "operator-1",
+    owner: named("operator-1"),
     proof: null,
     history: [
       {
         kind: "assigned",
         taskId: "105",
         actorMemberId: "operator-1",
+        actor: named("operator-1"),
         ownerMemberId: "operator-1",
+        owner: named("operator-1"),
         proofRunId: null,
         proofCheckId: null,
         recordedAt: "2026-11-25T02:15:00Z",
@@ -894,7 +925,7 @@ test("handles 404 unavailable, 500 retry, 409 invalid proof conflict, empty proo
     .toContainText("Could not load remediation workflow");
   mode = "ready";
   await remediation.getByRole("button", { name: "Retry" }).click();
-  await expect(remediation.getByText("operator-1").first()).toBeVisible();
+  await expect(remediation.getByText("Priya Shah").first()).toBeVisible();
   await expect(remediation.getByText(/No later complete passing scheduled run is available/)).toBeVisible();
 
   mode = "409-proof";
@@ -913,7 +944,7 @@ test("handles 404 unavailable, 500 retry, 409 invalid proof conflict, empty proo
   await remediation.getByRole("form", { name: "Remediation ownership" })
     .getByRole("button", { name: "Save owner" }).click();
   await expect(page.getByRole("heading", { name: "Sign in to view evidence" })).toHaveCount(0);
-  await expect(remediation.getByText("operator-1").first()).toBeVisible();
+  await expect(remediation.getByText("Priya Shah").first()).toBeVisible();
 
   mode = "401-expired";
   await remediation.getByRole("button", { name: "Reassign owner" }).click();
@@ -932,13 +963,16 @@ test("fetches fresh scheduled runs on both reopening proof selection and clickin
     openedAt: "2026-11-25T02:15:00Z",
     assignedAt: "2026-11-25T02:15:00Z",
     ownerMemberId: "operator-1",
+    owner: named("operator-1"),
     proof: null,
     history: [
       {
         kind: "assigned",
         taskId: "201",
         actorMemberId: "operator-1",
+        actor: named("operator-1"),
         ownerMemberId: "operator-1",
+        owner: named("operator-1"),
         proofRunId: null,
         proofCheckId: null,
         recordedAt: "2026-11-25T02:15:00Z",
@@ -985,13 +1019,16 @@ test("fetches fresh scheduled runs on both reopening proof selection and clickin
         observedAt: laterPassedAt,
         verifiedAt: "2026-11-26T09:10:00Z",
         verifiedBy: scope.memberId,
+        verifiedByPerson: named(scope.memberId),
       },
       history: [
         {
           kind: "verified",
           taskId: "201",
           actorMemberId: scope.memberId,
+          actor: named(scope.memberId),
           ownerMemberId: null,
+          owner: null,
           proofRunId: body.proofRunId,
           proofCheckId: body.proofCheckId,
           recordedAt: "2026-11-26T09:10:00Z",
@@ -1079,13 +1116,16 @@ test("distinguishes 5-page capped incomplete remediation and scheduled-run looku
     openedAt: "2026-11-25T02:15:00Z",
     assignedAt: "2026-11-25T02:15:00Z",
     ownerMemberId: "operator-2",
+    owner: named("operator-2"),
     proof: null,
     history: [
       {
         kind: "assigned",
         taskId: "606",
         actorMemberId: "operator-1",
+        actor: named("operator-1"),
         ownerMemberId: "operator-2",
+        owner: named("operator-2"),
         proofRunId: null,
         proofCheckId: null,
         recordedAt: "2026-11-25T02:15:00Z",
@@ -1202,9 +1242,9 @@ test("distinguishes 5-page capped incomplete remediation and scheduled-run looku
   await expectNoHorizontalOverflow(page);
   await expectAccessible(page);
 
-  // Continuing search to page 6 finds `targetTaskOnPage6` (`operator-2`).
+  // Continuing search to page 6 finds `targetTaskOnPage6` (owned by Marco Alvarez).
   await remediation.getByRole("button", { name: "Search older pages" }).click();
-  await expect(remediation.getByText("operator-2").first()).toBeVisible();
+  await expect(remediation.getByText("Marco Alvarez").first()).toBeVisible();
   await expect(remediation.getByText("Open", { exact: true }).first()).toBeVisible();
 
   // 2. When page 6 reaches `nextBefore: null` with 0 matches, absence IS confirmed -> `Unassigned` + `Assign` appear!
@@ -1275,13 +1315,16 @@ test("recovers cleanly from request timeouts across Overview and Evidence withou
     openedAt: "2026-11-25T02:15:00Z",
     assignedAt: "2026-11-25T02:15:00Z",
     ownerMemberId: "operator-1",
+    owner: named("operator-1"),
     proof: null,
     history: [
       {
         kind: "assigned",
         taskId: "201",
         actorMemberId: "operator-1",
+        actor: named("operator-1"),
         ownerMemberId: "operator-1",
+        owner: named("operator-1"),
         proofRunId: null,
         proofCheckId: null,
         recordedAt: "2026-11-25T02:15:00Z",
@@ -1484,7 +1527,7 @@ test("recovers cleanly from request timeouts across Overview and Evidence withou
     window.__OPEN_COMPLIANCE_REMEDIATION_TIMEOUT_MS__ = 5_000;
   });
   await searchOlderButton.click();
-  await expect(remediation.getByText("operator-1").first()).toBeVisible();
+  await expect(remediation.getByText("Priya Shah").first()).toBeVisible();
 
   const evidenceLoadOlder = remediation.getByRole("button", { name: "Load older runs" });
   await expect(evidenceLoadOlder).toBeEnabled();
@@ -1522,13 +1565,16 @@ test("cancels in-flight pagination and lookup requests cleanly on replacement wi
     openedAt: "2026-11-25T02:15:00Z",
     assignedAt: "2026-11-25T02:15:00Z",
     ownerMemberId: "operator-1",
+    owner: named("operator-1"),
     proof: null,
     history: [
       {
         kind: "assigned",
         taskId: "201",
         actorMemberId: "operator-1",
+        actor: named("operator-1"),
         ownerMemberId: "operator-1",
+        owner: named("operator-1"),
         proofRunId: null,
         proofCheckId: null,
         recordedAt: "2026-11-25T02:15:00Z",
@@ -1705,7 +1751,7 @@ test("cancels in-flight pagination and lookup requests cleanly on replacement wi
   gates.releaseRemediation?.();
   gates.holdRemediation = false;
 
-  await expect(remediation.getByText("operator-1").first()).toBeVisible();
+  await expect(remediation.getByText("Priya Shah").first()).toBeVisible();
   await expect(remediation.getByRole("button", { name: "Search older pages" })).toHaveCount(0);
   await expect(evidenceRefresh).toBeEnabled();
 
@@ -1749,13 +1795,16 @@ test("ignores outdated 401 session revalidations after a replacement request suc
     openedAt: "2026-11-25T02:15:00Z",
     assignedAt: "2026-11-25T02:15:00Z",
     ownerMemberId: "operator-1",
+    owner: named("operator-1"),
     proof: null,
     history: [
       {
         kind: "assigned",
         taskId: "201",
         actorMemberId: "operator-1",
+        actor: named("operator-1"),
         ownerMemberId: "operator-1",
+        owner: named("operator-1"),
         proofRunId: null,
         proofCheckId: null,
         recordedAt: "2026-11-25T02:15:00Z",
@@ -1834,13 +1883,16 @@ test("ignores outdated 401 session revalidations after a replacement request suc
         observedAt: laterPassedAt,
         verifiedAt: "2026-11-26T09:10:00Z",
         verifiedBy: scope.memberId,
+        verifiedByPerson: named(scope.memberId),
       },
       history: [
         {
           kind: "verified",
           taskId: "201",
           actorMemberId: scope.memberId,
+          actor: named(scope.memberId),
           ownerMemberId: null,
+          owner: null,
           proofRunId: body.proofRunId,
           proofCheckId: body.proofCheckId,
           recordedAt: "2026-11-26T09:10:00Z",
@@ -1943,13 +1995,16 @@ test("distinguishes cached empty scheduled-run snapshots from confirmed-empty re
     openedAt: "2026-11-25T02:15:00Z",
     assignedAt: "2026-11-25T02:15:00Z",
     ownerMemberId: "operator-1",
+    owner: named("operator-1"),
     proof: null,
     history: [
       {
         kind: "assigned",
         taskId: "201",
         actorMemberId: "operator-1",
+        actor: named("operator-1"),
         ownerMemberId: "operator-1",
+        owner: named("operator-1"),
         proofRunId: null,
         proofCheckId: null,
         recordedAt: "2026-11-25T02:15:00Z",

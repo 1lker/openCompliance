@@ -31,7 +31,7 @@ const system: Entry = { ...environment, id: "20", kind: "system", name: "Payment
 const entity: Entry = { ...environment, id: "18", kind: "entity", name: "Engineering", description: "The engineering group." };
 const historical: Assignment = {
   id: "34", scopeEntry: environment, controlRevision: 1,
-  linkedAt: "2026-12-02T10:11:12Z", linkedByMemberId: "prior-operator",
+  linkedAt: "2026-12-02T10:11:12Z", linkedByMemberId: "prior-operator", linkedBy: person("prior-operator", "Dana Okafor"),
 };
 
 async function mockSession(page: Page, getAccess: () => WorkspaceAccess | undefined = () => operator) {
@@ -192,6 +192,7 @@ test("picks an older scope entry and requires explicit reload and a fresh choice
     if (request.expectedRevision === 2) return route.fulfill({ status: 409, json: { error: "revision_changed" } });
     return route.fulfill({ status: 201, json: { access: operator, link: {
       ...historical, id: "40", controlRevision: 3, scopeEntry: system, linkedByMemberId: operator.memberId,
+      linkedBy: person(operator.memberId, "Priya Shah"),
     } } });
   });
 
@@ -283,6 +284,7 @@ test("previews distinct coverage for entries with the same name and type before 
     writes.push(route.request().postDataJSON());
     return route.fulfill({ status: 201, json: { access: operator, link: {
       ...historical, scopeEntry: internal, controlRevision: control.revision, linkedByMemberId: operator.memberId,
+      linkedBy: person(operator.memberId, "Priya Shah"),
     } } });
   });
   const section = await openControl(page);
@@ -328,7 +330,7 @@ test("accepts the original assignment actor on an exact replay and drops history
   await expect(notifications(page).getByText("Scope entry already assigned.")).toBeVisible();
   const rows = section.getByRole("list", { name: "Control scope assignments" }).getByRole("listitem");
   await expect(rows).toHaveCount(2);
-  await expect(rows.filter({ hasText: "Control revision 2" })).toContainText("Assigned by Unknown member");
+  await expect(rows.filter({ hasText: "Control revision 2" })).toContainText("Assigned by Dana Okafor");
   await section.getByRole("button", { name: "Assign scope entry", exact: true }).click();
   await selectEntry(page, form, system.name);
   await form.getByRole("button", { name: "Save scope assignment" }).click();
