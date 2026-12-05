@@ -97,7 +97,9 @@ function StatusMark({ row, reason }: { row: ConnectorRow; reason?: string }) {
   if (row.read.status === "loading") {
     return reason ? <HStack gap={2} vAlign="center"><Pending /><Text type="supporting">{reason}</Text></HStack> : <Pending />;
   }
-  if (row.read.status === "failed") return <Text type="supporting">{reason ? `${NOT_AVAILABLE} · ${reason}` : NOT_AVAILABLE}</Text>;
+  if (row.read.status === "failed") {
+    return <Text>{NOT_AVAILABLE}{reason && <Text color="secondary"> · {reason}</Text>}</Text>;
+  }
   return <ConnectorHealthText state={row.read.connection.health} reason={reason} />;
 }
 
@@ -244,9 +246,11 @@ export default function ConnectorTable({ rows, layout, onAction }: {
   const runs: TableColumn<ConnectorRow> = {
     key: "runs", header: "Runs", width: pixel(260), renderCell: (row) => <RunsCell row={row} />,
   };
-  const columns: TableColumn<ConnectorRow>[] = layout === "narrow" ? [identity, actions]
-    : layout === "medium" ? [identity, health, secret, actions]
-      : [identity, health, runs, secret, actions];
+  // Only a connector the inventory reports has a secret reference and actions, so with none the two columns would be empty.
+  const connected = rows.some((row) => row.kind === "inventory");
+  const columns: TableColumn<ConnectorRow>[] = layout === "narrow" ? [identity, ...(connected ? [actions] : [])]
+    : layout === "medium" ? [identity, health, ...(connected ? [secret, actions] : [])]
+      : [identity, health, runs, ...(connected ? [secret, actions] : [])];
   return (
     <VStack isScrollable maxWidth="100%">
       <Table aria-label="Connectors" data={rows} idKey="provider" density="compact" verticalAlign="top"
