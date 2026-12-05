@@ -431,6 +431,7 @@ const DEFAULT_BIND: &str = "127.0.0.1:3000";
         control_register::policies::comparison::compare,
         control_register::policies::comparison::export,
         control_register::policies::links::required,
+        control_register::policy_templates::list,
         control_register::policies::links::for_policy,
         control_register::policies::links::link,
         control_register::policies::links::unlink,
@@ -631,6 +632,7 @@ const DEFAULT_BIND: &str = "127.0.0.1:3000";
         vendors::offboard,
         vendors::reviews::record,
         vendors::reviews::for_risk,
+        vendors::questions::for_vendor,
         audit_engagement::handoff_history::list,
         handoff_package::routes::list,
         handoff_package::routes::rotate,
@@ -794,6 +796,8 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
     };
     if command.is_none() {
         vendors::tiering::require_valid()?;
+        vendors::questions::require_valid()?;
+        control_register::policy_templates::require_valid()?;
     }
     let runtime_access = if command.is_none() {
         Some(runtime_access_configuration()?)
@@ -1995,6 +1999,10 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
             route_guard::get(OPERATOR, control_register::policies::links::required),
         )
         .route(
+            "/program/policies/templates",
+            route_guard::get(OPERATOR, control_register::policy_templates::list),
+        )
+        .route(
             "/program/policies/{id}/controls",
             route_guard::get(OPERATOR, control_register::policies::links::for_policy)
                 .post(OPERATOR, control_register::policies::links::link)
@@ -2405,6 +2413,10 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
             "/vendors/{id}/reviews",
             route_guard::post(OPERATOR, vendors::reviews::record)
                 .layer(DefaultBodyLimit::max(control_register::BODY_LIMIT)),
+        )
+        .route(
+            "/vendors/{id}/review-questions",
+            route_guard::get(OPERATOR, vendors::questions::for_vendor),
         )
         .route(
             "/program/risks/{id}/vendor-findings",

@@ -96,6 +96,26 @@ impl Tiering {
         from.checked_add_months(Months::new(self.rule(tier)?.review_interval.months()))
     }
 
+    /// The format version of the loaded tiering rule.
+    pub(crate) fn format_version(&self) -> u32 {
+        self.format_version
+    }
+
+    /// Whether the tiering rule defines `option_id` for tier question `question_id`.
+    pub(crate) fn has_question_option(&self, question_id: &str, option_id: &str) -> bool {
+        self.questions.iter().any(|question| {
+            question.id == question_id
+                && question.options.iter().any(|option| option.id == option_id)
+        })
+    }
+
+    /// What a review of a vendor in `tier` must examine at least one of.
+    pub(crate) fn review_must_examine_one_of(&self, tier: Tier) -> Vec<ExaminedKind> {
+        self.rule(tier)
+            .map(|rule| rule.review_must_examine_one_of.clone())
+            .unwrap_or_default()
+    }
+
     /// Whether a review that examined these kinds meets the tier's required contents.
     pub(crate) fn review_complete(&self, tier: Tier, examined: &[ExaminedKind]) -> bool {
         self.rule(tier).is_some_and(|rule| {
