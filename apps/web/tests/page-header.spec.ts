@@ -85,7 +85,7 @@ const operatorViews: ViewCase[] = [
     mock: (page) => page.route(connections.aws.path, (route) => route.fulfill({ json: connections.aws.connected })),
   },
   {
-    name: "Google Cloud, connected", path: viewPaths["google-cloud"], title: "Google Cloud", actions: ["Run now"],
+    name: "Google Cloud, connected", path: viewPaths["google-cloud"], title: "Google Cloud", actions: ["Run now"], described: true,
     mock: (page) => page.route(connections.googleCloud.path, (route) => route.fulfill({ json: connections.googleCloud.connected })),
   },
   {
