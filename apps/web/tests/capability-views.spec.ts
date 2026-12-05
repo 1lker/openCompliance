@@ -147,7 +147,7 @@ test("a contributor who opens a view beyond their work is sent to their work lis
   await signedInAs(page, contributor);
   await page.goto("/members");
   await expect(page.getByRole("heading", { name: "View unavailable", exact: true })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Go to my work", exact: true })).toHaveAttribute("href", "/my-work");
+  await expect(page.getByRole("link", { name: "Go to My work", exact: true })).toHaveAttribute("href", "/my-work");
   const navigation = await workspaceNavigation(page);
   await expect(navigation.getByRole("link", { name: "My work" })).toBeVisible();
   await expect(navigation.getByRole("link", { name: "Controls", exact: true })).toHaveCount(0);
@@ -208,14 +208,28 @@ for (const access of [contributor, administrator]) {
   test(`a member without Overview (${access.presets?.join(", ")}) keeps their session on Overview and Evidence`, async ({ page }) => {
     await signedInAs(page, access);
     const called = await refuseAndRecord(page, [/\/api\/overview(?:\?|$)/, /\/api\/check-summaries(?:\?|$)/]);
-    for (const path of ["/", "/evidence"]) {
+    for (const path of ["/overview", "/evidence"]) {
       await page.goto(path);
       await expect(page.getByRole("heading", { name: "View unavailable", exact: true }), path).toBeVisible();
-      await expect(page.getByRole("link", { name: "Go to my work", exact: true })).toHaveAttribute("href", "/my-work");
+      await expect(page.getByRole("link", { name: "Go to My work", exact: true })).toHaveAttribute("href", "/my-work");
       const navigation = await workspaceNavigation(page);
       await expect(navigation.getByRole("link", { name: "My work" })).toBeVisible();
       if ((page.viewportSize()?.width ?? 1440) < 1024) await page.keyboard.press("Escape");
     }
+    expect(called).toEqual([]);
+  });
+}
+
+for (const access of [contributor, administrator]) {
+  test(`a member without Overview (${access.presets?.join(", ")}) who opens the home path starts on their work`, async ({ page }) => {
+    await signedInAs(page, access);
+    await page.route(/\/api\/my-work(?:\?|$)/, (route) => route.fulfill({ json: workQueue(access) }));
+    const called = await refuseAndRecord(page, [/\/api\/overview(?:\?|$)/, /\/api\/check-summaries(?:\?|$)/]);
+    await page.goto("/");
+    await expect(page).toHaveURL(/\/my-work$/);
+    await expect(page.getByRole("heading", { name: "My work", exact: true, level: 1 })).toBeVisible();
+    const navigation = await workspaceNavigation(page);
+    await expect(navigation.getByRole("link", { name: "Home", exact: true })).toHaveCount(0);
     expect(called).toEqual([]);
   });
 }
