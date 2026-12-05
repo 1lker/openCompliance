@@ -10,6 +10,7 @@ import { ApiError, type WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
 import { bounded } from "../program-scope/useScopeRecords";
 import { personInSentence } from "../program-scope/ScopeRecords";
+import { DateText } from "../ui/DateText";
 import { Panel } from "../ui/Panel";
 import { Region } from "../ui/Region";
 import { FORMER_OPERATOR_LABEL } from "../ui/Person";
@@ -41,6 +42,9 @@ export default function OverdueEvidenceRequests({
   const [scope, setScope] = useState<OverdueScope>("mine");
   const [page, setPage] = useState<OverduePage>();
   const [status, setStatus] = useState<"loading" | "ready" | "error" | "unavailable">("loading");
+  /** What the failed read was for: the list itself, the next page of it, or a refresh that kept the list on screen. */
+  const [failed, setFailed] = useState<"list" | "next page" | "refresh">("list");
+  const [loadedAt, setLoadedAt] = useState<string>();
   const pending = useRef<AbortController | null>(null);
   const loadMore = useRef<HTMLButtonElement>(null);
   const requestLinks = useRef(new Map<string, HTMLAnchorElement | HTMLButtonElement>());
@@ -57,6 +61,7 @@ export default function OverdueEvidenceRequests({
       const signal = controller.signal;
       setStatus("loading");
       if (!previous && !keepShown) setPage(undefined);
+      const purpose = previous ? "next page" : keepShown ? "refresh" : "list";
 
       async function read() {
         const pageSignal = bounded(signal);
@@ -83,6 +88,7 @@ export default function OverdueEvidenceRequests({
               pendingFocus.current = { scope, trigger, next: firstNew && requestKey(firstNew) };
             }
             setPage(next);
+            setLoadedAt(new Date().toISOString());
             setStatus("ready");
           },
           (failure: unknown) => {
@@ -97,6 +103,7 @@ export default function OverdueEvidenceRequests({
                 onAccessChange(failure);
               }
             } else {
+              setFailed(purpose);
               setStatus("error");
             }
           },
@@ -158,16 +165,26 @@ export default function OverdueEvidenceRequests({
       {status === "unavailable" && (
         <Banner role="alert" status="warning" title="Overdue evidence requests are unavailable." />
       )}
-      {status === "error" && (
+      {status === "error" && (failed === "refresh" && shown && loadedAt ? (
+        <Banner
+          role="status"
+          status="warning"
+          title="Overdue evidence requests could not be refreshed"
+          description={<>Showing results loaded at <DateText value={loadedAt} withTime />.</>}
+          endContent={
+            <Button label="Retry loading overdue requests" variant="secondary" onClick={() => load(undefined, undefined, true)} />
+          }
+        />
+      ) : (
         <Banner
           role="alert"
           status="error"
-          title={shown ? "Could not load more overdue requests." : "Could not load overdue evidence requests."}
+          title={failed === "next page" ? "Could not load more overdue requests." : "Could not load overdue evidence requests."}
           endContent={
-            <Button label="Retry loading overdue requests" variant="secondary" onClick={() => load(shown)} />
+            <Button label="Retry loading overdue requests" variant="secondary" onClick={() => load(failed === "next page" ? shown : undefined)} />
           }
         />
-      )}
+      ))}
       {shown &&
         (shown.requests.length ? (
           <Panel layout="flush" className="overview-panel-list">
