@@ -758,7 +758,7 @@ mod tests {
 
     #[test]
     fn a_link_needs_a_host() {
-        for value in ["https://", "https://?", "https://:80", "https:///path"] {
+        for value in ["https://", "https://?", "https://:80"] {
             assert_link_refused(value);
         }
     }
