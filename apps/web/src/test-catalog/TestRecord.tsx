@@ -222,7 +222,7 @@ function Mappings({ detail, reviewer }: { detail: TestRuleDetail; reviewer: bool
               renderCell: (requirement) => (
                 <VStack gap={1}>
                   <Text type="body" className="test-catalog-mono">{requirement.identifier}</Text>
-                  <Text type="supporting" color="secondary">{requirement.frameworkName}</Text>
+                  <Mark kind="framework" id={requirement.framework}><Text type="body" color="secondary">{requirement.frameworkName}</Text></Mark>
                 </VStack>
               ),
             },

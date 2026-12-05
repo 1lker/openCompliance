@@ -12,6 +12,7 @@ import { providerDisplay } from "../connectors/providerDisplay";
 import { testHref, versionLabel } from "../test-catalog/display";
 import { readCatalog, type TestCatalogEntry } from "../test-catalog/transport";
 import { Identifier } from "../ui/Identifier";
+import { Mark } from "../ui/marks/Mark";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 
 const NOT_AVAILABLE = "Not available";
@@ -45,7 +46,7 @@ export default function ControlAutomatedRule({ access, rule, onAccessError }: {
         <MetadataListItem label="Test">
           {entry ? (
             <VStack gap={1}>
-              <Link href={testHref(entry.ruleId)} hasUnderline>{entry.title}</Link>
+              <Mark kind="connector" id={entry.provider}><Link href={testHref(entry.ruleId)} hasUnderline>{entry.title}</Link></Mark>
               <Text type="supporting" color="secondary">{versionLabel(rule)}</Text>
             </VStack>
           ) : (

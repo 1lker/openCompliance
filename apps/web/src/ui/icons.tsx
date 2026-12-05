@@ -19,6 +19,8 @@ import {
   CircleSlash,
   CircleStop,
   ClipboardList,
+  Cloud,
+  Code,
   Eye,
   FileCheck,
   FileClock,
@@ -27,9 +29,12 @@ import {
   History,
   Hourglass,
   House,
+  IdCard,
   ListChecks,
+  Mail,
   MailCheck,
   MailMinus,
+  MessageSquare,
   PencilLine,
   Plug,
   Replace,
@@ -94,6 +99,11 @@ const ocIcons = {
   "oc:queued": <Hourglass {...iconProps} />,
   "oc:notSent": <MailMinus {...iconProps} />,
   "oc:markFallback": <Shapes {...iconProps} />,
+  "oc:markCode": <Code {...iconProps} />,
+  "oc:markDirectory": <IdCard {...iconProps} />,
+  "oc:markCloud": <Cloud {...iconProps} />,
+  "oc:markChat": <MessageSquare {...iconProps} />,
+  "oc:markMail": <Mail {...iconProps} />,
 } as const;
 
 export type OcIconName = keyof typeof ocIcons;

@@ -10,6 +10,7 @@ import { packsQuery } from "../framework-packs/queries";
 import { packKey } from "../framework-packs/transport";
 import { workspaceHref } from "../routes/paths";
 import { DateText } from "../ui/DateText";
+import { Mark } from "../ui/marks/Mark";
 import { Region } from "../ui/Region";
 import { CheckResultBadge, type CheckResult } from "../ui/status/CheckResultBadge";
 import { views } from "../workspace-nav";
@@ -116,7 +117,7 @@ function FrameworkCounts({ access }: { access: WorkspaceAccess }) {
     <VStack as="ul" gap={1} aria-label="Active frameworks">
       {active.map((pack) => (
         <HStack as="li" key={packKey(pack)} gap={1.5} vAlign="center" wrap="wrap">
-          <Text type="body">{pack.name}</Text>
+          <Mark kind="framework" id={pack.framework}><Text type="body">{pack.name}</Text></Mark>
           <Text type="body" color="secondary" aria-hidden>·</Text>
           <CountLink
             href={workspaceHref("frameworks", { pack: packKey(pack) })}
