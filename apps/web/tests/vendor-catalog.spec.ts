@@ -270,6 +270,10 @@ test("closing the form after a catalog vendor was picked asks first, and a form 
   const open = async () => openAddDrawer(page);
   await expectUntouchedClosesAtOnce(page, open);
   await expectChangedAsksFirst(page, open,
-    (drawer) => pickVendor(page, drawer, "Paperlane"),
+    async (drawer) => {
+      await pickVendor(page, drawer, "Paperlane");
+      // The form is filled once the register has answered that the vendor is not on it.
+      await expect(drawer.getByRole("textbox", { name: /^Name/ })).toHaveValue("Paperlane");
+    },
     (drawer) => expect(drawer.getByRole("textbox", { name: /^Name/ })).toHaveValue("Paperlane"));
 });
