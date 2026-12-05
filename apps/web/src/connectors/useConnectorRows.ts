@@ -1,4 +1,4 @@
-import { useQuery, type UseQueryResult } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { shouldRetry } from "../data/queryClient";
@@ -39,7 +39,7 @@ type OwnProvider = Exclude<ConnectorProvider, InventoryProvider>;
 const retryUnlessRefused = (failureCount: number, failure: unknown) =>
   !isAccessFailure(failure) && shouldRetry(failureCount, failure);
 
-function readOf<T>(query: UseQueryResult<T>, describe: (data: T) => OwnConnection): OwnRead {
+function readOf<T>(query: { data: T | undefined; isError: boolean }, describe: (data: T) => OwnConnection): OwnRead {
   if (query.data) return { status: "ready", connection: describe(query.data) };
   return { status: query.isError ? "failed" : "loading" };
 }

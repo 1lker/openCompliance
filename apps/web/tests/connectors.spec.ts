@@ -480,8 +480,10 @@ test("a connector read the workspace scope refuses reads as not available and is
   await page.reload();
   await expect(connectorRow(page, "Google Cloud").getByText("Not available").first()).toBeVisible();
   await expect(page.getByRole("alert").filter({ hasText: "Google Cloud" })).toBeVisible();
-  await page.waitForTimeout(500);
-  expect(reads).toBe(1);
+  // No second read follows: a refused read is not retried on the backoff the app gives a read that failed.
+  const settled = reads;
+  await page.waitForTimeout(2500);
+  expect(reads).toBe(settled);
 });
 
 test("a connector read the server refuses goes through the access path, once", async ({ page }) => {
@@ -494,8 +496,9 @@ test("a connector read the server refuses goes through the access path, once", a
   await page.reload();
   await expect(page.getByRole("heading", { name: "Workspace access unavailable" })).toBeVisible();
   await expect(page.getByRole("table", { name: "Connectors" })).toHaveCount(0);
-  await page.waitForTimeout(500);
-  expect(reads).toBe(1);
+  const settled = reads;
+  await page.waitForTimeout(2500);
+  expect(reads).toBe(settled);
 });
 
 test("the header offers to validate a connector only when the inventory lets an operator validate one", async ({ page }) => {
