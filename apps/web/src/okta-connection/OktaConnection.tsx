@@ -120,13 +120,29 @@ function NotEvaluated() {
   return <Text type="supporting" color="secondary">Not evaluated</Text>;
 }
 
+/** Factor types Okta lists that never enroll an account: an active one is not what enrolled it. */
+const UNCOUNTED_FACTOR_TYPES: ReadonlySet<string> = new Set(["email", "question"]);
+
+/** A factor type that proves possession of a device or key, or reaches the person by SMS or voice call. */
+function countsAsEnrolled(type: string): boolean {
+  return Object.hasOwn(FACTOR_NAMES, type) && !UNCOUNTED_FACTOR_TYPES.has(type);
+}
+
+/** What the enrollment cell says beside its state. */
+function enrollmentDetail(account: Account): string {
+  if (account.enrollment === "undetermined") return "Okta lists an authenticator but no factor that counts";
+  if (account.smsOrVoiceOnly) return "SMS or voice only";
+  const factors = account.factorTypes.map((type) => FACTOR_NAMES[type] ?? type);
+  if (account.enrollment === "enrolled") {
+    // Identity Engine can enroll an account through authenticators its factor list does not show: a phone beside another one.
+    return account.factorTypes.some(countsAsEnrolled) ? factors.join(", ") : "Phone and another authenticator";
+  }
+  return factors.length > 0 ? factors.join(", ") : "Password only";
+}
+
 function EnrollmentCell({ account }: { account: Account }) {
   if (!account.enrollment) return <NotEvaluated />;
-  const factors = account.factorTypes.map((type) => FACTOR_NAMES[type] ?? type);
-  const detail = account.enrollment === "undetermined" ? "Okta lists an authenticator but no factor that counts"
-    : account.smsOrVoiceOnly ? "SMS or voice only"
-      : factors.length > 0 ? factors.join(", ") : "Password only";
-  return <LifecycleText kind="okta_enrollment" state={account.enrollment} detail={detail} />;
+  return <LifecycleText kind="okta_enrollment" state={account.enrollment} detail={enrollmentDetail(account)} />;
 }
 
 function EnforcementCell({ account }: { account: Account }) {
