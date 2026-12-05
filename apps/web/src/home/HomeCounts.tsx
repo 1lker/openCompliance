@@ -15,7 +15,6 @@ import { DateText } from "../ui/DateText";
 import { Mark } from "../ui/marks/Mark";
 import { Region } from "../ui/Region";
 import { CheckResultBadge, type CheckResult } from "../ui/status/CheckResultBadge";
-import { views } from "../workspace-nav";
 
 const HEADING_ID = "home-counts-heading";
 
@@ -44,7 +43,10 @@ const resultWords: Record<CheckResult, string> = {
   not_run: "Not run",
 };
 
-/** One line of check results as counts, each with the total it is part of, and where the checks are listed. */
+/**
+ * One line of check results as counts, each with the total it is part of. The checks are listed by
+ * Recent checks below, which links to all of them; no list filters them by result yet.
+ */
 function CheckCounts({ overview }: { overview: Overview }) {
   const { total, failed, insufficientEvidence, passed } = overview;
   const notApplicable = total - failed - insufficientEvidence - passed;
@@ -66,7 +68,6 @@ function CheckCounts({ overview }: { overview: Overview }) {
           </HStack>
         </Fragment>
       ))}
-      <Link href={views.evidence.href} hasUnderline>View all checks</Link>
     </HStack>
   );
 }

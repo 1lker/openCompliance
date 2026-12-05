@@ -280,8 +280,8 @@ test("shows every count with its total, each link named for what it counts", asy
   const coverage = page.getByRole("region", { name: "Coverage", exact: true });
   const results = coverage.getByLabel("Check results");
   await expect(results.getByText(/^\d+ of 3 checks$/)).toHaveText(["1 of 3 checks", "0 of 3 checks", "2 of 3 checks"]);
-  await expect(results.getByRole("link")).toHaveCount(1);
-  await expect(results.getByRole("link", { name: "View all checks", exact: true })).toHaveAttribute("href", "/evidence");
+  // No list filters checks by result yet, so a count links nowhere rather than to every check.
+  await expect(results.getByRole("link")).toHaveCount(0);
   const frameworks = coverage.getByLabel("Active frameworks");
   const soc2Row = frameworks.getByRole("listitem");
   await expect(soc2Row.locator("[data-mark]")).toHaveAttribute("data-mark", "monogram");
