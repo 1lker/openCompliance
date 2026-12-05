@@ -102,7 +102,7 @@ test("an operator assigns an owner, a severity and a different due date with a r
   const drawer = page.getByRole("dialog", { name: "Assign owner" });
   await drawer.getByRole("combobox", { name: /^Owner/ }).click();
   await expect(page.getByRole("option", { name: owner.id })).toHaveCount(0);
-  await page.getByRole("option", { name: `${owner.displayName} · Operator`, exact: true }).click();
+  await page.getByRole("option", { name: new RegExp(`^${owner.displayName}`) }).click();
   await expect(drawer.getByRole("combobox", { name: /^Owner/ })).toContainText(owner.displayName);
   await drawer.getByRole("radio", { name: /^High/ }).check();
   await expect(drawer.locator("time[datetime='2027-01-01']").first()).toBeVisible();
@@ -142,7 +142,7 @@ test("the severity's default due date is pre-filled and saved without a reason",
   await section(page).getByRole("button", { name: "Assign owner", exact: true }).click();
   const drawer = page.getByRole("dialog", { name: "Assign owner" });
   await drawer.getByRole("combobox", { name: /^Owner/ }).click();
-  await page.getByRole("option", { name: `${owner.displayName} · Operator`, exact: true }).click();
+  await page.getByRole("option", { name: new RegExp(`^${owner.displayName}`) }).click();
   await drawer.getByRole("radio", { name: /^Medium/ }).check();
   await expect(drawer.getByRole("textbox", { name: /^Reason for a different date/ })).toHaveCount(0);
   await drawer.getByRole("button", { name: "Assign owner", exact: true }).click();
@@ -157,7 +157,7 @@ test("a default due date that has passed is shown, not pre-filled", async ({ pag
   await section(page).getByRole("button", { name: "Assign owner", exact: true }).click();
   const drawer = page.getByRole("dialog", { name: "Assign owner" });
   await drawer.getByRole("combobox", { name: /^Owner/ }).click();
-  await page.getByRole("option", { name: `${owner.displayName} · Operator`, exact: true }).click();
+  await page.getByRole("option", { name: new RegExp(`^${owner.displayName}`) }).click();
   await drawer.getByRole("radio", { name: /^Critical/ }).check();
   await expect(drawer.getByText(/has passed/)).toBeVisible();
   await expect(drawer.getByText("Choose a due date.")).toBeVisible();

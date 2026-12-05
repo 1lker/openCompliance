@@ -80,9 +80,9 @@ async function openForm(page: Page) {
   return page.getByRole("region", { name: "Add risk", exact: true });
 }
 
-async function selectOption(page: Page, form: Locator, field: RegExp, option: string) {
+async function selectOption(page: Page, form: Locator, field: RegExp, option: string | RegExp) {
   await form.getByRole("combobox", { name: field }).click();
-  await page.getByRole("option", { name: option, exact: true }).click();
+  await page.getByRole("option", typeof option === "string" ? { name: option, exact: true } : { name: option }).click();
 }
 
 test("records qualitative risk and treatment with multiple exact scope choices and a canonical retry", async ({ page }) => {
@@ -129,7 +129,7 @@ test("records qualitative risk and treatment with multiple exact scope choices a
   const form = await openForm(page);
   await form.getByRole("textbox", { name: /^Title/ }).fill(" Payments outage ");
   await form.getByRole("textbox", { name: /^Risk statement/ }).fill(" Late failover can interrupt settlements. ");
-  await selectOption(page, form, /^Risk owner/, `${owner} · Operator`);
+  await selectOption(page, form, /^Risk owner/, new RegExp(`^${owner}`));
   expect(catalogCursors).toHaveLength(0);
   await form.getByRole("button", { name: "Choose scope entries", exact: true }).click();
   await form.getByRole("button", { name: "Load older scope entries", exact: true }).click();
@@ -238,7 +238,7 @@ test("requires a returned operator and accepts a risk without assessment, scope 
   await form.getByRole("button", { name: "Save risk", exact: true }).click();
   await expect(fieldError(form, "Choose an active operator")).toBeVisible();
   expect(writes).toHaveLength(0);
-  await selectOption(page, form, /^Risk owner/, `${owner} · Operator`);
+  await selectOption(page, form, /^Risk owner/, new RegExp(`^${owner}`));
   await form.getByRole("button", { name: "Save risk", exact: true }).click();
   await expect(notifications(page).getByText("Risk saved.")).toBeVisible();
   await expectOneToastOnly(page);
@@ -311,7 +311,7 @@ test("ignores a held risk receipt after an operator changes", async ({ page }) =
   const form = await openForm(page);
   await form.getByRole("textbox", { name: /^Title/ }).fill("Save held in the old workspace");
   await form.getByRole("textbox", { name: /^Risk statement/ }).fill("A scoped risk creation in progress.");
-  await selectOption(page, form, /^Risk owner/, `${owner} · Operator`);
+  await selectOption(page, form, /^Risk owner/, new RegExp(`^${owner}`));
   const started = page.waitForRequest((request) => request.method() === "POST" && riskPath.test(request.url()));
   await form.getByRole("button", { name: "Save risk", exact: true }).click();
   await started;
@@ -401,7 +401,7 @@ test("prefills existing choices, explicitly reloads a stale risk and pages its p
   await save.click();
   await expect(fieldError(form, "Choose an active operator")).toBeVisible();
   expect(writes).toHaveLength(1);
-  await selectOption(page, form, /^Risk owner/, `${owner} · Operator`);
+  await selectOption(page, form, /^Risk owner/, new RegExp(`^${owner}`));
   await form.getByRole("button", { name: "Choose scope entries" }).click();
   await form.getByRole("combobox", { name: /^Scope entry/ }).click();
   await page.getByRole("option", { name: /^Payments/ }).click();
@@ -470,7 +470,7 @@ for (const mode of ["create", "reassess"] as const) {
     const form = page.getByRole("region", { name: isCreate ? "Add risk" : "Reassess risk", exact: true });
     await form.getByRole("textbox", { name: /^Title/ }).fill("Previously saved snapshot");
     await form.getByRole("textbox", { name: /^Risk statement/ }).fill("Captured before an external reassessment.");
-    if (isCreate) await selectOption(page, form, /^Risk owner/, `${owner} · Operator`);
+    if (isCreate) await selectOption(page, form, /^Risk owner/, new RegExp(`^${owner}`));
     const save = form.getByRole("button", { name: isCreate ? "Save risk" : "Save reassessment" });
     await save.click();
     await expect(form.getByRole("alert")).toContainText("Could not save the risk.");

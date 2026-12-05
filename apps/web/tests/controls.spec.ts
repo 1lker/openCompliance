@@ -123,12 +123,12 @@ test("creates a definition with an active operator owner and retries the exact r
   await form.getByLabel("Title").fill(first.title);
   await form.getByLabel("Objective").fill(first.objective);
   await form.getByLabel("Scope").fill(first.scope);
-  await form.getByRole("combobox", { name: "Control owner" }).click();
-  const search = page.getByLabel("Filter operator members");
-  await expect(page.getByRole("option", { name: "alpha-operator" })).toBeVisible();
-  await search.press("ArrowDown");
-  await expect(page.getByRole("option", { name: "alpha-operator" })).toBeFocused();
+  const owner = form.getByRole("combobox", { name: "Control owner" });
+  await owner.click();
+  await expect(page.getByRole("option", { name: /^alpha-operator/ })).toBeVisible();
+  await owner.press("ArrowDown");
   await page.keyboard.press("Enter");
+  await expect(owner).toHaveValue("alpha-operator");
   await form.getByRole("radio", { name: "Excluded" }).check();
   await form.getByLabel("Next review date").fill(first.nextReviewOn);
   const save = form.getByRole("button", { name: "Save control" });
@@ -414,7 +414,7 @@ test("loads the actual latest revision after a replayed creation", async ({ page
   await form.getByLabel("Objective").fill(receipt.objective);
   await form.getByLabel("Scope").fill(receipt.scope);
   await form.getByRole("combobox", { name: "Control owner" }).click();
-  await page.getByRole("option", { name: `${operator.memberId} · Operator`, exact: true }).click();
+  await page.getByRole("option", { name: new RegExp(`^${operator.memberId}`) }).click();
   await form.getByLabel("Next review date").fill(receipt.nextReviewOn);
   const save = form.getByRole("button", { name: "Save control" });
   await save.click();

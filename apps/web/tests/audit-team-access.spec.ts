@@ -39,7 +39,7 @@ test("operator creates an engagement in a drawer with an access window and a lea
   await drawer.getByLabel("Access ends").fill("2027-03-31");
   await drawer.getByRole("combobox", { name: /Lead reviewer/ }).click();
   await page.getByRole("option", { name: /Priya Shah/ }).click();
-  await drawer.getByRole("button", { name: "Select Production change approval" }).click();
+  await drawer.getByRole("checkbox", { name: "Production change approval", exact: true }).click();
   await drawer.getByRole("button", { name: "Create engagement" }).click();
 
   await expect(drawer).toHaveCount(0);

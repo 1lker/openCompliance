@@ -248,7 +248,8 @@ async function openPicker(page: Page) {
   await openCheckPicker(page, seeded.map((check) => check.id));
 }
 
-const pickerRows = (page: Page) => page.getByRole("button", { name: /^Select Change approval/ });
+const pickerTable = (page: Page) => page.getByRole("dialog", { name: "Create audit engagement" }).getByRole("table");
+const pickerRows = (page: Page) => pickerTable(page).getByRole("checkbox", { name: /^Change approval/ });
 const searchBox = (page: Page) => page.getByRole("searchbox", { name: "Search checks" });
 const loadMore = (page: Page) => page.getByRole("button", { name: "Load more checks" });
 
@@ -315,8 +316,8 @@ test("finds one of 1,000 checks by search in the engagement picker and pins it",
   await searchBox(page).fill("0777");
   await searchBox(page).press("Enter");
   await expect(pickerRows(page)).toHaveCount(1);
-  await page.getByRole("button", { name: "Select Change approval 0777" }).click();
-  await expect(page.getByLabel("Selected evidence items").getByText("Change approval 0777", { exact: true })).toBeVisible();
+  await pickerTable(page).getByRole("checkbox", { name: "Change approval 0777" }).check();
+  await expect(page.getByLabel("Selected items").getByText("Change approval 0777", { exact: true })).toBeVisible();
 
   await page.getByRole("dialog", { name: "Create audit engagement" }).getByRole("button", { name: "Create engagement" }).click();
   await expect(page.getByRole("dialog", { name: "Create audit engagement" })).toHaveCount(0);
@@ -341,7 +342,7 @@ test("offers no Load more while a new search loads and never mixes its cursor in
   first.release();
 
   await expect(loadMore(page)).toBeVisible();
-  await expect(page.locator(".engagements-picker-row").filter({ hasText: "northwind/mobile-app" })).toHaveCount(0);
+  await expect(pickerTable(page).getByRole("row").filter({ hasText: "northwind/mobile-app" })).toHaveCount(0);
   await loadMore(page).click();
   await expect(pickerRows(page)).toHaveCount(MOCK_PAGE_SIZE * 2);
   const paged = reads.filter((url) => url.pathname === "/api/check-summaries" && url.searchParams.has("afterId"));
@@ -360,16 +361,16 @@ test("keeps the rows of the newest search when the answer of an older one arrive
   await searchBox(page).fill("mobile");
   await searchBox(page).press("Enter");
   await expect(loadMore(page)).toBeVisible();
-  await expect(page.locator(".engagements-picker-row").filter({ hasText: "northwind/payments-api" })).toHaveCount(0);
+  await expect(pickerTable(page).getByRole("row").filter({ hasText: "northwind/payments-api" })).toHaveCount(0);
 
   older.release();
   await older.done;
   await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   await expect(pickerRows(page)).toHaveCount(MOCK_PAGE_SIZE);
-  await expect(page.locator(".engagements-picker-row").filter({ hasText: "northwind/payments-api" })).toHaveCount(0);
+  await expect(pickerTable(page).getByRole("row").filter({ hasText: "northwind/payments-api" })).toHaveCount(0);
   await loadMore(page).click();
   await expect(pickerRows(page)).toHaveCount(MOCK_PAGE_SIZE * 2);
-  await expect(page.locator(".engagements-picker-row").filter({ hasText: "northwind/payments-api" })).toHaveCount(0);
+  await expect(pickerTable(page).getByRole("row").filter({ hasText: "northwind/payments-api" })).toHaveCount(0);
 });
 
 test("drops a Load more answer that arrives after another search started", async ({ page }) => {

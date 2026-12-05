@@ -373,7 +373,7 @@ test("operator selects retained Prowler evidence by exact control revision, enfo
   // Changing the UTC period so result 400 (observed 2026-01-01) falls outside marks that selected row
   // with the server's answer before submitting; submitting names it as refused and keeps the input.
   const submit = form.getByRole("button", { name: "Create engagement", exact: true });
-  const selectedItems = form.locator('[aria-label="Selected evidence items"]');
+  const selectedItems = form.locator('[aria-label="Selected items"]');
   await form.getByLabel("Audit period start").fill("2026-01-02");
   await expect(selectedItems.getByText("Observed 1 Jan 2026 · outside period", { exact: true })).toBeVisible();
   await expect(selectedItems.getByText("Observed 25 Jan 2026 · in period", { exact: true })).toBeVisible();

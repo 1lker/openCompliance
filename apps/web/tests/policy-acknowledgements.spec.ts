@@ -353,7 +353,7 @@ test("operators assign the exact published revision and retain active and revoke
   await start.press("Enter");
   await expect(historic.getByRole("heading", { name: "Assign acknowledgement" })).toBeFocused();
   await historic.getByRole("combobox", { name: /^Participant\b/ }).click();
-  await page.getByRole("option", { name: `${participant.memberId} · Participant`, exact: true }).click();
+  await page.getByRole("option", { name: new RegExp(`^${participant.memberId}`) }).click();
   const send = historic.getByRole("button", { name: "Send assignment" });
   await send.press("Enter");
   await expect(historic.getByRole("alert").filter({ hasText: "Could not assign the acknowledgement." })).toBeVisible();

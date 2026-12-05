@@ -130,8 +130,8 @@ test("the list shows the server's governing date and names every record by its t
   await expect(page.getByText("Not available", { exact: true })).toBeVisible();
   expect(requests.length).toBeGreaterThan(0);
 
-  await page.getByRole("button", { name: "Select Production change approval" }).click();
-  const selected = page.getByLabel("Selected evidence items");
+  await page.getByRole("checkbox", { name: "Production change approval", exact: true }).click();
+  const selected = page.getByLabel("Selected items");
   await expect(selected.getByText("Production change approval", { exact: true })).toBeVisible();
   // The check is named by its title: no digest or check id is printed in the list, the picker or the selection.
   await expect(page.getByText(digestA)).toHaveCount(0);
@@ -145,7 +145,7 @@ test("the list shows the server's governing date and names every record by its t
 test("a refused submit marks the row, summarises once and keeps the operator's input", async ({ page }) => {
   await setUp(page);
   await openForm(page);
-  await page.getByRole("button", { name: "Select Production change approval" }).click();
+  await page.getByRole("checkbox", { name: "Production change approval", exact: true }).click();
   await page.getByRole("dialog", { name: "Create audit engagement" }).getByRole("button", { name: "Create engagement" }).click();
 
   const banner = page.getByRole("alert").filter({ hasText: "1 selected record cannot be included." });
@@ -163,15 +163,15 @@ test("a refused submit marks the row, summarises once and keeps the operator's i
 test("removing a refused record updates the refusal instead of leaving a dead action", async ({ page }) => {
   await setUp(page);
   await openForm(page);
-  await page.getByRole("button", { name: "Select Production change approval" }).click();
-  await page.getByRole("button", { name: "Select Withdrawn check" }).click();
+  await page.getByRole("checkbox", { name: "Production change approval", exact: true }).click();
+  await page.getByRole("checkbox", { name: "Withdrawn check", exact: true }).click();
   await page.getByRole("dialog", { name: "Create audit engagement" }).getByRole("button", { name: "Create engagement" }).click();
 
   const banner = page.getByRole("alert").filter({ hasText: "2 selected records cannot be included." });
   await expect(banner).toBeVisible();
   await expect(page.locator("[data-refused-row]")).toHaveCount(2);
 
-  const selected = page.getByLabel("Selected evidence items");
+  const selected = page.getByLabel("Selected items");
   await selected.getByRole("button", { name: "Remove Production change approval" }).click();
   await expect(page.getByRole("alert").filter({ hasText: "1 selected record cannot be included." })).toBeVisible();
   await expect(page.locator("[data-refused-row]")).toHaveCount(1);
@@ -193,10 +193,10 @@ test("a failed period check shows the failure with retry, keeps earlier answers 
   await expect(candidate).toBeVisible();
 
   previewSwitch.fail = true;
-  await page.getByRole("button", { name: "Select Production change approval" }).click();
+  await page.getByRole("checkbox", { name: "Production change approval", exact: true }).click();
   const failure = page.getByRole("alert").filter({ hasText: "The period check could not be completed" });
   await expect(failure).toBeVisible();
-  const selected = page.getByLabel("Selected evidence items");
+  const selected = page.getByLabel("Selected items");
   await expect(selected.getByText("Period check failed")).toBeVisible();
   await expect(selected.getByText("Checking period")).toHaveCount(0);
   await expect(candidate).toBeVisible();

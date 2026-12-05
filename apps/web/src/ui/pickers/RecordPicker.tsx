@@ -111,7 +111,9 @@ export function RecordPicker({
   useEffect(() => setDraft(search), [search]);
   const noun = label.toLowerCase();
   const atLimit = count >= limit;
-  const unselected = records.filter((record) => !selectedKeys.has(record.key));
+  // A row the server is still confirming reads as ticked, so a tick never seems to be lost.
+  const isChosen = (key: string) => selectedKeys.has(key) || (pendingKeys?.has(key) ?? false);
+  const unselected = records.filter((record) => !isChosen(record.key));
   const shownSelected = records.length - unselected.length;
   const allShown = records.length > 0 && unselected.length === 0;
   const roomLeft = Math.max(limit - count, 0);
@@ -123,13 +125,12 @@ export function RecordPicker({
       key: "title",
       header: "Record",
       renderCell: (record) => {
-        const checked = selectedKeys.has(record.key);
+        const checked = isChosen(record.key);
         return (
           <CheckboxInput
             label={record.title}
             description={[record.kind, record.reference].filter(Boolean).join(" · ")}
             value={checked}
-            isLoading={pendingKeys?.has(record.key) ?? false}
             isDisabled={isDisabled || (!checked && atLimit)}
             disabledMessage={!checked && atLimit ? limitReason(limit) : undefined}
             onChange={(next) => onToggle(record, next)}
@@ -200,7 +201,7 @@ export function RecordPicker({
             disabledMessage={!allShown && !allFit ? limitReason(limit) : undefined}
             onChange={(checked) => {
               if (checked && !allShown) onToggleAll(unselected, true);
-              else onToggleAll(records.filter((record) => selectedKeys.has(record.key)), false);
+              else onToggleAll(records.filter((record) => isChosen(record.key)), false);
             }}
           />
           <Table data={[...records]} columns={columns} idKey="key" density="compact" verticalAlign="top" />

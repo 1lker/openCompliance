@@ -240,7 +240,7 @@ test("keeps a filtered register to the controls that match after a revision or a
   await form.getByLabel("Objective").fill(handWritten.objective);
   await form.getByLabel("Scope").fill(handWritten.scope);
   await form.getByRole("combobox", { name: "Control owner" }).click();
-  await page.getByRole("option", { name: `${operator.memberId} · Operator`, exact: true }).click();
+  await page.getByRole("option", { name: new RegExp(`^${operator.memberId}`) }).click();
   await form.getByLabel("Next review date").fill(handWritten.nextReviewOn);
   await form.getByRole("button", { name: "Save control" }).click();
   await expect(notifications(page).getByText("Control saved.")).toBeVisible();

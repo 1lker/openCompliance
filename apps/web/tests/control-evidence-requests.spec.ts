@@ -72,12 +72,13 @@ async function fillRequest(page: Page, panel: Locator) {
   await request.press("Enter");
   const form = page.getByRole("dialog", { name: "Request evidence", exact: true });
   await expect(form).toBeVisible();
-  await form.getByRole("combobox", { name: /^Assignee\b/ }).click();
-  const option = page.getByRole("option", { name: `${assignee.memberId} · Operator`, exact: true });
+  const assigneeField = form.getByRole("combobox", { name: /^Assignee\b/ });
+  await assigneeField.click();
+  const option = page.getByRole("option", { name: new RegExp(`^${assignee.memberId}`) });
   await expect(option).toBeVisible();
-  await page.getByLabel("Filter operator members").press("ArrowDown");
-  await expect(option).toBeFocused();
+  await assigneeField.press("ArrowDown");
   await page.keyboard.press("Enter");
+  await expect(assigneeField).toHaveValue(assignee.memberId);
   await form.getByLabel("Evidence requested").fill(`  ${open.prompt}  `);
   await form.getByLabel("Due date (UTC)").fill(open.dueOn);
   return form;
@@ -346,7 +347,7 @@ async function fillFollowUp(page: Page, panel: Locator, dueOn: string) {
   await review.getByRole("radio", { name: "Accept and request follow-up", exact: true }).check();
   await review.getByLabel("Review reason").fill(followUpReason);
   await review.getByRole("combobox", { name: /^Assignee\b/ }).click();
-  await page.getByRole("option", { name: `${requester.memberId} · Operator`, exact: true }).click();
+  await page.getByRole("option", { name: new RegExp(`^${requester.memberId}`) }).click();
   await review.getByLabel("Evidence requested").fill(child.prompt);
   await review.getByLabel("Due date (UTC)").fill(dueOn);
   return review;
