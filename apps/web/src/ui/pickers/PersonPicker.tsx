@@ -90,7 +90,8 @@ function matches(person: PickerPerson, query: string): boolean {
 
 /**
  * Marks the option that holds a person who cannot be chosen as disabled where assistive technology reads it, and
- * keeps a press on it from choosing anyone or clearing the search. The Astryx list draws the option itself.
+ * keeps a press on it from choosing anyone, clearing the search or taking focus out of the search box. The Astryx
+ * list draws the option itself, and its option takes focus on a press unless the press is held back.
  */
 function UnavailablePerson({ children }: { children: ReactNode }) {
   const mark = useRef<HTMLDivElement>(null);
@@ -101,11 +102,14 @@ function UnavailablePerson({ children }: { children: ReactNode }) {
       event.stopPropagation();
       event.preventDefault();
     };
+    const keepFocus = (event: Event) => event.preventDefault();
     option.setAttribute("aria-disabled", "true");
     option.addEventListener("click", keep, true);
+    option.addEventListener("mousedown", keepFocus, true);
     return () => {
       option.removeAttribute("aria-disabled");
       option.removeEventListener("click", keep, true);
+      option.removeEventListener("mousedown", keepFocus, true);
     };
   }, []);
   return <div ref={mark}>{children}</div>;
@@ -137,6 +141,8 @@ export function PersonPicker(props: PersonPickerProps) {
   const [hasMore, setHasMore] = useState(false);
   // Chosen members the field asked the server about because it knew no name for them.
   const [lookedUp, setLookedUp] = useState<ReadonlySet<string>>(() => new Set());
+  // The chosen member whose lookup failed: their name is not known, which is not the same as no such member.
+  const [lookupFailed, setLookupFailed] = useState("");
   const returned = useRef<Set<string>>(new Set());
   const input = useRef<HTMLInputElement>(null);
   const menu = useRef<BaseTypeaheadHandle>(null);
@@ -154,6 +160,7 @@ export function PersonPicker(props: PersonPickerProps) {
     returned.current = new Set();
     setNames(new Map());
     setLookedUp(new Set());
+    setLookupFailed("");
     setLoadError(false);
     setNobody(false);
     setHasMore(false);
@@ -232,7 +239,11 @@ export function PersonPicker(props: PersonPickerProps) {
           return [];
         }
         setLoadError(true);
-        return [];
+        if (search === "") return [];
+        // A failed search leaves the list closed: the banner under the field is the one place that says so and
+        // offers Retry. An empty answer would open the list over it.
+        menu.current?.close();
+        throw failure;
       }
     };
     return {
@@ -251,7 +262,9 @@ export function PersonPicker(props: PersonPickerProps) {
   // A field that opens with someone chosen names them before anyone opens the list.
   useEffect(() => {
     const current = latest.current;
-    if (value === "" || nameKnown || lookedUp.has(value) || !current.access || !current.role) return undefined;
+    if (value === "" || nameKnown || lookedUp.has(value) || lookupFailed === value || !current.access || !current.role) {
+      return undefined;
+    }
     const controller = new AbortController();
     const done = () => setLookedUp((previous) => new Set(previous).add(value));
     void listAssignmentMembers({
@@ -279,11 +292,11 @@ export function PersonPicker(props: PersonPickerProps) {
           latest.current.onAuthFailure?.(failure);
           return;
         }
-        done();
+        setLookupFailed(value);
       },
     );
     return () => controller.abort();
-  }, [lookedUp, nameKnown, scopeKey, value]);
+  }, [lookedUp, lookupFailed, nameKnown, scopeKey, value]);
 
   const selected: PersonItem | null = value === ""
     ? null
@@ -294,6 +307,7 @@ export function PersonPicker(props: PersonPickerProps) {
         : null;
   const roleNoun = role ? roleLabels[role].toLowerCase() : "person";
   const failure = "People could not be loaded.";
+  const failed = loadError || (value !== "" && !nameKnown && lookupFailed === value);
   const fieldStatus: TypeaheadStatus | undefined = nobody && !loadError
     ? { type: "warning", message: `No ${roleNoun} members in this workspace yet. Add one in Members.` }
     : status;
@@ -348,7 +362,7 @@ export function PersonPicker(props: PersonPickerProps) {
           return reason ? <UnavailablePerson>{option}</UnavailablePerson> : option;
         }}
       />
-      {loadError && (
+      {failed && (
         <Banner
           status="error"
           role="alert"
@@ -359,6 +373,9 @@ export function PersonPicker(props: PersonPickerProps) {
               variant="secondary"
               isDisabled={isDisabled}
               onClick={() => {
+                // A failed lookup of the chosen person is read again; a failed list is opened again.
+                setLookupFailed("");
+                if (!loadError) return;
                 input.current?.focus();
                 menu.current?.open();
               }}
