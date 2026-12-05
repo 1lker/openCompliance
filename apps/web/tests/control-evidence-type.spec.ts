@@ -424,3 +424,98 @@ test("keeps the review filter from My work through a revision, an evidence type 
   await expect(table.getByRole("button", { name: recurring.title })).toHaveCount(0);
   await expect(page.getByRole("region", { name: recurring.title, exact: true })).toBeVisible();
 });
+
+type Write = "created" | "replayed" | "outdated" | "missing";
+
+/**
+ * The register under the review filter with one overdue control, as the API serves it: the list and the
+ * history read the server's current revision, and a save is answered as `write` says. In every case the
+ * save leaves the control at its next revision, which a `review` date in the past keeps overdue.
+ */
+async function routeOverdueControl(page: Page) {
+  await mockSession(page);
+  const overdue: Control = { ...recurring, nextReviewOn: "2026-11-20" };
+  const server = { current: overdue, write: "created" as Write, listFails: false, historyReads: 0 };
+  await page.route("**/api/workspace/members?*", (route) => route.fulfill({ json: { access: operator, memberIds: [operator.memberId], nextAfter: null } }));
+  await page.route(controlsPath, (route) => {
+    if (route.request().method() !== "GET") return route.fallback();
+    if (server.listFails) return route.fulfill({ status: 500, json: { error: "unavailable" } });
+    const review = new URL(route.request().url()).searchParams.get("review");
+    const controls = review === "overdue" ? [server.current].filter((control) => control.nextReviewOn < "2026-12-01") : all;
+    return route.fulfill({ json: { access: operator, controls, nextBefore: null } });
+  });
+  await page.route("**/api/controls/3/revisions*", (route) => {
+    if (route.request().method() === "GET") {
+      server.historyReads += 1;
+      return route.fulfill({ json: { access: operator, revisions: [server.current], nextBefore: null } });
+    }
+    const { requestId: _requestId, workspaceId: _workspaceId, memberId: _memberId, expectedRevision, ...definition } = route.request().postDataJSON() as components["schemas"]["ReviseControl"];
+    server.current = { ...overdue, ...definition, revision: expectedRevision + 1 };
+    const body = { access: operator, control: server.current };
+    switch (server.write) {
+      case "created": return route.fulfill({ status: 201, json: body });
+      case "replayed": return route.fulfill({ status: 200, json: body });
+      case "outdated": return route.fulfill({ status: 409, json: { error: "revision_changed" } });
+      case "missing": return route.fulfill({ status: 404, json: { error: "not_found" } });
+    }
+  });
+  await page.goto("/controls?owner=priya-shah&review=overdue");
+  const table = page.getByRole("table", { name: "Control definitions" });
+  await expect(table.getByRole("button", { name: recurring.title })).toBeVisible();
+  await table.getByRole("button", { name: recurring.title }).click();
+  const detail = page.getByRole("region", { name: recurring.title, exact: true });
+  await detail.getByRole("button", { name: "Edit control", exact: true }).click();
+  const form = page.getByRole("dialog", { name: "Edit control definition" });
+  await form.getByLabel("Objective").fill("Review production access every quarter, with the access list attached.");
+  return { server, table, form };
+}
+
+test("keeps an overdue control listed when its save is answered again from an earlier try", async ({ page }) => {
+  const { server, table, form } = await routeOverdueControl(page);
+  server.write = "replayed";
+  await form.getByRole("button", { name: "Save revision" }).click();
+  await expect(form).toHaveCount(0);
+  await expect(page.getByText("1 control", { exact: true })).toBeVisible();
+  await expect(table.getByRole("button", { name: recurring.title })).toBeVisible();
+});
+
+test("keeps an overdue control listed after its newer revision is loaded over a draft", async ({ page }) => {
+  const { server, table, form } = await routeOverdueControl(page);
+  server.write = "outdated";
+  await form.getByRole("button", { name: "Save revision" }).click();
+  await form.getByRole("button", { name: "Load latest revision" }).click();
+  await expect.poll(() => server.historyReads).toBeGreaterThan(0);
+  await form.getByRole("button", { name: "Cancel" }).click();
+  await expect(form).toHaveCount(0);
+  await expect(page.getByText("1 control", { exact: true })).toBeVisible();
+  await expect(table.getByRole("button", { name: recurring.title })).toBeVisible();
+});
+
+test("keeps an overdue control listed when a save is refused as missing but its latest revision reads", async ({ page }) => {
+  const { server, table, form } = await routeOverdueControl(page);
+  server.write = "missing";
+  await form.getByRole("button", { name: "Save revision" }).click();
+  await expect.poll(() => server.historyReads).toBeGreaterThan(0);
+  await form.getByRole("button", { name: "Cancel" }).click();
+  await expect(form).toHaveCount(0);
+  await expect(page.getByText("1 control", { exact: true })).toBeVisible();
+  await expect(table.getByRole("button", { name: recurring.title })).toBeVisible();
+});
+
+test("keeps the list under a refresh warning when it cannot be read again after a save, and drops what no longer matches on Retry", async ({ page }) => {
+  const { server, table, form } = await routeOverdueControl(page);
+  // The save completes the review, so once the list can be read again the control leaves it.
+  await form.getByLabel("Next review date").fill("2027-03-01");
+  server.listFails = true;
+  await form.getByRole("button", { name: "Save revision" }).click();
+  await expect(form).toHaveCount(0);
+  const stale = page.getByRole("status").filter({ hasText: "loaded at" });
+  await expect(stale).toBeVisible();
+  await expect(table.getByRole("button", { name: recurring.title })).toBeVisible();
+
+  server.listFails = false;
+  await stale.getByRole("button", { name: "Retry", exact: true }).click();
+  await expect(stale).toHaveCount(0);
+  await expect(table.getByRole("button", { name: recurring.title })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: recurring.title, exact: true })).toBeVisible();
+});
