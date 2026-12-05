@@ -229,9 +229,9 @@ test("keeps the loaded risks under the failure banner and retries the older page
 
   await page.getByRole("button", { name: "Load older risks", exact: true }).click();
   const failure = page.getByRole("alert").filter({ hasText: "Could not load older risks." });
-  await expect(failure).toBeVisible({ timeout: 20_000 });
+  await expect(failure).toBeVisible();
   await expect(risks).toContainText(restoreRisk.title);
-  expect(olderReads).toBeGreaterThan(1);
+  expect(olderReads).toBe(1);
 
   olderAvailable = true;
   await page.getByRole("button", { name: "Retry loading risks", exact: true }).click();

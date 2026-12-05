@@ -428,7 +428,7 @@ for (const [route, refuse] of [
       await drawer(page).getByLabel("Reason").fill("Not ours.");
       await drawer(page).getByRole("button", { name: "Mark out of scope" }).click();
     }
-    await expect(page.getByRole("heading", { name: "GitHub access unavailable" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 2, name: "Workspace access unavailable" })).toBeVisible();
     await expect(repositoriesRegion(page)).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Record pull request" })).toHaveCount(0);
   });
