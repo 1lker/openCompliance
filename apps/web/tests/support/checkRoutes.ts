@@ -21,12 +21,11 @@ export function checkSummaryPage(body: ChecksBody, requestUrl: string) {
   const params = new URL(requestUrl).searchParams;
   const limit = Number(params.get("limit") ?? MOCK_PAGE_SIZE);
   const search = params.get("search")?.trim().toLowerCase();
+  const results = params.get("result")?.split(",");
   const afterId = params.get("afterId");
-  const matching = search
-    ? body.checks.filter((check) => [check.title, check.repository].some(
-      (text) => typeof text === "string" && text.toLowerCase().includes(search),
-    ))
-    : body.checks;
+  const matching = body.checks.filter((check) => (!search || [check.title, check.repository, check.id].some(
+    (text) => typeof text === "string" && text.toLowerCase().includes(search),
+  )) && (!results || results.includes(String(check.status))));
   const start = afterId === null ? 0 : matching.findIndex((check) => check.id === afterId) + 1;
   const checks = matching.slice(start, start + limit);
   const last = checks.at(-1);

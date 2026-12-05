@@ -51,7 +51,6 @@ import { posix } from "node:path";
  * a wrapper in src/ui instead. Nothing here stops an added line, so a diff that adds one is refused.
  */
 const moduleCss = {
-  "src/assignment-members/assignment-members.css": ["src/assignment-members/AssignmentMemberSelector.tsx"],
   "src/audit-engagements/audit-engagements.css": ["src/AuditEngagements.tsx"],
   "src/auditor-review/auditor-review.css": ["src/auditor-review/AuditorReview.tsx"],
   "src/check-drafts/check-drafts.css": ["src/check-drafts/FollowUpDraft.tsx"],

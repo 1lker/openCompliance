@@ -3794,8 +3794,12 @@ export interface components {
             revisionDigest: string;
             title: string;
         };
-        /** @description A member offered in the picker, by display name (empty when the member has not set one). */
+        /**
+         * @description A member offered in the picker, by display name (empty when the member has not set one), with the
+         *     contact email that tells two members of the same name apart.
+         */
         AssignmentMember: {
+            contactEmail: string | null;
             displayName: string;
             memberId: string;
             role: components["schemas"]["Role"];
@@ -7317,7 +7321,7 @@ export interface components {
         MemberPage: {
             access: components["schemas"]["Member"];
             memberIds: string[];
-            /** @description The same members in the same order, with their display names. */
+            /** @description The same members in the same order, with their display names and contact emails. */
             members: components["schemas"]["AssignmentMember"][];
             nextAfter: string | null;
         };
@@ -12046,8 +12050,10 @@ export interface operations {
             query?: {
                 /** @description Page size from 1 to 100. Defaults to 25. */
                 limit?: number;
-                /** @description Text the check title or repository contains, ignoring case and surrounding whitespace */
+                /** @description Text the check title, repository or identifier contains, ignoring case and surrounding whitespace */
                 search?: string;
+                /** @description Comma-separated check results to keep: passed, failed, insufficient_evidence, not_applicable. Absent keeps every result. */
+                result?: string;
                 /** @description Copy checkedAt verbatim from nextCursor. Requires afterId. */
                 afterCheckedAt?: string;
                 /** @description Copy id from nextCursor. Requires afterCheckedAt. */
@@ -12068,7 +12074,7 @@ export interface operations {
                     "application/json": components["schemas"]["CheckSummaries"];
                 };
             };
-            /** @description Invalid page size or exclusive cursor */
+            /** @description Invalid page size, result or exclusive cursor */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -28482,7 +28488,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Up to 30 members of the active operator workspace with their display names and role, in ascending member ID order */
+            /** @description Up to 30 members of the active operator workspace with their display names, role and contact email, in ascending member ID order */
             200: {
                 headers: {
                     [name: string]: unknown;
