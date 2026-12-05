@@ -232,12 +232,9 @@ export function buildTimelineFromHistory(
           ? "Remediation opened and owner assigned"
           : "Remediation owner assigned",
         actor: item.actor,
-        owner: item.owner,
+        owner: isLatestAssignmentWithRemovedOwner && item.owner ? { ...item.owner, active: false } : item.owner,
         currentOwnerRemoved: isLatestAssignmentWithRemovedOwner,
         taskId: item.taskId,
-        detail: isLatestAssignmentWithRemovedOwner
-          ? "This operator was subsequently removed from the workspace. Assignment history remains preserved."
-          : undefined,
       });
     } else {
       const matchesAttachedProof = proof && proof.checkId === item.proofCheckId && proof.runId === item.proofRunId;
