@@ -24,6 +24,7 @@ import { CoverageText } from "../ui/status/CoverageText";
 import PolicyStatus, { InForceNote } from "../policies/PolicyStatus";
 import "./framework-packs.css";
 import { useActionToast } from "../ui/feedback";
+import { Mark } from "../ui/marks/Mark";
 import { workspaceHref } from "../routes/paths";
 
 type Filter = "all" | "no_control" | "mapped";
@@ -206,7 +207,7 @@ export default function GapView({ access, pack, requirement, onNavigateSearch, o
       <HStack as="header" gap={3} wrap="wrap" hAlign="between" vAlign="center" className="framework-strip">
         <VStack gap={2}>
           <HStack gap={3} wrap="wrap" vAlign="center">
-            <Heading level={2}>{view.pack.name}</Heading>
+            <Mark kind="framework" id={view.pack.framework} size="lg"><Heading level={2}>{view.pack.name}</Heading></Mark>
             <OriginLabel pack={view.pack} />
           </HStack>
           <MetadataList orientation="horizontal" aria-label="Framework summary">
