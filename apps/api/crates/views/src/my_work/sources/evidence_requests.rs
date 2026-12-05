@@ -1,14 +1,15 @@
 use super::super::{Source, WorkAction, WorkKind};
 use crate::control_register::evidence_requests::{
-    PINNED_REQUEST_JOINS, REQUEST_AWAITING_SUBMISSION, pinned_request_fields, roles,
+    PINNED_REQUEST_JOINS, REQUEST_AWAITING_SUBMISSION, pinned_request_fields,
 };
+use crate::{access::Role, route_guard::ASSIGNED_WORK};
 
 /// Evidence requests assigned to the member that wait for their submission (none yet, or the
 /// reviewer returned the latest), governed by the due date.
 pub(super) const SOURCE: Source = Source {
     kind: WorkKind::EvidenceRequest,
     action: WorkAction::UploadEvidence,
-    roles: roles::ASSIGNABLE_ROLES,
+    asks: ASSIGNED_WORK.or(&[Role::Participant]),
     grouped: false,
     items,
 };

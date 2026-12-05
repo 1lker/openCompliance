@@ -676,6 +676,64 @@ async fn a_submitter_reviews_their_own_submission_only_when_no_other_operator_co
 
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_lone_compliance_manager_reviews_their_own_submission_beside_members_who_cannot_review() {
+    let fixture = Fixture::new().await;
+    let manager = fixture.member("alice", Role::Operator).await;
+    for (member, preset) in [
+        ("bob", "contributor"),
+        ("omar", "control_owner"),
+        ("ada", "administrator"),
+    ] {
+        fixture.member(member, Role::Operator).await;
+        sqlx::query(
+            "UPDATE workspace_members SET presets = ARRAY[$3::member_preset]
+             WHERE workspace_id = $1 AND member_id = $2",
+        )
+        .bind(&fixture.workspace)
+        .bind(member)
+        .bind(preset)
+        .execute(&fixture.pool)
+        .await
+        .unwrap();
+    }
+    let control = fixture.control(&manager, "alice").await;
+    let requests = format!("{CONTROLS}/{control}/evidence-requests");
+    let (status, asked) = call(
+        &fixture.app,
+        &requests,
+        Some(&manager),
+        Some(fixture.ask("alice", "self", "alice")),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{asked}");
+    let detail = format!("{requests}/{}", asked["request"]["id"].as_str().unwrap());
+    let (status, submitted) = call(
+        &fixture.app,
+        &format!("{detail}/submit"),
+        Some(&manager),
+        Some(fixture.submit("alice", "own", record("Backup restore test", "2026-03-10"))),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{submitted}");
+    // No one else may review it, so the manager does, and the review says it is not independent.
+    let (status, reviewed) = call(
+        &fixture.app,
+        &format!("{detail}/review"),
+        Some(&manager),
+        Some(fixture.review(
+            "alice",
+            "self-accept",
+            &submitted,
+            json!({"kind":"accepted","reason":"Restore succeeded."}),
+        )),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{reviewed}");
+    assert_eq!(reviewed["request"]["review"]["independent"], false);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn a_request_whose_assignee_left_is_flagged_and_reassigned_with_a_reason() {
     let fixture = Fixture::new().await;
     let operator = fixture.member("operator", Role::Operator).await;

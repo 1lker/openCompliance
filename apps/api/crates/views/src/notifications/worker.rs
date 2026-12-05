@@ -136,11 +136,12 @@ async fn prepare_page(
         else {
             continue;
         };
-        let member = Member {
-            workspace_id: candidate.workspace_id,
-            member_id: candidate.member_id,
-            role: candidate.role,
-        };
+        let member = Member::new(
+            &candidate.workspace_id,
+            &candidate.member_id,
+            candidate.role,
+            &candidate.presets,
+        );
         let work = my_work::due_work(&mut tx, &member, config.due_soon_days).await?;
         if let Some(message) = Message::digest(work) {
             let key = format!("work_digest:{day}");
@@ -185,7 +186,7 @@ pub async fn prepare_collection_alerts(pool: &PgPool, config: &Config) -> Result
             };
             let key = format!("collection_incomplete:{}", alert.id);
             let before_setup = BeforeSetup::at(&set_up, alert.raised_at);
-            for operator in store::operators(&mut tx, &alert.workspace_id).await? {
+            for operator in store::administrators(&mut tx, &alert.workspace_id).await? {
                 queue_for(
                     &mut tx,
                     config,

@@ -4,7 +4,7 @@ import { ControlApiError, ControlScopeError } from "../controls/transport";
 import { bounded } from "../program-scope/useScopeRecords";
 import {
   addMember, changeRole, deactivateMember, listMembers, reissueCode,
-  type MemberChange, type MemberDirectory, type MemberRole, type MemberRow, type NewMember,
+  type MemberChange, type MemberDirectory, type MemberPreset, type MemberRole, type MemberRow, type NewMember,
 } from "./transport";
 
 export type MembersStatus = "loading" | "ready" | "error" | "unavailable";
@@ -15,7 +15,7 @@ export const MEMBER_CHANGED = "member_changed";
 
 const refusals: Record<string, string> = {
   member_exists: "This member ID is already in use in this workspace.",
-  last_operator: "The workspace needs at least one operator. Make another member an operator first.",
+  last_operator: "The workspace needs at least one administrator. Give another operator the Administrator preset first.",
   role_unchanged: "This member already has that role.",
   identity_linked: "This identity or member is already linked.",
   sign_in_method_unavailable: "Sign-in codes are not used in this workspace.",
@@ -113,8 +113,9 @@ export function useMembers(access: WorkspaceAccess, onAccessChange: (error?: Api
       (signal, requestId) => addMember(access, input, requestId, signal)),
     reissue: (memberId: string) => mutate(JSON.stringify(["code", memberId]),
       (signal, requestId) => reissueCode(access, memberId, requestId, signal)),
-    changeRole: (memberId: string, role: MemberRole) => mutate(JSON.stringify(["role", memberId, role]),
-      (signal, requestId) => changeRole(access, memberId, role, requestId, signal)),
+    changeRole: (memberId: string, role: MemberRole, presets: readonly MemberPreset[] = []) =>
+      mutate(JSON.stringify(["role", memberId, role, presets]),
+        (signal, requestId) => changeRole(access, memberId, role, presets, requestId, signal)),
     deactivate: (memberId: string) => mutate(JSON.stringify(["deactivate", memberId]),
       (signal, requestId) => deactivateMember(access, memberId, requestId, signal)),
   };

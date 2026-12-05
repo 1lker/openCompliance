@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { Overview, WorkspaceAccess } from "../src/api";
-import type { MyWork, WorkGroup } from "../src/my-work/transport";
+import type { MyWork, WorkGroup, WorkKind } from "../src/my-work/transport";
 import { routeChecks } from "./support/checkRoutes";
 
 const operator: WorkspaceAccess = { workspaceId: "northwind", memberId: "priya-shah", role: "operator" };
@@ -14,12 +14,20 @@ const roleLists = { reviewer: "/audit-engagements", tester: "/external-findings"
 const roleListLabels = { reviewer: "Audit engagements", tester: "External findings", participant: "Assigned policies" } as const;
 
 const emptyGroup: WorkGroup = { total: 0, items: [], nextCursor: null };
+/** The kinds of work the API asks each role for; an internal member here holds every preset. */
+const askedOf: Record<WorkspaceAccess["role"], WorkKind[]> = {
+  operator: ["control_review", "evidence_request", "remediation_task", "expired_exception", "vendor_review", "vendor_certificate", "failed_check", "insufficient_evidence", "policy_approval", "control_owner", "risk_owner", "connector_attention"],
+  reviewer: ["exception_decision", "engagement"],
+  tester: ["finding"],
+  participant: ["evidence_request", "policy_acknowledgement"],
+};
 
 function emptyQueue(access: WorkspaceAccess): MyWork {
   return {
     access,
     asOf: "2026-12-03T09:15:00Z",
     dueSoonDays: 7,
+    asked: askedOf[access.role],
     groups: { overdue: emptyGroup, dueSoon: emptyGroup, upcoming: emptyGroup, waiting: emptyGroup, noDate: emptyGroup },
   };
 }

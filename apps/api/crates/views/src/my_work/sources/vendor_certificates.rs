@@ -1,6 +1,6 @@
 use super::super::{Source, WorkAction, WorkKind};
 use crate::{
-    access::Role,
+    route_guard::MANAGE_PROGRAM,
     vendors::attention::{LATEST_CERTIFICATE, certificate_due_on},
 };
 
@@ -9,7 +9,7 @@ use crate::{
 pub(super) const SOURCE: Source = Source {
     kind: WorkKind::VendorCertificate,
     action: WorkAction::RecordVendorReview,
-    roles: &[Role::Operator],
+    asks: MANAGE_PROGRAM,
     grouped: false,
     items,
 };

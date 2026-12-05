@@ -1,15 +1,15 @@
 use super::super::{Source, WorkAction, WorkKind};
 use crate::{
-    access::Role,
     check_review::exceptions::{EXCEPTION_STATE, of_subject},
     remediation_tasks::store::{TASK_OPEN, follows_check},
+    route_guard::MANAGE_PROGRAM,
 };
 
 /// Checks whose latest result failed and that no one is following yet.
 pub(super) const FAILED: Source = Source {
     kind: WorkKind::FailedCheck,
     action: WorkAction::OpenCheck,
-    roles: &[Role::Operator],
+    asks: MANAGE_PROGRAM,
     grouped: false,
     items: failed,
 };
@@ -18,7 +18,7 @@ pub(super) const FAILED: Source = Source {
 pub(super) const INSUFFICIENT_EVIDENCE: Source = Source {
     kind: WorkKind::InsufficientEvidence,
     action: WorkAction::OpenCheck,
-    roles: &[Role::Operator],
+    asks: MANAGE_PROGRAM,
     grouped: false,
     items: insufficient_evidence,
 };
@@ -33,8 +33,8 @@ fn insufficient_evidence() -> String {
 
 /// Checks of the workspace with the result `status` that are the latest run of their subject (a
 /// connector check's provider, rule and target; a check without a connector record stands alone),
-/// waiting since the day they were checked. Every operator is asked. A check is someone else's
-/// work, by the rules its own screen applies, while:
+/// waiting since the day they were checked. Every member who manages the program is asked. A check
+/// is someone else's work, by the rules its own screen applies, while:
 /// - an open remediation task follows it: the task owner's;
 /// - an exception on its subject waits for a decision a reviewer can still make (`$9` holds those
 ///   that can no longer be decided): the reviewer's;

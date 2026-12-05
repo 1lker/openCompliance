@@ -2,6 +2,7 @@ use super::super::{Source, WorkAction, WorkKind};
 use crate::{
     access::Role,
     control_register::policies::acknowledgements::{ASSIGNMENT_SELECT, IN_FORCE},
+    route_guard::Admits,
 };
 
 /// Policy revisions in force that are assigned to the participant and that they have not
@@ -10,7 +11,7 @@ use crate::{
 pub(super) const SOURCE: Source = Source {
     kind: WorkKind::PolicyAcknowledgement,
     action: WorkAction::AcknowledgePolicy,
-    roles: &[Role::Participant],
+    asks: Admits::external(&[Role::Participant]),
     grouped: false,
     items,
 };

@@ -48,6 +48,9 @@ export function useAuditorReview({
     () => ({ workspaceId, memberId, role }),
     [workspaceId, memberId, role],
   );
+  // The session this review was opened with, presets included: a change of presets alone is a new session.
+  const sessionRef = useRef(access);
+  sessionRef.current = access;
 
   const [state, setState] = useState<ReviewLoadState>(() =>
     confirmed404?.kind === "review" ? { kind: "unavailable" } : { kind: "loading" },
@@ -80,7 +83,7 @@ export function useAuditorReview({
     try {
       const next = await loadSession(AbortSignal.any([scope, AbortSignal.timeout(5_000)]));
       if (scope.aborted) return true;
-      if (!sameSession(expectedAccess, next)) {
+      if (!sameSession(sessionRef.current, next)) {
         onAccessChange();
         return true;
       }

@@ -81,6 +81,7 @@ const myWork: MyWork = {
   access: operator,
   asOf: "2026-12-03T09:15:00Z",
   dueSoonDays: 7,
+  asked: ["control_review", "evidence_request", "remediation_task", "expired_exception", "vendor_review", "vendor_certificate", "failed_check", "insufficient_evidence", "policy_approval", "control_owner", "risk_owner", "connector_attention"],
   groups: {
     overdue: {
       total: 1,

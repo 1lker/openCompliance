@@ -85,6 +85,7 @@ const myWork: MyWork = {
   access: operator,
   asOf: "2026-12-03T09:30:00Z",
   dueSoonDays: 7,
+  asked: ["control_review", "evidence_request", "remediation_task", "expired_exception", "vendor_review", "vendor_certificate", "failed_check", "insufficient_evidence", "policy_approval", "control_owner", "risk_owner", "connector_attention"],
   groups: {
     overdue: group([
       item({
@@ -632,7 +633,8 @@ test("says nothing is waiting, and names what is watched, when the operator's qu
   await page.goto("/");
   const needs = queue(page);
   await expect(needs.getByRole("heading", { level: 3, name: "Nothing is waiting for you" })).toBeVisible();
-  await expect(needs.getByText(/Failed checks, overdue reviews and requests/)).toBeVisible();
+  // The queue names the kinds of work the API says it asks this member for (`asked`), first to last.
+  await expect(needs.getByText(/^Control reviews, .* and connections that need attention appear here\.$/)).toBeVisible();
   await expect(needs.getByRole("table")).toHaveCount(0);
   await expect(needs.getByRole("alert")).toHaveCount(0);
   await expect(needs.getByRole("link", { name: "View all", exact: true })).toBeVisible();

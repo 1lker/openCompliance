@@ -790,10 +790,13 @@ mod tests {
             .execute(&mut *tx)
             .await
             .unwrap();
-        let operator = |workspace: &str| crate::access::Member {
-            workspace_id: workspace.to_owned(),
-            member_id: "operator".to_owned(),
-            role: crate::access::Role::Operator,
+        let operator = |workspace: &str| {
+            crate::access::Member::new(
+                workspace,
+                "operator",
+                crate::access::Role::Operator,
+                &open_compliance_core::capabilities::UNCHANGED_INTERNAL_MEMBER,
+            )
         };
         let operator_a = operator("capture-a");
         let operator_b = operator("capture-b");

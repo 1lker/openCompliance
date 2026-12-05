@@ -15,10 +15,11 @@ use utoipa::ToSchema;
 
 use crate::{
     ApiError, ApiFailure, AppState,
-    access::{self, Member, Role},
+    access::{self, Member},
     check_review::exceptions::undecidable::undecidable_ids,
     config::{DueSoonWindow, setting},
     control_register::{PAGE_SIZE, date_state, invalid},
+    route_guard::Admits,
 };
 use sources::{SOURCES, exception_decisions};
 
@@ -135,8 +136,9 @@ pub struct Source {
     pub kind: WorkKind,
     /// The one action that completes this kind of work.
     pub(crate) action: WorkAction,
-    /// Roles that can be asked to do this kind of work. Members of other roles never see it.
-    pub roles: &'static [Role],
+    /// Who can be asked to do this kind of work, by the permission matrix: the members its action
+    /// admits. A member it does not admit never sees it.
+    pub asks: Admits,
     /// Whether the member's items of this kind in one group are one row with their count: the
     /// same task across many records, which the web opens as the register filtered to them.
     pub(crate) grouped: bool,
@@ -146,7 +148,7 @@ pub struct Source {
     /// `title`, `detail`, `due_on`, `waiting_since`. `due_on` is a deadline; `waiting_since` is the
     /// day the member was asked, for work that has no deadline. A source sets at most one of the
     /// two and returns `NULL::date` for the other. Items that are done or withdrawn are not returned.
-    pub(crate) items: fn() -> String,
+    pub items: fn() -> String,
 }
 
 pub fn configure() -> io::Result<Option<DueSoonWindow>> {
@@ -348,6 +350,9 @@ pub struct MyWork {
     /// Days ahead of today that count as due soon; null when the deployment sets no window.
     #[schema(required = true)]
     due_soon_days: Option<u16>,
+    /// The kinds of work this member can be asked to do, by the permission matrix, in source
+    /// order: what the queue holds once there is work.
+    asked: Vec<WorkKind>,
     groups: WorkGroups,
 }
 
@@ -385,18 +390,19 @@ const ITEM_JSON: &str = "jsonb_build_object('kind',kind,'primaryAction',action,'
     'checkId',check_id,'evidenceRevisionDigest',evidence_revision_digest,'title',title,'detail',detail,
     'dueOn',due_on,'waitingSince',waiting_since,'count',count)";
 
-/// SQL for the queue of one role: every source open to that role, grouped by time state. `$1` is
+/// The sources that ask this member, in source order.
+fn asking(member: &Member) -> impl Iterator<Item = &'static &'static Source> {
+    SOURCES.iter().filter(|source| source.asks.admits(member))
+}
+
+/// SQL for the queue of one member: every source that asks them, grouped by time state. `$1` is
 /// the workspace, `$2` the member, `$3` the number of items to read per group, `$4` the due soon
 /// window in days. `$5` to `$8` continue one group (`$5`) after a position (`$6` date, `$7` kind,
 /// `$8` ID); all four are NULL for the first page of every group. `$9` holds the exception
 /// proposals that can no longer be decided, which are not work. Totals always count the whole
 /// group, a row of a grouped kind once.
-pub fn queue_sql(role: Role, rows: Rows) -> String {
-    let offered = || {
-        SOURCES
-            .iter()
-            .filter(move |source| source.roles.contains(&role))
-    };
+pub fn queue_sql(member: &Member, rows: Rows) -> String {
+    let offered = || asking(member);
     let grouped = offered()
         .filter(|source| source.grouped && rows == Rows::Grouped)
         .map(|source| format!("'{}'", source.kind.as_str()))
@@ -471,7 +477,7 @@ async fn read_queue(
     undecidable: &[i64],
 ) -> Result<Snapshot, sqlx::Error> {
     let cursor = page.and_then(|(_, cursor)| cursor);
-    sqlx::query_as::<_, Snapshot>(&queue_sql(member.role, rows))
+    sqlx::query_as::<_, Snapshot>(&queue_sql(member, rows))
         .bind(&member.workspace_id)
         .bind(&member.member_id)
         .bind((PAGE_SIZE + 1) as i64)
@@ -537,10 +543,10 @@ pub async fn due_work(
     Ok(DueWork::from_groups(snapshot.groups.0))
 }
 
-/// The exception proposals the member's queue reads that a reviewer can no longer decide. A role
-/// asked to decide exceptions looks only at its own proposals to decide. A role asked about
+/// The exception proposals the member's queue reads that a reviewer can no longer decide. A member
+/// asked to decide exceptions looks only at their own proposals to decide. A member asked about
 /// failing checks looks at every pending proposal, because one a reviewer can no longer decide
-/// stops following its check, which is then that role's work again.
+/// stops following its check, which is then that member's work again.
 async fn undecidable_exceptions(
     state: &AppState,
     tx: &mut Transaction<'_, Postgres>,
@@ -549,7 +555,7 @@ async fn undecidable_exceptions(
     let offered = |kind: fn(WorkKind) -> bool| {
         SOURCES
             .iter()
-            .any(|source| kind(source.kind) && member.role_in(source.roles))
+            .any(|source| kind(source.kind) && source.asks.admits(member))
     };
     let candidates = if offered(|kind| matches!(kind, WorkKind::ExceptionDecision)) {
         Some(
@@ -600,10 +606,18 @@ pub async fn list(
     .await
     .map_err(access::unavailable)?;
     tx.commit().await.map_err(access::unavailable)?;
+    // Two sources may ask one member for the same kind of work; the kind is named once.
+    let mut asked: Vec<WorkKind> = Vec::new();
+    for kind in asking(&member).map(|source| source.kind) {
+        if !asked.iter().any(|seen| seen.as_str() == kind.as_str()) {
+            asked.push(kind);
+        }
+    }
     Ok(Json(MyWork {
         access: member,
         as_of: snapshot.as_of,
         due_soon_days,
+        asked,
         groups: snapshot.groups.0.paged(),
     }))
 }

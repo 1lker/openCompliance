@@ -195,6 +195,20 @@ test("a test no control names yet points the operator to the starter control mea
   expect((await scanPage(page)).violations).toEqual([]);
 });
 
+test("a control owner reads a test without links to the screens their presets do not open", async ({ page }) => {
+  const controlOwner = {
+    ...operator, presets: ["control_owner"], capabilities: [{ capability: "contribution", reach: "own_controls" }],
+  } satisfies WorkspaceAccess;
+  await mockCatalog(page, controlOwner);
+  await page.goto("/?view=tests&rule=google-workspace.selected-super-admin-2sv");
+  await expect(page.getByText("Connect Google Workspace to run this test", { exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Open Google Workspace" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Mappings", exact: true }).click();
+  const intended = page.getByRole("region", { name: "Controls that name this test" });
+  await expect(intended.getByText(/Two-step verification for administrators/)).toBeVisible();
+  await expect(intended.getByRole("link", { name: "Open Frameworks" })).toHaveCount(0);
+});
+
 test("an adopted starter control is not offered again, and one revised away from the test is linked", { tag: "@matrix" }, async ({ page }) => {
   const mappings = async (adoption: Adoption) => {
     await page.unrouteAll({ behavior: "wait" });

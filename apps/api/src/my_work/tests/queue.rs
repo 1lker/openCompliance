@@ -1013,3 +1013,32 @@ async fn an_operators_expired_exceptions_are_overdue_work_and_match_overview() {
     assert_eq!(ids(&body["groups"]["overdue"], "expired_exception"), mine);
     assert_eq!(attention["groups"]["expiredExceptions"]["total"], 2);
 }
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn an_empty_queue_names_only_the_kinds_of_work_its_member_can_be_asked_for() {
+    let pool = pool().await;
+    let app = app(&pool, None);
+    let workspace = access::random_token().unwrap();
+    let cara = sign_in(&pool, &app, &workspace, "cara-diaz", Role::Operator).await;
+    let ines = sign_in(&pool, &app, &workspace, "ines-ortega", Role::Reviewer).await;
+    sqlx::query(
+        "UPDATE workspace_members SET presets = ARRAY['contributor']::member_preset[]
+         WHERE workspace_id = $1 AND member_id = 'cara-diaz'",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let (status, body) = call(&app, MY_WORK, Some(&cara), None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(
+        body["asked"],
+        json!(["evidence_request", "remediation_task"])
+    );
+    let (status, body) = call(&app, MY_WORK, Some(&ines), None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let reviewer = access::Member::new(&workspace, "ines-ortega", Role::Reviewer, &[]);
+    assert_eq!(body["asked"], json!(offered_kinds(&reviewer)));
+}

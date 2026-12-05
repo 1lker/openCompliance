@@ -217,7 +217,7 @@ async fn assignment_member_pages_require_current_operator_workspace_and_exact_ro
     assert_eq!(
         first,
         json!({
-            "access":{"workspaceId":workspace,"memberId":"owner-primary","role":"operator"},
+            "access":serde_json::to_value(crate::access::Member::new(&workspace, "owner-primary", Role::Operator, &crate::capabilities::UNCHANGED_INTERNAL_MEMBER)).unwrap(),
             "memberIds":(0..30).map(|n| format!("auditor_{n:02}")).collect::<Vec<_>>(),
             "members":(0..30)
                 .map(|n| json!({"memberId":format!("auditor_{n:02}"),"displayName":"","role":"reviewer","contactEmail":null}))

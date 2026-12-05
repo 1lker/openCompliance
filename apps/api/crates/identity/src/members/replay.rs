@@ -8,7 +8,10 @@ use serde_json::Value;
 use sqlx::PgConnection;
 
 use super::types::MemberError;
-use crate::access::{Member, Role};
+use crate::{
+    access::{Member, Role},
+    capabilities::Preset,
+};
 
 #[derive(Serialize)]
 #[serde(tag = "action", rename_all = "snake_case")]
@@ -18,6 +21,8 @@ pub enum Request<'a> {
         display_name: &'a str,
         contact_email: Option<&'a str>,
         role: Role,
+        #[serde(skip_serializing_if = "<[_]>::is_empty")]
+        presets: &'a [Preset],
         oidc_subject: Option<&'a str>,
     },
     IssueCode {
@@ -26,6 +31,8 @@ pub enum Request<'a> {
     ChangeRole {
         member_id: &'a str,
         role: Role,
+        #[serde(skip_serializing_if = "<[_]>::is_empty")]
+        presets: &'a [Preset],
     },
     Deactivate {
         member_id: &'a str,
