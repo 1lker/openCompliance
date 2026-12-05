@@ -637,7 +637,12 @@ async fn a_phone_enrollment_counts_and_the_other_weak_ones_do_not() {
         ("phone", "phone_number", "ACTIVE", Enrollment::Enrolled),
         ("phone", "phone_number", "INACTIVE", Enrollment::NotEnrolled),
         ("email", "okta_email", "ACTIVE", Enrollment::NotEnrolled),
-        ("password", "okta_password", "ACTIVE", Enrollment::NotEnrolled),
+        (
+            "password",
+            "okta_password",
+            "ACTIVE",
+            Enrollment::NotEnrolled,
+        ),
         (
             "security_question",
             "security_question",
@@ -721,7 +726,11 @@ async fn a_404_from_enrollments_is_never_no_enrollments_without_knowing_the_engi
             Some(SourceError::Unavailable),
             "{label}"
         );
-        assert_eq!(receipt.assessment.outcome, Outcome::InsufficientEvidence, "{label}");
+        assert_eq!(
+            receipt.assessment.outcome,
+            Outcome::InsufficientEvidence,
+            "{label}"
+        );
         assert_ne!(
             account(receipt, AIKO).enrollment,
             Some(Enrollment::NotEnrolled),
