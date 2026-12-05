@@ -186,13 +186,14 @@ test.describe("About", () => {
   });
 });
 
-test("About opens from the participant top bar", async ({ page }) => {
+test("About opens from the participant's account area", async ({ page }) => {
   await page.route("**/api/session", (route) => route.fulfill({ json: participant }));
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
   await page.route(/\/api\/policy-acknowledgements(?:\?|$)/, (route) => route.fulfill({
     json: { access: participant, assignments: [], nextBefore: null },
   }));
   await page.goto("/?view=assigned-policies");
+  if ((page.viewportSize()?.width ?? 1440) < 1024) await page.getByRole("button", { name: "Open navigation", exact: true }).click();
   const opener = page.getByRole("button", { name: "About", exact: true });
   await expect(opener).toBeVisible();
   await openAndCloseAbout(page, opener, "Close");

@@ -56,7 +56,7 @@ test("enters a roster role from the sign-in page and lands on its start screen",
   await expect(chooser.getByRole("button")).toHaveCount(roster.members.length);
   await expect(page.getByLabel("Access code")).toBeVisible();
 
-  const navigation = page.waitForURL(/\/audit-engagements$/);
+  const navigation = page.waitForURL(/\/my-work$/);
   await chooser.getByRole("button", { name: /^Reviewer/ }).click();
   await navigation;
   expect(switched).toEqual([{ memberId: "example-reviewer" }]);
@@ -116,13 +116,13 @@ test("switches role from the account area with keyboard dismissal and focus retu
   expect(switched).toEqual([]);
 
   await trigger.click();
-  const navigation = page.waitForURL(/\/assigned-policies$/);
+  const navigation = page.waitForURL(/\/my-work$/);
   await page.getByRole("menuitemradio", { name: /Marco Alvarez/ }).click();
   await navigation;
   expect(switched).toEqual([{ memberId: "example-participant" }]);
 });
 
-test("a participant entered through the switch can leave from the top bar; a direct participant reads no roster", async ({ page }) => {
+test("a participant entered through the switch can leave from the account area; a direct participant reads no roster", async ({ page }) => {
   const participant = { workspaceId, memberId: "example-participant", role: "participant" } satisfies WorkspaceAccess;
   let access: WorkspaceAccess | undefined = participant;
   const rosterReads: string[] = [];
@@ -136,6 +136,8 @@ test("a participant entered through the switch can leave from the top bar; a dir
   await page.route("**/api/example/roster", (route) => route.fulfill({ json: roster }));
   await page.route(/\/api\/policy-acknowledgements(?:\?|$)/, (route) =>
     route.fulfill({ json: { access, assignments: [], nextBefore: null } }));
+  await page.route("**/api/my-work", (route) => route.fulfill({ json: { access, asOf: "2026-12-03T09:15:00Z", dueSoonDays: 7,
+    groups: Object.fromEntries(["overdue", "dueSoon", "upcoming", "waiting", "noDate"].map((key) => [key, { total: 0, items: [], nextCursor: null }])) } }));
   const switched: unknown[] = [];
   await page.route("**/api/example/session", (route) => {
     switched.push(route.request().postDataJSON());
@@ -144,8 +146,9 @@ test("a participant entered through the switch can leave from the top bar; a dir
 
   await page.goto("/?view=assigned-policies");
   await expect(page.getByRole("heading", { name: "Assigned policies", exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Appearance" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Switch role" })).toHaveCount(0);
+  const directArea = await accountArea(page);
+  await expect(directArea.getByRole("button", { name: "Appearance" })).toBeVisible();
+  await expect(directArea.getByRole("button", { name: "Switch role" })).toHaveCount(0);
   expect(rosterReads).toEqual([]);
 
   access = undefined;
@@ -153,13 +156,14 @@ test("a participant entered through the switch can leave from the top bar; a dir
   const enter = page.getByRole("region", { name: "Example workspace" }).getByRole("button", { name: /^Participant/ });
   await expect(enter).toBeEnabled();
   access = participant;
-  const arrival = page.waitForURL(/\/assigned-policies$/);
+  const arrival = page.waitForURL(/\/my-work$/);
   await enter.click();
   await arrival;
-  await expect(page.getByText("Example workspace", { exact: true })).toBeVisible();
-  await expect(page.getByRole("main").getByText("Marco Alvarez", { exact: true })).toBeVisible();
+  const area = await accountArea(page);
+  await expect(area.getByText("Example workspace", { exact: true })).toBeVisible();
+  await expect(area.locator(".workspace-identity-name")).toHaveText("Marco Alvarez");
   await expect(page.getByText(participant.memberId)).toHaveCount(0);
-  const trigger = page.getByRole("button", { name: "Switch role" });
+  const trigger = area.getByRole("button", { name: "Switch role" });
   await trigger.click();
   await expect(page.getByRole("menuitemradio", { checked: true })).toContainText("Marco Alvarez");
   access = operator;

@@ -124,25 +124,27 @@ test("leaves a screen whose code is still loading for the address the user opens
 test("moves back and forward across routes without reloading the workspace", async ({ page }) => {
   await mockSession(page, () => reviewer);
   await mockChecks(page, reviewer);
+  await page.route("**/api/my-work", (route) => route.fulfill({ json: { access: reviewer, asOf: "2026-12-03T09:15:00Z", dueSoonDays: 7,
+    groups: Object.fromEntries(["overdue", "dueSoon", "upcoming", "waiting", "noDate"].map((key) => [key, { total: 0, items: [], nextCursor: null }])) } }));
   let documentLoads = 0;
   page.on("load", () => {
     documentLoads += 1;
   });
-  await page.goto("/");
+  await page.goto("/overview");
   await expect(pageHeading(page, "Overview")).toBeVisible();
 
   await (await openNavigation(page)).getByRole("link", { name: "Evidence", exact: true }).click();
   await expect(page).toHaveURL("/evidence");
   await expect(pageHeading(page, "Evidence")).toBeVisible();
-  await (await openNavigation(page)).getByRole("link", { name: "Roadmap", exact: true }).click();
-  await expect(page).toHaveURL("/roadmap");
-  await expect(pageHeading(page, "Roadmap")).toBeVisible();
+  await (await openNavigation(page)).getByRole("link", { name: "My work", exact: true }).click();
+  await expect(page).toHaveURL("/my-work");
+  await expect(pageHeading(page, "My work")).toBeVisible();
 
   await page.goBack();
   await expect(page).toHaveURL("/evidence");
   await expect(pageHeading(page, "Evidence")).toBeVisible();
   await page.goBack();
-  await expect(page).toHaveURL("/");
+  await expect(page).toHaveURL("/overview");
   await expect(pageHeading(page, "Overview")).toBeVisible();
   await page.goForward();
   await expect(page).toHaveURL("/evidence");
@@ -161,7 +163,7 @@ test("shows the shared denied state when a role opens a route it cannot use", as
   for (const path of ["/risk-register", "/controls", "/github"]) {
     await page.goto(path);
     await expect(page.getByRole("heading", { name: "View unavailable", exact: true })).toBeVisible();
-    await expect(page.getByRole("link", { name: "Back to overview", exact: true })).toHaveAttribute("href", "/");
+    await expect(page.getByRole("link", { name: "Go to My work", exact: true })).toHaveAttribute("href", "/my-work");
   }
   expect(riskReads).toBe(0);
 });

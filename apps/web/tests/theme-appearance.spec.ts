@@ -896,7 +896,7 @@ test("keeps Appearance popover strictly within short viewports and keeps Amber k
   const baseWidth = page.viewportSize()?.width ?? 1440;
 
   if (baseWidth === 360) {
-    // 1. 360x560 Sign-in (placement="below") + public TopNav + signed-in mobile drawer (operator & tester)
+    // 1. 360x560 Sign-in (placement="below") + public mobile drawer + signed-in mobile drawer (operator & tester)
     await page.setViewportSize({ width: 360, height: 560 });
     activeAccess = null;
     await page.goto("/");
@@ -907,10 +907,14 @@ test("keeps Appearance popover strictly within short viewports and keeps Amber k
     );
 
     await page.goto("/?view=roadmap");
+    await page.getByRole("button", { name: "Open navigation", exact: true }).click();
+    const publicDrawer = page.getByRole("dialog", { name: "Navigation", exact: true });
+    await expect(publicDrawer).toBeVisible();
     await verifyTriggerOnShortViewport(
-      page.getByRole("button", { name: "Appearance", exact: true }),
-      "360x560 public topnav",
+      publicDrawer.getByRole("button", { name: "Appearance", exact: true }),
+      "360x560 public drawer",
     );
+    await page.keyboard.press("Escape");
 
     activeAccess = operatorAccess;
     await page.goto("/");
@@ -966,10 +970,14 @@ test("keeps Appearance popover strictly within short viewports and keeps Amber k
     await page.goto("/?view=roadmap");
     await page.addStyleTag({ content: "html { font-size: 200% !important; }" });
     await expectNoHorizontalOverflow(page);
+    await page.getByRole("button", { name: "Open navigation", exact: true }).click();
+    const narrowPublicDrawer = page.getByRole("dialog", { name: "Navigation", exact: true });
+    await expect(narrowPublicDrawer).toBeVisible();
     await verifyTriggerOnShortViewport(
-      page.getByRole("button", { name: "Appearance", exact: true }),
-      "320x568 200% roadmap",
+      narrowPublicDrawer.getByRole("button", { name: "Appearance", exact: true }),
+      "320x568 200% roadmap drawer",
     );
+    await page.keyboard.press("Escape");
 
     activeAccess = operatorAccess;
     await page.goto("/");
