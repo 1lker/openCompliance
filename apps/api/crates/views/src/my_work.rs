@@ -22,14 +22,14 @@ use crate::{
 };
 use sources::{SOURCES, exception_decisions};
 
-mod sources;
+pub mod sources;
 
 const DUE_SOON_SETTING: &str = "OPEN_COMPLIANCE_DUE_SOON_DAYS";
 
 /// The kinds of work a member can be asked to do. Each kind has one module under `sources`.
 #[derive(Clone, Copy, Deserialize, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
-pub(crate) enum WorkKind {
+pub enum WorkKind {
     ControlReview,
     EvidenceRequest,
     RemediationTask,
@@ -56,7 +56,7 @@ impl WorkKind {
         Self::VendorCertificate,
     ];
 
-    const fn as_str(self) -> &'static str {
+    pub const fn as_str(self) -> &'static str {
         match self {
             Self::ControlReview => "control_review",
             Self::EvidenceRequest => "evidence_request",
@@ -107,12 +107,12 @@ impl WorkAction {
 
 /// What one kind of work contributes to a member's queue. A new work type is one `Source`
 /// in its own module under `sources`, listed once in `sources::SOURCES`.
-pub(crate) struct Source {
-    pub(crate) kind: WorkKind,
+pub struct Source {
+    pub kind: WorkKind,
     /// The one action that completes this kind of work.
     pub(crate) action: WorkAction,
     /// Roles that can be asked to do this kind of work. Members of other roles never see it.
-    pub(crate) roles: &'static [Role],
+    pub roles: &'static [Role],
     /// SQL returning the member's open items. `$1` is the workspace ID and `$2` the member ID;
     /// `$9` holds the exception proposals that can no longer be decided.
     /// Columns, in any order: `id`, `parent_id`, `revision`, `check_id`, `evidence_revision_digest`,
@@ -122,7 +122,7 @@ pub(crate) struct Source {
     pub(crate) items: fn() -> String,
 }
 
-pub(crate) fn configure() -> io::Result<Option<DueSoonWindow>> {
+pub fn configure() -> io::Result<Option<DueSoonWindow>> {
     setting(DUE_SOON_SETTING)
         .map(|value| {
             value
@@ -204,7 +204,7 @@ impl WorkGroup {
 
 #[derive(Deserialize, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct WorkGroups {
+pub struct WorkGroups {
     /// Dated work whose date is before today in UTC, oldest first.
     overdue: WorkGroup,
     /// Dated work due within the configured window, soonest first. Empty when no window is configured.
@@ -242,7 +242,7 @@ impl WorkGroups {
 /// The groups of the queue, in the order the web lists them.
 #[derive(Clone, Copy, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
-pub(crate) enum WorkState {
+pub enum WorkState {
     Overdue,
     DueSoon,
     Upcoming,
@@ -311,7 +311,7 @@ struct Snapshot {
 
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct MyWork {
+pub struct MyWork {
     access: Member,
     as_of: DateTime<Utc>,
     /// Days ahead of today that count as due soon; null when the deployment sets no window.
@@ -322,7 +322,7 @@ pub(crate) struct MyWork {
 
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct MyWorkPage {
+pub struct MyWorkPage {
     access: Member,
     as_of: DateTime<Utc>,
     group: WorkGroup,
@@ -330,11 +330,11 @@ pub(crate) struct MyWorkPage {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct QueueQuery {}
+pub struct QueueQuery {}
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct PageQuery {
+pub struct PageQuery {
     cursor: Option<String>,
 }
 
@@ -352,7 +352,7 @@ const ITEM_JSON: &str = "jsonb_build_object('kind',kind,'primaryAction',action,'
 /// `$8` ID); all four are NULL for the first page of every group. `$9` holds the exception
 /// proposals that can no longer be decided, which are not work. Totals always count the whole
 /// group.
-fn queue_sql(role: Role) -> String {
+pub fn queue_sql(role: Role) -> String {
     let items = SOURCES
         .iter()
         .filter(|source| source.roles.contains(&role))
@@ -433,20 +433,20 @@ async fn read_queue(
 
 /// One overdue or due soon item of a member's reminder: the record's title and due date. It
 /// carries nothing else from the queue, so a reminder cannot leak what is being asked.
-pub(crate) struct DueItem {
-    pub(crate) title: String,
-    pub(crate) due_on: NaiveDate,
-    pub(crate) overdue: bool,
+pub struct DueItem {
+    pub title: String,
+    pub due_on: NaiveDate,
+    pub overdue: bool,
 }
 
 /// The first page of a member's overdue and due soon work, and how many items did not fit.
-pub(crate) struct DueWork {
-    pub(crate) items: Vec<DueItem>,
+pub struct DueWork {
+    pub items: Vec<DueItem>,
     pub(crate) more: i64,
 }
 
 impl DueWork {
-    pub(crate) fn from_groups(groups: WorkGroups) -> Self {
+    pub fn from_groups(groups: WorkGroups) -> Self {
         let groups = groups.paged();
         let mut more = 0;
         let mut items = Vec::new();
@@ -466,7 +466,7 @@ impl DueWork {
 
 /// The member's overdue and due soon work, by the same rule as My work. Exception decisions have
 /// no deadline, so a reminder never lists one and has no proposals to leave out.
-pub(crate) async fn due_work(
+pub async fn due_work(
     connection: &mut PgConnection,
     member: &Member,
     due_soon_days: Option<u16>,
@@ -507,7 +507,7 @@ async fn undecidable_exceptions(
         (status = 500, description = "My work could not be read", body = ApiError)
     )
 )]
-pub(crate) async fn list(
+pub async fn list(
     State(state): State<AppState>,
     headers: HeaderMap,
     window: Option<Extension<DueSoonWindow>>,
@@ -543,7 +543,7 @@ pub(crate) async fn list(
         (status = 500, description = "My work could not be read", body = ApiError)
     )
 )]
-pub(crate) async fn list_group(
+pub async fn list_group(
     State(state): State<AppState>,
     headers: HeaderMap,
     window: Option<Extension<DueSoonWindow>>,
@@ -576,6 +576,3 @@ pub(crate) async fn list_group(
         group: snapshot.groups.0.take(group).paged(),
     }))
 }
-
-#[cfg(test)]
-pub(crate) mod tests;

@@ -22,11 +22,8 @@ use crate::{
     test_catalog_view::{IntendedControl, StarterControl},
 };
 
-pub(crate) mod routes;
+pub mod routes;
 mod store;
-
-#[cfg(test)]
-mod tests;
 
 /// Where a connector stands for the workspace. A connector that is not set up, has never run or is
 /// failing has no test that counts as coverage; a degraded one still counts each test whose own
@@ -34,7 +31,7 @@ mod tests;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 #[schema(as = ConnectorCoverageViewState)]
-pub(crate) enum ConnectorState {
+pub enum ConnectorState {
     /// The connector is not configured for the workspace, or an operator disconnected it.
     NotSetUp,
     /// The connector is set up and none of its tests has completed a run yet.
@@ -70,19 +67,19 @@ impl ConnectorState {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[schema(as = ConnectorCoverageViewRequirement)]
-pub(crate) struct Requirement {
-    framework: String,
+pub struct Requirement {
+    pub framework: String,
     framework_name: String,
     edition: String,
-    identifier: String,
+    pub identifier: String,
     title: String,
 }
 
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[schema(as = ConnectorCoverageViewTest)]
-pub(crate) struct Test {
-    rule_id: &'static str,
+pub struct Test {
+    pub rule_id: &'static str,
     title: &'static str,
     /// What the version this release runs checks, in plain language.
     checks: &'static str,
@@ -91,7 +88,7 @@ pub(crate) struct Test {
     last_complete_run_at: Option<DateTime<Utc>>,
     /// Whether the test counts as coverage now: its connector is set up and not failing, and the
     /// test's latest result read its whole scope.
-    covers: bool,
+    pub covers: bool,
     /// Why the test's latest result read only part of its scope: the reasons the connector
     /// recorded. Empty when some scope was read whole, or when no reason was recorded.
     partial_reasons: Vec<CoverageReason>,
@@ -99,7 +96,7 @@ pub(crate) struct Test {
     #[schema(required = true)]
     partial_run_reason: Option<String>,
     /// The requirements of the active frameworks the test provides evidence for.
-    requirements: Vec<Requirement>,
+    pub requirements: Vec<Requirement>,
     /// The workspace's controls whose current revision names the test.
     intended_controls: Vec<IntendedControl>,
     /// Starter controls that name the test and that the workspace has not adopted.
@@ -109,16 +106,16 @@ pub(crate) struct Test {
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[schema(as = ConnectorCoverageViewConnector)]
-pub(crate) struct Connector {
-    provider: Provider,
-    state: ConnectorState,
+pub struct Connector {
+    pub provider: Provider,
+    pub state: ConnectorState,
     /// The newest complete run of any of the connector's tests.
     #[schema(required = true)]
     last_complete_run_at: Option<DateTime<Utc>>,
-    tests: Vec<Test>,
+    pub tests: Vec<Test>,
     /// Requirements of the active frameworks that only this connector's tests would cover: they
     /// stay manual evidence if the connector is never connected.
-    manual_without: Vec<Requirement>,
+    pub manual_without: Vec<Requirement>,
 }
 
 /// Counts for one active framework, over its requirements that controls can map to.
@@ -143,7 +140,7 @@ pub(crate) struct Framework {
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[schema(as = ConnectorCoverageView)]
-pub(crate) struct Coverage {
+pub struct Coverage {
     pub(crate) access: Member,
     /// The workspace's active frameworks, in the order they were recorded.
     frameworks: Vec<Framework>,
@@ -153,26 +150,26 @@ pub(crate) struct Coverage {
 
 /// What the test catalog recorded for one rule in the workspace.
 #[derive(Clone, Debug)]
-pub(crate) struct Progress {
-    pub(crate) rule_id: &'static str,
-    pub(crate) provider: Provider,
-    pub(crate) health: HealthState,
-    pub(crate) last_complete_run_at: Option<DateTime<Utc>>,
+pub struct Progress {
+    pub rule_id: &'static str,
+    pub provider: Provider,
+    pub health: HealthState,
+    pub last_complete_run_at: Option<DateTime<Utc>>,
     /// Whether the latest result of at least one scope of the rule read its whole scope.
-    pub(crate) read_whole_scope: bool,
+    pub read_whole_scope: bool,
     /// When no scope was read whole: the reasons the scopes' latest results record.
-    pub(crate) partial_reasons: Vec<CoverageReason>,
+    pub partial_reasons: Vec<CoverageReason>,
     /// When no scope was read whole: the first reason the GitHub schedule recorded.
-    pub(crate) partial_run_reason: Option<String>,
+    pub partial_run_reason: Option<String>,
 }
 
 /// An active framework of the workspace and the shipped requirement codes its counts read.
-pub(crate) struct ActivePack {
-    pub(crate) id: i64,
-    pub(crate) origin: Origin,
-    pub(crate) framework: String,
-    pub(crate) edition: String,
-    pub(crate) name: String,
+pub struct ActivePack {
+    pub id: i64,
+    pub origin: Origin,
+    pub framework: String,
+    pub edition: String,
+    pub name: String,
 }
 
 impl ActivePack {
@@ -183,7 +180,7 @@ impl ActivePack {
 
 /// The controls the workspace has, and the starter controls it could adopt, for each rule.
 #[derive(Default)]
-pub(crate) struct RuleControls {
+pub struct RuleControls {
     pub(crate) intended: Vec<IntendedControl>,
     pub(crate) starter: Vec<StarterControl>,
 }
@@ -222,9 +219,9 @@ fn code(requirement: &Requirement) -> Code {
 
 /// The requirement codes of one active shipped framework, as the counts read them.
 #[derive(Default)]
-pub(crate) struct PackCodes {
-    pub(crate) with_test: Vec<String>,
-    pub(crate) covered: Vec<String>,
+pub struct PackCodes {
+    pub with_test: Vec<String>,
+    pub covered: Vec<String>,
 }
 
 /// The identifiers among `codes` that belong to the shipped framework `pack` names.
@@ -235,15 +232,15 @@ fn identifiers<'a>(pack: &ActivePack, codes: impl Iterator<Item = &'a Code>) -> 
         .collect()
 }
 
-pub(crate) struct Assembled {
-    pub(crate) connectors: Vec<Connector>,
+pub struct Assembled {
+    pub connectors: Vec<Connector>,
     /// One entry per active pack, in the order given.
-    pub(crate) codes: Vec<PackCodes>,
+    pub codes: Vec<PackCodes>,
 }
 
 /// Builds the connector list and the requirement codes behind the framework counts from the
 /// catalog, the library, what each rule has done in the workspace and its active frameworks.
-pub(crate) fn assemble(
+pub fn assemble(
     rules: &[CatalogRule],
     library: &Library,
     packs: &[ActivePack],

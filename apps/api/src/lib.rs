@@ -1,15 +1,7 @@
 mod approval_example;
-mod connector_coverage;
-mod connector_inventory_routes;
 mod deployment_check;
-mod my_work;
-mod needs_attention;
-mod notifications;
 mod route_guard_app;
 mod setup_check;
-mod test_catalog_routes;
-mod test_catalog_view;
-mod workspace_activity;
 
 /// `open_compliance_core::oidc_store`, with the sign-in tests that drive the router.
 mod oidc_store {
@@ -19,12 +11,12 @@ mod oidc_store {
 }
 /// `open_compliance_core::page_cursor`, with the paging tests that drive the router.
 mod page_cursor {
-    pub(crate) use open_compliance_core::page_cursor::*;
     #[cfg(test)]
     mod tests;
 }
 /// `open_compliance_core::people`, with the naming tests that drive the router.
 mod people {
+    #[cfg(test)]
     pub(crate) use open_compliance_core::people::*;
     #[cfg(test)]
     mod tests;
@@ -247,6 +239,33 @@ mod vendors {
     #[cfg(test)]
     mod tests;
 }
+/// `open_compliance_views::my_work`, with the work queue tests that use the control register's
+/// test helpers, and the helpers other modules' tests use.
+mod my_work {
+    pub(crate) use open_compliance_views::my_work::*;
+    #[cfg(test)]
+    use {
+        self::sources::SOURCES, crate::AppState, crate::access, crate::access::Role,
+        crate::config::DueSoonWindow, crate::control_register::PAGE_SIZE,
+        crate::control_register::TODAY_UTC,
+    };
+    #[cfg(test)]
+    pub(crate) mod tests;
+}
+/// `open_compliance_views::notifications`, with the notification tests that use the control
+/// register's test helpers.
+mod notifications {
+    pub(crate) use open_compliance_views::notifications::*;
+    #[cfg(test)]
+    mod tests;
+}
+/// `open_compliance_views::connector_coverage`, with the coverage tests that use the test
+/// catalogue's test helpers.
+mod connector_coverage {
+    pub(crate) use open_compliance_views::connector_coverage::*;
+    #[cfg(test)]
+    mod tests;
+}
 use std::{
     any::Any,
     env,
@@ -290,6 +309,11 @@ use open_compliance_github::{github_schedule_store, github_window_store};
 use open_compliance_github_client::{github_approval, github_transport};
 use open_compliance_google::google_schedule;
 use open_compliance_identity::{assignment_members, oidc_routes};
+#[cfg(test)]
+use open_compliance_views::test_catalog_view;
+use open_compliance_views::{
+    connector_inventory_routes, needs_attention, test_catalog_routes, workspace_activity,
+};
 
 use access::{AccessPolicy, Role};
 use api_core::{ApiError, ApiFailure, AppState, api_error, valid_id};

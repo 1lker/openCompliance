@@ -17,7 +17,7 @@ use crate::{
 };
 
 /// Prepares digests and alerts and delivers what is due, every poll interval.
-pub(crate) async fn run(pool: PgPool, config: Arc<Config>) {
+pub async fn run(pool: PgPool, config: Arc<Config>) {
     let mut tick = tokio::time::interval(POLL_INTERVAL);
     tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     loop {
@@ -28,7 +28,7 @@ pub(crate) async fn run(pool: PgPool, config: Arc<Config>) {
     }
 }
 
-pub(crate) async fn run_once(pool: &PgPool, config: &Config) -> Result<(), sqlx::Error> {
+pub async fn run_once(pool: &PgPool, config: &Config) -> Result<(), sqlx::Error> {
     prepare_digests(pool, config).await?;
     prepare_collection_alerts(pool, config).await?;
     while deliver_due(pool, config, None).await? > 0 {}
@@ -110,7 +110,7 @@ async fn queue_for(
 
 /// Prepares today's digest for each active member once the digest hour has passed: one
 /// message listing their overdue and due soon work, or nothing when there is none.
-pub(crate) async fn prepare_digests(pool: &PgPool, config: &Config) -> Result<(), sqlx::Error> {
+pub async fn prepare_digests(pool: &PgPool, config: &Config) -> Result<(), sqlx::Error> {
     loop {
         let mut connection = pool.acquire().await?;
         let candidates =
@@ -163,10 +163,7 @@ async fn prepare_page(
 /// Notifies every active operator of each collection alert that scheduled collection raised:
 /// one alert per streak of incomplete runs, taken once however often this runs. An alert raised
 /// before a channel was first set up is recorded as not sent on that channel.
-pub(crate) async fn prepare_collection_alerts(
-    pool: &PgPool,
-    config: &Config,
-) -> Result<(), sqlx::Error> {
+pub async fn prepare_collection_alerts(pool: &PgPool, config: &Config) -> Result<(), sqlx::Error> {
     let channels: Vec<&str> = [
         config.smtp.is_some().then_some(EMAIL),
         config.webhook.is_some().then_some(WEBHOOK),
@@ -206,7 +203,7 @@ pub(crate) async fn prepare_collection_alerts(
 }
 
 /// Queues a test message to the operator who asked for it, on every configured channel.
-pub(crate) async fn queue_test(
+pub async fn queue_test(
     connection: &mut sqlx::PgConnection,
     config: &Config,
     operator: &Member,
@@ -261,7 +258,7 @@ async fn attempt(pool: &PgPool, config: &Config, claimed: &Claimed) -> Result<()
 /// Sends up to one page of the deliveries that are due, in one workspace or all, and returns
 /// how many it attempted. Each delivery is leased just before its own attempt, so the webhook
 /// timestamp is the time of sending and a slow message never lets another worker take the next.
-pub(crate) async fn deliver_due(
+pub async fn deliver_due(
     pool: &PgPool,
     config: &Config,
     workspace: Option<&str>,

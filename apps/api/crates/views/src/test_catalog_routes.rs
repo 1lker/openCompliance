@@ -195,7 +195,7 @@ pub(crate) async fn sources(
         (status = 500, description = "The catalog could not be read", body = ApiError)
     )
 )]
-pub(crate) async fn list(
+pub async fn list(
     State(state): State<AppState>,
     google_cloud: GoogleCloudConfig,
     azure: AzureConfig,
@@ -230,7 +230,7 @@ pub(crate) async fn list(
         (status = 500, description = "The rule could not be read", body = ApiError)
     )
 )]
-pub(crate) async fn read(
+pub async fn read(
     State(state): State<AppState>,
     google_cloud: GoogleCloudConfig,
     azure: AzureConfig,

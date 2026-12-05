@@ -40,14 +40,14 @@ const RECONNECTED: &str = "connector_reconnected";
 
 #[derive(Serialize, ToSchema)]
 #[schema(as = ConnectorInventory)]
-pub(crate) struct Inventory {
+pub struct Inventory {
     access: Member,
     connectors: Vec<Connector>,
 }
 
 #[derive(Serialize, ToSchema)]
 #[schema(as = ConnectorValidation)]
-pub(crate) struct Validation {
+pub struct Validation {
     access: Member,
     connector: Connector,
     resources: Vec<ResourceCheck>,
@@ -55,7 +55,7 @@ pub(crate) struct Validation {
 
 #[derive(Serialize, ToSchema)]
 #[schema(as = ConnectorChange)]
-pub(crate) struct Change {
+pub struct Change {
     access: Member,
     connector: Connector,
 }
@@ -63,7 +63,7 @@ pub(crate) struct Change {
 #[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 #[schema(as = ConnectorScopeRequest)]
-pub(crate) struct ScopeRequest {
+pub struct ScopeRequest {
     /// GitHub repositories as `owner/name`.
     resources: Vec<String>,
 }
@@ -71,7 +71,7 @@ pub(crate) struct ScopeRequest {
 #[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 #[schema(as = ConnectorSecretReferenceRequest)]
-pub(crate) struct SecretReferenceRequest {
+pub struct SecretReferenceRequest {
     /// A file name inside the connector secret directory, or an absolute path inside it.
     reference: String,
 }
@@ -242,7 +242,7 @@ async fn event(
         (status = 404, description = "Unavailable in public demo mode", body = ApiError)
     )
 )]
-pub(crate) async fn list(
+pub async fn list(
     State(state): State<AppState>,
     google: GoogleConfig,
     azure: AzureConfig,
@@ -289,7 +289,7 @@ pub(crate) async fn list(
         (status = 422, description = "The current secret reference cannot be read", body = ApiError)
     )
 )]
-pub(crate) async fn validate(
+pub async fn validate(
     State(state): State<AppState>,
     google: GoogleConfig,
     azure: AzureConfig,
@@ -386,7 +386,7 @@ fn unreadable(error: ReferenceError) -> ApiFailure {
         (status = 409, description = "The connector is disconnected or its scope is set by the deployment", body = ApiError)
     )
 )]
-pub(crate) async fn change_scope(
+pub async fn change_scope(
     State(state): State<AppState>,
     google: GoogleConfig,
     azure: AzureConfig,
@@ -475,7 +475,7 @@ pub(crate) async fn change_scope(
         (status = 422, description = "The reference cannot be read or its credential does not reach every selected resource", body = ApiError)
     )
 )]
-pub(crate) async fn rotate_secret_reference(
+pub async fn rotate_secret_reference(
     State(state): State<AppState>,
     google: GoogleConfig,
     azure: AzureConfig,
@@ -684,7 +684,7 @@ async fn set_connected(
         (status = 404, description = "No such connector in this workspace", body = ApiError)
     )
 )]
-pub(crate) async fn disconnect(
+pub async fn disconnect(
     State(state): State<AppState>,
     google: GoogleConfig,
     azure: AzureConfig,
@@ -707,7 +707,7 @@ pub(crate) async fn disconnect(
         (status = 404, description = "No such connector in this workspace", body = ApiError)
     )
 )]
-pub(crate) async fn reconnect(
+pub async fn reconnect(
     State(state): State<AppState>,
     google: GoogleConfig,
     azure: AzureConfig,

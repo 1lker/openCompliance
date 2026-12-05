@@ -20,7 +20,7 @@ use crate::{
         (status = 500, description = "The coverage could not be read", body = ApiError)
     )
 )]
-pub(crate) async fn read(
+pub async fn read(
     State(state): State<AppState>,
     google_cloud: GoogleCloudConfig,
     azure: AzureConfig,

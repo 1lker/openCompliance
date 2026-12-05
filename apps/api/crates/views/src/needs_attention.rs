@@ -127,7 +127,7 @@ struct Snapshot {
 
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct NeedsAttention {
+pub struct NeedsAttention {
     access: Member,
     as_of: DateTime<Utc>,
     groups: AttentionGroups,
@@ -218,7 +218,7 @@ fn row(kind: &str, fields: &str) -> String {
         (status = 500, description = "Needs-attention readiness could not be read", body = ApiError)
     )
 )]
-pub(crate) async fn list(
+pub async fn list(
     State(state): State<AppState>,
     window: Option<Extension<DueSoonWindow>>,
     headers: HeaderMap,

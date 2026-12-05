@@ -19,7 +19,7 @@ const PAGE_SIZE: usize = 30;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct ActivityQuery {
+pub struct ActivityQuery {
     before: Option<String>,
 }
 
@@ -158,7 +158,7 @@ impl ActivityEvent {
 
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct ActivityPage {
+pub struct ActivityPage {
     access: Member,
     events: Vec<ActivityEvent>,
     #[schema(required = true)]
@@ -176,7 +176,7 @@ pub(crate) struct ActivityPage {
         (status = 500, description = "Activity could not be read", body = ApiError)
     )
 )]
-pub(crate) async fn list(
+pub async fn list(
     State(state): State<AppState>,
     headers: HeaderMap,
     query: Result<Query<ActivityQuery>, QueryRejection>,

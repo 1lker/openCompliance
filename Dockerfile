@@ -24,11 +24,12 @@ COPY apps/api/crates/identity/Cargo.toml apps/api/crates/identity/
 COPY apps/api/crates/controls/Cargo.toml apps/api/crates/controls/
 COPY apps/api/crates/remediation/Cargo.toml apps/api/crates/remediation/
 COPY apps/api/crates/audit/Cargo.toml apps/api/crates/audit/
+COPY apps/api/crates/views/Cargo.toml apps/api/crates/views/
 # Cache dependencies independently of application sources and SQL migrations. Every workspace
 # member gets a stub source so cargo can load the workspace.
 RUN mkdir -p apps/api/src && printf 'fn main() {}\n' > apps/api/src/main.rs \
     && touch apps/api/src/lib.rs \
-    && for member in core github-client google-workspace migrations connectors github google azure google-cloud email-domain slack identity controls remediation audit; do \
+    && for member in core github-client google-workspace migrations connectors github google azure google-cloud email-domain slack identity controls remediation audit views; do \
         mkdir -p apps/api/crates/$member/src && touch apps/api/crates/$member/src/lib.rs; \
     done \
     && cargo build --locked --release -p open-compliance-api \
@@ -38,6 +39,7 @@ RUN mkdir -p apps/api/src && printf 'fn main() {}\n' > apps/api/src/main.rs \
         -p open-compliance-google -p open-compliance-azure -p open-compliance-google-cloud \
         -p open-compliance-email-domain -p open-compliance-slack -p open-compliance-identity \
         -p open-compliance-controls -p open-compliance-remediation -p open-compliance-audit \
+        -p open-compliance-views \
     && rm -r apps/api/src apps/api/crates/*/src
 COPY apps/api/ apps/api/
 RUN cargo build --locked --release -p open-compliance-api

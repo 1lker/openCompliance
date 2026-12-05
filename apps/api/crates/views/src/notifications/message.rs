@@ -7,15 +7,15 @@ use sha2::Sha256;
 use crate::my_work::DueWork;
 
 /// Version of the webhook payload and of its signature scheme.
-pub(crate) const WEBHOOK_VERSION: u8 = 1;
-pub(crate) const SIGNATURE_HEADER: &str = "x-open-compliance-signature";
-pub(crate) const TIMESTAMP_HEADER: &str = "x-open-compliance-timestamp";
+pub const WEBHOOK_VERSION: u8 = 1;
+pub const SIGNATURE_HEADER: &str = "x-open-compliance-signature";
+pub const TIMESTAMP_HEADER: &str = "x-open-compliance-timestamp";
 const SIGNATURE_PREFIX: &str = "v1=";
 const PRODUCT: &str = "Open Compliance";
 /// One line of a digest: a title and its due date. Nothing else from the record is kept.
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct DigestLine {
+pub struct DigestLine {
     title: String,
     due_on: NaiveDate,
     overdue: bool,
@@ -24,7 +24,7 @@ pub(crate) struct DigestLine {
 /// What a delivery says. Stored with the delivery so a retry sends the same message.
 #[derive(Deserialize, Serialize)]
 #[serde(tag = "event", rename_all = "snake_case")]
-pub(crate) enum Message {
+pub enum Message {
     WorkDigest {
         lines: Vec<DigestLine>,
         more: i64,
@@ -38,7 +38,7 @@ pub(crate) enum Message {
 }
 
 impl Message {
-    pub(crate) fn digest(work: DueWork) -> Option<Self> {
+    pub fn digest(work: DueWork) -> Option<Self> {
         (!work.items.is_empty()).then(|| Self::WorkDigest {
             lines: work
                 .items
@@ -53,7 +53,7 @@ impl Message {
         })
     }
 
-    pub(crate) const fn event(&self) -> &'static str {
+    pub const fn event(&self) -> &'static str {
         match self {
             Self::WorkDigest { .. } => "work_digest",
             Self::CollectionIncomplete { .. } => "collection_incomplete",
@@ -85,7 +85,7 @@ impl Message {
     }
 
     /// Subject and plain text body of the email.
-    pub(crate) fn email(&self, origin: &str) -> (String, String) {
+    pub fn email(&self, origin: &str) -> (String, String) {
         let mut body = String::new();
         match self {
             Self::WorkDigest { lines, more } => {
@@ -116,7 +116,7 @@ impl Message {
     }
 
     /// The versioned webhook payload.
-    pub(crate) fn webhook(
+    pub fn webhook(
         &self,
         origin: &str,
         workspace: &str,
@@ -161,15 +161,15 @@ fn mac(secret: &[u8], timestamp: i64, body: &[u8]) -> Hmac<Sha256> {
 }
 
 /// The signature header value: HMAC-SHA256 over `<timestamp>.<body>` with the webhook secret.
-pub(crate) fn sign(secret: &[u8], timestamp: i64, body: &[u8]) -> String {
+pub fn sign(secret: &[u8], timestamp: i64, body: &[u8]) -> String {
     let digest = mac(secret, timestamp, body).finalize().into_bytes();
     let hex: String = digest.iter().map(|byte| format!("{byte:02x}")).collect();
     format!("{SIGNATURE_PREFIX}{hex}")
 }
 
 /// What a receiver does: recompute the signature and compare in constant time.
-#[cfg(test)]
-pub(crate) fn verify(secret: &[u8], timestamp: i64, body: &[u8], signature: &str) -> bool {
+#[cfg(any(test, feature = "test-support"))]
+pub fn verify(secret: &[u8], timestamp: i64, body: &[u8], signature: &str) -> bool {
     let Some(hex) = signature.strip_prefix(SIGNATURE_PREFIX) else {
         return false;
     };

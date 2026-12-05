@@ -21,23 +21,23 @@ use crate::{
 
 /// Whose results a catalog read may include.
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct Viewer<'a> {
-    pub(crate) workspace: &'a str,
+pub struct Viewer<'a> {
+    pub workspace: &'a str,
     /// A reviewer reads only checks selected in an engagement assigned to them.
-    pub(crate) reviewer: Option<&'a str>,
+    pub reviewer: Option<&'a str>,
 }
 
 /// The recorded state of each source's connection for the workspace, and the GitHub schedule
 /// interval.
 #[derive(Clone, Debug, Default)]
-pub(crate) struct Sources {
-    pub(crate) health: Vec<(Provider, HealthState)>,
-    pub(crate) github_interval_hours: Option<i32>,
-    pub(crate) google_cloud_interval_hours: Option<i32>,
-    pub(crate) email_domain_interval_hours: Option<i32>,
+pub struct Sources {
+    pub health: Vec<(Provider, HealthState)>,
+    pub github_interval_hours: Option<i32>,
+    pub google_cloud_interval_hours: Option<i32>,
+    pub email_domain_interval_hours: Option<i32>,
     /// The interval of the Azure schedule, when the connector is configured and connected and
     /// an operator turned the schedule on.
-    pub(crate) azure_interval_hours: Option<i32>,
+    pub azure_interval_hours: Option<i32>,
 }
 
 impl Sources {
@@ -164,7 +164,7 @@ pub(crate) struct UnknownRule {
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[schema(as = TestCatalog)]
-pub(crate) struct Catalog {
+pub struct Catalog {
     pub(crate) entries: Vec<CatalogEntry>,
     unknown: Vec<UnknownRule>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -239,7 +239,7 @@ pub(crate) struct DetachedControl {
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[schema(as = TestRuleDetail)]
-pub(crate) struct RuleDetail {
+pub struct RuleDetail {
     entry: CatalogEntry,
     runs: Vec<Run>,
     /// Pass as `after` to read older runs.
@@ -656,7 +656,7 @@ struct RunRow {
     coverage_reasons: Vec<String>,
 }
 
-pub(crate) enum DetailError {
+pub enum DetailError {
     NotFound,
     InvalidCursor,
     Database(sqlx::Error),
@@ -671,7 +671,7 @@ impl From<sqlx::Error> for DetailError {
 /// One rule's entry, a page of its visible runs newest first, and, for operators,
 /// the controls that pin one of its checks, the controls that name it and the starter
 /// entries that would add one.
-pub(crate) async fn rule(
+pub async fn rule(
     connection: &mut PgConnection,
     viewer: Viewer<'_>,
     sources: &Sources,

@@ -106,7 +106,7 @@ fn channel_health(
 
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct Notifications {
+pub struct Notifications {
     access: Member,
     /// Null when neither email nor a webhook is configured on the server.
     #[schema(required = true)]
@@ -156,7 +156,7 @@ async fn page(
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct LogQuery {
+pub struct LogQuery {
     after: Option<String>,
     status: Option<String>,
 }
@@ -206,7 +206,7 @@ fn log_page(query: Result<Query<LogQuery>, QueryRejection>) -> Result<LogPage, A
         (status = 500, description = "The delivery log could not be read", body = ApiError)
     )
 )]
-pub(crate) async fn list(
+pub async fn list(
     State(state): State<AppState>,
     headers: HeaderMap,
     config: Option<Extension<Arc<Config>>>,
@@ -231,7 +231,7 @@ pub(crate) async fn list(
         (status = 500, description = "The test message could not be queued", body = ApiError)
     )
 )]
-pub(crate) async fn send_test(
+pub async fn send_test(
     State(state): State<AppState>,
     headers: HeaderMap,
     config: Option<Extension<Arc<Config>>>,

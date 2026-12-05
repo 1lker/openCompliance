@@ -20,18 +20,18 @@ const MAX_ATTEMPTS: &str = "OPEN_COMPLIANCE_NOTIFY_MAX_ATTEMPTS";
 const RETRY_SECONDS: &str = "OPEN_COMPLIANCE_NOTIFY_RETRY_SECONDS";
 
 /// UTC hour from which the day's digest is prepared, when unset.
-pub(crate) const DEFAULT_DIGEST_HOUR_UTC: u8 = 7;
+pub const DEFAULT_DIGEST_HOUR_UTC: u8 = 7;
 /// Attempts per message before it is recorded as failed, when unset.
-pub(crate) const DEFAULT_MAX_ATTEMPTS: u16 = 3;
+pub const DEFAULT_MAX_ATTEMPTS: u16 = 3;
 /// Seconds before the first retry, when unset. Each later retry waits that long times the attempt.
-pub(crate) const DEFAULT_RETRY_SECONDS: u32 = 300;
+pub const DEFAULT_RETRY_SECONDS: u32 = 300;
 /// Webhook secrets shorter than this are refused: RFC 2104 advises an HMAC key no shorter than
 /// the hash output, which is 32 bytes for SHA-256.
 const MIN_SECRET_BYTES: usize = 32;
 
 /// How the server reaches the SMTP relay.
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum SmtpSecurity {
+pub enum SmtpSecurity {
     /// TLS from the first byte.
     Tls,
     /// Plain connection upgraded with STARTTLS; refused when the server does not offer it.
@@ -40,29 +40,29 @@ pub(crate) enum SmtpSecurity {
     None,
 }
 
-pub(crate) struct Smtp {
-    pub(crate) host: String,
-    pub(crate) port: u16,
-    pub(crate) security: SmtpSecurity,
-    pub(crate) from: String,
-    pub(crate) credentials: Option<(String, String)>,
+pub struct Smtp {
+    pub host: String,
+    pub port: u16,
+    pub security: SmtpSecurity,
+    pub from: String,
+    pub credentials: Option<(String, String)>,
 }
 
-pub(crate) struct Webhook {
-    pub(crate) url: Url,
-    pub(crate) secret: Vec<u8>,
+pub struct Webhook {
+    pub url: Url,
+    pub secret: Vec<u8>,
 }
 
 /// Server-side notification settings. With no channel configured nothing is sent and nothing
 /// is recorded.
-pub(crate) struct Config {
-    pub(crate) smtp: Option<Smtp>,
-    pub(crate) webhook: Option<Webhook>,
-    pub(crate) public_origin: String,
-    pub(crate) due_soon_days: Option<u16>,
-    pub(crate) digest_hour_utc: u8,
-    pub(crate) max_attempts: u16,
-    pub(crate) retry_after: Duration,
+pub struct Config {
+    pub smtp: Option<Smtp>,
+    pub webhook: Option<Webhook>,
+    pub public_origin: String,
+    pub due_soon_days: Option<u16>,
+    pub digest_hour_utc: u8,
+    pub max_attempts: u16,
+    pub retry_after: Duration,
 }
 
 impl Config {
@@ -166,12 +166,12 @@ fn webhook(lookup: Lookup<'_>) -> io::Result<Option<Webhook>> {
 
 /// Reads the notification settings. `None` when neither SMTP nor a webhook is configured; an
 /// invalid value stops the server at startup and fails `check-deployment`.
-pub(crate) fn configure(public_origin: &str) -> io::Result<Option<Arc<Config>>> {
+pub fn configure(public_origin: &str) -> io::Result<Option<Arc<Config>>> {
     let due_soon_days = my_work::configure()?.map(DueSoonWindow::days);
     configure_with(&setting, public_origin, due_soon_days)
 }
 
-pub(crate) fn configure_with(
+pub fn configure_with(
     lookup: Lookup<'_>,
     public_origin: &str,
     due_soon_days: Option<u16>,
@@ -198,8 +198,8 @@ pub(crate) fn configure_with(
 }
 
 /// Every setting this module reads, for the documentation check.
-#[cfg(test)]
-pub(crate) const SETTINGS: [&str; 11] = [
+#[cfg(any(test, feature = "test-support"))]
+pub const SETTINGS: [&str; 11] = [
     SMTP_HOST,
     SMTP_PORT,
     SMTP_SECURITY,

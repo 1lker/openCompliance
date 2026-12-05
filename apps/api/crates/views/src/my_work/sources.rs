@@ -12,7 +12,7 @@ mod vendor_certificates;
 mod vendor_reviews;
 
 /// Every kind of work in the queue. Add a work type by writing one source module and listing it here.
-pub(super) const SOURCES: &[&Source] = &[
+pub const SOURCES: &[&Source] = &[
     &control_reviews::SOURCE,
     &evidence_requests::SOURCE,
     &remediation_tasks::SOURCE,

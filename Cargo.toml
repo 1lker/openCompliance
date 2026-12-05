@@ -59,6 +59,7 @@ open-compliance-identity = { path = "apps/api/crates/identity" }
 open-compliance-controls = { path = "apps/api/crates/controls" }
 open-compliance-remediation = { path = "apps/api/crates/remediation" }
 open-compliance-audit = { path = "apps/api/crates/audit" }
+open-compliance-views = { path = "apps/api/crates/views" }
 # Router tests of a feature crate reach the router through this dev-dependency.
 open-compliance-api = { path = "apps/api" }
 
