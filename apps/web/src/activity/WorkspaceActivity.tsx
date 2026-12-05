@@ -86,6 +86,7 @@ const labels = new Map([
   ["oidc_identity_linked", "Identity linked"],
   ["okta_collected", "Okta check run"],
   ["okta_roster_changed", "Okta roster decision recorded"],
+  ["okta_schedule_configured", "Okta schedule updated"],
   ["review_disposition_recorded", "Review disposition recorded"],
   ["review_follow_up_opened", "Review follow-up opened"],
   ["review_follow_up_responded", "Review follow-up response recorded"],

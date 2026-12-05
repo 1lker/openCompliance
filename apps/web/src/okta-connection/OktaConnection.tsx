@@ -15,6 +15,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Fragment, useCallback, useEffect, useState, type ReactNode } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { ControlApiError } from "../controls/transport";
+import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
 import { REASON_LIMIT } from "../google-workspace/GoogleWorkspaceDrawers";
 import { useIsNarrow } from "../my-work/useIsNarrow";
 import { evidenceHref } from "../overview-workflow/workflowState";
@@ -30,11 +31,13 @@ import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { views } from "../workspace-nav";
+import OktaScheduleDialog from "./OktaScheduleDialog";
 import { oktaConnectionKeys, oktaRunRefetchInterval } from "./queries";
 import {
   decideOktaRoster,
   loadOktaConnection,
   runOktaCheck,
+  scheduleOktaCheck,
   type OktaAccountResult as Account,
   type OktaConnection as Connection,
   type OktaRosterChange,
@@ -45,6 +48,7 @@ import {
 type Load = { kind: "loading" } | { kind: "error" } | { kind: "ready"; connection: Connection };
 type Exclusion = { reason: string; expiresOn: string };
 type RosterDecision = { account: Account; change: OktaRosterChange; exclusion?: Exclusion };
+type ScheduleChange = { intervalHours: number; enabled: boolean };
 
 /** Why a run read nothing, in the words the setup guide uses. */
 const FAILURES: Record<NonNullable<OktaRun["failure"]>, { title: string; description: string }> = {
@@ -191,6 +195,10 @@ function decisionItems(entry: OktaRosterEntry | undefined, decide: (change: Okta
   return entry.decision === "expected"
     ? [exclude, { label: "Remove from roster", onClick: () => decide("removed") }]
     : [add, { label: "Change exclusion", onClick: () => decide("excluded") }, { label: "End exclusion", onClick: () => decide("removed") }];
+}
+
+function intervalText(hours: number): string {
+  return hours === 1 ? "Every hour" : `Every ${hours} hours`;
 }
 
 function partText(part: { satisfied: number; total: number }, word: string): string {
@@ -343,6 +351,8 @@ export default function OktaConnection({ access, onHeaderAction }: {
   const toast = useActionToast();
   const [excluding, setExcluding] = useState<Account | null>(null);
   const [excludeError, setExcludeError] = useState("");
+  const [editingSchedule, setEditingSchedule] = useState(false);
+  const [scheduleError, setScheduleError] = useState("");
 
   const queryClient = useQueryClient();
   const query = useQuery({
@@ -366,6 +376,10 @@ export default function OktaConnection({ access, onHeaderAction }: {
     mutationFn: () => runOktaCheck(access),
     onSuccess: setConnection,
   });
+  const { mutate: saveSchedule, isPending: savingSchedule } = useMutation({
+    mutationFn: ({ intervalHours, enabled }: ScheduleChange) => scheduleOktaCheck(access, intervalHours, enabled),
+    onSuccess: setConnection,
+  });
   const { mutate: recordDecision, isPending: deciding } = useMutation({
     mutationFn: ({ account, change, exclusion }: RosterDecision) => decideOktaRoster(access, account.userId, change, exclusion),
     onSuccess: setConnection,
@@ -387,15 +401,59 @@ export default function OktaConnection({ access, onHeaderAction }: {
     });
   }, [startRun, refresh, toast]);
 
+  const openSchedule = useCallback(() => {
+    toast.clearFailures();
+    setScheduleError("");
+    setEditingSchedule(true);
+  }, [toast]);
+
+  /** Saves the schedule on or off. The dialog shows its own failure; Disable schedule has no form, so a toast says it. */
+  const changeSchedule = useCallback((change: ScheduleChange, fromDialog: boolean) => {
+    setScheduleError("");
+    saveSchedule(change, {
+      onSuccess: () => {
+        setEditingSchedule(false);
+        toast.done(change.enabled ? "Schedule saved" : "Schedule turned off");
+      },
+      onError: (error) => {
+        if (error instanceof ApiError && error.status === 401) return;
+        const message = error instanceof ControlApiError && error.code === "connector_disconnected"
+          ? "Okta is disconnected" : "The schedule could not be saved. Try again.";
+        if (fromDialog) setScheduleError(message);
+        else toast.failed(message);
+        refresh();
+      },
+    });
+  }, [saveSchedule, toast, refresh]);
+
   const configured = load.kind === "ready" && load.connection.configured;
   const running = load.kind === "ready" && load.connection.running;
   const disconnected = load.kind === "ready" && load.connection.disconnected;
+  const schedule = load.kind === "ready" ? load.connection.schedule : null;
+  const scheduleOn = schedule?.enabled ?? false;
+  const intervalHours = schedule?.intervalHours ?? DEFAULT_INTERVAL_HOURS;
   useEffect(() => {
+    // While the schedule is off, Enable schedule is the visible step; once on, Edit schedule and
+    // Disable schedule are in the menu (DESIGN.md pattern 18).
     onHeaderAction(configured ? (
-      <Button label="Run now" variant="secondary" isLoading={starting || running}
-        isDisabled={starting || running || disconnected} onClick={runNow} />
+      <>
+        {!scheduleOn && (
+          <Button label="Enable schedule" variant="secondary" isDisabled={savingSchedule || disconnected} onClick={openSchedule} />
+        )}
+        <Button label="Run now" variant="secondary" isLoading={starting || running}
+          isDisabled={starting || running || disconnected} onClick={runNow} />
+        {scheduleOn && (
+          <MoreMenu label="Okta connection actions" size="lg" alignment="end" items={[
+            { label: "Edit schedule", isDisabled: savingSchedule || disconnected, onClick: openSchedule },
+            {
+              label: "Disable schedule", isDisabled: savingSchedule,
+              onClick: () => changeSchedule({ intervalHours, enabled: false }, false),
+            },
+          ]} />
+        )}
+      </>
     ) : null);
-  }, [configured, starting, running, disconnected, runNow, onHeaderAction]);
+  }, [configured, starting, running, disconnected, runNow, onHeaderAction, scheduleOn, savingSchedule, intervalHours, openSchedule, changeSchedule]);
   useEffect(() => () => onHeaderAction(null), [onHeaderAction]);
 
   function decide(account: Account, change: OktaRosterChange, exclusion?: Exclusion) {
@@ -455,11 +513,11 @@ export default function OktaConnection({ access, onHeaderAction }: {
               <ConnectorHealthText state={connection.disconnected ? "not_configured" : connection.health} />
             </MetadataListItem>
             <MetadataListItem label="Schedule">
-              {connection.intervalHours ? `Every ${connection.intervalHours} hour${connection.intervalHours === 1 ? "" : "s"}` : "Not available"}
+              {connection.schedule?.enabled ? intervalText(connection.schedule.intervalHours) : "Off"}
             </MetadataListItem>
             <MetadataListItem label="Next run">
               {connection.nextRunAt ? <DateText value={connection.nextRunAt} withTime />
-                : connection.disconnected ? "Stopped" : "When the server starts its schedule"}
+                : connection.disconnected ? "Stopped" : "Not scheduled"}
             </MetadataListItem>
           </MetadataList>
         </Panel>
@@ -509,6 +567,12 @@ export default function OktaConnection({ access, onHeaderAction }: {
           </VStack>
         )}
       </Region>
+
+      {editingSchedule && (
+        <OktaScheduleDialog enabled={scheduleOn} intervalHours={intervalHours} busy={savingSchedule} error={scheduleError}
+          onSave={(hours) => changeSchedule({ intervalHours: hours, enabled: true }, true)}
+          onClose={() => setEditingSchedule(false)} />
+      )}
 
       <ExcludeDrawer key={excluding?.userId ?? "closed"} account={excluding} current={excludedEntry} busy={deciding} error={excludeError}
         onSave={(reason, expiresOn) => excluding && decide(excluding, "excluded", { reason, expiresOn })}
