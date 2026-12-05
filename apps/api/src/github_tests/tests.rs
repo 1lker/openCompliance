@@ -1184,6 +1184,22 @@ async fn call(
     path: &str,
     body: Option<Value>,
 ) -> (StatusCode, Value) {
+    let response = send(router, cookie, method, path, body).await;
+    let status = response.status();
+    let bytes = to_bytes(response.into_body(), 1024 * 1024).await.unwrap();
+    (
+        status,
+        serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+    )
+}
+
+async fn send(
+    router: &Router,
+    cookie: &str,
+    method: Method,
+    path: &str,
+    body: Option<Value>,
+) -> Response {
     let mut request = Request::builder()
         .method(method)
         .uri(path)
@@ -1196,17 +1212,11 @@ async fn call(
         }
         None => Body::empty(),
     };
-    let response = router
+    router
         .clone()
         .oneshot(request.body(body).unwrap())
         .await
-        .unwrap();
-    let status = response.status();
-    let bytes = to_bytes(response.into_body(), 1024 * 1024).await.unwrap();
-    (
-        status,
-        serde_json::from_slice(&bytes).unwrap_or(Value::Null),
-    )
+        .unwrap()
 }
 
 impl Harness {
@@ -1488,6 +1498,39 @@ async fn only_operators_of_the_workspace_read_run_and_convert() {
         manifest["manifest"]["hook_attributes"]["active"],
         json!(false)
     );
+    test.server.abort();
+}
+
+#[tokio::test]
+#[ignore = "requires openssl and OPEN_COMPLIANCE_COLLECTION_POLICY_TEST_DATABASE_URL"]
+async fn the_created_key_is_never_cached_and_a_spent_code_is_refused_without_a_key() {
+    let source = Synthetic::new(&ALL);
+    let test = harness(&source).await;
+    let path = "/api/connectors/github/app-manifest/conversions";
+    let conversion =
+        |code: &str| json!({"workspaceId": test.workspace, "memberId": "operator", "code": code});
+    let created = send(
+        &test.router,
+        &test.operator,
+        Method::POST,
+        path,
+        Some(conversion("fresh")),
+    )
+    .await;
+    assert_eq!(created.status(), StatusCode::OK);
+    assert_eq!(created.headers()[header::CACHE_CONTROL], "no-store");
+    // GitHub answers a used or expired code with 404: its own error code, and no key.
+    let (status, refused) = call(
+        &test.router,
+        &test.operator,
+        Method::POST,
+        path,
+        Some(conversion("spent")),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_GATEWAY);
+    assert_eq!(refused["error"], manifest::CODE_REFUSED);
+    assert!(refused.get("privateKey").is_none(), "{refused}");
     test.server.abort();
 }
 

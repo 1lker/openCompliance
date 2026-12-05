@@ -17,7 +17,7 @@ use crate::{
     ApiError, ApiFailure, AppState, access, api_error,
     github_routes::{self, denied, source_error},
     github_schedule::PREPARE_TIMEOUT,
-    github_transport::GitHubTransport,
+    github_transport::{GitHubTransport, SourceError},
 };
 
 /// The App manifest shipped in `deploy/github`: read-only permissions, no webhook.
@@ -28,6 +28,9 @@ pub const MANIFEST: &str = include_str!(concat!(
 /// GitHub's manifest codes are short alphanumeric strings; anything longer is refused
 /// before it reaches GitHub.
 const CODE_MAX: usize = 64;
+/// The error code when GitHub refuses the code, for example because it was already used or
+/// has expired.
+pub const CODE_REFUSED: &str = "github_code_refused";
 
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
@@ -106,7 +109,7 @@ fn valid_code(code: &str) -> bool {
         (status = 401, description = "A current session is required", body = ApiError),
         (status = 403, description = "Scope, role, actor binding, or request origin was refused", body = ApiError),
         (status = 404, description = "Unavailable in public demo mode", body = ApiError),
-        (status = 502, description = "GitHub refused the code, for example because it was already used or expired", body = ApiError)
+        (status = 502, description = "GitHub refused the code (`github_code_refused`), for example because it was already used or expired, or GitHub could not be reached", body = ApiError)
     )
 )]
 pub async fn convert(
@@ -140,7 +143,10 @@ pub async fn convert(
     let mut tx = state.pool.begin().await.map_err(access::unavailable)?;
     access::require_same_member(&mut tx, &state, &headers, &member).await?;
     tx.commit().await.map_err(access::unavailable)?;
-    let created = created.map_err(source_error)?;
+    let created = created.map_err(|error| match error {
+        SourceError::ScopeDenied => api_error(StatusCode::BAD_GATEWAY, CODE_REFUSED),
+        error => source_error(error),
+    })?;
     let mut response = Json(CreatedAppResponse {
         app_id: created.id.to_string(),
         slug: created.slug,
