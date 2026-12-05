@@ -11,6 +11,7 @@ import { VStack } from "@astryxdesign/core/VStack";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { WorkspacePending } from "../WorkspaceFeedback";
+import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import ControlDefinitionForm from "./ControlDefinitionForm";
 import ControlDetailSection, { type ControlDetailPanel, useStaleControlPins } from "./ControlDetailSection";
