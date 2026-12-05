@@ -2,6 +2,7 @@ import { AlertDialog } from "@astryxdesign/core/AlertDialog";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Code } from "@astryxdesign/core/Code";
+import { Heading } from "@astryxdesign/core/Heading";
 import { HStack } from "@astryxdesign/core/HStack";
 import { useClipboard } from "@astryxdesign/core/hooks";
 import { Icon } from "@astryxdesign/core/Icon";
@@ -168,7 +169,7 @@ export default function CreateGitHubApp({ scope, onAccessFailure }: {
           <TextInput label="App name" value={name} onChange={setName} isDisabled={busy}
             description="Names are unique on GitHub, so add your organization's name if this one is taken." />
           <VStack gap={1}>
-            <Text weight="semibold">Read-only permissions</Text>
+            <Heading level={3} accessibilityLevel={2}>Read-only permissions</Heading>
             <Text as="p" color="secondary">Metadata, Pull requests, Administration and Contents on repositories, and Organization administration. No webhook, no write access.</Text>
           </VStack>
         </FormDrawer>
