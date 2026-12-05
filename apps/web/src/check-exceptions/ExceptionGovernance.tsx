@@ -173,11 +173,11 @@ export default function ExceptionGovernance({
   onCheckUnavailable: () => void;
   reloadEvidence: () => void;
 }) {
-  const { workspaceId, memberId, role } = access;
+  const { workspaceId, memberId, role, presets, capabilities } = access;
   const followsUp = reachesSection(access, "proposeException") && reachesSection(access, "linkRetest");
   const scope = useMemo(() => ({
-    access: { workspaceId, memberId, role }, checkId, digest, expectedExceptionId, followsUp,
-  }), [workspaceId, memberId, role, checkId, digest, expectedExceptionId, followsUp]);
+    access: { workspaceId, memberId, role, presets, capabilities }, checkId, digest, expectedExceptionId, followsUp,
+  }), [workspaceId, memberId, role, presets, capabilities, checkId, digest, expectedExceptionId, followsUp]);
   const vm = useCheckException(scope, revalidateSession, onCheckUnavailable, historical, initial);
   const proposal = vm.data?.exception;
   const [mode, setMode] = useState<"proposal" | "decision" | "retest">("proposal");
