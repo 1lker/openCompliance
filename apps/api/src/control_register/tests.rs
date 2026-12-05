@@ -423,6 +423,9 @@ async fn control_revisions_are_scoped_serialized_and_replay_the_original_snapsho
     assert_eq!(third["revision"], 3);
     assert_eq!(third["ownerMemberId"], "secondary");
     assert!(third["applicabilityRationale"].is_null());
+    // Revision 2 is no longer the current one, so its replay carries no computed next review.
+    let mut replayed = winner.1.clone();
+    replayed["control"]["reviewDueOn"] = Value::Null;
     assert_eq!(
         call(
             &app,
@@ -431,7 +434,7 @@ async fn control_revisions_are_scoped_serialized_and_replay_the_original_snapsho
             Some(winning_body.clone())
         )
         .await,
-        (StatusCode::OK, winner.1.clone())
+        (StatusCode::OK, replayed)
     );
     let mut mismatched_revision = winning_body.clone();
     mismatched_revision["expectedRevision"] = json!(3);
@@ -850,9 +853,11 @@ async fn control_evidence_links_are_scoped_idempotent_and_pin_both_revisions() {
     assert_eq!(older["links"], json!([retained]));
     assert!(older["nextBefore"].is_null());
     let (_, control_history) = call(&app, &revisions, Some(&operator), None).await;
+    let mut first_revision = control["control"].clone();
+    first_revision["reviewDueOn"] = Value::Null;
     assert_eq!(
         control_history["revisions"],
-        json!([updated_control["control"], control["control"]])
+        json!([updated_control["control"], first_revision])
     );
 
     let retained_evidence: Value = sqlx::query_scalar(

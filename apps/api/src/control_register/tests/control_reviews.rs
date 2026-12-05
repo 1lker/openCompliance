@@ -753,7 +753,9 @@ async fn a_needs_work_item_links_to_its_control_and_closes_by_decision() {
 
     // Overdue, Overview names the control too.
     sqlx::query(
-        "UPDATE remediation_tasks SET due_on=(statement_timestamp() AT TIME ZONE 'UTC')::date - 1
+        "UPDATE remediation_tasks
+         SET due_on=(statement_timestamp() AT TIME ZONE 'UTC')::date - 1,
+             default_due_on=(statement_timestamp() AT TIME ZONE 'UTC')::date - 1
          WHERE workspace_id=$1 AND id=$2::bigint",
     )
     .bind(&workspace)
