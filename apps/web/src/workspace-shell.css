@@ -170,6 +170,12 @@
   flex: 1 1 auto;
 }
 
+/* The initials sit on the line of the name, whatever supporting lines follow it. */
+.workspace-monogram,
+.workspace-identity-meta {
+  align-self: baseline;
+}
+
 .workspace-identity-name {
   max-inline-size: 100%;
   overflow-wrap: anywhere;
