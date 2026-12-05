@@ -19,7 +19,8 @@ export type MarkForm =
   | { form: "name-only" }
   | { form: "fallback" };
 
-const assetUrls = import.meta.glob<string>("./assets/*", { eager: true, query: "?url", import: "default" });
+// `no-inline` keeps each file a file of its own in the build: Vite would otherwise fold a small SVG into the bundle as a rewritten data URI.
+const assetUrls = import.meta.glob<string>("./assets/*", { eager: true, query: "?url&no-inline", import: "default" });
 
 function entry(kind: MarkKind, id: string) {
   const marks: Record<string, { decision: string; text?: string }> = kind === "framework" ? frameworkMarks : connectorMarks;

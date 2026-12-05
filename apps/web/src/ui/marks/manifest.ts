@@ -237,10 +237,9 @@ export const frameworkMarks: Record<string, FrameworkMark> = {
 
 export const connectorMarks: Record<ConnectorProvider, ConnectorMark> = {
   github: {
-    decision: "name-only",
+    decision: "file",
     researchId: "github",
     researchDecision: "use-monochrome-mark",
-    nameOnlyReason: "GitHub's own black and white files are not in the asset set yet, so the name stands alone.",
     owner: "GitHub, Inc. (a Microsoft subsidiary)",
     sourceUrl: "https://brand.github.com/foundations/logo",
     guidelinesUrl: "https://brand.github.com/foundations/logo",
@@ -309,5 +308,30 @@ export const connectorMarks: Record<ConnectorProvider, ConnectorMark> = {
   },
 };
 
+const github = connectorMarks.github;
+
 /** The files in `./assets`, one entry each. `marks.spec.ts` fails on a file without an entry or an entry without a file. */
-export const markAssets: MarkAsset[] = [];
+export const markAssets: MarkAsset[] = [
+  {
+    file: "github-invertocat-black.svg",
+    kind: "connector",
+    id: "github",
+    theme: "light",
+    owner: github.owner,
+    sourceUrl: github.sourceUrl,
+    guidelinesUrl: github.guidelinesUrl,
+    rule: github.rule,
+    checkedOn: "2026-12-05",
+  },
+  {
+    file: "github-invertocat-white.svg",
+    kind: "connector",
+    id: "github",
+    theme: "dark",
+    owner: github.owner,
+    sourceUrl: github.sourceUrl,
+    guidelinesUrl: github.guidelinesUrl,
+    rule: github.rule,
+    checkedOn: "2026-12-05",
+  },
+];
