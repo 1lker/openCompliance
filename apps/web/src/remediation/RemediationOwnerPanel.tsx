@@ -80,7 +80,7 @@ export function RemediationOwnerPanel({
                 <RemediationStatusText status={isVerified ? "verified" : "open"} />
               </MetadataListItem>
               <MetadataListItem label="Owner">
-                {owner && <RemediationPerson person={owner} viewer={access} />}
+                <RemediationPerson person={owner} viewer={access} />
               </MetadataListItem>
               <MetadataListItem label="Opened">
                 <TabularTimestamp value={task.openedAt} />

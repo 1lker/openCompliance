@@ -161,7 +161,6 @@ export function OverviewRemediationSection({
             <Panel layout="rows">
               {ready.page.tasks.map((task) => {
                 const isVerified = task.proof != null;
-                const ownerRemoved = !task.ownerMemberId;
                 const owner = taskOwner(task);
                 const failureRun = runs?.find((run) => run.id === task.failureRunId) ?? null;
                 const proofCandidates = runs
@@ -207,14 +206,7 @@ export function OverviewRemediationSection({
                         <TabularTimestamp value={task.observedAt} />
                       </MetadataListItem>
                       <MetadataListItem label="Owner">
-                        <VStack gap={0.5}>
-                          {owner && <RemediationPerson person={owner} viewer={access} />}
-                          {ownerRemoved && (
-                            <Text type="supporting" color="secondary">
-                              Former operator removed
-                            </Text>
-                          )}
-                        </VStack>
+                        <RemediationPerson person={owner} viewer={access} />
                       </MetadataListItem>
                       <MetadataListItem label="History entries">
                         <Text type="supporting" hasTabularNumbers>

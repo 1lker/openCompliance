@@ -11,7 +11,7 @@ import { useMemo } from "react";
 import { CheckTimestamp, evidenceHref } from "../WorkspaceOverview";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { type MemberViewer, useMemberPeople } from "../people/useMemberPeople";
-import type { PersonRecord } from "../ui/Person";
+import { Person, type PersonRecord } from "../ui/Person";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { buildTimelineFromHistory } from "./selectors";
 import type { RemediationDisplayStatus, RemediationTask, ScheduleRun } from "./types";
@@ -20,10 +20,13 @@ export function RemediationStatusText({ status }: { status: RemediationDisplaySt
   return <LifecycleText kind="remediation" state={status} />;
 }
 
-/** A person a task names (its owner, or who verified it), drawn as the person display the rest of the product uses. */
-export function RemediationPerson({ person, viewer }: { person: PersonRecord; viewer: MemberViewer }) {
+/**
+ * A person a task names (its owner, or who verified it), drawn as the person display the rest of the
+ * product uses. No person is an empty owner slot, which says `No owner`.
+ */
+export function RemediationPerson({ person, viewer }: { person: PersonRecord | null; viewer: MemberViewer }) {
   const people = useMemberPeople(viewer);
-  return <>{people(person)}</>;
+  return person ? <>{people(person)}</> : <Person person={null} />;
 }
 
 export function TabularTimestamp({ value }: { value: string }) {
