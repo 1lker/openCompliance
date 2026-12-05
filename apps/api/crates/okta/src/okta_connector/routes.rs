@@ -93,7 +93,9 @@ pub struct RosterRequest {
 pub struct Scope {
     scope: &'static str,
     purpose: &'static str,
-    /// Whether the latest run's token held the scope; null before the first run.
+    /// Whether the latest run's token held the scope; null before the first run, and when the
+    /// latest run got no answer on its scopes because its key was refused or unreadable or the
+    /// token endpoint could not be reached.
     #[schema(required = true)]
     granted: Option<bool>,
 }
@@ -124,6 +126,9 @@ pub struct Connection {
     #[schema(required = true)]
     org: Option<String>,
     health: HealthState,
+    /// True when the connector was disconnected on the Connectors screen: scheduled runs are
+    /// stopped and Run now is refused until it is reconnected.
+    disconnected: bool,
     /// Hours between scheduled runs.
     #[schema(required = true)]
     interval_hours: Option<i32>,
@@ -173,6 +178,7 @@ async fn read_connection(
             configured: false,
             org: None,
             health: HealthState::NotConfigured,
+            disconnected: false,
             interval_hours: None,
             next_run_at: None,
             running: false,
@@ -239,12 +245,17 @@ async fn read_connection(
             receipt,
         },
     );
+    // A run that failed before Okta answered on its scopes says nothing about them.
+    let answered = latest_run.as_ref().filter(|run| {
+        run.failure
+            .is_none_or(|failure| failure == Failure::NoScope)
+    });
     let scopes = SCOPE_PURPOSES
         .iter()
         .map(|(scope, purpose)| Scope {
             scope,
             purpose,
-            granted: latest_run.as_ref().map(|run| {
+            granted: answered.map(|run| {
                 !run.receipt
                     .inputs
                     .missing_scopes
@@ -258,6 +269,7 @@ async fn read_connection(
         configured: true,
         org: Some(config.org().to_owned()),
         health,
+        disconnected,
         interval_hours: Some(config.interval_hours()),
         next_run_at: schedule.map(|(next, _)| next).filter(|_| !disconnected),
         running: schedule.is_some_and(|(_, running)| running),
