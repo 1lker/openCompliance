@@ -632,6 +632,7 @@ const DEFAULT_BIND: &str = "127.0.0.1:3000";
         vendors::offboard,
         vendors::reviews::record,
         vendors::reviews::for_risk,
+        vendors::questions::for_vendor,
         audit_engagement::handoff_history::list,
         handoff_package::routes::list,
         handoff_package::routes::rotate,
@@ -795,6 +796,7 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
     };
     if command.is_none() {
         vendors::tiering::require_valid()?;
+        vendors::questions::require_valid()?;
         control_register::policy_templates::require_valid()?;
     }
     let runtime_access = if command.is_none() {
@@ -2411,6 +2413,10 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
             "/vendors/{id}/reviews",
             route_guard::post(OPERATOR, vendors::reviews::record)
                 .layer(DefaultBodyLimit::max(control_register::BODY_LIMIT)),
+        )
+        .route(
+            "/vendors/{id}/review-questions",
+            route_guard::get(OPERATOR, vendors::questions::for_vendor),
         )
         .route(
             "/program/risks/{id}/vendor-findings",
