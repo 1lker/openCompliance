@@ -126,8 +126,8 @@ test("a needs-work review names the owner and severity of the fix", async ({ pag
   const drawer = page.getByRole("dialog", { name: "Record review" });
   await drawer.getByRole("radio", { name: /Needs work/ }).check();
   await drawer.getByLabel("Note").fill("Two releases last month went out with a single approval.");
-  await drawer.getByRole("button", { name: "Record review" }).click();
-  await expect(drawer.getByText("Choose how urgent the fix is.")).toBeVisible();
+  await expect(drawer.getByRole("status").filter({ hasText: "Choose how urgent the fix is." })).toBeVisible();
+  await expect(drawer.getByRole("button", { name: "Record review" })).toHaveAttribute("aria-disabled", "true");
   expect(posted).toHaveLength(0);
   await drawer.getByRole("radio", { name: "High" }).check();
   await drawer.getByRole("button", { name: "Record review" }).click();

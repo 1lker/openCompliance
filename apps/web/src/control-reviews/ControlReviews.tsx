@@ -160,7 +160,7 @@ export default function ControlReviews({ access, control, onAccessError, onReloa
         <>
           <MetadataList label={{ position: "top" }}>
             <MetadataListItem label="Next review">
-              <DueText date={schedule.dueOn} state={schedule.state ? STATE[schedule.state] : "none"} />
+              <DueText date={schedule.dueOn} state={(schedule.state && STATE[schedule.state]) ?? "none"} />
             </MetadataListItem>
             <MetadataListItem label="Review interval"><Text type="body">{intervalText(schedule.intervalMonths)}</Text></MetadataListItem>
           </MetadataList>

@@ -1748,6 +1748,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/controls/{id}/review-interval": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["setControlReviewInterval"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/controls/{id}/reviews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listControlReviews"];
+        put?: never;
+        post: operations["recordControlReview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/controls/{id}/revisions": {
         parameters: {
             query?: never;
@@ -4604,6 +4636,17 @@ export interface components {
             owner: components["schemas"]["PersonRef"];
             /** @description Whether the owner may still own controls: an operator of this workspace. */
             ownerActive: boolean;
+            /**
+             * Format: date
+             * @description UTC day the next review is due: with a review interval, the latest review's day plus the
+             *     interval; otherwise the next review date the definition stores.
+             */
+            reviewDueOn?: string | null;
+            /**
+             * Format: int32
+             * @description Months between reviews; null when the control has none.
+             */
+            reviewIntervalMonths?: number | null;
             /** Format: date-time */
             revisedAt: string;
             /** @description The member who recorded this revision. */
@@ -4669,6 +4712,95 @@ export interface components {
             access: components["schemas"]["Member"];
             control: components["schemas"]["Control"];
         };
+        /** @description One recorded review. */
+        ControlReview: {
+            id: string;
+            note: string;
+            outcome: components["schemas"]["ControlReviewOutcome"];
+            /** @description The remediation task a "needs work" review opened. */
+            remediationTaskId: string | null;
+            /**
+             * Format: int32
+             * @description The revision the review recorded, for "changed" and "not applicable".
+             */
+            resultRevision: number | null;
+            /** Format: date-time */
+            reviewedAt: string;
+            reviewedBy: components["schemas"]["PersonRef"];
+            /**
+             * Format: int32
+             * @description The revision that was reviewed.
+             */
+            revision: number;
+        };
+        /** @description The review fields every outcome shares. The review route adds what opens a remediation task. */
+        ControlReviewInput: {
+            definition?: null | components["schemas"]["ControlDefinition"];
+            /**
+             * Format: int32
+             * @description The current revision, the one reviewed.
+             */
+            expectedRevision: number;
+            memberId: string;
+            /** @description What the reviewer found; for "not applicable", the reason the control no longer applies. */
+            note: string;
+            outcome: components["schemas"]["ControlReviewOutcome"];
+            requestId: string;
+            workspaceId: string;
+        };
+        /**
+         * @description What a review found.
+         * @enum {string}
+         */
+        ControlReviewOutcome: "confirmed_unchanged" | "changed" | "not_applicable" | "needs_work";
+        ControlReviewPage: {
+            access: components["schemas"]["Member"];
+            nextBefore: string | null;
+            /** @description Up to 30 reviews, newest first. */
+            reviews: components["schemas"]["ControlReview"][];
+            schedule: components["schemas"]["ControlReviewSchedule"];
+        };
+        /** @description The remediation task a "needs work" review opens. */
+        ControlReviewRemediation: {
+            /** @description An operator in the same workspace. */
+            ownerMemberId: string;
+            /** @description How urgent the work is; the task is due on the severity's default date. */
+            severity: components["schemas"]["Severity"];
+        };
+        ControlReviewResponse: {
+            access: components["schemas"]["Member"];
+            review: components["schemas"]["ControlReview"];
+            schedule: components["schemas"]["ControlReviewSchedule"];
+        };
+        /** @description A control's review schedule. */
+        ControlReviewSchedule: {
+            /**
+             * Format: date
+             * @description UTC day the next review is due: with an interval, the latest review's day plus the
+             *     interval; otherwise the next review date the definition stores.
+             */
+            dueOn: string;
+            /**
+             * Format: int32
+             * @description Months between reviews; null when the control has none.
+             */
+            intervalMonths: number | null;
+            /**
+             * Format: int32
+             * @description The current revision, which a review confirms or changes.
+             */
+            revision: number;
+            state: null | components["schemas"]["ControlReviewState"];
+        };
+        ControlReviewScheduleResponse: {
+            access: components["schemas"]["Member"];
+            schedule: components["schemas"]["ControlReviewSchedule"];
+        };
+        /**
+         * @description How close a control with a review interval is to its next review.
+         * @enum {string}
+         */
+        ControlReviewState: "due_soon" | "due" | "overdue";
         ConvertGitHubAppManifestRequest: {
             /** @description The `code` GitHub returned to the manifest's redirect URL. */
             code: string;
@@ -7513,6 +7645,9 @@ export interface components {
             evidence: unknown;
             evidenceRevisionDigest: string;
         };
+        RecordControlReview: components["schemas"]["ControlReviewInput"] & {
+            remediation?: null | components["schemas"]["ControlReviewRemediation"];
+        };
         RecordDispositionRequest: components["schemas"]["Binding"] & {
             disposition: components["schemas"]["RecordedDisposition"];
             rationale: string;
@@ -8420,6 +8555,15 @@ export interface components {
             /** @description Program scope entries of this workspace. Replaces the current list. */
             scopeEntryIds?: string[];
         };
+        SetControlReviewInterval: {
+            /**
+             * Format: int32
+             * @description Months between reviews; null removes the interval.
+             */
+            intervalMonths: number | null;
+            memberId: string;
+            workspaceId: string;
+        };
         SetEmailDomainSchedule: {
             /** Format: int32 */
             intervalHours: number;
@@ -8586,7 +8730,7 @@ export interface components {
          *     a kind here (and to the `remediation_tasks_source` constraint) and calling [`open`].
          * @enum {string}
          */
-        SourceKind: "github_scheduled_check" | "connector_check" | "review_disposition" | "external_finding" | "vendor_finding";
+        SourceKind: "github_scheduled_check" | "connector_check" | "review_disposition" | "external_finding" | "vendor_finding" | "control_review";
         StartLogin: {
             workspaceId: string;
         };
@@ -17905,6 +18049,239 @@ export interface operations {
                 };
             };
             /** @description Prowler evidence could not be recorded */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    setControlReviewInterval: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Control ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetControlReviewInterval"];
+            };
+        };
+        responses: {
+            /** @description Review interval saved; the schedule after it */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ControlReviewScheduleResponse"];
+                };
+            };
+            /** @description Invalid interval */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin, session binding or operator role refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Control unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Review interval could not be saved */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listControlReviews: {
+        parameters: {
+            query?: {
+                /** @description Use nextBefore from the preceding page */
+                before?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Control ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The control's review schedule and up to 30 recorded reviews, newest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ControlReviewPage"];
+                };
+            };
+            /** @description Invalid control ID or cursor */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Operator role required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Control unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Reviews could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    recordControlReview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Control ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordControlReview"];
+            };
+        };
+        responses: {
+            /** @description Original review for an exact retry */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ControlReviewResponse"];
+                };
+            };
+            /** @description Review recorded, with the revision or remediation task its outcome made */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ControlReviewResponse"];
+                };
+            };
+            /** @description Invalid review, definition or remediation */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin, session binding or operator role refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Control or the requested operator owner unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Reviewed revision is stale, the outcome does not apply, or the request ID belongs to a different review */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Review could not be recorded */
             500: {
                 headers: {
                     [name: string]: unknown;
