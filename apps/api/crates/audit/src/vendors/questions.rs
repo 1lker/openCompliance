@@ -884,6 +884,25 @@ mod tests {
     }
 
     #[test]
+    fn a_domain_with_a_blank_id_stops_startup() {
+        let problems = problems_after(|set| set["domains"][0]["id"] = json!(" "));
+        assert_refused_by(&problems, &["domain ' '", "empty or duplicate id"]);
+    }
+
+    #[test]
+    fn a_domain_without_its_title_stops_startup_naming_the_domain() {
+        let domain = shipped_json()["domains"][0]["id"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        let problems = problems_after(|set| set["domains"][0]["title"] = json!(" "));
+        assert_refused_by(
+            &problems,
+            &[&format!("domain '{domain}'"), "title and description"],
+        );
+    }
+
+    #[test]
     fn a_domain_without_its_description_stops_startup_naming_the_domain() {
         let domain = shipped_json()["domains"][0]["id"]
             .as_str()
@@ -898,6 +917,12 @@ mod tests {
         let id = question_id(0);
         let problems = problems_after(|set| set["questions"][1]["id"] = json!(id.clone()));
         assert_refused_naming(&problems, &first_question_named());
+    }
+
+    #[test]
+    fn a_question_with_a_blank_id_stops_startup() {
+        let problems = problems_after(|set| set["questions"][0]["id"] = json!(" "));
+        assert_refused_by(&problems, &["question ' '", "empty or duplicate id"]);
     }
 
     #[test]
@@ -937,6 +962,20 @@ mod tests {
     }
 
     #[test]
+    fn a_source_without_its_title_stops_startup_naming_the_question() {
+        let problems =
+            problems_after(|set| set["questions"][0]["sources"][0]["title"] = json!(" "));
+        assert_refused_by(&problems, &[&first_question_named(), "valid sources"]);
+    }
+
+    #[test]
+    fn a_source_without_its_date_read_stops_startup_naming_the_question() {
+        let problems =
+            problems_after(|set| set["questions"][0]["sources"][0]["dateRead"] = json!(" "));
+        assert_refused_by(&problems, &[&first_question_named(), "valid sources"]);
+    }
+
+    #[test]
     fn a_choice_question_without_usable_options_stops_startup_naming_the_question() {
         let choice = question_index("VRQ-GOV-02");
         assert_eq!(
@@ -962,6 +1001,17 @@ mod tests {
         let blank_label =
             problems_after(|set| set["questions"][choice]["options"][0]["label"] = json!(" "));
         assert_refused_naming(&blank_label, &named);
+    }
+
+    #[test]
+    fn a_choice_option_with_a_blank_id_stops_startup_naming_the_question() {
+        let choice = question_index("VRQ-GOV-02");
+        let problems =
+            problems_after(|set| set["questions"][choice]["options"][0]["id"] = json!(" "));
+        assert_refused_by(
+            &problems,
+            &[&format!("question '{}'", question_id(choice)), "option"],
+        );
     }
 
     #[test]
