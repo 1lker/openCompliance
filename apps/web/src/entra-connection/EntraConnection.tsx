@@ -186,8 +186,8 @@ export default function EntraConnection({ access, onAccessChange }: {
             { label: "Disable schedule", isDisabled: savingSchedule, onClick: () => void submitSchedule(false, intervalHours) },
           ]} />
         ) : undefined}
-        actions={scheduleOn ? undefined : (width) => (
-          <Button label="Enable schedule" variant="secondary" width={width}
+        actions={scheduleOn ? undefined : (
+          <Button label="Enable schedule" variant="secondary"
             isDisabled={savingSchedule || connection.disconnected} onClick={openSchedule} />
         )}
       >
@@ -207,8 +207,8 @@ export default function EntraConnection({ access, onAccessChange }: {
 
       <EntraResultRegion
         connection={connection}
-        action={(width) => (
-          <Button label={connection.lastRun ? "Run again" : "Run now"} variant="secondary" width={width} isLoading={starting}
+        action={(
+          <Button label={connection.lastRun ? "Run again" : "Run now"} variant="secondary" isLoading={starting}
             isDisabled={connection.disconnected || running} onClick={() => void runNow()} />
         )}
       />

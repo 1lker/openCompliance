@@ -9,7 +9,7 @@ import { DateText } from "../ui/DateText";
 import { Panel } from "../ui/Panel";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { CoverageText, type Coverage } from "../ui/status/CoverageText";
-import { ActionRegion, type ActionWidth } from "./ActionRegion";
+import { ActionRegion } from "./ActionRegion";
 import { EntraAccounts, EntraOtherHolders } from "./EntraAccounts";
 import type { EntraConnection, EntraEvidence, EntraResult } from "./transport";
 
@@ -45,8 +45,7 @@ function ResultSummary({ result }: { result: EntraResult }) {
 /** The latest result of the Entra test with the outcome per selected account and the holders it leaves out. */
 export default function EntraResultRegion({ connection, action }: {
   connection: EntraConnection;
-  /** The run button, given the width it takes. */
-  action: (width: ActionWidth) => ReactNode;
+  action: ReactNode;
 }) {
   const { result } = connection;
   const running = connection.lastRun?.running ?? false;
@@ -55,10 +54,10 @@ export default function EntraResultRegion({ connection, action }: {
     <ActionRegion
       title={connection.test.title}
       description="The latest result for the tenant, with the outcome for each selected account that holds a directory role. An account Microsoft could not read in full is insufficient evidence, not a pass."
-      actions={(width) => (
+      actions={(
         <>
-          {result && <Button label="Open check" variant="secondary" width={width} href={evidenceHref(result.checkId)} />}
-          {action(width)}
+          {result && <Button label="Open check" variant="secondary" href={evidenceHref(result.checkId)} />}
+          {action}
         </>
       )}
     >
