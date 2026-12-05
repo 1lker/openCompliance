@@ -27,8 +27,18 @@ use crate::{
 /// screen explains it; no session starts.
 const ACCESS_ENDED_REDIRECT: &str = "/?signIn=access_ended";
 
-/// Where a reviewer lands after signing in: the engagements they were invited to review.
-const REVIEWER_START: &str = "/?view=engagements";
+/// Where a reviewer lands after signing in: My work, their start screen. Every other member opens the home
+/// path, where an operator starts and a role without the overview is sent on to its start screen.
+const REVIEWER_START: &str = "/my-work";
+
+/// Where a member lands once an identity sign-in has started their session.
+fn landing(member: &access::Member) -> &'static str {
+    if member.is_reviewer() {
+        REVIEWER_START
+    } else {
+        "/"
+    }
+}
 
 #[derive(Serialize, ToSchema)]
 pub struct AuthOptions {
@@ -322,7 +332,7 @@ pub async fn start(
     get,
     path = "/api/oidc/callback",
     responses(
-        (status = 303, description = "App session created (a reviewer lands on their engagements), or no session because the reviewer's audit access has ended (redirects to the sign-in screen with `signIn=access_ended`)"),
+        (status = 303, description = "App session created (a reviewer lands on My work), or no session because the reviewer's audit access has ended (redirects to the sign-in screen with `signIn=access_ended`)"),
         (status = 401, description = "Identity sign-in was invalid or unavailable", body = ApiError),
         (status = 404, description = "OIDC is unavailable", body = ApiError)
     )
@@ -430,12 +440,7 @@ pub async fn callback(
     .map_err(access::unavailable)?;
     tx.commit().await.map_err(access::unavailable)?;
 
-    let landing = if member.is_reviewer() {
-        REVIEWER_START
-    } else {
-        "/"
-    };
-    let mut response = Redirect::to(landing).into_response();
+    let mut response = Redirect::to(landing(&member)).into_response();
     let [(name, value)] = state.access.cookie(&token, 8 * 60 * 60);
     response.headers_mut().append(name, value);
     response
@@ -446,4 +451,25 @@ pub async fn callback(
         HeaderValue::from_static("no-referrer"),
     );
     Ok(response)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::landing;
+    use crate::access::{Member, Role};
+
+    #[test]
+    fn an_identity_sign_in_lands_a_reviewer_on_my_work_and_every_other_role_on_the_home_path() {
+        let landing_of = |role| {
+            landing(&Member {
+                workspace_id: "northwind".to_owned(),
+                member_id: "priya-shah".to_owned(),
+                role,
+            })
+        };
+        assert_eq!(landing_of(Role::Reviewer), "/my-work");
+        for role in [Role::Operator, Role::Tester, Role::Participant] {
+            assert_eq!(landing_of(role), "/", "{role:?}");
+        }
+    }
 }

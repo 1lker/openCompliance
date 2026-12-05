@@ -578,7 +578,7 @@ fn guard_bypasses(source: &str) -> BTreeSet<usize> {
 
 /// A module file of each crate of the API, relative to `apps/api`. The walk must find every one,
 /// and every crate in `crates/` must have one here, so a crate the walk misses fails the check.
-const KNOWN_FILES: [&str; 18] = [
+const KNOWN_FILES: [&str; 19] = [
     "src/route_guard_app.rs",
     "crates/audit/src/vendors.rs",
     "crates/aws/src/aws_connector.rs",
@@ -587,6 +587,7 @@ const KNOWN_FILES: [&str; 18] = [
     "crates/controls/src/control_register.rs",
     "crates/core/src/access.rs",
     "crates/email-domain/src/email_domain.rs",
+    "crates/entra/src/entra.rs",
     "crates/github-client/src/github_transport.rs",
     "crates/github/src/github_routes.rs",
     "crates/google-cloud/src/google_cloud.rs",

@@ -1,11 +1,12 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { Code } from "@astryxdesign/core/Code";
 import { HStack } from "@astryxdesign/core/HStack";
 import { Link } from "@astryxdesign/core/Link";
 import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
+import { Skeleton } from "@astryxdesign/core/Skeleton";
 import { Spinner } from "@astryxdesign/core/Spinner";
 import { Text } from "@astryxdesign/core/Text";
+import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { VStack } from "@astryxdesign/core/VStack";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { evidenceHref } from "../WorkspaceOverview";
@@ -15,7 +16,7 @@ import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { OverviewAssignPanel } from "./OverviewAssignPanel";
 import { RemediationPerson, RemediationStatusText, TabularTimestamp } from "./RemediationPrimitives";
 import { RemediationProofPanel } from "./RemediationProofPanel";
-import { selectEligibleProofCandidates, taskOwner } from "./selectors";
+import { selectEligibleProofCandidates } from "./selectors";
 import type { RemediationCheckRef } from "./types";
 import { useOverviewRemediations } from "./useOverviewRemediations";
 import "./remediation.css";
@@ -92,7 +93,17 @@ export function OverviewRemediationSection({
       )}
     >
 
-      {state.kind === "loading" && <Spinner label="Loading GitHub remediations" />}
+      {state.kind === "loading" && (
+        <>
+          <VisuallyHidden role="status">Loading GitHub remediations</VisuallyHidden>
+          <Panel aria-busy="true">
+            <VStack gap={3} aria-hidden="true">
+              <Skeleton width="45%" height="var(--spacing-5)" />
+              <Skeleton width="85%" height="var(--spacing-8)" />
+            </VStack>
+          </Panel>
+        </>
+      )}
 
       {state.kind === "error" && (
         <Banner
@@ -153,7 +164,7 @@ export function OverviewRemediationSection({
         (ready.page.tasks.length === 0 ? (
           <Panel>
             <Text as="p" color="secondary">
-              Assigned GitHub remediation tasks will appear here.
+              No GitHub remediation tasks yet. Choose Assign failed run to give a failed scheduled run an owner.
             </Text>
           </Panel>
         ) : (
@@ -161,28 +172,68 @@ export function OverviewRemediationSection({
             <Panel layout="rows">
               {ready.page.tasks.map((task) => {
                 const isVerified = task.proof != null;
-                const ownerRemoved = !task.ownerMemberId;
-                const owner = taskOwner(task);
                 const failureRun = runs?.find((run) => run.id === task.failureRunId) ?? null;
                 const proofCandidates = runs
                   ? selectEligibleProofCandidates(task, failureRun, runs, checks)
                   : [];
                 const verifyingThis = activeVerifyTaskId === task.id;
 
+                const failedCheck = checks.find((entry) => entry.id === task.failureCheckId);
+
                 return (
                   <VStack key={task.id} gap={3} className="remediation-card">
-                    <HStack gap={2} justify="between" vAlign="center" wrap="wrap">
+                    <VStack gap={1}>
                       <HStack gap={2} wrap="wrap" vAlign="center">
+                        <Link href={evidenceHref(task.failureCheckId)} hasUnderline>
+                          {failedCheck?.title ?? "Failed check"}
+                        </Link>
                         <CheckResultBadge result="failed" />
                         <RemediationStatusText status={isVerified ? "verified" : "open"} />
-                        {task.historyTruncated && (
-                          <Text type="supporting" color="secondary">Latest 30 history entries</Text>
-                        )}
-                        <Code color="secondary" className="remediation-code-wrap">
-                          Task {task.id}
-                        </Code>
                       </HStack>
-                      {!isVerified && (
+                      <HStack gap={2} wrap="wrap" vAlign="center">
+                        <Text type="supporting" color="secondary">Task {task.id}</Text>
+                        {task.historyTruncated && (
+                          <>
+                            <Text type="supporting" color="secondary" aria-hidden>·</Text>
+                            <Text type="supporting" color="secondary">Latest 30 history entries</Text>
+                          </>
+                        )}
+                      </HStack>
+                    </VStack>
+
+                    <MetadataList label={{ position: "top" }} orientation="horizontal">
+                      <MetadataListItem label="Observed">
+                        <TabularTimestamp value={task.observedAt} />
+                      </MetadataListItem>
+                      <MetadataListItem label="Owner">
+                        <RemediationPerson person={task.owner ?? null} viewer={access} />
+                      </MetadataListItem>
+                      {task.proof && (
+                        <MetadataListItem label="Verified by">
+                          <RemediationPerson person={task.proof.verifiedByPerson} viewer={access} />
+                        </MetadataListItem>
+                      )}
+                      {task.proof && (
+                        <MetadataListItem label="Verified">
+                          <VStack gap={0.5}>
+                            <TabularTimestamp value={task.proof.verifiedAt} />
+                            <Link href={evidenceHref(task.proof.checkId)} hasUnderline>
+                              <Text type="supporting">Later passing check</Text>
+                            </Link>
+                          </VStack>
+                        </MetadataListItem>
+                      )}
+                      <MetadataListItem label="History entries">
+                        <Text type="body" hasTabularNumbers>
+                          {task.historyTruncated
+                            ? `${task.history.length}+ retained`
+                            : String(task.history.length)}
+                        </Text>
+                      </MetadataListItem>
+                    </MetadataList>
+
+                    {!isVerified && (
+                      <HStack justify="end">
                         <Button
                           label={verifyingThis ? "Hide proof picker" : "Verify with passing run"}
                           variant="secondary"
@@ -191,64 +242,7 @@ export function OverviewRemediationSection({
                           isDisabled={busyAction !== undefined || reloading}
                           onClick={() => toggleVerifyTask(task.id)}
                         />
-                      )}
-                    </HStack>
-
-                    <MetadataList label={{ position: "top" }} orientation="horizontal">
-                      <MetadataListItem label="Failed check">
-                        <Link href={evidenceHref(task.failureCheckId)} hasUnderline>
-                          <Code className="remediation-code-wrap">{task.failureCheckId}</Code>
-                        </Link>
-                      </MetadataListItem>
-                      <MetadataListItem label="Failed run">
-                        <Code className="remediation-code-wrap">{task.failureRunId}</Code>
-                      </MetadataListItem>
-                      <MetadataListItem label="Observed">
-                        <TabularTimestamp value={task.observedAt} />
-                      </MetadataListItem>
-                      <MetadataListItem label="Owner">
-                        <VStack gap={0.5}>
-                          {owner && <RemediationPerson person={owner} viewer={access} />}
-                          {ownerRemoved && (
-                            <Text type="supporting" color="secondary">
-                              Former operator removed
-                            </Text>
-                          )}
-                        </VStack>
-                      </MetadataListItem>
-                      <MetadataListItem label="History entries">
-                        <Text type="supporting" hasTabularNumbers>
-                          {task.historyTruncated
-                            ? `${task.history.length}+ retained`
-                            : String(task.history.length)}
-                        </Text>
-                      </MetadataListItem>
-                    </MetadataList>
-
-                    {task.proof && (
-                      <VStack gap={1.5} className="remediation-plan-block">
-                        <HStack gap={2} wrap="wrap" vAlign="center">
-                          <Text type="supporting" weight="semibold">
-                            Later passing proof
-                          </Text>
-                          <CheckResultBadge result="passed" />
-                        </HStack>
-                        <HStack gap={2} wrap="wrap" vAlign="center">
-                          <Link href={evidenceHref(task.proof.checkId)} hasUnderline>
-                            <Code className="remediation-code-wrap">{task.proof.checkId}</Code>
-                          </Link>
-                          <Text type="supporting" color="secondary">
-                            Run <Code color="secondary">{task.proof.runId}</Code>
-                          </Text>
-                          <HStack as="span" gap={1.5} wrap="wrap" vAlign="center">
-                            <Text type="supporting" color="secondary">Verified by</Text>
-                            <RemediationPerson person={task.proof.verifiedByPerson} viewer={access} />
-                            <Text type="supporting" color="secondary">
-                              on <TabularTimestamp value={task.proof.verifiedAt} />
-                            </Text>
-                          </HStack>
-                        </HStack>
-                      </VStack>
+                      </HStack>
                     )}
 
                     {verifyingThis &&

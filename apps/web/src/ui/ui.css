@@ -281,6 +281,17 @@
 }
 
 /*
+ * DESIGN.md 4.8: below 640 px the actions of a remediation card fill its width, whatever width the card has, so the
+ * rule keys on the screen and not on the card. The actions of a Region heading, a banner or a pagination row are not
+ * in a card and keep their size.
+ */
+@media (width < 40rem) {
+  .remediation-card .remediation-action-button {
+    inline-size: 100%;
+  }
+}
+
+/*
  * DESIGN.md "Marks": the owner's file or our own tile before a name, at the icon's md or lg step. A tile is a muted
  * fill with no border, so it never adds a frame inside a Panel. A file is drawn as the owner made it; an owner's
  * black and white versions are both in the page and the appearance shows one.

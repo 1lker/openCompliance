@@ -21,8 +21,38 @@ export function ScopeLifecycle({ entry }: { entry: Pick<ScopeRegisterEntry, "sta
   return <LifecycleText kind="scope" state={entry.status} date={day ?? undefined} />;
 }
 
+/** The retirement day of a period that never held a day in scope (retired on or before its first day); otherwise undefined. */
+export function neverInScopeRetiredOn(from: string, retiredOn: string | null) {
+  return retiredOn !== null && retiredOn <= from ? retiredOn : undefined;
+}
+
+/** The periods that held at least one day in scope. */
+export function heldPeriods<T extends { inScopeFrom: string; retiredOn: string | null }>(periods: readonly T[]) {
+  return periods.filter(({ inScopeFrom, retiredOn }) => !neverInScopeRetiredOn(inScopeFrom, retiredOn));
+}
+
+/**
+ * An entry none of whose periods held a day in scope, given the day its newest period was retired. Only a surface
+ * that holds every period of the entry says this; a line that shows one period says `0 days in scope` for it.
+ */
+export function NeverInScope({ retiredOn }: { retiredOn: string }) {
+  return (
+    <span>
+      Never in scope (retired <ScopeDay value={retiredOn} />)
+    </span>
+  );
+}
+
 /** In-scope dates of a period, with the last in-scope day when it is retired; inherits the surrounding text style. */
 export function ScopeDates({ from, retiredOn }: { from: string; retiredOn: string | null }) {
+  const never = neverInScopeRetiredOn(from, retiredOn);
+  if (never) {
+    return (
+      <span>
+        0 days in scope (retired <ScopeDay value={never} />)
+      </span>
+    );
+  }
   return (
     <span>
       <ScopeDay value={from} />{" – "}{retiredOn ? <ScopeDay value={lastInScopeDay(retiredOn)} /> : "no end date"}
@@ -32,5 +62,7 @@ export function ScopeDates({ from, retiredOn }: { from: string; retiredOn: strin
 
 /** The same in-scope dates as plain text, for an option description or a field message. */
 export function scopeDatesText(from: string, retiredOn: string | null) {
+  const never = neverInScopeRetiredOn(from, retiredOn);
+  if (never) return `0 days in scope (retired ${formatDate(never)})`;
   return `${formatDate(from)} – ${retiredOn ? formatDate(lastInScopeDay(retiredOn)) : "no end date"}`;
 }

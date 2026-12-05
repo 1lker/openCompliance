@@ -8,7 +8,6 @@ const label = "About";
 const layouts = {
   rail: { className: "workspace-rail-utility-button", isIconOnly: false, width: "100%" },
   collapsed: { className: "workspace-rail-icon-button", isIconOnly: true, width: undefined },
-  topbar: { className: undefined, isIconOnly: false, width: undefined },
 } as const;
 
 /** Opens About from the account area, shaped like the Appearance and Sign out controls beside it. */
