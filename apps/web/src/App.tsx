@@ -15,7 +15,7 @@ import { NEW_CONTROL_BUTTON_ID } from "./controls/ControlRegister";
 import { parseControlsRoute } from "./controls/FocusedControl";
 import { createWorkspaceQueryClient, useQuerySessionScope } from "./data/queryClient";
 import { EvidenceSections, UploadDocumentAction } from "./evidence-documents/EvidenceSections";
-import { documentsSearch, isEvidenceDocumentsRoute } from "./evidence-documents/route";
+import { isEvidenceDocumentsRoute } from "./evidence-documents/route";
 import { EvidenceExportAction, WorkspaceSignOut } from "./EvidenceAccess";
 import { ADD_MEMBER_BUTTON_ID } from "./members/MembersView";
 import { VALIDATE_CONNECTORS_BUTTON_ID } from "./connectors/ConnectorInventory";
@@ -269,8 +269,6 @@ function WorkspaceApp({
           <SetupCheckAction state={setupCheck.state} onRerun={setupCheck.rerun} />
         ) : evidenceDocuments && access?.role === "operator" && !hideProtectedContent ? (
           <UploadDocumentAction />
-        ) : view === "evidence" && documentsAvailable && !focusedException && !selected && state.kind !== "loading" && !hideProtectedContent ? (
-          <UploadDocumentAction onOpenDocuments={() => onNavigateSearch(documentsSearch)} />
         ) : access && view === "evidence" && !focusedException && !evidenceDocuments && selected && !hideProtectedContent && access.role !== "tester" ? (
           <EvidenceExportAction
             key={`${sessionKey}:${selected.id}`}
