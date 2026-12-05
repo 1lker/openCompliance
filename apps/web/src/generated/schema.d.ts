@@ -6890,8 +6890,8 @@ export interface components {
         /** @description One account's facts as the run read them. */
         OktaAccountObservation: {
             /**
-             * @description Authenticator enrollments, read only when no factor counts: the factor list shows only
-             *     factors the user's enrollment policy allows.
+             * @description Authenticator enrollments, read only when no factor counts and the org runs Identity
+             *     Engine: the factor list shows only factors the user's enrollment policy allows.
              */
             authenticatorEnrollments: components["schemas"]["OktaAuthenticatorEnrollment"][] | null;
             factors: components["schemas"]["OktaFactor"][];
@@ -6917,6 +6917,8 @@ export interface components {
             login: string | null;
             outcome: null | components["schemas"]["OktaOutcome"];
             roles: components["schemas"]["OktaRoleGrant"][];
+            /** @description Enrolled, and every factor that counts reaches the person by SMS or voice call. */
+            smsOrVoiceOnly: boolean;
             standing: components["schemas"]["OktaAccountStanding"];
             status: string | null;
             userId: string;
@@ -6989,6 +6991,11 @@ export interface components {
         };
         /** @enum {string} */
         OktaEnforcement: "enforced" | "not_enforced" | "undetermined";
+        /**
+         * @description The engine an org runs, as the `pipeline` of its `/.well-known/okta-organization` names it.
+         * @enum {string}
+         */
+        OktaEngine: "identity_engine" | "classic";
         /** @enum {string} */
         OktaEnrollment: "enrolled" | "not_enrolled" | "undetermined";
         /** @description An administrator the operator accepted outside the roster, until it expires. */
@@ -7018,6 +7025,7 @@ export interface components {
             /** @description Administrators role assignments named; null when discovery did not finish. */
             administrators: components["schemas"]["OktaAdministrator"][] | null;
             discoveryError: null | components["schemas"]["OktaSourceError"];
+            engine: null | components["schemas"]["OktaEngine"];
             exclusions: components["schemas"]["OktaExclusion"][];
             /** @description Scopes the token endpoint did not grant. */
             missingScopes: string[];

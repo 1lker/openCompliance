@@ -34388,7 +34388,7 @@
             "items": {
               "$ref": "#/components/schemas/OktaAuthenticatorEnrollment"
             },
-            "description": "Authenticator enrollments, read only when no factor counts: the factor list shows only\nfactors the user's enrollment policy allows."
+            "description": "Authenticator enrollments, read only when no factor counts and the org runs Identity\nEngine: the factor list shows only factors the user's enrollment policy allows."
           },
           "factors": {
             "type": "array",
@@ -34430,6 +34430,7 @@
           "roles",
           "factorTypes",
           "enrollment",
+          "smsOrVoiceOnly",
           "enforcement",
           "appliedRuleId",
           "appliedRuleName",
@@ -34509,6 +34510,10 @@
             "items": {
               "$ref": "#/components/schemas/OktaRoleGrant"
             }
+          },
+          "smsOrVoiceOnly": {
+            "type": "boolean",
+            "description": "Enrolled, and every factor that counts reaches the person by SMS or voice call."
           },
           "standing": {
             "$ref": "#/components/schemas/OktaAccountStanding"
@@ -34766,6 +34771,14 @@
           "undetermined"
         ]
       },
+      "OktaEngine": {
+        "type": "string",
+        "description": "The engine an org runs, as the `pipeline` of its `/.well-known/okta-organization` names it.",
+        "enum": [
+          "identity_engine",
+          "classic"
+        ]
+      },
       "OktaEnrollment": {
         "type": "string",
         "enum": [
@@ -34841,6 +34854,7 @@
           "rosterUserIds",
           "exclusions",
           "missingScopes",
+          "engine",
           "administrators",
           "discoveryError",
           "accounts",
@@ -34883,6 +34897,17 @@
               },
               {
                 "$ref": "#/components/schemas/OktaSourceError"
+              }
+            ]
+          },
+          "engine": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/OktaEngine",
+                "description": "The engine the org published before its accounts were read; null when it was not read or\nnot recognised. On Classic no authenticator enrollments are read."
               }
             ]
           },
