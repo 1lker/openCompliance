@@ -79,7 +79,12 @@ export default function VendorRegister({ access, search, onNavigateSearch, onAcc
 
   const drawer = task && (() => {
     const props = { access, onClose: () => setTask(null), onAccessChange };
-    if (task === "add") return <VendorFormDrawer {...props} vendor={null} onSaved={(id, message) => saved(message, id)} />;
+    if (task === "add") {
+      return (
+        <VendorFormDrawer {...props} vendor={null} onSaved={(id, message) => saved(message, id)}
+          onOpenExisting={(existing) => saved(`${existing.name} is already in the register.`, existing.id)} />
+      );
+    }
     if (!detail) return null;
     const vendor = detail.vendor;
     const done = (message: string) => saved(message);

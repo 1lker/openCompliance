@@ -13,6 +13,7 @@ import { DocumentPinDrawer, type DocumentVersionChoice } from "../controls/Docum
 import { listRisks, type Risk } from "../risk-register/transport";
 import { DateField } from "../ui/DateField";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
+import { CatalogFacts } from "./CatalogFacts";
 import { DocumentField } from "./DocumentField";
 import {
   changeVendor,
@@ -37,6 +38,8 @@ import {
   type VendorAction,
   type VendorFields,
 } from "./transport";
+import { useCatalogPick } from "./useCatalogPick";
+import { VendorCatalogPicker } from "./VendorCatalogPicker";
 
 const isoDate = /^\d{4}-\d{2}-\d{2}$/;
 const OPENING_REVIEW_DECISION: ReviewDecision = "continue";
@@ -73,12 +76,12 @@ function options<T extends string>(labels: Record<T, string>) {
   return (Object.keys(labels) as T[]).map((value) => ({ value, label: labels[value] }));
 }
 
-function Shell({ task, subtitle, busy, error, missing, isDirty, onClose, onSubmit, children }: {
-  task: VendorTask; subtitle?: string; busy: boolean; error: string | null; missing: string | null; isDirty: boolean;
-  onClose: () => void; onSubmit: () => void; children: ReactNode;
+function Shell({ task, subtitle, size, busy, error, missing, isDirty, onClose, onSubmit, children }: {
+  task: VendorTask; subtitle?: string; size?: "default" | "wide"; busy: boolean; error: string | null; missing: string | null;
+  isDirty: boolean; onClose: () => void; onSubmit: () => void; children: ReactNode;
 }) {
   return (
-    <FormDrawer title={titles[task]} subtitle={subtitle} controlSize="lg" onClose={onClose} onSubmit={onSubmit}
+    <FormDrawer title={titles[task]} subtitle={subtitle} size={size} controlSize="lg" onClose={onClose} onSubmit={onSubmit}
       submitLabel={submitLabels[task]} isSubmitting={busy} isDirty={isDirty} disabledReason={missing ?? undefined}
       error={error ?? undefined}>
       {children}
@@ -136,11 +139,17 @@ function DpaReasonField({ value, onChange, isDisabled }: { value: string; onChan
   );
 }
 
-export function VendorFormDrawer({ access, vendor, onClose, onSaved, onAccessChange }: {
+/** The form's fields. Data shared and processing role are empty until the operator answers, once a catalog vendor has filled the form. */
+type FormFields = Omit<VendorFields, "dataShared" | "processingRole"> & { dataShared: DataShared | ""; processingRole: ProcessingRole | "" };
+
+export function VendorFormDrawer({ access, vendor, onClose, onSaved, onOpenExisting, onAccessChange }: {
   access: WorkspaceAccess; vendor: Vendor | null; onClose: () => void;
-  onSaved: (vendorId: string, message: string) => void; onAccessChange: (error?: ApiError) => void;
+  onSaved: (vendorId: string, message: string) => void;
+  /** Opens a vendor the register already holds, when the catalog vendor picked is one of them. Only an add offers the catalog. */
+  onOpenExisting?: (vendor: Vendor) => void;
+  onAccessChange: (error?: ApiError) => void;
 }) {
-  const [opened] = useState<VendorFields>(() => ({
+  const [opened] = useState<FormFields>(() => ({
     name: vendor?.name ?? "",
     service: vendor?.service ?? "",
     ownerMemberId: vendor?.ownerMemberId ?? access.memberId,
@@ -152,24 +161,35 @@ export function VendorFormDrawer({ access, vendor, onClose, onSaved, onAccessCha
     dpaReference: vendor?.dpaReference ?? null,
     dpaSignedOn: vendor?.dpaSignedOn ?? null,
   }));
-  const [fields, setFields] = useState<VendorFields>(opened);
+  const [fields, setFields] = useState<FormFields>(opened);
   const [reason, setReason] = useState(vendor?.dpaExemptionReason ?? "");
   const write = useWrite(onAccessChange);
-  const set = <K extends keyof VendorFields>(key: K) => (value: VendorFields[K]) => setFields((previous) => ({ ...previous, [key]: value }));
+  const set = <K extends keyof FormFields>(key: K) => (value: FormFields[K]) => setFields((previous) => ({ ...previous, [key]: value }));
+  // A catalog vendor fills what the catalog knows about the vendor. What the operator knows about their own use of it stays empty.
+  const pick = useCatalogPick({
+    onAccessChange,
+    onOpenExisting: (existing) => onOpenExisting?.(existing),
+    onFill: (fill) => setFields((previous) => ({ ...previous, ...fill, dataShared: "", processingRole: "" })),
+  });
   const personal = fields.dataShared === "personal" || fields.dataShared === "special_category";
   const needsReason = (vendor?.status === "approved" || vendor?.status === "in_use") && personal && !fields.dpaReference?.trim();
   const missing = !fields.name.trim() ? "Enter the vendor name."
     : !fields.service.trim() ? "Describe the service."
       : !fields.ownerMemberId ? "Choose the owner."
+      : !fields.dataShared ? "Choose the data shared."
+      : !fields.processingRole ? "Choose the processing role."
       : !fields.country.trim() ? "Enter the country."
         : Boolean(fields.contractReference?.trim()) !== Boolean(fields.contractSignedOn) ? "Give the contract reference with its date."
           : Boolean(fields.dpaReference?.trim()) !== Boolean(fields.dpaSignedOn) ? "Give the agreement reference with its date."
             : needsReason && !reason.trim() ? "Record why there is no data processing agreement."
               : null;
   function submit() {
-    if (missing) return;
+    const { dataShared, processingRole } = fields;
+    if (missing || !dataShared || !processingRole) return;
     const body = {
       ...fields,
+      dataShared,
+      processingRole,
       contractReference: fields.contractReference?.trim() || null,
       dpaReference: fields.dpaReference?.trim() || null,
       ...(vendor ? { dpaExemptionReason: needsReason ? reason.trim() : null } : {}),
@@ -180,11 +200,13 @@ export function VendorFormDrawer({ access, vendor, onClose, onSaved, onAccessCha
     () => onSaved(vendor?.id ?? createdId.current ?? "", vendor ? `${fields.name.trim()} updated.` : `${fields.name.trim()} added.`));
   }
   const createdId = useRef<string | null>(null);
-  const isDirty = (Object.keys(opened) as (keyof VendorFields)[]).some((key) => (fields[key] ?? "") !== (opened[key] ?? ""))
+  const isDirty = (Object.keys(opened) as (keyof FormFields)[]).some((key) => (fields[key] ?? "") !== (opened[key] ?? ""))
     || reason !== (vendor?.dpaExemptionReason ?? "");
   return (
     <Shell task={vendor ? "edit" : "add"} subtitle={vendor ? `Changes revision ${vendor.revision}` : undefined}
-      busy={write.busy} error={write.error} missing={missing} isDirty={isDirty} onClose={onClose} onSubmit={submit}>
+      size={vendor ? undefined : "wide"} busy={write.busy} error={write.error} missing={missing} isDirty={isDirty}
+      onClose={onClose} onSubmit={submit}>
+      {!vendor && <VendorCatalogPicker access={access} pick={pick} isDisabled={write.busy} />}
       <TextInput label="Name" value={fields.name} onChange={set("name")} isDisabled={write.busy} />
       <TextArea label="Service provided" value={fields.service} onChange={set("service")} rows={3} maxLength={2000} isDisabled={write.busy} />
       <PersonPicker access={access} role="operator" label="Owner" value={fields.ownerMemberId}
@@ -211,6 +233,7 @@ export function VendorFormDrawer({ access, vendor, onClose, onSaved, onAccessCha
           onChange={(value) => set("dpaSignedOn")(value ?? null)} isDisabled={write.busy} />
       )}
       {needsReason && <DpaReasonField value={reason} onChange={setReason} isDisabled={write.busy} />}
+      {pick.chosen && !pick.checking && <CatalogFacts access={access} vendor={pick.chosen} />}
     </Shell>
   );
 }

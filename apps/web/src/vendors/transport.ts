@@ -20,6 +20,11 @@ export type DataDisposition = components["schemas"]["DataDisposition"];
 export type ReviewDecision = components["schemas"]["VendorReviewDecision"];
 export type VendorFields = components["schemas"]["VendorFields"];
 export type VendorView = "all" | "subprocessors";
+export type VendorCatalog = components["schemas"]["VendorCatalogResponse"];
+export type CatalogVendor = components["schemas"]["CatalogVendor"];
+export type CatalogLegalEntity = components["schemas"]["CatalogLegalEntity"];
+export type CatalogCertification = components["schemas"]["CatalogCertification"];
+export type VendorCategory = components["schemas"]["VendorCategory"];
 
 export const dataSharedLabels: Record<DataShared, string> = {
   none: "No company data",
@@ -99,6 +104,11 @@ export async function listVendors(query: VendorQuery, before: string | null, sig
   if (before) params.set("before", before);
   const suffix = params.size > 0 ? `?${params}` : "";
   return readJson(await fetch(`/api/vendors${suffix}`, { cache: "no-store", signal: timed(signal) }));
+}
+
+/** The starter catalog of common vendors that ships with the server: one response, never paged. */
+export async function readVendorCatalog(signal: AbortSignal): Promise<VendorCatalog> {
+  return readJson(await fetch("/api/vendors/catalog", { cache: "no-store", signal: timed(signal) }));
 }
 
 export async function loadVendor(id: string, signal: AbortSignal): Promise<VendorDetail> {
