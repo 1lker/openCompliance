@@ -1,7 +1,7 @@
 import { expect, test, type Page, type Request } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
-import { viewPaths } from "../src/routes/paths";
+import { homePath, viewPaths } from "../src/routes/paths";
 import { routeChecks } from "./support/checkRoutes";
 import { person } from "./support/people";
 
@@ -79,7 +79,9 @@ test("opens every workspace view at its own path", async ({ page }) => {
     await page.goto(path);
     // A view without a route is sent to the home path before the session read that draws this heading returns.
     await expect(page.getByRole("heading", { level: 1 }).first()).toBeVisible();
-    expect(new URL(page.url()).pathname, `the ${view} view has no route at ${path}`).toBe(path);
+    // The overview's old path moves to Home.
+    const expected = view === "overview" ? homePath : path;
+    expect(new URL(page.url()).pathname, `the ${view} view has no route at ${path}`).toBe(expected);
   }
 });
 
@@ -235,7 +237,7 @@ test("lists the risks when the risk register is opened from the navigation", asy
   await mockChecks(page, operator);
   const reads = await countRiskReads(page);
   await page.goto("/");
-  await expect(pageHeading(page, "Overview")).toBeVisible();
+  await expect(pageHeading(page, "Home")).toBeVisible();
   await (await openNavigation(page)).getByRole("link", { name: "Risk register", exact: true }).click();
   await expect(page).toHaveURL("/risk-register");
   await expect(page.getByRole("list", { name: "Recorded risks" })).toContainText(restoreRisk.title);

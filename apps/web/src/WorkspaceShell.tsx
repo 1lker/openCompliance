@@ -28,6 +28,7 @@ import {
   roleLabels,
   startHref,
   viewIcons,
+  viewLabel,
   views,
   workflowNavGroups,
   type View,
@@ -455,7 +456,7 @@ export default function WorkspaceShell({
       ? "GitHub connection"
       : view === "applicability-statements"
         ? "Statement of Applicability"
-        : views[view].label;
+        : viewLabel(view, access);
 
   return (
     <AppShell

@@ -1,7 +1,7 @@
 import type { WorkspaceAccess } from "../api";
 import { isValidMemberId } from "../assignment-members/transport";
 import { ControlScopeError, requestControlResponse } from "../controls/transport";
-import { isCheckId } from "../exception-readiness/transport";
+import { isCheckId } from "../evidence/exceptionRoute";
 import type { paths } from "../generated/schema";
 import type { FieldProblem } from "../ui/feedback";
 import { peopleOf, type OptionalPeople } from "../people/personRecord";

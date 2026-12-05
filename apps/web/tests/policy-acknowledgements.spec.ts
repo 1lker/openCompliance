@@ -417,7 +417,7 @@ test("an authoritative participant session retires a later in-flight legacy view
   await page.route(listPath, (route) => route.fulfill({ json: { access: participant, assignments: [], nextBefore: null } }));
 
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: "Overview", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Home", level: 1 })).toBeVisible();
   let navigation = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
   if ((page.viewportSize()?.width ?? 1440) < 1024) {
     await page.getByRole("button", { name: "Open navigation", exact: true }).click();

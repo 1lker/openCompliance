@@ -12,7 +12,6 @@ import type { ReviewedEvidenceReceipt } from "../auditor-review/types";
 import ExceptionGovernance from "../check-exceptions/ExceptionGovernance";
 import { ExceptionScopeError, loadCheckException, type ExceptionResponse } from "../check-exceptions/transport";
 import { bounded } from "../program-scope/useScopeRecords";
-import { viewHref } from "../workspace-nav";
 import type { ExceptionTarget } from "./exceptionRoute";
 
 type State = { kind: "loading" | "error" | "unavailable" }
@@ -73,7 +72,7 @@ export default function FocusedCheckException({ access, target, onAccessChange }
   const retry = () => setAttempt((current) => current + 1);
   return (
     <VStack as="section" aria-labelledby="focused-exception-heading" gap={4} style={{ overflowWrap: "anywhere" }}>
-      <VStack hAlign="start"><Link href={viewHref("overview", access)} hasUnderline>Back to overview</Link></VStack>
+      <VStack hAlign="start"><Link href="/" hasUnderline>Back to overview</Link></VStack>
       <Heading level={2} id="focused-exception-heading" ref={heading} tabIndex={-1}>Exception evidence</Heading>
       {!allowed || state.kind === "unavailable" ? (
         <Banner role="alert" status="warning" title="Exception evidence unavailable."

@@ -12,6 +12,7 @@ import {
   isDataViewReady,
   isProtectedView,
   isReadyWorkspaceState,
+  isRoleRestricted,
   isRouteRestricted,
   isSessionView,
   resolveConfirmedReview404,
@@ -235,9 +236,9 @@ export function useWorkspaceSession() {
     setState,
   });
 
-  // The home path opens the role's start screen; a role that starts on Overview stays on it.
+  // The home path shows the overview; a role that cannot see it is sent on to its start screen.
   const startView = access ? roleStartView(access) : undefined;
-  const needsStartRedirect = startView !== undefined && startView !== "overview" && search === "";
+  const needsStartRedirect = startView !== undefined && search === "" && isRoleRestricted(access, "overview");
   useEffect(() => {
     if (needsStartRedirect && startView) {
       onNavigateSearch(viewSearchForLocation(viewPaths[startView], ""), { replace: true });

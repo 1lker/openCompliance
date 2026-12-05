@@ -169,7 +169,7 @@ test("keeps the schedule unavailable to reviewers and discards results from a sw
     } });
   });
 
-  await page.goto("/overview");
+  await page.goto("/");
   await expectWorkspaceScope(page, "example", "Reviewer");
   await expect(page.getByRole("region", { name: "GitHub schedule" })).toHaveCount(0);
   expect(scheduleRequests).toBe(0);

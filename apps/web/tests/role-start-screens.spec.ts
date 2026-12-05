@@ -111,7 +111,10 @@ test.describe("each role starts on its own work", () => {
       await expect.poll(() => reads.myWork).toBeGreaterThan(0);
     });
 
-    test(`a signed-in ${access.role} opening the home path lands on My work`, async ({ page }) => {
+  }
+
+  for (const access of [tester, participant]) {
+    test(`a signed-in ${access.role}, who has no Overview, opening the home path lands on My work`, async ({ page }) => {
       const reads = await routeWorkspace(page, access);
       await page.goto("/");
       await expect(page).toHaveURL("/my-work");
@@ -120,10 +123,18 @@ test.describe("each role starts on its own work", () => {
     });
   }
 
-  test("an operator keeps landing on Overview", async ({ page }) => {
-    const reads = await routeWorkspace(page, operator);
+  test("a signed-in reviewer opening the home path keeps the overview of recorded checks there", async ({ page }) => {
+    const reads = await routeWorkspace(page, reviewer);
     await page.goto("/");
     await expect(page.getByRole("heading", { level: 1, name: "Overview" })).toBeVisible();
+    await expect(page).toHaveURL("/");
+    expect(reads.overview).toBeGreaterThan(0);
+  });
+
+  test("an operator keeps landing on Home", async ({ page }) => {
+    const reads = await routeWorkspace(page, operator);
+    await page.goto("/");
+    await expect(page.getByRole("heading", { level: 1, name: "Home" })).toBeVisible();
     await expect(page).toHaveURL("/");
     expect(reads.overview).toBeGreaterThan(0);
   });
@@ -135,20 +146,22 @@ test.describe("each role starts on its own work", () => {
     await expect(page).toHaveURL("/audit-engagements");
   });
 
-  test("a reviewer still reaches Overview from the rail and from My work", async ({ page }) => {
-    const reads = await routeWorkspace(page, reviewer);
+  test("a reviewer who landed on My work still reaches Overview from the rail and from My work", async ({ page }) => {
+    const reads = await routeWorkspace(page, reviewer, { signedIn: false });
     await page.goto("/");
+    await page.getByLabel("Access code").fill("a".repeat(64));
+    await page.getByRole("button", { name: "Sign in", exact: true }).click();
     await expect(page).toHaveURL("/my-work");
     const navigation = await openNavigation(page);
     await navigation.getByRole("link", { name: "Overview", exact: true }).click();
-    await expect(page).toHaveURL("/overview");
+    await expect(page).toHaveURL("/");
     await expect(page.getByRole("heading", { level: 1, name: "Overview" })).toBeVisible();
     await expect.poll(() => reads.overview).toBeGreaterThan(0);
 
     await page.goBack();
     await expect(page).toHaveURL("/my-work");
     await page.getByRole("link", { name: "Program overview", exact: true }).click();
-    await expect(page).toHaveURL("/overview");
+    await expect(page).toHaveURL("/");
     await expect(page.getByRole("heading", { level: 1, name: "Overview" })).toBeVisible();
   });
 });
@@ -224,8 +237,7 @@ test.describe("empty start screens", () => {
   for (const access of externalRoles) {
     test(`a ${access.role} with nothing assigned gets one empty state with a next step`, async ({ page }) => {
       await routeWorkspace(page, access);
-      await page.goto("/");
-      await expect(page).toHaveURL("/my-work");
+      await page.goto("/my-work");
       const main = page.getByRole("main");
       const empty = main.getByRole("heading", { level: 2 });
       await expect(empty).toHaveCount(1);
@@ -236,17 +248,6 @@ test.describe("empty start screens", () => {
       await expect(page).toHaveURL(roleLists[access.role]);
     });
   }
-
-  test("an operator with no checks yet gets a next step on Overview", async ({ page }) => {
-    await routeWorkspace(page, operator);
-    await page.route("**/api/overview", (route) => route.fulfill({ json: { ...overviewFor(operator), total: 0, passed: 0 } }));
-    await page.goto("/");
-    await expect(page.getByRole("heading", { level: 1, name: "Overview" })).toBeVisible();
-    const next = page.getByRole("main").locator('a[href="/connectors"]');
-    await expect(next).toHaveCount(1);
-    await next.click();
-    await expect(page).toHaveURL("/connectors");
-  });
 });
 
 test.describe("sign-in explains how access is obtained", () => {
@@ -285,7 +286,7 @@ test.describe("start screens on a phone", () => {
     test(`a ${access.role} works the start screen through the drawer with the keyboard`, async ({ page }) => {
       test.skip(!isCompact(page), "The drawer replaces the rail below 1024 px.");
       await routeWorkspace(page, access);
-      await page.goto("/");
+      await page.goto("/my-work");
       await expect(page.getByRole("heading", { level: 1, name: "My work" })).toBeVisible();
       const toggle = page.getByRole("button", { name: "Open navigation", exact: true });
       await toggle.focus();

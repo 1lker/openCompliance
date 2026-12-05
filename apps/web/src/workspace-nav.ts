@@ -49,13 +49,12 @@ export function startHref(access: WorkspaceAccess): string {
   return views[roleStartView(access)].href;
 }
 
-/**
- * The link to a view for this member. The home path opens the member's start screen, so a role that starts
- * somewhere else reaches Overview by its own path.
- */
-export function viewHref(key: ViewKey, access: WorkspaceAccess | undefined): string {
-  if (key === "overview" && access && roleStartView(access) !== "overview") return workspaceHref("overview");
-  return views[key].href;
+/** An operator starts on Home at `/`; every other role keeps the overview of recorded checks there. */
+const OPERATOR_HOME_LABEL = "Home";
+
+/** A view's navigation label and page title for the signed-in member. */
+export function viewLabel(key: ViewKey, access: WorkspaceAccess | undefined): string {
+  return key === "overview" && access?.role === "operator" ? OPERATOR_HOME_LABEL : views[key].label;
 }
 export type View = ViewKey | "github";
 
@@ -196,8 +195,8 @@ export function resolveWorkflowNavGroups(access: WorkspaceAccess, currentView: V
         if (!allowedViews.has(itemKey)) continue;
         items.push({
           key: itemKey,
-          label: views[itemKey].label,
-          href: viewHref(itemKey, access),
+          label: viewLabel(itemKey, access),
+          href: views[itemKey].href,
           icon: viewIcons[itemKey],
           isSelected: currentView === itemKey,
         });

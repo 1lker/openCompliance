@@ -81,16 +81,6 @@ const readiness: ControlEvidenceReadiness = {
   nextBefore: null,
 };
 
-const everyControlEvidenced: ControlEvidenceReadiness = {
-  ...readiness,
-  counts: {
-    ...readiness.counts,
-    noEvidence: 0,
-    freshness: { current: 1, dueSoon: 1, stale: 1, neverProvided: 0, evidenced: 2, checkNotPassing: 0 },
-  },
-  controls: readiness.controls.slice(0, 3),
-};
-
 const openRequest = { id: "904", submitted: false, overdue: true, assignee: priya, assigneeActive: true, reassignedFrom: null, dueOn: "2026-10-15" };
 const submittedRequest = { id: "903", submitted: true, overdue: false, assignee: priya, assigneeActive: true, reassignedFrom: null, dueOn: "2026-07-15" };
 
@@ -170,13 +160,6 @@ test("shows stale and due-soon evidence in readiness and on the Overview", async
   await expect(section.getByText("Current · collected 2 Dec 2026")).toBeVisible();
   await expect(section.getByText("Never provided", { exact: true })).toBeVisible();
   await capture(page, "readiness-stale-due-soon-after");
-});
-
-test("names stale evidence on the Overview workflow once every scoped control has evidence", async ({ page }) => {
-  await mockWorkspace(page, everyControlEvidenced);
-  await page.goto("/");
-  const workflow = page.getByRole("list", { name: "Operator workflow path" });
-  await expect(workflow.getByText("Stale evidence", { exact: true })).toBeVisible();
 });
 
 test("lists each evidence period of a quarterly control with the skipped quarter as a gap", async ({ page }) => {
