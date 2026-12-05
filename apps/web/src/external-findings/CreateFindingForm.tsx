@@ -7,7 +7,7 @@ import { TextInput } from "@astryxdesign/core/TextInput";
 import { VStack } from "@astryxdesign/core/VStack";
 import type { FormEvent } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
-import { AssignmentMemberSelector } from "../assignment-members/AssignmentMemberSelector";
+import { PersonPicker } from "../ui/pickers/PersonPicker";
 import type { CreateFindingValidation } from "./helpers";
 
 export interface CreateFindingFormProps {
@@ -83,7 +83,7 @@ export function CreateFindingForm({
             status={submitted && validation.scopeError ? { type: "error", message: validation.scopeError } : undefined}
           />
           <HStack gap={4} wrap="wrap">
-            <AssignmentMemberSelector
+            <PersonPicker
               access={access}
               role="tester"
               label="Tester"
@@ -97,7 +97,7 @@ export function CreateFindingForm({
               description="Provisioned tester in this workspace."
               status={submitted && validation.testerError ? { type: "error", message: validation.testerError } : undefined}
             />
-            <AssignmentMemberSelector
+            <PersonPicker
               access={access}
               role="operator"
               label="Remediation owner"

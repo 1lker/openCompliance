@@ -3,8 +3,8 @@ import type { components, operations } from "../generated/schema";
 
 export type AssignmentRole = components["schemas"]["Role"];
 export type Member = components["schemas"]["Member"];
-/** A member the picker can offer, by display name (empty when the member set none). */
-export type AssignmentMember = { memberId: string; displayName: string };
+/** A member the picker can offer, by display name (empty when the member set none), with a contact email when recorded. */
+export type AssignmentMember = { memberId: string; displayName: string; contactEmail?: string | null };
 export type MemberPage = Omit<components["schemas"]["MemberPage"], "members"> & { members?: AssignmentMember[] };
 export type ListAssignmentMembersQuery =
   operations["listAssignmentMembers"]["parameters"]["query"];
@@ -47,7 +47,8 @@ function isMember(value: unknown): value is Member {
 }
 
 function isAssignmentMember(value: unknown): value is AssignmentMember {
-  return isRecord(value) && isValidMemberId(value.memberId) && typeof value.displayName === "string";
+  return isRecord(value) && isValidMemberId(value.memberId) && typeof value.displayName === "string"
+    && (value.contactEmail === undefined || value.contactEmail === null || typeof value.contactEmail === "string");
 }
 
 function decodeMemberPage(value: unknown): MemberPage | null {

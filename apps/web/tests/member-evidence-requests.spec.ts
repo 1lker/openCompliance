@@ -6,6 +6,7 @@ import type { Control } from "../src/controls/transport";
 import type { MyWork, WorkGroup } from "../src/my-work/transport";
 import { scanAccessibility } from "./support/accessibility";
 import { notifications } from "./support/toast";
+import { memberPage } from "./support/personPicker";
 
 const participant = { workspaceId: "northwind", memberId: "jonas-weber", role: "participant" } satisfies WorkspaceAccess;
 const operator = { workspaceId: "northwind", memberId: "priya-shah", role: "operator" } satisfies WorkspaceAccess;
@@ -212,8 +213,7 @@ test("an operator asks a participant for evidence", async ({ page }) => {
   await page.route("**/api/workspace/members?*", (route) => {
     const role = new URL(route.request().url()).searchParams.get("role") ?? "";
     roles.push(role);
-    return route.fulfill({ json: { access: operator, memberIds: role === "participant" ? [participant.memberId] : [operator.memberId],
-      nextAfter: null } });
+    return route.fulfill({ json: memberPage(operator, role === "participant" ? [[participant.memberId, jonas.displayName]] : [[operator.memberId, "Priya Shah"]]) });
   });
   const writes: unknown[] = [];
   await page.route(/\/api\/controls\/17\/evidence-requests$/, (route) => {
@@ -229,7 +229,7 @@ test("an operator asks a participant for evidence", async ({ page }) => {
   const drawer = page.getByRole("dialog", { name: "Request evidence", exact: true });
   await drawer.getByRole("radio", { name: "A participant" }).check();
   await drawer.getByRole("combobox", { name: /^Assignee\b/ }).click();
-  await page.getByRole("option", { name: new RegExp(`^${participant.memberId}`) }).click();
+  await page.getByRole("option", { name: /^Jonas Weber/ }).click();
   await drawer.getByLabel("Evidence requested").fill(open.prompt);
   await drawer.getByLabel("Due date (UTC)").fill("2026-12-10");
   await drawer.getByRole("button", { name: "Send request", exact: true }).click();

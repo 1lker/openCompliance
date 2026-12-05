@@ -2657,7 +2657,16 @@
           {
             "name": "search",
             "in": "query",
-            "description": "Text the check title or repository contains, ignoring case and surrounding whitespace",
+            "description": "Text the check title, repository or identifier contains, ignoring case and surrounding whitespace",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "result",
+            "in": "query",
+            "description": "Comma-separated check results to keep: passed, failed, insufficient_evidence, not_applicable. Absent keeps every result.",
             "required": false,
             "schema": {
               "type": "string"
@@ -2695,7 +2704,7 @@
             }
           },
           "400": {
-            "description": "Invalid page size or exclusive cursor",
+            "description": "Invalid page size, result or exclusive cursor",
             "content": {
               "application/json": {
                 "schema": {
@@ -23157,7 +23166,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Up to 30 members of the active operator workspace with their display names and role, in ascending member ID order",
+            "description": "Up to 30 members of the active operator workspace with their display names, role and contact email, in ascending member ID order",
             "content": {
               "application/json": {
                 "schema": {
@@ -24713,13 +24722,20 @@
       },
       "AssignmentMember": {
         "type": "object",
-        "description": "A member offered in the picker, by display name (empty when the member has not set one).",
+        "description": "A member offered in the picker, by display name (empty when the member has not set one), with the\ncontact email that tells two members of the same name apart.",
         "required": [
           "memberId",
           "displayName",
-          "role"
+          "role",
+          "contactEmail"
         ],
         "properties": {
+          "contactEmail": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "displayName": {
             "type": "string"
           },
@@ -36929,7 +36945,7 @@
             "items": {
               "$ref": "#/components/schemas/AssignmentMember"
             },
-            "description": "The same members in the same order, with their display names."
+            "description": "The same members in the same order, with their display names and contact emails."
           },
           "nextAfter": {
             "type": [

@@ -8,7 +8,7 @@ import { TextArea } from "@astryxdesign/core/TextArea";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useId, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
-import { AssignmentMemberSelector } from "../assignment-members/AssignmentMemberSelector";
+import { PersonPicker } from "../ui/pickers/PersonPicker";
 import type { Control } from "../controls/transport";
 import { fieldStatus, useServerError, type FieldProblem } from "../ui/feedback";
 import { formatDateTime } from "../ui/format";
@@ -99,7 +99,7 @@ export default function ExceptionForm({
               <RadioListItem value="rejected" label="Reject" />
             </RadioList>
           ) : (
-            <AssignmentMemberSelector access={access} role="operator" label="Exception owner" value={ownerMemberId}
+            <PersonPicker access={access} role="operator" label="Exception owner" value={ownerMemberId}
               onChange={setOwner} onReturnedIdsChange={setMembers} onAuthFailure={onOwnerAccessError} isRequired isDisabled={busy}
               status={fieldStatus(problem, "owner")} />
           )}

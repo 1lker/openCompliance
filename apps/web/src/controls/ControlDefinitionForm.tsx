@@ -9,7 +9,7 @@ import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
-import { AssignmentMemberSelector } from "../assignment-members/AssignmentMemberSelector";
+import { PersonPicker } from "../ui/pickers/PersonPicker";
 import { isValidMemberId } from "../assignment-members/transport";
 import { useFrameworkResource } from "../framework-packs/useFrameworkPacks";
 import { versionLabel } from "../test-catalog/display";
@@ -272,7 +272,7 @@ export default function ControlDefinitionForm({
         status={fieldStatus(problem, "objective")} />
       <TextArea label="Scope" value={scope} onChange={setScope} rows={3} isRequired isDisabled={locked}
         status={fieldStatus(problem, "scope")} />
-      <AssignmentMemberSelector
+      <PersonPicker
         access={access}
         role="operator"
         label="Control owner"
@@ -346,7 +346,7 @@ export default function ControlDefinitionForm({
             isOptional
             isDisabled={locked}
           />
-          <AssignmentMemberSelector
+          <PersonPicker
             access={access}
             role="operator"
             label="Evidence assignee"
