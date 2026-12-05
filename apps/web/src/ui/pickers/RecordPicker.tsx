@@ -42,6 +42,8 @@ export type PickerFilter = {
 export type TrayItem = {
   key: string;
   label: string;
+  /** Facts that tell the item apart from others of its kind, such as a scanner's verdict. */
+  detail?: ReactNode;
   warning?: ReactNode;
   /** Marks the item the server refused on submit, so the form's banner can move focus to it. */
   isRefused?: boolean;
@@ -304,6 +306,7 @@ export function SelectionTray({
                   item.onRemove();
                 }}
               />
+              {item.detail}
               {item.warning}
             </HStack>
           ))}

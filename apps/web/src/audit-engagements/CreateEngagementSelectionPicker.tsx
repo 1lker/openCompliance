@@ -41,6 +41,7 @@ import {
   type SelectedManualEvidence,
 } from "./types";
 import { usePeriodPreview } from "./usePeriodPreview";
+import { ImportFreshnessText, ScannerCoverageText, ScannerVerdictText } from "../ui/status/ScannerReportText";
 
 const RESULT_FILTER: { value: CheckSummary["status"]; label: string }[] = [
   { value: "failed", label: "Failed" },
@@ -193,6 +194,13 @@ export function CreateEngagementSelectionPicker({
         key: `prowler:${prowlerSelectionKey(item.selection)}`,
         // Named as the Prowler picker names it, so two results of one check stay apart.
         label: `Prowler result ${item.selection.prowlerEvidenceId}`,
+        detail: (
+          <HStack gap={1.5} wrap="wrap" vAlign="center">
+            <ScannerVerdictText verdict={item.evidence.reportedVerdict} />
+            <ScannerCoverageText coverage={item.evidence.reportedCoverage} />
+            <ImportFreshnessText freshness={item.evidence.freshnessAtImport} />
+          </HStack>
+        ),
         warning: tray(record),
         isRefused: preview.periodValid && refusalFor(record) !== undefined,
         onRemove: () => onRemoveProwlerEvidence(item),
