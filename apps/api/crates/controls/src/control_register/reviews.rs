@@ -30,8 +30,12 @@ use crate::{
     valid_id,
 };
 
-/// Longest review interval, in months: the span of years a review date may take.
-pub const REVIEW_INTERVAL_MONTHS_MAX: i32 = 9999 * 12;
+/// The database refuses a review or an interval that would put the next review after the last
+/// day a review may fall due (`program_control_review_due_in_range`).
+const DUE_IN_RANGE: &str = "program_control_review_due_in_range";
+
+/// Error code for an interval that would put the next review after the last due day.
+const INTERVAL_TOO_LONG: &str = "review_interval_too_long";
 
 /// SQL: the UTC day the next review of control `control` in workspace `workspace` is due, given
 /// its definition `definition`. The rule is `program_control_review_due_on` in the database.
@@ -56,7 +60,7 @@ pub enum ControlReviewOutcome {
     NeedsWork,
 }
 
-/// How close a control with a review interval is to its next review.
+/// How close a control is to its next review.
 #[derive(Clone, Copy, Deserialize, Serialize, ToSchema, sqlx::Type)]
 #[serde(rename_all = "snake_case")]
 #[sqlx(type_name = "text", rename_all = "snake_case")]
@@ -79,11 +83,14 @@ pub struct ControlReviewSchedule {
     /// UTC day the next review is due: with an interval, the latest review's day plus the
     /// interval; otherwise the next review date the definition stores.
     due_on: NaiveDate,
-    /// Null for a control without an interval, and for one not yet due soon.
+    /// Null while the next review is not yet due soon.
     #[schema(required = true)]
     state: Option<ControlReviewState>,
     /// The current revision, which a review confirms or changes.
     revision: i32,
+    /// The longest interval the control may take today: a review recorded today still falls due
+    /// by the last day of the date range.
+    interval_months_max: i32,
 }
 
 /// One recorded review.
@@ -199,8 +206,8 @@ fn schedule_sql() -> String {
     let overdue = date_overdue("schedule.due_on");
     format!(
         "SELECT schedule.interval_months, schedule.due_on, schedule.revision,
-                CASE WHEN schedule.interval_months IS NULL THEN NULL
-                     WHEN {overdue} THEN 'overdue'
+                program_control_review_interval_max() AS interval_months_max,
+                CASE WHEN {overdue} THEN 'overdue'
                      WHEN schedule.due_on = {TODAY_UTC} THEN 'due'
                      WHEN $3::int IS NOT NULL AND schedule.due_on <= {TODAY_UTC} + $3::int THEN 'due_soon'
                 END AS state
@@ -387,6 +394,7 @@ pub async fn record(
                     current,
                     changed,
                     &input.request_id,
+                    Assignee::Required,
                 )
                 .await?,
             )
@@ -405,6 +413,7 @@ pub async fn record(
                     current,
                     &definition,
                     &input.request_id,
+                    Assignee::Kept,
                 )
                 .await?,
             )
@@ -425,14 +434,35 @@ pub async fn record(
     .bind(&input.request_id)
     .fetch_one(connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(|error| refuse_out_of_range(error, StatusCode::CONFLICT))?;
     Ok(Recorded {
         review_id,
         created: true,
     })
 }
 
-/// Appends `definition` as the revision after `current` and records the revision activity.
+/// A trigger's refusal of a next review past the last due day as `status`; any other error as
+/// unavailable.
+fn refuse_out_of_range(error: sqlx::Error, status: StatusCode) -> ApiFailure {
+    match &error {
+        sqlx::Error::Database(database) if database.constraint() == Some(DUE_IN_RANGE) => {
+            api_error(status, INTERVAL_TOO_LONG)
+        }
+        _ => access::unavailable(error),
+    }
+}
+
+/// Which people a revision a review appends must still name as operators.
+#[derive(Clone, Copy, PartialEq)]
+enum Assignee {
+    /// The review saves a new definition: its evidence assignee must be an operator.
+    Required,
+    /// The review only excludes the control: the recorded assignee is kept as it is.
+    Kept,
+}
+
+/// Appends `definition` as the revision after `current` and records the revision activity. The
+/// review's request ID names the revision too, so it must not name an edit of the control already.
 async fn append(
     connection: &mut PgConnection,
     member: &Member,
@@ -440,11 +470,21 @@ async fn append(
     current: i32,
     definition: &ControlDefinition,
     request_id: &str,
+    assignee: Assignee,
 ) -> Result<i32, ApiFailure> {
     let revision = current
         .checked_add(1)
         .ok_or_else(|| api_error(StatusCode::CONFLICT, "revision_limit_reached"))?;
-    revisions::insert_revision(
+    if revisions::request_recorded(&mut *connection, member, id, request_id).await? {
+        return Err(api_error(StatusCode::CONFLICT, "request_id_reused"));
+    }
+    if assignee == Assignee::Required {
+        definition
+            .evidence
+            .require_assignee(&mut *connection, &member.workspace_id)
+            .await?;
+    }
+    revisions::insert_revision_row(
         &mut *connection,
         member,
         id,
@@ -517,7 +557,7 @@ pub async fn list(
     request_body = SetControlReviewInterval,
     responses(
         (status = 200, description = "Review interval saved; the schedule after it", body = ControlReviewScheduleResponse),
-        (status = 400, description = "Invalid interval", body = ApiError),
+        (status = 400, description = "Invalid interval, or one that would put the next review after the last day of the date range", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Origin, session binding or operator role refused", body = ApiError),
         (status = 404, description = "Control unavailable in this scope", body = ApiError),
@@ -540,22 +580,24 @@ pub async fn set_interval(
     if input.member_id != member.member_id {
         return Err(api_error(StatusCode::FORBIDDEN, "session_binding_mismatch"));
     }
-    if input
-        .interval_months
-        .is_some_and(|months| !(1..=REVIEW_INTERVAL_MONTHS_MAX).contains(&months))
-    {
+    if input.interval_months.is_some_and(|months| months < 1) {
         return Err(invalid());
     }
     revisions::require_control(&mut tx, &member, id, true).await?;
-    sqlx::query(
-        "UPDATE program_controls SET review_interval_months=$3 WHERE workspace_id=$1 AND id=$2",
+    let saved = sqlx::query(
+        "UPDATE program_controls SET review_interval_months=$3
+         WHERE workspace_id=$1 AND id=$2
+           AND ($3::int IS NULL OR $3 <= program_control_review_interval_max())",
     )
     .bind(&member.workspace_id)
     .bind(id)
     .bind(input.interval_months)
     .execute(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(|error| refuse_out_of_range(error, StatusCode::BAD_REQUEST))?;
+    if saved.rows_affected() == 0 {
+        return Err(api_error(StatusCode::BAD_REQUEST, INTERVAL_TOO_LONG));
+    }
     let schedule = schedule(&mut tx, &member, id, window).await?;
     tx.commit().await.map_err(access::unavailable)?;
     Ok(Json(ControlReviewScheduleResponse {

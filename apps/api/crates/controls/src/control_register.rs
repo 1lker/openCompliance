@@ -27,6 +27,21 @@ pub const TITLE_MAX: usize = 160;
 pub const TEXT_MAX: usize = 2000;
 /// Largest JSON body a control write accepts.
 pub const BODY_LIMIT: usize = 32 * 1024;
+
+/// SQL: `value` for the current revision of control `c` shown as `snapshot`, null for an older one.
+macro_rules! current_revision_sql {
+    ($value:literal) => {
+        concat!(
+            "CASE WHEN snapshot.revision = (
+                 SELECT COALESCE(max(head.revision), 1) FROM program_control_revisions head
+                 WHERE (head.workspace_id, head.control_id) = (c.workspace_id, c.id)
+             ) THEN ",
+            $value,
+            " END"
+        )
+    };
+}
+
 const CONTROL_FIELDS: &str = concat!("SELECT c.id::text AS id, c.created_by_member_id, c.created_at,
            snapshot.definition, snapshot.revision, snapshot.revised_by_member_id, snapshot.revised_at,
            EXISTS (
@@ -34,9 +49,14 @@ const CONTROL_FIELDS: &str = concat!("SELECT c.id::text AS id, c.created_by_memb
                WHERE owner.workspace_id = c.workspace_id
                  AND owner.member_id = snapshot.definition->>'ownerMemberId'
                  AND owner.role = 'operator'
-           ) AS owner_active, c.review_interval_months,
-           program_control_review_due_on(c.workspace_id, c.id, (snapshot.definition->>'nextReviewOn')::date)
-               AS review_due_on, ",
+           ) AS owner_active, ",
+    // The review schedule belongs to the control as it stands, so only its current revision
+    // carries it; an older revision keeps the next review date it recorded.
+    current_revision_sql!("c.review_interval_months"), " AS review_interval_months, ",
+    current_revision_sql!(
+        "program_control_review_due_on(c.workspace_id, c.id, (snapshot.definition->>'nextReviewOn')::date)"
+    ),
+    " AS review_due_on, ",
     person_sql!("c.workspace_id", "snapshot.definition->>'ownerMemberId'"), " AS owner, ",
     person_sql!("c.workspace_id", "snapshot.revised_by_member_id"), " AS revised_by, ",
     person_sql!("c.workspace_id", "snapshot.definition->>'evidenceAssigneeMemberId'"), " AS evidence_assignee");
@@ -260,10 +280,11 @@ struct Control {
     /// The evidence assignee by display name, when the control names one.
     #[sqlx(json(nullable))]
     evidence_assignee: Option<PersonRef>,
-    /// Months between reviews; null when the control has none.
+    /// Months between reviews; null when the control has none, and on an older revision.
     review_interval_months: Option<i32>,
     /// UTC day the next review is due: with a review interval, the latest review's day plus the
-    /// interval; otherwise the next review date the definition stores.
+    /// interval; otherwise the next review date the definition stores. Null on an older revision,
+    /// which keeps the next review date it recorded.
     review_due_on: Option<NaiveDate>,
 }
 

@@ -52,6 +52,60 @@ RETURNS date LANGUAGE sql STABLE AS $$
     ), stored)
 $$;
 
+-- The last day a review may fall due: the end of the range every control date keeps
+-- (`program_controls.next_review_on`).
+CREATE FUNCTION program_control_review_last_due_on() RETURNS date
+LANGUAGE sql IMMUTABLE AS $$
+    SELECT DATE '9999-12-31'
+$$;
+
+-- The longest interval a control may take: whole months from today (UTC) to the last due day, so
+-- a review recorded today still falls due within the range. The last due day ends its month, so no
+-- shorter month cuts the span.
+CREATE FUNCTION program_control_review_interval_max() RETURNS integer
+LANGUAGE sql STABLE AS $$
+    SELECT ((EXTRACT(YEAR FROM bounds.last) - EXTRACT(YEAR FROM bounds.today)) * 12
+            + EXTRACT(MONTH FROM bounds.last) - EXTRACT(MONTH FROM bounds.today))::integer
+    FROM (SELECT program_control_review_last_due_on() AS last,
+                 (statement_timestamp() AT TIME ZONE 'UTC')::date AS today) bounds
+$$;
+
+-- No control's next review falls due after the last due day: checked when a review is recorded and
+-- when an interval changes.
+CREATE FUNCTION program_control_review_require_due_in_range(workspace text, control bigint)
+RETURNS void LANGUAGE plpgsql AS $$
+BEGIN
+    IF program_control_review_due_on(workspace, control, NULL) > program_control_review_last_due_on() THEN
+        RAISE EXCEPTION 'the next review of control % would fall due after the last due day', control
+            USING ERRCODE = 'check_violation', CONSTRAINT = 'program_control_review_due_in_range';
+    END IF;
+END
+$$;
+
+CREATE FUNCTION program_control_review_recorded_in_range() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+    PERFORM program_control_review_require_due_in_range(NEW.workspace_id, NEW.control_id);
+    RETURN NULL;
+END
+$$;
+
+CREATE TRIGGER program_control_review_due_in_range
+    AFTER INSERT ON program_control_reviews
+    FOR EACH ROW EXECUTE FUNCTION program_control_review_recorded_in_range();
+
+CREATE FUNCTION program_control_review_interval_in_range() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+    PERFORM program_control_review_require_due_in_range(NEW.workspace_id, NEW.id);
+    RETURN NULL;
+END
+$$;
+
+CREATE TRIGGER program_control_review_interval_in_range
+    AFTER UPDATE OF review_interval_months ON program_controls
+    FOR EACH ROW EXECUTE FUNCTION program_control_review_interval_in_range();
+
 -- A "needs work" review opens a remediation task named by the review. No run can prove such a
 -- fix, so the task closes by an operator's recorded decision with a note, as a vendor finding's
 -- does. Every other source keeps its rules.
