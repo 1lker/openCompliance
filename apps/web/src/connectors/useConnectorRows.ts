@@ -50,8 +50,9 @@ type OwnProvider = Exclude<ConnectorProvider, InventoryProvider>;
 const retryUnlessRefused = (failureCount: number, failure: unknown) =>
   !isAccessFailure(failure) && shouldRetry(failureCount, failure);
 
+/** The Google Cloud page says "Key file on the server" for a key file; the setup guide names the other source. */
 const googleCloudCredentialText: Record<NonNullable<GoogleCloudConnection["credentialSource"]>, string> = {
-  key_file: "Service account key file",
+  key_file: "Key file on the server",
   application_default: "Application default credentials",
 };
 

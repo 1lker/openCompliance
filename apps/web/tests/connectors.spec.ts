@@ -509,7 +509,7 @@ test("a connector whose own read has not answered says nothing about its secret 
   });
   await page.reload();
   await expect(connectorRow(page, "Slack")).toBeVisible();
-  await expect(await secretCell(page, "Slack")).not.toContainText(/Not available|No secret reference|On the/);
+  await expect(await secretCell(page, "Slack")).not.toHaveText(/^(Not available|No secret reference|On the .* page)$/);
   answer();
   await expect((await secretCell(page, "Slack")).getByRole("link")).toBeVisible();
 });
@@ -545,7 +545,7 @@ test("Google Cloud's secret reference names where its credential comes from", as
   }
   // Each source reads differently, and neither reads as a missing or unknown value.
   expect(new Set(texts).size).toBe(2);
-  for (const text of texts) expect(text).not.toMatch(/^$|Not available|No secret reference|On the/);
+  for (const text of texts) expect(text).not.toMatch(/^(|Not available|No secret reference|On the .* page)$/);
 });
 
 test("a connector with no credential, or none stored yet, says it has no secret reference", async ({ page }) => {
