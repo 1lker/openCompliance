@@ -1,7 +1,7 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
 import { connectorMarks, frameworkMarks, markAssets } from "../src/ui/marks/manifest";
@@ -45,6 +45,25 @@ function assetFiles() {
 function expectProvenance(mark: { owner: string; sourceUrl: string; guidelinesUrl: string; rule: string; checkedOn: string }) {
   for (const value of [mark.owner, mark.sourceUrl, mark.guidelinesUrl, mark.rule]) expect(value.trim()).not.toBe("");
   expect(mark.checkedOn).toMatch(datePattern);
+}
+
+/** The words of a name that the browser drew across more than one line. */
+function wordsSplitAcrossLines(name: Locator) {
+  return name.evaluate((element) => {
+    const split: string[] = [];
+    const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const text = node.textContent ?? "";
+      const word = /\S+/g;
+      for (let match = word.exec(text); match; match = word.exec(text)) {
+        const range = document.createRange();
+        range.setStart(node, match.index);
+        range.setEnd(node, match.index + match[0].length);
+        if (new Set([...range.getClientRects()].map((rect) => Math.round(rect.top))).size > 1) split.push(match[0]);
+      }
+    }
+    return split;
+  });
 }
 
 async function open(page: Page, mode: "light" | "dark", path: string) {
@@ -121,6 +140,23 @@ for (const mode of ["light", "dark"] as const) {
     expect(results.violations.map(({ id }) => id)).toEqual([]);
   });
 }
+
+test("a long name beside a mark in a narrow column wraps between its words, never inside one", async ({ page }) => {
+  await page.setViewportSize({ width: 768, height: 1024 });
+  const longName = { ...soc2, name: "SOC 2 Security (Common Criteria)" };
+  await page.route(/\/api\/framework-packs(?:\?|$)/, (route) => route.fulfill({
+    json: { access: operator, packs: [longName, custom], nextBefore: null },
+  }));
+  await open(page, "light", "/?view=frameworks");
+
+  const marks = page.getByRole("table").locator("[data-mark]");
+  await expect(marks).toHaveCount(2);
+  for (const mark of await marks.all()) {
+    const name = mark.locator(".oc-mark-name");
+    await expect(name).toBeVisible();
+    expect(await wordsSplitAcrossLines(name)).toEqual([]);
+  }
+});
 
 test("a connector with a name-only decision shows its name alone, with no tile or image", async ({ page }) => {
   await page.route(/\/api\/connectors\/inventory$/, (route) => route.fulfill({ json: { access: operator, connectors: [github] } }));
