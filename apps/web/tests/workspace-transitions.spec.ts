@@ -285,6 +285,16 @@ test("verifies session scope on protected links and history transitions without 
     json: { milestones: [{ id: "m1", title: "Milestone", description: "Desc", items: [] }] },
   }));
   await page.route("**/roadmap-live/progress.json", (route) => route.fulfill({ status: 404 }));
+  await page.route("**/api/my-work", (route) => {
+    if (activeSession === "expired") return route.fulfill({ status: 401, json: { error: "sign_in_required" } });
+    const empty = { total: 0, items: [], nextCursor: null };
+    return route.fulfill({ json: {
+      access: activeSession === "reviewer" ? reviewerAccess : operatorAccess,
+      asOf: "2026-10-15T14:20:32Z",
+      dueSoonDays: 7,
+      groups: { overdue: empty, dueSoon: empty, upcoming: empty, waiting: empty, noDate: empty },
+    } });
+  });
 
   const compact = (page.viewportSize()?.width ?? 1440) < 1024;
   const sidebar = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
@@ -344,10 +354,10 @@ test("verifies session scope on protected links and history transitions without 
     return (window as unknown as { __leaks: string[] }).__leaks;
   })).toEqual([]);
 
-  // Navigating to Roadmap and returning via Back after expiry must not flash cached Reviewer evidence.
-  await clickNav("Roadmap");
-  await expect(page).toHaveURL("/roadmap");
-  await expect(page.getByRole("heading", { name: "Roadmap", exact: true, level: 1 })).toBeVisible();
+  // Navigating to My work and returning via Back after expiry must not flash cached Reviewer evidence.
+  await clickNav("My work");
+  await expect(page).toHaveURL("/my-work");
+  await expect(page.getByRole("heading", { name: "My work", exact: true, level: 1 })).toBeVisible();
 
   activeSession = "expired";
   await page.evaluate(() => {
@@ -458,7 +468,7 @@ test("refreshes authorized checks when a new session for the same reviewer ident
     return globalState.__leaks;
   });
 
-  await page.goto("/");
+  await page.goto("/overview");
   const revokedLink = page.getByRole("link", { name: `${revokedCheck.title} ${revokedCheck.repository}`, exact: true });
   await expect(revokedLink).toBeVisible();
   const spaInstance = await markSpaInstance(page);
@@ -530,7 +540,7 @@ test("refreshes authorized checks when a new session for the same reviewer ident
 
   await startLeakWatch("", ["Revoked audit check"]);
   await page.goBack();
-  await expect(page).toHaveURL("/");
+  await expect(page).toHaveURL("/overview");
   await expect(page.getByRole("link", { name: `${sharedCheck.title} ${sharedCheck.repository}`, exact: true })).toBeVisible();
   await expect(page.getByText("Revoked audit check")).toHaveCount(0);
   expect(await readLeaks()).toEqual([]);
@@ -1357,7 +1367,7 @@ test("supersedes held broader GET /api/overview 200 after 401 then same-identity
 
   try {
     // 1. Initial Overview 503 fails closed to error banner + Retry recovery (checksCalls === 0).
-    await page.goto("/");
+    await page.goto("/overview");
     await expect(page.getByRole("heading", { name: "Could not load evidence", exact: true })).toBeVisible();
     expect(checksCalls).toBe(0);
 
@@ -1374,7 +1384,7 @@ test("supersedes held broader GET /api/overview 200 after 401 then same-identity
 
     overviewPlan = "503";
     await clickNav("Overview");
-    await expect(page).toHaveURL("/");
+    await expect(page).toHaveURL("/overview");
     await expect(page.getByRole("heading", { name: "Could not load evidence", exact: true })).toBeVisible();
     await expect(page.getByRole("region", { name: "Recent checks", exact: true })).toHaveCount(0);
     expect(checksCalls).toBe(checksAfterEvidence);

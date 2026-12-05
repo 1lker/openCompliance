@@ -53,7 +53,17 @@ test("shows the roadmap plan when the live feed is unavailable", async ({ page, 
   }
 
   await expect(page.getByRole("heading", { name: "Roadmap", exact: true })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Roadmap", exact: true })).toHaveAttribute("aria-current", "page");
+  const compact = (page.viewportSize()?.width ?? 1440) < 1024;
+  const toggle = page.getByRole("button", { name: "Open navigation", exact: true });
+  const drawer = page.getByRole("dialog", { name: "Navigation", exact: true });
+  if (!compact) {
+    await expect(page.getByRole("link", { name: "Roadmap", exact: true })).toHaveAttribute("aria-current", "page");
+  } else if (!resizeText) {
+    await toggle.click();
+    await expect(drawer.getByRole("link", { name: "Roadmap", exact: true })).toHaveAttribute("aria-current", "page");
+    await page.keyboard.press("Escape");
+    await expect(drawer).toBeHidden();
+  }
 
   const completion = page.getByRole("progressbar", { name: "Roadmap completion", exact: true });
   await expect(completion).toHaveAttribute("aria-valuetext", "1 of 3 complete");
@@ -69,9 +79,18 @@ test("shows the roadmap plan when the live feed is unavailable", async ({ page, 
     const focusNext = browserName === "webkit" && process.platform === "darwin" ? "Alt+Tab" : "Tab";
     await page.keyboard.press(focusNext);
     await expect(page.getByRole("link", { name: "Skip to content", exact: true })).toBeFocused();
-    for (const name of ["Overview", "Evidence", "Roadmap"]) {
+    await toggle.focus();
+    await page.keyboard.press("Enter");
+    await expect(drawer).toBeVisible();
+    await expect(drawer.getByRole("link", { name: "Roadmap", exact: true })).toHaveAttribute("aria-current", "page");
+    const overview = drawer.getByRole("link", { name: "Overview", exact: true });
+    const stops = await drawer.locator("a[href], button").count();
+    for (let step = 0; step < stops && !(await overview.evaluate((element) => element === document.activeElement)); step += 1) {
       await page.keyboard.press(focusNext);
-      const link = page.getByRole("link", { name, exact: true });
+    }
+    for (const [index, name] of ["Overview", "Evidence", "Roadmap"].entries()) {
+      if (index > 0) await page.keyboard.press(focusNext);
+      const link = drawer.getByRole("link", { name, exact: true });
       await expect(link).toBeFocused();
       const outlineFits = await link.evaluate((element) => {
         const style = getComputedStyle(element);
@@ -91,6 +110,8 @@ test("shows the roadmap plan when the live feed is unavailable", async ({ page, 
       });
       expect(outlineFits, `${name} focus outline fits at 320 px with 200% text`).toBe(true);
     }
+    await page.keyboard.press("Escape");
+    await expect(drawer).toBeHidden();
   }
 
   const horizontalOverflow = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
