@@ -54,3 +54,8 @@ export const providerDisplay: Record<ConnectorProvider, ProviderDisplay> = {
     setup: { href: workspaceHref("aws"), label: "Open AWS account", guideAnchor: "aws-account-setup" },
   },
 };
+
+/** The connector whose own screen is at this address; that screen's title carries the connector's mark. */
+export function providerOfScreen(href: string): ConnectorProvider | undefined {
+  return (Object.keys(providerDisplay) as ConnectorProvider[]).find((provider) => providerDisplay[provider].setup.href === href);
+}

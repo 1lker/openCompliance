@@ -21,7 +21,11 @@ import { useCallback, useEffect, useRef, useState, type MouseEvent, type ReactNo
 import AboutButton from "./about/AboutButton";
 import type { WorkspaceAccess } from "./api";
 import ExampleWorkspaceTag from "./example-roles/ExampleWorkspaceTag";
+import { providerOfScreen } from "./connectors/providerDisplay";
 import { useExampleIdentity } from "./example-roles/useExampleRoster";
+import { workspaceHref } from "./routes/paths";
+import { Mark } from "./ui/marks/Mark";
+import type { MarkRef } from "./ui/marks/manifest";
 import { PageHeader } from "./ui/PageHeader";
 import {
   publicViewKeys,
@@ -55,7 +59,7 @@ function useIsCompactNav() {
   return compact;
 }
 
-function WorkspacePageHeader({ title, actions }: { title: string; actions?: ReactNode }) {
+function WorkspacePageHeader({ title, mark, actions }: { title: string; mark?: MarkRef; actions?: ReactNode }) {
   return (
     <HStack
       as="header"
@@ -65,9 +69,7 @@ function WorkspacePageHeader({ title, actions }: { title: string; actions?: Reac
       vAlign="center"
       className="workspace-page-header"
     >
-      <Heading level={1}>
-        {title}
-      </Heading>
+      {mark ? <Mark {...mark} size="lg"><Heading level={1}>{title}</Heading></Mark> : <Heading level={1}>{title}</Heading>}
       {actions && (
         <HStack gap={2} wrap="wrap" vAlign="center" className="workspace-page-actions">
           {actions}
@@ -437,6 +439,9 @@ export default function WorkspaceShell({
         ? "Statement of Applicability"
         : viewLabel(view, access);
 
+  const provider = providerOfScreen(workspaceHref(view));
+  const mark: MarkRef | undefined = provider ? { kind: "connector", id: provider } : undefined;
+
   return (
     <AppShell
       className={access ? "signed-workspace" : undefined}
@@ -452,9 +457,9 @@ export default function WorkspaceShell({
     >
       <VStack gap={access ? 5 : 6} className={pageWidthClass}>
         {hasOwnHeader ? null : description ? (
-          <PageHeader title={title} description={description} secondaryActions={actions} />
+          <PageHeader title={title} mark={mark} description={description} secondaryActions={actions} />
         ) : (
-          <WorkspacePageHeader title={title} actions={actions} />
+          <WorkspacePageHeader title={title} mark={mark} actions={actions} />
         )}
         {!access && <Divider />}
         {children}
