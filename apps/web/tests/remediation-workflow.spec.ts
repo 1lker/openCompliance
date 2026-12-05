@@ -692,7 +692,8 @@ test("renders truncated history notice, retains history after owner removal, and
   const remediation = page.getByRole("region", { name: "Remediation", exact: true });
   // The removed owner reads as a person who left, by name.
   const owner = remediation.locator(".oc-person", { hasText: "Dana Okafor" });
-  await expect(owner).toContainText("Left the workspace");
+  await expect(owner.first()).toContainText("Left the workspace");
+  await expect(owner.filter({ hasNotText: "Left the workspace" })).toHaveCount(0);
   await expect(remediation.getByText("No owner", { exact: true })).toHaveCount(0);
   await expect(remediation.getByText("Retained remediation history")).toBeVisible();
   await expect(remediation.getByText("Latest 30 entries shown", { exact: true })).toBeVisible();

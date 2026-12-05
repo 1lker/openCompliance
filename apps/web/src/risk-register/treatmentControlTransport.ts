@@ -1,9 +1,9 @@
 import type { WorkspaceAccess } from "../api";
 import { isValidMemberId } from "../assignment-members/transport";
 import { isRevisionNumber } from "../controls/controlChoices";
-import { isPersonOf } from "../people/personRecord";
 import { ControlScopeError, requestControlResponse, type Control } from "../controls/transport";
 import type { paths } from "../generated/schema";
+import { isPersonOf } from "../people/personRecord";
 import { isProgramRecordId, listProgramRecords } from "../program-scope/transport";
 import type { Risk } from "./transport";
 

@@ -486,9 +486,9 @@ async fn remediation_keeps_original_failure_and_accepts_later_passing_evidence()
     assert_eq!(page["tasks"][0]["failureCheckId"], failure);
     let mut after_departure = verified["history"].clone();
     for entry in after_departure.as_array_mut().unwrap() {
-        for person in [&mut entry["actor"], &mut entry["owner"]] {
-            if person["id"] == "bob" {
-                person["active"] = json!(false);
+        for field in ["actor", "owner"] {
+            if entry[field]["id"] == "bob" {
+                entry[field]["active"] = json!(false);
             }
         }
     }
