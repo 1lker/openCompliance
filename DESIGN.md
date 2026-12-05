@@ -472,7 +472,7 @@ Astryx `Heading` takes its size from `level`. Its `type` prop only offers displa
 | Frameworks / a framework | `Add starter controls` / `Map control` | `Import custom pack` secondary. The `Map control` inside the requirement panel is secondary |
 | Tests | none | |
 | Members | `Add member` | |
-| Notifications | `Save` | `Send test` secondary, per destination |
+| Notifications | `Save`, once settings can be changed here; none while the view is read-only | `Send test` secondary: per destination once destinations exist, in the header until then |
 | Setup check | `Run again` | |
 | A connection | `Connect <provider>` until connected; then none | `Run again` secondary |
 | Participant: tasks / a policy | none / `Acknowledge revision` | |
@@ -934,6 +934,7 @@ Use for email and webhook notifications about due, overdue and failed work, per 
         Email   [on]   Webhook [off]
 ```
 
+- Until the settings can be written, the view is read-only: each channel with its health text (pattern 7), the reminder settings as a `MetadataList`, and the delivery log as a `Table`. It has no primary action.
 - States: skeleton rows; denied hides the workspace section for non-operators; a failed save keeps the switches as edited with an error `Banner`.
 - Focus: Space toggles; `Save` reports the result with a `Toast`; focus stays on `Save`.
 - Reference: none yet; first built by IAN-83.
