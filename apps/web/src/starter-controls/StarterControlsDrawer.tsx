@@ -35,6 +35,7 @@ import {
 } from "./transport";
 import "./starter-controls.css";
 import { useActionToast } from "../ui/feedback";
+import { Mark } from "../ui/marks/Mark";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 
 type Mode = "starter" | "import";
@@ -445,7 +446,7 @@ export default function StarterControlsDrawer({ access, search, openOn, entryId,
           description="Controls are mapped to the requirements of the frameworks you choose. One that is not active yet is activated when you continue."
           onChange={(value) => { setPacks(value); setEntryIds(undefined); changed(); }}>
           {library.packs.map((pack) => (
-            <CheckboxListItem key={libraryPackKey(pack)} value={libraryPackKey(pack)} label={pack.name} className="starter-option"
+            <CheckboxListItem key={libraryPackKey(pack)} value={libraryPackKey(pack)} label={<Mark kind="framework" id={pack.framework}>{pack.name}</Mark>} className="starter-option"
               description={pack.active ? "Active" : "Not active yet"} />
           ))}
         </CheckboxList>

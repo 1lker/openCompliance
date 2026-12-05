@@ -13,6 +13,7 @@ import { useLayoutEffect, useRef } from "react";
 import type { WorkspaceAccess } from "../api";
 import { packHref } from "../framework-packs/pack-display";
 import { DateText } from "../ui/DateText";
+import { Mark } from "../ui/marks/Mark";
 import { citationsWithoutRequirement } from "./controlFrameworkRows";
 import { requirementKey, type ControlRequirement } from "./controlRequirementTransport";
 import FrameworkReferenceForm from "./FrameworkReferenceForm";
@@ -38,7 +39,7 @@ function RequirementRow({ requirement }: { requirement: ControlRequirement }) {
     </HStack>
   );
   return (
-    <ListItem label={packName} description={(
+    <ListItem label={<Mark kind="framework" id={framework}>{packName}</Mark>} description={(
       <VStack gap={1}>
         {packActive
           ? <Link href={packHref({ origin, framework, edition }, requirementIdentifier)} hasUnderline>{name}</Link>

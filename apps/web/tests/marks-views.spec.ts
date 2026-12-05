@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { mockConnectorCoverage } from "./support/connectorCoverage";
 import { routeChecks } from "./support/checkRoutes";
 import { connector, routeInventory } from "./support/connectorInventory";
@@ -45,9 +45,9 @@ for (const mode of modes) {
       await expectMarked(connectors.getByRole("link", { name: "Google Workspace" }), "name-only");
 
       await page.goto("/connector-coverage?connector=github");
-      await expectMarked(page.getByRole("dialog", { name: "GitHub" }).getByRole("heading", { name: "GitHub" }), "file", "lg");
+      await expectMarked(page.getByRole("dialog", { name: "GitHub" }).getByRole("heading", { name: "GitHub" }).locator(".oc-mark-name"), "file", "lg");
       await page.goto("/connector-coverage?connector=google_workspace");
-      await expectMarked(page.getByRole("dialog", { name: "Google Workspace" }).getByRole("heading", { name: "Google Workspace" }), "name-only", "lg");
+      await expectMarked(page.getByRole("dialog", { name: "Google Workspace" }).getByRole("heading", { name: "Google Workspace" }).locator(".oc-mark-name"), "name-only", "lg");
     });
 
     test("the test catalog marks every test and unknown rule with its connector, and a test record marks its heading", async ({ page }) => {
@@ -88,17 +88,18 @@ for (const mode of modes) {
       await page.locator("header.workspace-page-header").getByRole("button", { name: "Add starter controls" }).click();
       const drawer = page.getByRole("dialog", { name: "Add starter controls" });
       const frameworks = drawer.getByRole("group", { name: "Frameworks" });
-      await expectMarked(frameworks.getByText("SOC 2 Security", { exact: true }), "monogram");
-      await expectMarked(frameworks.getByText("ISO/IEC 27001", { exact: true }), "monogram");
-      await expectMarked(frameworks.getByText("GDPR", { exact: true }), "monogram");
+      const nameOf = (scope: Locator, name: string) => scope.locator(".oc-mark-name").filter({ hasText: new RegExp(`^${name}$`) });
+      await expectMarked(nameOf(frameworks, "SOC 2 Security"), "monogram");
+      await expectMarked(nameOf(frameworks, "ISO/IEC 27001"), "monogram");
+      await expectMarked(nameOf(frameworks, "GDPR"), "monogram");
       await expect(frameworks.getByRole("checkbox", { name: "SOC 2 Security", exact: true })).toBeChecked();
 
       await drawer.getByRole("button", { name: "Continue" }).click();
       await drawer.getByRole("button", { name: "Continue" }).click();
       await drawer.getByRole("button", { name: "Create 2 controls" }).click();
       const review = drawer.getByRole("region", { name: "Requirements with a control" });
-      await expectMarked(review.getByText("SOC 2 Security", { exact: true }), "monogram");
-      await expectMarked(review.getByText("ISO/IEC 27001", { exact: true }), "monogram");
+      await expectMarked(nameOf(review, "SOC 2 Security"), "monogram");
+      await expectMarked(nameOf(review, "ISO/IEC 27001"), "monogram");
     });
 
     test("a control's framework references mark each pack, and its automated test marks the connector", async ({ page }) => {
