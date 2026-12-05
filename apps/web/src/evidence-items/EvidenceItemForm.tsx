@@ -1,6 +1,7 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Dialog, DialogHeader } from "@astryxdesign/core/Dialog";
+import { FormLayout } from "@astryxdesign/core/FormLayout";
 import { HStack } from "@astryxdesign/core/HStack";
 import { Selector } from "@astryxdesign/core/Selector";
 import { Text } from "@astryxdesign/core/Text";
@@ -133,18 +134,20 @@ export function NotApplicableDialog({ isOpen, item, busy, error, onSave, onClose
   }
 
   return (
-    <Dialog isOpen={isOpen} purpose="form" width="min(32rem, 100%)" onOpenChange={close}>
+    <Dialog isOpen={isOpen} purpose="form" onOpenChange={close}>
       <DialogHeader title="Mark not applicable" subtitle={item?.name} onOpenChange={close} />
       <form noValidate onSubmit={submit}>
         <VStack gap={4} padding={4}>
-          <TextArea label="Reason" description="Why this evidence does not apply to the control. Auditors read it."
-            value={reason} onChange={setReason} rows={3} isRequired hasAutoFocus isDisabled={busy} />
           {error && <Banner status="error" role="alert" title={error} />}
+          <FormLayout defaultOptionality="required">
+            <TextArea label="Reason" description="Why this evidence does not apply to the control. Auditors read it."
+              value={reason} onChange={setReason} rows={3} isRequired hasAutoFocus isDisabled={busy} />
+          </FormLayout>
           <VStack gap={2}>
             {missing && <Text type="supporting" role="status">Enter the reason.</Text>}
             <HStack gap={2} wrap="wrap" justify="end" vAlign="center">
               <Button type="button" label="Cancel" variant="ghost" isDisabled={busy} onClick={onClose} />
-              <Button type="submit" label="Mark not applicable" isLoading={busy} isDisabled={busy || missing} />
+              <Button type="submit" label="Mark not applicable" variant="primary" isLoading={busy} isDisabled={busy || missing} />
             </HStack>
           </VStack>
         </VStack>
