@@ -2352,6 +2352,7 @@ mod routes {
             State(state.clone()),
             None,
             settings,
+            None,
             operator.clone(),
         );
         let Json(coverage) = serving(&state.access, Method::GET, "/connector-coverage", call)
@@ -2435,6 +2436,44 @@ mod routes {
             coverage_of(&read_part, KEY_VAULT_RECOVERABLE.id)["covers"],
             true
         );
+    }
+
+    #[tokio::test]
+    #[ignore = "requires OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL for disposable PostgreSQL"]
+    async fn connector_coverage_counts_an_azure_test_only_when_every_configured_subscription_was_read_whole()
+     {
+        let (pool, state) = setup().await;
+        let workspace = access::random_token().unwrap();
+        let operator = session(&pool, &workspace, "priya", Role::Operator).await;
+
+        // The first subscription reads whole; Azure does not return the second to the identity,
+        // so every test of it is insufficient evidence.
+        let both = settings_reading(&workspace, &[SUBSCRIPTION, OTHER_SUBSCRIPTION]);
+        let claim = requested(&pool, &both).await;
+        let results = run::collect(&compliant(), &both, None).await.unwrap();
+        run::record_run(&pool, &both, &claim, &results, false)
+            .await
+            .unwrap();
+        let seen = azure_coverage(&state, Some(Extension(both.clone())), &operator).await;
+        assert_eq!(seen["state"], "degraded");
+        assert_eq!(seen["tests"].as_array().unwrap().len(), RULES.len());
+        for test in seen["tests"].as_array().unwrap() {
+            assert_eq!(test["covers"], false, "{test}");
+            assert!(test["lastCompleteRunAt"].is_string(), "{test}");
+            assert!(
+                !test["partialReasons"].as_array().unwrap().is_empty(),
+                "{test}"
+            );
+        }
+
+        // Once the unreadable subscription leaves the configuration it no longer holds the
+        // count back, and the first subscription's complete results count.
+        let only = settings_reading(&workspace, &[SUBSCRIPTION]);
+        let seen = azure_coverage(&state, Some(Extension(only)), &operator).await;
+        for test in seen["tests"].as_array().unwrap() {
+            assert_eq!(test["covers"], true, "{test}");
+            assert_eq!(test["partialReasons"], serde_json::json!([]), "{test}");
+        }
     }
 
     #[tokio::test]
