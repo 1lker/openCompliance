@@ -22,7 +22,7 @@ import { Panel } from "../ui/Panel";
 import { Region } from "../ui/Region";
 import { Person } from "../ui/Person";
 import { EvidenceItemStateText } from "../ui/status/EvidenceItemStateText";
-import { EvidenceItemFormDrawer, NotApplicableDrawer } from "./EvidenceItemForm";
+import { EvidenceItemFormDrawer, NotApplicableDialog } from "./EvidenceItemForm";
 import { ItemHistoryDrawer } from "./ItemHistoryDrawer";
 import { LibraryItemsDrawer } from "./LibraryItemsDrawer";
 import { evidenceItemKeys } from "./queryKeys";
@@ -296,7 +296,7 @@ export default function ControlEvidenceItems({ access, controlId, onAccessError 
         />
       )}
       {task?.kind === "not_applicable" && (
-        <NotApplicableDrawer
+        <NotApplicableDialog
           isOpen={task?.kind === "not_applicable"}
           item={task?.kind === "not_applicable" ? task.item : undefined}
           busy={busy}

@@ -1,7 +1,13 @@
+import { Banner } from "@astryxdesign/core/Banner";
+import { Button } from "@astryxdesign/core/Button";
+import { Dialog, DialogHeader } from "@astryxdesign/core/Dialog";
+import { HStack } from "@astryxdesign/core/HStack";
 import { Selector } from "@astryxdesign/core/Selector";
+import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { useEffect, useState } from "react";
+import { VStack } from "@astryxdesign/core/VStack";
+import { useEffect, useState, type FormEvent } from "react";
 import { INTERVAL_LABELS } from "../controls/evidenceType";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import {
@@ -107,8 +113,8 @@ export function EvidenceItemFormDrawer({ isOpen, item, busy, error, onSave, onCl
   );
 }
 
-/** Marks an item not applicable; the reason is required and stays with the revision. */
-export function NotApplicableDrawer({ isOpen, item, busy, error, onSave, onClose }: {
+/** Marks an item not applicable; the reason is the one field, is required and stays with the revision. */
+export function NotApplicableDialog({ isOpen, item, busy, error, onSave, onClose }: {
   isOpen: boolean;
   item?: EvidenceItem;
   busy: boolean;
@@ -118,21 +124,29 @@ export function NotApplicableDrawer({ isOpen, item, busy, error, onSave, onClose
 }) {
   const [reason, setReason] = useState("");
   useEffect(() => { if (isOpen) setReason(""); }, [isOpen]);
+  const missing = reason.trim() === "";
+  const close = (open: boolean) => { if (!open && !busy) onClose(); };
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!busy && !missing) onSave(reason.trim());
+  }
+
   return (
-    <FormDrawer
-      title="Mark not applicable"
-      subtitle={item?.name}
-      isOpen={isOpen}
-      onClose={onClose}
-      onSubmit={() => onSave(reason.trim())}
-      submitLabel="Mark not applicable"
-      isSubmitting={busy}
-      isDirty={reason.trim() !== ""}
-      error={error}
-      disabledReason={reason.trim() ? undefined : "Enter the reason."}
-    >
-      <TextArea label="Reason" description="Why this evidence does not apply to the control. Auditors read it."
-        value={reason} onChange={setReason} rows={3} isRequired hasAutoFocus isDisabled={busy} />
-    </FormDrawer>
+    <Dialog isOpen={isOpen} purpose="form" width="min(32rem, 100%)" onOpenChange={close}>
+      <DialogHeader title="Mark not applicable" subtitle={item?.name} onOpenChange={close} />
+      <form noValidate onSubmit={submit}>
+        <VStack gap={4} padding={4}>
+          <TextArea label="Reason" description="Why this evidence does not apply to the control. Auditors read it."
+            value={reason} onChange={setReason} rows={3} isRequired hasAutoFocus isDisabled={busy} />
+          {error && <Banner status="error" role="alert" title={error} />}
+          <HStack gap={2} wrap="wrap" justify="end" vAlign="center">
+            {missing && <Text type="supporting" color="secondary">Enter the reason.</Text>}
+            <Button type="button" label="Cancel" variant="ghost" isDisabled={busy} onClick={onClose} />
+            <Button type="submit" label="Mark not applicable" isLoading={busy} isDisabled={busy || missing} />
+          </HStack>
+        </VStack>
+      </form>
+    </Dialog>
   );
 }
