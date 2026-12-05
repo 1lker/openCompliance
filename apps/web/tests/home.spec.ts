@@ -292,7 +292,7 @@ test("shows every count with its total, each link named for what it counts", asy
   await expect(coverage.getByText("%")).toHaveCount(0);
 });
 
-test("shows the shared failure state when framework counts cannot be read, and reads them again on Retry", async ({ page }) => {
+test("shows the page's one failure banner when framework counts cannot be read, and reads them again on Retry", async ({ page }) => {
   await routeWorkspace(page, operator);
   let fail = true;
   await page.route("**/api/framework-packs", (route) => (fail
@@ -300,10 +300,13 @@ test("shows the shared failure state when framework counts cannot be read, and r
     : route.fulfill({ json: { access: operator, packs: [soc2] } })));
   await page.goto("/");
   const coverage = page.getByRole("region", { name: "Coverage", exact: true });
-  const failure = coverage.getByRole("alert").filter({ hasText: "Could not load framework counts" });
+  const failure = page.getByRole("alert").filter({ hasText: /framework counts/ });
   await expect(failure).toBeVisible({ timeout: 15_000 });
+  // The banner belongs to the page; the section that has nothing to show says so in place.
+  await expect(coverage.getByRole("alert")).toHaveCount(0);
+  await expect(coverage.getByText("Framework counts not available")).toBeVisible();
   fail = false;
-  await coverage.getByRole("button", { name: "Retry", exact: true }).click();
+  await failure.getByRole("button", { name: "Retry", exact: true }).click();
   await expect(failure).toHaveCount(0);
   await expect(coverage.getByRole("link", { name: "SOC 2 Security requirements with a control: 12 of 61", exact: true })).toBeVisible();
 });
@@ -457,16 +460,20 @@ test("keeps the overdue requests when their refresh fails, and Retry reads the f
 
   refresh = "failing";
   await answerFromQueue(page);
-  // The failed refresh is a refresh, not a failed "Load more": the list stays, and the page says so.
-  const stale = overdue.getByRole("status").filter({ hasText: "loaded at" });
+  // The failed refresh is a refresh, not a failed "Load more": the list stays, the page says so once,
+  // and the section's heading row says when its list was loaded.
+  const stale = page.getByRole("status").filter({ hasText: /overdue evidence requests could not be refreshed/ });
   await expect(stale).toBeVisible();
   await expect(overdue.getByRole("link", { name: overdueRequest.prompt })).toBeVisible();
   await expect(overdue.getByRole("alert")).toHaveCount(0);
+  await expect(overdue.getByRole("status")).toHaveCount(0);
+  await expect(overdue.locator(".oc-region-title-row")).toContainText(/Loaded .*20\d\d/);
+  await expect(stale).not.toContainText(/20\d\d/);
   await expect(overdue.getByRole("button", { name: "Load more overdue requests" })).toHaveCount(0);
 
   refresh = "recovered";
   const readsBefore = reads.length;
-  await overdue.getByRole("button", { name: "Retry loading overdue requests" }).click();
+  await stale.getByRole("button", { name: "Retry", exact: true }).click();
   await expect(overdue.getByRole("link", { name: second.prompt })).toBeVisible();
   await expect(overdue.getByRole("link", { name: overdueRequest.prompt })).toHaveCount(0);
   await expect(stale).toHaveCount(0);
@@ -559,13 +566,15 @@ test("keeps the framework counts under a refresh warning with their load time wh
   fail = true;
   await returnToTab(page);
   // The read is tried again before it counts as failed, so the warning comes after a few seconds.
-  const stale = coverage.getByRole("status").filter({ hasText: "loaded at" });
+  const stale = page.getByRole("status").filter({ hasText: /framework counts could not be refreshed/ });
   await expect(stale).toBeVisible({ timeout: 15_000 });
   await expect(link).toBeVisible();
   await expect(coverage.getByRole("alert")).toHaveCount(0);
+  await expect(coverage.getByRole("status")).toHaveCount(0);
+  await expect(coverage.locator(".oc-region-title-row")).toContainText(/Framework counts loaded .*20\d\d/);
 
   fail = false;
-  await coverage.getByRole("button", { name: "Retry", exact: true }).click();
+  await stale.getByRole("button", { name: "Retry", exact: true }).click();
   await expect(stale).toHaveCount(0);
   await expect(link).toBeVisible();
 });
@@ -590,12 +599,14 @@ test("shows the shared failure state when the queue cannot be read, and reads it
     ? route.fulfill({ status: 503, json: { error: "unavailable" } })
     : route.fulfill({ json: myWork })));
   await page.goto("/");
-  const failure = queue(page).getByRole("alert").filter({ hasText: "Could not load your work" });
+  const failure = page.getByRole("alert").filter({ hasText: /Could not load the queue/ });
   await expect(failure).toBeVisible();
+  await expect(queue(page).getByRole("alert")).toHaveCount(0);
+  await expect(queue(page).getByText("Not available", { exact: true })).toBeVisible();
   await expect(queue(page).getByRole("table")).toHaveCount(0);
 
   fail = false;
-  await queue(page).getByRole("button", { name: "Retry", exact: true }).click();
+  await failure.getByRole("button", { name: "Retry", exact: true }).click();
   await expect(failure).toHaveCount(0);
   await expect(queue(page).getByRole("row").filter({ hasText: checks[0]!.title })).toBeVisible();
 });
@@ -612,15 +623,106 @@ test("keeps the queue under a refresh warning with its load time when a refresh 
 
   fail = true;
   await returnToTab(page);
-  const stale = queue(page).getByRole("status").filter({ hasText: "loaded at" });
+  const stale = page.getByRole("status").filter({ hasText: /queue could not be refreshed/ });
   await expect(stale).toBeVisible();
   await expect(row).toBeVisible();
   await expect(queue(page).getByRole("alert")).toHaveCount(0);
+  await expect(queue(page).getByRole("status")).toHaveCount(0);
+  await expect(queue(page).locator(".oc-region-title-row")).toContainText(/Loaded .*20\d\d/);
 
   fail = false;
-  await queue(page).getByRole("button", { name: "Retry", exact: true }).click();
+  await stale.getByRole("button", { name: "Retry", exact: true }).click();
   await expect(stale).toHaveCount(0);
   await expect(row).toBeVisible();
+});
+
+test("shows one banner for the page when several parts cannot be refreshed, names them, and one Retry reads each again", async ({ page }) => {
+  await routeWorkspace(page, operator);
+  const reads = { queue: 0, counts: 0, overdue: 0 };
+  let fail = false;
+  await page.route("**/api/my-work", (route) => {
+    reads.queue += 1;
+    return fail ? route.fulfill({ status: 503, json: { error: "unavailable" } }) : route.fulfill({ json: myWork });
+  });
+  await page.route("**/api/framework-packs", (route) => {
+    reads.counts += 1;
+    return fail ? route.fulfill({ status: 500, json: { error: "unavailable" } }) : route.fulfill({ json: { access: operator, packs: [soc2] } });
+  });
+  await page.route("**/api/workspace/readiness/evidence-requests*", (route) => {
+    reads.overdue += 1;
+    return fail ? route.fulfill({ status: 500, json: { error: "unavailable" } })
+      : route.fulfill({ json: { access: operator, scope: "mine", asOf: "2026-12-03", totalOverdue: 1, requests: [overdueRequest], nextAfter: null } });
+  });
+  await routeAnswer(page, () => undefined);
+  await page.goto("/");
+  const overdue = page.getByRole("region", { name: "Overdue evidence requests", exact: true });
+  await expect(overdue.getByRole("link", { name: overdueRequest.prompt })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Coverage", exact: true }).getByLabel("Active frameworks")).toBeVisible();
+
+  fail = true;
+  await returnToTab(page);
+  const banner = page.getByRole("status").filter({ hasText: /queue and the framework counts could not be refreshed/ });
+  await expect(banner).toBeVisible({ timeout: 20_000 });
+  // The overdue requests are refreshed after an answer from the queue, which fails too.
+  await answerFromQueue(page);
+  await expect(page.getByRole("status").filter({ hasText: /queue, the framework counts and the overdue evidence requests could not be refreshed/ })).toBeVisible();
+  // One banner and one Retry for the page, none inside a section, and no time in the banner: each heading row has its own.
+  await expect(page.getByRole("status").filter({ hasText: "could not be refreshed" })).toHaveCount(1);
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Retry", exact: true })).toHaveCount(1);
+  for (const name of ["Needs attention", "Coverage", "Overdue evidence requests"]) {
+    const region = page.getByRole("region", { name, exact: true });
+    await expect(region.getByRole("status")).toHaveCount(0);
+    await expect(region.locator(".oc-region-title-row")).toContainText(/loaded .*20\d\d/i);
+  }
+
+  fail = false;
+  const before = { ...reads };
+  await page.getByRole("button", { name: "Retry", exact: true }).click();
+  await expect(banner).toHaveCount(0);
+  await expect(page.getByRole("status").filter({ hasText: "could not be refreshed" })).toHaveCount(0);
+  await expect(overdue.getByRole("link", { name: overdueRequest.prompt })).toBeVisible();
+  // Each part that failed is read once more, and no other.
+  expect({ queue: reads.queue - before.queue, counts: reads.counts - before.counts, overdue: reads.overdue - before.overdue })
+    .toEqual({ queue: 1, counts: 1, overdue: 1 });
+});
+
+test("shows one error banner for the page when its parts cannot be read, says Not available in each section, and one Retry reads them again", async ({ page }) => {
+  await routeWorkspace(page, operator);
+  let fail = true;
+  await page.route("**/api/my-work", (route) => (fail
+    ? route.fulfill({ status: 503, json: { error: "unavailable" } }) : route.fulfill({ json: myWork })));
+  await page.route("**/api/framework-packs", (route) => (fail
+    ? route.fulfill({ status: 500, json: { error: "unavailable" } }) : route.fulfill({ json: { access: operator, packs: [soc2] } })));
+  await page.route("**/api/workspace/readiness/evidence-requests*", (route) => (fail
+    ? route.fulfill({ status: 500, json: { error: "unavailable" } })
+    : route.fulfill({ json: { access: operator, scope: "mine", asOf: "2026-12-03", totalOverdue: 1, requests: [overdueRequest], nextAfter: null } })));
+  await page.goto("/");
+  const failure = page.getByRole("alert").filter({ hasText: /Could not load the queue, the framework counts and the overdue evidence requests/ });
+  await expect(failure).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole("alert")).toHaveCount(1);
+  await expect(page.getByRole("button", { name: "Retry", exact: true })).toHaveCount(1);
+  for (const name of ["Needs attention", "Overdue evidence requests"]) {
+    const region = page.getByRole("region", { name, exact: true });
+    await expect(region.getByRole("alert")).toHaveCount(0);
+    await expect(region.getByText("Not available", { exact: true })).toBeVisible();
+  }
+
+  fail = false;
+  await failure.getByRole("button", { name: "Retry", exact: true }).click();
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await expect(queue(page).getByRole("row").filter({ hasText: checks[0]!.title })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Coverage", exact: true }).getByLabel("Active frameworks")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Overdue evidence requests", exact: true }).getByRole("link", { name: overdueRequest.prompt })).toBeVisible();
+});
+
+test("draws the queue's row actions as secondary buttons on Home", async ({ page }) => {
+  await routeWorkspace(page, operator);
+  await page.goto("/");
+  const action = queue(page).getByRole("row").filter({ hasText: checks[0]!.title }).locator(".my-work-action");
+  await expect(action).toBeVisible();
+  // A secondary button has a surface of its own; a ghost button is transparent.
+  await expect(action).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
 });
 
 test("reads in the dark appearance with every text readable", async ({ page }) => {

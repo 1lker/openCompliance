@@ -318,6 +318,23 @@ test("shows the next page of one group on request and keeps the rows already sho
   await expectNoHorizontalOverflow(page);
 });
 
+test("draws each row's own action as a secondary button, like the group's Show more", async ({ page }) => {
+  const open = queue(operator, { overdue: { total: 35, items: reviewControls(100, 30), nextCursor: "2026-11-20|control_review|129" } });
+  await routeSession(page, operator, async () => ({ status: 200, json: open }));
+  await page.goto("/?view=my-work");
+
+  const overdue = page.getByRole("region", { name: "Overdue" });
+  // A secondary button has a surface of its own; a ghost button has none.
+  const surface = (target: Locator) => target.evaluate((element) => {
+    const style = getComputedStyle(element);
+    return `${style.backgroundColor} ${style.borderTopWidth} ${style.borderTopColor}`;
+  });
+  const secondary = await surface(overdue.getByRole("button", { name: "Show more" }));
+  expect(secondary).not.toMatch(/^rgba\(0, 0, 0, 0\) 0px/);
+  const action = overdue.getByRole("row").filter({ hasText: "Control review 100" }).locator(".my-work-action");
+  expect(await surface(action)).toBe(secondary);
+});
+
 test("says when more items could not be loaded and loads them on retry", async ({ page }) => {
   let status = 503;
   const open = queue(operator, { overdue: { total: 31, items: reviewControls(100, 30), nextCursor: "2026-11-20|control_review|129" } });

@@ -519,3 +519,121 @@ test("keeps the list under a refresh warning when it cannot be read again after 
   await expect(table.getByRole("button", { name: recurring.title })).toHaveCount(0);
   await expect(page.getByRole("region", { name: recurring.title, exact: true })).toBeVisible();
 });
+
+const annual: Control = { ...recurring, id: "8", title: "Annual vendor access review", nextReviewOn: "2026-11-25" };
+
+/**
+ * The register under the review filter with two overdue controls, as the API serves it. `listAnswer` decides how
+ * each read of the list is answered, so a test can fail one read or hold it while another goes through.
+ */
+async function routeTwoOverdueControls(page: Page) {
+  await mockSession(page);
+  const quarterly: Control = { ...recurring, nextReviewOn: "2026-11-20" };
+  const server = {
+    controls: new Map<string, Control>([[quarterly.id, quarterly], [annual.id, annual]]),
+    listReads: 0,
+    listAnswer: (_read: number): number | Promise<number> => 200,
+  };
+  await page.route("**/api/workspace/members?*", (route) => route.fulfill({ json: { access: operator, memberIds: [operator.memberId], nextAfter: null } }));
+  await page.route(controlsPath, async (route) => {
+    if (route.request().method() !== "GET") return route.fallback();
+    server.listReads += 1;
+    const status = await server.listAnswer(server.listReads);
+    if (status !== 200) return route.fulfill({ status, json: { error: "unavailable" } });
+    const review = new URL(route.request().url()).searchParams.get("review");
+    const controls = review === "overdue" ? [...server.controls.values()].filter((control) => control.nextReviewOn < "2026-12-01") : all;
+    return route.fulfill({ json: { access: operator, controls, nextBefore: null } });
+  });
+  await page.route("**/api/controls/*/revisions*", (route) => {
+    const id = new URL(route.request().url()).pathname.split("/")[3]!;
+    const current = server.controls.get(id)!;
+    if (route.request().method() === "GET") return route.fulfill({ json: { access: operator, revisions: [current], nextBefore: null } });
+    const { requestId: _requestId, workspaceId: _workspaceId, memberId: _memberId, expectedRevision, ...definition } = route.request().postDataJSON() as components["schemas"]["ReviseControl"];
+    const next = { ...current, ...definition, revision: expectedRevision + 1 };
+    server.controls.set(id, next);
+    return route.fulfill({ status: 201, json: { access: operator, control: next } });
+  });
+  await page.goto("/controls?owner=priya-shah&review=overdue");
+  const table = page.getByRole("table", { name: "Control definitions" });
+  await expect(page.getByText("2 controls", { exact: true })).toBeVisible();
+  const form = page.getByRole("dialog", { name: "Edit control definition" });
+  /** Opens the control's detail and its form, with the objective changed so the form can save. */
+  async function edit(control: Control, change?: (form: typeof form) => Promise<void>) {
+    const detail = page.getByRole("region", { name: control.title, exact: true });
+    // A control that left the list keeps its detail open, so it is edited from there.
+    if (!(await detail.isVisible())) await table.getByRole("button", { name: control.title }).click();
+    await detail.getByRole("button", { name: "Edit control", exact: true }).click();
+    await form.getByLabel("Objective").fill(`Review ${control.title.toLowerCase()} with the access list attached, revision ${server.controls.get(control.id)!.revision + 1}.`);
+    await change?.(form);
+  }
+  return { server, table, form, edit };
+}
+
+test("keeps a control whose review is complete out of the list when a later read of the list fails", async ({ page }) => {
+  const { server, table, form, edit } = await routeTwoOverdueControls(page);
+  await edit(recurring, (open) => open.getByLabel("Next review date").fill("2027-03-01"));
+  await form.getByRole("button", { name: "Save revision" }).click();
+  await expect(form).toHaveCount(0);
+  // The list is read again and no longer holds the control whose review is complete.
+  await expect(page.getByText("1 control", { exact: true })).toBeVisible();
+  await expect(table.getByRole("button", { name: recurring.title })).toHaveCount(0);
+
+  // Saving the other control, with the list failing, keeps that one and leaves the completed one out.
+  server.listAnswer = () => 500;
+  await edit(annual);
+  await form.getByRole("button", { name: "Save revision" }).click();
+  await expect(form).toHaveCount(0);
+  await expect(page.getByRole("status").filter({ hasText: "loaded at" })).toBeVisible();
+  await expect(table.getByRole("button", { name: annual.title })).toBeVisible();
+  await expect(table.getByRole("button", { name: recurring.title })).toHaveCount(0);
+  await expect(page.getByText("1 control", { exact: true })).toBeVisible();
+});
+
+test("ignores a slower read of the list that fails after a newer one has succeeded", async ({ page }) => {
+  const { server, table, form, edit } = await routeTwoOverdueControls(page);
+  let release: (status: number) => void = () => undefined;
+  // The read after the first save is held; the read after the second save is answered at once.
+  server.listAnswer = (read) => (read === 2 ? new Promise<number>((resolve) => { release = resolve; }) : 200);
+  await edit(recurring);
+  await form.getByRole("button", { name: "Save revision" }).click();
+  await expect(form).toHaveCount(0);
+  await expect.poll(() => server.listReads).toBe(2);
+  await edit(recurring);
+  await form.getByRole("button", { name: "Save revision" }).click();
+  await expect(form).toHaveCount(0);
+  await expect.poll(() => server.listReads).toBe(3);
+  await expect(page.getByText("2 controls", { exact: true })).toBeVisible();
+
+  // The first read gives up after the second has shown the list: the list is still current.
+  release(500);
+  await page.waitForTimeout(500);
+  await expect(page.getByRole("status").filter({ hasText: "loaded at" })).toHaveCount(0);
+  await expect(table.getByRole("button", { name: recurring.title })).toBeVisible();
+});
+
+test("reads the list once for a Retry pressed twice while it is being read", async ({ page }) => {
+  const { server, form, edit } = await routeTwoOverdueControls(page);
+  server.listAnswer = (read) => (read === 2 ? 500 : 200);
+  await edit(recurring);
+  await form.getByRole("button", { name: "Save revision" }).click();
+  const stale = page.getByRole("status").filter({ hasText: "loaded at" });
+  await expect(stale).toBeVisible();
+
+  let release: (status: number) => void = () => undefined;
+  server.listAnswer = () => new Promise<number>((resolve) => { release = resolve; });
+  const readsBefore = server.listReads;
+  await stale.getByRole("button", { name: "Retry", exact: true }).dblclick();
+  await expect.poll(() => server.listReads).toBeGreaterThan(readsBefore);
+  release(200);
+  await expect(stale).toHaveCount(0);
+  expect(server.listReads - readsBefore).toBe(1);
+});
+
+test("withdraws the register when the list can no longer be read after a save because the scope is gone", async ({ page }) => {
+  const { server, form, edit } = await routeTwoOverdueControls(page);
+  server.listAnswer = (read) => (read === 2 ? 404 : 200);
+  await edit(recurring);
+  await form.getByRole("button", { name: "Save revision" }).click();
+  await expect(page.getByRole("heading", { name: "Controls unavailable" })).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: "loaded at" })).toHaveCount(0);
+});
