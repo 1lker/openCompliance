@@ -97,7 +97,8 @@ impl Admits {
 
     /// Admits nobody at all: a declaration no test lets through.
     pub fn is_empty(&self) -> bool {
-        matches!(self.internal, Internal::Nobody | Internal::HoldingAny(&[])) && self.external.is_empty()
+        matches!(self.internal, Internal::Nobody | Internal::HoldingAny(&[]))
+            && self.external.is_empty()
     }
 
     /// SQL predicate: the `workspace_members` row `alias` is a member this admits, by the same
