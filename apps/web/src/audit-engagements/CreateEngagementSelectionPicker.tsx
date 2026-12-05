@@ -1,10 +1,8 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
-import { Code } from "@astryxdesign/core/Code";
 import { Heading } from "@astryxdesign/core/Heading";
 import { HStack } from "@astryxdesign/core/HStack";
-import { List, ListItem } from "@astryxdesign/core/List";
 import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
 import { Spinner } from "@astryxdesign/core/Spinner";
 import { Text } from "@astryxdesign/core/Text";
@@ -14,9 +12,10 @@ import { useMemo, useState, type ReactNode } from "react";
 import type { ApiError, CheckSummary } from "../api";
 import { formatDate } from "../ui/format";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
-import { Identifier } from "../ui/Identifier";
+import { DateText } from "../ui/DateText";
+import { RecordPicker, SelectionTray, type PickerRecord, type TrayItem } from "../ui/pickers/RecordPicker";
+import { truncateMiddle } from "../ui/truncate";
 import { LifecycleText, lifecycleEntry } from "../ui/status/LifecycleText";
-import { ImportFreshnessText, ScannerCoverageText, ScannerVerdictText } from "../ui/status/ScannerReportText";
 import { PeriodAnswerText, PeriodCheckFailure, RefusedMarker } from "./EngagementStates";
 import {
   formatSelectionLabel,
@@ -31,67 +30,41 @@ import {
   selectionRecord,
   type SelectionTitles,
 } from "./helpers";
-import type {
-  AuditSelection,
-  CheckCandidateState,
-  FindingCandidateState,
-  PeriodRecord,
-  PinnedProwlerCandidate,
-  RecordPeriod,
-  SelectedManualEvidence,
+import {
+  MAX_ENGAGEMENT_SELECTIONS,
+  type AuditSelection,
+  type CheckCandidateState,
+  type FindingCandidateState,
+  type PeriodRecord,
+  type PinnedProwlerCandidate,
+  type RecordPeriod,
+  type SelectedManualEvidence,
 } from "./types";
 import { usePeriodPreview } from "./usePeriodPreview";
 
-/**
- * One selected record. The remove control sits under the details so a narrow screen gives the
- * digest and period answer the full row width; a refused row is a focus target for the form banner.
- */
-function SelectedRow({
-  label,
-  detail,
-  answer,
-  failed,
-  removeLabel,
-  isDisabled,
-  onRemove,
-}: {
-  label: ReactNode;
-  detail?: ReactNode;
-  answer?: { answer?: RecordPeriod; refused?: RecordPeriod };
-  failed: boolean;
-  removeLabel: string;
-  isDisabled: boolean;
-  onRemove: () => void;
-}) {
-  const refused = answer?.refused;
-  return (
-    <ListItem
-      label={label}
-      description={(
-        <VStack
-          gap={1}
-          hAlign="start"
-          className={refused ? "engagements-row-refused" : undefined}
-          tabIndex={refused ? -1 : undefined}
-          data-refused-row={refused ? "" : undefined}
-        >
-          {detail}
-          {answer && <RowPeriod answer={answer.answer} refused={refused} failed={failed} />}
-          <Button label={removeLabel} variant="secondary" size="sm" isDisabled={isDisabled} onClick={onRemove} />
-        </VStack>
-      )}
-    />
-  );
+const RESULT_FILTER: { value: CheckSummary["status"]; label: string }[] = [
+  { value: "failed", label: "Failed" },
+  { value: "insufficient_evidence", label: "Insufficient evidence" },
+  { value: "passed", label: "Passed" },
+  { value: "not_applicable", label: "Not applicable" },
+];
+
+function isResult(value: string): value is CheckSummary["status"] {
+  return RESULT_FILTER.some((option) => option.value === value);
 }
 
-/** Period answer and refusal marker shown on a row, with the server's wording of both. */
-function RowPeriod({ answer, refused, failed }: { answer?: RecordPeriod; refused?: RecordPeriod; failed: boolean }) {
-  return (
-    <HStack gap={2} wrap="wrap" vAlign="center" className="engagements-period-line">
-      <PeriodAnswerText answer={refused ?? answer} failed={failed} />
-      {refused && <RefusedMarker />}
-    </HStack>
-  );
+/** The server's answer for a chosen record when it needs attention before submitting; nothing when it is in the period. */
+function trayWarning(answer: RecordPeriod | undefined, refused: RecordPeriod | undefined, failed: boolean): ReactNode {
+  if (refused) {
+    return (
+      <HStack gap={2} wrap="wrap" vAlign="center" className="engagements-period-line">
+        <PeriodAnswerText answer={refused} failed={failed} />
+        <RefusedMarker />
+      </HStack>
+    );
+  }
+  if (answer?.status === "in_period") return undefined;
+  return <PeriodAnswerText answer={answer} failed={failed} />;
 }
 
 export function CreateEngagementSelectionPicker({
@@ -109,7 +82,10 @@ export function CreateEngagementSelectionPicker({
   findingState,
   submitting,
   onToggleCheck,
+  onSelectChecks,
   onSearchChecks,
+  onFilterChecks,
+  onRetryChecks,
   onLoadMoreChecks,
   onLoadFindingReports,
   onLoadMoreFindings,
@@ -135,7 +111,10 @@ export function CreateEngagementSelectionPicker({
   findingState: FindingCandidateState;
   submitting: boolean;
   onToggleCheck: (check: CheckSummary) => void;
+  onSelectChecks: (checks: CheckSummary[]) => void;
   onSearchChecks: (search: string) => void;
+  onFilterChecks: (results: CheckSummary["status"][]) => void;
+  onRetryChecks: () => void;
   onLoadMoreChecks: () => void;
   onLoadFindingReports: (findingId: string, beforeRevision?: number) => void;
   onLoadMoreFindings: () => void;
@@ -147,7 +126,6 @@ export function CreateEngagementSelectionPicker({
   onAuthFailure: (error?: ApiError) => void;
 }) {
   const [pickerSource, setPickerSource] = useState<"checks" | "findings" | "manual" | "manual-evidence">("checks");
-  const [searchDraft, setSearchDraft] = useState(checkState.search);
   const [manualKind, setManualKind] = useState<"check" | "report">("check");
   const [manualCheckId, setManualCheckId] = useState("");
   const [manualDigest, setManualDigest] = useState("");
@@ -156,7 +134,7 @@ export function CreateEngagementSelectionPicker({
   const [manualError, setManualError] = useState("");
   const listedSelectionCount = canonicalSelections.length + manualEvidence.length + prowlerEvidence.length;
   const count = listedSelectionCount + Number(statementSelected) + Number(windowSelected);
-  const atLimit = count >= 50;
+  const atLimit = count >= MAX_ENGAGEMENT_SELECTIONS;
   const records = useMemo<PeriodRecord[]>(() => [
     ...checkState.checks.map((check): PeriodRecord => ({ kind: "check", checkId: check.id })),
     ...Object.values(findingState.detailsByFinding).flatMap((details) => details.reports.map(
@@ -169,11 +147,62 @@ export function CreateEngagementSelectionPicker({
   const preview = usePeriodPreview({ periodFrom, periodUntil, records, onAuthFailure });
   const answerFor = (record: PeriodRecord) => preview.periodValid ? preview.answerFor(record) : undefined;
   const refusalFor = (record: PeriodRecord) => refusals.get(periodKey(record));
+  const checksById = new Map(checkState.checks.map((check) => [check.id, check]));
+  const selectedCheckIds = new Set(selections.flatMap((entry) => entry.kind === "check" ? [entry.checkId] : []));
+  const checkRecords: PickerRecord[] = checkState.checks.map((check) => ({
+    key: check.id,
+    title: check.title,
+    kind: "Check",
+    reference: [check.repository, truncateMiddle(check.id)].filter(Boolean).join(" · "),
+    result: <CheckResultBadge result={check.status} />,
+    date: preview.periodValid
+      ? <PeriodAnswerText answer={answerFor({ kind: "check", checkId: check.id })} failed={preview.failed} />
+      : <DateText value={check.checkedAt} />,
+  }));
+  const tray = (record: PeriodRecord) => preview.periodValid
+    ? trayWarning(answerFor(record), refusalFor(record), preview.failed)
+    : undefined;
+  const trayItems: TrayItem[] = [
+    ...canonicalSelections.map((selection): TrayItem => {
+      const record = selectionRecord(selection);
+      const label = formatSelectionLabel(selection, selectionLabels);
+      // A pin typed in by ID has no title to show: it is named by what was typed, shortened.
+      const typedId = selectionLabels.has(selectionKey(selection)) ? null
+        : selection.kind === "check" ? selection.checkId : `${selection.findingId}/${selection.reportId}`;
+      return {
+        key: selectionKey(selection),
+        label: typedId === null ? label : `${label} ${truncateMiddle(typedId)}`,
+        warning: tray(record),
+        isRefused: preview.periodValid && refusalFor(record) !== undefined,
+        onRemove: () => onRemoveSelection(selection),
+      };
+    }),
+    ...manualEvidence.map((item): TrayItem => {
+      const record = manualRecord(item);
+      return {
+        key: `manual:${item.selection.controlId}:${item.selection.manualEvidenceId}`,
+        label: item.evidence.title,
+        warning: tray(record),
+        isRefused: preview.periodValid && refusalFor(record) !== undefined,
+        onRemove: () => onRemoveManualEvidence(item),
+      };
+    }),
+    ...prowlerEvidence.map((item): TrayItem => {
+      const record = prowlerRecord(item);
+      return {
+        key: `prowler:${prowlerSelectionKey(item.selection)}`,
+        label: `Prowler ${item.evidence.scannerVersion} · ${item.evidence.checkId}`,
+        warning: tray(record),
+        isRefused: preview.periodValid && refusalFor(record) !== undefined,
+        onRemove: () => onRemoveProwlerEvidence(item),
+      };
+    }),
+  ];
 
   function addManualSelection() {
     setManualError("");
     if (atLimit) {
-      setManualError("At most 50 selections can be included in one engagement.");
+      setManualError(`At most ${MAX_ENGAGEMENT_SELECTIONS} selections can be included in one engagement.`);
       return;
     }
     if (manualKind === "check") {
@@ -203,7 +232,7 @@ export function CreateEngagementSelectionPicker({
     <VStack gap={3} aria-labelledby="selection-picker-heading">
       <HStack gap={2} justify="between" vAlign="center" wrap="wrap">
         <Heading level={3} id="selection-picker-heading">
-          Pin evidence selections ({count} / 50)
+          Pin evidence selections
         </Heading>
         <SegmentedControl
           label="Evidence source"
@@ -228,66 +257,42 @@ export function CreateEngagementSelectionPicker({
           <Text type="supporting" color="secondary">
             Selecting a check pins the exact evidence it shows today. GitHub captures use their UTC merge date when checked by the server.
           </Text>
-          <TextInput
-            label="Search checks"
-            description="Matches the check title or repository. Press Enter to search."
-            type="search"
-            enterKeyHint="search"
-            hasClear
-            value={searchDraft}
-            onChange={(text) => {
-              setSearchDraft(text);
-              if (text === "") onSearchChecks("");
+          <RecordPicker
+            label="Checks"
+            records={checkRecords}
+            selectedKeys={selectedCheckIds}
+            pendingKeys={new Set(checkState.resolvingIds)}
+            count={count}
+            limit={MAX_ENGAGEMENT_SELECTIONS}
+            onToggle={(record) => {
+              const check = checksById.get(record.key);
+              if (check) onToggleCheck(check);
             }}
-            onEnter={() => onSearchChecks(searchDraft)}
+            onToggleAll={(rows, checked) => {
+              const chosen = rows.flatMap((row) => checksById.get(row.key) ?? []);
+              if (checked) onSelectChecks(chosen);
+              else for (const check of chosen) onToggleCheck(check);
+            }}
+            search={checkState.search}
+            onSearch={onSearchChecks}
+            searchLabel="Search checks"
+            searchDescription="Matches the check title, repository or identifier. Press Enter to search."
+            filters={[{
+              label: "Result",
+              options: RESULT_FILTER,
+              value: checkState.results,
+              onChange: (values) => onFilterChecks(values.filter(isResult)),
+            }]}
+            loading={checkState.loading}
+            error={checkState.error}
+            onRetry={onRetryChecks}
+            hasMore={checkState.nextCursor !== null}
+            loadingMore={checkState.loadingMore}
+            onLoadMore={onLoadMoreChecks}
+            isDisabled={submitting}
+            emptyText="No workspace checks are available."
+            noMatchText="No checks match this search."
           />
-          {checkState.loading && <Spinner label="Loading workspace checks" />}
-          {checkState.error && <Banner status="error" role="alert" title={checkState.error} />}
-          {!checkState.loading && checkState.checks.length === 0 && (
-            <Text as="p" color="secondary">
-              {checkState.search.trim() ? "No checks match this search." : "No workspace checks are available."}
-            </Text>
-          )}
-          {checkState.checks.map((check) => {
-            const isSelected = selections.some(
-              (entry) => entry.kind === "check" && entry.checkId === check.id,
-            );
-            const answer = answerFor({ kind: "check", checkId: check.id });
-            return (
-              <div key={check.id} className="engagements-picker-row">
-                <HStack gap={2} justify="between" vAlign="center" wrap="wrap">
-                  <VStack gap={1} className="engagements-picker-details">
-                    <Text type="label" weight="semibold">{check.title}</Text>
-                    <HStack gap={2} wrap="wrap" vAlign="center">
-                      <Code color="secondary" className="engagements-code">
-                        <bdi>{check.repository}</bdi>
-                      </Code>
-                      <CheckResultBadge result={check.status} />
-                      {preview.periodValid && <PeriodAnswerText answer={answer} failed={preview.failed} />}
-                    </HStack>
-                  </VStack>
-                  <Button
-                    label={isSelected ? `Remove ${check.title}` : `Select ${check.title}`}
-                    variant="secondary"
-                    size="sm"
-                    className="engagements-touch-action"
-                    isLoading={checkState.resolvingId === check.id}
-                    isDisabled={submitting || (!isSelected && atLimit)}
-                    onClick={() => onToggleCheck(check)}
-                  />
-                </HStack>
-              </div>
-            );
-          })}
-          {checkState.nextCursor && (
-            <Button
-              label="Load more checks"
-              variant="secondary"
-              size="sm"
-              isLoading={checkState.loadingMore}
-              onClick={onLoadMoreChecks}
-            />
-          )}
         </VStack>
       )}
 
@@ -449,77 +454,7 @@ export function CreateEngagementSelectionPicker({
 
       {pickerSource === "manual-evidence" && manualEvidencePicker}
 
-      {listedSelectionCount > 0 && (
-        <VStack gap={2} className="engagements-card-surface" aria-label="Selected evidence items">
-          <Text type="label" weight="semibold">Selected items</Text>
-          <List density="compact" hasDividers edge="flush">
-            {canonicalSelections.map((selection) => {
-              const record = selectionRecord(selection);
-              const label = formatSelectionLabel(selection, selectionLabels);
-              // A pin typed in by ID has no title to show: it is named by what was typed, shortened with a copy button.
-              const typedId = selectionLabels.has(selectionKey(selection)) ? null
-                : selection.kind === "check" ? selection.checkId : `${selection.findingId}/${selection.reportId}`;
-              return (
-                <SelectedRow
-                  key={selectionKey(selection)}
-                  label={label}
-                  detail={typedId === null ? undefined : <Identifier value={typedId} label={selection.kind === "check" ? "check ID" : "report ID"} />}
-                  answer={preview.periodValid ? { answer: answerFor(record), refused: refusalFor(record) } : undefined}
-                  failed={preview.failed}
-                  removeLabel={typedId === null ? `Remove ${label}` : `Remove ${label} ${typedId}`}
-                  isDisabled={submitting}
-                  onRemove={() => onRemoveSelection(selection)}
-                />
-              );
-            })}
-            {manualEvidence.map((item) => {
-              const record = manualRecord(item);
-              return (
-                <SelectedRow
-                  key={`manual:${item.selection.controlId}:${item.selection.manualEvidenceId}`}
-                  label={item.evidence.title}
-                  detail={<Text as="span" type="supporting" color="secondary">Manual evidence · Control {item.selection.controlId}</Text>}
-                  answer={preview.periodValid ? { answer: answerFor(record), refused: refusalFor(record) } : undefined}
-                  failed={preview.failed}
-                  removeLabel={`Remove ${item.evidence.title}`}
-                  isDisabled={submitting}
-                  onRemove={() => onRemoveManualEvidence(item)}
-                />
-              );
-            })}
-            {prowlerEvidence.map((item) => {
-              const record = prowlerRecord(item);
-              return (
-                <SelectedRow
-                  key={`prowler:${prowlerSelectionKey(item.selection)}`}
-                  label={(
-                    <Text weight="semibold" className="engagements-prowler-title">
-                      Prowler {item.evidence.scannerVersion} · {item.evidence.checkId}
-                    </Text>
-                  )}
-                  detail={(
-                    <VStack gap={1}>
-                      <Text type="supporting" color="secondary">
-                        Prowler result · Control {item.selection.controlId} · Revision {item.selection.controlRevision} · Result {item.selection.prowlerEvidenceId}
-                      </Text>
-                      <HStack gap={1.5} wrap="wrap" vAlign="center">
-                        <ScannerVerdictText verdict={item.evidence.reportedVerdict} />
-                        <ScannerCoverageText coverage={item.evidence.reportedCoverage} />
-                        <ImportFreshnessText freshness={item.evidence.freshnessAtImport} />
-                      </HStack>
-                    </VStack>
-                  )}
-                  answer={preview.periodValid ? { answer: answerFor(record), refused: refusalFor(record) } : undefined}
-                  failed={preview.failed}
-                  removeLabel={`Remove Prowler result ${item.selection.prowlerEvidenceId}`}
-                  isDisabled={submitting}
-                  onRemove={() => onRemoveProwlerEvidence(item)}
-                />
-              );
-            })}
-          </List>
-        </VStack>
-      )}
+      <SelectionTray items={trayItems} count={count} limit={MAX_ENGAGEMENT_SELECTIONS} isDisabled={submitting} />
     </VStack>
   );
 }

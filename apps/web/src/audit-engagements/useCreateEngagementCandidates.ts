@@ -27,9 +27,11 @@ export function useCreateEngagementCandidates({
     loading: true,
     loadingMore: false,
     search: "",
+    results: [],
     checks: [],
     nextCursor: null,
     digests: {},
+    resolvingIds: [],
   });
   const [findingState, setFindingState] = useState<FindingCandidateState>({
     loading: true,
@@ -42,6 +44,8 @@ export function useCreateEngagementCandidates({
   const controllerRef = useRef<AbortController | null>(null);
   const checkReadRef = useRef<AbortController | null>(null);
   const checkSearch = checkState.search;
+  const checkResults = checkState.results;
+  const [checkReload, setCheckReload] = useState(0);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -49,7 +53,7 @@ export function useCreateEngagementCandidates({
     // The cursor belongs to the search that returned it; no cursor means no "Load more" until this read ends.
     setCheckState((prev) => ({ ...prev, loading: true, loadingMore: false, nextCursor: null, error: undefined }));
 
-    void loadCheckPage({ search: checkSearch }, withRequestTimeout(controller.signal)).then(
+    void loadCheckPage({ search: checkSearch, results: checkResults }, withRequestTimeout(controller.signal)).then(
       (page) => {
         if (controller.signal.aborted) return;
         if (page.access && !sameAccess(page.access, access)) {
@@ -79,7 +83,7 @@ export function useCreateEngagementCandidates({
     );
 
     return () => controller.abort();
-  }, [access, checkSearch, onAuthFailure]);
+  }, [access, checkSearch, checkResults, checkReload, onAuthFailure]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -120,6 +124,60 @@ export function useCreateEngagementCandidates({
     return () => controller.abort();
   }, [access, onAuthFailure]);
 
+  /** Resolves each check's current revision and selects it, one after another, keeping the order given. */
+  const selectChecks = useCallback(
+    async (checks: readonly CheckSummary[]) => {
+      const signal = controllerRef.current?.signal;
+      if (!signal || signal.aborted) return;
+      const digests = { ...checkState.digests };
+      for (const check of checks) {
+        if (selections.some((entry) => entry.kind === "check" && entry.checkId === check.id)) continue;
+        const cachedDigest = digests[check.id];
+        if (cachedDigest) {
+          onAddSelection({ kind: "check", checkId: check.id, evidenceRevisionDigest: cachedDigest }, check.title);
+          continue;
+        }
+        setCheckState((prev) => ({ ...prev, resolvingIds: [...prev.resolvingIds, check.id], error: undefined }));
+        try {
+          const review = await loadOperatorCheckReview(check.id, withRequestTimeout(signal));
+          if (signal.aborted) return;
+          if (
+            review.workspaceId !== access.workspaceId
+            || review.memberId !== access.memberId
+            || review.role !== access.role
+          ) {
+            onAuthFailure();
+            return;
+          }
+          digests[check.id] = review.evidenceRevisionDigest;
+          setCheckState((prev) => ({
+            ...prev,
+            resolvingIds: prev.resolvingIds.filter((id) => id !== check.id),
+            digests: { ...prev.digests, [check.id]: review.evidenceRevisionDigest },
+          }));
+          onAddSelection({
+            kind: "check",
+            checkId: check.id,
+            evidenceRevisionDigest: review.evidenceRevisionDigest,
+          }, check.title);
+        } catch (error: unknown) {
+          if (signal.aborted) return;
+          if (isAuthError(error)) {
+            onAuthFailure(error);
+            return;
+          }
+          setCheckState((prev) => ({
+            ...prev,
+            resolvingIds: prev.resolvingIds.filter((id) => id !== check.id),
+            error: `Could not select ${check.title}. Your other choices are kept.`,
+          }));
+          return;
+        }
+      }
+    },
+    [access, checkState.digests, onAddSelection, onAuthFailure, selections],
+  );
+
   const toggleCheckSelection = useCallback(
     async (check: CheckSummary) => {
       const existing = selections.find(
@@ -130,53 +188,16 @@ export function useCreateEngagementCandidates({
         onRemoveSelection(existing);
         return;
       }
-      const cachedDigest = checkState.digests[check.id];
-      if (cachedDigest) {
-        onAddSelection({ kind: "check", checkId: check.id, evidenceRevisionDigest: cachedDigest }, check.title);
-        return;
-      }
-      const signal = controllerRef.current?.signal;
-      if (!signal || signal.aborted) return;
-      setCheckState((prev) => ({ ...prev, resolvingId: check.id, error: undefined }));
-      try {
-        const review = await loadOperatorCheckReview(
-          check.id,
-          withRequestTimeout(signal),
-        );
-        if (signal.aborted) return;
-        if (
-          review.workspaceId !== access.workspaceId
-          || review.memberId !== access.memberId
-          || review.role !== access.role
-        ) {
-          onAuthFailure();
-          return;
-        }
-        setCheckState((prev) => ({
-          ...prev,
-          resolvingId: undefined,
-          digests: { ...prev.digests, [check.id]: review.evidenceRevisionDigest },
-        }));
-        onAddSelection({
-          kind: "check",
-          checkId: check.id,
-          evidenceRevisionDigest: review.evidenceRevisionDigest,
-        }, check.title);
-      } catch (error: unknown) {
-        if (signal.aborted) return;
-        if (isAuthError(error)) {
-          onAuthFailure(error);
-          return;
-        }
-        setCheckState((prev) => ({
-          ...prev,
-          resolvingId: undefined,
-          error: `Could not resolve revision digest for check ${check.id}.`,
-        }));
-      }
+      await selectChecks([check]);
     },
-    [access, checkState.digests, onAddSelection, onAuthFailure, onRemoveSelection, selections],
+    [onRemoveSelection, selectChecks, selections],
   );
+
+  const filterChecks = useCallback((results: CheckSummary["status"][]) => {
+    setCheckState((prev) => ({ ...prev, results, nextCursor: null }));
+  }, []);
+
+  const retryChecks = useCallback(() => setCheckReload((value) => value + 1), []);
 
   const searchChecks = useCallback((text: string) => {
     const search = text.trim();
@@ -189,7 +210,7 @@ export function useCreateEngagementCandidates({
     if (!controller || controller.signal.aborted || !cursor) return;
     setCheckState((prev) => ({ ...prev, loadingMore: true, error: undefined }));
     try {
-      const page = await loadCheckPage({ search: checkSearch, cursor }, withRequestTimeout(controller.signal));
+      const page = await loadCheckPage({ search: checkSearch, results: checkResults, cursor }, withRequestTimeout(controller.signal));
       if (controller.signal.aborted) return;
       if (page.access && !sameAccess(page.access, access)) {
         onAuthFailure();
@@ -216,7 +237,7 @@ export function useCreateEngagementCandidates({
         error: "Could not load additional checks.",
       }));
     }
-  }, [access, checkSearch, checkState.nextCursor, onAuthFailure]);
+  }, [access, checkResults, checkSearch, checkState.nextCursor, onAuthFailure]);
 
   const loadFindingReports = useCallback(
     async (findingId: string, beforeRevision?: number) => {
@@ -311,7 +332,10 @@ export function useCreateEngagementCandidates({
     checkState,
     findingState,
     toggleCheckSelection,
+    selectChecks,
     searchChecks,
+    filterChecks,
+    retryChecks,
     loadMoreChecks,
     loadFindingReports,
     loadMoreFindings,

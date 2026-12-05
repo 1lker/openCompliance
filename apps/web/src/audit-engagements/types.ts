@@ -91,16 +91,22 @@ export type ParsedEngagementParams = {
   followUpId?: string;
 };
 
+/** Most selections one engagement can pin; the API refuses more. */
+export const MAX_ENGAGEMENT_SELECTIONS = 50;
+
 export type CheckCandidateState = {
   loading: boolean;
   loadingMore: boolean;
   error?: string;
   /** Trimmed text the listed checks were searched with; empty lists every check. */
   search: string;
+  /** Check results the list keeps; empty keeps every result. */
+  results: CheckSummary["status"][];
   checks: CheckSummary[];
   nextCursor: CheckCursor | null;
   digests: Record<string, string>;
-  resolvingId?: string;
+  /** Checks whose current revision is being resolved before they are selected. */
+  resolvingIds: string[];
 };
 
 export type FindingCandidateState = {

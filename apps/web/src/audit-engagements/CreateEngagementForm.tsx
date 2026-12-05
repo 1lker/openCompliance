@@ -40,6 +40,7 @@ import { parsePackKey } from "../framework-packs/transport";
 import { useAssuranceChoices } from "./useAssuranceChoices";
 import {
   EngagementApiError,
+  MAX_ENGAGEMENT_SELECTIONS,
   type AuditEngagement,
   type AuditSelection,
   type PinnedProwlerCandidate,
@@ -153,7 +154,7 @@ function CreateEngagementForm({
     if (label) setSelectionLabels((prev) => new Map(prev).set(selectionKey(selection), label));
     setPinned((prev) => {
       const next = { ...prev, selections: [...prev.selections, selection] };
-      if (prev.selections.some((entry) => selectionMatches(entry, selection)) || countSelections(next) > 50) return prev;
+      if (prev.selections.some((entry) => selectionMatches(entry, selection)) || countSelections(next) > MAX_ENGAGEMENT_SELECTIONS) return prev;
       return next;
     });
   }, []);
@@ -171,7 +172,7 @@ function CreateEngagementForm({
 
   function pinManualEvidence(item: SelectedManualEvidence) {
     setPinned((prev) => {
-      if (countSelections(prev) >= 50
+      if (countSelections(prev) >= MAX_ENGAGEMENT_SELECTIONS
         || prev.manualEvidence.some(({ selection }) => selection.controlId === item.selection.controlId
           && selection.manualEvidenceId === item.selection.manualEvidenceId)) return prev;
       return { ...prev, manualEvidence: [...prev.manualEvidence, item] };
@@ -181,7 +182,7 @@ function CreateEngagementForm({
   const pinProwlerEvidence = useCallback((item: PinnedProwlerCandidate) => {
     const key = prowlerRecordKey(item.selection.controlId, item.selection.prowlerEvidenceId);
     setPinned((prev) => {
-      if (countSelections(prev) >= 50
+      if (countSelections(prev) >= MAX_ENGAGEMENT_SELECTIONS
         || prev.prowlerEvidence.some(({ selection }) =>
           prowlerRecordKey(selection.controlId, selection.prowlerEvidenceId) === key)) {
         return prev;
@@ -206,7 +207,10 @@ function CreateEngagementForm({
     checkState,
     findingState,
     toggleCheckSelection,
+    selectChecks,
     searchChecks,
+    filterChecks,
+    retryChecks,
     loadMoreChecks,
     loadFindingReports,
     loadMoreFindings,
@@ -283,7 +287,7 @@ function CreateEngagementForm({
     && periodValid
     && accessValid
     && selectionCount >= 1
-    && selectionCount <= 50
+    && selectionCount <= MAX_ENGAGEMENT_SELECTIONS
     && windowValid;
   const missing = [
     !titleValid && "a title",
@@ -455,7 +459,7 @@ function CreateEngagementForm({
         }}
         choices={choices}
         disabled={submitting}
-        atLimit={selectionCount >= 50}
+        atLimit={selectionCount >= MAX_ENGAGEMENT_SELECTIONS}
         refusedPolicyIds={refused.flatMap(({ record }) => record.kind === "policy" ? [record.policyId] : [])}
         refusedScopeEntries={refusedScopeEntries}
         dates={(
@@ -552,7 +556,7 @@ function CreateEngagementForm({
               periodFrom={periodFrom}
               periodUntil={periodUntil}
               selected={manualEvidence}
-              atLimit={selectionCount >= 50}
+              atLimit={selectionCount >= MAX_ENGAGEMENT_SELECTIONS}
               disabled={submitting}
               onPin={pinManualEvidence}
               onAuthFailure={guardAccess}
@@ -562,7 +566,10 @@ function CreateEngagementForm({
           findingState={findingState}
           submitting={submitting}
           onToggleCheck={(check) => void toggleCheckSelection(check)}
+          onSelectChecks={(checks) => void selectChecks(checks)}
           onSearchChecks={searchChecks}
+          onFilterChecks={filterChecks}
+          onRetryChecks={retryChecks}
           onLoadMoreChecks={() => void loadMoreChecks()}
           onLoadFindingReports={(findingId, beforeRevision) => void loadFindingReports(findingId, beforeRevision)}
           onLoadMoreFindings={() => void loadMoreFindings()}
@@ -581,7 +588,7 @@ function CreateEngagementForm({
           periodFrom={periodFrom}
           periodUntil={periodUntil}
           selected={documents}
-          atLimit={selectionCount >= 50}
+          atLimit={selectionCount >= MAX_ENGAGEMENT_SELECTIONS}
           disabled={submitting}
           onSelect={(item) => setPinned((prev) => prev.documents.some(({ pin }) => pin.id === item.pin.id)
             ? prev : { ...prev, documents: [...prev.documents, item] })}
@@ -594,7 +601,7 @@ function CreateEngagementForm({
           periodFrom={periodFrom}
           periodUntil={periodUntil}
           selected={prowlerEvidence}
-          atLimit={selectionCount >= 50}
+          atLimit={selectionCount >= MAX_ENGAGEMENT_SELECTIONS}
           disabled={submitting}
           onPin={pinProwlerEvidence}
           onRemove={removeProwlerEvidence}
@@ -602,16 +609,16 @@ function CreateEngagementForm({
         />
 
         <EngagementStatementPicker
-          access={access} pinned={statement} disabled={submitting} atLimit={selectionCount >= 50}
+          access={access} pinned={statement} disabled={submitting} atLimit={selectionCount >= MAX_ENGAGEMENT_SELECTIONS}
           onAuthFailure={guardAccess}
           onPin={(selected) => setPinned((previous) =>
-            !previous.statement && countSelections(previous) < 50
+            !previous.statement && countSelections(previous) < MAX_ENGAGEMENT_SELECTIONS
               ? { ...previous, statement: selected } : previous)}
           onRemove={() => setPinned((previous) => ({ ...previous, statement: undefined }))}
         />
 
         <CreateEngagementWindow
-          access={access} pinned={windowSample} disabled={submitting} atLimit={selectionCount >= 50}
+          access={access} pinned={windowSample} disabled={submitting} atLimit={selectionCount >= MAX_ENGAGEMENT_SELECTIONS}
           periodFrom={windowFrom} periodUntil={periodUntil} onAuthFailure={guardAccess}
           canPin={(samples) =>
             effectiveSelections(selections, samples).length
@@ -620,10 +627,10 @@ function CreateEngagementForm({
             + prowlerEvidence.length
             + documents.length
             + Number(Boolean(statement))
-            < 50}
+            < MAX_ENGAGEMENT_SELECTIONS}
           onPin={(sample) => setPinned((previous) => {
             const next = { ...previous, windowSample: sample };
-            return previous.windowSample || countSelections(next) > 50 ? previous : next;
+            return previous.windowSample || countSelections(next) > MAX_ENGAGEMENT_SELECTIONS ? previous : next;
           })}
           onRemove={() => setPinned((previous) => ({ ...previous, windowSample: undefined }))}
         />
