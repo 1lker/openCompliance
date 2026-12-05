@@ -133,14 +133,16 @@ export function RemediationOwnerPanel({
 
               <FormLayout defaultOptionality="required">{ownerSelector}</FormLayout>
 
-              <Button
-                type="submit"
-                variant="primary"
-                className="remediation-action-button"
-                label="Assign owner"
-                isLoading={busy}
-                isDisabled={!selectedOwner || busy}
-              />
+              <HStack gap={2} wrap="wrap">
+                <Button
+                  type="submit"
+                  variant="primary"
+                  className="remediation-action-button"
+                  label="Assign owner"
+                  isLoading={busy}
+                  isDisabled={!selectedOwner || busy}
+                />
+              </HStack>
             </VStack>
           </form>
         )}
