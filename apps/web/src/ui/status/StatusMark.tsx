@@ -58,7 +58,7 @@ function Detail({ children }: { children?: ReactNode }) {
   return <Text type="body" color="secondary">· {children}</Text>;
 }
 
-function Mark(props: StatusMarkProps) {
+function markOf(props: StatusMarkProps) {
   switch (props.form) {
     case "on":
       return <Icon icon="check" size="sm" color="secondary" />;
@@ -82,6 +82,12 @@ function Mark(props: StatusMarkProps) {
   }
 }
 
+/** The mark stands in a slot one line of the text tall, so it stays beside the first line when the text wraps. */
+function Mark(props: StatusMarkProps) {
+  const mark = markOf(props);
+  return mark ? <span className="oc-status-mark">{mark}</span> : null;
+}
+
 /**
  * Draws one status in one of the seven forms. The word is always there; the mark
  * never stands alone. Only the families in this folder use it.
@@ -97,7 +103,7 @@ export function StatusMark(props: StatusMarkProps) {
   }
   const muted = props.form === "on" || props.form === "plain";
   return (
-    <HStack as="span" gap={1.5} vAlign="center" className="oc-status-text" data-status-form={props.form}>
+    <HStack as="span" gap={1.5} vAlign="start" className="oc-status-text" data-status-form={props.form}>
       <Mark {...props} />
       <Text type="body" color={muted ? "secondary" : "primary"}>
         {props.label}

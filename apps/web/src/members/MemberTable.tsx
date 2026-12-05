@@ -31,6 +31,16 @@ export function sharedMemberNames(members: readonly MemberRow[]) {
   return shared;
 }
 
+/** One fact of a supporting line. Facts that share a line are joined by "·"; the mark never begins or ends a line. */
+function Fact({ children }: { children: ReactNode }) {
+  return (
+    <span className="oc-fact">
+      <span className="oc-fact-mark" aria-hidden="true">·</span>
+      {children}
+    </span>
+  );
+}
+
 /**
  * The member's entry. Three layers at most: the name with the role, one supporting line (the address and, only where
  * two members share a name, the ID), and, narrow, the status with its date as the same sentence.
@@ -48,8 +58,9 @@ function MemberIdentity({ member, isSelf, showId, isNarrow }: {
           {isNarrow && <Text weight="normal">{"\u00a0·\u00a0"}{member.role ? memberRoles[member.role] : "No role"}</Text>}
         </Text>
         {(member.contactEmail || showId) && (
-          <Text type="supporting" style={{ overflowWrap: "anywhere" }}>
-            {member.contactEmail}{member.contactEmail && showId && " · "}{showId && <bdi>{member.memberId}</bdi>}
+          <Text type="supporting" className="oc-facts-line">
+            {member.contactEmail && <Fact>{member.contactEmail}</Fact>}
+            {showId && <Fact><bdi>{member.memberId}</bdi></Fact>}
           </Text>
         )}
         {isNarrow && <MemberStatus member={member} detail={narrowDetail(member)} />}

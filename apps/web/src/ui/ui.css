@@ -61,6 +61,45 @@
   flex: none;
 }
 
+/* The slot of a status mark is one line of the status text tall, so the mark sits beside the first line of a status that wraps. */
+.oc-status-mark {
+  display: flex;
+  flex: none;
+  align-items: center;
+  font-size: var(--text-body-size);
+  line-height: var(--text-body-leading);
+  block-size: 1lh;
+}
+
+/*
+ * Facts on one line, joined by "·" only where two share a line, so a line never begins or ends with the mark. Each fact
+ * carries the mark in a slot before it and the facts sit one slot apart; a fact that begins a line has its slot outside
+ * the frame, which clips it.
+ */
+.oc-facts-line {
+  --oc-fact-slot: 1em;
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: var(--oc-fact-slot);
+  min-inline-size: 0;
+  overflow: hidden;
+}
+
+.oc-fact {
+  position: relative;
+  min-inline-size: 0;
+  margin-inline-start: calc(-1 * var(--oc-fact-slot));
+  padding-inline-start: var(--oc-fact-slot);
+  overflow-wrap: anywhere;
+}
+
+.oc-fact-mark {
+  position: absolute;
+  inset-inline-start: 0;
+  inline-size: var(--oc-fact-slot);
+  text-align: center;
+}
+
 /* A status wraps between its words, never inside the date it carries. A date with its time may also break between the day and the time, so a narrow cell wraps it instead of cutting it. `oc-whole-times` gives the same rule to every time inside a region, such as a table's cells. */
 .oc-status-text time,
 .oc-whole-times time {
