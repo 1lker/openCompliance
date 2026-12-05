@@ -140,7 +140,7 @@ test("a needs-work review names the owner and severity of the fix", async ({ pag
 
   await openControl(page);
   const reviews = page.getByRole("region", { name: "Reviews", exact: true });
-  await expect(reviews.getByText("No reviews recorded yet.", { exact: false })).toBeVisible();
+  await expect(reviews.getByRole("heading", { name: "No reviews recorded yet" })).toBeVisible();
   await reviews.getByRole("button", { name: "Record review" }).click();
   const drawer = page.getByRole("dialog", { name: "Record review" });
   await drawer.getByRole("radio", { name: /Needs work/ }).check();
@@ -581,8 +581,9 @@ test("a review of a control without an interval asks when the next review is due
   await expect(notifications(page).getByText("Review recorded.")).toBeVisible();
   expect(posted[0]).toMatchObject({ outcome: "confirmed_unchanged", nextReviewOn: null });
   await expect(reviews.getByText("Overdue · due 20 Nov 2026")).toHaveCount(0);
+  // The schedule and the control's own Next review field read the same: no date.
   await expect(reviews.getByText("No review date")).toBeVisible();
-  await expect(detail.getByText("No review date")).toBeVisible();
+  await expect(detail.getByText("No review date")).toHaveCount(2);
 
   // A date sets the next review.
   await reviews.getByRole("button", { name: "Record review" }).click();
@@ -647,8 +648,9 @@ for (const status of [401, 403]) {
     await form.getByRole("button", { name: "Save revision" }).click();
     await form.getByRole("button", { name: "Load latest revision" }).click();
 
-    // The control is no longer reachable: the page says so, and the form does not claim a retry will help.
-    await expect(page.getByRole("alert").filter({ hasText: "Control unavailable." })).toBeVisible();
+    // The session or access is gone: the page says so, and the form does not claim a retry will help.
+    if (status === 401) await expect(page.getByRole("heading", { name: "Sign in to view controls" })).toBeVisible();
+    else await expect(page.getByRole("alert").filter({ hasText: "Workspace access unavailable" })).toBeVisible();
     await expect(page.getByText("Could not load the latest revision")).toHaveCount(0);
     await expect(form).toHaveCount(0);
   });
