@@ -4,6 +4,7 @@ import type { components } from "../src/generated/schema";
 import type { MyWork, WorkGroup, WorkItem } from "../src/my-work/transport";
 import { scanAccessibility } from "./support/accessibility";
 import { routeChecks } from "./support/checkRoutes";
+import { expectMarked, setAppearance } from "./support/marks";
 import { person } from "./support/people";
 
 type OverdueRow = components["schemas"]["OverdueEvidenceRequest"];
@@ -273,6 +274,27 @@ test("says No due date for work without a date, never a blank cell", async ({ pa
   const row = queue(page).getByRole("row").filter({ hasText: "Enable branch protection" });
   await expect(row.getByRole("cell").nth(1)).toHaveText("No due date");
 });
+
+for (const mode of ["light", "dark"] as const) {
+  test(`marks each active framework with its monogram before its name in ${mode} mode`, async ({ page }) => {
+    await routeWorkspace(page, operator);
+    const shipped = { ...soc2, framework: "aicpa-soc2-security", name: "SOC 2 Security (Common Criteria)" };
+    await page.route("**/api/framework-packs", (route) => route.fulfill({ json: { access: operator, packs: [shipped] } }));
+    await setAppearance(page, mode);
+    await page.goto("/");
+    const frameworks = page.getByRole("region", { name: "Coverage", exact: true }).getByLabel("Active frameworks");
+    await expectMarked(frameworks.getByText(shipped.name, { exact: true }), "monogram");
+  });
+}
+
+for (const mode of ["light", "dark"] as const) {
+  test(`marks the GitHub remediations heading with GitHub's file in ${mode} mode`, async ({ page }) => {
+    await routeWorkspace(page, operator);
+    await setAppearance(page, mode);
+    await page.goto("/");
+    await expectMarked(page.getByRole("heading", { level: 2, name: "GitHub remediations" }), "file", "lg");
+  });
+}
 
 test("shows every count with its total, each link named for what it counts", async ({ page }) => {
   await routeWorkspace(page, operator);

@@ -68,6 +68,7 @@ export function OverviewRemediationSection({
   return (
     <Region
       title="GitHub remediations"
+      mark={{ kind: "connector", id: "github" }}
       headingId="github-remediations-heading"
       isFocusTarget
       className="workspace-overview remediation-section overview-workflow-section"
