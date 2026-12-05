@@ -28,7 +28,7 @@ export const views = {
   "program-scope": { label: "Program scope", href: workspaceHref("program-scope") },
   "risk-register": { label: "Risk register", href: workspaceHref("risk-register") },
   vendors: { label: "Vendors", href: workspaceHref("vendors") },
-  "applicability-statements": { label: "Applicability", href: workspaceHref("applicability-statements") },
+  "applicability-statements": { label: "Statement of Applicability", href: workspaceHref("applicability-statements") },
   policies: { label: "Policies", href: workspaceHref("policies") },
   "assigned-policies": { label: "Assigned policies", href: workspaceHref("assigned-policies") },
   members: { label: "Members", href: workspaceHref("members") },

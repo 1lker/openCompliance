@@ -16,14 +16,6 @@ html, body {
   padding: var(--spacing-5) var(--spacing-4) var(--spacing-10);
 }
 
-.evidence-page-editorial {
-  width: min(100%, 72rem);
-}
-
-.evidence-page-wide {
-  width: min(100%, 76rem);
-}
-
 .evidence-sign-in {
   width: min(100%, 26rem);
 }

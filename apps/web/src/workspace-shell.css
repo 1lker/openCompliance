@@ -243,17 +243,6 @@
   overflow-wrap: anywhere;
 }
 
-.workspace-page-header {
-  min-inline-size: 0;
-}
-
-.workspace-page-header > *,
-.workspace-page-actions {
-  min-inline-size: 0;
-  max-inline-size: 100%;
-  overflow-wrap: anywhere;
-}
-
 .evidence-export-action {
   align-items: flex-end;
   max-inline-size: 100%;
@@ -271,8 +260,7 @@
 @media (pointer: coarse), (width < 64rem) {
   .workspace-sidebar-link,
   .workspace-rail-utility-button,
-  .workspace-top-actions button,
-  .workspace-page-actions :is(button, a) {
+  .workspace-top-actions button {
     min-block-size: var(--spacing-11);
   }
 

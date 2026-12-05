@@ -13,6 +13,21 @@
   inline-size: 100%;
 }
 
+.oc-page-header-description-area {
+  display: contents;
+}
+
+.oc-page-header-action-area {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacing-2);
+}
+
+.oc-page-header-action-area:empty {
+  display: none;
+}
+
 .oc-page-header-primary {
   display: flex;
   flex: 1 1 auto;
@@ -44,6 +59,13 @@
 
   .oc-page-header-primary > * {
     flex: none;
+  }
+}
+
+/* Header actions keep the full touch height wherever the header stacks, not only below 40rem. */
+@media (width < 64rem), (pointer: coarse) {
+  .oc-page-header-actions :is(button, a[href]) {
+    min-block-size: var(--spacing-11);
   }
 }
 

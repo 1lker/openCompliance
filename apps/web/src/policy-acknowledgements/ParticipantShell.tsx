@@ -34,7 +34,7 @@ export default function ParticipantShell({
           )}
           endContent={<HStack gap={2} wrap="wrap" vAlign="center" className="participant-top-actions">{isExampleWorkspace && roleSwitchMenu}{appearanceMenu}<AboutButton layout="topbar" />{signOutControl}</HStack>} />
       )}>
-        <VStack gap={4} className="evidence-page evidence-page-editorial" style={{ overflowWrap: "anywhere" }}>
+        <VStack gap={4} className="evidence-page" style={{ overflowWrap: "anywhere" }}>
           <VStack gap={1}>
             <PageHeader title={views[view].label} description={description} />
             {isExampleWorkspace && (
