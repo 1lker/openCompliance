@@ -87,6 +87,7 @@ export function isRoleRestricted(
 ): boolean {
   if (!access) return false;
   if (view === "my-work") return access.workspaceId === "demo";
+  if (view === "roadmap") return access.role !== "operator";
   if (access.role === "participant") return view !== "assigned-policies" || access.workspaceId === "demo";
   if (view === "assigned-policies") return true;
   if (view === "google-workspace") return access.role !== "operator";
@@ -101,6 +102,18 @@ export function isRoleRestricted(
       && (view === "overview" || view === "evidence" || view === "engagements" || view === "github"))
     || (access.role === "reviewer" && (view === "findings" || view === "github"))
   );
+}
+
+/**
+ * The view a role starts on after sign-in, and the one its denied state leads back to: the member's own
+ * work queue, or the list that holds their work where the queue is closed. The operator keeps Overview.
+ */
+export function roleStartView(
+  access: WorkspaceAccess,
+): "overview" | "my-work" | "engagements" | "findings" | "assigned-policies" {
+  if (access.role === "operator") return "overview";
+  if (!isRoleRestricted(access, "my-work")) return "my-work";
+  return access.role === "reviewer" ? "engagements" : access.role === "tester" ? "findings" : "assigned-policies";
 }
 
 export function isRouteRestricted(

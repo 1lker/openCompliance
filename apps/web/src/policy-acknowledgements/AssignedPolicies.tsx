@@ -3,12 +3,14 @@ import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Heading } from "@astryxdesign/core/Heading";
 import { HStack } from "@astryxdesign/core/HStack";
+import { Link } from "@astryxdesign/core/Link";
 import { List, ListItem } from "@astryxdesign/core/List";
 import { Spinner } from "@astryxdesign/core/Spinner";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useLayoutEffect, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
+import { views } from "../workspace-nav";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import type { AssignedPolicy } from "./transport";
 import { useAssignedPolicies } from "./useAssignedPolicies";
@@ -98,7 +100,11 @@ export default function AssignedPolicies({ access, onAccessChange }: { access: W
               )} description={<Text type="supporting">Revision {item.revision} · {item.acknowledgedAt ? "Acknowledged" : "Pending"}</Text>} />
             ))}
           </List>
-        ) : <EmptyState title="No assigned policies" headingLevel={2} />}
+        ) : (
+          <EmptyState title="No assigned policies" headingLevel={2}
+            description="Your compliance team assigns policies to you here for acknowledgement. Requests for evidence wait in My work."
+            actions={<Link href={views["my-work"].href} hasUnderline>Open My work</Link>} />
+        )}
         {model.paging === "error" && <Banner status="error" role="alert" title="Could not load older assignments." />}
         {screen.page.nextBefore !== null && (
           <VStack hAlign="start">

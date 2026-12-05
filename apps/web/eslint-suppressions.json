@@ -114,11 +114,6 @@
       "count": 3
     }
   },
-  "src/policy-acknowledgements/ParticipantShell.tsx": {
-    "no-restricted-syntax": {
-      "count": 1
-    }
-  },
   "src/program-scope/ScopeAssignmentForm.tsx": {
     "no-restricted-syntax": {
       "count": 1

@@ -27,6 +27,7 @@ import {
   publicViewKeys,
   resolveWorkflowNavGroups,
   roleLabels,
+  startHref,
   views,
   workflowNavGroups,
   type View,
@@ -318,7 +319,7 @@ export default function WorkspaceShell({
     isSelected: view === key,
   }));
   const roleLabel = access ? roleLabels[access.role] : undefined;
-  const headingHref = access?.role === "tester" ? views.findings.href : "/";
+  const headingHref = access ? startHref(access) : "/";
 
   const signedInSideNav =
     access && roleLabel ? (

@@ -14,6 +14,7 @@ import { useActionToast } from "../ui/feedback";
 import { DateText } from "../ui/DateText";
 import { DueText } from "../ui/status/DueText";
 import { WorkspacePending } from "../WorkspaceFeedback";
+import { views } from "../workspace-nav";
 import {
   workGroupKeys,
   workItemHref,
@@ -64,11 +65,19 @@ const actionLabels: Record<WorkAction, string> = {
   record_vendor_review: "Record review",
 };
 
+/** What arrives in an empty queue, and who sends it. */
 const emptyDescriptions: Record<WorkspaceAccess["role"], string> = {
   operator: "Control reviews, evidence requests, remediation tasks, expired exceptions and reviews of vendors you own appear here.",
-  reviewer: "Audit engagements and exception decisions waiting for you appear here.",
-  tester: "Findings assigned to you appear here.",
-  participant: "Policies assigned to you for acknowledgement appear here.",
+  reviewer: "Audit engagements you are invited to and exception decisions waiting for you appear here. An operator of this workspace invites you to an audit.",
+  tester: "Findings assigned to you appear here. An operator of this workspace assigns them to you.",
+  participant: "Policies to acknowledge and evidence requests assigned to you appear here. Your compliance team assigns them.",
+};
+
+/** The next step an empty queue offers: the list that holds this role's work. */
+const emptyNextSteps: Partial<Record<WorkspaceAccess["role"], { view: "engagements" | "findings" | "assigned-policies"; label: string }>> = {
+  reviewer: { view: "engagements", label: "Open audit engagements" },
+  tester: { view: "findings", label: "Open external findings" },
+  participant: { view: "assigned-policies", label: "Open assigned policies" },
 };
 
 type QueueRow = WorkItem & { rowKey: string };
@@ -259,6 +268,7 @@ export default function MyWork({
   }
 
   const total = workTotal(data.groups);
+  const nextStep = emptyNextSteps[access.role];
   return (
     <VStack gap={5} className="my-work">
       {status === "error" && loadedAt && (
@@ -275,6 +285,7 @@ export default function MyWork({
           title="Nothing is assigned to you"
           description={emptyDescriptions[access.role]}
           headingLevel={2}
+          actions={nextStep && <Link href={views[nextStep.view].href} hasUnderline>{nextStep.label}</Link>}
         />
       ) : (
         <>

@@ -3,7 +3,7 @@ import type { ComponentType, SVGProps } from "react";
 import type { WorkspaceAccess } from "./api";
 import { ApplicabilityIcon, AwsIcon, AzureIcon, ConnectorCoverageIcon, ConnectorsIcon, EmailDomainsIcon, FrameworksIcon, GoogleCloudIcon, GoogleWorkspaceIcon, MembersIcon, NotificationsIcon, PoliciesIcon, SetupCheckIcon, SlackIcon, TestsIcon, VendorsIcon } from "./nav-icons";
 import { workspaceHref } from "./routes/paths";
-import { isRoleRestricted } from "./workspace-session/selectors";
+import { isRoleRestricted, roleStartView } from "./workspace-session/selectors";
 
 export const roleLabels: Record<WorkspaceAccess["role"], string> = {
   operator: "Operator",
@@ -43,6 +43,11 @@ export const views = {
 } as const;
 
 export type ViewKey = keyof typeof views;
+
+/** The link to the screen a member starts on after sign-in (`roleStartView`). */
+export function startHref(access: WorkspaceAccess): string {
+  return views[roleStartView(access)].href;
+}
 export type View = ViewKey | "github";
 
 export type NavIcon = IconName | ComponentType<SVGProps<SVGSVGElement>>;
@@ -109,9 +114,9 @@ export const roleViewKeys: Record<WorkspaceAccess["role"], readonly ViewKey[]> =
     "connector-coverage",
     "tests",
   ],
-  reviewer: ["my-work", "overview", "evidence", "engagements", "vendors", "roadmap", "tests"],
-  tester: ["my-work", "findings", "roadmap"],
-  participant: [],
+  reviewer: ["my-work", "overview", "evidence", "engagements", "vendors", "tests"],
+  tester: ["my-work", "findings"],
+  participant: ["my-work", "assigned-policies"],
 };
 
 export const workflowNavGroups: readonly {

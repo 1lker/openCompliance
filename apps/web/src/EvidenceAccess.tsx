@@ -6,7 +6,7 @@ import { Spinner } from "@astryxdesign/core/Spinner";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { VStack } from "@astryxdesign/core/VStack";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { ApiError, changeSession, downloadVerificationBundle, exportCheck, loadAuthentication, type WorkspaceAccess } from "./api";
 
 export function EvidenceSignIn({
@@ -53,12 +53,23 @@ export function EvidenceSignIn({
   );
 }
 
+/** One line under a sign-in form's submit while it cannot be pressed, saying what it needs. */
+function SignInBlocked({ id, children }: { id: string; children: string }) {
+  return <Text id={id} type="supporting" color="secondary">{children}</Text>;
+}
+
 function OidcSignIn() {
   const [workspaceId, setWorkspaceId] = useState("");
+  const blockedId = useId();
+  const blocked = !workspaceId.trim();
 
   return (
     <form method="post" action="/api/oidc/start">
       <VStack gap={4}>
+        <Text as="p" color="secondary">
+          This workspace signs in through your organization&apos;s identity provider. Enter the workspace ID your
+          operator gave you, then sign in there with your work account.
+        </Text>
         <TextInput
           label="Workspace ID"
           htmlName="workspaceId"
@@ -70,7 +81,9 @@ function OidcSignIn() {
           value={workspaceId}
           onChange={setWorkspaceId}
         />
-        <Button type="submit" label="Continue with SSO" isDisabled={!workspaceId.trim()} />
+        {blocked && <SignInBlocked id={blockedId}>Enter the workspace ID to continue.</SignInBlocked>}
+        <Button type="submit" label="Continue with SSO" isDisabled={blocked}
+          aria-describedby={blocked ? blockedId : undefined} />
       </VStack>
     </form>
   );
@@ -81,6 +94,8 @@ function AccessCodeSignIn({ onSuccess }: { onSuccess: () => void }) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const submitting = useRef(false);
+  const blockedId = useId();
+  const blocked = !code.trim() && !busy;
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -106,7 +121,9 @@ function AccessCodeSignIn({ onSuccess }: { onSuccess: () => void }) {
   return (
     <form onSubmit={(event) => void submit(event)}>
       <VStack gap={4}>
-        <Text as="p" color="secondary">Enter the one-time code issued by your workspace operator.</Text>
+        <Text as="p" color="secondary">
+          Operators of your workspace issue one-time access codes. Ask one of them for a code, then enter it here.
+        </Text>
         <TextInput
           label="Access code"
           type="password"
@@ -117,7 +134,9 @@ function AccessCodeSignIn({ onSuccess }: { onSuccess: () => void }) {
           onChange={setCode}
         />
         {error && <Banner status="error" role="alert" title={error} />}
-        <Button type="submit" label="Sign in" isLoading={busy} isDisabled={!code.trim()} />
+        {blocked && <SignInBlocked id={blockedId}>Enter your access code to sign in.</SignInBlocked>}
+        <Button type="submit" label="Sign in" isLoading={busy} isDisabled={!code.trim()}
+          aria-describedby={blocked ? blockedId : undefined} />
       </VStack>
     </form>
   );

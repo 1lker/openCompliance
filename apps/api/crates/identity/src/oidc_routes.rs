@@ -27,8 +27,8 @@ use crate::{
 /// screen explains it; no session starts.
 const ACCESS_ENDED_REDIRECT: &str = "/?signIn=access_ended";
 
-/// Where a reviewer lands after signing in: the engagements they were invited to review.
-const REVIEWER_START: &str = "/?view=engagements";
+/// Where an identity sign-in lands: the home path, where the web app opens the member's start screen.
+const SIGNED_IN_REDIRECT: &str = "/";
 
 #[derive(Serialize, ToSchema)]
 pub struct AuthOptions {
@@ -322,7 +322,7 @@ pub async fn start(
     get,
     path = "/api/oidc/callback",
     responses(
-        (status = 303, description = "App session created (a reviewer lands on their engagements), or no session because the reviewer's audit access has ended (redirects to the sign-in screen with `signIn=access_ended`)"),
+        (status = 303, description = "App session created (the web app opens the member's start screen), or no session because the reviewer's audit access has ended (redirects to the sign-in screen with `signIn=access_ended`)"),
         (status = 401, description = "Identity sign-in was invalid or unavailable", body = ApiError),
         (status = 404, description = "OIDC is unavailable", body = ApiError)
     )
@@ -430,12 +430,7 @@ pub async fn callback(
     .map_err(access::unavailable)?;
     tx.commit().await.map_err(access::unavailable)?;
 
-    let landing = if member.is_reviewer() {
-        REVIEWER_START
-    } else {
-        "/"
-    };
-    let mut response = Redirect::to(landing).into_response();
+    let mut response = Redirect::to(SIGNED_IN_REDIRECT).into_response();
     let [(name, value)] = state.access.cookie(&token, 8 * 60 * 60);
     response.headers_mut().append(name, value);
     response

@@ -1,6 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { exampleStartHrefs } from "../src/example-roles/transport";
-import { roleViewKeys, views, type ViewKey } from "../src/workspace-nav";
+import { roleViewKeys, startHref, views, type ViewKey } from "../src/workspace-nav";
 import { violationsOnPage } from "./support/recordsInWords";
 
 const project = process.env.OPEN_COMPLIANCE_EXAMPLE_TEST_PROJECT;
@@ -64,9 +63,9 @@ test.describe("the approval example", () => {
       await page.goto("/");
       const chooser = page.getByRole("region", { name: "Example workspace" });
       await chooser.getByRole("button", { name: new RegExp(`^${role}`) }).click();
-      // The role's start screen is a path of its own (/audit-engagements, /external-findings, ...).
+      // The role's start screen is a path of its own (/my-work for every role but the operator).
       await expect(chooser).toHaveCount(0);
-      await page.waitForURL((url) => url.pathname === exampleStartHrefs[roleKeys[role]]);
+      await page.waitForURL((url) => url.pathname === startHref({ workspaceId: "approval-example", memberId: `example-${roleKeys[role]}`, role: roleKeys[role] }));
       const found = await violationsOnPage(page, `${role} start`);
       const keys: readonly ViewKey[] = role === "Participant"
         ? ["assigned-policies"]
