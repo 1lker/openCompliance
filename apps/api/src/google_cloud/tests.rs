@@ -178,6 +178,20 @@ fn organization(source: &mut Recorded) {
     );
 }
 
+/// Every read of project `id` is refused: the service account has no permission on it.
+fn unreadable(source: &mut Recorded, id: &str) {
+    for url in [
+        format!("{RM}/projects/{id}:getIamPolicy"),
+        format!("{IAM}/projects/{id}/serviceAccounts"),
+        format!("{STORAGE}/b?project={id}&projection=full"),
+        format!("{COMPUTE}/projects/{id}/global/networks"),
+        format!("{COMPUTE}/projects/{id}/global/firewalls"),
+        format!("{SQL}/projects/{id}/instances"),
+    ] {
+        source.set(url, Err(SourceError::PermissionDenied));
+    }
+}
+
 async fn read_project(source: &Recorded, project: &Project) -> Vec<CheckResult> {
     let snapshot =
         collect::snapshot(source, project.clone(), &mut AncestorPolicies::default()).await;
@@ -1122,7 +1136,7 @@ mod routes {
     use axum::Json;
     use serde_json::json;
 
-    use super::{PROJECT, RM, Recorded, compliant, organization};
+    use super::{PROJECT, RM, Recorded, compliant, organization, unreadable};
     use crate::{
         AppState,
         access::{self, AccessPolicy, Role},
@@ -2263,5 +2277,125 @@ mod routes {
         finished_run(&pool, &config, &summary).await;
         let seen = google_cloud_coverage(&state, &config, &operator).await;
         assert!(counts(&seen).iter().all(|covers| *covers), "{seen}");
+    }
+
+    const NEW_PROJECT: &str = "northwind-new-10";
+
+    /// An organization walk that could not list the subfolders of folder 77, so it did not list
+    /// every project, and found `NEW_PROJECT` in the organization's root, which the service
+    /// account cannot read.
+    fn incomplete_walk_that_finds_an_unreadable_project() -> Recorded {
+        let mut walk = compliant();
+        organization(&mut walk);
+        walk.set(
+            format!("{RM}/folders?parent=folders/77"),
+            Err(SourceError::PermissionDenied),
+        );
+        walk.set(
+            format!("{RM}/projects?parent=organizations/1234"),
+            Ok(json!({ "projects": [{
+                "projectId": NEW_PROJECT, "displayName": "Northwind new", "state": "ACTIVE"
+            }] })),
+        );
+        unreadable(&mut walk, NEW_PROJECT);
+        walk
+    }
+
+    /// While the walk is incomplete no test counts, and the tests still show what the recorded
+    /// projects last read: the project that read whole, and the reason the one that could not.
+    fn assert_held_back_by_the_unreadable_project(seen: &serde_json::Value) {
+        let tests = seen["tests"].as_array().unwrap();
+        assert_eq!(tests.len(), crate::google_cloud::rules::RULES.len());
+        for test in tests {
+            assert_eq!(test["covers"], false, "{test}");
+            assert!(test["lastCompleteRunAt"].is_string(), "{test}");
+            assert_eq!(
+                test["partialReasons"],
+                json!(["missing_permission"]),
+                "{test}"
+            );
+        }
+    }
+
+    #[tokio::test]
+    #[ignore = "requires OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL for disposable PostgreSQL"]
+    async fn an_incomplete_organization_walk_after_a_complete_one_keeps_what_the_tests_last_read() {
+        let pool = PgPool::connect(&std::env::var(DATABASE).unwrap())
+            .await
+            .unwrap();
+        open_compliance_migrations::MIGRATOR
+            .run(&pool)
+            .await
+            .unwrap();
+        let state = app_state(&pool);
+        let workspace = access::random_token().unwrap();
+        let operator = session(&pool, &workspace, "priya", Role::Operator).await;
+        let config = organization_config(&workspace);
+
+        // A walk that listed every project, and a run that read the project whole.
+        let mut readable = compliant();
+        organization(&mut readable);
+        let summary = run::collect_and_record(&pool, &config, &readable, None)
+            .await
+            .unwrap();
+        assert!(summary.complete());
+        finished_run(&pool, &config, &summary).await;
+        let seen = google_cloud_coverage(&state, &config, &operator).await;
+        for test in seen["tests"].as_array().unwrap() {
+            assert_eq!(test["covers"], true, "{test}");
+            assert_eq!(test["partialReasons"], json!([]), "{test}");
+        }
+
+        // The next walk could not list every folder and found a project it cannot read.
+        let summary = run::collect_and_record(
+            &pool,
+            &config,
+            &incomplete_walk_that_finds_an_unreadable_project(),
+            None,
+        )
+        .await
+        .unwrap();
+        assert!(!summary.complete());
+        assert_eq!(summary.listed, None);
+        finished_run(&pool, &config, &summary).await;
+        let seen = google_cloud_coverage(&state, &config, &operator).await;
+        assert_held_back_by_the_unreadable_project(&seen);
+    }
+
+    #[tokio::test]
+    #[ignore = "requires OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL for disposable PostgreSQL"]
+    async fn an_organization_walk_that_was_incomplete_from_the_start_keeps_what_the_tests_last_read()
+     {
+        let pool = PgPool::connect(&std::env::var(DATABASE).unwrap())
+            .await
+            .unwrap();
+        open_compliance_migrations::MIGRATOR
+            .run(&pool)
+            .await
+            .unwrap();
+        let state = app_state(&pool);
+        let workspace = access::random_token().unwrap();
+        let operator = session(&pool, &workspace, "priya", Role::Operator).await;
+        let config = organization_config(&workspace);
+
+        // The first walk of the workspace is incomplete. Until a run ends, no finished run
+        // names the organization's projects.
+        let summary = run::collect_and_record(
+            &pool,
+            &config,
+            &incomplete_walk_that_finds_an_unreadable_project(),
+            None,
+        )
+        .await
+        .unwrap();
+        assert!(!summary.complete());
+        assert_eq!(summary.listed, None);
+        let seen = google_cloud_coverage(&state, &config, &operator).await;
+        assert_held_back_by_the_unreadable_project(&seen);
+
+        // The run ends with no listing of the organization, and the tests read the same.
+        finished_run(&pool, &config, &summary).await;
+        let seen = google_cloud_coverage(&state, &config, &operator).await;
+        assert_held_back_by_the_unreadable_project(&seen);
     }
 }
