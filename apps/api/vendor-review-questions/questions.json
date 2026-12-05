@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "generatedOn": "2026-12-05",
   "tieringRuleVersion": 1,
-  "sourceNote": "Written 100% fresh by the Open Compliance project in its own words. Mapped to apps/api/vendor-tiering/tiering.json (formatVersion 1), apps/api/crates/audit/src/vendors.rs and vendors/reviews.rs, apps/api/starter-controls/library.json (v8, 73 controls), and the three shipped framework packs (aicpa-soc2-security 2017, iso-iec-27001 2022, eu-gdpr 2016-679). Control themes are grounded in open/public-domain primary references (NIST, CISA, UK NCSC OGL v3.0, ENISA, EU GDPR and Decision (EU) 2021/914 Annex II, and MVSP CC0). No non-statutory retention periods, SLAs, or deadlines are prescribed.",
+  "sourceNote": "Written 100% fresh by the Open Compliance project in its own words. Mapped to apps/api/vendor-tiering/tiering.json (formatVersion 1), apps/api/crates/audit/src/vendors.rs and vendors/reviews.rs, apps/api/starter-controls/library.json, and the three shipped framework packs (aicpa-soc2-security 2017, iso-iec-27001 2022, eu-gdpr 2016-679). Control themes are grounded in open/public-domain primary references (NIST, CISA, UK NCSC OGL v3.0, ENISA, EU GDPR and Decision (EU) 2021/914 Annex II, and MVSP CC0). No non-statutory retention periods, SLAs, or deadlines are prescribed.",
   "licenceNote": "Original Open Compliance content licensed under Apache License 2.0 (https://www.apache.org/licenses/LICENSE-2.0). Zero question text is copied or paraphrased from CSA CAIQ/AI-CAIQ, Shared Assessments SIG, EDUCAUSE HECVAT, VSA, CIS Controls, PCI SAQs, ENX/VDA ISA, BSI C5, or any proprietary or commercial questionnaire. SOC 2 and ISO/IEC 27001 are referenced strictly by requirement identifiers.",
   "domains": [
     {
