@@ -4,7 +4,9 @@ import { HStack } from "@astryxdesign/core/HStack";
 import { List, ListItem } from "@astryxdesign/core/List";
 import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
+import { Skeleton } from "@astryxdesign/core/Skeleton";
 import { Text } from "@astryxdesign/core/Text";
+import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
@@ -104,6 +106,28 @@ function ReviewRemediation({ access, control, review, onAccessError }: {
         toast.done(message);
       }}
       onAccessChange={(error) => { onAccessError(error); }} />
+  );
+}
+
+/** The Reviews section while it loads: its facts strip and two history entries, in the same places. */
+function ReviewsPending() {
+  const line = (width: string, height = "var(--spacing-4)") => <Skeleton width={width} height={height} />;
+  return (
+    <VStack gap={4} aria-busy="true">
+      <VisuallyHidden role="status">Loading reviews</VisuallyHidden>
+      <HStack gap={6} aria-hidden="true">
+        {["min(40%, 9rem)", "min(30%, 6rem)"].map((width) => (
+          <VStack key={width} gap={1}>{line("min(100%, 6rem)", "var(--spacing-3)")}{line(width)}</VStack>
+        ))}
+      </HStack>
+      {["min(70%, 24rem)", "min(60%, 20rem)"].map((width) => (
+        <VStack key={width} gap={1} aria-hidden="true">
+          {line("min(40%, 9rem)")}
+          {line("min(55%, 14rem)", "var(--spacing-3)")}
+          {line(width)}
+        </VStack>
+      ))}
+    </VStack>
   );
 }
 
@@ -251,7 +275,7 @@ export default function ControlReviews({ access, control, onAccessError, onReloa
 
   return (
     <Region title="Reviews" level={3} headingId="control-reviews-heading" actions={actions}>
-      {reviews.isPending && !reviews.isError && <Text as="p" color="secondary">Loading reviews</Text>}
+      {reviews.isPending && !reviews.isError && <ReviewsPending />}
       {reviews.isError && !reviews.data && !isScopeFailure(reviews.error) && (
         <Banner status="error" role="alert" title="Could not load reviews."
           endContent={<Button label="Retry" variant="secondary" onClick={() => void reviews.refetch()} />} />

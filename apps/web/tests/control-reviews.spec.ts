@@ -518,3 +518,25 @@ test("the Reviews section reads as a heading row with its action, a facts strip,
   await expect(item.getByRole("button")).toHaveCount(1);
   await expect(item.getByRole("button", { name: "More actions for the remediation item" })).toBeVisible();
 });
+
+test("the Reviews section holds its layout while it loads", async ({ page }) => {
+  let release = () => {};
+  const held = new Promise<void>((resolve) => { release = () => resolve(); });
+  await mockControl(page, () => reviewsPage([earlier]));
+  await page.unroute("**/api/controls/12/reviews");
+  await page.route("**/api/controls/12/reviews", async (route) => {
+    await held;
+    return route.fulfill({ json: reviewsPage([earlier]) });
+  });
+
+  await openControl(page);
+  const reviews = page.getByRole("region", { name: "Reviews", exact: true });
+  // A skeleton of the facts strip and the history, announced once, and no text of its own.
+  const pending = reviews.locator('[aria-busy="true"]');
+  await expect(pending).toBeVisible();
+  await expect(reviews.getByRole("status")).toHaveCount(1);
+  await expect(reviews.locator("dl")).toHaveCount(0);
+  release();
+  await expect(pending).toHaveCount(0);
+  await expect(reviews.getByRole("list", { name: "Recorded reviews" }).getByRole("listitem")).toHaveCount(1);
+});
