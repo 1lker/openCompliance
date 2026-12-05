@@ -18,7 +18,7 @@ import { EvidenceSections, UploadDocumentAction } from "./evidence-documents/Evi
 import { documentsSearch } from "./evidence-documents/route";
 import { EvidenceExportAction, WorkspaceSignOut } from "./EvidenceAccess";
 import { ADD_MEMBER_BUTTON_ID } from "./members/MembersView";
-import { VALIDATE_CONNECTORS_BUTTON_ID } from "./connectors/ConnectorInventory";
+import { CONNECTORS_DESCRIPTION, VALIDATE_CONNECTORS_BUTTON_ID } from "./connectors/ConnectorInventory";
 import ExampleRoleMenu from "./example-roles/ExampleRoleMenu";
 import ExampleRoleNotice from "./example-roles/ExampleRoleNotice";
 import { MY_WORK_DESCRIPTION } from "./my-work/MyWork";
@@ -228,7 +228,8 @@ function WorkspaceApp({
         collapsedRoleSwitchMenu={roleSwitch("collapsed")}
         onNavigate={navigate}
         description={view === "my-work" && !roleRestricted ? MY_WORK_DESCRIPTION
-          : view === "notifications" && !roleRestricted ? NOTIFICATIONS_DESCRIPTION : undefined}
+          : view === "notifications" && !roleRestricted ? NOTIFICATIONS_DESCRIPTION
+            : view === "connectors" && !roleRestricted ? CONNECTORS_DESCRIPTION : undefined}
         hasOwnHeader={vendorHeader}
         actions={access?.role === "operator" && view === "google-workspace" && !roleRestricted && !verifyingNavigation ? (
           googleHeaderAction

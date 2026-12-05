@@ -25,6 +25,8 @@ import { isFailure, useConnectorInventory, type Failure } from "./useConnectorIn
 import { useActionToast } from "../ui/feedback";
 
 export const VALIDATE_CONNECTORS_BUTTON_ID = "validate-connectors";
+/** The Connectors page's one-line description (DESIGN.md 4.7). */
+export const CONNECTORS_DESCRIPTION = "The sources evidence is collected from, and their health.";
 const NARROW_QUERY = "(width < 48rem)";
 
 const problemLabels: Record<ResourceProblem, string> = {
@@ -129,19 +131,21 @@ export default function ConnectorInventory({ access, validateRequest, onAccessCh
   if (!vm.connectors && vm.status === "loading") return <WorkspacePending view="connectors" />;
   if (!vm.connectors) {
     return <Banner status="error" role="alert" title="Connectors could not be loaded."
-      endContent={<Button label="Try again" variant="secondary" onClick={() => void vm.reload()} />} />;
+      endContent={<Button label="Retry" variant="secondary" onClick={() => void vm.reload()} />} />;
   }
 
   return (
     <VStack gap={4}>
       {vm.status === "error" && (
         <Banner status="error" role="alert" title="The latest connector state could not be loaded."
-          endContent={<Button label="Try again" variant="secondary" onClick={() => void vm.reload()} />} />
+          endContent={<Button label="Retry" variant="secondary" onClick={() => void vm.reload()} />} />
       )}
       {error && <Banner status="error" role="alert" title={error} />}
-      <Text type="supporting">{rows.length === 1 ? "1 connector" : `${rows.length} connectors`}</Text>
+      <HStack gap={2} justify="between" vAlign="center" wrap="wrap">
+        <Text type="supporting" hasTabularNumbers>{rows.length === 1 ? "1 connector" : `${rows.length} connectors`}</Text>
+        <Link href={views["connector-coverage"].href} hasUnderline>What each connector would test</Link>
+      </HStack>
       <ConnectorTable rows={rows} isNarrow={isNarrow} onAction={act} />
-      <Link href={views["connector-coverage"].href} hasUnderline>What each connector would test</Link>
       {result && <ValidationResult result={result} />}
       {task && (task.kind === "scope" || task.kind === "rotate") && (
         <ConnectorDrawer task={task.kind} connector={task.connector} busy={vm.busy} error={task.error}
