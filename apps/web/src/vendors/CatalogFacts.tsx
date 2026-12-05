@@ -23,6 +23,15 @@ function SourceLink({ href, label }: { href: string; label: string }) {
   return <Link href={href} isExternalLink hasUnderline>{label}</Link>;
 }
 
+/** The site a link leads to, which is what the operator checks before following it. */
+function siteOf(href: string): string {
+  try {
+    return new URL(href).hostname.replace(/^www\./, "");
+  } catch {
+    return href;
+  }
+}
+
 function LegalEntity({ entity }: { entity: CatalogLegalEntity }) {
   const where = entity.country ? countryName(entity.country) : "Country not stated";
   return (
@@ -57,7 +66,9 @@ function Certification({ certification }: { certification: CatalogCertification 
 function linkRow(label: string, href: string | null): ReactNode {
   return (
     <MetadataListItem label={label}>
-      {href ? <SourceLink href={href} label={href} /> : <Text color="secondary">Not listed</Text>}
+      {href
+        ? <Link href={href} isExternalLink hasUnderline aria-label={`${label}: ${siteOf(href)}`}>{siteOf(href)}</Link>
+        : <Text color="secondary">Not listed</Text>}
     </MetadataListItem>
   );
 }
