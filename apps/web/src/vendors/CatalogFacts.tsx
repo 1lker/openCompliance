@@ -9,7 +9,6 @@ import type { WorkspaceAccess } from "../api";
 import { DateText } from "../ui/DateText";
 import { Mark } from "../ui/marks/Mark";
 import {
-  categoryLabels,
   catalogMark,
   certificationAccessLabels,
   countryName,
@@ -39,7 +38,6 @@ function LegalEntity({ entity }: { entity: CatalogLegalEntity }) {
       <Text>{entity.name}</Text>
       <Text type="supporting" color="secondary">
         {[where, entity.role].filter(Boolean).join(" · ")}
-        {entity.dateRead && <> · Read on <DateText value={entity.dateRead} /></>}
         {entity.sourceUrl && <> · <SourceLink href={entity.sourceUrl} label="Source" /></>}
       </Text>
     </VStack>
@@ -92,7 +90,6 @@ export function CatalogFacts({ access, vendor }: { access: WorkspaceAccess; vend
         </Text>
       </VStack>
       <MetadataList label={{ position: "top" }}>
-        <MetadataListItem label="Category">{categoryLabels[vendor.category]}</MetadataListItem>
         {parent && <MetadataListItem label="Part of">{parent.name}</MetadataListItem>}
         <MetadataListItem label="Legal entities">
           {vendor.legalEntities.length > 0
