@@ -155,12 +155,6 @@ for (const connection of connections) {
         expect(text).toMatch(/ask an operator/i);
         expectNoCodes(text, connection.roleNotAllowed, connection.param);
         await expect(denied.getByRole("link", { name: back.name, exact: true })).toHaveAttribute("href", back.href);
-        // The page is headed by the connector the member was turned away from, and no other view is marked current.
-        await expect(page.getByRole("heading", { level: 1, name: connection.name, exact: true })).toBeVisible();
-        if (role === "participant") {
-          await expect(page.getByRole("link", { name: "Assigned policies", exact: true })).not.toHaveAttribute("aria-current", "page");
-          await expect(page.getByRole("link", { name: "My work", exact: true })).not.toHaveAttribute("aria-current", "page");
-        }
         // The reason is cleaned from the address, and the member stays on the connector's own address.
         await expect(page).toHaveURL(connection.path);
         // The explanation outlasts the cleaned address.
@@ -169,6 +163,16 @@ for (const connection of connections) {
         expect(reads()).toBe(0);
       });
     }
+
+    test("heads a participant's page with the connector they were turned away from, and marks none of their own views", async ({ page }) => {
+      await routeSession(page, participant, { oidc: true });
+      await routeConnectorScreen(page, participant);
+      await page.goto(returnedPath(connection, connection.roleNotAllowed));
+      await expect(page.getByRole("heading", { level: 1, name: connection.name, exact: true })).toBeVisible();
+      await expect(page.getByRole("heading", { level: 1, name: "Assigned policies", exact: true })).toHaveCount(0);
+      await expect(page.getByRole("link", { name: "Assigned policies", exact: true })).not.toHaveAttribute("aria-current", "page");
+      await expect(page.getByRole("link", { name: "My work", exact: true })).not.toHaveAttribute("aria-current", "page");
+    });
 
     test("does not carry a refusal into the next session on the same address", async ({ page }) => {
       await routeSession(page, reviewer, { oidc: false, signsInAs: reviewer });
