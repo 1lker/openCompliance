@@ -312,7 +312,7 @@ pub async fn describe(
     let provider = bootstrap.provider;
     let row = store::read(connection, workspace, provider).await?;
     let (resources, secret_reference) = bootstrap.effective(row.as_ref());
-    let times = store::run_times(connection, workspace, provider).await?;
+    let times = store::run_times(connection, workspace, provider, &bootstrap.resources).await?;
     let disconnected = row.as_ref().and_then(|row| {
         Some(Disconnection {
             at: row.disconnected_at?,

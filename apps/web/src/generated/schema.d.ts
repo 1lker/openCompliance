@@ -884,6 +884,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/connectors/entra": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getEntraConnection"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/connectors/entra/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["runEntraTest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/connectors/entra/schedule": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["configureEntraSchedule"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/connectors/github": {
         parameters: {
             query?: never;
@@ -4660,7 +4708,7 @@ export interface components {
             secretReference: components["schemas"]["ConnectorSecretReference"];
         };
         /** @enum {string} */
-        ConnectorProvider: "github" | "google_workspace" | "google_cloud" | "slack" | "email_domain" | "azure" | "aws";
+        ConnectorProvider: "github" | "google_workspace" | "google_cloud" | "slack" | "email_domain" | "azure" | "aws" | "entra";
         ConnectorResourceCheck: {
             /** @description Read permissions the credential must grant when a permission is missing. */
             missingPermissions: string[];
@@ -5488,6 +5536,180 @@ export interface components {
          * @enum {string}
          */
         EngagementState: "draft" | "access_scheduled" | "released" | "in_review" | "completed" | "access_ended" | "reviewer_removed";
+        /** @description One selected account and its facts, each with the time it was read. */
+        EntraAccount: {
+            /** Format: date-time */
+            accountObservedAt: string;
+            capability: components["schemas"]["EntraCapability"];
+            displayName: string | null;
+            /** @description Null when the account could not be read. */
+            enabled: boolean | null;
+            enforcedBy: null | components["schemas"]["EntraEnforcementSource"];
+            enforcement: components["schemas"]["EntraEnforcement"];
+            /** Format: date-time */
+            enforcementObservedAt: string;
+            excluded: null | components["schemas"]["EntraExclusion"];
+            methods: string[];
+            objectId: string;
+            outcome: components["schemas"]["EntraAccountOutcome"];
+            /**
+             * @description The Conditional Access policies that decided enforcement: those that require MFA for the
+             *     account, or, when it is not determined, those whose conditions leave it open.
+             */
+            policies: string[];
+            /** @description Registered for MFA, which is weaker than capable; null when not read. */
+            registered: boolean | null;
+            /** Format: date-time */
+            registrationObservedAt: string;
+            roles: components["schemas"]["EntraRoleHolding"][];
+            /** Format: date-time */
+            rolesObservedAt: string;
+            userPrincipalName: string | null;
+        };
+        /** @enum {string} */
+        EntraAccountOutcome: "passed" | "failed" | "insufficient_evidence" | "excluded";
+        /** @enum {string} */
+        EntraCapability: "capable" | "registered_not_capable" | "not_registered" | "not_read";
+        /**
+         * @description The connection as the operator sees it. When the connector is not configured for this
+         *     workspace only `configured: false`, the test and the permissions are returned.
+         */
+        EntraConnection: {
+            access: components["schemas"]["Member"];
+            clientId: string | null;
+            configured: boolean;
+            credentialSource: null | components["schemas"]["EntraCredentialSource"];
+            /** @description True when the connector was disconnected on the Connectors screen. */
+            disconnected: boolean;
+            health: components["schemas"]["ConnectorHealth"];
+            lastRun: null | components["schemas"]["EntraRun"];
+            /** Format: date-time */
+            nextRunAt: string | null;
+            /** @description Every application permission the rule reads with, the fact it unlocks and its licence. */
+            permissions: components["schemas"]["EntraPermission"][];
+            /**
+             * Format: int32
+             * @description How far registration details can lag behind a change, as Microsoft documents it.
+             */
+            registrationLagHours: number;
+            result: null | components["schemas"]["EntraResult"];
+            schedule: null | components["schemas"]["EntraSchedule"];
+            /** @description How many accounts the server's settings select. */
+            selectedAccounts: number;
+            tenantId: string | null;
+            test: components["schemas"]["EntraTest"];
+        };
+        /** @enum {string} */
+        EntraCredentialSource: "client_secret" | "client_certificate";
+        /** @enum {string} */
+        EntraEnforcement: "enforced" | "not_enforced" | "not_determined";
+        /** @enum {string} */
+        EntraEnforcementSource: "security_defaults" | "conditional_access";
+        /** @description What one run found, stored on the run and shown on the connection screen. */
+        EntraEvidence: {
+            accounts: components["schemas"]["EntraAccount"][];
+            capability: components["schemas"]["EntraPart"];
+            conditionalAccess: components["schemas"]["EntraReadState"];
+            eligibleAssignments: components["schemas"]["EntraReadState"];
+            enforcement: components["schemas"]["EntraPart"];
+            otherHolders: components["schemas"]["EntraRoleHolder"][];
+            registrationDetails: components["schemas"]["EntraReadState"];
+            /** @description Null when security defaults could not be read. */
+            securityDefaults: boolean | null;
+        };
+        /** @enum {string} */
+        EntraExclusion: "disabled" | "no_role";
+        /** @enum {string} */
+        EntraHolderKind: "guest" | "service_principal" | "not_selected";
+        /** @description How many of the evaluated accounts satisfy one part of the rule. */
+        EntraPart: {
+            satisfied: number;
+            total: number;
+        };
+        /**
+         * @description One application permission the rule reads with, the fact it unlocks and the licence that
+         *     fact needs.
+         */
+        EntraPermission: {
+            licence: string | null;
+            permission: string;
+            unlocks: string;
+        };
+        /** @enum {string} */
+        EntraReadState: "read" | "refused" | "unread";
+        /** @description The latest recorded result and the evidence per account it was decided on. */
+        EntraResult: {
+            checkId: string;
+            /** Format: date-time */
+            checkedAt: string;
+            coverage: components["schemas"]["ConnectorCoverage"];
+            coverageReasons: components["schemas"]["ConnectorCoverageReason"][];
+            evidence: null | components["schemas"]["EntraEvidence"];
+            result: components["schemas"]["CheckStatus"];
+        };
+        /**
+         * @description How a principal holds a directory role.
+         * @enum {string}
+         */
+        EntraRoleHeld: "active" | "eligible" | "group";
+        /** @description A role holder that is not evaluated: guests, service principals and unselected accounts. */
+        EntraRoleHolder: {
+            displayName: string | null;
+            kind: components["schemas"]["EntraHolderKind"];
+            objectId: string;
+            roles: components["schemas"]["EntraRoleHolding"][];
+        };
+        EntraRoleHolding: {
+            held: components["schemas"]["EntraRoleHeld"];
+            role: string;
+            /** @description A role scoped to part of the directory still makes the account an administrator there. */
+            scope: components["schemas"]["EntraRoleScope"];
+        };
+        /**
+         * @description What a role assignment applies to, from its `directoryScopeId`. Conditional Access targets
+         *     a role only where it is assigned to the whole tenant.
+         * @enum {string}
+         */
+        EntraRoleScope: "tenant" | "administrative_unit" | "object" | "other";
+        EntraRun: {
+            /** @description Whether every part of the tenant was read in full. Empty while running. */
+            complete: boolean | null;
+            coverage: null | components["schemas"]["ConnectorCoverage"];
+            /** Format: date-time */
+            finishedAt: string | null;
+            /** @description True when an operator chose Run now. */
+            requested: boolean;
+            /** @description True while the run is unfinished and its lease has not expired. */
+            running: boolean;
+            signInFailure: null | components["schemas"]["EntraSignInFailure"];
+            /** Format: date-time */
+            startedAt: string;
+        };
+        EntraRunStarted: {
+            access: components["schemas"]["Member"];
+            runId: string;
+        };
+        /** @description The workspace's schedule as an operator saved it. */
+        EntraSchedule: {
+            enabled: boolean;
+            /** Format: int32 */
+            intervalHours: number;
+        };
+        EntraScheduleRequest: {
+            enabled: boolean;
+            /** Format: int32 */
+            intervalHours: number;
+        };
+        /**
+         * @description Why a run could not get a token. The run keeps it, so the connection says why it read
+         *     nothing.
+         * @enum {string}
+         */
+        EntraSignInFailure: "unreadable" | "not_rsa_key" | "refused" | "unavailable";
+        EntraTest: {
+            ruleId: string;
+            title: string;
+        };
         /** @description Requirement codes of one framework pack edition. */
         EntryMapping: {
             edition: string;
@@ -14013,6 +14235,178 @@ export interface operations {
             };
         };
     };
+    getEntraConnection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The Microsoft Entra ID connection and the latest result with the outcome per selected account */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EntraConnection"];
+                };
+            };
+            /** @description A session is required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The public demo has no Microsoft Entra ID connection */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    runEntraTest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The run started; its result appears on the connection when it finishes */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EntraRunStarted"];
+                };
+            };
+            /** @description A session is required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Cross-origin request refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The connector is not configured for this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A run is already in progress, or the connector is disconnected */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    configureEntraSchedule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EntraScheduleRequest"];
+            };
+        };
+        responses: {
+            /** @description The schedule was saved; the connection with it */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EntraConnection"];
+                };
+            };
+            /** @description Invalid interval */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A session is required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Cross-origin request refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The connector is not configured for this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The connector is disconnected */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     status: {
         parameters: {
             query?: never;
@@ -15763,7 +16157,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description github, google_workspace, azure or aws */
+                /** @description github, google_workspace, azure, aws or entra */
                 provider: string;
             };
             cookie?: never;
@@ -15813,7 +16207,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description github, google_workspace, azure or aws */
+                /** @description github, google_workspace, azure, aws or entra */
                 provider: string;
             };
             cookie?: never;
@@ -15863,7 +16257,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description github, google_workspace, azure or aws */
+                /** @description github, google_workspace, azure, aws or entra */
                 provider: string;
             };
             cookie?: never;
@@ -15935,7 +16329,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description github, google_workspace, azure or aws */
+                /** @description github, google_workspace, azure, aws or entra */
                 provider: string;
             };
             cookie?: never;
@@ -16016,7 +16410,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description github, google_workspace, azure or aws */
+                /** @description github, google_workspace, azure, aws or entra */
                 provider: string;
             };
             cookie?: never;

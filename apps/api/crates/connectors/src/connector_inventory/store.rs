@@ -180,10 +180,13 @@ pub(crate) struct RunTimes {
     pub(crate) next_run_at: Option<DateTime<Utc>>,
 }
 
+/// The run times of the connector's runs. A connector that reads one deployment-set resource,
+/// such as Microsoft Entra ID's tenant, counts only the runs of `resources`.
 pub(crate) async fn run_times(
     connection: &mut PgConnection,
     workspace: &str,
     provider: Provider,
+    resources: &[String],
 ) -> Result<RunTimes, sqlx::Error> {
     let query = match provider {
         Provider::Github => {
@@ -258,9 +261,23 @@ pub(crate) async fn run_times(
                 (SELECT next_due_at FROM aws_check_schedules WHERE workspace_id = $1 AND enabled)
                     AS next_run_at"
         }
+        Provider::Entra => {
+            "SELECT
+                (SELECT max(started_at) FROM entra_runs
+                 WHERE workspace_id = $1 AND tenant_id = ANY($2)) AS last_attempt_at,
+                (SELECT max(finished_at) FROM entra_runs
+                 WHERE workspace_id = $1 AND tenant_id = ANY($2) AND complete)
+                    AS last_complete_run_at,
+                (SELECT complete FROM entra_runs WHERE workspace_id = $1 AND tenant_id = ANY($2)
+                 ORDER BY id DESC LIMIT 1) AS last_run_complete,
+                NULL::timestamptz AS next_run_at"
+        }
     };
-    sqlx::query_as::<_, RunTimes>(query)
-        .bind(workspace)
-        .fetch_one(connection)
-        .await
+    let query = sqlx::query_as::<_, RunTimes>(query).bind(workspace);
+    match provider {
+        Provider::Entra => query.bind(resources),
+        _ => query,
+    }
+    .fetch_one(connection)
+    .await
 }
