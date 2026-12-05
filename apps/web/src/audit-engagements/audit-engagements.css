@@ -112,11 +112,6 @@
   padding-block-start: 0;
 }
 
-.engagements-picker-details {
-  min-inline-size: 0;
-  max-inline-size: 100%;
-}
-
 .engagements-pre {
   margin: 0;
   white-space: pre-wrap;
@@ -171,16 +166,6 @@
   .engagements-back-button {
     display: none;
   }
-}
-
-.engagements-row-refused {
-  border-inline-start: var(--spacing-1) solid var(--color-border-warning);
-  padding-inline-start: var(--spacing-3);
-}
-
-.engagements-row-refused:focus-visible {
-  outline: var(--spacing-0-5) solid currentColor;
-  outline-offset: var(--spacing-0-5);
 }
 
 .engagements-period-line {

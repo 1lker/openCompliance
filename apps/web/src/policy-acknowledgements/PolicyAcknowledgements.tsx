@@ -7,7 +7,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useCallback, useId, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
-import { AssignmentMemberSelector } from "../assignment-members/AssignmentMemberSelector";
+import { PersonPicker } from "../ui/pickers/PersonPicker";
 import { ControlApiError, ControlScopeError } from "../controls/transport";
 import type { PolicyRevision } from "../policies/transport";
 import { ScopePageActions } from "../program-scope/ScopeRecords";
@@ -99,7 +99,7 @@ function Assignments({ access, revision, onScopeError }: Props) {
           <VStack gap={3}>
             <Heading level={5} ref={formHeading} tabIndex={-1}>Assign acknowledgement</Heading>
             <Text as="p" type="supporting">{revision.title} · Published revision {revision.revision}</Text>
-            <AssignmentMemberSelector access={access} role="participant" label="Participant" value={participant} onChange={setParticipant}
+            <PersonPicker access={access} role="participant" label="Participant" value={participant} onChange={setParticipant}
               onReturnedIdsChange={setReturned} onAuthFailure={(failure) => void records.rejectScope(failure ?? new ControlScopeError())}
               isDisabled={busy} isRequired />
             {error && <Banner status="error" role="alert" title={error} />}
