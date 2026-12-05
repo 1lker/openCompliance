@@ -409,11 +409,12 @@ for (const presets of [["auditor_admin"], "administrator"]) {
     await mockSession(page);
     await page.route(membersPath, (route) =>
       route.fulfill({ json: { access: operator, signInMethod: "accessCode", members: rows, nextAfter: null } }));
-    await page.goto("/members");
+    await page.goto("/?view=members");
     await expect(page.getByRole("heading", { name: "Members", exact: true, level: 1 })).toBeVisible();
     const retry = page.getByRole("button", { name: "Retry", exact: true });
     await expect(retry).toBeVisible();
     await expect(page.getByRole("table", { name: "Workspace members" })).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "Could not load this view" }), "the view itself failed to render").toHaveCount(0);
 
     rows = [owner, omar];
     await retry.click();
