@@ -1,8 +1,10 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
+import { truncateMiddle } from "../src/ui/truncate";
 import { scanAccessibility } from "./support/accessibility";
 import { expectNotSetUp } from "./support/notSetUp";
+import { expectOneToastOnly } from "./support/toast";
 
 type Connection = components["schemas"]["EntraConnection"];
 type Evidence = components["schemas"]["EntraEvidence"];
@@ -96,6 +98,22 @@ const samir = account("11111111-aaaa-4aaa-8aaa-000000000005", {
   registered: null,
   outcome: "insufficient_evidence",
 });
+
+/** An account nothing was read for: neither a display name nor a sign-in name. */
+const unreadAccount = account("11111111-aaaa-4aaa-8aaa-000000000006", {
+  roles: [{ role: "Global Administrator", held: "active" }],
+  capability: "not_read",
+  registered: null,
+  outcome: "insufficient_evidence",
+});
+
+/** A service principal Microsoft Graph returned without a name. */
+const unnamedHolder: Holder = {
+  objectId: "22222222-bbbb-4bbb-8bbb-000000000004",
+  displayName: null,
+  kind: "service_principal",
+  roles: [{ role: "Application Administrator", held: "active" }],
+};
 
 const otherHolders: Holder[] = [
   {
@@ -226,6 +244,13 @@ async function openConnection(page: Page, connection: Connection) {
 const accountsTable = (page: Page) => page.getByRole("table", { name: "Selected accounts" });
 const holdersTable = (page: Page) => page.getByRole("table", { name: "Other role holders" });
 const rowOf = (table: Locator, name: string) => table.getByRole("row").filter({ hasText: name });
+/** Every Astryx banner on the page, whatever its status; the target class is stable across versions. */
+const banners = (page: Page) => page.getByRole("main").locator(".astryx-banner-message");
+const permissionList = (page: Page) => page.getByRole("list", { name: "Microsoft Entra ID permissions" });
+const permissionRow = (page: Page, permission: string) =>
+  permissionList(page).getByRole("listitem").filter({ hasText: permission });
+const attentionMark = '[data-status-form="attention"]';
+const isNarrowScreen = (page: Page) => (page.viewportSize()?.width ?? 1440) < 640;
 
 test("an unconfigured connection says it is not set up and lists the permissions it would need", async ({ page }) => {
   await openConnection(page, notConfigured);
@@ -276,9 +301,8 @@ test("shows each selected account by name with its roles, capability and enforce
   await expect(unread).toContainText("Not observed");
   await expect(unread).toContainText("Insufficient evidence");
 
-  // Every fact says when it was read; the object ID is a copyable secondary fact, never the label.
+  // Every fact says when it was read; the object ID is never the label.
   await expect(passed.locator("time").first()).toHaveAttribute("datetime", /^2026-12-0\dT/);
-  await expect(page.getByRole("button", { name: "Copy object ID" })).toHaveCount(5 + otherHolders.length);
   await expect(table).not.toContainText(priya.objectId);
   expect(reads()).toBe(1);
   await expectAccessible(page);
@@ -303,42 +327,99 @@ test("the result keeps the outcome, coverage and the two MFA counts as separate 
   await expect(result.getByRole("link", { name: "Open check" })).toHaveAttribute("href", /\/evidence\?.*check=/);
 });
 
-test("a read the tenant refused is named with its permission and licence and is not a failure", async ({ page }) => {
+test("a read the tenant refused is marked on its own permission, with one banner, and is not a failure", async ({ page }) => {
   const { serve } = await openConnection(page, configured);
   const result = page.getByRole("region", { name: "Administrator MFA" });
-  const refusals: { title: string; permission: string; licence: string; overrides: Partial<Evidence> }[] = [
-    { title: "Eligible role assignments were not observed", permission: "RoleEligibilitySchedule.Read.Directory",
-      licence: "Microsoft Entra ID P2 or Microsoft Entra ID Governance",
+  const refusals: { permission: string; licence: string; overrides: Partial<Evidence> }[] = [
+    { permission: "RoleEligibilitySchedule.Read.Directory", licence: "Microsoft Entra ID P2 or Microsoft Entra ID Governance",
       overrides: { registrationDetails: "read", eligibleAssignments: "refused" } },
-    { title: "Registration details were not observed", permission: "AuditLog.Read.All",
-      licence: "Microsoft Entra ID P1 or P2", overrides: { registrationDetails: "refused" } },
-    { title: "Conditional Access policies were not observed", permission: "Policy.Read.All",
-      licence: "Microsoft Entra ID P1", overrides: { registrationDetails: "read", conditionalAccess: "refused" } },
+    { permission: "AuditLog.Read.All", licence: "Microsoft Entra ID P1 or P2", overrides: { registrationDetails: "refused" } },
+    { permission: "Policy.Read.All", licence: "Microsoft Entra ID P1",
+      overrides: { registrationDetails: "read", conditionalAccess: "refused" } },
   ];
-  // The default connection has registration details refused; the other two reads are named only when they are refused.
+  // The default connection has registration details refused; the other two reads are marked only when they are refused.
   for (const refusal of refusals) {
     serve(withEvidence(refusal.overrides));
     await page.reload();
-    await expect(result).toContainText(refusal.title);
-    await expect(result).toContainText(refusal.permission);
-    await expect(result).toContainText(refusal.licence);
-    for (const other of refusals.filter((item) => item !== refusal)) {
-      await expect(result).not.toContainText(other.title);
-    }
-    // A refusal is missing evidence, never a failure and never an alert.
+    const row = permissionRow(page, refusal.permission);
+    await expect(row.locator(attentionMark)).toHaveCount(1);
+    await expect(row).toContainText(refusal.licence);
+    // Only that permission is marked: the other reads were answered.
+    await expect(permissionList(page).locator(attentionMark)).toHaveCount(1);
+    // One banner for the page, however many reads were not observed; a refusal is never a failure and never an alert.
+    await expect(banners(page)).toHaveCount(1);
     await expect(result.getByRole("alert")).toHaveCount(0);
   }
-  // A read that failed for another reason is said differently and names no permission to grant.
+  // Every read refused still shows one banner, with one mark on each of the three permissions.
+  serve(withEvidence({ eligibleAssignments: "refused", registrationDetails: "refused", conditionalAccess: "refused" }));
+  await page.reload();
+  await expect(permissionList(page).locator(attentionMark)).toHaveCount(3);
+  await expect(banners(page)).toHaveCount(1);
+  // A read that failed for another reason is marked on the same permission but not said as a refusal.
+  serve(withEvidence({ registrationDetails: "refused" }));
+  await page.reload();
+  const refused = permissionRow(page, "AuditLog.Read.All").locator(attentionMark);
+  await expect(refused).toHaveCount(1);
+  const refusedText = await refused.innerText();
   serve(withEvidence({ registrationDetails: "unread" }));
   await page.reload();
-  await expect(result).toContainText("Registration details could not be read in full");
-  await expect(result).not.toContainText("were not observed");
-  await expect(result).not.toContainText("AuditLog.Read.All");
-  // Nothing refused: no notice at all.
+  const unread = permissionRow(page, "AuditLog.Read.All").locator(attentionMark);
+  await expect(unread).toHaveCount(1);
+  expect(await unread.innerText()).not.toBe(refusedText);
+  await expect(banners(page)).toHaveCount(1);
+  // Nothing refused: no banner and no mark.
   serve(withEvidence({ registrationDetails: "read" }));
   await page.reload();
   await expect(accountsTable(page)).toBeVisible();
-  await expect(result).not.toContainText(/were not observed|could not be read in full/);
+  await expect(banners(page)).toHaveCount(0);
+  await expect(permissionList(page).locator(attentionMark)).toHaveCount(0);
+});
+
+test("a run that read nothing from Microsoft Graph shows one banner and marks no single read", async ({ page }) => {
+  const noRun = (health: Connection["health"]): Connection => ({
+    ...configured,
+    health,
+    result: {
+      ...configured.result!,
+      result: "insufficient_evidence",
+      coverage: "unknown",
+      coverageReasons: [],
+      evidence: {
+        ...evidence,
+        capability: { satisfied: 0, total: 0 },
+        enforcement: { satisfied: 0, total: 0 },
+        securityDefaults: null,
+        eligibleAssignments: "unread",
+        registrationDetails: "unread",
+        conditionalAccess: "unread",
+        accounts: [unreadAccount],
+        otherHolders: [],
+      },
+    },
+  });
+  const { serve } = await openConnection(page, noRun("degraded"));
+  // The credential file could not be read or the token endpoint was down, and then Microsoft refused the credential.
+  for (const health of ["degraded", "revoked"] as const) {
+    serve(noRun(health));
+    await page.reload();
+    await expect(accountsTable(page)).toBeVisible();
+    await expect(banners(page)).toHaveCount(1);
+    // Nothing was read, so no one read is blamed: the Permissions list carries no mark.
+    await expect(permissionList(page).locator(attentionMark)).toHaveCount(0);
+    await expect(page.getByRole("main").getByRole("alert")).toHaveCount(0);
+  }
+});
+
+test("a disconnected connector keeps the page to its one banner, and its refused reads stay marked", async ({ page }) => {
+  await openConnection(page, {
+    ...withEvidence({ eligibleAssignments: "refused", conditionalAccess: "refused" }),
+    disconnected: true,
+    nextRunAt: null,
+  });
+  await expect(accountsTable(page)).toBeVisible();
+  await expect(banners(page)).toHaveCount(1);
+  await expect(banners(page).getByRole("link", { name: "Open Connectors" })).toHaveAttribute("href", "/connectors");
+  await expect(permissionList(page).locator(attentionMark)).toHaveCount(3);
 });
 
 test("an enforcement that is not determined names the policy that leaves it open", async ({ page }) => {
@@ -500,6 +581,118 @@ test("an operator enables the schedule from a day's interval and disables it", a
   expect(saved).toEqual([{ enabled: true, intervalHours: 24 }, { enabled: false, intervalHours: 24 }]);
   // The saved connection comes back with each change; nothing is read again.
   expect(reads()).toBe(1);
+});
+
+test("shows whether each account is registered for MFA beside whether it is capable, with the methods registered", async ({ page }) => {
+  const strong = account("11111111-aaaa-4aaa-8aaa-0000000000a1", {
+    displayName: "Ada Strong",
+    capability: "capable",
+    registered: true,
+    methods: ["fido2", "microsoftAuthenticatorPush"],
+  });
+  const weak = account("11111111-aaaa-4aaa-8aaa-0000000000a2", {
+    displayName: "Wes Weak",
+    capability: "registered_not_capable",
+    registered: true,
+    methods: ["email"],
+    outcome: "failed",
+  });
+  const none = account("11111111-aaaa-4aaa-8aaa-0000000000a3", {
+    displayName: "Nora None",
+    capability: "not_registered",
+    registered: false,
+    outcome: "failed",
+  });
+  const unseen = account("11111111-aaaa-4aaa-8aaa-0000000000a4", {
+    displayName: "Una Unseen",
+    capability: "not_read",
+    registered: null,
+    outcome: "insufficient_evidence",
+  });
+  await openConnection(page, withEvidence({ accounts: [strong, weak, none, unseen] }));
+  const table = accountsTable(page);
+  await expect(table.getByRole("row")).toHaveCount(5);
+  // The methods Microsoft lists are shown for the account that registered them, and for no other.
+  await expect(rowOf(table, "Ada Strong")).toContainText("fido2");
+  await expect(rowOf(table, "Ada Strong")).toContainText("microsoftAuthenticatorPush");
+  await expect(rowOf(table, "Wes Weak")).toContainText("email");
+  await expect(rowOf(table, "Nora None")).not.toContainText(/fido2|email|microsoftAuthenticatorPush/);
+  await expect(rowOf(table, "Una Unseen")).not.toContainText(/fido2|email|microsoftAuthenticatorPush/);
+  if (isNarrowScreen(page)) {
+    // Stacked in one cell, the registration is its own captioned fact beside capability.
+    for (const name of ["Ada Strong", "Wes Weak", "Nora None", "Una Unseen"]) {
+      await expect(rowOf(table, name).getByText("MFA registered", { exact: true })).toHaveCount(1);
+    }
+    return;
+  }
+  // From 640 px it is a column of its own beside MFA capable.
+  const headers = await table.getByRole("columnheader").allInnerTexts();
+  const capable = headers.indexOf("MFA capable");
+  const registered = headers.indexOf("MFA registered");
+  expect(capable).toBeGreaterThanOrEqual(0);
+  expect(registered).toBe(capable + 1);
+  const cell = (name: string) => rowOf(table, name).getByRole("cell").nth(registered);
+  const [ada, wes, nora, una] = await Promise.all(["Ada Strong", "Wes Weak", "Nora None", "Una Unseen"].map((name) => cell(name).innerText()));
+  // Registered, not registered and not observed are three different facts; a capable account is shown as registered too.
+  expect(new Set([ada, nora, una]).size).toBe(3);
+  expect(wes.split("\n")[0]).toBe(ada.split("\n")[0]);
+});
+
+test("a Disable schedule that fails says so in an error toast and leaves the schedule on", async ({ page }) => {
+  await openConnection(page, configured);
+  let attempts = 0;
+  await page.route("**/api/connectors/entra/schedule", (route) => {
+    attempts += 1;
+    return route.fulfill({ status: 500, json: { error: "internal_error" } });
+  });
+  const schedule = page.getByRole("region", { name: "Schedule" });
+  await schedule.getByRole("button", { name: "Disable schedule" }).click();
+  await expectOneToastOnly(page);
+  expect(attempts).toBe(1);
+  // No form is open to show it, the schedule is still on, and the button is usable again.
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(schedule).toContainText("Every 24 hours");
+  await expect(schedule.getByRole("button", { name: "Disable schedule" })).toBeEnabled();
+});
+
+test("a schedule that is on cannot be edited while the connector is disconnected, but can still be turned off", async ({ page }) => {
+  await openConnection(page, { ...configured, disconnected: true, nextRunAt: null });
+  const schedule = page.getByRole("region", { name: "Schedule" });
+  await expect(schedule.getByRole("button", { name: "Edit schedule" })).toBeDisabled();
+  await expect(schedule.getByRole("button", { name: "Disable schedule" })).toBeEnabled();
+});
+
+test("object IDs are plain secondary text in both tables, never a copy chip", async ({ page }) => {
+  await openConnection(page, configured);
+  for (const table of [accountsTable(page), holdersTable(page)]) {
+    await expect(table).toBeVisible();
+    await expect(table.getByRole("button")).toHaveCount(0);
+    await expect(table.locator("code")).toHaveCount(0);
+  }
+  await expect(page.getByRole("button", { name: "Copy object ID" })).toHaveCount(0);
+  // The ID is still there to tell two accounts with one name apart, shortened, and it is never the label.
+  const row = rowOf(accountsTable(page), "Priya Shah");
+  await expect(row).toContainText(truncateMiddle(priya.objectId));
+  await expect(row).not.toContainText(priya.objectId);
+  await expect(rowOf(holdersTable(page), "Jordan Ellis")).toContainText(truncateMiddle(otherHolders[0].objectId));
+});
+
+test("an account or holder with no name is labelled as unread, without an avatar", async ({ page }) => {
+  await openConnection(page, withEvidence({ accounts: [priya, unreadAccount], otherHolders: [otherHolders[0], unnamedHolder] }));
+  const accounts = accountsTable(page);
+  const holders = holdersTable(page);
+  await expect(accounts.getByRole("row")).toHaveCount(3);
+  await expect(holders.getByRole("row")).toHaveCount(3);
+  const unnamed = [rowOf(accounts, truncateMiddle(unreadAccount.objectId)), rowOf(holders, truncateMiddle(unnamedHolder.objectId))];
+  for (const row of unnamed) {
+    // A person is an avatar and a name; nothing was read here, so there is neither, and the ID is the one thing to go by.
+    await expect(row).toBeVisible();
+    await expect(row.locator(".oc-person")).toHaveCount(0);
+    await expect(row).not.toContainText("Name not set");
+  }
+  // A named account keeps its avatar and name.
+  await expect(rowOf(accounts, "Priya Shah").locator(".oc-person")).toHaveCount(1);
+  await expect(rowOf(holders, "Jordan Ellis").locator(".oc-person")).toHaveCount(1);
 });
 
 test("fits a 360 px screen with long names and no horizontal scroll", async ({ page }) => {
