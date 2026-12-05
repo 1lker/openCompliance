@@ -26,7 +26,7 @@ struct Writer {
     event: Option<&'static str>,
 }
 
-fn writers() -> [Writer; 17] {
+fn writers() -> [Writer; 20] {
     [
         Writer {
             name: "capture one change",
@@ -160,6 +160,27 @@ fn writers() -> [Writer; 17] {
             name: "run the GitHub settings tests",
             method: Method::POST,
             path: RUN_GITHUB_SETTINGS_TESTS,
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member}),
+            event: None,
+        },
+        Writer {
+            name: "configure the AWS schedule",
+            method: Method::POST,
+            path: "/api/connectors/aws/schedule",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member, "intervalHours": 6, "enabled": false}),
+            event: Some("aws_schedule_configured"),
+        },
+        Writer {
+            name: "verify the AWS connection",
+            method: Method::POST,
+            path: "/api/connectors/aws/verify",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member}),
+            event: None,
+        },
+        Writer {
+            name: "run the AWS tests",
+            method: Method::POST,
+            path: "/api/connectors/aws/runs",
             body: |workspace, member| json!({"workspaceId": workspace, "memberId": member}),
             event: None,
         },
