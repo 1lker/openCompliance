@@ -47,6 +47,24 @@ pub enum Held {
     Group,
 }
 
+/// What a role assignment applies to, from its `directoryScopeId`. Conditional Access targets
+/// a role only where it is assigned to the whole tenant.
+#[derive(
+    Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, utoipa::ToSchema,
+)]
+#[serde(rename_all = "snake_case")]
+#[schema(as = EntraRoleScope)]
+pub enum Scope {
+    /// `/`: the whole tenant.
+    Tenant,
+    /// `/administrativeUnits/{id}`: the members of one administrative unit.
+    AdministrativeUnit,
+    /// `/{id}`: one directory object, such as an app registration.
+    Object,
+    /// Any other part of the directory.
+    Other,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum PrincipalKind {
     User,
@@ -63,6 +81,7 @@ pub struct Holding {
     pub display_name: Option<String>,
     pub role_id: String,
     pub held: Held,
+    pub scope: Scope,
     /// Whether the role is active now: an active assignment, or membership of a group whose
     /// assignment is active. Conditional Access applies to a role only while it is active.
     pub active: bool,
@@ -165,8 +184,21 @@ fn object_id(value: &Value, key: &str) -> Option<String> {
         .filter(|id| valid_guid(id))
 }
 
-/// The holdings of a role assignment or eligibility listing. An item without a principal or
-/// role is refused as an invalid answer.
+/// The scope of an assignment; None when the item names none.
+fn scope(item: &Value) -> Option<Scope> {
+    let path = item["directoryScopeId"].as_str()?.strip_prefix('/')?;
+    Some(match path.split_once('/') {
+        None if path.is_empty() => Scope::Tenant,
+        None => Scope::Object,
+        Some((kind, id)) if kind.eq_ignore_ascii_case("administrativeUnits") && !id.is_empty() => {
+            Scope::AdministrativeUnit
+        }
+        Some(_) => Scope::Other,
+    })
+}
+
+/// The holdings of a role assignment or eligibility listing. An item without a principal, a
+/// role or a scope is refused as an invalid answer.
 fn holdings(items: &[Value], held: Held) -> Result<Vec<Holding>, SourceError> {
     items
         .iter()
@@ -181,6 +213,7 @@ fn holdings(items: &[Value], held: Held) -> Result<Vec<Holding>, SourceError> {
                 principal_id,
                 role_id,
                 held,
+                scope: scope(item).ok_or(SourceError::Unavailable)?,
                 active: held == Held::Active,
             })
         })
@@ -282,7 +315,7 @@ pub async fn snapshot(fetch: &impl Fetch, config: &Config) -> Snapshot {
         .chain(eligible_unfinished)
         .collect();
     // Role-assignable groups cannot be nested, so one transitive listing names every member.
-    let groups: BTreeSet<(String, String, bool)> = [&active, &eligible]
+    let groups: BTreeSet<(String, String, Scope, bool)> = [&active, &eligible]
         .into_iter()
         .filter_map(|read| read.value.as_ref().ok())
         .flatten()
@@ -292,6 +325,7 @@ pub async fn snapshot(fetch: &impl Fetch, config: &Config) -> Snapshot {
             (
                 holding.principal_id.clone(),
                 holding.role_id.clone(),
+                holding.scope,
                 holding.active,
             )
         })
@@ -300,7 +334,7 @@ pub async fn snapshot(fetch: &impl Fetch, config: &Config) -> Snapshot {
     let mut members_error = None;
     for group in groups
         .iter()
-        .map(|(group, _, _)| group)
+        .map(|(group, _, _, _)| group)
         .collect::<BTreeSet<_>>()
     {
         let listing = list_all(fetch, members_url(group)).await;
@@ -319,13 +353,16 @@ pub async fn snapshot(fetch: &impl Fetch, config: &Config) -> Snapshot {
                 members_error.get_or_insert(SourceError::Unavailable);
                 continue;
             };
-            for (_, role, active) in groups.iter().filter(|(held_by, _, _)| held_by == group) {
+            for (_, role, scope, active) in
+                groups.iter().filter(|(held_by, _, _, _)| held_by == group)
+            {
                 members.push(Holding {
                     principal_id: id.clone(),
                     kind: member_kind,
                     display_name: text(&member, "displayName"),
                     role_id: role.clone(),
                     held: Held::Group,
+                    scope: *scope,
                     active: *active,
                 });
             }

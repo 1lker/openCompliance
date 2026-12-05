@@ -18,7 +18,7 @@ use crate::{
     connector_contract::Provider,
     entra::{
         Config, Credentials,
-        collect::{Held, Holding, PrincipalKind, Read, Registration, Snapshot, User},
+        collect::{Held, Holding, PrincipalKind, Read, Registration, Scope, Snapshot, User},
         routes::{Connection, RunStarted, ScheduleRequest, configure_schedule, read, run_now},
         run, schedule,
     },
@@ -158,6 +158,7 @@ fn compliant() -> Snapshot {
             display_name: Some("Priya Shah".into()),
             role_id: GLOBAL_ADMIN.into(),
             held: Held::Active,
+            scope: Scope::Tenant,
             active: true,
         }]),
         eligible: observed(Vec::new()),
@@ -411,6 +412,7 @@ mod microsoft {
                                 "templateId": GLOBAL_ADMIN }] })
         } else if path == graph("roleManagement/directory/roleAssignments") {
             json!({ "value": [{ "principalId": PRIYA, "roleDefinitionId": GLOBAL_ADMIN,
+                "directoryScopeId": "/",
                 "principal": { "@odata.type": "#microsoft.graph.user", "id": PRIYA,
                                "displayName": "Priya Shah" } }] })
         } else if path == graph("roleManagement/directory/roleEligibilityScheduleInstances")

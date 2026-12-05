@@ -13,7 +13,7 @@ use utoipa::ToSchema;
 
 use super::{
     Config,
-    collect::{Held, PrincipalKind, Read, Snapshot},
+    collect::{Held, PrincipalKind, Read, Scope, Snapshot},
     source::SourceError,
 };
 use crate::connector_contract::{
@@ -192,6 +192,8 @@ pub enum Exclusion {
 pub struct RoleHolding {
     pub role: String,
     pub held: Held,
+    /// A role scoped to part of the directory still makes the account an administrator there.
+    pub scope: Scope,
 }
 
 /// One selected account and its facts, each with the time it was read.
@@ -400,17 +402,21 @@ fn narrowed(conditions: &Value) -> bool {
         || set(&conditions["insiderRiskLevels"])
 }
 
-/// The templates of the roles an account holds: every role it holds, and those active now.
+/// The templates of the roles an account holds: every role it holds, those held for the whole
+/// tenant, and those of the tenant-wide roles active now.
 struct Templates {
     held: BTreeSet<String>,
+    tenant_wide: BTreeSet<String>,
     active: BTreeSet<String>,
 }
 
 /// `roles_known` says whether every role holding was read: when one was not, the account may
 /// hold a role the policy includes or excludes that `templates` does not show. A policy that
-/// includes roles covers an account only through a role active now: Conditional Access applies
-/// to a role only while it is active, so an account that is only eligible for an included role
-/// is left open. A policy that excludes a role the account may activate does not cover it.
+/// includes roles covers an account only through a tenant-wide role active now: Conditional
+/// Access applies to a role only while it is active, so an account that is only eligible for an
+/// included role is left open, and it does not apply to a role scoped to an administrative unit
+/// or an object, so such a role is no match. A policy that excludes a role the account may
+/// activate does not cover it.
 fn applies(policy: &Value, account: &str, templates: &Templates, roles_known: bool) -> Applies {
     if policy["state"].as_str() != Some("enabled") {
         return Applies::No;
@@ -443,7 +449,7 @@ fn applies(policy: &Value, account: &str, templates: &Templates, roles_known: bo
         || role("includeRoles", &templates.active);
     let by_group = !strings(&users["includeGroups"]).is_empty();
     let unread = |key: &str| !roles_known && !strings(&users[key]).is_empty();
-    let maybe_included = unread("includeRoles") || role("includeRoles", &templates.held);
+    let maybe_included = unread("includeRoles") || role("includeRoles", &templates.tenant_wide);
     if !included && !by_group && !maybe_included {
         return Applies::No;
     }
@@ -545,9 +551,10 @@ pub fn evaluate(snapshot: &Snapshot, config: &Config) -> (Evidence, Coverage, Ou
             .map(|holding| RoleHolding {
                 role: role_name(snapshot, &holding.role_id),
                 held: holding.held,
+                scope: holding.scope,
             })
             .collect();
-        roles.sort_by(|a, b| (&a.role, a.held).cmp(&(&b.role, b.held)));
+        roles.sort_by(|a, b| (&a.role, a.held, a.scope).cmp(&(&b.role, b.held, b.scope)));
         roles.dedup();
         roles
     };
@@ -599,16 +606,21 @@ pub fn evaluate(snapshot: &Snapshot, config: &Config) -> (Evidence, Coverage, Ou
             .cloned()
             .flatten();
         let roles = roles_of(id);
-        let templates_of = |active_only: bool| -> BTreeSet<String> {
+        let templates_of = |tenant_wide_only: bool, active_only: bool| -> BTreeSet<String> {
             holdings
                 .iter()
-                .filter(|holding| holding.principal_id == *id && (holding.active || !active_only))
+                .filter(|holding| {
+                    holding.principal_id == *id
+                        && (holding.scope == Scope::Tenant || !tenant_wide_only)
+                        && (holding.active || !active_only)
+                })
                 .map(|holding| template(snapshot, &holding.role_id))
                 .collect()
         };
         let templates = Templates {
-            held: templates_of(false),
-            active: templates_of(true),
+            held: templates_of(false, false),
+            tenant_wide: templates_of(true, false),
+            active: templates_of(true, true),
         };
         let capable = match &details {
             Some(details) if details.capable => Capability::Capable,
@@ -700,6 +712,7 @@ pub fn evaluate(snapshot: &Snapshot, config: &Config) -> (Evidence, Coverage, Ou
         let role = RoleHolding {
             role: role_name(snapshot, &holding.role_id),
             held: holding.held,
+            scope: holding.scope,
         };
         if !holder.roles.contains(&role) {
             holder.roles.push(role);
@@ -808,11 +821,19 @@ pub fn evaluate(snapshot: &Snapshot, config: &Config) -> (Evidence, Coverage, Ou
     (evidence, coverage, outcome)
 }
 
-fn held_text(held: Held) -> &'static str {
-    match held {
+/// How a role is held, as the receipt says it: the way, then the scope when it is not the
+/// whole tenant.
+fn held_text(holding: &RoleHolding) -> String {
+    let held = match holding.held {
         Held::Active => "active",
         Held::Eligible => "eligible through Privileged Identity Management",
         Held::Group => "through a group",
+    };
+    match holding.scope {
+        Scope::Tenant => held.to_owned(),
+        Scope::AdministrativeUnit => format!("{held}, scoped to an administrative unit"),
+        Scope::Object => format!("{held}, scoped to one directory object"),
+        Scope::Other => format!("{held}, scoped to part of the directory"),
     }
 }
 
@@ -913,7 +934,7 @@ fn observations(snapshot: &Snapshot, evidence: &Evidence) -> Vec<Observation> {
         let roles = account
             .roles
             .iter()
-            .map(|role| format!("{} ({})", role.role, held_text(role.held)))
+            .map(|role| format!("{} ({})", role.role, held_text(role)))
             .collect::<Vec<_>>()
             .join(", ");
         facts.push(observation(
@@ -985,7 +1006,7 @@ fn observations(snapshot: &Snapshot, evidence: &Evidence) -> Vec<Observation> {
         let roles = holder
             .roles
             .iter()
-            .map(|role| format!("{} ({})", role.role, held_text(role.held)))
+            .map(|role| format!("{} ({})", role.role, held_text(role)))
             .collect::<Vec<_>>()
             .join(", ");
         facts.push(observation(

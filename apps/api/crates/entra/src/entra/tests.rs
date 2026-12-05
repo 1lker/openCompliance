@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 
 use super::{
     Config, Credentials,
-    collect::{self, Held},
+    collect::{self, Held, Scope},
     rules::{
         self, AccountOutcome, Capability, Enforcement, EnforcementSource, Exclusion, HolderKind,
         ReadState,
@@ -91,7 +91,8 @@ fn principal(id: &str, kind: &str, name: &str) -> Value {
 }
 
 fn assignment(id: &str, kind: &str, name: &str, role: &str) -> Value {
-    json!({ "principalId": id, "roleDefinitionId": role, "principal": principal(id, kind, name) })
+    json!({ "principalId": id, "roleDefinitionId": role, "directoryScopeId": "/",
+            "principal": principal(id, kind, name) })
 }
 
 fn registration(capable: bool, registered: bool, methods: &[&str]) -> Value {
@@ -1046,4 +1047,77 @@ async fn a_selected_guest_without_a_role_keeps_the_receipt_replayable() {
     );
     let verified = replayed(&check).unwrap();
     assert_eq!(verified.outcome, check.outcome());
+}
+
+#[tokio::test]
+async fn a_scoped_role_puts_the_account_on_the_roster_but_no_role_targeted_policy_covers_it() {
+    const USER_ADMIN: &str = "fe930be7-5e62-47db-91af-98c3a49a38b1";
+    const UNIT: &str = "/administrativeUnits/7d3f1a52-0c4e-4b8a-9f61-2e5d8c7b4a90";
+    let fetch_with = |scope: &str, policies: Vec<Value>| {
+        let mut fetch = tenant();
+        fetch.set(
+            collect::roles_url(),
+            Ok(json!({ "value": [
+                { "id": USER_ADMIN, "displayName": "User Administrator", "templateId": USER_ADMIN }
+            ] })),
+        );
+        let mut held = assignment(PRIYA, "user", "Priya Shah", USER_ADMIN);
+        held["directoryScopeId"] = json!(scope);
+        fetch.set(collect::active_url(), Ok(json!({ "value": [held] })));
+        fetch.set(collect::eligible_url(), Ok(json!({ "value": [] })));
+        fetch.set(collect::policies_url(), Ok(json!({ "value": policies })));
+        fetch
+    };
+    let mut for_role = admin_policy();
+    for_role["conditions"]["users"]["includeRoles"] = json!([USER_ADMIN]);
+
+    // Held for the whole tenant, the role-targeted policy covers her.
+    let (evidence, tenant_check) =
+        evaluated(&fetch_with("/", vec![for_role.clone()]), &[PRIYA]).await;
+    assert_eq!(account(&evidence, PRIYA).roles[0].scope, Scope::Tenant);
+    assert_eq!(account(&evidence, PRIYA).enforcement, Enforcement::Enforced);
+    assert_eq!(tenant_check.outcome(), Outcome::Passed);
+
+    // Scoped to an administrative unit, she is still an administrator on the roster, and the
+    // same policy does not cover her: nothing else requires MFA for her.
+    let (evidence, scoped_check) =
+        evaluated(&fetch_with(UNIT, vec![for_role.clone()]), &[PRIYA]).await;
+    let priya = account(&evidence, PRIYA);
+    assert_eq!(priya.excluded, None);
+    assert_eq!(priya.roles[0].scope, Scope::AdministrativeUnit);
+    assert_eq!(priya.capability, Capability::Capable);
+    assert_eq!(priya.enforcement, Enforcement::NotEnforced);
+    assert!(priya.policies.is_empty());
+    assert_eq!(priya.outcome, AccountOutcome::Failed);
+    assert_eq!(scoped_check.outcome(), Outcome::Failed);
+    // The receipt tells the scoped holding from a tenant-wide one.
+    let roles_fact = |check: &crate::connector_contract::CheckResult| {
+        check
+            .observations()
+            .iter()
+            .find(|fact| fact.key == format!("account:{PRIYA}:roles"))
+            .unwrap()
+            .detail
+            .clone()
+    };
+    assert_ne!(roles_fact(&scoped_check), roles_fact(&tenant_check));
+
+    // A policy for all users covers her as it covers any administrator.
+    let mut for_everyone = admin_policy();
+    for_everyone["conditions"]["users"]["includeRoles"] = json!([]);
+    for_everyone["conditions"]["users"]["includeUsers"] = json!(["All"]);
+    let (evidence, _) = evaluated(&fetch_with(UNIT, vec![for_role, for_everyone]), &[PRIYA]).await;
+    assert_eq!(account(&evidence, PRIYA).enforcement, Enforcement::Enforced);
+
+    // A role scoped to one object is scoped too; an assignment that names no scope is no
+    // answer.
+    let object = "/0c5d3a1e-9b7f-4e2d-8a6c-1f3b5d7e9a20";
+    let (evidence, _) = evaluated(&fetch_with(object, vec![admin_policy()]), &[PRIYA]).await;
+    assert_eq!(account(&evidence, PRIYA).roles[0].scope, Scope::Object);
+    let mut fetch = fetch_with("/", vec![admin_policy()]);
+    let mut unscoped = assignment(PRIYA, "user", "Priya Shah", USER_ADMIN);
+    unscoped.as_object_mut().unwrap().remove("directoryScopeId");
+    fetch.set(collect::active_url(), Ok(json!({ "value": [unscoped] })));
+    let (_, check) = evaluated(&fetch, &[PRIYA]).await;
+    assert_eq!(check.outcome(), Outcome::InsufficientEvidence);
 }
