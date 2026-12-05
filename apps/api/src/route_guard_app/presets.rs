@@ -335,7 +335,7 @@ async fn a_contributor_sees_only_the_requests_and_tasks_assigned_to_them() {
         .as_array()
         .unwrap()
         .iter()
-        .map(|task| task["owner"]["memberId"].as_str().unwrap())
+        .map(|task| task["owner"]["id"].as_str().unwrap())
         .collect();
     assert_eq!(owners, ["cara"], "{tasks}");
     let (status, every) = call(&app, Method::GET, "/api/remediations", &manager, None).await;

@@ -247,7 +247,13 @@ async fn exception_readiness_shows_scoped_pinned_history_and_stable_pages() {
     assert_eq!(first["scope"], "open");
     assert_eq!(
         first["access"],
-        json!({"workspaceId":workspace,"memberId":"operator","role":"operator"})
+        serde_json::to_value(crate::access::Member::new(
+            &workspace,
+            "operator",
+            Role::Operator,
+            &crate::capabilities::UNCHANGED_INTERNAL_MEMBER
+        ))
+        .unwrap()
     );
     let rows = first["exceptions"].as_array().unwrap();
     assert_eq!(rows.len(), 30);

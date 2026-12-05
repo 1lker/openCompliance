@@ -177,11 +177,14 @@ struct MemberView<'a> {
     workspace_id: &'a str,
     member_id: &'a str,
     role: Role,
-    /// Empty for an external member.
+    /// Left out for an external member, who holds none.
     #[schema(required = false)]
+    #[serde(skip_serializing_if = "<[_]>::is_empty")]
     presets: &'a [Preset],
-    /// What the presets grant, each capability at its widest reach. Empty for an external member.
+    /// What the presets grant, each capability at its widest reach. Left out for an external
+    /// member.
     #[schema(required = false)]
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     capabilities: Vec<Grant>,
 }
 
