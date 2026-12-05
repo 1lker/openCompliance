@@ -88,7 +88,7 @@ async function expectNoViolations(page: Page, include: string) {
   expect(scan.violations.map(({ id }) => id)).toEqual([]);
 }
 
-test("an operator opens an item from a vendor finding and closes it with a note", async ({ page }) => {
+test("an operator opens an item from a vendor finding and closes it with a note", { tag: "@matrix" }, async ({ page }) => {
   let current: FindingRemediation | null = null;
   const writes: unknown[] = [];
   await routeVendor(page, operator, () => current);
@@ -157,7 +157,7 @@ test("an operator opens an item from a vendor finding and closes it with a note"
   await expect(finding.locator(":focus")).toContainText("Closed");
 });
 
-test("an operator gives an open item whose owner left a new owner, with severity and due date unchanged", async ({ page }) => {
+test("an operator gives an open item whose owner left a new owner, with severity and due date unchanged", { tag: "@matrix" }, async ({ page }) => {
   let current: FindingRemediation = ownerLeft;
   const writes: unknown[] = [];
   await routeVendor(page, operator, () => current);
@@ -227,7 +227,7 @@ test("a reviewer sees the owner by name and nothing about their membership", asy
   await expect(finding.getByText(/No longer an operator|Left the workspace/)).toHaveCount(0);
 });
 
-test("a link to a remediation item opens the vendor at that item", async ({ page }) => {
+test("a link to a remediation item opens the vendor at that item", { tag: "@matrix" }, async ({ page }) => {
   await routeVendor(page, operator, () => ownerLeft);
   await page.goto(`/?view=vendors&vendor=${vendor.id}&item=${opened.id}`);
   const finding = page.getByRole("group", { name: "No breach notice window in the contract" });

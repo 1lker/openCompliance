@@ -49,7 +49,7 @@ const run = {
   reason: null, checkIds: [evidenceId],
 };
 
-test("manages the schedule and pages one UTC run history page at a time", async ({ page }) => {
+test("manages the schedule and pages one UTC run history page at a time", { tag: "@matrix" }, async ({ page }) => {
   let configured = true;
   let schedule: { enabled: boolean; intervalHours: number; nextRunAt: string | null } | null = null;
   const updates: unknown[] = [];
@@ -148,7 +148,7 @@ test("manages the schedule and pages one UTC run history page at a time", async 
   ]);
 });
 
-test("keeps the schedule unavailable to reviewers and discards results from a switched workspace", async ({ page }) => {
+test("keeps the schedule unavailable to reviewers and discards results from a switched workspace", { tag: "@matrix" }, async ({ page }) => {
   let role: "reviewer" | "operator" = "reviewer";
   let active = scope;
   let scheduleRequests = 0;
@@ -254,7 +254,7 @@ test("shows how many selected repositories are complete from the schedule summar
   await expect(panel.getByText(/selected repositories complete/)).toHaveCount(0);
 });
 
-test("backfills an over-limit run only after confirmation and preserves the exact cutoff and checkpoint", async ({ page }) => {
+test("backfills an over-limit run only after confirmation and preserves the exact cutoff and checkpoint", { tag: "@matrix" }, async ({ page }) => {
   const backfillRunId = "9000";
   const from = "2026-11-24T01:13:14.123456Z";
   const until = "2026-11-24T09:37:12.765433Z";
@@ -322,7 +322,7 @@ test("backfills an over-limit run only after confirmation and preserves the exac
   expect(width.content).toBeLessThanOrEqual(width.available);
 });
 
-test("sends the selected run id and reports 409 backfill_scope_changed separately from checkpoint conflicts", async ({ page }) => {
+test("sends the selected run id and reports 409 backfill_scope_changed separately from checkpoint conflicts", { tag: "@matrix" }, async ({ page }) => {
   const firstFrom = "2026-11-24T01:00:00Z";
   const firstUntil = "2026-11-24T05:00:00Z";
   const secondFrom = "2026-11-24T05:00:00Z";
@@ -381,7 +381,7 @@ test("sends the selected run id and reports 409 backfill_scope_changed separatel
   expect(width.content).toBeLessThanOrEqual(width.available);
 });
 
-test("revalidates the session after stale operator 401 and 403 schedule or backfill failures so a replacement operator recovers", async ({ page }) => {
+test("revalidates the session after stale operator 401 and 403 schedule or backfill failures so a replacement operator recovers", { tag: "@matrix" }, async ({ page }) => {
   const from = "2026-11-24T01:00:00Z";
   const until = "2026-11-24T09:00:00Z";
   const cutoff = "2026-11-24T05:00:00Z";
@@ -517,7 +517,7 @@ test("shows sign-in or denied without looping when session revalidation confirms
   expect(scheduleGets).toBeLessThanOrEqual(2);
 });
 
-test("keeps overview mounted and shows panel alerts when schedule or backfill POST 403 confirms the same operator", async ({ page }) => {
+test("keeps overview mounted and shows panel alerts when schedule or backfill POST 403 confirms the same operator", { tag: "@matrix" }, async ({ page }) => {
   const from = "2026-11-24T01:00:00Z";
   const until = "2026-11-24T09:00:00Z";
   const cutoff = "2026-11-24T05:00:00Z";

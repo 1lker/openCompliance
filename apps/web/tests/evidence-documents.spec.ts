@@ -96,7 +96,7 @@ function documentApi(page: Page) {
   };
 }
 
-test("uploads a document, adds a version and keeps the first version downloadable with its hash", async ({ page }) => {
+test("uploads a document, adds a version and keeps the first version downloadable with its hash", { tag: "@matrix" }, async ({ page }) => {
   await sessions(page, operator);
   const api = documentApi(page);
   await api.install();

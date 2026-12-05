@@ -53,7 +53,7 @@ async function workspaceNavigation(page: Page) {
   return page.getByRole("navigation", { name: "Workspace navigation" });
 }
 
-test("browses controls by keyboard, shows inactive owners and retries older pages", async ({ page }) => {
+test("browses controls by keyboard, shows inactive owners and retries older pages", { tag: "@matrix" }, async ({ page }) => {
   await mockSession(page, () => operator);
   let firstPageUnavailable = true;
   let olderCalls = 0;
@@ -161,7 +161,7 @@ test("creates a definition with an active operator owner and retries the exact r
   await expect(page.getByRole("heading", { name: first.title, exact: true })).toBeFocused();
 });
 
-test("keeps Controls out of public, reviewer and tester navigation and never fetches their data", async ({ page }) => {
+test("keeps Controls out of public, reviewer and tester navigation and never fetches their data", { tag: "@matrix" }, async ({ page }) => {
   let access: WorkspaceAccess | undefined;
   await mockSession(page, () => access);
   let controlCalls = 0;

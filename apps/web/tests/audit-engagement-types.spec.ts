@@ -18,7 +18,7 @@ async function choose(page: Page, field: RegExp, option: RegExp) {
   if (await page.getByRole("listbox").isVisible()) await page.keyboard.press("Escape");
 }
 
-test("operator opens a SOC 2 Type 1 at an as-of date with its framework, scope, auditor firm and policy", async ({ page }) => {
+test("operator opens a SOC 2 Type 1 at an as-of date with its framework, scope, auditor firm and policy", { tag: "@matrix" }, async ({ page }) => {
   const world = northwindWorld();
   await mockOperatorWorld(page, world);
   await page.route("**/api/audit-engagements", async (route) => {
@@ -134,7 +134,7 @@ test("each register the drawer offers loads on its own: one that fails leaves th
   expect(scopeReads).toContain("12");
 });
 
-test("a reviewer sees a three-week March outage of a Type 2 period listed as a gap and cannot change the type", async ({ page }) => {
+test("a reviewer sees a three-week March outage of a Type 2 period listed as a gap and cannot change the type", { tag: "@matrix" }, async ({ page }) => {
   const [engagement] = reviewerEngagements(1);
   Object.assign(engagement!, {
     assuranceType: "soc2_type2", lifecycle: "fieldwork", periodFrom: "2026-01-01", periodUntil: "2026-07-01",
@@ -163,7 +163,7 @@ test("a reviewer sees a three-week March outage of a Type 2 period listed as a g
   await expectAccessible(page);
 });
 
-test("continuity names the connectors it does not check, and without GitHub offers to connect it", async ({ page }) => {
+test("continuity names the connectors it does not check, and without GitHub offers to connect it", { tag: "@matrix" }, async ({ page }) => {
   const world = northwindWorld();
   world.engagements[0] = { ...world.engagements[0]!, assuranceType: "soc2_type2", periodFrom: "2026-01-01", periodUntil: "2026-07-01", periodState: "ended" };
   await mockOperatorWorld(page, world);
@@ -179,7 +179,7 @@ test("continuity names the connectors it does not check, and without GitHub offe
   await expectAccessible(page);
 });
 
-test("the scope picker shows each entry's in-scope dates, and a refused entry is named with its dates", async ({ page }) => {
+test("the scope picker shows each entry's in-scope dates, and a refused entry is named with its dates", { tag: "@matrix" }, async ({ page }) => {
   const world = northwindWorld();
   await mockOperatorWorld(page, world);
   const posts: Record<string, unknown>[] = [];
@@ -225,7 +225,7 @@ test("the scope picker shows each entry's in-scope dates, and a refused entry is
   await expect(drawer).toBeVisible();
 });
 
-test("the engagement shows each scope entry's in-scope dates, and its audit team reads each change made during fieldwork", async ({ page }) => {
+test("the engagement shows each scope entry's in-scope dates, and its audit team reads each change made during fieldwork", { tag: "@matrix" }, async ({ page }) => {
   const [engagement] = reviewerEngagements(1);
   const ledger = { id: "11", kind: "system", name: "Ledger" };
   const payments = { id: "12", kind: "system", name: "Payments API" };

@@ -134,7 +134,7 @@ async function expectNextTabStopShowsRing(page: Page, title: Locator) {
 }
 
 for (const kind of kinds) {
-  test.describe(`a ${kind.name} record's title when it opens`, () => {
+  test.describe(`a ${kind.name} record's title when it opens`, { tag: "@matrix" }, () => {
     test.beforeEach(({ page }) => {
       const width = page.viewportSize()!.width;
       test.skip(kind.keepsFocusFrom !== undefined && width >= kind.keepsFocusFrom, `the ${kind.name} detail keeps focus on its opener at ${width} px`);
@@ -170,7 +170,7 @@ for (const kind of kinds) {
   });
 }
 
-test("a menu item, which holds tabindex -1 until an arrow key reaches it, keeps its ring", async ({ page }) => {
+test("a menu item, which holds tabindex -1 until an arrow key reaches it, keeps its ring", { tag: "@matrix" }, async ({ page }) => {
   const vendor = kinds[0]!;
   await vendor.setup(page);
   await page.goto(vendor.record);

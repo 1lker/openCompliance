@@ -85,7 +85,7 @@ async function expectAccessible(page: Page) {
   expect(results.violations.map(({ id }) => id)).toEqual([]);
 }
 
-test("shows each test's result per domain, with the record as read", async ({ page }) => {
+test("shows each test's result per domain, with the record as read", { tag: "@matrix" }, async ({ page }) => {
   await open(page, listed);
   const region = page.getByRole("region", { name: "northwind.example" });
   await expect(region).toContainText("Sends mail");
@@ -101,7 +101,7 @@ test("shows each test's result per domain, with the record as read", async ({ pa
   await expectAccessible(page);
 });
 
-test("opens a result to show where its records were read and how to fix it", async ({ page }) => {
+test("opens a result to show where its records were read and how to fix it", { tag: "@matrix" }, async ({ page }) => {
   await open(page, listed);
   await page.getByRole("button", { name: "DKIM key published" }).click();
   const drawer = page.getByRole("dialog", { name: "DKIM key published" });
@@ -111,7 +111,7 @@ test("opens a result to show where its records were read and how to fix it", asy
   await expectAccessible(page);
 });
 
-test("an empty list offers one action, Add domain, and lists the domain as entered", async ({ page }) => {
+test("an empty list offers one action, Add domain, and lists the domain as entered", { tag: "@matrix" }, async ({ page }) => {
   const writes: Array<{ method: string; path: string; body: unknown }> = [];
   await open(page, empty, writes);
   await expect(page.getByRole("heading", { name: "No email domains yet" })).toBeVisible();
@@ -167,7 +167,7 @@ test("starts no schedule until the operator enables it, and offers 24 hours", as
   expect(writes).toEqual([{ method: "PUT", path: "/api/email-domains/schedule", body: { intervalHours: 24 } }]);
 });
 
-test("asks for an international name in its xn-- form and refuses a name too long for its DMARC record", async ({ page }) => {
+test("asks for an international name in its xn-- form and refuses a name too long for its DMARC record", { tag: "@matrix" }, async ({ page }) => {
   const writes: Array<{ method: string; path: string; body: unknown }> = [];
   await open(page, empty, writes);
   await page.getByRole("button", { name: "Add domain" }).click();
@@ -225,7 +225,7 @@ test("reads a run in progress again at the connector screens' interval", async (
   await expect.poll(() => reads.length).toBe(before + 1);
 });
 
-test("reads in the dark appearance", async ({ page }) => {
+test("reads in the dark appearance", { tag: "@matrix" }, async ({ page }) => {
   await page.addInitScript(() => {
     window.localStorage.setItem("open-compliance.appearance", JSON.stringify({ mode: "dark", accent: "monochrome" }));
   });

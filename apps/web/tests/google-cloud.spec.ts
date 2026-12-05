@@ -109,7 +109,7 @@ async function open(page: Page, connection: Connection) {
 }
 
 test.describe("Google Cloud connection", () => {
-  test("shows each test's result per project, with Run now in the page header", async ({ page }) => {
+  test("shows each test's result per project, with Run now in the page header", { tag: "@matrix" }, async ({ page }) => {
     const reads = await open(page, connected);
     await expect(page.getByRole("heading", { name: "Northwind production", level: 3 })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Northwind data platform", level: 3 })).toBeVisible();

@@ -29,7 +29,7 @@ function operatorCode(member: string): string {
   return issued;
 }
 
-test("reads the bundled synthetic approval outcomes and exact evidence", async ({ page }, info) => {
+test("reads the bundled synthetic approval outcomes and exact evidence", { tag: "@matrix" }, async ({ page }, info) => {
   await page.goto("/?view=evidence");
   await expect(page.getByRole("heading", { name: "Sign in to view evidence" })).toBeVisible();
   await expect(page.getByRole("table", { name: "Checks", exact: true })).toHaveCount(0);
@@ -101,7 +101,7 @@ test("reads the bundled synthetic approval outcomes and exact evidence", async (
   expect(archive.subarray(257, 262).toString()).toBe("ustar");
 });
 
-test("enters every example role from the browser and records each switch", async ({ page }) => {
+test("enters every example role from the browser and records each switch", { tag: "@matrix" }, async ({ page }) => {
   const compact = (page.viewportSize()?.width ?? 1440) < 1024;
   // Every role has the same shell: the rail, or below 1024 px the drawer, holds its views and the account area.
   const navigation = async () => {

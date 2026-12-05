@@ -4,7 +4,7 @@ import { expectChangedAsksFirst, expectUntouchedClosesAtOnce } from "./support/d
 import { control, evidenceItems, itemHistory, mockEvidenceItems, offeredChange, openControl, operator, type Write } from "./support/evidenceItems";
 import { person } from "./support/people";
 
-test("an adopted control lists each evidence item with its type, cadence, providing role and state", async ({ page }) => {
+test("an adopted control lists each evidence item with its type, cadence, providing role and state", { tag: "@matrix" }, async ({ page }) => {
   await mockEvidenceItems(page);
   const section = await openControl(page);
   const row = (name: string) => section.getByRole("listitem").filter({ hasText: name });
@@ -269,7 +269,7 @@ test("a retirement that fails is reported inside the confirmation, which stays o
   await expect(page.getByLabel("Notifications").getByText(/The item changed since you opened it/)).toHaveCount(0);
 });
 
-test("the history of an item is a list without a frame, and shows no earlier answer after the item changed", async ({ page }) => {
+test("the history of an item is a list without a frame, and shows no earlier answer after the item changed", { tag: "@matrix" }, async ({ page }) => {
   const writes: Write[] = [];
   await mockEvidenceItems(page, writes, { historyDelay: 1500 });
   const section = await openControl(page);
@@ -396,7 +396,7 @@ test("a history with a person without a name is refused instead of shown", async
 /** The fill of a button, which tells a primary action from a secondary or a ghost one without reading its label. */
 const fillOf = (button: Locator) => button.evaluate((element) => getComputedStyle(element).backgroundColor);
 
-test("marking an item not applicable asks its one required question with one primary action, and a failure shows above the field", async ({ page }) => {
+test("marking an item not applicable asks its one required question with one primary action, and a failure shows above the field", { tag: "@matrix" }, async ({ page }) => {
   await mockEvidenceItems(page, [], { fail: ({ body }) => body.status === "not_applicable" ? { status: 409, error: "revision_changed" } : undefined });
   const section = await openControl(page);
   const secondaryFill = await fillOf(section.getByRole("button", { name: "Add item" }));
@@ -418,7 +418,7 @@ test("marking an item not applicable asks its one required question with one pri
   expect((await failure.boundingBox())!.y).toBeLessThan((await reason.boundingBox())!.y);
 });
 
-test("the revisions in an item's history start at the left edge of the drawer's title", async ({ page }) => {
+test("the revisions in an item's history start at the left edge of the drawer's title", { tag: "@matrix" }, async ({ page }) => {
   await mockEvidenceItems(page);
   const section = await openControl(page);
   const name = evidenceItems[4].name;
@@ -434,7 +434,7 @@ test("the revisions in an item's history start at the left edge of the drawer's 
   expect(first.x).toBeCloseTo(title.x, 0);
 });
 
-test("a person and a date that wrap at 360 px stay closer to each other than to the line next to them", async ({ page }) => {
+test("a person and a date that wrap at 360 px stay closer to each other than to the line next to them", { tag: "@matrix" }, async ({ page }) => {
   test.skip((page.viewportSize()?.width ?? 0) > 400, "The two parts share a line above 360 px");
   const reviser = person("alexandra-montgomery", "Alexandra Montgomery-Okafor");
   await mockEvidenceItems(page, [], { revisions: itemHistory.map((revision) => ({ ...revision, revisedBy: reviser })) });
@@ -473,7 +473,7 @@ const spacingHeights = (page: Page) => page.evaluate(() => {
   return [...heights];
 });
 
-test("the loading states of the items and of an item's history are skeletons sized in spacing tokens", async ({ page }) => {
+test("the loading states of the items and of an item's history are skeletons sized in spacing tokens", { tag: "@matrix" }, async ({ page }) => {
   let release!: () => void;
   const gate = new Promise<void>((resolve) => { release = resolve; });
   await mockEvidenceItems(page);

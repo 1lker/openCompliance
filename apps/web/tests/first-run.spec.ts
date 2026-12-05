@@ -125,7 +125,7 @@ function clicker() {
   return { counter, click: async (target: Locator) => { counter.clicks += 1; await target.click(); } };
 }
 
-test("an empty Controls page leads to owned starter controls without visiting Frameworks", async ({ page }) => {
+test("an empty Controls page leads to owned starter controls without visiting Frameworks", { tag: "@matrix" }, async ({ page }) => {
   const state = await mockWorkspace(page);
   const { counter, click } = clicker();
   await page.goto("/controls");
@@ -268,7 +268,7 @@ test("Add starter controls on Frameworks and on a framework's requirements opens
   await expect(drawer.getByRole("checkbox", { name: "ISO/IEC 27001" })).not.toBeChecked();
 });
 
-test("the flow fits the screen with its footer reachable at every step", async ({ page }) => {
+test("the flow fits the screen with its footer reachable at every step", { tag: "@matrix" }, async ({ page }) => {
   await mockWorkspace(page, ["aicpa-soc2-security"]);
   await page.goto("/controls?starter=frameworks");
   const drawer = drawerOf(page);
