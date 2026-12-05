@@ -2451,6 +2451,9 @@ test("the failed run's own sentence in the timeline is body text, larger than it
   expect(await fontSize(sentence)).toBeGreaterThan(await fontSize(failed.locator(".remediation-time").first()));
 });
 
+/** DESIGN.md 4.8: below 640 px (40rem) the actions of a card fill its width. */
+const narrowBelow = 640;
+
 test("on Overview an open task's action comes after its facts, and fills the row on a narrow screen", async ({ page }) => {
   const owner = named("operator-2");
   await routeOperatorRemediation(page, [{
@@ -2472,7 +2475,7 @@ test("on Overview an open task's action comes after its facts, and fills the row
     return element.getBoundingClientRect().width - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
   });
   expect(action.y).toBeGreaterThanOrEqual(lastFact.y + lastFact.height);
-  if ((page.viewportSize()?.width ?? 1440) < 768) expect(Math.abs(action.width - content)).toBeLessThanOrEqual(1);
+  if ((page.viewportSize()?.width ?? 1440) < narrowBelow) expect(Math.abs(action.width - content)).toBeLessThanOrEqual(1);
   else expect(action.width).toBeLessThan(content);
 });
 
@@ -2500,6 +2503,63 @@ test("a card action fills the card below 640 px and keeps its size above it, eve
   const narrow = await ownership(360);
   expect(narrow.action.y).toBeGreaterThanOrEqual(narrow.heading.y + narrow.heading.height);
   expect(narrow.action.width).toBeGreaterThan(narrow.heading.width);
+});
+
+test("the first assignment's action keeps its size above 640 px and fills the card below it", async ({ page }) => {
+  await routeOperatorRemediation(page, []);
+  const firstAssignment = (width: number) => page.setViewportSize({ width, height: 900 }).then(async () => {
+    await page.goto(`/?view=evidence&check=${failedCheckId}`);
+    const card = page.getByRole("region", { name: "Remediation", exact: true }).locator(".remediation-card", {
+      has: page.getByRole("heading", { name: "Ownership", exact: true }),
+    });
+    const action = card.getByRole("button", { name: "Assign owner", exact: true });
+    await expect(action).toBeVisible();
+    return { action: await boxOf(action), form: await boxOf(card.getByRole("form", { name: "Remediation ownership" })) };
+  });
+
+  // The card is narrower than 30rem on a wide screen, and the action is still its own size, not the card's.
+  const wide = await firstAssignment(1024);
+  expect(wide.action.width).toBeLessThan(wide.form.width / 2);
+
+  const narrow = await firstAssignment(360);
+  expect(Math.abs(narrow.action.width - narrow.form.width)).toBeLessThanOrEqual(1);
+});
+
+test("the later passing check in a timeline entry is drawn at the size of the supporting line it belongs to", async ({ page }) => {
+  const marco = person("operator-2", "Marco Alvarez", true);
+  const timeline = await openTimeline(page, [selfAssignedAndVerifiedTask("129", marco)]);
+  const line = timeline.locator(".remediation-time").filter({ hasText: "Later passing check" });
+  const link = line.getByRole("link", { name: "Later passing check", exact: true });
+  await expect(link).toBeVisible();
+  const fontSize = (locator: Locator) => locator.evaluate((element) => parseFloat(getComputedStyle(element).fontSize));
+  expect(await fontSize(link)).toBe(await fontSize(line));
+});
+
+test("on Overview an open task's action is a secondary button, drawn as the region's own secondary actions are", async ({ page }) => {
+  const owner = named("operator-2");
+  await routeOperatorRemediation(page, [{
+    ...unownedTask("130", [{
+      kind: "assigned", taskId: "130", actorMemberId: "operator-1", actor: named("operator-1"),
+      ownerMemberId: owner.id, owner, proofRunId: null, proofCheckId: null, recordedAt: "2026-11-25T02:15:00Z",
+    }]),
+    ownerMemberId: owner.id, owner,
+  }]);
+
+  await page.goto("/");
+  const section = page.getByRole("region", { name: "GitHub remediations", exact: true });
+  const rowAction = section.locator(".remediation-card").filter({ hasText: "Task 130" })
+    .getByRole("button", { name: "Verify with passing run" });
+  const regionAction = section.getByRole("button", { name: "Refresh", exact: true });
+  await expect(rowAction).toBeEnabled();
+  await expect(regionAction).toBeEnabled();
+  // A secondary button has a fill of its own; a ghost button has none.
+  const paint = (button: Locator) => button.evaluate((element) => {
+    const style = getComputedStyle(element);
+    return { backgroundColor: style.backgroundColor, boxShadow: style.boxShadow };
+  });
+  const secondary = await paint(regionAction);
+  expect(secondary.backgroundColor).not.toBe("rgba(0, 0, 0, 0)");
+  expect(await paint(rowAction)).toEqual(secondary);
 });
 
 test("the owner dialog asks for one field and marks nothing as required", async ({ page }) => {
