@@ -345,3 +345,136 @@ test("a history with a person without a name is refused instead of shown", async
   await page.getByRole("menuitem", { name: "View history" }).click();
   await expect(page.getByRole("dialog", { name: "Item history" }).getByText("Could not load the history.")).toBeVisible({ timeout: 20_000 });
 });
+
+/** The fill of a button, which tells a primary action from a secondary or a ghost one without reading its label. */
+const fillOf = (button: Locator) => button.evaluate((element) => getComputedStyle(element).backgroundColor);
+
+test("marking an item not applicable asks its one required question with one primary action, and a failure shows above the field", async ({ page }) => {
+  await mockEvidenceItems(page, [], { fail: ({ body }) => body.status === "not_applicable" ? { status: 409, error: "revision_changed" } : undefined });
+  const section = await openControl(page);
+  const secondaryFill = await fillOf(section.getByRole("button", { name: "Add item" }));
+  await section.getByRole("button", { name: `More actions for ${evidenceItems[2].name}` }).click();
+  await page.getByRole("menuitem", { name: "Mark not applicable" }).click();
+  const dialog = page.getByRole("dialog", { name: "Mark not applicable" });
+  const reason = dialog.getByRole("textbox", { name: "Reason" });
+  await reason.fill("Reviews have removed nothing this year.");
+
+  // The one field is required, so it carries no mark: only optional fields do.
+  await expect(dialog.getByText("Required")).toHaveCount(0);
+  const submit = dialog.getByRole("button", { name: "Mark not applicable" });
+  expect(await fillOf(submit)).not.toBe(secondaryFill);
+  expect(await fillOf(submit)).not.toBe(await fillOf(dialog.getByRole("button", { name: "Cancel" })));
+
+  await submit.click();
+  const failure = dialog.getByRole("alert");
+  await expect(failure).toBeVisible();
+  expect((await failure.boundingBox())!.y).toBeLessThan((await reason.boundingBox())!.y);
+});
+
+test("the revisions in an item's history start at the left edge of the drawer's title", async ({ page }) => {
+  await mockEvidenceItems(page);
+  const section = await openControl(page);
+  const name = evidenceItems[4].name;
+  await section.getByRole("button", { name: `More actions for ${name}` }).click();
+  await page.getByRole("menuitem", { name: "View history" }).click();
+  const drawer = page.getByRole("dialog", { name: "Item history" });
+  const entry = drawer.getByRole("list", { name: `History of ${name}` }).getByRole("listitem").first();
+  await expect(entry).toBeVisible();
+  // The drawer slides in; measure once it has stopped.
+  await drawer.evaluate((element) => Promise.all(element.getAnimations({ subtree: true }).map((animation) => animation.finished.catch(() => undefined))));
+  const title = (await drawer.getByRole("heading", { name: "Item history" }).boundingBox())!;
+  const first = (await entry.getByText(name, { exact: true }).boundingBox())!;
+  expect(first.x).toBeCloseTo(title.x, 0);
+});
+
+test("a person and a date that wrap at 360 px stay closer to each other than to the line next to them", async ({ page }) => {
+  test.skip((page.viewportSize()?.width ?? 0) > 400, "The two parts share a line above 360 px");
+  await mockEvidenceItems(page);
+  const section = await openControl(page);
+  const name = evidenceItems[4].name;
+  const row = section.getByRole("listitem").filter({ hasText: name });
+  const gap = async (above: Locator, below: Locator) => (await below.boundingBox())!.y - (await above.boundingBox())!.y - (await above.boundingBox())!.height;
+
+  const reason = row.getByText(/^Reason:/);
+  const person = row.getByText("Daniel Okafor", { exact: true });
+  const marked = row.getByText(/^Marked not applicable/);
+  await marked.scrollIntoViewIfNeeded();
+  expect((await marked.boundingBox())!.y).toBeGreaterThan((await person.boundingBox())!.y);
+  expect(await gap(person, marked)).toBeLessThan(await gap(reason, person));
+
+  await row.getByRole("button", { name: `More actions for ${name}` }).click();
+  await page.getByRole("menuitem", { name: "View history" }).click();
+  const entry = page.getByRole("dialog", { name: "Item history" }).getByRole("listitem").first();
+  const revisionPerson = entry.getByText("Daniel Okafor", { exact: true });
+  const revisionDate = entry.getByText(/Revision 2$/);
+  await expect(revisionDate).toBeVisible();
+  expect((await revisionDate.boundingBox())!.y).toBeGreaterThan((await revisionPerson.boundingBox())!.y);
+  expect(await gap(revisionPerson, revisionDate)).toBeLessThan(await gap(revisionDate, entry.getByText(/^Reason:/)));
+});
+
+/** The heights, in pixels, that the theme's spacing tokens resolve to. */
+const spacingHeights = (page: Page) => page.evaluate(() => {
+  const probe = document.createElement("div");
+  document.body.append(probe);
+  const heights = new Set<string>();
+  for (const step of ["0-5", "1", "1-5", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12"]) {
+    probe.style.height = `var(--spacing-${step})`;
+    heights.add(getComputedStyle(probe).height);
+  }
+  probe.remove();
+  return [...heights];
+});
+
+test("the loading states of the items and of an item's history are skeletons sized in spacing tokens", async ({ page }) => {
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  await mockEvidenceItems(page);
+  await page.route("**/api/controls/12/evidence-items", async (route) => {
+    if (route.request().method() === "GET") await gate;
+    await route.fallback();
+  });
+  await page.goto("/?view=controls");
+  await page.getByRole("button", { name: control.title, exact: true }).click();
+  const section = page.getByRole("region", { name: "Evidence items", exact: true });
+  const bars = section.locator('[aria-busy="true"] [aria-hidden="true"]');
+  await expect(bars.first()).toBeVisible();
+  const tokens = await spacingHeights(page);
+  const heights = await bars.evaluateAll((elements) => elements.map((element) => getComputedStyle(element).height));
+  expect(heights.length).toBeGreaterThan(0);
+  for (const height of heights) expect(tokens).toContain(height);
+  release();
+
+  await expect(section.getByRole("listitem").first()).toBeVisible();
+  let releaseHistory!: () => void;
+  const historyGate = new Promise<void>((resolve) => { releaseHistory = resolve; });
+  await page.route("**/api/controls/12/evidence-items/*/revisions*", async (route) => {
+    if (route.request().method() === "GET") await historyGate;
+    await route.fallback();
+  });
+  await section.getByRole("button", { name: `More actions for ${evidenceItems[4].name}` }).click();
+  await page.getByRole("menuitem", { name: "View history" }).click();
+  const historyBars = page.getByRole("dialog", { name: "Item history" }).locator('[aria-busy="true"] [aria-hidden="true"]');
+  await expect(historyBars.first()).toBeVisible();
+  const historyHeights = await historyBars.evaluateAll((elements) => elements.map((element) => getComputedStyle(element).height));
+  expect(historyHeights.length).toBeGreaterThan(0);
+  for (const height of historyHeights) expect(tokens).toContain(height);
+  releaseHistory();
+});
+
+test("retiring a shipped item reads the library offer again, so an offer for that item is withdrawn", async ({ page }) => {
+  const shipped = evidenceItems[0];
+  const changed = {
+    ...offeredChange, change: "changed" as const, libraryItemId: shipped.libraryItemId, itemId: shipped.id, adopted: offeredChange.shipped,
+    shipped: { ...offeredChange.shipped, type: "recurring" as const, cadence: "periodic" as const, interval: "quarterly" as const },
+  };
+  const state = await mockEvidenceItems(page, [], { offered: [[changed], []] });
+  const section = await openControl(page);
+  await expect(section.getByRole("button", { name: "Review items" })).toBeVisible();
+  expect(state.libraryReads).toBe(1);
+
+  await section.getByRole("button", { name: `More actions for ${shipped.name}` }).click();
+  await page.getByRole("menuitem", { name: "Retire" }).click();
+  await page.getByRole("alertdialog", { name: `Retire ${shipped.name}?` }).getByRole("button", { name: "Retire" }).click();
+  await expect(section.getByRole("button", { name: "Review items" })).toHaveCount(0);
+  expect(state.libraryReads).toBe(2);
+});
