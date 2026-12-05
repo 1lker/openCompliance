@@ -21,7 +21,6 @@ import { isEvidenceDocumentsRoute } from "./evidence-documents/route";
 import { EvidenceExportAction, WorkspaceSignOut } from "./EvidenceAccess";
 import { isFocusedExceptionRoute } from "./evidence/exceptionRoute";
 import { ADD_MEMBER_BUTTON_ID } from "./members/MembersView";
-import { CONNECTORS_DESCRIPTION, VALIDATE_CONNECTORS_BUTTON_ID } from "./connectors/ConnectorInventory";
 import ExampleRoleMenu from "./example-roles/ExampleRoleMenu";
 import ExampleRoleNotice from "./example-roles/ExampleRoleNotice";
 import { MY_WORK_DESCRIPTION } from "./my-work/MyWork";
@@ -102,7 +101,6 @@ function WorkspaceApp({
     if (view !== "engagements") setEngagementCreateRequested(false);
   }, [view]);
   const [starterRequest, setStarterRequest] = useState(0);
-  const [connectorValidateRequest, setConnectorValidateRequest] = useState(0);
   const roleSwitch = (layout: "rail" | "collapsed" | "topbar") => access && <ExampleRoleMenu access={access} layout={layout} />;
   const [googleHeaderAction, setGoogleHeaderAction] = useState<ReactNode>(null);
   const [googleCloudHeaderAction, setGoogleCloudHeaderAction] = useState<ReactNode>(null);
@@ -126,7 +124,6 @@ function WorkspaceApp({
     engagementCreateRequested,
     onEngagementCreateHandled,
     starterRequest,
-    connectorValidateRequest,
     setupCheck,
     notifications,
     onGoogleHeaderAction: setGoogleHeaderAction,
@@ -264,9 +261,6 @@ function WorkspaceApp({
         ) : access?.role === "operator" && view === "engagements" && !roleRestricted && !verifyingNavigation ? (
           <Button id={CREATE_ENGAGEMENT_BUTTON_ID} label="Create engagement" variant="primary"
             onClick={() => setEngagementCreateRequested(true)} />
-        ) : access?.role === "operator" && view === "connectors" && !roleRestricted && !verifyingNavigation ? (
-          <Button id={VALIDATE_CONNECTORS_BUTTON_ID} label="Validate GitHub" variant="primary"
-            onClick={() => setConnectorValidateRequest((count) => count + 1)} />
         ) : access?.role === "operator" && view === "notifications" && !verifyingNavigation && !roleRestricted ? (
           <NotificationsAction controller={notifications} />
         ) : access?.role === "operator" && view === "setup-check" && !verifyingNavigation && !roleRestricted ? (

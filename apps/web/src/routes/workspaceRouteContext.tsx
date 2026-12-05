@@ -33,7 +33,6 @@ export type ShellActions = {
   engagementCreateRequested: boolean;
   onEngagementCreateHandled: () => void;
   starterRequest: number;
-  connectorValidateRequest: number;
   setupCheck: ReturnType<typeof useSetupCheck>;
   notifications: NotificationsController;
   onGoogleHeaderAction: (action: ReactNode) => void;

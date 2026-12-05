@@ -89,12 +89,14 @@ export function isRoleRestricted(
   if (access.role === "participant") return view !== "assigned-policies" || access.workspaceId === "demo";
   if (view === "assigned-policies") return true;
   if (view === "google-workspace") return access.role !== "operator";
+  // The public demo lists the connectors too, none of them enabled, so each connector's page has a way in.
+  if (view === "connectors") return access.role !== "operator";
   if (view === "google-cloud") return access.role !== "operator" || access.workspaceId === "demo";
   if (view === "slack") return access.role !== "operator" || access.workspaceId === "demo";
   if (view === "vendors") return access.workspaceId === "demo" || (access.role !== "operator" && access.role !== "reviewer");
   if (view === "tests") return (access.role !== "operator" && access.role !== "reviewer") || access.workspaceId === "demo";
   return (
-    ((view === "controls" || view === "activity" || view === "members" || view === "program-scope" || view === "risk-register" || view === "applicability-statements" || view === "policies" || view === "frameworks" || view === "setup-check" || view === "connectors" || view === "connector-coverage" || view === "email-domains" || view === "notifications" || view === "azure" || view === "aws")
+    ((view === "controls" || view === "activity" || view === "members" || view === "program-scope" || view === "risk-register" || view === "applicability-statements" || view === "policies" || view === "frameworks" || view === "setup-check" || view === "connector-coverage" || view === "email-domains" || view === "notifications" || view === "azure" || view === "aws")
       && (access.role !== "operator" || access.workspaceId === "demo"))
     || (access.role === "tester"
       && (view === "overview" || view === "evidence" || view === "engagements" || view === "github"))
