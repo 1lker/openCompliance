@@ -370,7 +370,7 @@ States the inventory found in code but the sheet did not capture:
 - `Card` is only for discrete, independent items laid out as a set (the connector cards on Connections). Never as a page region, never nested, never inside a `Section`, never with a colour variant.
 - `muted` is not used. Attention is a `Banner`'s job.
 - Inside a drawer, peek or dialog there are no frames at all.
-- The header strip is the one frame at the top of a record page: a `Section` holding a horizontal `MetadataList` of at most five facts.
+- The header strip is the one frame at the top of a record page: a `Panel` holding a horizontal `MetadataList` of at most five facts. Inside a peek, a drawer or a split's detail pane the same strip draws no frame.
 - Module CSS never sets `border`, `border-radius`, `background` or `box-shadow`. The 37 frame rules and the `--oc-card-bg`, `--oc-subtle-bg`, `--oc-card-shadow` and `--auditor-surface-*` aliases are deleted.
 
 ### 4.2 Headings
@@ -548,9 +548,11 @@ Existing and kept as they are: `format.ts`, `DateText`, `DateField`, `Identifier
 | `overlay/ReasonDialog` | `Dialog purpose="form"`, `Layout`, `TextArea`, `Banner` | as above plus `reasonLabel` | `RetireScopeDialog` shape |
 | `register/RegisterTable` | `Table`, `Link`, `Pagination`, `EmptyState`, `Skeleton` | `rows`, `columns` (presets), `titleHref`, `currentId`, `rowMenu?`, `hasMore`, `getPageHref`, `emptyState`, `selection?` | Each module's table, title-button CSS, scroll wrappers |
 | `register/FilterBar` | `TextInput`, `MultiSelector`, `SegmentedControl`, `Text` | `search`, `facets`, `mode?`, `countText` | Per-module filter rows |
-| `record/RecordFacts` | `Section`, `MetadataList` horizontal | `facts` (max 5) | Six header-strip frames |
+| `record/RecordFacts` | `Panel`, `MetadataList` horizontal | `facts` (max 5), `framed?` (off inside a peek, drawer or split pane) | Six header-strip frames |
 | `record/RecordTabs` | `TabList role="tablist"`, `Tab` with `panelId` | `tabs`, `value` (from the URL) | "View …" toggles, button tabs |
 | `record/SplitView` | `Layout`, `LayoutPanel` | `list`, `detail`, `listLabel` | Remaining split CSS |
+| `record/TimelineEntry` | `HStack`, `Text`, `Person`, `DateText`, `Collapsible`, the status kit | `title` (the title, or the outcome with its status mark), `meta` (one supporting line: who, then when, then at most one more fact), `children?` (the body), `changes?` (the changed fields, the rest behind `Show full revision`), `items?` (nested rows, `NestedWorkItemRow`) | Each list's own entry markup: revision history, observations, follow-ups, report history, reviewer feedback. Activity is a `Table` (pattern 17) |
+| `record/NestedWorkItemRow` | `HStack`, `Link`, `Person`, `DueText`, `MoreMenu`, the status kit | The item's name, a link that opens its peek; its state (dot plus text); `Person` with its relationship label; `DueText`; a row `MoreMenu` for its actions, where a missing fact (`Assign owner`) may be a visible step. The indent is one spacing token, set once in the wrapper; no screen sets its own. At 360 px the row stacks: state, then the person, then the due text, and the `MoreMenu` stays at the end of the first line | Each screen's own indented row |
 | `pickers/PersonPicker` | `Typeahead` (`searchSource`, `hasEntriesOnFocus`), `Person` | `label`, `value`, `onChange`, `eligible?`, `status?` | `AssignmentMemberSelector` (13 sites) |
 | `pickers/PeoplePicker` | `Tokenizer`, `Person` | as above, many | One-at-a-time acknowledgement assignment |
 | `pickers/RecordSelect` | `Typeahead` | `kind`, `value`, `onChange` | `Selector` over unbounded lists |
