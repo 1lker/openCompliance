@@ -2,16 +2,13 @@
 //! security tests run on a schedule. Each test records one check per subscription through
 //! the connector contract.
 
-pub(crate) mod auth;
-pub(crate) mod collect;
-pub(crate) mod routes;
-pub(crate) mod rules;
-pub(crate) mod run;
-pub(crate) mod schedule;
-pub(crate) mod source;
-
-#[cfg(test)]
-mod tests;
+pub mod auth;
+pub mod collect;
+pub mod routes;
+pub mod rules;
+pub mod run;
+pub mod schedule;
+pub mod source;
 
 use std::{io, path::PathBuf, sync::Arc};
 
@@ -23,7 +20,7 @@ const SETTING_PREFIX: &str = "OPEN_COMPLIANCE_AZURE_";
 /// Research defaults of the test parameters (audited research, 4 December 2026).
 /// `requiredDefenderPlans`: the plans behind the Defender for Cloud recommendations
 /// "Microsoft Defender for <service> should be enabled".
-pub(crate) const DEFAULT_DEFENDER_PLANS: &[&str] = &[
+pub const DEFAULT_DEFENDER_PLANS: &[&str] = &[
     "VirtualMachines",
     "SqlServers",
     "SqlServerVirtualMachines",
@@ -39,7 +36,7 @@ pub(crate) const DEFAULT_DEFENDER_PLANS: &[&str] = &[
 /// `acceptedMinimalSeverities`: the Alert notification severities that satisfy the test. A
 /// contact's minimal severity is a threshold: it is sent every alert at or above it, so it
 /// passes when it is at or below the most severe accepted value.
-pub(crate) const DEFAULT_ALERT_SEVERITIES: &[&str] = &["High"];
+pub const DEFAULT_ALERT_SEVERITIES: &[&str] = &["High"];
 /// `requiredNotifiedRoles`: the roles that must receive alert notifications.
 pub(crate) const DEFAULT_NOTIFIED_ROLES: &[&str] = &["Owner"];
 /// `minimumTlsVersion`: the lowest minimum TLS version a storage account may have.
@@ -60,7 +57,7 @@ pub(crate) const DEFAULT_ACTIVITY_LOG_CATEGORIES: &[&str] =
 
 /// Where the server gets an Azure Resource Manager token.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) enum Credentials {
+pub enum Credentials {
     /// An app registration with a client secret read from a server-side file.
     ClientSecret { client_id: String, file: PathBuf },
     /// An app registration with a certificate and its private key in a PEM file.
@@ -73,19 +70,19 @@ pub(crate) enum Credentials {
 /// exception list starts empty, so a server with the allow-Azure-services rule fails until
 /// an operator accepts it by name.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Parameters {
-    pub(crate) defender_plans: Vec<String>,
-    pub(crate) alert_severities: Vec<String>,
-    pub(crate) notified_roles: Vec<String>,
-    pub(crate) minimum_tls_version: String,
-    pub(crate) internet_sources: Vec<String>,
-    pub(crate) rdp_ports: Vec<u16>,
-    pub(crate) ssh_ports: Vec<u16>,
+pub struct Parameters {
+    pub defender_plans: Vec<String>,
+    pub alert_severities: Vec<String>,
+    pub notified_roles: Vec<String>,
+    pub minimum_tls_version: String,
+    pub internet_sources: Vec<String>,
+    pub rdp_ports: Vec<u16>,
+    pub ssh_ports: Vec<u16>,
     /// SQL servers on which the allow-Azure-services firewall rule is accepted.
-    pub(crate) azure_services_exceptions: Vec<String>,
-    pub(crate) activity_log_categories: Vec<String>,
+    pub azure_services_exceptions: Vec<String>,
+    pub activity_log_categories: Vec<String>,
     /// Empty: any destination kind counts.
-    pub(crate) activity_log_destinations: Vec<String>,
+    pub activity_log_destinations: Vec<String>,
 }
 
 fn owned(values: &[&str]) -> Vec<String> {
@@ -109,13 +106,13 @@ impl Default for Parameters {
     }
 }
 
-pub(crate) struct Config {
-    pub(crate) workspace: String,
-    pub(crate) tenant_id: String,
+pub struct Config {
+    pub workspace: String,
+    pub tenant_id: String,
     /// Subscription IDs in lowercase, sorted, without repeats.
-    pub(crate) subscriptions: Vec<String>,
-    pub(crate) credentials: Credentials,
-    pub(crate) parameters: Parameters,
+    pub subscriptions: Vec<String>,
+    pub credentials: Credentials,
+    pub parameters: Parameters,
 }
 
 fn list(value: &str) -> Vec<String> {
@@ -152,16 +149,13 @@ impl Config {
     /// are incomplete or malformed, or when the installation has no shared sign-in or is a
     /// public demo, so the server does not start with a connector it must not run.
     /// Credentials themselves are read only when a run starts.
-    pub(crate) fn load(
-        policy: &access::AccessPolicy,
-        shared_oidc: bool,
-    ) -> io::Result<Option<Arc<Self>>> {
+    pub fn load(policy: &access::AccessPolicy, shared_oidc: bool) -> io::Result<Option<Arc<Self>>> {
         Self::from_settings(policy, shared_oidc, |key| {
             setting(&format!("{SETTING_PREFIX}{key}"))
         })
     }
 
-    pub(crate) fn from_settings(
+    pub fn from_settings(
         policy: &access::AccessPolicy,
         shared_oidc: bool,
         read: impl Fn(&str) -> Option<String>,

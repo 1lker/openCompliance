@@ -20,18 +20,18 @@ use crate::connector_contract::{
 
 /// How the run ended, for the run record and health.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub(crate) struct Summary {
+pub struct Summary {
     pub(crate) subscriptions: usize,
     /// The first coverage gap seen, if any.
     pub(crate) gap: Option<CoverageReason>,
     /// Whether Azure refused the credential before anything was read.
-    pub(crate) refused: bool,
+    pub refused: bool,
     /// Whether the connector was disconnected during the run, so nothing was stored.
-    pub(crate) disconnected: bool,
+    pub disconnected: bool,
 }
 
 impl Summary {
-    pub(crate) fn complete(&self) -> bool {
+    pub fn complete(&self) -> bool {
         self.gap.is_none() && !self.refused && !self.disconnected
     }
 
@@ -57,7 +57,7 @@ impl Summary {
 
 /// Why a run stopped without recording how it ended.
 #[derive(Debug)]
-pub(crate) enum RunError {
+pub enum RunError {
     /// The run was closed as incomplete while it read, because its lease ran out. It records
     /// nothing: the run that replaced it owns the results.
     Closed,
@@ -73,16 +73,16 @@ impl From<sqlx::Error> for RunError {
 /// A run's hold on its record: the run renews its lease after each subscription it reads, for
 /// as long as the connector is connected and unchanged since its claim.
 #[derive(Clone, Copy)]
-pub(crate) struct Lease<'a> {
-    pub(crate) pool: &'a PgPool,
-    pub(crate) claim: &'a Claim,
+pub struct Lease<'a> {
+    pub pool: &'a PgPool,
+    pub claim: &'a Claim,
 }
 
 /// Every check of one run, before it is stored. With a lease, the run renews it after each
 /// subscription and stops once the run was closed. When the connector was disconnected during
 /// the run, it reads no further subscription and returns what it read; the run then records as
 /// disconnected and stores none of it.
-pub(crate) async fn collect(
+pub async fn collect(
     fetch: &impl Fetch,
     config: &Config,
     lease: Option<Lease<'_>>,
@@ -110,7 +110,7 @@ pub(crate) async fn collect(
 
 /// The checks of a run whose token could not be had: every test of every subscription is
 /// insufficient evidence and names why.
-pub(crate) fn unread(config: &Config, error: AuthError) -> Vec<CheckResult> {
+pub fn unread(config: &Config, error: AuthError) -> Vec<CheckResult> {
     let source_error = match error {
         AuthError::Unreadable | AuthError::Refused => SourceError::PermissionDenied,
         AuthError::Unavailable => SourceError::Unavailable,
@@ -142,7 +142,7 @@ async fn record(connection: &mut PgConnection, workspace: &str, results: &[Check
 
 /// Runs the tests once for the configured subscriptions and records the run, checks and
 /// health. A run that cannot read records insufficient evidence; it never stops the schedule.
-pub(crate) async fn execute(
+pub async fn execute(
     pool: &PgPool,
     config: &Config,
     client: &reqwest::Client,
@@ -165,7 +165,7 @@ pub(crate) async fn execute(
 /// was disconnected since the run started, even if it was reconnected, the run finishes
 /// incomplete and stores no check and no health. A run that was closed meanwhile stores
 /// nothing at all.
-pub(crate) async fn record_run(
+pub async fn record_run(
     pool: &PgPool,
     config: &Config,
     claim: &Claim,

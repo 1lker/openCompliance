@@ -8,10 +8,10 @@ use serde_json::Value;
 
 use crate::connector_contract::CoverageReason;
 
-pub(crate) const RESOURCE_MANAGER: &str = "https://management.azure.com";
+pub const RESOURCE_MANAGER: &str = "https://management.azure.com";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum SourceError {
+pub enum SourceError {
     /// The identity lacks a role or permission at this scope, or the token was refused.
     PermissionDenied,
     /// The subscription or resource does not exist or is not visible to the identity.
@@ -45,7 +45,7 @@ impl SourceError {
 }
 
 /// One GET against Azure Resource Manager. Tests replace it with recorded responses.
-pub(crate) trait Fetch: Sync {
+pub trait Fetch: Sync {
     fn get(&self, url: String) -> impl Future<Output = Result<Value, SourceError>> + Send;
 }
 
@@ -60,13 +60,13 @@ pub(crate) fn classify(status: StatusCode) -> SourceError {
 }
 
 /// Azure Resource Manager with a short-lived bearer token.
-pub(crate) struct Arm {
+pub struct Arm {
     client: reqwest::Client,
     token: String,
 }
 
 impl Arm {
-    pub(crate) fn new(client: reqwest::Client, token: String) -> Self {
+    pub fn new(client: reqwest::Client, token: String) -> Self {
         Self { client, token }
     }
 }
@@ -97,14 +97,14 @@ impl Fetch for Arm {
 
 /// What a listing returned and what it could not read.
 #[derive(Clone, Debug, Default, PartialEq)]
-pub(crate) struct Listing {
-    pub(crate) items: Vec<Value>,
-    pub(crate) gap: Option<SourceError>,
+pub struct Listing {
+    pub items: Vec<Value>,
+    pub gap: Option<SourceError>,
 }
 
 /// Reads a listing to its last page by following `nextLink`. A repeated link ends it with a
 /// pagination gap.
-pub(crate) async fn list_all(fetch: &impl Fetch, url: String) -> Listing {
+pub async fn list_all(fetch: &impl Fetch, url: String) -> Listing {
     let mut listing = Listing::default();
     let mut seen = HashSet::new();
     let mut next = Some(url);

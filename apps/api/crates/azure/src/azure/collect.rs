@@ -6,15 +6,15 @@ use serde_json::Value;
 use super::source::{Fetch, Listing, RESOURCE_MANAGER, SourceError, list_all};
 
 /// API versions of the reads, as the audited research names them.
-pub(crate) const SUBSCRIPTIONS_API: &str = "2022-12-01";
-pub(crate) const PRICINGS_API: &str = "2024-01-01";
-pub(crate) const SECURITY_CONTACTS_API: &str = "2023-12-01-preview";
-pub(crate) const STORAGE_API: &str = "2026-09-01";
-pub(crate) const NETWORK_API: &str = "2026-03-01";
-pub(crate) const SQL_API: &str = "2025-01-01";
-pub(crate) const KEY_VAULT_API: &str = "2024-11-01";
-pub(crate) const DIAGNOSTIC_SETTINGS_API: &str = "2021-05-01-preview";
-pub(crate) const PERMISSIONS_API: &str = "2022-04-01";
+pub const SUBSCRIPTIONS_API: &str = "2022-12-01";
+pub const PRICINGS_API: &str = "2024-01-01";
+pub const SECURITY_CONTACTS_API: &str = "2023-12-01-preview";
+pub const STORAGE_API: &str = "2026-09-01";
+pub const NETWORK_API: &str = "2026-03-01";
+pub const SQL_API: &str = "2025-01-01";
+pub const KEY_VAULT_API: &str = "2024-11-01";
+pub const DIAGNOSTIC_SETTINGS_API: &str = "2021-05-01-preview";
+pub const PERMISSIONS_API: &str = "2022-04-01";
 
 /// The state Azure reports for a subscription the tests can read.
 const ENABLED: &str = "Enabled";
@@ -95,7 +95,7 @@ fn subscription_url(id: &str) -> String {
     format!("{RESOURCE_MANAGER}/subscriptions/{id}")
 }
 
-pub(crate) fn permissions_url(id: &str) -> String {
+pub fn permissions_url(id: &str) -> String {
     format!(
         "{}/providers/Microsoft.Authorization/permissions?api-version={PERMISSIONS_API}",
         subscription_url(id)

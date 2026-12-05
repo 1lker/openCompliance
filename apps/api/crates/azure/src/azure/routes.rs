@@ -34,7 +34,7 @@ use crate::{
 };
 
 /// The activity event an operator's schedule change records.
-pub(crate) const SCHEDULE_CONFIGURED: &str = "azure_schedule_configured";
+pub const SCHEDULE_CONFIGURED: &str = "azure_schedule_configured";
 
 fn hidden() -> ApiFailure {
     api_error(StatusCode::NOT_FOUND, "not_found")
@@ -72,7 +72,7 @@ pub(crate) struct ScheduleView {
 #[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 #[schema(as = AzureScheduleRequest)]
-pub(crate) struct ScheduleRequest {
+pub struct ScheduleRequest {
     interval_hours: i32,
     enabled: bool,
 }
@@ -113,7 +113,7 @@ pub(crate) struct TestView {
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[schema(as = AzureConnection)]
-pub(crate) struct Connection {
+pub struct Connection {
     access: Member,
     configured: bool,
     tests: Vec<TestView>,
@@ -176,7 +176,7 @@ fn order(rule_id: &str) -> usize {
         .unwrap_or(usize::MAX)
 }
 
-pub(crate) fn configured_for(
+pub fn configured_for(
     config: Option<Extension<Arc<Config>>>,
     workspace: &str,
 ) -> Option<Arc<Config>> {
@@ -209,7 +209,7 @@ async fn disconnected(
         (status = 404, description = "The public demo has no Azure connection", body = ApiError)
     )
 )]
-pub(crate) async fn read(
+pub async fn read(
     State(state): State<AppState>,
     config: Option<Extension<Arc<Config>>>,
     headers: HeaderMap,
@@ -377,7 +377,7 @@ async fn describe(
         (status = 409, description = "The connector is disconnected", body = ApiError)
     )
 )]
-pub(crate) async fn configure_schedule(
+pub async fn configure_schedule(
     State(state): State<AppState>,
     config: Option<Extension<Arc<Config>>>,
     headers: HeaderMap,
@@ -430,7 +430,7 @@ pub(crate) async fn configure_schedule(
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 #[schema(as = AzureCredentialState)]
-pub(crate) enum CredentialState {
+pub enum CredentialState {
     Accepted,
     /// The secret, certificate or Azure CLI login could not be read on the server.
     Unreadable,
@@ -442,7 +442,7 @@ pub(crate) enum CredentialState {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 #[schema(as = AzureSubscriptionAccess)]
-pub(crate) enum SubscriptionAccess {
+pub enum SubscriptionAccess {
     Readable,
     /// Azure did not return the subscription to this identity.
     Unreadable,
@@ -455,7 +455,7 @@ pub(crate) enum SubscriptionAccess {
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[schema(as = AzureSubscriptionVerification)]
-pub(crate) struct SubscriptionCheck {
+pub struct SubscriptionCheck {
     subscription_id: String,
     subscription_name: String,
     access: SubscriptionAccess,
@@ -468,7 +468,7 @@ pub(crate) struct SubscriptionCheck {
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[schema(as = AzureVerification)]
-pub(crate) struct Verification {
+pub struct Verification {
     access: Member,
     checked_at: DateTime<Utc>,
     credential_source: CredentialSource,
@@ -481,7 +481,7 @@ pub(crate) struct Verification {
 
 /// Whether an Azure RBAC action pattern (`*` matches any run of characters, case ignored)
 /// matches the permission.
-pub(crate) fn action_matches(pattern: &str, permission: &str) -> bool {
+pub fn action_matches(pattern: &str, permission: &str) -> bool {
     let pattern = pattern.to_ascii_lowercase();
     let permission = permission.to_ascii_lowercase();
     let parts: Vec<&str> = pattern.split('*').collect();
@@ -503,7 +503,7 @@ pub(crate) fn action_matches(pattern: &str, permission: &str) -> bool {
 
 /// The required permissions the effective permissions at a scope do not grant. An action
 /// is granted when one permission entry allows it and does not exclude it.
-pub(crate) fn missing_permissions(effective: &Value, required: &[&str]) -> Vec<String> {
+pub fn missing_permissions(effective: &Value, required: &[&str]) -> Vec<String> {
     let entries: Vec<&Value> = effective["value"]
         .as_array()
         .into_iter()
@@ -536,7 +536,7 @@ pub(crate) fn missing_permissions(effective: &Value, required: &[&str]) -> Vec<S
 
 /// Reads each configured subscription and the identity's effective permissions there, and
 /// names what each subscription lacks.
-pub(crate) async fn verify_with(fetch: &impl Fetch, config: &Config) -> Vec<SubscriptionCheck> {
+pub async fn verify_with(fetch: &impl Fetch, config: &Config) -> Vec<SubscriptionCheck> {
     let required = rules::permissions();
     let mut checks = Vec::new();
     for id in &config.subscriptions {
@@ -571,12 +571,12 @@ pub(crate) async fn verify_with(fetch: &impl Fetch, config: &Config) -> Vec<Subs
 }
 
 impl SubscriptionCheck {
-    pub(crate) fn access(&self) -> SubscriptionAccess {
+    pub fn access(&self) -> SubscriptionAccess {
         self.access
     }
 
     /// Whether the permissions were read and none is missing.
-    pub(crate) fn complete(&self) -> bool {
+    pub fn complete(&self) -> bool {
         self.permissions_read && self.missing_permissions.is_empty()
     }
 }
@@ -617,7 +617,7 @@ pub(crate) fn verified_health(subscriptions: &[SubscriptionCheck]) -> HealthChan
         (status = 409, description = "The connector is disconnected, or was disconnected while it was verified", body = ApiError)
     )
 )]
-pub(crate) async fn verify(
+pub async fn verify(
     State(state): State<AppState>,
     config: Option<Extension<Arc<Config>>>,
     headers: HeaderMap,
@@ -653,7 +653,7 @@ async fn read_azure(config: &Config) -> Result<Reading, ApiFailure> {
 
 /// Verify connection with the given reads of Azure, which run only while the connector is
 /// connected, and records the health they show.
-pub(crate) async fn verify_reading(
+pub async fn verify_reading(
     state: &AppState,
     config: Option<Extension<Arc<Config>>>,
     headers: &HeaderMap,
@@ -722,7 +722,7 @@ pub(crate) async fn verify_reading(
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[schema(as = AzureRunStarted)]
-pub(crate) struct RunStarted {
+pub struct RunStarted {
     access: Member,
     run_id: String,
 }
@@ -739,7 +739,7 @@ pub(crate) struct RunStarted {
         (status = 409, description = "A run is already in progress, or the connector is disconnected", body = ApiError)
     )
 )]
-pub(crate) async fn run_now(
+pub async fn run_now(
     State(state): State<AppState>,
     config: Option<Extension<Arc<Config>>>,
     headers: HeaderMap,

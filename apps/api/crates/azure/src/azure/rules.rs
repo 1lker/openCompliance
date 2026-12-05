@@ -49,77 +49,77 @@ const fn rule(
     }
 }
 
-pub(crate) const DEFENDER_PLANS: RuleIdentity = rule(
+pub const DEFENDER_PLANS: RuleIdentity = rule(
     "azure-defender-plans-enabled",
     "azure-defender-plans-enabled@1",
     &[PRICINGS_READ],
     "Defender for Cloud plans on",
     "The Defender for Cloud plans the operator requires are on for each subscription.",
 );
-pub(crate) const SECURITY_CONTACT: RuleIdentity = rule(
+pub const SECURITY_CONTACT: RuleIdentity = rule(
     "azure-defender-security-contact",
     "azure-defender-security-contact@1",
     &[SECURITY_CONTACTS_READ],
     "Defender security contact",
     "Defender for Cloud has an enabled security contact with an email address for each subscription.",
 );
-pub(crate) const ALERT_NOTIFICATIONS: RuleIdentity = rule(
+pub const ALERT_NOTIFICATIONS: RuleIdentity = rule(
     "azure-defender-alert-notifications",
     "azure-defender-alert-notifications@1",
     &[SECURITY_CONTACTS_READ],
     "Defender alert notifications",
     "Defender for Cloud emails alerts at the accepted severities to the contact and to the required roles.",
 );
-pub(crate) const STORAGE_SECURE_TRANSFER: RuleIdentity = rule(
+pub const STORAGE_SECURE_TRANSFER: RuleIdentity = rule(
     "azure-storage-secure-transfer",
     "azure-storage-secure-transfer@1",
     &[STORAGE_READ],
     "Storage accepts HTTPS only",
     "Every storage account accepts HTTPS only.",
 );
-pub(crate) const STORAGE_MIN_TLS: RuleIdentity = rule(
+pub const STORAGE_MIN_TLS: RuleIdentity = rule(
     "azure-storage-min-tls",
     "azure-storage-min-tls@1",
     &[STORAGE_READ],
     "Storage minimum TLS version",
     "Every storage account requires at least the configured minimum TLS version.",
 );
-pub(crate) const STORAGE_NO_PUBLIC_BLOB: RuleIdentity = rule(
+pub const STORAGE_NO_PUBLIC_BLOB: RuleIdentity = rule(
     "azure-storage-no-public-blob-access",
     "azure-storage-no-public-blob-access@1",
     &[STORAGE_READ],
     "No anonymous blob access",
     "No storage account allows anonymous public blob access.",
 );
-pub(crate) const NSG_NO_RDP: RuleIdentity = rule(
+pub const NSG_NO_RDP: RuleIdentity = rule(
     "azure-nsg-no-rdp-from-internet",
     "azure-nsg-no-rdp-from-internet@1",
     &[NSG_READ],
     "No RDP from the Internet",
     "No network security group allows RDP from the Internet.",
 );
-pub(crate) const NSG_NO_SSH: RuleIdentity = rule(
+pub const NSG_NO_SSH: RuleIdentity = rule(
     "azure-nsg-no-ssh-from-internet",
     "azure-nsg-no-ssh-from-internet@1",
     &[NSG_READ],
     "No SSH from the Internet",
     "No network security group allows SSH from the Internet.",
 );
-pub(crate) const SQL_PUBLIC_NETWORK: RuleIdentity = rule(
+pub const SQL_PUBLIC_NETWORK: RuleIdentity = rule(
     "azure-sql-public-network",
     "azure-sql-public-network@1",
     &[SQL_SERVERS_READ, SQL_FIREWALL_READ],
     "SQL servers not open to the Internet",
     "No Azure SQL server accepts connections from every address or, outside the accepted servers, from every Azure service.",
 );
-pub(crate) const KEY_VAULT_RECOVERABLE: RuleIdentity = rule(
+pub const KEY_VAULT_RECOVERABLE: RuleIdentity = rule(
     "azure-keyvault-recoverable",
     "azure-keyvault-recoverable@1",
     &[KEY_VAULT_READ],
     "Key vaults recoverable",
     "Every key vault has soft delete and purge protection.",
 );
-pub(crate) const ACTIVITY_LOG_EXPORTED: RuleIdentity = rule(
+pub const ACTIVITY_LOG_EXPORTED: RuleIdentity = rule(
     "azure-activitylog-diagnostic-setting",
     "azure-activitylog-diagnostic-setting@1",
     &[DIAGNOSTIC_SETTINGS_READ],
@@ -128,7 +128,7 @@ pub(crate) const ACTIVITY_LOG_EXPORTED: RuleIdentity = rule(
 );
 
 /// Every shipped Azure test, in the order the connection screen lists them.
-pub(crate) const RULES: [RuleIdentity; 11] = [
+pub const RULES: [RuleIdentity; 11] = [
     DEFENDER_PLANS,
     SECURITY_CONTACT,
     ALERT_NOTIFICATIONS,
@@ -143,7 +143,7 @@ pub(crate) const RULES: [RuleIdentity; 11] = [
 ];
 
 /// Every permission a run reads with: the subscription itself and each test's reads.
-pub(crate) fn permissions() -> Vec<&'static str> {
+pub fn permissions() -> Vec<&'static str> {
     let mut all = vec![SUBSCRIPTION_READ];
     for rule in RULES {
         for permission in rule.permissions {
@@ -174,7 +174,7 @@ const fn version(
 }
 
 /// The catalog entries of the Azure tests, listed in the shipped test catalog.
-pub(crate) const CATALOG: [CatalogRule; 11] = [
+pub const CATALOG: [CatalogRule; 11] = [
     CatalogRule {
         rule: DEFENDER_PLANS,
         resource_scope: "The Defender for Cloud pricing configuration of each configured Azure subscription.",

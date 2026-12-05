@@ -1,7 +1,6 @@
 mod approval_example;
 mod assignment_members;
 mod audit_engagement;
-mod azure;
 mod check_drafts;
 mod check_review;
 mod check_review_store;
@@ -112,6 +111,13 @@ mod google_routes {
         crate::AppState, crate::access, axum::Extension, axum::Form, axum::Json,
         axum::extract::State, axum::http::HeaderMap, axum::http::StatusCode, axum::http::header,
     };
+    #[cfg(test)]
+    mod tests;
+}
+/// `open_compliance_azure::azure`, with the Azure tests that call handlers through the router's
+/// helper and read the records through router-package modules.
+mod azure {
+    pub(crate) use open_compliance_azure::azure::*;
     #[cfg(test)]
     mod tests;
 }

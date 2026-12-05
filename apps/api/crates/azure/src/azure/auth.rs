@@ -40,14 +40,14 @@ const AZURE_CLI: &str = "az";
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 #[schema(as = AzureCredentialSource)]
-pub(crate) enum CredentialSource {
+pub enum CredentialSource {
     ClientSecret,
     ClientCertificate,
     AzureCli,
 }
 
 impl Credentials {
-    pub(crate) fn source(&self) -> CredentialSource {
+    pub fn source(&self) -> CredentialSource {
         match self {
             Self::ClientSecret { .. } => CredentialSource::ClientSecret,
             Self::ClientCertificate { .. } => CredentialSource::ClientCertificate,
@@ -66,7 +66,7 @@ impl Credentials {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum AuthError {
+pub enum AuthError {
     /// The secret, certificate or Azure CLI could not be read on the server.
     Unreadable,
     /// Microsoft Entra ID or the Azure CLI refused the credential.
@@ -96,7 +96,7 @@ struct AssertionClaims<'a> {
     exp: i64,
 }
 
-pub(crate) fn token_endpoint(tenant: &str) -> String {
+pub fn token_endpoint(tenant: &str) -> String {
     format!("{LOGIN_HOST}/{tenant}/oauth2/v2.0/token")
 }
 
@@ -119,7 +119,7 @@ fn pem_block<'a>(pem: &'a str, suffix: &str) -> Option<&'a str> {
 }
 
 /// The base64url SHA-256 thumbprint of the certificate's DER encoding (`x5t#S256`).
-pub(crate) fn thumbprint(pem: &str) -> Option<String> {
+pub fn thumbprint(pem: &str) -> Option<String> {
     let block = pem_block(pem, "CERTIFICATE")?;
     let body: String = block
         .lines()
@@ -131,7 +131,7 @@ pub(crate) fn thumbprint(pem: &str) -> Option<String> {
 }
 
 /// A client assertion for the token endpoint, signed with the certificate's private key.
-pub(crate) fn client_assertion(pem: &str, client_id: &str, audience: &str) -> Option<String> {
+pub fn client_assertion(pem: &str, client_id: &str, audience: &str) -> Option<String> {
     let key = EncodingKey::from_rsa_pem(pem_block(pem, "PRIVATE KEY")?.as_bytes()).ok()?;
     let mut header = Header::new(Algorithm::PS256);
     header.x5t_s256 = Some(thumbprint(pem)?);
@@ -193,7 +193,7 @@ async fn client_credentials(
 /// The Azure CLI's token for the tenant, from the signed-in CLI on this host. The CLI gets
 /// no input and as long as one connector request to answer; one that hangs is stopped with
 /// every process it started, since it runs in a process group of its own.
-pub(crate) async fn cli_token(program: &str, tenant: &str) -> Result<String, AuthError> {
+pub async fn cli_token(program: &str, tenant: &str) -> Result<String, AuthError> {
     let mut child = Command::new(program)
         .args([
             "account",
@@ -235,7 +235,7 @@ pub(crate) async fn cli_token(program: &str, tenant: &str) -> Result<String, Aut
 }
 
 /// A fresh Azure Resource Manager token for the configured identity.
-pub(crate) async fn token(
+pub async fn token(
     client: &reqwest::Client,
     tenant: &str,
     credentials: &Credentials,

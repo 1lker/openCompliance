@@ -26,13 +26,13 @@ const LOCK_KEY: &str = "azure_runs:";
 /// and stores its work only while the row is unchanged, so a disconnect during the run, even
 /// one followed by a reconnect, stops it and stores nothing.
 #[derive(Clone, Debug)]
-pub(crate) struct Claim {
-    pub(crate) id: i64,
+pub struct Claim {
+    pub id: i64,
     pub(crate) fence: Option<DateTime<Utc>>,
 }
 
 /// The HTTP client of every Azure read, with the connectors' per-request timeout.
-pub(crate) fn client() -> reqwest::Result<reqwest::Client> {
+pub fn client() -> reqwest::Result<reqwest::Client> {
     reqwest::Client::builder()
         .timeout(REQUEST_TIMEOUT)
         .redirect(reqwest::redirect::Policy::none())
@@ -50,10 +50,7 @@ async fn lock(connection: &mut PgConnection, workspace: &str) -> Result<(), sqlx
 /// Starts a run when the workspace's schedule is on, the connector is connected, no run
 /// started within the schedule's interval and no run is in progress. A run whose lease has
 /// expired is closed first, so it no longer counts as in progress. Returns the new run's ID.
-pub(crate) async fn claim_due(
-    pool: &PgPool,
-    config: &Config,
-) -> Result<Option<Claim>, sqlx::Error> {
+pub async fn claim_due(pool: &PgPool, config: &Config) -> Result<Option<Claim>, sqlx::Error> {
     let mut tx = pool.begin().await?;
     lock(&mut tx, &config.workspace).await?;
     let fence = changed_at(&mut tx, &config.workspace).await?;
@@ -94,7 +91,7 @@ pub(crate) async fn changed_at(
 /// Starts a run an operator asked for, unless a run is still in progress. A run whose lease
 /// has expired is closed first, so it no longer counts as in progress. The caller has checked
 /// that the connector is connected.
-pub(crate) async fn claim_requested(
+pub async fn claim_requested(
     connection: &mut PgConnection,
     config: &Config,
     member: &str,
@@ -133,7 +130,7 @@ pub(crate) async fn connected_since(
 
 /// What renewing a run's lease found.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Renewal {
+pub enum Renewal {
     Renewed,
     /// The run was closed meanwhile.
     Closed,
@@ -146,7 +143,7 @@ pub(crate) enum Renewal {
 /// since the claim, in one transaction that holds the inventory row and then the run's row. A
 /// run renews it after each subscription it reads; a lease nobody renews is a run no server
 /// instance is working on, and the next claim closes it.
-pub(crate) async fn renew_lease(
+pub async fn renew_lease(
     pool: &PgPool,
     workspace: &str,
     claim: &Claim,
@@ -194,7 +191,7 @@ async fn close_expired(connection: &mut PgConnection, config: &Config) -> Result
 
 /// When the next scheduled run is due: one interval after the latest start. None while the
 /// schedule is off or was never set up.
-pub(crate) async fn next_run_at(
+pub async fn next_run_at(
     connection: &mut PgConnection,
     config: &Config,
 ) -> Result<Option<DateTime<Utc>>, sqlx::Error> {
@@ -226,7 +223,7 @@ pub(crate) async fn read(
 }
 
 /// Saves the workspace's schedule. The caller has checked the interval and the operator.
-pub(crate) async fn save(
+pub async fn save(
     connection: &mut PgConnection,
     workspace: &str,
     interval_hours: i32,
@@ -281,7 +278,7 @@ pub(crate) async fn execute_logged(
     }
 }
 
-pub(crate) async fn run(pool: PgPool, config: Arc<Config>) {
+pub async fn run(pool: PgPool, config: Arc<Config>) {
     let client = match client() {
         Ok(client) => client,
         Err(_) => {
