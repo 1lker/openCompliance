@@ -12,7 +12,7 @@ The API enforces the matrix below on every route, and the web app hides the acti
 | Capability | Covers |
 | --- | --- |
 | `workspace_administration` | Members, connectors, connector coverage, email domains, notifications, the setup check, workspace activity and handoff signing keys. |
-| `program_management` | Frameworks, program scope, controls (creating them and mapping them), risks, policies, the statement of applicability, vendors, audit engagements, evidence requests, remediation assignment and check drafts. |
+| `program_management` | Frameworks, program scope, controls (creating them and mapping them), risks, policies, the statement of applicability, vendors, audit engagements, evidence requests, remediation assignment and check drafts. Also reading the GitHub schedule and coverage; changing the connection or its schedule stays with `workspace_administration`. |
 | `contribution` | Reading and changing controls, adding evidence to them, documents, and the evidence requests and remediation tasks assigned to the member. |
 | `approval` | Publishing a policy revision, recording its review, and approving a vendor. |
 
@@ -21,8 +21,8 @@ The API enforces the matrix below on every route, and the web app hides the acti
 | Reach | Means |
 | --- | --- |
 | `workspace` | Every record of the workspace. |
-| `own_controls` | Reads every control. Changes a control, and adds evidence to it, only when the member owns it. Also the work assigned to the member. |
-| `assigned_work` | Only the evidence requests and remediation tasks assigned to the member, and their own work list. |
+| `own_controls` | Reads every control and the test catalogue. Changes a control, and adds evidence to it, only when the member owns it. Also the work assigned to the member. |
+| `assigned_work` | Only the evidence requests and remediation tasks assigned to the member, and their own work list. A remediation task shows its assignee the result and observations of the check it names, and takes their fix document. |
 
 ## Matrix
 
