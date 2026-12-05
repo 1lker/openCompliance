@@ -68,7 +68,7 @@ export default function ControlDetailSection({
   stalePins,
   onAccessError,
   onReloadControl,
-  onScheduleChange,
+  onControlChange,
 }: {
   access: WorkspaceAccess;
   control: Control;
@@ -81,8 +81,8 @@ export default function ControlDetailSection({
   stalePins: StaleControlPins;
   onAccessError: (failure: unknown) => boolean;
   onReloadControl: (signal: AbortSignal) => Promise<unknown>;
-  /** Shows the review schedule a review or interval change gave the current revision. */
-  onScheduleChange: (schedule: ControlSchedule) => void;
+  /** Shows a newer state of the control: the schedule a review or interval change gave it, or the revision a review saved. */
+  onControlChange: (change: ControlSchedule | Control) => void;
 }) {
   const showHistory = panels.has("history");
   const showEvidence = panels.has("linked");
@@ -119,7 +119,7 @@ export default function ControlDetailSection({
       )}
       <ControlPolicies key={`policies:${control.id}`} access={access} controlId={control.id} onAccessError={onAccessError} />
       <ControlReviews key={`reviews:${control.id}`} access={access} control={control} onAccessError={onAccessError}
-        onReloadControl={onReloadControl} onScheduleChange={onScheduleChange} />
+        onReloadControl={onReloadControl} onControlChange={onControlChange} />
       <HStack gap={2} wrap="wrap">
         {editAction}
         <Button

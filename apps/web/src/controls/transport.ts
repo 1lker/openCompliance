@@ -74,7 +74,11 @@ function isControl(value: unknown): value is Control {
     && (value.evidenceAssignee == null
       || isPersonOf(value.evidenceAssignee, typeof value.evidenceAssigneeMemberId === "string" ? value.evidenceAssigneeMemberId : null))
     && (value.evidenceCadence == null || isEvidenceType(value.evidenceCadence))
-    && (value.automatedRule == null || typeof value.automatedRule === "string");
+    && (value.automatedRule == null || typeof value.automatedRule === "string")
+    && (value.reviewDueOn == null || isControlDate(value.reviewDueOn))
+    && (value.reviewIntervalMonths == null
+      || (typeof value.reviewIntervalMonths === "number" && Number.isSafeInteger(value.reviewIntervalMonths)
+        && value.reviewIntervalMonths > 0));
 }
 
 function requireScope(payload: unknown, access: WorkspaceAccess, role: "operator" | "participant" = "operator"): asserts payload is Record<string, unknown> {

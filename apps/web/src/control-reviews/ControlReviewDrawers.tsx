@@ -8,7 +8,7 @@ import { SEVERITY_LABEL } from "../connector-remediation/AssignTaskDrawer";
 import { severities, type Severity } from "../connector-remediation/transport";
 import type { Control } from "../controls/transport";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
-import type { ControlReviewOutcome } from "./transport";
+import { reviewOutcomes, type ControlReviewOutcome } from "./transport";
 
 export const OUTCOME_LABEL: Record<ControlReviewOutcome, string> = {
   confirmed_unchanged: "Confirmed unchanged",
@@ -24,7 +24,7 @@ const OUTCOME_DESCRIPTION: Record<ControlReviewOutcome, string> = {
   needs_work: "What is done falls short. A remediation item is opened for the fix.",
 };
 
-const OUTCOMES = Object.keys(OUTCOME_LABEL) as ControlReviewOutcome[];
+const OUTCOMES = reviewOutcomes;
 const NOTE_LIMIT = 2_000;
 
 /** What the review drawer hands back: the outcome, the note and, for "needs work", the remediation item. */
@@ -64,7 +64,7 @@ export function RecordReviewDrawer({ access, control, busy, error, onClose, onSu
       submitLabel={outcome === "changed" ? "Continue" : "Record review"} isSubmitting={busy} error={error || undefined}
       disabledReason={missing} isDirty={Boolean(note) || outcome !== "confirmed_unchanged"}>
       <RadioList label="Outcome" value={outcome} isRequired isDisabled={busy}
-        onChange={(value) => { if ((OUTCOMES as string[]).includes(value)) setOutcome(value as ControlReviewOutcome); }}>
+        onChange={(value) => { if ((OUTCOMES as readonly string[]).includes(value)) setOutcome(value as ControlReviewOutcome); }}>
         {OUTCOMES.map((item) => (
           <RadioListItem key={item} value={item} label={OUTCOME_LABEL[item]} description={OUTCOME_DESCRIPTION[item]} />
         ))}
@@ -87,20 +87,25 @@ export function RecordReviewDrawer({ access, control, busy, error, onClose, onSu
   );
 }
 
-export function ReviewIntervalDrawer({ control, current, busy, error, onClose, onSubmit }: {
-  control: Control; current: number | null; busy: boolean; error: string;
+export function ReviewIntervalDrawer({ control, current, max, busy, error, onClose, onSubmit }: {
+  control: Control; current: number | null;
+  /** The longest interval the server accepts today: a review recorded today falls due by 31 Dec 9999. */
+  max: number;
+  busy: boolean; error: string;
   onClose: () => void; onSubmit: (months: number | null) => void;
 }) {
   const [months, setMonths] = useState<number | null>(current);
-  const invalid = months !== null && (!Number.isInteger(months) || months < 1);
+  const invalid = months === null ? undefined
+    : !Number.isInteger(months) || months < 1 ? "Enter a whole number of months, 1 or more."
+      : months > max ? `Enter up to ${max.toLocaleString("en-GB")} months, so the next review falls due by 31 Dec 9999.`
+        : undefined;
   return (
     <FormDrawer title="Set review interval" subtitle={control.title} onClose={onClose}
       onSubmit={() => { if (!invalid) onSubmit(months); }} submitLabel="Save interval" isSubmitting={busy}
-      error={error || undefined} disabledReason={invalid ? "Enter a whole number of months, 1 or more." : undefined}
-      isDirty={months !== current}>
+      error={error || undefined} disabledReason={invalid} isDirty={months !== current}>
       <NumberInput label="Review every" units="months" value={months ?? undefined} onChange={(value) => setMonths(value ?? null)}
         description="The next review is due this long after the latest one. Leave empty to keep the next review date the control stores."
-        hasClear min={1} isIntegerOnly isOptional isDisabled={busy} />
+        hasClear min={1} max={max} isIntegerOnly isOptional isDisabled={busy} />
     </FormDrawer>
   );
 }

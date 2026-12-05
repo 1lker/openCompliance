@@ -259,7 +259,7 @@ export default function ControlRegister({
             stalePins={stalePins}
             onAccessError={handleHistoryError}
             onReloadControl={reloadSelectedControl}
-            onScheduleChange={(schedule) => { if (selected) rememberControl({ ...selected, ...schedule }); }}
+            onControlChange={(change) => { if (selected) rememberControl({ ...selected, ...change }); }}
             editAction={(
               <Button
                 ref={editControl}
