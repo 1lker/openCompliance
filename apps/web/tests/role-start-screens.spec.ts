@@ -448,11 +448,14 @@ test.describe("sign-in explains how access is obtained", () => {
       await expect(submit).toBeDisabled();
       const reason = page.locator(`[id="${(await submit.getAttribute("aria-describedby"))!.split(/\s+/)[0]}"]`);
       await expect(reason).toBeVisible();
-      const [fieldBox, reasonBox, submitBox] = await Promise.all([field.boundingBox(), reason.boundingBox(), submit.boundingBox()]);
-      const aboveReason = reasonBox!.y - (fieldBox!.y + fieldBox!.height);
-      const belowReason = submitBox!.y - (reasonBox!.y + reasonBox!.height);
-      expect(belowReason).toBeGreaterThanOrEqual(0);
-      expect(belowReason).toBeLessThan(aboveReason);
+      await expect(field).toBeVisible();
+      // The form's own gap between its blocks: from the guidance to the field that follows it.
+      const blockGap = await form.locator("p").first().evaluate((guidance) =>
+        guidance.nextElementSibling!.getBoundingClientRect().top - guidance.getBoundingClientRect().bottom);
+      const [reasonBox, submitBox] = await Promise.all([reason.boundingBox(), submit.boundingBox()]);
+      const reasonToSubmit = submitBox!.y - (reasonBox!.y + reasonBox!.height);
+      expect(reasonToSubmit).toBeGreaterThanOrEqual(0);
+      expect(reasonToSubmit).toBeLessThan(blockGap);
     });
   }
 });
