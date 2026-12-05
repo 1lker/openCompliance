@@ -22300,7 +22300,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "program_management:workspace"
       }
     },
     "/api/vendors/{id}": {

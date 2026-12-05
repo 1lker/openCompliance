@@ -2654,7 +2654,7 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         )
         .route(
             "/vendors/catalog",
-            route_guard::get(OPERATOR, vendors::catalog::list),
+            route_guard::get(Members(MANAGE_PROGRAM), vendors::catalog::list),
         )
         .route(
             "/vendors/{id}",

@@ -38,7 +38,7 @@ These questions, tiers, intervals and required contents are proposed defaults aw
 
 ## Starter catalog
 
-The starter vendor catalog is the data file [`apps/api/vendor-catalog/vendor-catalog.json`](../apps/api/vendor-catalog/vendor-catalog.json), served to workspace operators at `GET /api/vendors/catalog`. Each entry carries vendor-stated links, legal entities, hosting options, and certifications marked `stated_by_vendor` with their source link and read date, with no pre-filled data-shared, processing-role, or tiering answers. The server validates the file at startup against the register's length limits, categories, URLs, and unique IDs, and refuses to start when it is invalid. Self-hosters can add, remove, or update entries by editing that JSON file and rebuilding the API binary.
+The starter vendor catalog is the data file [`apps/api/vendor-catalog/vendor-catalog.json`](../apps/api/vendor-catalog/vendor-catalog.json), served at `GET /api/vendors/catalog` to the members who create and edit vendors (program management; see [permissions](permissions.md)). Each entry carries vendor-stated links, legal entities, hosting options, and certifications marked `stated_by_vendor` with their source link and read date, with no pre-filled data-shared, processing-role, or tiering answers. The server validates the file at startup against the register's length limits, categories, URLs, and unique IDs, and refuses to start when it is invalid. Self-hosters can add, remove, or update entries by editing that JSON file and rebuilding the API binary.
 
 ## Reviews and findings
 

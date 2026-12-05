@@ -795,11 +795,12 @@ const ENTRA: &str = "/api/connectors/entra";
 const REVIEWS: &str = "/api/controls/1/reviews";
 const POLICY_TEMPLATES: &str = "/api/program/policies/templates";
 const VENDOR_QUESTIONS: &str = "/api/vendors/1/review-questions";
+const VENDOR_CATALOG: &str = "/api/vendors/catalog";
 
 /// Rows of the route matrix pinned by hand: a preset, a route and the answer it gets. The matrix
 /// test derives its expectations from each route's declaration, so these rows are what fails
 /// when a declaration admits a preset it should not, or refuses one it should admit.
-const PINNED_ANSWERS: [(Preset, &str, &str, Pinned); 29] = [
+const PINNED_ANSWERS: [(Preset, &str, &str, Pinned); 33] = [
     (Preset::Administrator, "GET", DUE_DATES, Pinned::Refused),
     (
         Preset::ComplianceManager,
@@ -914,6 +915,32 @@ const PINNED_ANSWERS: [(Preset, &str, &str, Pinned); 29] = [
         Preset::Contributor,
         "GET",
         VENDOR_QUESTIONS,
+        Pinned::Refused,
+    ),
+    // The starter vendor catalog is what a vendor is created from: whoever creates and edits
+    // vendors reads it.
+    (
+        Preset::Administrator,
+        "GET",
+        VENDOR_CATALOG,
+        Pinned::Refused,
+    ),
+    (
+        Preset::ComplianceManager,
+        "GET",
+        VENDOR_CATALOG,
+        Pinned::Admitted,
+    ),
+    (
+        Preset::ControlOwner,
+        "GET",
+        VENDOR_CATALOG,
+        Pinned::Refused,
+    ),
+    (
+        Preset::Contributor,
+        "GET",
+        VENDOR_CATALOG,
         Pinned::Refused,
     ),
 ];
