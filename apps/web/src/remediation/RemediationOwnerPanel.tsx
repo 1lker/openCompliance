@@ -2,6 +2,7 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Card } from "@astryxdesign/core/Card";
 import { Dialog, DialogHeader } from "@astryxdesign/core/Dialog";
+import { FormLayout } from "@astryxdesign/core/FormLayout";
 import { Heading } from "@astryxdesign/core/Heading";
 import { HStack } from "@astryxdesign/core/HStack";
 import { Layout, LayoutContent, LayoutFooter } from "@astryxdesign/core/Layout";
@@ -67,7 +68,6 @@ export function RemediationOwnerPanel({
       value={selectedOwner}
       onChange={setSelectedOwner}
       onAuthFailure={onAuthFailure}
-      isRequired
       isDisabled={busy}
       width="100%"
       knownPeople={task?.owner ? [task.owner] : undefined}
@@ -131,7 +131,7 @@ export function RemediationOwnerPanel({
                 Assign a workspace operator to track remediation for this failed scheduled run. Retries reuse a stable request ID and idempotent repeats never append duplicate history entries.
               </Text>
 
-              {ownerSelector}
+              <FormLayout defaultOptionality="required">{ownerSelector}</FormLayout>
 
               <Button
                 type="submit"
@@ -157,12 +157,12 @@ export function RemediationOwnerPanel({
               header={<DialogHeader title={ownerRemoved ? "Assign new owner" : "Reassign owner"} />}
               content={(
                 <LayoutContent>
-                  <VStack gap={3}>
+                  <FormLayout defaultOptionality="required">
                     {feedback && (
                       <Banner status={feedback.status} role="alert" title={feedback.title} description={feedback.description} />
                     )}
                     {ownerSelector}
-                  </VStack>
+                  </FormLayout>
                 </LayoutContent>
               )}
               footer={(
