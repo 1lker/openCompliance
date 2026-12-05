@@ -2964,6 +2964,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/remediations/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readRemediationTask"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/remediations/{id}/close": {
         parameters: {
             query?: never;
@@ -2974,6 +2990,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["closeRemediationTask"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/remediations/{id}/documents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["uploadRemediationFixDocument"];
         delete?: never;
         options?: never;
         head?: never;
@@ -7732,6 +7764,7 @@ export interface components {
             workspaceId: string;
         };
         RemediationTask: {
+            checkDetail: null | components["schemas"]["TaskCheck"];
             /** @description The check to open for this task, when the source is a check. */
             checkId?: string | null;
             closedBy?: null | components["schemas"]["ClosedBy"];
@@ -8816,6 +8849,25 @@ export interface components {
             owner: null | components["schemas"]["PersonRef"];
             ownerMemberId?: string | null;
             proof?: null | components["schemas"]["VerifiedProof"];
+        };
+        /** @description The check a task names, as its assignee reads it on the task. */
+        TaskCheck: {
+            /** @description What the check requires. */
+            description: string;
+            /** @description What the check observed, oldest first. */
+            observations: components["schemas"]["TaskObservation"][];
+            result: components["schemas"]["TaskCheckResult"];
+        };
+        /**
+         * @description The result of the check a task names.
+         * @enum {string}
+         */
+        TaskCheckResult: "passed" | "failed" | "insufficient_evidence";
+        TaskObservation: {
+            detail: string;
+            label: string;
+            /** Format: date-time */
+            recordedAt: string;
         };
         TestCadence: {
             /** Format: int32 */
@@ -25158,6 +25210,74 @@ export interface operations {
             };
         };
     };
+    readRemediationTask: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Remediation task ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The task, with the result and observations of the check it names */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RemediationTask"];
+                };
+            };
+            /** @description Invalid task ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Role refused, or the task is assigned to another member; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Task unavailable in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Task unavailable */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     closeRemediationTask: {
         parameters: {
             query?: never;
@@ -25230,6 +25350,139 @@ export interface operations {
             };
             /** @description Closure could not be recorded */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    uploadRemediationFixDocument: {
+        parameters: {
+            query: {
+                /** @description Active workspace */
+                workspaceId: string;
+                /** @description Signed-in member */
+                memberId: string;
+                /** @description Idempotency key for this upload */
+                requestId: string;
+                /** @description Document title */
+                title: string;
+                /** @description Document classification */
+                classification: components["schemas"]["Classification"];
+                /** @description Original file name */
+                fileName: string;
+                /** @description SHA-256 of the file computed by the client, prefixed with sha256: */
+                sha256: string;
+            };
+            header?: never;
+            path: {
+                /** @description Remediation task ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description The original file bytes. Content-Type must be on the allow-list, and the file name extension and leading bytes must match it. */
+        requestBody: {
+            content: {
+                "application/octet-stream": number[];
+            };
+        };
+        responses: {
+            /** @description Original upload for the exact request */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentUpload"];
+                };
+            };
+            /** @description Fix document and its first version stored for the assignee to record as the fix; the member who assigned the task owns it */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentUpload"];
+                };
+            };
+            /** @description Invalid metadata, file name or empty file, or the declared hash does not match the bytes */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin, session binding or role refused, or the task is assigned to another member; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Task unavailable in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The task closes by a passing run or a decision, already has a fix, or the request ID belongs to a different upload */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description File exceeds the configured size limit */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description File type is not on the allow-list, or the file name or leading bytes do not match it */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Document could not be stored */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Private document storage is not configured */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

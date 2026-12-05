@@ -19479,6 +19479,88 @@
         "x-required-capability": "program_management:workspace"
       }
     },
+    "/api/remediations/{id}": {
+      "get": {
+        "tags": [
+          "remediation_tasks"
+        ],
+        "operationId": "readRemediationTask",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Remediation task ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The task, with the result and observations of the check it names",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemediationTask"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid task ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role refused, or the task is assigned to another member; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Task unavailable in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Task unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "contribution:assigned_work"
+      }
+    },
     "/api/remediations/{id}/close": {
       "post": {
         "tags": [
@@ -19579,6 +19661,217 @@
           }
         },
         "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/remediations/{id}/documents": {
+      "post": {
+        "tags": [
+          "remediation_tasks"
+        ],
+        "operationId": "uploadRemediationFixDocument",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Remediation task ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "workspaceId",
+            "in": "query",
+            "description": "Active workspace",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "memberId",
+            "in": "query",
+            "description": "Signed-in member",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "requestId",
+            "in": "query",
+            "description": "Idempotency key for this upload",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "title",
+            "in": "query",
+            "description": "Document title",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "classification",
+            "in": "query",
+            "description": "Document classification",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Classification"
+            }
+          },
+          {
+            "name": "fileName",
+            "in": "query",
+            "description": "Original file name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sha256",
+            "in": "query",
+            "description": "SHA-256 of the file computed by the client, prefixed with sha256:",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "The original file bytes. Content-Type must be on the allow-list, and the file name extension and leading bytes must match it.",
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "format": "int32",
+                  "minimum": 0
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Original upload for the exact request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentUpload"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Fix document and its first version stored for the assignee to record as the fix; the member who assigned the task owns it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentUpload"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid metadata, file name or empty file, or the declared hash does not match the bytes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, session binding or role refused, or the task is assigned to another member; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Task unavailable in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The task closes by a passing run or a decision, already has a fix, or the request ID belongs to a different upload",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "File exceeds the configured size limit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "File type is not on the allow-list, or the file name or leading bytes do not match it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Document could not be stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Private document storage is not configured",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "contribution:assigned_work"
       }
     },
     "/api/remediations/{id}/fix": {
@@ -37436,10 +37729,22 @@
           "unowned",
           "overdue",
           "status",
+          "checkDetail",
           "vendor",
           "history"
         ],
         "properties": {
+          "checkDetail": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/TaskCheck",
+                "description": "The check the task names, read through the task: its result, what it requires and what it\nobserved, so the assignee reads why the task exists without opening the check views.\nAbsent for findings."
+              }
+            ]
+          },
           "checkId": {
             "type": [
               "string",
@@ -41113,6 +41418,60 @@
                 "$ref": "#/components/schemas/VerifiedProof"
               }
             ]
+          }
+        }
+      },
+      "TaskCheck": {
+        "type": "object",
+        "description": "The check a task names, as its assignee reads it on the task.",
+        "required": [
+          "result",
+          "description",
+          "observations"
+        ],
+        "properties": {
+          "description": {
+            "type": "string",
+            "description": "What the check requires."
+          },
+          "observations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TaskObservation"
+            },
+            "description": "What the check observed, oldest first."
+          },
+          "result": {
+            "$ref": "#/components/schemas/TaskCheckResult"
+          }
+        }
+      },
+      "TaskCheckResult": {
+        "type": "string",
+        "description": "The result of the check a task names.",
+        "enum": [
+          "passed",
+          "failed",
+          "insufficient_evidence"
+        ]
+      },
+      "TaskObservation": {
+        "type": "object",
+        "required": [
+          "label",
+          "detail",
+          "recordedAt"
+        ],
+        "properties": {
+          "detail": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "recordedAt": {
+            "type": "string",
+            "format": "date-time"
           }
         }
       },
