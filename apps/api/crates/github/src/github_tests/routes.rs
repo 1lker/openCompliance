@@ -141,14 +141,13 @@ pub async fn run_now(
     }
     let results = run::collect(connection, &selected).await;
 
-    // Recheck the operator before recording and disclosing anything GitHub returned.
+    // Recheck the operator, then record in the same transaction, so a sign-in mode change waits
+    // for the write, and one made while GitHub was read refuses it.
     let mut tx = state.pool.begin().await.map_err(access::unavailable)?;
     access::require_same_member(&mut tx, &state, &headers, &member).await?;
-    tx.commit().await.map_err(access::unavailable)?;
-    run::record(&state.pool, &member.workspace_id, &results)
+    run::record(&mut tx, &member.workspace_id, &results)
         .await
         .map_err(|_| api_error(StatusCode::INTERNAL_SERVER_ERROR, "storage_unavailable"))?;
-    let mut tx = state.pool.begin().await.map_err(access::unavailable)?;
     let report = report::read(&mut tx, &member.workspace_id, &selected)
         .await
         .map_err(access::unavailable)?;

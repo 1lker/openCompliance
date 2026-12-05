@@ -15,6 +15,7 @@ const POLICY_DATABASE: &str = "OPEN_COMPLIANCE_WRITER_POLICY_TEST_DATABASE_URL";
 const SLACK_ROUTES: &str = "/api/connectors/slack/";
 const SLACK_START: &str = "/api/connectors/slack/start";
 const SLACK_TOKEN: &str = "xoxp-1111-2222-3333-northwind";
+const RUN_GITHUB_SETTINGS_TESTS: &str = "/api/connectors/github/tests/run";
 
 struct Writer {
     name: &'static str,
@@ -25,7 +26,7 @@ struct Writer {
     event: Option<&'static str>,
 }
 
-fn writers() -> [Writer; 16] {
+fn writers() -> [Writer; 17] {
     [
         Writer {
             name: "capture one change",
@@ -155,6 +156,13 @@ fn writers() -> [Writer; 16] {
             body: |_, _| json!({}),
             event: None,
         },
+        Writer {
+            name: "run the GitHub settings tests",
+            method: Method::POST,
+            path: RUN_GITHUB_SETTINGS_TESTS,
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member}),
+            event: None,
+        },
     ]
 }
 
@@ -250,9 +258,12 @@ struct HeldWriter {
     body: fn(&str, &str) -> Value,
     /// A table the writer writes after its guard, and that the guard never reads.
     table: &'static str,
+    /// Whether the writer reads GitHub's settings first, from a synthetic GitHub that answers
+    /// every settings read for a selected repository.
+    reads_github_settings: bool,
 }
 
-fn held_writers() -> [HeldWriter; 2] {
+fn held_writers() -> [HeldWriter; 3] {
     [
         HeldWriter {
             name: "add a vendor",
@@ -266,6 +277,7 @@ fn held_writers() -> [HeldWriter; 2] {
                 })
             },
             table: "vendors",
+            reads_github_settings: false,
         },
         HeldWriter {
             name: "add a control",
@@ -282,6 +294,14 @@ fn held_writers() -> [HeldWriter; 2] {
                 })
             },
             table: "program_controls",
+            reads_github_settings: false,
+        },
+        HeldWriter {
+            name: "run the GitHub settings tests",
+            path: RUN_GITHUB_SETTINGS_TESTS,
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member}),
+            table: "observations",
+            reads_github_settings: true,
         },
     ]
 }
@@ -411,7 +431,13 @@ async fn writers_hold_the_sign_in_policy_so_no_write_succeeds_under_the_old_mode
             .await
             .unwrap();
         let (workspace, member, cookie) = signed_in_operator(&pool, &router(&pool, None)).await;
-        let app = router(&pool, None);
+        let (app, settings_source) = if writer.reads_github_settings {
+            let (connection, server) =
+                crate::github_tests::tests::settings_connection(&pool, &workspace).await;
+            (router(&pool, Some(connection)), Some(server))
+        } else {
+            (router(&pool, None), None)
+        };
 
         let mut hold = pool.begin().await.unwrap();
         let hold_pid = backend(&mut hold).await;
@@ -438,6 +464,9 @@ async fn writers_hold_the_sign_in_policy_so_no_write_succeeds_under_the_old_mode
             failures.push(format!("{}: did not reach its write", writer.name));
             hold.rollback().await.unwrap();
             request.await.unwrap();
+            if let Some(server) = &settings_source {
+                server.abort();
+            }
             continue;
         };
 
@@ -461,6 +490,9 @@ async fn writers_hold_the_sign_in_policy_so_no_write_succeeds_under_the_old_mode
         hold.rollback().await.unwrap();
         request.await.unwrap();
         change.await.unwrap();
+        if let Some(server) = &settings_source {
+            server.abort();
+        }
     }
 
     // A Slack write calls Slack between its first guard and its write. A sign-in mode change in

@@ -3,7 +3,7 @@
 //! cannot be read records insufficient evidence; nothing stops the next run.
 
 use chrono::{DateTime, Utc};
-use sqlx::PgPool;
+use sqlx::PgConnection;
 
 use super::{
     collect,
@@ -164,18 +164,18 @@ async fn organization(
     )
 }
 
-/// Records every result. Each check is written on its own, so one refused write leaves
-/// the others recorded.
+/// Records every result in the caller's transaction, which holds the sign-in policy (and, for
+/// a scheduled job, its claim) until it commits. Each check is written under its own savepoint,
+/// so one refused write leaves the others recorded.
 pub async fn record(
-    pool: &PgPool,
+    transaction: &mut PgConnection,
     workspace: &str,
     results: &[CheckResult],
 ) -> Result<usize, StoreError> {
     let mut recorded = 0;
     let mut failure = None;
     for result in results {
-        let mut database = pool.acquire().await?;
-        match store::record(&mut database, workspace, result).await {
+        match store::record(transaction, workspace, result).await {
             Ok(_) => recorded += 1,
             Err(error) => failure = Some(error),
         }
@@ -184,15 +184,4 @@ pub async fn record(
         Some(error) if recorded == 0 => Err(error),
         _ => Ok(recorded),
     }
-}
-
-/// Runs and records every settings rule for the selected repositories.
-pub async fn run(
-    pool: &PgPool,
-    connection: &Connection,
-    workspace: &str,
-    repositories: &[SelectedRepository],
-) -> Result<usize, StoreError> {
-    let results = collect(connection, repositories).await;
-    record(pool, workspace, &results).await
 }

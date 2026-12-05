@@ -1123,27 +1123,58 @@ async fn harness(source: &Synthetic) -> Harness {
         github: Some(Arc::new(connection)),
     };
     let router = crate::app(state.clone(), FsPath::new("unused"));
-    // The repository is selected for the workspace, as #183's selection records it.
-    let scope_entry: i64 = sqlx::query_scalar(
-        "INSERT INTO program_scope_entries
-             (workspace_id, kind, name, description, created_by_member_id, request_id)
-         VALUES ($1, 'system', 'Payments platform', 'The services that move money', 'operator', 'scope-1')
-         RETURNING id",
-    )
-    .bind(&workspace)
-    .fetch_one(&pool)
-    .await
-    .unwrap();
-    let harness = Harness {
+    select_repository(&pool, &workspace).await;
+    Harness {
         pool,
         state,
         router,
         workspace,
         operator,
         server,
-    };
-    harness.select(scope_entry).await;
-    harness
+    }
+}
+
+/// Selects the synthetic installation's one repository for `workspace`, as the operator
+/// verifies and selects it on the repositories screen.
+async fn select_repository(pool: &sqlx::PgPool, workspace: &str) {
+    let scope_entry: i64 = sqlx::query_scalar(
+        "INSERT INTO program_scope_entries
+             (workspace_id, kind, name, description, created_by_member_id, request_id)
+         VALUES ($1, 'system', 'Payments platform', 'The services that move money', 'operator', 'scope-1')
+         RETURNING id",
+    )
+    .bind(workspace)
+    .fetch_one(pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO github_repositories
+             (workspace_id, installation_id, repository_id, full_name, accessible, archived,
+              observed_at, decision, scope_entry_id, decided_by_member_id, decided_at, decided_name)
+         VALUES ($1, $2::numeric, $3::numeric, 'northwind/payments-api', true, false,
+                 statement_timestamp(), 'selected', $4, 'operator', statement_timestamp(),
+                 'northwind/payments-api')",
+    )
+    .bind(workspace)
+    .bind(i64::try_from(INSTALLATION_ID).unwrap())
+    .bind(i64::try_from(REPOSITORY).unwrap())
+    .bind(scope_entry)
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
+/// A GitHub connection for `workspace` on a synthetic GitHub that answers every settings read
+/// with every permission accepted, with its one repository selected.
+pub(crate) async fn settings_connection(
+    pool: &sqlx::PgPool,
+    workspace: &str,
+) -> (Arc<Connection>, tokio::task::JoinHandle<()>) {
+    let (transport, credentials, server) = serve(&Synthetic::new(&ALL)).await;
+    select_repository(pool, workspace).await;
+    let connection =
+        Connection::fixture_without_repository(workspace.to_owned(), credentials, transport);
+    (Arc::new(connection), server)
 }
 
 async fn call(
@@ -1179,25 +1210,6 @@ async fn call(
 }
 
 impl Harness {
-    async fn select(&self, scope_entry: i64) {
-        // The synthetic installation lists one repository; the operator verifies and selects it.
-        sqlx::query(
-            "INSERT INTO github_repositories
-                 (workspace_id, installation_id, repository_id, full_name, accessible, archived,
-                  observed_at, decision, scope_entry_id, decided_by_member_id, decided_at, decided_name)
-             VALUES ($1, $2::numeric, $3::numeric, 'northwind/payments-api', true, false,
-                     statement_timestamp(), 'selected', $4, 'operator', statement_timestamp(),
-                     'northwind/payments-api')",
-        )
-        .bind(&self.workspace)
-        .bind(i64::try_from(INSTALLATION_ID).unwrap())
-        .bind(i64::try_from(REPOSITORY).unwrap())
-        .bind(scope_entry)
-        .execute(&self.pool)
-        .await
-        .unwrap();
-    }
-
     async fn run_now(&self, cookie: &str, member: &str, workspace: &str) -> (StatusCode, Value) {
         call(
             &self.router,

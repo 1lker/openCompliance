@@ -395,13 +395,22 @@ pub async fn run_once(state: &AppState, settings: &CatchUpSettings) -> Result<bo
     }
 
     // The settings tests run once per job for every selected repository; a source that
-    // cannot be read is recorded as insufficient evidence and never stops the schedule.
-    if github_tests::run::run(&state.pool, connection, &job.workspace, &repositories)
+    // cannot be read is recorded as insufficient evidence and never stops the schedule. Their
+    // write holds the current policy lock and the job's claim, as every other write of the run.
+    let results = github_tests::run::collect(connection, &repositories).await;
+    let mut tx = state.pool.begin().await?;
+    if !oidc_store::require_current_policy(&mut tx, generation).await?
+        || !schedules::lock_claim(&mut tx, &job).await?
+    {
+        return Ok(false);
+    }
+    if github_tests::run::record(&mut tx, &job.workspace, &results)
         .await
         .is_err()
     {
         tracing::warn!("Could not record the GitHub settings tests");
     }
+    tx.commit().await?;
 
     let mut tx = state.pool.begin().await?;
     if !oidc_store::require_current_policy(&mut tx, generation).await?

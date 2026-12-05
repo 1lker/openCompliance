@@ -79,7 +79,7 @@ mod github_schedule {
 mod github_tests {
     pub(crate) use open_compliance_github::github_tests::*;
     #[cfg(test)]
-    mod tests;
+    pub(crate) mod tests;
 }
 
 /// `open_compliance_google::google_routes`, with the Google Workspace tests that drive the router
