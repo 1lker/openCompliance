@@ -58,6 +58,11 @@ export const providerDisplay: Record<ConnectorProvider, ProviderDisplay> = {
     resources: "Tenant",
     setup: { href: workspaceHref("entra"), label: "Open Entra connection", guideAnchor: "microsoft-entra-id-setup" },
   },
+  okta: {
+    label: "Okta",
+    resources: "Org",
+    setup: { href: workspaceHref("okta"), label: "Open Okta", guideAnchor: "okta-setup" },
+  },
 };
 
 /** The connector whose own screen is at this address; that screen's title carries the connector's mark. */

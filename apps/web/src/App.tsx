@@ -108,6 +108,7 @@ function WorkspaceApp({
   const [slackHeaderAction, setSlackHeaderAction] = useState<ReactNode>(null);
   const [emailDomainsHeaderAction, setEmailDomainsHeaderAction] = useState<ReactNode>(null);
   const [awsHeaderAction, setAwsHeaderAction] = useState<ReactNode>(null);
+  const [oktaHeaderAction, setOktaHeaderAction] = useState<ReactNode>(null);
 
   const setupCheck = useSetupCheck(
     view === "setup-check" && access?.role === "operator" && !roleRestricted ? access : undefined,
@@ -133,6 +134,7 @@ function WorkspaceApp({
     onSlackHeaderAction: setSlackHeaderAction,
     onEmailDomainsHeaderAction: setEmailDomainsHeaderAction,
     onAwsHeaderAction: setAwsHeaderAction,
+    onOktaHeaderAction: setOktaHeaderAction,
   };
 
   if ((!sessionResolved || (protectedView && state.kind === "loading")) && !access) {
@@ -223,6 +225,8 @@ function WorkspaceApp({
           emailDomainsHeaderAction
         ) : access?.role === "operator" && view === "aws" && !roleRestricted && !verifyingNavigation ? (
           awsHeaderAction
+        ) : access?.role === "operator" && view === "okta" && !roleRestricted && !verifyingNavigation ? (
+          oktaHeaderAction
         ) : view === "my-work" && (access?.role === "operator" || access?.role === "reviewer") && !roleRestricted
           && !lacksViewCapability(access, "overview") ? (
           <Link href={views.overview.href} hasUnderline>Program overview</Link>

@@ -1,7 +1,7 @@
 import type { IconName } from "@astryxdesign/core/Icon";
 import type { ComponentType, SVGProps } from "react";
 import type { WorkspaceAccess } from "./api";
-import { ApplicabilityIcon, AwsIcon, AzureIcon, ConnectorCoverageIcon, ConnectorsIcon, EmailDomainsIcon, EntraIcon, FrameworksIcon, GoogleCloudIcon, GoogleWorkspaceIcon, MembersIcon, NotificationsIcon, PoliciesIcon, SetupCheckIcon, SlackIcon, TestsIcon, VendorsIcon } from "./nav-icons";
+import { ApplicabilityIcon, AwsIcon, AzureIcon, ConnectorCoverageIcon, ConnectorsIcon, EmailDomainsIcon, EntraIcon, FrameworksIcon, GoogleCloudIcon, GoogleWorkspaceIcon, MembersIcon, NotificationsIcon, OktaIcon, PoliciesIcon, SetupCheckIcon, SlackIcon, TestsIcon, VendorsIcon } from "./nav-icons";
 import { workspaceHref } from "./routes/paths";
 import { isRoleRestricted, roleStartView } from "./workspace-session/selectors";
 
@@ -23,6 +23,7 @@ export const views = {
   azure: { label: "Azure connection", href: workspaceHref("azure") },
   aws: { label: "AWS account", href: workspaceHref("aws") },
   entra: { label: "Microsoft Entra ID", href: workspaceHref("entra") },
+  okta: { label: "Okta", href: workspaceHref("okta") },
   engagements: { label: "Audit engagements", href: workspaceHref("engagements") },
   findings: { label: "External findings", href: workspaceHref("findings") },
   controls: { label: "Controls", href: workspaceHref("controls") },
@@ -93,6 +94,7 @@ export const viewIcons: Record<View, NavIcon> = {
   azure: AzureIcon,
   aws: AwsIcon,
   entra: EntraIcon,
+  okta: OktaIcon,
   controls: "check",
   "program-scope": "funnel",
   "risk-register": "warning",
@@ -126,6 +128,7 @@ export const roleViewKeys: Record<WorkspaceAccess["role"], readonly ViewKey[]> =
     "azure",
     "aws",
     "entra",
+    "okta",
     "engagements",
     "findings",
     "controls",
@@ -161,7 +164,7 @@ export const workflowNavGroups: readonly {
   {
     id: "monitoring",
     title: "Monitoring & evidence",
-    items: ["overview", "evidence", "github", "google-workspace", "google-cloud", "slack", "email-domains", "azure", "aws", "entra", "connectors", "connector-coverage", "tests"],
+    items: ["overview", "evidence", "github", "google-workspace", "google-cloud", "slack", "email-domains", "azure", "aws", "entra", "okta", "connectors", "connector-coverage", "tests"],
   },
   {
     id: "controls",

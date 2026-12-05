@@ -339,6 +339,10 @@ async fn a_control_owner_changes_their_own_controls_reads_the_others_and_manages
         (Method::GET, "/api/connectors/entra"),
         (Method::POST, "/api/connectors/entra/runs"),
         (Method::PUT, "/api/connectors/entra/schedule"),
+        (Method::GET, "/api/connectors/okta"),
+        (Method::POST, "/api/connectors/okta/runs"),
+        (Method::POST, "/api/connectors/okta/schedule"),
+        (Method::POST, "/api/connectors/okta/roster/00uabc"),
         (Method::GET, "/api/members"),
         (Method::POST, "/api/members"),
         (Method::GET, "/api/audit-engagements"),
@@ -475,11 +479,12 @@ async fn a_contributor_sees_only_the_requests_and_tasks_assigned_to_them() {
 }
 
 /// One route of each capability group, for the boundary between presets.
-const BOUNDARY: [(&str, &str); 12] = [
+const BOUNDARY: [(&str, &str); 13] = [
     ("GET", "/members"),
     ("POST", "/members/{member_id}/role"),
     ("GET", "/connectors/inventory"),
     ("GET", "/connectors/entra"),
+    ("GET", "/connectors/okta"),
     ("GET", "/program/policies/{id}"),
     ("GET", "/audit-engagements/{id}"),
     (
@@ -792,14 +797,16 @@ const TEST_CATALOG: &str = "/api/test-catalog";
 const GITHUB_SCHEDULE: &str = "/api/connectors/github/schedule";
 const GITHUB_COVERAGE: &str = "/api/connectors/github/coverage";
 const ENTRA: &str = "/api/connectors/entra";
+const OKTA: &str = "/api/connectors/okta";
 const REVIEWS: &str = "/api/controls/1/reviews";
 const POLICY_TEMPLATES: &str = "/api/program/policies/templates";
 const VENDOR_QUESTIONS: &str = "/api/vendors/1/review-questions";
+const VENDOR_CATALOG: &str = "/api/vendors/catalog";
 
 /// Rows of the route matrix pinned by hand: a preset, a route and the answer it gets. The matrix
 /// test derives its expectations from each route's declaration, so these rows are what fails
 /// when a declaration admits a preset it should not, or refuses one it should admit.
-const PINNED_ANSWERS: [(Preset, &str, &str, Pinned); 29] = [
+const PINNED_ANSWERS: [(Preset, &str, &str, Pinned); 36] = [
     (Preset::Administrator, "GET", DUE_DATES, Pinned::Refused),
     (
         Preset::ComplianceManager,
@@ -862,6 +869,10 @@ const PINNED_ANSWERS: [(Preset, &str, &str, Pinned); 29] = [
     (Preset::Administrator, "GET", ENTRA, Pinned::Admitted),
     (Preset::ComplianceManager, "GET", ENTRA, Pinned::Refused),
     (Preset::Contributor, "GET", ENTRA, Pinned::Refused),
+    // So is Okta.
+    (Preset::Administrator, "GET", OKTA, Pinned::Admitted),
+    (Preset::ComplianceManager, "GET", OKTA, Pinned::Refused),
+    (Preset::Contributor, "GET", OKTA, Pinned::Refused),
     // A control's reviews are read with the control: by whoever reads controls.
     (Preset::Administrator, "GET", REVIEWS, Pinned::Refused),
     (Preset::ControlOwner, "GET", REVIEWS, Pinned::Admitted),
@@ -916,6 +927,22 @@ const PINNED_ANSWERS: [(Preset, &str, &str, Pinned); 29] = [
         VENDOR_QUESTIONS,
         Pinned::Refused,
     ),
+    // The starter vendor catalog is what a vendor is created from: whoever creates and edits
+    // vendors reads it.
+    (
+        Preset::Administrator,
+        "GET",
+        VENDOR_CATALOG,
+        Pinned::Refused,
+    ),
+    (
+        Preset::ComplianceManager,
+        "GET",
+        VENDOR_CATALOG,
+        Pinned::Admitted,
+    ),
+    (Preset::ControlOwner, "GET", VENDOR_CATALOG, Pinned::Refused),
+    (Preset::Contributor, "GET", VENDOR_CATALOG, Pinned::Refused),
 ];
 
 #[tokio::test]

@@ -79,7 +79,7 @@ for (const mode of modes) {
       const others = [
         ["/google-workspace", "Google Workspace"], ["/google-cloud", "Google Cloud"], ["/slack", "Slack"],
         ["/email-domains", "Email domains"], ["/azure", "Azure connection"], ["/aws", "AWS account"],
-        ["/entra", "Microsoft Entra ID"],
+        ["/entra", "Microsoft Entra ID"], ["/okta", "Okta"],
       ] as const;
       for (const [path, title] of others) {
         await page.goto(path);
@@ -158,11 +158,12 @@ for (const mode of modes) {
     });
 
     test("the connectors table marks each provider by the owner's decision, or by our tile", async ({ page }) => {
-      await routeInventory(page, operator, () => [connector("github"), connector("google_workspace")]);
+      await routeInventory(page, operator, () => [connector("github"), connector("google_workspace"), connector("okta", { resources: ["northwind.okta.com"] })]);
       await visit(page, mode, "/?view=connectors");
       const table = page.getByRole("table", { name: "Connectors" });
       await expectMarked(table.getByText("GitHub", { exact: true }), "file");
       await expectMarked(table.getByText("Google Workspace", { exact: true }), "tile");
+      await expectMarked(table.getByText("Okta", { exact: true }), "tile");
     });
 
     test("the frameworks list marks each pack: the shipped ones with their monogram, a custom one with the neutral tile", async ({ page }) => {

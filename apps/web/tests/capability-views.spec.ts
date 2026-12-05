@@ -44,6 +44,11 @@ test("every view hides by the capability its route requires in the contract", ()
   for (const route of ["PUT /api/connectors/entra/schedule", "POST /api/connectors/entra/runs"]) {
     expect(contractRequirement(route), route).toBe(viewRequirements.entra?.requires);
   }
+  for (const route of [
+    "POST /api/connectors/okta/schedule", "POST /api/connectors/okta/runs", "POST /api/connectors/okta/roster/{userId}",
+  ]) {
+    expect(contractRequirement(route), route).toBe(viewRequirements.okta?.requires);
+  }
   for (const action of ["evidence-requests", "framework-references", "scope-links"]) {
     expect(contractRequirement(`POST /api/controls/{id}/${action}`), action).toBe(MANAGE_CONTROL_REQUIRES);
   }
@@ -70,6 +75,7 @@ test("a member's served capabilities decide which views they see", () => {
   expect(lacksViewCapability(controlOwner, "members")).toBe(true);
   expect(lacksViewCapability(controlOwner, "connectors")).toBe(true);
   expect(lacksViewCapability(controlOwner, "entra")).toBe(true);
+  expect(lacksViewCapability(controlOwner, "okta")).toBe(true);
   expect(lacksViewCapability(controlOwner, "engagements")).toBe(true);
   expect(meets(controlOwner, CREATE_CONTROL_REQUIRES)).toBe(false);
   expect(meets(controlOwner, MANAGE_CONTROL_REQUIRES)).toBe(false);

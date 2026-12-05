@@ -1444,6 +1444,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/connectors/okta": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readOktaConnection"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/connectors/okta/roster/{userId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["decideOktaRoster"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/connectors/okta/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["runOktaCheck"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/connectors/okta/schedule": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["scheduleOktaCheck"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/connectors/slack": {
         parameters: {
             query?: never;
@@ -3316,6 +3380,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/vendors/catalog": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listVendorCatalog"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/vendors/{id}": {
         parameters: {
             query?: never;
@@ -4408,6 +4488,67 @@ export interface components {
             checkId: string;
             outcome: components["schemas"]["Outcome"];
         };
+        /** @description One certification or assurance claim stated by the vendor on a public source page. */
+        CatalogCertification: {
+            access: null | components["schemas"]["CertificationAccess"];
+            /** @description Always `stated_by_vendor`; never independently verified. */
+            basis: components["schemas"]["CertificationBasis"];
+            /** Format: date */
+            dateRead: string;
+            periodOrExpiry: string | null;
+            scope: string | null;
+            sourceUrl: string;
+            type: string;
+        };
+        /** @description Vendor-stated hosting and data residency options. */
+        CatalogHosting: {
+            /** Format: date */
+            dateRead: string | null;
+            euDataResidencyOffered: boolean | null;
+            regions: string | null;
+            sourceUrl: string | null;
+        };
+        /**
+         * @description One legal entity listed by a catalog vendor. Vendors with regional contracting entities keep
+         *     the full list rather than picking one country for the operator.
+         */
+        CatalogLegalEntity: {
+            country: string | null;
+            /** Format: date */
+            dateRead: string | null;
+            name: string;
+            role: string | null;
+            sourceUrl: string | null;
+        };
+        /**
+         * @description One starter vendor entry. Contains vendor facts only; workspace fields (`dataShared`,
+         *     `processingRole`, `tierAnswers`, `computedTier`) are never carried in the catalog.
+         */
+        CatalogVendor: {
+            category: components["schemas"]["VendorCategory"];
+            certifications: components["schemas"]["CatalogCertification"][];
+            dpaUrl: string | null;
+            hosting: null | components["schemas"]["CatalogHosting"];
+            id: string;
+            /** Format: date */
+            lastChecked: string;
+            legalEntities: components["schemas"]["CatalogLegalEntity"][];
+            name: string;
+            parent: string | null;
+            privacyPolicyUrl: string | null;
+            securityContact: string | null;
+            securityPageUrl: string | null;
+            service: string;
+            statusPageUrl: string | null;
+            subprocessorsUrl: string | null;
+            trustPageUrl: string | null;
+            /**
+             * @description Descriptive hint of the data the vendor typically handles; never written to a register
+             *     record as `dataShared`.
+             */
+            typicalDataAccess: string[];
+            website: string;
+        };
         CertificateInput: {
             document?: null | components["schemas"]["DocumentVersionRef"];
             /** Format: date */
@@ -4420,6 +4561,17 @@ export interface components {
          * @enum {string}
          */
         CertificateState: "no_certificate" | "valid" | "expiring" | "expired";
+        /**
+         * @description How an operator obtains a vendor's stated certification or report.
+         * @enum {string}
+         */
+        CertificationAccess: "public" | "trust-portal" | "on-request" | "gated";
+        /**
+         * @description Provenance of a catalog certification claim. Catalog entries are always vendor-stated and
+         *     never independently verified.
+         * @enum {string}
+         */
+        CertificationBasis: "stated_by_vendor";
         ChangeRole: {
             memberId: string;
             /**
@@ -4798,7 +4950,7 @@ export interface components {
             secretReference: components["schemas"]["ConnectorSecretReference"];
         };
         /** @enum {string} */
-        ConnectorProvider: "github" | "google_workspace" | "google_cloud" | "slack" | "email_domain" | "azure" | "aws" | "entra";
+        ConnectorProvider: "github" | "google_workspace" | "google_cloud" | "slack" | "email_domain" | "azure" | "aws" | "entra" | "okta";
         ConnectorResourceCheck: {
             /** @description Read permissions the credential must grant when a permission is missing. */
             missingPermissions: string[];
@@ -7550,6 +7702,278 @@ export interface components {
             evidence: components["schemas"]["EvidenceSchedule"];
             status: components["schemas"]["EntryStatus"];
         };
+        /** @description One account's facts as the run read them. */
+        OktaAccountObservation: {
+            /**
+             * @description Authenticator enrollments, read only when no factor counts and the org runs Identity
+             *     Engine: the factor list shows only factors the user's enrollment policy allows.
+             */
+            authenticatorEnrollments: components["schemas"]["OktaAuthenticatorEnrollment"][] | null;
+            factors: components["schemas"]["OktaFactor"][];
+            /** @description Every group the account belongs to, for the policy rules' people conditions. */
+            groupIds: string[];
+            login: string | null;
+            /** @description The Okta user status, such as `ACTIVE`, `SUSPENDED` or `DEPROVISIONED`. */
+            status: string;
+            userId: string;
+        };
+        /** @description One account's result. */
+        OktaAccountResult: {
+            /**
+             * @description The Admin Console rule that decided enforcement: the first rule by priority that allows
+             *     one factor, else the first that cannot be decided, else the first that admits the account.
+             */
+            appliedRuleId: string | null;
+            appliedRuleName: string | null;
+            enforcement: null | components["schemas"]["OktaEnforcement"];
+            enrollment: null | components["schemas"]["OktaEnrollment"];
+            exclusion: null | components["schemas"]["OktaExclusion"];
+            factorTypes: string[];
+            login: string | null;
+            outcome: null | components["schemas"]["OktaOutcome"];
+            roles: components["schemas"]["OktaRoleGrant"][];
+            /** @description Enrolled, and every factor that counts reaches the person by SMS or voice call. */
+            smsOrVoiceOnly: boolean;
+            standing: components["schemas"]["OktaAccountStanding"];
+            status: string | null;
+            userId: string;
+        };
+        /**
+         * @description Where an account stands in the evaluation.
+         * @enum {string}
+         */
+        OktaAccountStanding: "evaluated" | "deactivated" | "suspended" | "excluded" | "outside_roster" | "unread";
+        /** @description The authentication policy of the Okta Admin Console app. */
+        OktaAdminConsolePolicy: {
+            appId: string;
+            policyId: string;
+            policyName: string;
+            rules: components["schemas"]["OktaPolicyRule"][];
+        };
+        /** @description The stored record of one run: its inputs, what the rule established and the check. */
+        OktaAdminReceipt: {
+            assessment: components["schemas"]["OktaAssessment"];
+            inputs: components["schemas"]["OktaObservedInputs"];
+            ruleVersion: string;
+        };
+        /** @description One administrator as role assignments name them. */
+        OktaAdministrator: {
+            roles: components["schemas"]["OktaRoleGrant"][];
+            userId: string;
+        };
+        /** @description What [`assess`] establishes from one run's inputs. */
+        OktaAssessment: {
+            accounts: components["schemas"]["OktaAccountResult"][];
+            coverage: components["schemas"]["ConnectorCoverage"];
+            coverageReasons: components["schemas"]["ConnectorCoverageReason"][];
+            differences: components["schemas"]["OktaRosterDifference"][];
+            enforcement: components["schemas"]["OktaMfaPart"];
+            enrollment: components["schemas"]["OktaMfaPart"];
+            outcome: components["schemas"]["OktaOutcome"];
+        };
+        /** @description One authenticator enrollment, as Okta Identity Engine lists it. */
+        OktaAuthenticatorEnrollment: {
+            /** @description The authenticator type, such as `app`, `security_key`, `phone` or `password`. */
+            authenticatorType: string;
+            /** @description The authenticator, such as `okta_verify` or `okta_password`. */
+            key: string | null;
+            status: string;
+        };
+        OktaConnection: {
+            access: components["schemas"]["Member"];
+            /** @description Whether this workspace has an Okta org connected in the deployment settings. */
+            configured: boolean;
+            /**
+             * @description True when the connector was disconnected on the Connectors screen: scheduled runs are
+             *     stopped and Run now is refused until it is reconnected.
+             */
+            disconnected: boolean;
+            health: components["schemas"]["ConnectorHealth"];
+            latestRun: null | components["schemas"]["OktaRun"];
+            /**
+             * Format: date-time
+             * @description Null while the schedule is off or the connector is disconnected.
+             */
+            nextRunAt: string | null;
+            /** @description The org's host, such as `northwind.okta.com`. */
+            org: string | null;
+            roster: components["schemas"]["OktaRosterEntry"][];
+            /** @description Whether a run is in progress; its result replaces the latest run when it ends. */
+            running: boolean;
+            schedule: null | components["schemas"]["OktaSchedule"];
+            scopes: components["schemas"]["OktaScope"][];
+        };
+        /** @enum {string} */
+        OktaEnforcement: "enforced" | "not_enforced" | "undetermined";
+        /**
+         * @description The engine an org runs, as the `pipeline` of its `/.well-known/okta-organization` names it.
+         * @enum {string}
+         */
+        OktaEngine: "identity_engine" | "classic";
+        /** @enum {string} */
+        OktaEnrollment: "enrolled" | "not_enrolled" | "undetermined";
+        /** @description An administrator the operator accepted outside the roster, until it expires. */
+        OktaExclusion: {
+            /**
+             * Format: date
+             * @description The last day, in UTC, the exclusion covers.
+             */
+            expiresOn: string;
+            reason: string;
+            userId: string;
+        };
+        OktaFactor: {
+            factorType: string;
+            status: string;
+        };
+        /** @description How many of the evaluated roster accounts satisfy one part of the rule. */
+        OktaMfaPart: {
+            satisfied: number;
+            total: number;
+        };
+        /** @description Everything one run observed and the roster it evaluated: the receipt's inputs. */
+        OktaObservedInputs: {
+            /** @description Accounts read: the roster, every administrator found and every excluded account. */
+            accounts: components["schemas"]["OktaAccountObservation"][];
+            accountsError: null | components["schemas"]["OktaSourceError"];
+            /** @description Administrators role assignments named; null when discovery did not finish. */
+            administrators: components["schemas"]["OktaAdministrator"][] | null;
+            discoveryError: null | components["schemas"]["OktaSourceError"];
+            engine: null | components["schemas"]["OktaEngine"];
+            exclusions: components["schemas"]["OktaExclusion"][];
+            /** @description Scopes the token endpoint did not grant. */
+            missingScopes: string[];
+            /**
+             * Format: date-time
+             * @description When the run finished; exclusions are in force on this day.
+             */
+            observedAt: string;
+            org: string;
+            policy: null | components["schemas"]["OktaAdminConsolePolicy"];
+            policyError: null | components["schemas"]["OktaSourceError"];
+            /** @description The confirmed roster: Okta user IDs. */
+            rosterUserIds: string[];
+        };
+        OktaOperatorRequest: {
+            memberId: string;
+            workspaceId: string;
+        };
+        /** @enum {string} */
+        OktaOutcome: "passed" | "failed" | "insufficient_evidence";
+        /** @description One rule of the Admin Console authentication policy. */
+        OktaPolicyRule: {
+            /** @description `ALLOW` or `DENY`; absent means Okta's default, which allows. */
+            access: string | null;
+            /** @description `1FA` or `2FA` for an `ASSURANCE` rule. */
+            factorMode: string | null;
+            groupsExclude: string[];
+            groupsInclude: string[];
+            id: string;
+            name: string;
+            /** Format: int64 */
+            priority: number | null;
+            status: string;
+            usersExclude: string[];
+            usersInclude: string[];
+            /** @description `ASSURANCE`, `AUTH_METHOD_CHAIN` or `ID_PROOFING`. */
+            verificationType: string | null;
+        };
+        /** @description One admin role an administrator holds and how. */
+        OktaRoleGrant: {
+            /** @description The group the role is held through; null when it is assigned to the user directly. */
+            groupId: string | null;
+            label: string | null;
+            /** @description The Okta role type, such as `SUPER_ADMIN` or `CUSTOM`. */
+            roleType: string;
+        };
+        /**
+         * @description A roster decision for one account.
+         * @enum {string}
+         */
+        OktaRosterChange: "expected" | "excluded" | "removed";
+        /** @enum {string} */
+        OktaRosterDecision: "expected" | "excluded";
+        OktaRosterDifference: {
+            kind: components["schemas"]["OktaRosterDifferenceKind"];
+            userId: string;
+        };
+        /** @enum {string} */
+        OktaRosterDifferenceKind: "unexpected" | "removed";
+        /** @description One roster entry as the connection screen shows it. */
+        OktaRosterEntry: {
+            /** Format: date-time */
+            decidedAt: string;
+            decidedBy: components["schemas"]["PersonRef"];
+            decision: components["schemas"]["OktaRosterDecision"];
+            /** Format: date */
+            expiresOn: string | null;
+            reason: string | null;
+            userId: string;
+        };
+        OktaRosterRequest: {
+            change: components["schemas"]["OktaRosterChange"];
+            /**
+             * Format: date
+             * @description The last day an exclusion covers, today or later. Required for an exclusion.
+             */
+            expiresOn?: string | null;
+            memberId: string;
+            /** @description Required for an exclusion. */
+            reason?: string | null;
+            workspaceId: string;
+        };
+        OktaRun: {
+            checkId: string;
+            failure: null | components["schemas"]["OktaRunFailure"];
+            /** Format: date-time */
+            finishedAt: string;
+            outcome: components["schemas"]["OktaOutcome"];
+            receipt: components["schemas"]["OktaAdminReceipt"];
+            /** Format: date-time */
+            startedAt: string;
+            trigger: components["schemas"]["OktaRunTrigger"];
+        };
+        /**
+         * @description Why no token was issued.
+         * @enum {string}
+         */
+        OktaRunFailure: "key_unreadable" | "key_refused" | "no_scope" | "unavailable";
+        /**
+         * @description Who started a run.
+         * @enum {string}
+         */
+        OktaRunTrigger: "scheduled" | "manual";
+        /** @description The workspace's schedule as an operator saved it. */
+        OktaSchedule: {
+            enabled: boolean;
+            /**
+             * Format: int32
+             * @description Hours between scheduled runs.
+             */
+            intervalHours: number;
+        };
+        OktaScheduleRequest: {
+            enabled: boolean;
+            /** Format: int32 */
+            intervalHours: number;
+            memberId: string;
+            workspaceId: string;
+        };
+        OktaScope: {
+            /**
+             * @description Whether the latest run's token held the scope; null before the first run, and when the
+             *     latest run got no answer on its scopes because its key was refused or unreadable or the
+             *     token endpoint could not be reached.
+             */
+            granted: boolean | null;
+            purpose: string;
+            scope: string;
+        };
+        /**
+         * @description Why a part of the collection did not finish.
+         * @enum {string}
+         */
+        OktaSourceError: "authentication" | "scope_denied" | "rate_limited" | "pagination_gap" | "unavailable" | "invalid_response";
         OneTimeCode: {
             /** @description Shown once. Only its digest is stored. */
             code: string;
@@ -9931,6 +10355,19 @@ export interface components {
             /** Format: date */
             tierAssessedOn: string | null;
         };
+        /** @description API response for `GET /api/vendors/catalog`. */
+        VendorCatalogResponse: {
+            access: components["schemas"]["Member"];
+            /** Format: int32 */
+            formatVersion: number;
+            note: string;
+            vendors: components["schemas"]["CatalogVendor"][];
+        };
+        /**
+         * @description The 14 vendor categories used by the shipped starter catalog.
+         * @enum {string}
+         */
+        VendorCategory: "ai-providers" | "analytics-and-product" | "cloud-infrastructure" | "communication-and-email-delivery" | "crm-support-and-marketing" | "data-and-databases" | "developer-and-code" | "e-signature-and-documents" | "identity-and-access" | "monitoring-and-incident" | "payments-and-finance" | "people-hr-and-recruiting" | "productivity-and-collaboration" | "security-and-endpoint";
         VendorCertificate: {
             document: null | components["schemas"]["ExaminedDocument"];
             /** Format: date */
@@ -16395,7 +16832,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description github, google_workspace, azure, aws or entra */
+                /** @description github, google_workspace, azure, aws, entra or okta */
                 provider: string;
             };
             cookie?: never;
@@ -16445,7 +16882,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description github, google_workspace, azure, aws or entra */
+                /** @description github, google_workspace, azure, aws, entra or okta */
                 provider: string;
             };
             cookie?: never;
@@ -16495,7 +16932,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description github, google_workspace, azure, aws or entra */
+                /** @description github, google_workspace, azure, aws, entra or okta */
                 provider: string;
             };
             cookie?: never;
@@ -16567,7 +17004,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description github, google_workspace, azure, aws or entra */
+                /** @description github, google_workspace, azure, aws, entra or okta */
                 provider: string;
             };
             cookie?: never;
@@ -16648,7 +17085,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description github, google_workspace, azure, aws or entra */
+                /** @description github, google_workspace, azure, aws, entra or okta */
                 provider: string;
             };
             cookie?: never;
@@ -16702,6 +17139,290 @@ export interface operations {
             };
             /** @description The current secret reference cannot be read */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    readOktaConnection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The workspace's Okta connection, the scopes the check uses, the latest run with its receipt, and the administrator roster */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OktaConnection"];
+                };
+            };
+            /** @description A session is required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Operator access is required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The connection could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    decideOktaRoster: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The Okta user ID of the account */
+                userId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OktaRosterRequest"];
+            };
+        };
+        responses: {
+            /** @description The decision is recorded; the next run evaluates the roster as it now stands */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OktaConnection"];
+                };
+            };
+            /** @description Invalid user ID, reason or expiry */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A session is required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Role, member or request origin was refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description No Okta org is connected to this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The account has no roster entry to remove */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The decision could not be recorded */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    runOktaCheck: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OktaOperatorRequest"];
+            };
+        };
+        responses: {
+            /** @description The run started; the connection shows it in progress, and its result replaces the latest run when it ends */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OktaConnection"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A session is required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Role, member or request origin was refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description No Okta org is connected to this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A run is already in progress (okta_run_in_progress), or the connector is disconnected in the inventory (connector_disconnected) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The run could not be started */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    scheduleOktaCheck: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OktaScheduleRequest"];
+            };
+        };
+        responses: {
+            /** @description The schedule is saved; the connection with it */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OktaConnection"];
+                };
+            };
+            /** @description Invalid request or schedule interval */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A session is required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Role, member or request origin was refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description No Okta org is connected to this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The connector is disconnected in the inventory, so the schedule cannot be turned on (connector_disconnected) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The schedule could not be saved */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -28191,6 +28912,62 @@ export interface operations {
                 };
             };
             /** @description The vendor could not be stored */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listVendorCatalog: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Shipped starter vendor catalog; facts and certifications are vendor-stated and never independently verified, and no workspace tiering answers are included */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorCatalogResponse"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description This role cannot read the starter vendor catalog; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Vendor catalog unavailable in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Vendor catalog could not be read */
             500: {
                 headers: {
                     [name: string]: unknown;

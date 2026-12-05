@@ -26,6 +26,7 @@ export const viewRequirements: Partial<Record<WorkspaceView, { route: string; re
   azure: { route: "GET /api/connectors/azure", requires: "workspace_administration:workspace" },
   aws: { route: "GET /api/connectors/aws", requires: "workspace_administration:workspace" },
   entra: { route: "GET /api/connectors/entra", requires: "workspace_administration:workspace" },
+  okta: { route: "GET /api/connectors/okta", requires: "workspace_administration:workspace" },
   connectors: { route: "GET /api/connectors/inventory", requires: "workspace_administration:workspace" },
   "connector-coverage": { route: "GET /api/connector-coverage", requires: "workspace_administration:workspace" },
   tests: { route: "GET /api/test-catalog", requires: "contribution:own_controls | reviewer" },

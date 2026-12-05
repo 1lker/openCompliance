@@ -28,6 +28,7 @@ export const viewPaths = {
   azure: "/azure",
   aws: "/aws",
   entra: "/entra",
+  okta: "/okta",
   "setup-check": "/setup-check",
   connectors: "/connectors",
   notifications: "/notifications",

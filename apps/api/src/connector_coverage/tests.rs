@@ -314,7 +314,8 @@ fn a_catalog_lists_exactly_the_connectors_of_its_rules_in_catalog_order() {
             Provider::EmailDomain,
             Provider::Azure,
             Provider::Aws,
-            Provider::Entra
+            Provider::Entra,
+            Provider::Okta
         ]
     );
     let google_only = assembled(
@@ -649,7 +650,8 @@ async fn with_nothing_connected_every_connector_is_not_set_up_and_nothing_is_cov
             "email_domain",
             "azure",
             "aws",
-            "entra"
+            "entra",
+            "okta"
         ]
     );
     for provider in providers {
@@ -1358,6 +1360,172 @@ async fn entra_is_not_set_up_once_removed_and_is_configured_with_its_schedule_be
     let (status, view) = get(&deployment, ENDPOINT, &operator).await;
     assert_eq!(status, StatusCode::OK, "{view}");
     assert_ne!(connector(&view, "entra")["state"], "not_set_up");
+}
+
+/// A complete result of the Okta test for `org`, as a run records it.
+async fn record_okta_result(pool: &sqlx::PgPool, workspace: &str, org: &str) {
+    let now = Utc::now();
+    let rule = crate::okta_connector::rules::RULE;
+    let result = CheckResult::new(
+        Collection {
+            rule,
+            target: Target {
+                id: org.to_owned(),
+                name: format!("Okta {org}"),
+            },
+            run: CollectionRun {
+                requested_scope: vec![org.to_owned()],
+                window_from: None,
+                as_of: now,
+                collector_version: "okta-admin-collector@1",
+                started_at: now,
+                finished_at: now,
+            },
+            coverage: Coverage::complete(),
+        },
+        Outcome::Passed,
+        Vec::new(),
+        format!("{} for Okta {org}.", rule.title),
+    );
+    let mut tx = pool.begin().await.unwrap();
+    checks::record(&mut tx, workspace, &result).await.unwrap();
+    tx.commit().await.unwrap();
+}
+
+/// The Okta settings of a deployment that serves `workspace` with org `org`.
+fn okta_deployment(pool: &sqlx::PgPool, workspace: &str, org: &str) -> axum::Router {
+    let config = crate::okta_connector::Config::fixture(
+        workspace,
+        url::Url::parse(&format!("https://{org}")).unwrap(),
+        std::path::PathBuf::from("/run/secrets/okta_service_app_key"),
+    );
+    app(pool, None).layer(axum::Extension(config))
+}
+
+/// The coverage a deployment that reads Okta org `org` shows the operator.
+async fn okta_coverage(pool: &sqlx::PgPool, operator: &str, workspace: &str, org: &str) -> Value {
+    let deployment = okta_deployment(pool, workspace, org);
+    let (status, view) = get(&deployment, ENDPOINT, operator).await;
+    assert_eq!(status, StatusCode::OK, "{view}");
+    view
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn an_okta_test_counts_only_for_the_org_the_deployment_reads() {
+    const OLD_ORG: &str = "northwind-old.okta.example";
+    const NEW_ORG: &str = "northwind.okta.example";
+    let pool = database().await;
+    let workspace = access::random_token().unwrap();
+    let operator = sign_in(
+        &pool,
+        &app(&pool, None),
+        &workspace,
+        "operator",
+        Role::Operator,
+    )
+    .await;
+    record_health(&pool, &workspace, Provider::Okta, HealthState::Verified).await;
+    let rule = crate::okta_connector::rules::RULE;
+    record_okta_result(&pool, &workspace, OLD_ORG).await;
+
+    // The org the deployment reads now has not run: the old org's complete result does not
+    // stand in for it.
+    let view = okta_coverage(&pool, &operator, &workspace, NEW_ORG).await;
+    assert_eq!(test_of(&view, "okta", rule.id)["covers"], false);
+    // A deployment that still reads the old org counts it.
+    let view = okta_coverage(&pool, &operator, &workspace, OLD_ORG).await;
+    assert_eq!(test_of(&view, "okta", rule.id)["covers"], true);
+}
+
+/// The test catalog's entry for the Okta test as the list and the rule's own route serve it
+/// for `deployment`.
+async fn okta_catalog_entries(deployment: &axum::Router, operator: &str) -> [Value; 2] {
+    let rule = crate::okta_connector::rules::RULE.id;
+    let (status, catalog) = get(deployment, "/api/test-catalog", operator).await;
+    assert_eq!(status, StatusCode::OK, "{catalog}");
+    let listed = catalog["entries"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|entry| entry["ruleId"] == rule)
+        .cloned()
+        .unwrap();
+    let (status, detail) = get(deployment, &format!("/api/test-catalog/{rule}"), operator).await;
+    assert_eq!(status, StatusCode::OK, "{detail}");
+    [listed, detail["entry"].clone()]
+}
+
+/// An operator turned the Okta schedule on for `workspace`.
+async fn schedule_okta(pool: &sqlx::PgPool, workspace: &str) {
+    sqlx::query(
+        "INSERT INTO okta_check_schedules
+             (workspace_id, interval_hours, enabled, next_due_at, updated_by_member_id)
+         VALUES ($1, 24, true, statement_timestamp(), 'operator')",
+    )
+    .bind(workspace)
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn okta_is_not_set_up_where_the_deployment_does_not_configure_it_for_the_workspace() {
+    const ORG: &str = "northwind.okta.example";
+    let pool = database().await;
+    let rule = crate::okta_connector::rules::RULE.id;
+    let plain = app(&pool, None);
+    // An earlier verified run with a complete result and a schedule that is on.
+    let workspace = access::random_token().unwrap();
+    let operator = sign_in(&pool, &plain, &workspace, "operator", Role::Operator).await;
+    record_health(&pool, &workspace, Provider::Okta, HealthState::Verified).await;
+    record_okta_result(&pool, &workspace, ORG).await;
+    schedule_okta(&pool, &workspace).await;
+
+    // The deployment dropped its Okta settings, or gave them to another workspace, without
+    // anyone disconnecting the connector.
+    let another = access::random_token().unwrap();
+    let reassigned = okta_deployment(&pool, &another, ORG);
+    for deployment in [&plain, &reassigned] {
+        let (status, view) = get(deployment, ENDPOINT, &operator).await;
+        assert_eq!(status, StatusCode::OK, "{view}");
+        assert_eq!(connector(&view, "okta")["state"], "not_set_up");
+        assert_eq!(test_of(&view, "okta", rule)["covers"], false);
+        // No result of the earlier org stands for a deployment that reads none.
+        assert_eq!(connector(&view, "okta")["lastCompleteRunAt"], Value::Null);
+        assert_eq!(
+            test_of(&view, "okta", rule)["lastCompleteRunAt"],
+            Value::Null
+        );
+        for entry in okta_catalog_entries(deployment, &operator).await {
+            assert_eq!(entry["connectorHealth"], "not_configured");
+            assert_eq!(entry["cadence"], json!({"kind": "on_request"}));
+        }
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn okta_is_configured_with_its_schedule_before_the_first_run() {
+    const ORG: &str = "northwind.okta.example";
+    let pool = database().await;
+    let workspace = access::random_token().unwrap();
+    let deployment = okta_deployment(&pool, &workspace, ORG);
+    let operator = sign_in(&pool, &deployment, &workspace, "operator", Role::Operator).await;
+    // The operator turned the schedule on; nothing has run yet.
+    schedule_okta(&pool, &workspace).await;
+
+    for entry in okta_catalog_entries(&deployment, &operator).await {
+        assert_eq!(entry["connectorHealth"], "configured");
+        assert_eq!(
+            entry["cadence"],
+            json!({"kind": "scheduled", "intervalHours": 24})
+        );
+    }
+    let (status, view) = get(&deployment, ENDPOINT, &operator).await;
+    assert_eq!(status, StatusCode::OK, "{view}");
+    assert_eq!(connector(&view, "okta")["state"], "never_run");
 }
 
 #[tokio::test]
