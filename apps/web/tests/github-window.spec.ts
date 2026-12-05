@@ -18,6 +18,8 @@ const today = new Date("2026-12-02T12:00:00Z");
 // These specs cover the window form; the repositories have their own spec.
 test.beforeEach(async ({ page }) => {
   await routeRepositories(page, () => reportOf([]));
+  await page.route("**/api/connectors/inventory", (route) => route.fulfill({ status: 404 }));
+  await page.route("**/api/session", (route) => route.fulfill({ status: 401, json: { error: "sign_in_required" } }));
 });
 
 test("collects a scoped UTC window and distinguishes source coverage from check outcomes", async ({ page }) => {
@@ -178,34 +180,51 @@ test("omits backfillRunId on manual windows and keeps non-checkpoint 409 errors 
   await page.getByLabel("Until date (UTC, exclusive)").fill(untilDay);
   await page.getByRole("button", { name: "Collect date window" }).click();
 
+  await expect(page.getByRole("alert").filter({ hasText: "Could not collect this window. Try again." })).toBeVisible();
   expect(payloads).toEqual([{ workspaceId: "example", memberId: "operator", from, until }]);
   expect(payloads[0]).not.toHaveProperty("backfillRunId");
-  await expect(page.getByRole("alert").filter({ hasText: "Could not collect this window. Try again." })).toBeVisible();
   await expect(page.getByText("Start the next window at the checkpoint.")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Use checkpoint as start" })).toHaveCount(0);
 });
 
 test("explains each refusal to collect a window instead of the generic failure", async ({ page }) => {
-  await page.clock.setFixedTime(today);
+  await page.clock.install({ time: today });
+  await page.clock.pauseAt(today);
   await page.route(connectionPath, (route) => route.fulfill({ json: connection }));
-  const responses = [
-    { status: 409, json: { error: "connector_disconnected" } },
-    { status: 409, json: { error: "connector_repository_not_selected" } },
-    { status: 500, json: { error: "source_unavailable" } },
-  ];
-  await page.route(windowPath, (route) => route.fulfill(responses.shift()));
+  const cases = [
+    {
+      response: { status: 409, json: { error: "connector_disconnected" } },
+      message: "This connector is disconnected. Reconnect it on Connectors to collect.",
+    },
+    {
+      response: { status: 409, json: { error: "connector_repository_not_selected" } },
+      message: "This repository is not selected for collection. Select it under Repositories, or on Connectors.",
+    },
+    {
+      response: { status: 500, json: { error: "source_unavailable" } },
+      message: "Could not collect this window. Try again.",
+    },
+  ] as const;
+  let nextResponse: (typeof cases)[number]["response"] = cases[0].response;
+  let requests = 0;
+  await page.route(windowPath, (route) => {
+    requests += 1;
+    return route.fulfill(nextResponse);
+  });
   await page.goto("/?view=github");
-  await page.getByLabel("From date (UTC, inclusive)").fill(fromDay);
-  await page.getByLabel("Until date (UTC, exclusive)").fill(untilDay);
-  const messages: string[] = [];
-  for (let attempt = 0; attempt < 3; attempt += 1) {
-    await Promise.all([
-      page.waitForResponse(windowPath),
-      page.getByRole("button", { name: "Collect date window" }).click(),
-    ]);
-    const alert = page.getByRole("alert").filter({ hasText: /\S/ });
+  await expect(page.getByText("No repositories listed", { exact: true })).toBeVisible();
+  await expect(page.getByText("No repository selected", { exact: true })).toBeVisible();
+  const form = page.getByRole("form", { name: "Date-window collection" });
+  await form.getByLabel("From date (UTC, inclusive)").fill(fromDay);
+  await form.getByLabel("Until date (UTC, exclusive)").fill(untilDay);
+  const collect = form.getByRole("button", { name: "Collect date window" });
+  await expect(collect).toBeEnabled();
+  const alert = form.getByRole("alert").filter({ hasText: /\S/ });
+  for (const [index, { response, message }] of cases.entries()) {
+    nextResponse = response;
+    await collect.click();
+    await expect(alert).toHaveText(message);
     await expect(alert).toHaveCount(1);
-    messages.push(await alert.innerText());
+    expect(requests).toBe(index + 1);
   }
-  expect(new Set(messages).size).toBe(3);
 });
