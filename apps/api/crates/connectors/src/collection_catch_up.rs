@@ -31,26 +31,26 @@ pub(crate) const INCOMPLETE_RUNS_SETTING: &str = "OPEN_COMPLIANCE_COLLECTION_INC
 const DEFAULT_INCOMPLETE_RUNS_ALERT: u32 = 1;
 
 /// Recorded when a run stops to stay inside its budget.
-pub(crate) const RUN_BUDGET_REACHED: &str = "run_budget_reached";
+pub const RUN_BUDGET_REACHED: &str = "run_budget_reached";
 
 /// Limits a provider derives from its source and from its scheduler.
-pub(crate) struct SourceLimits {
+pub struct SourceLimits {
     /// Below this length a split cannot separate the source's records.
-    pub(crate) time_resolution: Duration,
+    pub time_resolution: Duration,
     /// Wait the source asks for when a rate-limited response names none.
-    pub(crate) fallback_wait: Duration,
+    pub fallback_wait: Duration,
     /// Time a claimed run may hold its lease.
-    pub(crate) run_budget: Duration,
+    pub run_budget: Duration,
     /// Upper bound of one attempt, from preparing the source to reading the window.
-    pub(crate) attempt_bound: Duration,
+    pub attempt_bound: Duration,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct CatchUpSettings {
-    pub(crate) smallest_window: Duration,
-    pub(crate) backoff_min: Duration,
-    pub(crate) backoff_max: Duration,
-    pub(crate) incomplete_runs_alert: u32,
+pub struct CatchUpSettings {
+    pub smallest_window: Duration,
+    pub backoff_min: Duration,
+    pub backoff_max: Duration,
+    pub incomplete_runs_alert: u32,
 }
 
 impl CatchUpSettings {
@@ -66,7 +66,7 @@ impl CatchUpSettings {
         }
     }
 
-    pub(crate) fn load(limits: &SourceLimits) -> io::Result<Self> {
+    pub fn load(limits: &SourceLimits) -> io::Result<Self> {
         Self::read(limits, setting)
     }
 
@@ -107,7 +107,7 @@ fn invalid(key: &str) -> io::Error {
 }
 
 /// What one attempt at a window produced.
-pub(crate) enum Step {
+pub enum Step {
     /// The attempt was recorded; a complete window advanced the checkpoint to its end.
     Recorded {
         complete: bool,
@@ -131,7 +131,8 @@ pub(crate) enum Step {
 }
 
 /// A provider's collection of one window, durably recorded under the run's claim.
-pub(crate) trait WindowCollector {
+#[allow(async_fn_in_trait)]
+pub trait WindowCollector {
     async fn collect(
         &mut self,
         from: DateTime<Utc>,
@@ -140,7 +141,7 @@ pub(crate) trait WindowCollector {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Resume {
+pub enum Resume {
     /// The schedule waits its regular interval.
     Interval,
     /// The schedule resumes once this wait has passed, never sooner.
@@ -148,18 +149,18 @@ pub(crate) enum Resume {
 }
 
 #[derive(Debug, PartialEq, Eq)]
-pub(crate) struct CatchUp {
+pub struct CatchUp {
     /// The checkpoint the run reached.
-    pub(crate) reached: DateTime<Utc>,
-    pub(crate) complete: bool,
-    pub(crate) reason: Option<&'static str>,
-    pub(crate) resume: Resume,
+    pub reached: DateTime<Utc>,
+    pub complete: bool,
+    pub reason: Option<&'static str>,
+    pub resume: Resume,
 }
 
-pub(crate) struct RunBudget {
-    pub(crate) started: Instant,
-    pub(crate) total: Duration,
-    pub(crate) attempt: Duration,
+pub struct RunBudget {
+    pub started: Instant,
+    pub total: Duration,
+    pub attempt: Duration,
 }
 
 impl RunBudget {
@@ -169,7 +170,7 @@ impl RunBudget {
 }
 
 /// Collects `[from, until)` window by window. Returns `None` when the claim was lost.
-pub(crate) async fn catch_up<C: WindowCollector>(
+pub async fn catch_up<C: WindowCollector>(
     collector: &mut C,
     from: DateTime<Utc>,
     until: DateTime<Utc>,
@@ -275,7 +276,7 @@ fn half(start: DateTime<Utc>, end: DateTime<Utc>, smallest: Duration) -> Option<
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
-pub(crate) enum CoverageState {
+pub enum CoverageState {
     /// No complete window yet, and collection is not yet a full interval old.
     NotStarted,
     /// Complete coverage reaches within one interval of now.
@@ -287,25 +288,25 @@ pub(crate) enum CoverageState {
 /// How far complete collection trails the database clock.
 #[derive(Debug, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct CoverageLag {
-    pub(crate) state: CoverageState,
+pub struct CoverageLag {
+    pub state: CoverageState,
     /// Exclusive end of the last complete window; null before the first one.
     #[schema(required = true)]
-    pub(crate) covered_through: Option<DateTime<Utc>>,
+    pub covered_through: Option<DateTime<Utc>>,
     /// Start of uncovered time: the checkpoint, or the schedule start before one.
-    pub(crate) behind_since: DateTime<Utc>,
+    pub behind_since: DateTime<Utc>,
     /// Database time the state was computed at.
-    pub(crate) as_of: DateTime<Utc>,
+    pub as_of: DateTime<Utc>,
     /// Consecutive incomplete runs since the last complete run.
-    pub(crate) incomplete_runs: i64,
+    pub incomplete_runs: i64,
     /// Reason recorded by the latest of those incomplete runs.
     #[schema(required = true)]
-    pub(crate) last_incomplete_reason: Option<String>,
+    pub last_incomplete_reason: Option<String>,
 }
 
 /// Whether coverage that starts missing at `uncovered_since` trails `as_of` by more
 /// than one schedule interval.
-pub(crate) fn is_behind(
+pub fn is_behind(
     uncovered_since: DateTime<Utc>,
     as_of: DateTime<Utc>,
     interval: TimeDelta,
@@ -313,7 +314,7 @@ pub(crate) fn is_behind(
     uncovered_since < as_of - interval
 }
 
-pub(crate) fn coverage_state(
+pub fn coverage_state(
     covered_through: Option<DateTime<Utc>>,
     collecting_since: DateTime<Utc>,
     as_of: DateTime<Utc>,

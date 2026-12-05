@@ -9,9 +9,9 @@ use crate::{
 };
 
 /// Summaries per page when the caller sends no `limit`.
-pub(crate) const DEFAULT_PAGE_SIZE: u16 = 25;
+pub const DEFAULT_PAGE_SIZE: u16 = 25;
 /// Largest `limit` a caller may ask for.
-pub(crate) const MAX_PAGE_SIZE: u16 = 100;
+pub const MAX_PAGE_SIZE: u16 = 100;
 
 const CHECK_SCOPE: &str = "checks.workspace_id = $1
     AND ($2::text IS NULL OR EXISTS (
@@ -20,15 +20,15 @@ const CHECK_SCOPE: &str = "checks.workspace_id = $1
     ))";
 
 #[derive(Serialize, ToSchema)]
-pub(crate) struct CheckDetail {
-    pub(crate) check: Check,
+pub struct CheckDetail {
+    pub check: Check,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub(crate) access: Option<Member>,
+    pub access: Option<Member>,
 }
 
 #[derive(Serialize, sqlx::FromRow, ToSchema)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct Check {
+pub struct Check {
     id: String,
     title: String,
     description: String,
@@ -59,11 +59,11 @@ pub(crate) struct CheckSource {
 }
 
 impl Check {
-    pub(crate) fn id(&self) -> &str {
+    pub fn id(&self) -> &str {
         &self.id
     }
 
-    pub(crate) fn repository(&self) -> &str {
+    pub fn repository(&self) -> &str {
         &self.repository
     }
 }
@@ -71,7 +71,7 @@ impl Check {
 #[derive(Debug, Deserialize, Serialize, sqlx::Type, ToSchema)]
 #[serde(rename_all = "snake_case")]
 #[sqlx(type_name = "check_status", rename_all = "snake_case")]
-pub(crate) enum CheckStatus {
+pub enum CheckStatus {
     Passed,
     Failed,
     InsufficientEvidence,
@@ -80,7 +80,7 @@ pub(crate) enum CheckStatus {
 
 #[derive(Default, Serialize, sqlx::FromRow, ToSchema)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct Overview {
+pub struct Overview {
     total: i64,
     passed: i64,
     failed: i64,
@@ -95,12 +95,12 @@ pub(crate) struct Overview {
     recent_checks: Vec<CheckSummary>,
     #[sqlx(skip)]
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub(crate) access: Option<Member>,
+    pub access: Option<Member>,
 }
 
 #[derive(Debug, Deserialize, Serialize, sqlx::FromRow, ToSchema)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct CheckSummary {
+pub struct CheckSummary {
     id: String,
     title: String,
     repository: String,
@@ -114,19 +114,19 @@ pub(crate) struct CheckSummary {
 
 #[derive(Default, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct CheckSummaries {
+pub struct CheckSummaries {
     checks: Vec<CheckSummary>,
     #[schema(required = true)]
     next_cursor: Option<CheckCursor>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub(crate) access: Option<Member>,
+    pub access: Option<Member>,
 }
 
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct CheckCursor {
-    pub(crate) checked_at: DateTime<Utc>,
-    pub(crate) id: String,
+pub struct CheckCursor {
+    pub checked_at: DateTime<Utc>,
+    pub id: String,
 }
 
 #[derive(Deserialize, Serialize, ToSchema)]
@@ -160,7 +160,7 @@ fn scope(member: Option<&Member>) -> Option<(&str, Option<&str>)> {
 }
 
 /// Reads one authorized check with all its observations; empty when the check is not in scope.
-pub(crate) async fn read(
+pub async fn read(
     connection: &mut PgConnection,
     member: Option<&Member>,
     check_id: &str,
@@ -173,7 +173,7 @@ pub(crate) async fn read(
 
 /// Reads one check of a workspace as its operators see it, for a writer that records the check's
 /// evidence revision without a signed-in member.
-pub(crate) async fn read_for_operators(
+pub async fn read_for_operators(
     connection: &mut PgConnection,
     workspace: &str,
     check_id: &str,
@@ -183,7 +183,7 @@ pub(crate) async fn read_for_operators(
 
 /// Reads several checks of a workspace as its operators see them, in one query and in no
 /// particular order; a check that does not exist is left out.
-pub(crate) async fn read_many_for_operators(
+pub async fn read_many_for_operators(
     connection: &mut PgConnection,
     workspace: &str,
     check_ids: &[&str],
@@ -247,7 +247,7 @@ async fn read_scoped(
 
 /// One page of authorized check summaries, newest first. `search` keeps checks whose title or
 /// repository contains the text, ignoring case.
-pub(crate) async fn summaries(
+pub async fn summaries(
     connection: &mut PgConnection,
     member: Option<&Member>,
     limit: u16,
@@ -310,7 +310,7 @@ pub(crate) async fn summaries(
     })
 }
 
-pub(crate) async fn overview(
+pub async fn overview(
     connection: &mut PgConnection,
     member: Option<&Member>,
 ) -> Result<Overview, sqlx::Error> {
@@ -351,15 +351,18 @@ pub(crate) async fn overview(
     .await
 }
 
-pub(crate) async fn seed_demo(pool: &PgPool) -> Result<(), sqlx::Error> {
+pub async fn seed_demo(pool: &PgPool) -> Result<(), sqlx::Error> {
     let mut transaction = pool.begin().await?;
-    sqlx::raw_sql(include_str!("../demo.sql"))
-        .execute(&mut *transaction)
-        .await?;
+    sqlx::raw_sql(include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../demo.sql"
+    )))
+    .execute(&mut *transaction)
+    .await?;
     transaction.commit().await
 }
 
-pub(crate) mod export;
+pub mod export;
 
 #[cfg(test)]
 mod tests;

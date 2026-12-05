@@ -42,6 +42,7 @@ open-compliance-core.workspace = true
 open-compliance-github-client.workspace = true
 open-compliance-google-workspace.workspace = true
 open-compliance-migrations.workspace = true
+open-compliance-connectors.workspace = true
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["io-util"] }

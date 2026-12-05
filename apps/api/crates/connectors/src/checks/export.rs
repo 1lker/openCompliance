@@ -15,11 +15,11 @@ use crate::{ApiFailure, AppState, access, api_error};
 
 #[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct ExportRequest {
+pub struct ExportRequest {
     workspace_id: String,
 }
 
-pub(crate) async fn scoped_export(
+pub async fn scoped_export(
     state: &AppState,
     id: &str,
     headers: &HeaderMap,
@@ -39,7 +39,7 @@ pub(crate) async fn scoped_export(
     Ok((tx, member, check))
 }
 
-pub(crate) async fn finish_export(
+pub async fn finish_export(
     mut tx: Transaction<'_, Postgres>,
     member: &access::Member,
     id: &str,

@@ -13,17 +13,18 @@ COPY apps/api/crates/core/Cargo.toml apps/api/crates/core/
 COPY apps/api/crates/github-client/Cargo.toml apps/api/crates/github-client/
 COPY apps/api/crates/google-workspace/Cargo.toml apps/api/crates/google-workspace/
 COPY apps/api/crates/migrations/Cargo.toml apps/api/crates/migrations/
+COPY apps/api/crates/connectors/Cargo.toml apps/api/crates/connectors/
 # Cache dependencies independently of application sources and SQL migrations. Every workspace
 # member gets a stub source so cargo can load the workspace.
 RUN mkdir -p apps/api/src && printf 'fn main() {}\n' > apps/api/src/main.rs \
     && touch apps/api/src/lib.rs \
-    && for member in core github-client google-workspace migrations; do \
+    && for member in core github-client google-workspace migrations connectors; do \
         mkdir -p apps/api/crates/$member/src && touch apps/api/crates/$member/src/lib.rs; \
     done \
     && cargo build --locked --release -p open-compliance-api \
     && cargo clean --release -p open-compliance-api -p open-compliance-core \
         -p open-compliance-github-client -p open-compliance-google-workspace \
-        -p open-compliance-migrations \
+        -p open-compliance-migrations -p open-compliance-connectors \
     && rm -r apps/api/src apps/api/crates/*/src
 COPY apps/api/ apps/api/
 RUN cargo build --locked --release -p open-compliance-api

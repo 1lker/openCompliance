@@ -48,6 +48,9 @@ open-compliance-core = { path = "apps/api/crates/core" }
 open-compliance-github-client = { path = "apps/api/crates/github-client" }
 open-compliance-google-workspace = { path = "apps/api/crates/google-workspace" }
 open-compliance-migrations = { path = "apps/api/crates/migrations" }
+open-compliance-connectors = { path = "apps/api/crates/connectors" }
+# Router tests of a feature crate reach the router through this dev-dependency.
+open-compliance-api = { path = "apps/api" }
 
 # Procedural macros and build scripts only run during the build and are never
 # shipped. On macOS, rustc strips a release proc-macro dylib with rust-objcopy,

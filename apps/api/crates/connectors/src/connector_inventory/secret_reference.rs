@@ -28,7 +28,7 @@ use crate::config::setting;
 pub(crate) const SECRET_DIRECTORY_SETTING: &str = "OPEN_COMPLIANCE_CONNECTOR_SECRET_DIRECTORY";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum ReferenceError {
+pub enum ReferenceError {
     /// A parent component, a path or link outside the directory, a hard link, or not a
     /// regular file within the size bound.
     Refused,
@@ -38,7 +38,7 @@ pub(crate) enum ReferenceError {
 
 /// The configured secret directory, checked at startup. Without it, runtime references
 /// are unavailable and the environment settings stay the only source.
-pub(crate) fn configured_directory() -> io::Result<Option<PathBuf>> {
+pub fn configured_directory() -> io::Result<Option<PathBuf>> {
     let Some(value) = setting(SECRET_DIRECTORY_SETTING) else {
         return Ok(None);
     };
@@ -132,7 +132,7 @@ pub(crate) fn read_blocking(directory: &Path, reference: &str) -> Result<Vec<u8>
 }
 
 /// Reads the secret a reference names on the blocking pool, for a dry read or a run.
-pub(crate) async fn read(directory: &Path, reference: &str) -> Result<Vec<u8>, ReferenceError> {
+pub async fn read(directory: &Path, reference: &str) -> Result<Vec<u8>, ReferenceError> {
     let directory = directory.to_path_buf();
     let reference = reference.to_owned();
     tokio::task::spawn_blocking(move || read_blocking(&directory, &reference))

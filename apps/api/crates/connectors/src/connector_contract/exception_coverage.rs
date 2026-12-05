@@ -14,7 +14,7 @@ use crate::checks;
 /// transaction ends; a GitHub capture has no subject and takes none. Recording a run and
 /// approving an exception take it before reading what the other writes, so whichever commits
 /// first, the second sees it.
-pub(crate) async fn lock_subject(
+pub async fn lock_subject(
     connection: &mut PgConnection,
     workspace: &str,
     check_id: &str,
@@ -69,7 +69,7 @@ pub(crate) async fn record_run(
 /// Records the failed runs of the subject of `excepted` that arrived after it and that an approved
 /// exception covers but no coverage row names yet: runs recorded while an approval was being
 /// written. Called in the transaction that approves an exception of `excepted`.
-pub(crate) async fn record_after_approval(
+pub async fn record_after_approval(
     connection: &mut PgConnection,
     workspace: &str,
     excepted: &str,
@@ -147,7 +147,7 @@ async fn write(
     Ok(())
 }
 
-pub(crate) fn revision_digest(
+pub fn revision_digest(
     workspace: &str,
     evidence: &Value,
     capture_digest: Option<&str>,

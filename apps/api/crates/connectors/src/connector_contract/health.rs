@@ -9,7 +9,7 @@ use super::{CoverageReason, Provider};
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 #[schema(as = ConnectorHealth)]
-pub(crate) enum HealthState {
+pub enum HealthState {
     NotConfigured,
     Configured,
     Verified,
@@ -41,12 +41,12 @@ impl HealthState {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct HealthChange {
-    pub(crate) state: HealthState,
-    pub(crate) reason: Option<CoverageReason>,
+pub struct HealthChange {
+    pub state: HealthState,
+    pub reason: Option<CoverageReason>,
 }
 
-pub(crate) async fn record(
+pub async fn record(
     connection: &mut PgConnection,
     workspace: &str,
     provider: Provider,
@@ -66,7 +66,7 @@ pub(crate) async fn record(
 }
 
 /// Records health only when it differs from the latest recorded state and reason.
-pub(crate) async fn record_change(
+pub async fn record_change(
     connection: &mut PgConnection,
     workspace: &str,
     provider: Provider,
@@ -90,7 +90,7 @@ pub(crate) async fn record_change(
 }
 
 /// The latest recorded state; a provider with no history is not configured.
-pub(crate) async fn current(
+pub async fn current(
     connection: &mut PgConnection,
     workspace: &str,
     provider: Provider,

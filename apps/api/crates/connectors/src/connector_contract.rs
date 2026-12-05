@@ -5,17 +5,14 @@
 //! is derived here from the rule's evaluation and the run's coverage, health is
 //! recorded by [`health`], and dispositions stay with check review.
 
-pub(crate) mod catalog;
-pub(crate) mod exception_coverage;
-pub(crate) mod github;
-pub(crate) mod google;
-pub(crate) mod health;
-pub(crate) mod portable;
-pub(crate) mod schedule;
-pub(crate) mod store;
-
-#[cfg(test)]
-mod tests;
+pub mod catalog;
+pub mod exception_coverage;
+pub mod github;
+pub mod google;
+pub mod health;
+pub mod portable;
+pub mod schedule;
+pub mod store;
 
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
@@ -25,7 +22,7 @@ use utoipa::ToSchema;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 #[schema(as = ConnectorProvider)]
-pub(crate) enum Provider {
+pub enum Provider {
     Github,
     GoogleWorkspace,
     GoogleCloud,
@@ -35,7 +32,7 @@ pub(crate) enum Provider {
 }
 
 impl Provider {
-    pub(crate) fn as_str(self) -> &'static str {
+    pub fn as_str(self) -> &'static str {
         match self {
             Self::Github => "github",
             Self::GoogleWorkspace => "google_workspace",
@@ -47,7 +44,7 @@ impl Provider {
     }
 
     /// The inverse of [`Self::as_str`].
-    pub(crate) fn parse(value: &str) -> Option<Self> {
+    pub fn parse(value: &str) -> Option<Self> {
         parse_stored(value)
     }
 }
@@ -62,53 +59,53 @@ fn parse_stored<T: serde::de::DeserializeOwned>(value: &str) -> Option<T> {
 /// Stable identity of a rule. Presentation text is not part of a result's identity.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct RuleIdentity {
-    pub(crate) id: &'static str,
-    pub(crate) version: &'static str,
-    pub(crate) provider: Provider,
-    pub(crate) permissions: &'static [&'static str],
+pub struct RuleIdentity {
+    pub id: &'static str,
+    pub version: &'static str,
+    pub provider: Provider,
+    pub permissions: &'static [&'static str],
     #[serde(skip)]
-    pub(crate) check_prefix: &'static str,
+    pub check_prefix: &'static str,
     /// Whether the check ID is the content address of the recorded document.
     /// Otherwise the provider derives it from its own capture.
     #[serde(skip)]
-    pub(crate) record_addressed: bool,
+    pub record_addressed: bool,
     #[serde(skip)]
-    pub(crate) title: &'static str,
+    pub title: &'static str,
     #[serde(skip)]
-    pub(crate) statement: &'static str,
+    pub statement: &'static str,
 }
 
 /// Immutable provider identifier plus the display name seen at observation time.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
-pub(crate) struct Target {
-    pub(crate) id: String,
-    pub(crate) name: String,
+pub struct Target {
+    pub id: String,
+    pub name: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct CollectionRun {
-    pub(crate) requested_scope: Vec<String>,
+pub struct CollectionRun {
+    pub requested_scope: Vec<String>,
     /// Start of the observed window; `None` for an as-of observation.
-    pub(crate) window_from: Option<DateTime<Utc>>,
-    pub(crate) as_of: DateTime<Utc>,
-    pub(crate) collector_version: &'static str,
-    pub(crate) started_at: DateTime<Utc>,
-    pub(crate) finished_at: DateTime<Utc>,
+    pub window_from: Option<DateTime<Utc>>,
+    pub as_of: DateTime<Utc>,
+    pub collector_version: &'static str,
+    pub started_at: DateTime<Utc>,
+    pub finished_at: DateTime<Utc>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 #[schema(as = ConnectorCoverage)]
-pub(crate) enum CoverageState {
+pub enum CoverageState {
     Complete,
     Partial,
     Unknown,
 }
 
 impl CoverageState {
-    pub(crate) fn as_str(self) -> &'static str {
+    pub fn as_str(self) -> &'static str {
         match self {
             Self::Complete => "complete",
             Self::Partial => "partial",
@@ -117,7 +114,7 @@ impl CoverageState {
     }
 
     /// The inverse of [`Self::as_str`].
-    pub(crate) fn parse(value: &str) -> Option<Self> {
+    pub fn parse(value: &str) -> Option<Self> {
         parse_stored(value)
     }
 }
@@ -125,7 +122,7 @@ impl CoverageState {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 #[schema(as = ConnectorCoverageReason)]
-pub(crate) enum CoverageReason {
+pub enum CoverageReason {
     MissingPermission,
     PaginationGap,
     RateLimit,
@@ -137,7 +134,7 @@ pub(crate) enum CoverageReason {
 }
 
 impl CoverageReason {
-    pub(crate) fn as_str(self) -> &'static str {
+    pub fn as_str(self) -> &'static str {
         match self {
             Self::MissingPermission => "missing_permission",
             Self::PaginationGap => "pagination_gap",
@@ -149,19 +146,19 @@ impl CoverageReason {
     }
 
     /// The inverse of [`Self::as_str`].
-    pub(crate) fn parse(value: &str) -> Option<Self> {
+    pub fn parse(value: &str) -> Option<Self> {
         parse_stored(value)
     }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
-pub(crate) struct Coverage {
+pub struct Coverage {
     state: CoverageState,
     reasons: Vec<CoverageReason>,
 }
 
 impl Coverage {
-    pub(crate) fn complete() -> Self {
+    pub fn complete() -> Self {
         Self {
             state: CoverageState::Complete,
             reasons: Vec::new(),
@@ -169,12 +166,12 @@ impl Coverage {
     }
 
     /// Coverage of a source that stopped early: partial when some records arrived.
-    pub(crate) fn interrupted(observed_any: bool, reason: CoverageReason) -> Self {
+    pub fn interrupted(observed_any: bool, reason: CoverageReason) -> Self {
         Self::complete().and(observed_any, reason)
     }
 
     /// Adds a gap. Coverage never returns to complete once a gap is recorded.
-    pub(crate) fn and(mut self, observed_any: bool, reason: CoverageReason) -> Self {
+    pub fn and(mut self, observed_any: bool, reason: CoverageReason) -> Self {
         let state = if observed_any {
             CoverageState::Partial
         } else {
@@ -191,18 +188,18 @@ impl Coverage {
         self
     }
 
-    pub(crate) fn state(&self) -> CoverageState {
+    pub fn state(&self) -> CoverageState {
         self.state
     }
 
-    pub(crate) fn reasons(&self) -> &[CoverageReason] {
+    pub fn reasons(&self) -> &[CoverageReason] {
         &self.reasons
     }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-pub(crate) enum Outcome {
+pub enum Outcome {
     Passed,
     Failed,
     InsufficientEvidence,
@@ -210,7 +207,7 @@ pub(crate) enum Outcome {
 }
 
 impl Outcome {
-    pub(crate) fn as_str(self) -> &'static str {
+    pub fn as_str(self) -> &'static str {
         match self {
             Self::Passed => "passed",
             Self::Failed => "failed",
@@ -232,27 +229,27 @@ pub(crate) fn settle(coverage: &Coverage, evaluated: Outcome) -> Outcome {
 /// A normalized fact with its source reference and observation time.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct Observation {
-    pub(crate) key: String,
-    pub(crate) label: String,
-    pub(crate) detail: String,
-    pub(crate) source: String,
-    pub(crate) observed_at: DateTime<Utc>,
+pub struct Observation {
+    pub key: String,
+    pub label: String,
+    pub detail: String,
+    pub source: String,
+    pub observed_at: DateTime<Utc>,
 }
 
 /// Rule, target, run and coverage of one collection.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct Collection {
-    pub(crate) rule: RuleIdentity,
-    pub(crate) target: Target,
-    pub(crate) run: CollectionRun,
-    pub(crate) coverage: Coverage,
+pub struct Collection {
+    pub rule: RuleIdentity,
+    pub target: Target,
+    pub run: CollectionRun,
+    pub coverage: Coverage,
 }
 
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct CheckResult {
+pub struct CheckResult {
     #[serde(flatten)]
     collection: Collection,
     outcome: Outcome,
@@ -263,7 +260,7 @@ pub(crate) struct CheckResult {
 
 impl CheckResult {
     /// The only constructor: the stored outcome always passes through [`settle`].
-    pub(crate) fn new(
+    pub fn new(
         mut collection: Collection,
         evaluated: Outcome,
         mut observations: Vec<Observation>,
@@ -281,19 +278,19 @@ impl CheckResult {
         }
     }
 
-    pub(crate) fn collection(&self) -> &Collection {
+    pub fn collection(&self) -> &Collection {
         &self.collection
     }
 
-    pub(crate) fn outcome(&self) -> Outcome {
+    pub fn outcome(&self) -> Outcome {
         self.outcome
     }
 
-    pub(crate) fn observations(&self) -> &[Observation] {
+    pub fn observations(&self) -> &[Observation] {
         &self.observations
     }
 
-    pub(crate) fn description(&self) -> &str {
+    pub fn description(&self) -> &str {
         &self.description
     }
 

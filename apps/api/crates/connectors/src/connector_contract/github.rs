@@ -13,7 +13,7 @@ use crate::{
     github_transport::SourceError,
 };
 
-pub(crate) const RULE: RuleIdentity = RuleIdentity {
+pub const RULE: RuleIdentity = RuleIdentity {
     id: "github.change-approval",
     version: github_approval::RULE_VERSION,
     provider: Provider::Github,
@@ -29,7 +29,7 @@ const COLLECTOR_VERSION: &str = "github-pull-request-collector@1";
 const PULL_REQUEST_MARK: char = '#';
 
 /// The pull request a capture's requested scope names, as written by [`collection`].
-pub(crate) fn pull_request(requested_scope: &[String]) -> Option<NonZeroU64> {
+pub fn pull_request(requested_scope: &[String]) -> Option<NonZeroU64> {
     let [scope] = requested_scope else {
         return None;
     };
@@ -51,7 +51,7 @@ fn reason(error: Option<SourceError>) -> CoverageReason {
 }
 
 /// Review and dismissal coverage of one pull request capture.
-pub(crate) fn coverage(
+pub fn coverage(
     snapshot: &ApprovalSnapshot,
     review_failure: Option<SourceError>,
     dismissal_failure: Option<SourceError>,
@@ -75,12 +75,12 @@ fn evaluated(outcome: github_approval::Outcome) -> Outcome {
     }
 }
 
-pub(crate) fn outcome(coverage: &Coverage, outcome: github_approval::Outcome) -> Outcome {
+pub fn outcome(coverage: &Coverage, outcome: github_approval::Outcome) -> Outcome {
     settle(coverage, evaluated(outcome))
 }
 
 /// The contract document of a stored capture: its collection, outcome and observations.
-pub(crate) fn result(
+pub fn result(
     collection: Collection,
     outcome: github_approval::Outcome,
     observations: Vec<Observation>,
@@ -88,7 +88,7 @@ pub(crate) fn result(
     CheckResult::new(collection, evaluated(outcome), observations, String::new())
 }
 
-pub(crate) fn collection(
+pub fn collection(
     repository_id: Option<NonZeroU64>,
     repository: &str,
     number: NonZeroU64,

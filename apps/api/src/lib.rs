@@ -5,11 +5,7 @@ mod azure;
 mod check_drafts;
 mod check_review;
 mod check_review_store;
-mod checks;
-mod collection_catch_up;
-mod connector_contract;
 mod connector_coverage;
-mod connector_inventory;
 mod connector_inventory_routes;
 mod connector_record;
 mod control_register;
@@ -31,7 +27,7 @@ mod google_cloud;
 mod google_routes;
 mod google_schedule;
 mod handoff_package;
-mod members;
+pub mod members;
 mod my_work;
 mod needs_attention;
 mod notifications;
@@ -65,6 +61,20 @@ mod people {
     #[cfg(test)]
     mod tests;
 }
+/// `open_compliance_connectors::connector_contract`, with the contract tests that need the
+/// router's test helpers.
+mod connector_contract {
+    pub(crate) use open_compliance_connectors::connector_contract::*;
+    #[cfg(test)]
+    mod tests;
+}
+/// `open_compliance_connectors::connector_inventory`, with the inventory tests that hand the
+/// router a GitHub connection.
+mod connector_inventory {
+    pub(crate) use open_compliance_connectors::connector_inventory::*;
+    #[cfg(test)]
+    mod tests;
+}
 
 use std::{
     any::Any,
@@ -94,6 +104,7 @@ use sqlx::{
 use tokio::net::TcpListener;
 use utoipa::{OpenApi, ToSchema};
 
+use open_compliance_connectors::{checks, collection_catch_up};
 use open_compliance_core::{
     access, api_core, config, evidence_store, limits, oidc_provider, route_guard, server_secret,
 };
@@ -110,7 +121,7 @@ use route_guard::{
     ANY_MEMBER, ApiRoutes, OPERATOR, OPERATOR_OR_REVIEWER,
     Requirement::{Members, MembersOrPublicDemo, MembersRecordingRefusals, Public},
 };
-use route_guard_app::app;
+pub use route_guard_app::app;
 
 const DEFAULT_BIND: &str = "127.0.0.1:3000";
 

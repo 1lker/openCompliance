@@ -5,7 +5,7 @@ use sqlx::PgPool;
 use super::store;
 use crate::access::{Role, grant, lock_workspace};
 
-pub(crate) async fn issue_code(
+pub async fn issue_code(
     pool: &PgPool,
     workspace: &str,
     member: &str,
@@ -19,11 +19,7 @@ pub(crate) async fn issue_code(
     Ok(issued.code)
 }
 
-pub(crate) async fn revoke(
-    pool: &PgPool,
-    workspace: &str,
-    member: &str,
-) -> Result<(), sqlx::Error> {
+pub async fn revoke(pool: &PgPool, workspace: &str, member: &str) -> Result<(), sqlx::Error> {
     let mut tx = pool.begin().await?;
     lock_workspace(&mut tx, workspace).await?;
     store::end_access(&mut tx, workspace, member, None).await?;

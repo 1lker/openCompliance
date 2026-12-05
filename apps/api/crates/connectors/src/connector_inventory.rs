@@ -8,11 +8,8 @@
 //! merged with coverage or a check result.
 
 pub(crate) mod limits;
-pub(crate) mod secret_reference;
-pub(crate) mod store;
-
-#[cfg(test)]
-mod tests;
+pub mod secret_reference;
+pub mod store;
 
 use axum::http::StatusCode;
 use chrono::{DateTime, Utc};
@@ -34,14 +31,14 @@ use crate::{
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 #[schema(as = ConnectorCollectionState)]
-pub(crate) enum CollectionState {
+pub enum CollectionState {
     NotConfigured,
     Connected,
     Disconnected,
 }
 
 /// `configured` says whether the deployment enables the provider for this workspace.
-pub(crate) async fn collection_state(
+pub async fn collection_state(
     connection: &mut PgConnection,
     workspace: &str,
     provider: Provider,
@@ -62,7 +59,7 @@ pub(crate) async fn collection_state(
 /// Refuses a new collection run of a disconnected connector. The inventory row is held
 /// `FOR SHARE` until the caller's transaction ends, so a disconnect waits for the run this
 /// check admits and the next run is refused.
-pub(crate) async fn require_connected(
+pub async fn require_connected(
     connection: &mut PgConnection,
     workspace: &str,
     provider: Provider,
@@ -79,7 +76,7 @@ pub(crate) async fn require_connected(
 /// When the provider's inventory row last changed, read `FOR SHARE` as [`require_connected`]
 /// reads it; `None` while the workspace has no row. Two reads that differ across an upstream
 /// call tell the caller a disconnect or a reconnect happened in between.
-pub(crate) async fn changed_at(
+pub async fn changed_at(
     connection: &mut PgConnection,
     workspace: &str,
     provider: Provider,
@@ -115,7 +112,7 @@ async fn disconnected(
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 #[schema(as = ConnectorInventoryHealth)]
-pub(crate) enum Health {
+pub enum Health {
     /// No validation or run has recorded health yet.
     Unchecked,
     Healthy,
@@ -127,7 +124,7 @@ pub(crate) enum Health {
 }
 
 impl Health {
-    pub(crate) fn from_recorded(state: HealthState) -> Self {
+    pub fn from_recorded(state: HealthState) -> Self {
         match state {
             HealthState::Verified => Self::Healthy,
             HealthState::Degraded => Self::Degraded,
@@ -150,27 +147,27 @@ pub(crate) enum SecretSource {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[schema(as = ConnectorSecretReference)]
-pub(crate) struct SecretReference {
+pub struct SecretReference {
     source: SecretSource,
     reference: String,
 }
 
 impl SecretReference {
-    pub(crate) fn file(reference: impl Into<String>) -> Self {
+    pub fn file(reference: impl Into<String>) -> Self {
         Self {
             source: SecretSource::File,
             reference: reference.into(),
         }
     }
 
-    pub(crate) fn setting(name: &str) -> Self {
+    pub fn setting(name: &str) -> Self {
         Self {
             source: SecretSource::Setting,
             reference: name.to_owned(),
         }
     }
 
-    pub(crate) fn reference(&self) -> &str {
+    pub fn reference(&self) -> &str {
         &self.reference
     }
 }
@@ -179,7 +176,7 @@ impl SecretReference {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 #[schema(as = ConnectorSecretProblem)]
-pub(crate) enum SecretProblem {
+pub enum SecretProblem {
     /// The reference names nothing that can be read.
     Unreadable,
     /// The reference is a link, leaves the secret directory, or is not a small regular file.
@@ -209,7 +206,7 @@ pub(crate) enum RunCoverage {
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[schema(as = ConnectorDisconnection)]
-pub(crate) struct Disconnection {
+pub struct Disconnection {
     at: DateTime<Utc>,
     by: PersonRef,
 }
@@ -227,7 +224,7 @@ pub(crate) struct Actions {
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[schema(as = ConnectorInventoryItem)]
-pub(crate) struct Connector {
+pub struct Connector {
     provider: Provider,
     collection: CollectionState,
     health: Health,
@@ -240,7 +237,7 @@ pub(crate) struct Connector {
     #[schema(required = true)]
     rotated_at: Option<DateTime<Utc>>,
     #[schema(required = true)]
-    pub(crate) disconnected: Option<Disconnection>,
+    pub disconnected: Option<Disconnection>,
     #[schema(required = true)]
     last_attempt_at: Option<DateTime<Utc>>,
     /// Only a run with complete coverage advances this time.
@@ -249,7 +246,7 @@ pub(crate) struct Connector {
     #[schema(required = true)]
     last_run_coverage: Option<RunCoverage>,
     #[schema(required = true)]
-    pub(crate) next_run_at: Option<DateTime<Utc>>,
+    pub next_run_at: Option<DateTime<Utc>>,
     /// GitHub collects only the deployment's repository; null for a provider that reads
     /// every selected resource.
     #[schema(required = true)]
@@ -261,23 +258,23 @@ pub(crate) struct Connector {
 }
 
 /// The bootstrap a provider starts from: environment settings read at start.
-pub(crate) struct Bootstrap {
-    pub(crate) provider: Provider,
-    pub(crate) resources: Vec<String>,
+pub struct Bootstrap {
+    pub provider: Provider,
+    pub resources: Vec<String>,
     /// GitHub repositories selected by ID: then they are the selection, which the
     /// repository decisions change and the inventory only shows.
-    pub(crate) selected_by_id: bool,
-    pub(crate) secret: SecretReference,
-    pub(crate) runtime_changes: bool,
+    pub selected_by_id: bool,
+    pub secret: SecretReference,
+    pub runtime_changes: bool,
     /// The one resource runs read, when the provider reads only one of its selection.
-    pub(crate) collected: Option<String>,
+    pub collected: Option<String>,
     /// Whether a secret directory is configured, so a reference can be rotated.
-    pub(crate) rotatable: bool,
-    pub(crate) secret_problem: Option<SecretProblem>,
+    pub rotatable: bool,
+    pub secret_problem: Option<SecretProblem>,
 }
 
 /// GitHub owner and repository names compare case-insensitively, as GitHub treats them.
-pub(crate) fn selects(resources: &[String], resource: &str) -> bool {
+pub fn selects(resources: &[String], resource: &str) -> bool {
     resources
         .iter()
         .any(|selected| selected.eq_ignore_ascii_case(resource))
@@ -285,7 +282,7 @@ pub(crate) fn selects(resources: &[String], resource: &str) -> bool {
 
 impl Bootstrap {
     /// The selection and secret reference in force: the inventory's, else the bootstrap's.
-    pub(crate) fn effective(&self, row: Option<&store::Row>) -> (Vec<String>, SecretReference) {
+    pub fn effective(&self, row: Option<&store::Row>) -> (Vec<String>, SecretReference) {
         let resources = match row {
             Some(row) if !self.selected_by_id => row.resources.clone(),
             _ => self.resources.clone(),
@@ -297,7 +294,7 @@ impl Bootstrap {
     }
 }
 
-pub(crate) async fn describe(
+pub async fn describe(
     connection: &mut PgConnection,
     workspace: &str,
     bootstrap: &Bootstrap,

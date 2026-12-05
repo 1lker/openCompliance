@@ -17,7 +17,7 @@ use super::{
     store,
 };
 
-pub(crate) const RULE: RuleIdentity = RuleIdentity {
+pub const RULE: RuleIdentity = RuleIdentity {
     id: "google-workspace.selected-super-admin-2sv",
     version: RULE_VERSION,
     provider: Provider::GoogleWorkspace,
@@ -30,7 +30,7 @@ pub(crate) const RULE: RuleIdentity = RuleIdentity {
 
 /// The current version of [`RULE`]: the confirmed administrator roster replaces the selected
 /// list, and enrollment and enforcement are recorded as separate parts.
-pub(crate) const ADMIN_RULE: RuleIdentity = RuleIdentity {
+pub const ADMIN_RULE: RuleIdentity = RuleIdentity {
     id: RULE.id,
     version: admins::RULE_VERSION,
     provider: Provider::GoogleWorkspace,
@@ -57,7 +57,7 @@ fn reason(error: SourceError) -> CoverageReason {
 
 /// Health after a run. A credential refused before any account was read is
 /// revoked; a refusal or failure part-way through degrades the connection.
-pub(crate) fn health(error: Option<SourceError>, observed_any: bool) -> HealthChange {
+pub fn health(error: Option<SourceError>, observed_any: bool) -> HealthChange {
     match error {
         None => HealthChange {
             state: HealthState::Verified,
@@ -75,14 +75,14 @@ pub(crate) fn health(error: Option<SourceError>, observed_any: bool) -> HealthCh
 }
 
 /// What one administrator collection established, before it is stored.
-pub(crate) struct AdminAssessment {
-    pub(crate) result: CheckResult,
-    pub(crate) evaluation: admins::Evaluation,
+pub struct AdminAssessment {
+    pub result: CheckResult,
+    pub evaluation: admins::Evaluation,
 }
 
 /// The administrator rule over one collection. Coverage is complete only when discovery and
 /// every account read finished and the roster has no open difference.
-pub(crate) fn admin_result(
+pub fn admin_result(
     customer: &str,
     expected: &[String],
     collection: &admins::Collection,
@@ -204,7 +204,7 @@ pub(crate) fn admin_result(
     AdminAssessment { result, evaluation }
 }
 
-pub(crate) fn result(
+pub fn result(
     scope: &Scope,
     started_at: DateTime<Utc>,
     finished_at: DateTime<Utc>,
@@ -295,7 +295,7 @@ struct Receipt {
 
 /// Records a check for every stored Google receipt that has none. Receipts stay
 /// as they are, so their exports and offline verification are unchanged.
-pub(crate) async fn record_stored_runs(pool: &PgPool) -> Result<(), sqlx::Error> {
+pub async fn record_stored_runs(pool: &PgPool) -> Result<(), sqlx::Error> {
     let runs = sqlx::query_as::<_, (i64, String, DateTime<Utc>, Json<serde_json::Value>)>(
         "SELECT id, workspace_id, recorded_at, receipt FROM google_directory_runs
          WHERE check_id IS NULL ORDER BY id",

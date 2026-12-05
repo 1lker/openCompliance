@@ -8,7 +8,7 @@ use super::{CheckResult, Collection};
 use crate::access::DEMO_WORKSPACE;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum StoreError {
+pub enum StoreError {
     DemoWorkspace,
     Serialization,
     ConflictingRecord,
@@ -42,7 +42,7 @@ impl From<serde_json::Error> for StoreError {
 
 /// Records one result as a check with its observations and returns the check ID.
 /// A repeated delivery of the same run returns the existing check and writes nothing.
-pub(crate) async fn record(
+pub async fn record(
     connection: &mut PgConnection,
     workspace: &str,
     result: &CheckResult,
@@ -104,7 +104,7 @@ pub(crate) async fn record(
 
 /// Records the contract document of a check a provider store has just created
 /// under its own capture identifier.
-pub(crate) async fn record_capture(
+pub async fn record_capture(
     connection: &mut PgConnection,
     workspace: &str,
     check_id: &str,

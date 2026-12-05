@@ -10,18 +10,18 @@ use utoipa::ToSchema;
 
 use super::{Coverage, CoverageReason, CoverageState, Outcome, Provider, settle};
 
-pub(crate) const FORMAT: &str = "open-compliance.connector-check.v1";
+pub const FORMAT: &str = "open-compliance.connector-check.v1";
 
 #[derive(Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 #[schema(as = ConnectorCheckExportV1)]
-pub(crate) struct Bundle {
-    pub(crate) format: String,
-    pub(crate) workspace_id: String,
-    pub(crate) check_id: String,
+pub struct Bundle {
+    pub format: String,
+    pub workspace_id: String,
+    pub check_id: String,
     /// The recorded rule, target, collection run, coverage, outcome and observations.
     #[schema(value_type = Object)]
-    pub(crate) record: serde_json::Value,
+    pub record: serde_json::Value,
 }
 
 #[derive(Deserialize)]
@@ -81,11 +81,11 @@ struct RecordedObservation {
 
 #[derive(Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct Verification {
-    pub(crate) check_id: String,
+pub struct Verification {
+    pub check_id: String,
     pub(crate) rule_version: &'static str,
     pub(crate) coverage: CoverageState,
-    pub(crate) outcome: Outcome,
+    pub outcome: Outcome,
 }
 
 /// A record-addressed check ID is the rule prefix and the record's digest; a
@@ -114,7 +114,7 @@ fn invalid() -> io::Error {
 impl Bundle {
     /// Confirms the check ID addresses this exact record, the rule is one of `rules`, and
     /// the outcome obeys the coverage rule.
-    pub(crate) fn replay(
+    pub fn replay(
         &self,
         rules: impl IntoIterator<Item = super::RuleIdentity>,
     ) -> io::Result<Verification> {
@@ -175,7 +175,7 @@ impl Bundle {
 
 /// Verifies a downloaded export against the digest the server returned with it; `rules` are
 /// the rules whose records can be replayed.
-pub(crate) fn verify(
+pub fn verify(
     reader: impl Read,
     expected: &str,
     rules: impl IntoIterator<Item = super::RuleIdentity>,

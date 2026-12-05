@@ -9,12 +9,12 @@ use crate::{
 };
 
 #[derive(sqlx::FromRow)]
-pub(crate) struct Row {
+pub struct Row {
     pub(crate) resources: Vec<String>,
-    pub(crate) secret_reference: Option<String>,
+    pub secret_reference: Option<String>,
     pub(crate) previous_secret_reference: Option<String>,
     pub(crate) rotated_at: Option<DateTime<Utc>>,
-    pub(crate) disconnected_at: Option<DateTime<Utc>>,
+    pub disconnected_at: Option<DateTime<Utc>>,
     #[sqlx(json(nullable))]
     pub(crate) disconnected_by: Option<PersonRef>,
 }
@@ -32,7 +32,7 @@ const ROW: &str = concat!(
      WHERE inventory.workspace_id = $1 AND inventory.provider = $2"
 );
 
-pub(crate) async fn read(
+pub async fn read(
     connection: &mut PgConnection,
     workspace: &str,
     provider: Provider,
@@ -45,7 +45,7 @@ pub(crate) async fn read(
 }
 
 /// Creates the row from the bootstrap selection when missing and locks it for a change.
-pub(crate) async fn lock(
+pub async fn lock(
     connection: &mut PgConnection,
     workspace: &str,
     provider: Provider,
@@ -77,7 +77,7 @@ pub(crate) async fn lock(
         .await
 }
 
-pub(crate) async fn set_resources(
+pub async fn set_resources(
     connection: &mut PgConnection,
     workspace: &str,
     provider: Provider,
@@ -101,7 +101,7 @@ pub(crate) async fn set_resources(
 /// The new reference serves the next run. The last reference that completed a run is kept
 /// until the new one completes a run too: a second rotation before that keeps it, and
 /// rotating back to it clears it.
-pub(crate) async fn rotate(
+pub async fn rotate(
     connection: &mut PgConnection,
     workspace: &str,
     provider: Provider,
@@ -130,7 +130,7 @@ pub(crate) async fn rotate(
 /// Once a complete run used the current reference, the replaced one is never used again.
 /// `used` is the reference the run read its key from; a run that started before the
 /// rotation used another one and retires nothing.
-pub(crate) async fn retire_previous_reference(
+pub async fn retire_previous_reference(
     connection: &mut PgConnection,
     workspace: &str,
     provider: Provider,
@@ -149,7 +149,7 @@ pub(crate) async fn retire_previous_reference(
     Ok(())
 }
 
-pub(crate) async fn set_connected(
+pub async fn set_connected(
     connection: &mut PgConnection,
     workspace: &str,
     provider: Provider,
