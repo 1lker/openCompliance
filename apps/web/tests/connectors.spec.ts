@@ -61,6 +61,25 @@ const google: Connector = {
   actions: { validate: false, changeScope: false, rotateSecret: false },
 };
 
+/** Okta reads one org with a key file, and the inventory reports both: the org it reads and where the key file is. */
+const okta: Connector = {
+  provider: "okta",
+  collection: "connected",
+  health: "healthy",
+  resources: ["northwind.okta.com"],
+  secretReference: { source: "file", reference: "/run/secrets/okta_service_app_key" },
+  previousSecretReference: null,
+  rotatedAt: null,
+  disconnected: null,
+  lastAttemptAt: "2026-12-05T09:00:00Z",
+  lastCompleteRunAt: "2026-12-05T09:00:00Z",
+  lastRunCoverage: "complete",
+  nextRunAt: "2026-12-06T09:00:00Z",
+  collectedResource: null,
+  secretProblem: null,
+  actions: { validate: false, changeScope: false, rotateSecret: false },
+};
+
 const googleCloudOff: GoogleCloud = {
   access: operator, configured: false, tests: [], scopeKind: null, scope: [], serviceAccount: null,
   credentialSource: null, schedule: null, health: "not_configured", lastRun: null, projects: [],
@@ -381,6 +400,7 @@ test("lists every connector with its state, and its name opens its own page", as
     ["Email domains", "/email-domains", "plain", false],
     ["Azure", "/azure", "plain", false],
     ["AWS", "/aws", "plain", true],
+    ["Okta", "/okta", "plain", true],
   ];
   for (const [name, href, form, notEnabled] of expected) {
     await expect(row(name).getByRole("link", { name, exact: true })).toHaveAttribute("href", href);
@@ -395,6 +415,29 @@ test("lists every connector with its state, and its name opens its own page", as
   await expect(page).toHaveURL("/google-cloud");
   await expect(page.getByRole("heading", { name: "Google Cloud", level: 1 })).toBeVisible();
   await expect(page.getByRole("table", { name: "Google Cloud tests for Northwind production" })).toBeVisible();
+});
+
+test("Okta is listed from the inventory: its name opens its page, and its health, runs and key file are the inventory's", async ({ page }) => {
+  await openInventory(page, [github, okta]);
+  const row = connectorRow(page, "Okta");
+  await expect(row.getByRole("link", { name: "Okta", exact: true })).toHaveAttribute("href", "/okta");
+  await expect(row.getByText(NOT_ENABLED, { exact: true })).toHaveCount(0);
+  await expect(statusOf(page, "Okta")).toHaveAttribute("data-status-form", "on");
+  await expect(row).toContainText("1 org");
+  await expect(row.locator("time[datetime='2026-12-05T09:00:00Z']")).toHaveCount(1);
+  if (hasColumns(page, 1024)) await expect(row.locator("time[datetime='2026-12-06T09:00:00Z']")).toHaveCount(1);
+  await expect(page.getByRole("button", { name: "Actions for Okta" })).toBeVisible();
+  if (hasColumns(page, 640)) {
+    // The inventory says where the key file is, so the cell shows it; it is not a link to Okta's page, which would hide what the inventory has.
+    const cell = await secretCell(page, "Okta");
+    await expect(cell).toHaveText("…/okta_service_app_key");
+    await expect(cell.getByRole("link")).toHaveCount(0);
+  }
+  await expectAccessible(page);
+
+  await row.getByRole("link", { name: "Okta", exact: true }).click();
+  await expect(page).toHaveURL("/okta");
+  await expect(page.getByRole("heading", { name: "Okta", level: 1 })).toBeVisible();
 });
 
 test("no cell of the connectors table is left blank, whether the connector is connected, read on its own page or not enabled", async ({ page }) => {
@@ -438,6 +481,7 @@ test("a link straight to each connector page still opens it", async ({ page }) =
     ["/email-domains", "Email domains"],
     ["/azure", "Azure connection"],
     ["/aws", "AWS account"],
+    ["/okta", "Okta"],
   ];
   for (const [path, title] of pages) {
     await page.goto(path);
@@ -498,12 +542,12 @@ test("an Administrator, who holds only workspace administration, reads every con
     slack: slackConnected,
     emailDomains: { ...listedEmailDomains(true), access: administrator },
   });
-  await page.route(inventoryPath, (route) => route.fulfill({ json: { access: administrator, connectors: [github, google] } }));
+  await page.route(inventoryPath, (route) => route.fulfill({ json: { access: administrator, connectors: [github, google, okta] } }));
   await page.goto("/connectors");
   await expect(page.getByRole("heading", { name: "Connectors", level: 1 })).toBeVisible();
   // Every read was answered, so no row says it could not be read.
   await expect(page.getByRole("alert")).toHaveCount(0);
-  for (const name of ["GitHub", "Google Cloud", "Slack", "Email domains"]) {
+  for (const name of ["GitHub", "Google Cloud", "Slack", "Email domains", "Okta"]) {
     await expect(statusOf(page, name), name).toHaveAttribute("data-status-form", "on");
   }
   const rail = await openNavigation(page);
@@ -676,6 +720,9 @@ test("a connector with no credential, or none stored yet, says it has no secret 
   await openInventory(page, [github], { slack: slackNotConnected, emailDomains: listedEmailDomains(true) });
   await expect(await secretCell(page, "Email domains")).toHaveText("No secret reference");
   await expect(await secretCell(page, "Slack")).toHaveText("No secret reference");
+  // Okta is not set up on this server, so it is not in the inventory and has no credential here either.
+  await expect(connectorRow(page, "Okta").getByText(NOT_ENABLED, { exact: true })).toHaveCount(1);
+  await expect(await secretCell(page, "Okta")).toHaveText("No secret reference");
 });
 
 test("a connected Slack's credential is shown on its own page, and the cell links there", async ({ page }) => {
