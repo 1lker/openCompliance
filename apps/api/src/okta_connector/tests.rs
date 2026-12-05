@@ -180,7 +180,14 @@ async fn catalog_cadence(state: &AppState, headers: &HeaderMap) -> Value {
         &state.access,
         Method::GET,
         "/test-catalog",
-        test_catalog_routes::list(State(state.clone()), None, None, None, None, headers.clone()),
+        test_catalog_routes::list(
+            State(state.clone()),
+            None,
+            None,
+            None,
+            None,
+            headers.clone(),
+        ),
     )
     .await
     .map_err(|(status, _)| status)
