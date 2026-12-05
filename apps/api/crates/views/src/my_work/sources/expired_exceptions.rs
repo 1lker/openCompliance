@@ -8,6 +8,7 @@ pub(super) const SOURCE: Source = Source {
     kind: WorkKind::ExpiredException,
     action: WorkAction::OpenCheck,
     roles: &[Role::Operator],
+    grouped: false,
     items,
 };
 

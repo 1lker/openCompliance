@@ -64,7 +64,7 @@ function deferred() {
   return { promise, release };
 }
 
-test("opens a workspace-bound retained Failed receipt from Overview without touching the checks list or current revision", async ({ page }) => {
+test("opens a workspace-bound retained Failed receipt from its address without touching the checks list or current revision", async ({ page }) => {
   await workspace(page);
   const eager: string[] = [];
   const exact: string[] = [];
@@ -72,12 +72,6 @@ test("opens a workspace-bound retained Failed receipt from Overview without touc
     const pathname = new URL(request.url()).pathname;
     if (pathname === "/api/check-summaries" || pathname.endsWith("/review") || pathname.endsWith("/verify")) eager.push(pathname);
   });
-  await page.route("**/api/workspace/readiness/exceptions?*", (route) => route.fulfill({ json: {
-    access: actor, scope: "open", asOf: "2026-12-03T06:00:00Z", counts: { pending: 0, approved: 1, rejected: 0, expired: 0, undecidable: 0 },
-    exceptions: [{ checkId: evidence.id, exceptionId: proposal.id, evidenceRevisionDigest: digest, checkTitle: evidence.title,
-      ownerMemberId: proposal.ownerMemberId, owner: person(proposal.ownerMemberId, "Priya Shah"), ownerActive: true, expiresAt: proposal.expiresAt, pinnedCheckResult: "failed",
-      state: "approved", recordedDecision: "approved", hasVerifiedRetest: false }], nextAfter: null,
-  } }));
   await page.route(exceptionPath, (route) => {
     exact.push("proposal");
     expect(new URL(route.request().url()).searchParams.get("evidenceRevisionDigest")).toBe(digest);
@@ -87,11 +81,7 @@ test("opens a workspace-bound retained Failed receipt from Overview without touc
     exact.push("receipt");
     return route.fulfill({ json: { ...rawReceipt, evidence: { title: evidence.title, ...Object.fromEntries(Object.entries(evidence).reverse()) } } });
   });
-  await page.goto("/");
-  const readiness = page.getByRole("region", { name: "Exception readiness", exact: true });
-  const link = readiness.getByRole("link", { name: evidence.title, exact: true });
-  await expect(link).toHaveAttribute("href", href);
-  await link.press("Enter");
+  await page.goto(href);
   const entry = focused(page);
   await expect(entry.getByRole("heading", { name: "Exception evidence", exact: true })).toBeFocused();
   const snapshot = entry.getByRole("region", { name: "Historical evidence snapshot", exact: true });
@@ -196,9 +186,6 @@ test("retries the same immutable receipt and proposal after a temporary failure"
 
 test("ignores a late receipt denial after the operator leaves focused evidence", async ({ page }) => {
   await workspace(page);
-  await page.route("**/api/workspace/readiness/exceptions?*", (route) => route.fulfill({ json: {
-    access: actor, scope: "open", asOf: "2026-12-03T06:00:00Z", counts: { pending: 0, approved: 0, rejected: 0, expired: 0, undecidable: 0 }, exceptions: [], nextAfter: null,
-  } }));
   await page.route(exceptionPath, (route) => route.fulfill({ json: exceptionBody }));
   const held = deferred();
   const settled = deferred();
@@ -217,12 +204,12 @@ test("ignores a late receipt denial after the operator leaves focused evidence",
     await page.goto(path);
     await read;
     await focused(page).getByRole("link", { name: "Back to overview", exact: true }).press("Enter");
-    await expect(page.getByRole("heading", { name: "Overview", level: 1, exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Home", level: 1, exact: true })).toBeVisible();
   } finally {
     held.release();
     await settled.promise;
   }
-  await expect(page.getByRole("heading", { name: "Overview", level: 1, exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Home", level: 1, exact: true })).toBeVisible();
   await expect(focused(page)).toHaveCount(0);
   await expect(page.getByRole("heading", { name: /^Sign in/ })).toHaveCount(0);
 });

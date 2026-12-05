@@ -12,12 +12,16 @@ import { ApiError, type WorkspaceAccess } from "../api";
 import RequestSubmissionDrawer from "../controls/RequestSubmissionDrawer";
 import { useActionToast } from "../ui/feedback";
 import { DateText } from "../ui/DateText";
+import { Person } from "../ui/Person";
+import { CheckResultBadge } from "../ui/status/CheckResultBadge";
+import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { DueText } from "../ui/status/DueText";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import {
+  isGroupedRow,
   workGroupKeys,
-  workItemHref,
   workItemKey,
+  workRowHref,
   workTotal,
   type WorkAction,
   type WorkGroup,
@@ -29,18 +33,7 @@ import { useIsNarrow } from "./useIsNarrow";
 import { useMyWork, workTitleId, type MoreStatus } from "./useMyWork";
 import "./my-work.css";
 
-/** The one line under the page title, shared by every shell that hosts this view. */
-export const MY_WORK_DESCRIPTION = "Everything assigned to you, most urgent first.";
-
-const groupTitles: Record<WorkGroupKey, string> = {
-  overdue: "Overdue",
-  dueSoon: "Due soon",
-  upcoming: "Upcoming",
-  waiting: "Waiting for you",
-  noDate: "No due date",
-};
-
-const kindLabels: Record<WorkKind, string> = {
+export const kindLabels: Record<WorkKind, string> = {
   control_review: "Control review",
   evidence_request: "Evidence request",
   remediation_task: "Remediation",
@@ -51,6 +44,12 @@ const kindLabels: Record<WorkKind, string> = {
   engagement: "Audit engagement",
   vendor_review: "Vendor review",
   vendor_certificate: "Vendor certificate",
+  failed_check: "Check",
+  insufficient_evidence: "Check",
+  policy_approval: "Policy approval",
+  control_owner: "Control",
+  risk_owner: "Risk",
+  connector_attention: "Connection",
 };
 
 const actionLabels: Record<WorkAction, string> = {
@@ -62,20 +61,64 @@ const actionLabels: Record<WorkAction, string> = {
   record_report: "Record report",
   review_audit: "Review",
   record_vendor_review: "Record review",
+  review_policy: "Review policy",
+  assign_owner: "Assign owner",
+  open_connection: "Open connection",
 };
 
-const emptyDescriptions: Record<WorkspaceAccess["role"], string> = {
-  operator: "Control reviews, evidence requests, remediation tasks, expired exceptions and reviews of vendors you own appear here.",
-  reviewer: "Audit engagements and exception decisions waiting for you appear here.",
-  tester: "Findings assigned to you appear here.",
-  participant: "Policies assigned to you for acknowledgement appear here.",
+/** A row that stands for every item of its kind in its group, by the kinds the server groups. */
+const groupedTitles: Partial<Record<WorkKind, (count: number) => string>> = {
+  control_review: (count) => `Review ${count} controls`,
 };
 
-type QueueRow = WorkItem & { rowKey: string };
+const groupedActionLabels: Partial<Record<WorkKind, string>> = {
+  control_review: "Review controls",
+};
 
-/** The governing date of a row with its state. The server decided which group the row is in. */
-function Why({ item, group, asOf }: { item: WorkItem; group: WorkGroupKey; asOf: string }) {
-  switch (group) {
+/** One row of a queue, with the group the server placed it in. */
+export type QueueRow = WorkItem & { rowKey: string; group: WorkGroupKey };
+
+export function queueRows(items: readonly WorkItem[], group: WorkGroupKey): QueueRow[] {
+  return items.map((item) => ({ ...item, rowKey: workItemKey(item), group }));
+}
+
+function workTitleTextId(rowKey: string): string {
+  return `${workTitleId(rowKey)}-text`;
+}
+
+function rowTitle(item: WorkItem): string {
+  return isGroupedRow(item) ? (groupedTitles[item.kind]?.(item.count) ?? item.title) : item.title;
+}
+
+function actionLabel(item: WorkItem): string {
+  return isGroupedRow(item) ? (groupedActionLabels[item.kind] ?? actionLabels[item.primaryAction]) : actionLabels[item.primaryAction];
+}
+
+/** A check's result with the day it was checked: "Failed · checked 3 Dec 2026". */
+function CheckWhy({ item }: { item: WorkItem }) {
+  return (
+    <HStack gap={1.5} vAlign="center" wrap="wrap">
+      <CheckResultBadge result={item.kind === "failed_check" ? "failed" : "insufficient_evidence"} />
+      <Text type="body" color="secondary">checked <DateText value={item.waitingSince ?? ""} /></Text>
+    </HStack>
+  );
+}
+
+/** Why a row needs the member: its result, health or owner, else its governing date in the group the server chose. */
+export function Why({ item, asOf }: { item: QueueRow; asOf: string }) {
+  switch (item.kind) {
+    case "failed_check":
+    case "insufficient_evidence":
+      return <CheckWhy item={item} />;
+    case "connector_attention":
+      return <ConnectorHealthText state="degraded" reason={<>since <DateText value={item.waitingSince ?? ""} /></>} />;
+    case "control_owner":
+    case "risk_owner":
+      return <Person person={null} />;
+    default:
+      break;
+  }
+  switch (item.group) {
     case "overdue":
       return <DueText date={item.dueOn} state="overdue" asOf={asOf} />;
     case "dueSoon":
@@ -90,29 +133,50 @@ function Why({ item, group, asOf }: { item: WorkItem; group: WorkGroupKey; asOf:
 }
 
 /** An evidence request is answered in a drawer over the queue, so any assignee can submit without leaving it. */
-type OpenItem = (item: WorkItem) => void;
+export type OpenItem = (item: WorkItem) => void;
 
 function opensInPlace(item: WorkItem) {
-  return item.kind === "evidence_request" && Boolean(item.parentId);
+  return item.kind === "evidence_request" && Boolean(item.parentId) && !isGroupedRow(item);
 }
 
-function ItemTitle({ item, rowKey, onOpen }: { item: WorkItem; rowKey: string; onOpen: OpenItem }) {
+function ItemTitle({ item, access, onOpen, asLink }: {
+  item: QueueRow;
+  access: WorkspaceAccess;
+  onOpen: OpenItem;
+  /** Below 640 px the row's one action is its button, so the title is text. */
+  asLink: boolean;
+}) {
+  const title = rowTitle(item);
   return (
     <VStack gap={0.5} className="my-work-item">
-      <Link href={workItemHref(item)} id={workTitleId(rowKey)} className="my-work-title"
-        onClick={opensInPlace(item) ? (event) => { event.preventDefault(); onOpen(item); } : undefined}>{item.title}</Link>
+      {asLink ? (
+        <Link href={workRowHref(item, item.group, access)} id={workTitleId(item.rowKey)} className="my-work-title"
+          onClick={opensInPlace(item) ? (event) => { event.preventDefault(); onOpen(item); } : undefined}>{title}</Link>
+      ) : (
+        <Text type="body" id={workTitleTextId(item.rowKey)} className="my-work-title">{title}</Text>
+      )}
       <Text type="supporting" color="secondary">{kindLabels[item.kind]}</Text>
-      {item.detail && <Text type="supporting" color="secondary" maxLines={2}>{item.detail}</Text>}
+      {item.detail && !isGroupedRow(item) && <Text type="supporting" color="secondary" maxLines={2}>{item.detail}</Text>}
     </VStack>
   );
 }
 
-function ActionButton({ item, width, onOpen }: { item: WorkItem; width?: string; onOpen: OpenItem }) {
+function ActionButton({ item, access, width, onOpen, id, describedBy }: {
+  item: QueueRow;
+  access: WorkspaceAccess;
+  width?: string;
+  onOpen: OpenItem;
+  id?: string;
+  /** The row's title, when the button is the row's only control and its label alone does not name the record. */
+  describedBy?: string;
+}) {
   const inPlace = opensInPlace(item);
   return (
     <Button
-      label={actionLabels[item.primaryAction]}
-      href={inPlace ? undefined : workItemHref(item)}
+      id={id}
+      aria-describedby={describedBy}
+      label={actionLabel(item)}
+      href={inPlace ? undefined : workRowHref(item, item.group, access)}
       onClick={inPlace ? () => onOpen(item) : undefined}
       variant="secondary"
       size="sm"
@@ -122,16 +186,19 @@ function ActionButton({ item, width, onOpen }: { item: WorkItem; width?: string;
   );
 }
 
-function WorkTable({ group, groupKey, headingId, asOf, onOpen }: {
-  group: WorkGroup;
-  groupKey: WorkGroupKey;
+/**
+ * The rows of a work queue. At 640 px and wider each row has its title link, why it needs the
+ * member, and its action; below that each row stacks its title, why and one action at full width.
+ */
+export function WorkTable({ rows, headingId, asOf, access, onOpen, showWhy = true }: {
+  rows: QueueRow[];
   headingId: string;
   asOf: string;
+  access: WorkspaceAccess;
   onOpen: OpenItem;
+  showWhy?: boolean;
 }) {
   const narrow = useIsNarrow();
-  const rows: QueueRow[] = group.items.map((item) => ({ ...item, rowKey: workItemKey(item) }));
-  const dated = groupKey !== "noDate";
   return (
     <Table
       aria-labelledby={headingId}
@@ -146,9 +213,10 @@ function WorkTable({ group, groupKey, headingId, asOf, onOpen }: {
           width: proportional(1),
           renderCell: (item: QueueRow) => (
             <VStack gap={1.5}>
-              <ItemTitle item={item} rowKey={item.rowKey} onOpen={onOpen} />
-              {dated && <Why item={item} group={groupKey} asOf={asOf} />}
-              <ActionButton item={item} width="100%" onOpen={onOpen} />
+              <ItemTitle item={item} access={access} onOpen={onOpen} asLink={false} />
+              {showWhy && <Why item={item} asOf={asOf} />}
+              <ActionButton item={item} access={access} width="100%" onOpen={onOpen} id={workTitleId(item.rowKey)}
+                describedBy={workTitleTextId(item.rowKey)} />
             </VStack>
           ),
         },
@@ -157,37 +225,62 @@ function WorkTable({ group, groupKey, headingId, asOf, onOpen }: {
           key: "item",
           header: "Item",
           width: proportional(2, { minWidth: 200 }),
-          renderCell: (item: QueueRow) => <ItemTitle item={item} rowKey={item.rowKey} onOpen={onOpen} />,
+          renderCell: (item: QueueRow) => <ItemTitle item={item} access={access} onOpen={onOpen} asLink />,
         },
-        ...(dated ? [{
+        ...(showWhy ? [{
           key: "why",
           header: "Why",
           width: proportional(1.4, { minWidth: 200 }),
-          renderCell: (item: QueueRow) => <Why item={item} group={groupKey} asOf={asOf} />,
+          renderCell: (item: QueueRow) => <Why item={item} asOf={asOf} />,
         }] : []),
         {
           key: "action",
           header: "Action",
           width: pixel(168),
           align: "end" as const,
-          renderCell: (item: QueueRow) => <ActionButton item={item} onOpen={onOpen} />,
+          renderCell: (item: QueueRow) => <ActionButton item={item} access={access} onOpen={onOpen} />,
         },
       ]}
     />
   );
 }
 
-function WorkGroupSection({ groupKey, group, dueSoonDays, asOf, more, onMore, onOpen }: {
+/** The one line under the page title, shared by every shell that hosts this view. */
+export const MY_WORK_DESCRIPTION = "Everything assigned to you, most urgent first.";
+
+const groupTitles: Record<WorkGroupKey, string> = {
+  overdue: "Overdue",
+  dueSoon: "Due soon",
+  upcoming: "Upcoming",
+  waiting: "Waiting for you",
+  noDate: "No due date",
+};
+
+const emptyDescriptions: Record<WorkspaceAccess["role"], string> = {
+  operator: "Control reviews, evidence requests, remediation tasks, failed checks, policy approvals, records without an owner, connections that need attention, expired exceptions and reviews of vendors you own appear here.",
+  reviewer: "Audit engagements and exception decisions waiting for you appear here.",
+  tester: "Findings assigned to you appear here.",
+  participant: "Policies assigned to you for acknowledgement appear here.",
+};
+
+/** The noDate group shows why only for rows that carry a reason other than a date. */
+function hasWhy(group: WorkGroupKey, rows: readonly QueueRow[]) {
+  return group !== "noDate" || rows.some((row) => row.kind === "control_owner" || row.kind === "risk_owner");
+}
+
+function WorkGroupSection({ groupKey, group, dueSoonDays, asOf, access, more, onMore, onOpen }: {
   groupKey: WorkGroupKey;
   group: WorkGroup;
   dueSoonDays: number | null;
   asOf: string;
+  access: WorkspaceAccess;
   more: MoreStatus[WorkGroupKey];
   onMore: (key: WorkGroupKey, cursor: string) => void;
   onOpen: OpenItem;
 }) {
   const headingId = `my-work-${groupKey}`;
   const cursor = group.nextCursor;
+  const rows = queueRows(group.items, groupKey);
   return (
     <VStack as="section" gap={1} aria-labelledby={headingId} className="my-work-group">
       <HStack gap={2} justify="between" vAlign="center" wrap="wrap">
@@ -203,7 +296,7 @@ function WorkGroupSection({ groupKey, group, dueSoonDays, asOf, more, onMore, on
           Due within {dueSoonDays} {dueSoonDays === 1 ? "day" : "days"}
         </Text>
       )}
-      <WorkTable group={group} groupKey={groupKey} headingId={headingId} asOf={asOf} onOpen={onOpen} />
+      <WorkTable rows={rows} headingId={headingId} asOf={asOf} access={access} onOpen={onOpen} showWhy={hasWhy(groupKey, rows)} />
       {more === "error" && (
         <Banner
           status="warning"
@@ -290,6 +383,7 @@ export default function MyWork({
                 group={data.groups[key]}
                 dueSoonDays={data.dueSoonDays}
                 asOf={data.asOf}
+                access={access}
                 more={more[key]}
                 onMore={loadMore}
                 onOpen={open}
