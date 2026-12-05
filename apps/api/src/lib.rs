@@ -1407,15 +1407,15 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         )
         .route(
             "/connectors/entra",
-            route_guard::get(OPERATOR, entra::routes::read),
+            route_guard::get(Members(ADMINISTER), entra::routes::read),
         )
         .route(
             "/connectors/entra/runs",
-            route_guard::post(OPERATOR, entra::routes::run_now),
+            route_guard::post(Members(ADMINISTER), entra::routes::run_now),
         )
         .route(
             "/connectors/entra/schedule",
-            route_guard::put(OPERATOR, entra::routes::configure_schedule)
+            route_guard::put(Members(ADMINISTER), entra::routes::configure_schedule)
                 .layer(DefaultBodyLimit::max(1024)),
         )
         .route(
@@ -1847,14 +1847,20 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         )
         .route(
             "/controls/{id}/reviews",
-            route_guard::get(OPERATOR, control_register::reviews::list)
-                .post(OPERATOR, remediation_tasks::control_reviews::record)
+            route_guard::get(Members(OWN_CONTROLS), control_register::reviews::list)
+                .post(
+                    Members(OWN_CONTROLS),
+                    remediation_tasks::control_reviews::record,
+                )
                 .layer(DefaultBodyLimit::max(control_register::BODY_LIMIT)),
         )
         .route(
             "/controls/{id}/review-interval",
-            route_guard::put(OPERATOR, control_register::reviews::set_interval)
-                .layer(DefaultBodyLimit::max(1024)),
+            route_guard::put(
+                Members(OWN_CONTROLS),
+                control_register::reviews::set_interval,
+            )
+            .layer(DefaultBodyLimit::max(1024)),
         )
         .route(
             "/controls/{id}/evidence-links",
