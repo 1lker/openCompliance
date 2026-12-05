@@ -205,7 +205,7 @@ export function resolveWorkflowNavGroups(access: WorkspaceAccess, currentView: V
       const items: ResolvedNavItem[] = [];
       for (const itemKey of group.items) {
         if (itemKey === "github") {
-          if (access.role === "operator") {
+          if (access.role === "operator" && !isRoleRestricted(access, "github")) {
             items.push({
               key: "github",
               label: "GitHub connection",

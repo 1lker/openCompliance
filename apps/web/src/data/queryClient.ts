@@ -20,14 +20,19 @@ export function createWorkspaceQueryClient() {
   return new QueryClient({ defaultOptions: { queries: { retry: shouldRetry } } });
 }
 
-/** The session scope every query key includes, so cached data never crosses workspaces, members or roles. */
+/**
+ * The session scope every query key includes, so cached data never crosses workspaces, members,
+ * roles or presets: a member whose presets change reads again with what they now hold.
+ */
 export function sessionScopeKey(access: WorkspaceAccess) {
-  return [access.workspaceId, access.memberId, access.role] as const;
+  const presets = (access.presets ?? []).join(",");
+  const capabilities = (access.capabilities ?? []).map((grant) => `${grant.capability}:${grant.reach}`).join(",");
+  return [access.workspaceId, access.memberId, access.role, presets, capabilities] as const;
 }
 
 /**
  * Sends a 401 from any query or mutation through the session-expiry path, and drops
- * cached data whenever the signed-in workspace, member or role changes.
+ * cached data whenever the signed-in workspace, member, role or presets change.
  */
 export function useQuerySessionScope(sessionKey: string | undefined, onAccessChange: (error?: ApiError) => void) {
   const queryClient = useQueryClient();

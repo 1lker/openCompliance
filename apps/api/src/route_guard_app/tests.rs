@@ -18,15 +18,10 @@ use crate::route_guard::{Declared, RefusalAnswer, Requirement, WRONG_ROLE, with_
 use crate::{
     AppState,
     access::{self, AccessPolicy, Role},
+    capabilities::{PRESETS, Preset, UNCHANGED_INTERNAL_MEMBER},
 };
 
 const ORIGIN: &str = "http://127.0.0.1:3000";
-const ROLES: [Role; 4] = [
-    Role::Operator,
-    Role::Reviewer,
-    Role::Tester,
-    Role::Participant,
-];
 
 fn state(pool: PgPool) -> AppState {
     let mut access = AccessPolicy::new(ORIGIN, false, false).unwrap();
@@ -108,14 +103,69 @@ async fn every_route_states_a_requirement_and_public_routes_say_why() {
                 route.method,
                 route.path
             ),
-            requirement => assert!(
-                !requirement.roles().unwrap().is_empty(),
-                "{} {} admits no role",
-                route.method,
-                route.path
-            ),
+            requirement => {
+                let admits = requirement.admits().unwrap();
+                assert!(
+                    !admits.is_empty(),
+                    "{} {} admits nobody",
+                    route.method,
+                    route.path
+                );
+                assert!(
+                    !admits.external.contains(&Role::Operator),
+                    "{} {} admits internal members by role instead of by capability",
+                    route.method,
+                    route.path
+                );
+            }
         }
     }
+}
+
+#[tokio::test]
+async fn every_operation_in_the_contract_names_the_capability_its_route_requires() {
+    let routes = declared(&state(lazy_pool()));
+    let contract = serde_json::to_value(crate::contract().unwrap()).unwrap();
+    let mut failures = Vec::new();
+    for (path, item) in contract["paths"].as_object().unwrap() {
+        for (method, operation) in item.as_object().unwrap() {
+            let Some(route) = routes.iter().find(|route| {
+                route.method.as_str().eq_ignore_ascii_case(method)
+                    && unnamed_parameters(&format!("/api{}", route.path))
+                        == unnamed_parameters(path)
+            }) else {
+                failures.push(format!(
+                    "{method} {path}: documented but not a declared route"
+                ));
+                continue;
+            };
+            let named = operation[crate::route_guard::CAPABILITY_EXTENSION].as_str();
+            if named != Some(route.requirement.capability_label().as_str()) || named == Some("") {
+                failures.push(format!("{method} {path}: {named:?}"));
+            }
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+#[test]
+fn a_route_that_admits_nobody_names_no_capability_and_is_refused() {
+    let nobody = Requirement::Members(crate::route_guard::Admits::external(&[]));
+    assert!(nobody.admits().unwrap().is_empty());
+    assert_eq!(nobody.capability_label(), "");
+    // No capability to hold admits nobody either, however the declaration spells it.
+    let holding_none = crate::route_guard::Admits {
+        internal: crate::route_guard::Internal::HoldingAny(&[]),
+        external: &[],
+    };
+    assert!(holding_none.is_empty());
+    assert_eq!(Requirement::Members(holding_none).capability_label(), "");
+    let internal_by_role = crate::route_guard::Admits::external(&[Role::Operator]);
+    let operator = access::Member::new("w", "m", Role::Operator, &UNCHANGED_INTERNAL_MEMBER);
+    assert!(
+        !internal_by_role.admits(&operator),
+        "an internal member is admitted by role"
+    );
 }
 
 /// A path parameter no route accepts as an ID.
@@ -123,9 +173,33 @@ const MALFORMED_ID: &str = "x";
 
 async fn sign_in(pool: &PgPool, app: &Router, workspace: &str, role: Role) -> String {
     let member = format!("{role:?}").to_lowercase();
-    let code = crate::members::codes::issue_code(pool, workspace, &member, role, None)
+    sign_in_as(pool, app, workspace, &member, role, &[]).await
+}
+
+/// Signs in a member of `workspace`; an internal member holds `presets`, or the presets of an
+/// internal member added without any when it is empty.
+pub(crate) async fn sign_in_as(
+    pool: &PgPool,
+    app: &Router,
+    workspace: &str,
+    member: &str,
+    role: Role,
+    presets: &[Preset],
+) -> String {
+    let code = crate::members::codes::issue_code(pool, workspace, member, role, None)
         .await
         .unwrap();
+    if !presets.is_empty() {
+        sqlx::query(
+            "UPDATE workspace_members SET presets = $3 WHERE workspace_id = $1 AND member_id = $2",
+        )
+        .bind(workspace)
+        .bind(member)
+        .bind(presets)
+        .execute(pool)
+        .await
+        .unwrap();
+    }
     let response = app
         .clone()
         .oneshot(
@@ -145,6 +219,37 @@ async fn sign_in(pool: &PgPool, app: &Router, workspace: &str, role: Role) -> St
         .next()
         .unwrap()
         .to_owned()
+}
+
+/// Every kind of member the route matrix signs in: each preset alone, the presets every internal
+/// member held before presets existed, and each external role.
+fn every_kind_of_member(workspace: &str) -> Vec<access::Member> {
+    let mut members: Vec<access::Member> = PRESETS
+        .iter()
+        .map(|preset| {
+            access::Member::new(
+                workspace,
+                &format!("{preset:?}").to_lowercase(),
+                Role::Operator,
+                &[*preset],
+            )
+        })
+        .collect();
+    members.push(access::Member::new(
+        workspace,
+        "unchanged-operator",
+        Role::Operator,
+        &UNCHANGED_INTERNAL_MEMBER,
+    ));
+    for role in [Role::Reviewer, Role::Tester, Role::Participant] {
+        members.push(access::Member::new(
+            workspace,
+            &format!("{role:?}").to_lowercase(),
+            role,
+            &[],
+        ));
+    }
+    members
 }
 
 async fn call(app: &Router, route: &Declared, cookie: Option<&str>) -> Answer {
@@ -263,13 +368,22 @@ async fn every_route_answers_every_role_by_its_declared_requirement() {
     let app = crate::app(state, Path::new("unused"));
     let workspace = access::random_token().unwrap();
     let mut sessions = Vec::new();
-    for role in ROLES {
-        sessions.push((role, sign_in(&pool, &app, &workspace, role).await));
+    for member in every_kind_of_member(&workspace) {
+        let cookie = sign_in_as(
+            &pool,
+            &app,
+            &workspace,
+            &member.member_id,
+            member.role,
+            &member.presets,
+        )
+        .await;
+        sessions.push((member, cookie));
     }
 
     let mut failures = Vec::new();
     for route in &routes {
-        let Some(roles) = route.requirement.roles() else {
+        let Some(admits) = route.requirement.admits() else {
             continue;
         };
         let answer = call(&app, route, None).await;
@@ -283,26 +397,27 @@ async fn every_route_answers_every_role_by_its_declared_requirement() {
                 route.method, route.path, answer.status, answer.location
             ));
         }
-        for (role, cookie) in &sessions {
+        for (member, cookie) in &sessions {
+            let who = &member.member_id;
             let answer = call(&app, route, Some(cookie)).await;
-            if roles.contains(role) {
+            if admits.admits(member) {
                 if turned_away(route, &answer) {
                     failures.push(format!(
-                        "{} {}: refused the admitted role {role:?} with {} {:?}",
+                        "{} {}: refused the admitted member {who} with {} {:?}",
                         route.method, route.path, answer.status, answer.location
                     ));
                 }
             } else if !refused(route, &answer) {
                 failures.push(format!(
-                    "{} {}: answered {} {} {:?} to the role {role:?}, which it does not admit",
+                    "{} {}: answered {} {} {:?} to {who}, whom it does not admit",
                     route.method, route.path, answer.status, answer.body, answer.location
                 ));
             } else if route.path.contains('{') {
-                // The role is refused before any input is read, so a malformed ID changes nothing.
+                // The member is refused before any input is read, so a malformed ID changes nothing.
                 let answer = call_with(&app, route, Some(cookie), MALFORMED_ID).await;
                 if !refused(route, &answer) {
                     failures.push(format!(
-                        "{} {}: answered {} {} {:?} to the role {role:?} with a malformed ID",
+                        "{} {}: answered {} {} {:?} to {who} with a malformed ID",
                         route.method, route.path, answer.status, answer.body, answer.location
                     ));
                 }
@@ -342,11 +457,7 @@ async fn the_check_review_scope_gives_a_role_it_does_not_expect_only_what_is_sha
     .execute(&pool)
     .await
     .unwrap();
-    let tester = access::Member {
-        workspace_id: workspace,
-        member_id: "tester".to_owned(),
-        role: Role::Tester,
-    };
+    let tester = access::Member::new(&workspace, "tester", Role::Tester, &[]);
     let mut connection = pool.acquire().await.unwrap();
     // What a check-review route declared for testers would let them read.
     let reached = crate::check_review::require_check(
@@ -374,13 +485,16 @@ async fn the_vendor_register_refuses_a_role_it_does_not_expect() {
     let widened = crate::route_guard::ApiRoutes::new()
         .route(
             "/vendors",
-            crate::route_guard::get(crate::route_guard::ANY_MEMBER, crate::vendors::list),
+            crate::route_guard::get(
+                Requirement::Members(crate::route_guard::ANY_MEMBER),
+                crate::vendors::list,
+            ),
         )
         .into_app(state, Path::new("unused"));
     let route = Declared {
         method: Method::GET,
         path: "/vendors".to_owned(),
-        requirement: crate::route_guard::ANY_MEMBER,
+        requirement: Requirement::Members(crate::route_guard::ANY_MEMBER),
         refusal_answer: RefusalAnswer::Json,
     };
     let answer = call(&widened, &route, Some(&cookie)).await;

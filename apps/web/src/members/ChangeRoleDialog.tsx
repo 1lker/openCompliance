@@ -33,7 +33,7 @@ export default function ChangeRoleDialog({ member, busy, error, onSubmit, onClos
   }
 
   return (
-    <Dialog isOpen onOpenChange={(open) => { if (!open && !busy) onClose(); }} purpose="form" width="min(32rem, 100%)">
+    <Dialog isOpen onOpenChange={(open) => { if (!open && !busy) onClose(); }} purpose="form">
       <DialogHeader title={`Change role for ${memberLabel(member)}`}
         subtitle={[!hasDisplayName(member) && member.memberId, `Current role: ${memberRoles[member.role]}`].filter(Boolean).join(" · ")}
         onOpenChange={(open) => { if (!open && !busy) onClose(); }} />

@@ -261,7 +261,13 @@ async fn classifies_exact_scope_revisions_and_pages_without_disclosing_evidence(
     assert_eq!(status, StatusCode::OK, "{page}");
     assert_eq!(
         page["access"],
-        json!({"workspaceId":workspace,"memberId":"operator","role":"operator"})
+        serde_json::to_value(crate::access::Member::new(
+            &workspace,
+            "operator",
+            Role::Operator,
+            &crate::capabilities::UNCHANGED_INTERNAL_MEMBER
+        ))
+        .unwrap()
     );
     assert_eq!(
         page["scopeEntry"],

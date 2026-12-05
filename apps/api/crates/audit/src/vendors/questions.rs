@@ -613,9 +613,6 @@ pub async fn for_vendor(
     query: Result<Query<ReviewQuestionsQuery>, QueryRejection>,
 ) -> Result<Json<VendorReviewQuestionsResponse>, ApiFailure> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
-    if !member.is_operator() {
-        return Err(crate::route_guard::wrong_role());
-    }
     let vendor_id = positive_id(&id)?;
     let Query(query) = query.map_err(|_| invalid())?;
     let set = shipped()?;

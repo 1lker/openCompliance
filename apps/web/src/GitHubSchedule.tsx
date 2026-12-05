@@ -22,6 +22,8 @@ import "./ui/icons";
 import { evidenceHref } from "./WorkspaceOverview";
 import { CheckResultBadge } from "./ui/status/CheckResultBadge";
 import { CoverageText, type Coverage } from "./ui/status/CoverageText";
+import { reachesSection } from "./workspace-session/capabilities";
+import { sameAccess } from "./workspace-session/selectors";
 
 const schedulePath = "/api/connectors/github/schedule";
 
@@ -113,19 +115,6 @@ function isAccessError(failure: unknown): failure is ApiError {
   return failure instanceof ApiError && (failure.status === 401 || failure.status === 403);
 }
 
-function sameAccess(
-  session: WorkspaceAccess,
-  workspaceId: string,
-  memberId: string,
-  role: WorkspaceAccess["role"],
-) {
-  return (
-    session.workspaceId === workspaceId &&
-    session.memberId === memberId &&
-    session.role === role
-  );
-}
-
 /** A complete run covered its window; an incomplete one that still recorded checks covered part of it. */
 function runCoverage(run: Run): Coverage {
   if (run.complete) return "covered";
@@ -188,7 +177,11 @@ export default function GitHubSchedule({
   access: WorkspaceAccess;
   onAccessChange: (error?: ApiError) => void;
 }) {
-  const { workspaceId, memberId, role } = access;
+  const { workspaceId, memberId } = access;
+  // The session this schedule was opened with, presets included: a change of presets alone is a new session.
+  const sessionRef = useRef(access);
+  sessionRef.current = access;
+  const changesSchedule = reachesSection(access, "changeGitHubSchedule");
   const [summary, setSummary] = useState<Summary>();
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState<Action>();
@@ -203,7 +196,8 @@ export default function GitHubSchedule({
   const retriedInitialAuth = useRef(false);
   const lifetime = useRef<AbortController | null>(null);
   const enabled = summary?.schedule?.enabled === true;
-  const canBackfill = summary?.configured === true && !summary.requiresScopeRefresh;
+  const canBackfill = summary?.configured === true && !summary.requiresScopeRefresh
+    && reachesSection(access, "backfillGitHubWindow");
   const backfillSignal = lifetime.current?.signal;
 
   const revalidateAccess = useCallback(
@@ -214,7 +208,7 @@ export default function GitHubSchedule({
       try {
         const session = await loadSession(AbortSignal.any([signal, AbortSignal.timeout(5_000)]));
         if (signal.aborted) return true;
-        if (!sameAccess(session, workspaceId, memberId, role)) {
+        if (!sameAccess(sessionRef.current, session)) {
           onAccessChange();
           return true;
         }
@@ -242,7 +236,7 @@ export default function GitHubSchedule({
         if (revalidation.current === token) revalidation.current = null;
       }
     },
-    [memberId, onAccessChange, role, workspaceId],
+    [onAccessChange],
   );
 
   useEffect(() => {
@@ -329,7 +323,7 @@ export default function GitHubSchedule({
         <Heading level={2} id="github-schedule-heading" tabIndex={-1}>
           GitHub schedule
         </Heading>
-        {summary && (summary.configured || enabled) && (
+        {summary && changesSchedule && (summary.configured || enabled) && (
           <HStack gap={2} wrap="wrap">
             {summary.configured && (
               <Button

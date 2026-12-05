@@ -8,7 +8,9 @@ use sqlx::PgPool;
 use super::*;
 use crate::{
     access::AccessPolicy,
+    capabilities::{PRESETS, Preset, UNCHANGED_INTERNAL_MEMBER},
     control_register::tests::{ORIGIN, call, sign_in},
+    route_guard,
 };
 
 mod operator_queue;
@@ -110,21 +112,135 @@ fn entry(group: &str, kind: &str, title: &str) -> (String, String, String) {
     (group.to_owned(), kind.to_owned(), title.to_owned())
 }
 
+/// The kind of work of each source the member's queue reads, in source order. Two sources may give
+/// one kind of work to different members, so each source is found by its own items.
+fn offered_kinds(member: &access::Member) -> Vec<&'static str> {
+    let sql = queue_sql(member, Rows::Grouped);
+    SOURCES
+        .iter()
+        .filter(|source| sql.contains(&format!("FROM ({}) item", (source.items)())))
+        .map(|source| source.kind.as_str())
+        .collect()
+}
+
 #[test]
-fn every_role_has_work_and_receives_only_the_sources_listed_for_it() {
-    for role in ALL_ROLES {
-        let sql = queue_sql(role, Rows::Grouped);
-        let mut offered = 0;
-        for source in SOURCES {
-            let kind = source.kind.as_str();
-            let included = sql.contains(&format!("'{kind}'"));
-            // Two sources may give one kind of work to different roles.
-            let kind_offered = SOURCES
-                .iter()
-                .any(|other| other.kind.as_str() == kind && other.roles.contains(&role));
-            assert_eq!(included, kind_offered, "{kind}");
-            offered += usize::from(source.roles.contains(&role));
-        }
-        assert!(offered > 0);
+fn every_member_has_work_and_receives_only_the_sources_that_ask_them() {
+    let operators = PRESETS
+        .iter()
+        .map(std::slice::from_ref)
+        .chain([UNCHANGED_INTERNAL_MEMBER.as_slice()])
+        .map(|presets| access::Member::new("w", "m", Role::Operator, presets));
+    let externals = ALL_ROLES
+        .into_iter()
+        .filter(|role| *role != Role::Operator)
+        .map(|role| access::Member::new("w", "m", role, &[]));
+    for member in operators.chain(externals) {
+        let offered = offered_kinds(&member);
+        let asking: Vec<&str> = SOURCES
+            .iter()
+            .filter(|source| source.asks.admits(&member))
+            .map(|source| source.kind.as_str())
+            .collect();
+        assert_eq!(offered, asking, "{member:?}");
+        assert!(!offered.is_empty(), "{member:?}");
     }
+}
+
+#[test]
+fn a_control_owner_is_asked_only_for_their_reviews_and_the_work_assigned_to_them() {
+    let owner = access::Member::new("w", "m", Role::Operator, &[Preset::ControlOwner]);
+    assert_eq!(
+        offered_kinds(&owner),
+        ["control_review", "evidence_request", "remediation_task"]
+    );
+}
+
+#[test]
+fn a_check_waiting_for_follow_up_asks_only_members_whose_follow_up_the_api_admits() {
+    let policy = AccessPolicy::new(ORIGIN, false, false).unwrap();
+    let routes = crate::api_routes(&policy);
+    let requirement = |method: &str, path: &str| {
+        routes
+            .declared()
+            .iter()
+            .find(|route| route.method.as_str() == method && route.path == path)
+            .and_then(|route| route.requirement.admits())
+            .unwrap_or_else(|| panic!("{method} {path} is declared for members"))
+    };
+    // A failed or insufficient check is followed up by a remediation task; an expired exception
+    // by a new exception or a remediation task.
+    for (kind, method, path) in [
+        (WorkKind::FailedCheck, "POST", "/remediations"),
+        (WorkKind::InsufficientEvidence, "POST", "/remediations"),
+        (
+            WorkKind::ExpiredException,
+            "POST",
+            "/checks/{id}/exceptions",
+        ),
+        (WorkKind::ExpiredException, "POST", "/remediations"),
+    ] {
+        let source = SOURCES
+            .iter()
+            .find(|source| source.kind.as_str() == kind.as_str())
+            .unwrap();
+        assert_eq!(
+            source.asks,
+            requirement(method, path),
+            "{} asks whom {method} {path} admits",
+            kind.as_str()
+        );
+    }
+}
+
+#[test]
+fn work_whose_owner_can_no_longer_do_it_asks_only_members_whose_reassignment_the_api_admits() {
+    let policy = AccessPolicy::new(ORIGIN, false, false).unwrap();
+    let routes = crate::api_routes(&policy);
+    let requirement = |method: &str, path: &str| {
+        routes
+            .declared()
+            .iter()
+            .find(|route| route.method.as_str() == method && route.path == path)
+            .and_then(|route| route.requirement.admits())
+            .unwrap_or_else(|| panic!("{method} {path} is declared for members"))
+    };
+    // Each of these kinds has two sources: the owner's own work first, then the work of an owner
+    // who may no longer do it, which goes to the members who may give it a new owner.
+    for (kind, method, path) in [
+        (
+            WorkKind::EvidenceRequest,
+            "POST",
+            "/controls/{id}/evidence-requests/{evidence_request_id}/reassign",
+        ),
+        (WorkKind::RemediationTask, "POST", "/remediations"),
+    ] {
+        let sources: Vec<_> = SOURCES
+            .iter()
+            .filter(|source| source.kind.as_str() == kind.as_str())
+            .collect();
+        assert_eq!(sources.len(), 2, "{}", kind.as_str());
+        assert_eq!(
+            sources[1].asks,
+            requirement(method, path),
+            "{} without an owner asks whom {method} {path} admits",
+            kind.as_str()
+        );
+    }
+}
+
+#[test]
+fn a_contributor_is_asked_only_for_the_requests_and_tasks_assigned_to_them() {
+    let contributor = access::Member::new("w", "m", Role::Operator, &[Preset::Contributor]);
+    assert_eq!(
+        offered_kinds(&contributor),
+        ["evidence_request", "remediation_task"]
+    );
+    let unchanged = access::Member::new("w", "m", Role::Operator, &UNCHANGED_INTERNAL_MEMBER);
+    assert_eq!(
+        offered_kinds(&unchanged).len(),
+        SOURCES
+            .iter()
+            .filter(|source| source.asks.internal != route_guard::Internal::Nobody)
+            .count()
+    );
 }

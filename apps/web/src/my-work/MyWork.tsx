@@ -9,6 +9,8 @@ import { VStack } from "@astryxdesign/core/VStack";
 import { useCallback, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import RequestSubmissionDrawer from "../controls/RequestSubmissionDrawer";
+import RemediationTaskDrawer from "../remediation/RemediationTaskDrawer";
+import { lacksViewCapability } from "../workspace-session/capabilities";
 import { useActionToast } from "../ui/feedback";
 import { DateText } from "../ui/DateText";
 import { Person } from "../ui/Person";
@@ -103,7 +105,8 @@ function recordItemLabel(item: WorkItem): string | undefined {
   return item.kind === "remediation_task" && !item.checkId && item.parentId ? "Open item" : undefined;
 }
 
-function actionLabel(item: WorkItem): string {
+function actionLabel(item: WorkItem, access: WorkspaceAccess): string {
+  if (opensTaskInPlace(item, access)) return "Open task";
   return isGroupedRow(item)
     ? (groupedActionLabels[item.kind] ?? actionLabels[item.primaryAction])
     : recordItemLabel(item) ?? actionLabels[item.primaryAction];
@@ -158,8 +161,25 @@ function hasReason(item: WorkItem) {
 /** An evidence request is answered in a drawer over the queue, so any assignee can submit without leaving it. */
 export type OpenItem = (item: WorkItem) => void;
 
-function opensInPlace(item: WorkItem) {
-  return item.kind === "evidence_request" && item.primaryAction === "upload_evidence" && Boolean(item.parentId) && !isGroupedRow(item);
+/** The view a remediation task's record opens in: its check's, its control's (a control review names a revision), its vendor's or a finding's. */
+function taskRecordView(item: WorkItem): "evidence" | "controls" | "vendors" | "findings" {
+  if (item.checkId) return "evidence";
+  if (!item.parentId) return "findings";
+  return item.revision !== null ? "controls" : "vendors";
+}
+
+/**
+ * A remediation task whose check, control, vendor or finding the member cannot open is done in a drawer over the queue: it shows
+ * the check and takes the fix, so the row never leads to a view that would refuse them. A task with no check and no parent
+ * is an external finding's.
+ */
+function opensTaskInPlace(item: WorkItem, access: WorkspaceAccess) {
+  return item.kind === "remediation_task" && !isGroupedRow(item) && lacksViewCapability(access, taskRecordView(item));
+}
+
+function opensInPlace(item: WorkItem, access: WorkspaceAccess) {
+  return (item.kind === "evidence_request" && item.primaryAction === "upload_evidence" && Boolean(item.parentId)
+    && !isGroupedRow(item)) || opensTaskInPlace(item, access);
 }
 
 function ItemTitle({ item, access, onOpen, asLink }: {
@@ -174,7 +194,7 @@ function ItemTitle({ item, access, onOpen, asLink }: {
     <VStack gap={0.5} className="my-work-item">
       {asLink ? (
         <Link href={workRowHref(item, item.group, access)} id={workTitleId(item.rowKey)} className="my-work-title"
-          onClick={opensInPlace(item) ? (event) => { event.preventDefault(); onOpen(item); } : undefined}>{title}</Link>
+          onClick={opensInPlace(item, access) ? (event) => { event.preventDefault(); onOpen(item); } : undefined}>{title}</Link>
       ) : (
         <Text type="body" id={workTitleTextId(item.rowKey)} className="my-work-title">{title}</Text>
       )}
@@ -193,12 +213,12 @@ function ActionButton({ item, access, width, onOpen, id, describedBy }: {
   /** The row's title, when the button is the row's only control and its label alone does not name the record. */
   describedBy?: string;
 }) {
-  const inPlace = opensInPlace(item);
+  const inPlace = opensInPlace(item, access);
   return (
     <Button
       id={id}
       aria-describedby={describedBy}
-      label={actionLabel(item)}
+      label={actionLabel(item, access)}
       href={inPlace ? undefined : workRowHref(item, item.group, access)}
       onClick={inPlace ? () => onOpen(item) : undefined}
       variant="secondary"
@@ -279,13 +299,43 @@ const groupTitles: Record<WorkGroupKey, string> = {
   noDate: "No due date",
 };
 
-/** What arrives in an empty queue, and who sends it. */
-const emptyDescriptions: Record<WorkspaceAccess["role"], string> = {
-  operator: "Control reviews, evidence requests, remediation tasks, failed checks, policy approvals, records without an owner, connections that need attention, expired exceptions and reviews of vendors you own appear here.",
-  reviewer: "Audit engagements you are invited to and exception decisions waiting for you appear here. An operator of this workspace invites you to an audit.",
-  tester: "Findings assigned to you appear here. An operator of this workspace assigns them to you.",
-  participant: "Policies to acknowledge and evidence requests assigned to you appear here. Your compliance team assigns them.",
+/** How an empty queue names each kind of work its member can be asked for. */
+const askedPhrases: Record<WorkKind, string> = {
+  control_review: "control reviews",
+  evidence_request: "evidence requests",
+  remediation_task: "remediation tasks",
+  exception_decision: "exception decisions",
+  expired_exception: "expired exceptions",
+  policy_acknowledgement: "policies to acknowledge",
+  finding: "findings assigned to you",
+  engagement: "audit engagements",
+  vendor_review: "reviews of vendors you own",
+  vendor_certificate: "reviews of vendors you own",
+  failed_check: "failed checks",
+  insufficient_evidence: "checks with insufficient evidence",
+  policy_approval: "policy approvals",
+  control_owner: "records without an owner",
+  risk_owner: "records without an owner",
+  connector_attention: "connections that need attention",
 };
+
+/** Who sends an external member their work, said after what arrives in an empty queue. */
+const askedBy: Partial<Record<WorkspaceAccess["role"], string>> = {
+  reviewer: "An operator of this workspace invites you to an audit.",
+  tester: "An operator of this workspace assigns them to you.",
+  participant: "Your compliance team assigns them.",
+};
+
+const askedList = new Intl.ListFormat("en-GB", { type: "conjunction" });
+
+/** What an empty queue says will appear in it: the kinds of work the API asks this member for, and who sends it. */
+export function askedDescription(asked: readonly WorkKind[], role: WorkspaceAccess["role"]): string | undefined {
+  const phrases = [...new Set(asked.map((kind) => askedPhrases[kind]))];
+  if (phrases.length === 0) return undefined;
+  const list = askedList.format(phrases);
+  const sender = askedBy[role];
+  return `${list.charAt(0).toUpperCase()}${list.slice(1)} appear here.${sender ? ` ${sender}` : ""}`;
+}
 
 function WorkGroupSection({ groupKey, group, dueSoonDays, asOf, access, more, onMore, onOpen }: {
   groupKey: WorkGroupKey;
@@ -381,7 +431,7 @@ export default function MyWork({
       {total === 0 ? (
         <EmptyState
           title="Nothing is assigned to you"
-          description={emptyDescriptions[access.role]}
+          description={askedDescription(data.asked, access.role)}
           headingLevel={2}
           actions={nextStep && <Link href={views[nextStep.view].href} hasUnderline>{nextStep.label}</Link>}
         />
@@ -407,7 +457,11 @@ export default function MyWork({
             ))}
         </>
       )}
-      {opened?.parentId && (
+      {opened?.kind === "remediation_task" && (
+        <RemediationTaskDrawer access={access} taskId={opened.id} onClose={() => setOpened(undefined)} onAccessError={onAccessError}
+          onFixed={(message) => { setOpened(undefined); toast.done(message); retry(); }} />
+      )}
+      {opened?.kind === "evidence_request" && opened.parentId && (
         <RequestSubmissionDrawer access={access} controlId={opened.parentId} requestId={opened.id}
           onClose={() => setOpened(undefined)} onAccessError={onAccessError}
           onSubmitted={(message) => { setOpened(undefined); toast.done(message); retry(); }} />

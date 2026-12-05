@@ -19,6 +19,7 @@ use crate::{
     ApiError, ApiFailure, AppState,
     access::{self, Member, Role, ended as access_ended},
     api_error,
+    capabilities::UNCHANGED_INTERNAL_MEMBER,
     members::{
         replay::{self, Request},
         store,
@@ -374,6 +375,7 @@ pub async fn invite(
                 display_name,
                 contact_email,
                 role: Role::Reviewer,
+                presets: Vec::new(),
                 oidc_subject,
                 request_id: input.request_id,
             }
@@ -391,6 +393,7 @@ pub async fn invite(
                 display_name: &person.display_name,
                 contact_email: person.contact_email.as_deref(),
                 role: person.role,
+                presets: &person.presets,
                 oidc_subject: oidc_subject.as_deref(),
             };
             let code = if replay::is_replay(&mut tx, &member, &request_id, &request).await? {
@@ -673,11 +676,12 @@ pub async fn complete(
     )
     .await?;
     end_closed_sessions(&mut tx, &member.workspace_id, &id).await?;
-    let operator_view = Member {
-        workspace_id: member.workspace_id.clone(),
-        member_id: member.member_id.clone(),
-        role: Role::Operator,
-    };
+    let operator_view = Member::new(
+        &member.workspace_id,
+        &member.member_id,
+        Role::Operator,
+        &UNCHANGED_INTERNAL_MEMBER,
+    );
     let engagement = engagement_in_scope(&mut tx, &operator_view, &id, false).await?;
     tx.commit().await.map_err(access::unavailable)?;
     Ok(Json(engagement))

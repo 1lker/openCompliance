@@ -16,6 +16,7 @@ import { Panel } from "../ui/Panel";
 import { Region } from "../ui/Region";
 import { collectionFailureMessage } from "./verification";
 import { workspaceHref } from "../routes/paths";
+import { lacksViewCapability } from "../workspace-session/capabilities";
 
 type State =
   | { kind: "loading"; previous?: RecordedCoverage }
@@ -194,9 +195,11 @@ export default function RecordedGitHubCoverage({
       isFocusTarget
       actions={
         <>
-          <Link href={workspaceHref("github")} hasUnderline>
-            GitHub connection
-          </Link>
+          {!lacksViewCapability(access, "github") && (
+            <Link href={workspaceHref("github")} hasUnderline>
+              GitHub connection
+            </Link>
+          )}
           <Link href="#github-schedule-heading" hasUnderline>
             GitHub schedule
           </Link>

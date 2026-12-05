@@ -1,7 +1,7 @@
 import { isValidMemberId } from "../assignment-members/transport";
 import {
-  CONTACT_EMAIL_MAX_CHARS, DISPLAY_NAME_MAX_CHARS, OIDC_SUBJECT_MAX_BYTES,
-  memberRoles, type MemberRole, type NewMember, type SignInMethod,
+  CONTACT_EMAIL_MAX_CHARS, DEFAULT_OPERATOR_PRESETS, DISPLAY_NAME_MAX_CHARS, OIDC_SUBJECT_MAX_BYTES,
+  memberRoles, type MemberPreset, type MemberRole, type NewMember, type SignInMethod,
 } from "./transport";
 
 export type MemberDraft = {
@@ -9,12 +9,16 @@ export type MemberDraft = {
   displayName: string;
   contactEmail: string;
   role: string | undefined;
+  /** Sent only for an operator. */
+  presets: readonly MemberPreset[];
   oidcSubject: string;
 };
 
 export type MemberFieldErrors = Partial<Record<keyof MemberDraft, string>>;
 
-export const emptyDraft: MemberDraft = { memberId: "", displayName: "", contactEmail: "", role: undefined, oidcSubject: "" };
+export const emptyDraft: MemberDraft = {
+  memberId: "", displayName: "", contactEmail: "", role: undefined, presets: DEFAULT_OPERATOR_PRESETS, oidcSubject: "",
+};
 
 function hasControl(value: string) {
   return [...value].some((character) => {
@@ -40,6 +44,7 @@ export function validateDraft(draft: MemberDraft, method: SignInMethod):
     errors.contactEmail = "Enter an email address such as name@example.com, or leave it empty.";
   }
   if (!draft.role || !(draft.role in memberRoles)) errors.role = "Choose a role.";
+  if (draft.role === "operator" && !draft.presets.length) errors.presets = "Choose at least one preset.";
   if (method === "oidc" && (!subject || new TextEncoder().encode(subject).length > OIDC_SUBJECT_MAX_BYTES
     || !/^[\x21-\x7e]+$/.test(subject))) {
     errors.oidcSubject = "Enter the subject your identity provider sends for this person.";
@@ -51,6 +56,7 @@ export function validateDraft(draft: MemberDraft, method: SignInMethod):
       displayName,
       contactEmail: contactEmail || null,
       role: draft.role as MemberRole,
+      ...(draft.role === "operator" ? { presets: [...draft.presets] } : {}),
       oidcSubject: method === "oidc" ? subject : null,
     },
   };

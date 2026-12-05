@@ -78,7 +78,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "program_management:workspace | reviewer"
       },
       "post": {
         "tags": [
@@ -186,7 +187,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "program_management:workspace"
       }
     },
     "/api/audit-engagements/github-windows": {
@@ -267,7 +269,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "program_management:workspace"
       }
     },
     "/api/audit-engagements/github-windows/{runId}": {
@@ -358,7 +361,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "program_management:workspace"
       }
     },
     "/api/audit-engagements/period-preview": {
@@ -438,7 +442,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "program_management:workspace"
       }
     },
     "/api/audit-engagements/{id}": {
@@ -519,7 +524,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "program_management:workspace | reviewer"
       }
     },
     "/api/audit-engagements/{id}/access": {
@@ -620,7 +626,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "program_management:workspace"
       }
     },
     "/api/audit-engagements/{id}/applicability-statement": {
@@ -720,7 +727,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "program_management:workspace | reviewer"
       }
     },
     "/api/audit-engagements/{id}/assurance": {
@@ -811,7 +819,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "program_management:workspace"
       }
     },
     "/api/audit-engagements/{id}/checks/{check_id}/revisions/{digest}": {
@@ -890,7 +899,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "program_management:workspace | reviewer"
       }
     },
     "/api/audit-engagements/{id}/complete": {
@@ -981,7 +991,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "program_management:workspace | reviewer"
       }
     },
     "/api/audit-engagements/{id}/continuity": {
@@ -1052,7 +1063,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "program_management:workspace | reviewer"
       }
     },
     "/api/audit-engagements/{id}/controls/{control_id}/manual-evidence/{manual_evidence_id}": {
@@ -1131,7 +1143,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "program_management:workspace | reviewer"
       }
     },
     "/api/audit-engagements/{id}/documents/{document_id}/versions/{version}/download": {
@@ -1245,7 +1258,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "program_management:workspace | reviewer"
       }
     },
     "/api/audit-engagements/{id}/documents/{document_id}/versions/{version}/withdraw": {
@@ -1354,7 +1368,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "program_management:workspace"
       }
     },
     "/api/audit-engagements/{id}/export": {
@@ -1470,7 +1485,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "program_management:workspace | reviewer"
       }
     },
     "/api/audit-engagements/{id}/exports": {
@@ -1560,7 +1576,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "program_management:workspace | reviewer"
       }
     },
     "/api/audit-engagements/{id}/feedback": {
@@ -1640,7 +1657,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "program_management:workspace | reviewer"
       },
       "post": {
         "tags": [
@@ -1739,7 +1757,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "program_management:workspace | reviewer"
       }
     },
     "/api/audit-engagements/{id}/feedback/{follow_up_id}": {
@@ -1828,7 +1847,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "program_management:workspace | reviewer"
       }
     },
     "/api/audit-engagements/{id}/findings/{finding_id}/reports/{report_id}": {
@@ -1907,7 +1927,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "program_management:workspace | reviewer"
       }
     },
     "/api/audit-engagements/{id}/findings/{finding_id}/reports/{report_id}/file": {
@@ -2011,7 +2032,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "program_management:workspace | reviewer"
       }
     },
     "/api/audit-engagements/{id}/github-window-sample": {
@@ -2122,7 +2144,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "program_management:workspace"
       }
     },
     "/api/audit-engagements/{id}/release": {
@@ -2213,7 +2236,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "program_management:workspace"
       }
     },
     "/api/audit-engagements/{id}/reopen": {
@@ -2304,7 +2328,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "program_management:workspace"
       }
     },
     "/api/audit-engagements/{id}/reviewers": {
@@ -2405,7 +2430,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "program_management:workspace"
       }
     },
     "/api/audit-engagements/{id}/reviewers/{memberId}/remove": {
@@ -2505,7 +2531,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "program_management:workspace"
       }
     },
     "/api/audit-engagements/{id}/revoke": {
@@ -2586,7 +2613,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "program_management:workspace"
       }
     },
     "/api/authentication": {
@@ -2606,7 +2634,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "public"
       }
     },
     "/api/check-summaries": {
@@ -2714,7 +2743,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "contribution:own_controls | reviewer | tester"
       }
     },
     "/api/checks/{id}": {
@@ -2783,7 +2813,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "contribution:own_controls | reviewer | tester"
       }
     },
     "/api/checks/{id}/bundle": {
@@ -2877,7 +2908,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "contribution:own_controls | reviewer | tester"
       }
     },
     "/api/checks/{id}/connector-record": {
@@ -2976,7 +3008,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "contribution:own_controls | reviewer | tester"
       }
     },
     "/api/checks/{id}/drafts": {
@@ -3047,7 +3080,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "program_management:workspace"
       },
       "post": {
         "tags": [
@@ -3186,7 +3220,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "program_management:workspace"
       }
     },
     "/api/checks/{id}/drafts/{draftId}/decisions": {
@@ -3296,7 +3331,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "program_management:workspace"
       }
     },
     "/api/checks/{id}/exceptions": {
@@ -3386,7 +3422,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "contribution:own_controls | reviewer"
       },
       "post": {
         "tags": [
@@ -3495,7 +3532,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "program_management:workspace"
       }
     },
     "/api/checks/{id}/exceptions/earlier": {
@@ -3585,7 +3623,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "contribution:own_controls | reviewer"
       }
     },
     "/api/checks/{id}/exceptions/{exception_id}/covered-runs": {
@@ -3684,7 +3723,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "contribution:own_controls | reviewer"
       }
     },
     "/api/checks/{id}/exceptions/{exception_id}/decision": {
@@ -3794,7 +3834,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "reviewer"
       }
     },
     "/api/checks/{id}/exceptions/{exception_id}/retest": {
@@ -3914,7 +3955,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "program_management:workspace"
       }
     },
     "/api/checks/{id}/export": {
@@ -4003,7 +4045,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "contribution:own_controls | reviewer | tester"
       }
     },
     "/api/checks/{id}/review": {
@@ -4074,7 +4117,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "contribution:own_controls | reviewer"
       }
     },
     "/api/checks/{id}/review/disposition": {
@@ -4175,7 +4219,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "reviewer"
       }
     },
     "/api/checks/{id}/review/follow-ups": {
@@ -4286,7 +4331,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "reviewer"
       }
     },
     "/api/checks/{id}/review/follow-ups/{followUpId}/resolve": {
@@ -4396,7 +4442,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "reviewer"
       }
     },
     "/api/checks/{id}/review/follow-ups/{followUpId}/responses": {
@@ -4506,7 +4553,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "program_management:workspace"
       }
     },
     "/api/checks/{id}/review/revisions/{digest}": {
@@ -4596,7 +4644,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "contribution:own_controls | reviewer"
       }
     },
     "/api/checks/{id}/review/revisions/{digest}/control-links": {
@@ -4695,7 +4744,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "contribution:own_controls"
       }
     },
     "/api/connector-coverage": {
@@ -4755,7 +4805,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "workspace_administration:workspace"
       }
     },
     "/api/connectors/aws": {
@@ -4815,7 +4866,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "workspace_administration:workspace"
       }
     },
     "/api/connectors/aws/runs": {
@@ -4905,7 +4957,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "workspace_administration:workspace"
       }
     },
     "/api/connectors/aws/schedule": {
@@ -4985,7 +5038,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "workspace_administration:workspace"
       }
     },
     "/api/connectors/aws/verify": {
@@ -5085,7 +5139,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "workspace_administration:workspace"
       }
     },
     "/api/connectors/azure": {
@@ -5135,7 +5190,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "workspace_administration:workspace"
       }
     },
     "/api/connectors/azure/runs": {
@@ -5195,7 +5251,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "workspace_administration:workspace"
       }
     },
     "/api/connectors/azure/schedule": {
@@ -5275,7 +5332,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "workspace_administration:workspace"
       }
     },
     "/api/connectors/azure/verify": {
@@ -5335,7 +5393,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "workspace_administration:workspace"
       }
     },
     "/api/connectors/entra": {
@@ -5385,7 +5444,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "workspace_administration:workspace"
       }
     },
     "/api/connectors/entra/runs": {
@@ -5445,7 +5505,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "workspace_administration:workspace"
       }
     },
     "/api/connectors/entra/schedule": {
@@ -5525,7 +5586,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "workspace_administration:workspace"
       }
     },
     "/api/connectors/github": {
@@ -5575,7 +5637,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "workspace_administration:workspace"
       }
     },
     "/api/connectors/github/app-manifest": {
@@ -5625,7 +5688,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "workspace_administration:workspace"
       }
     },
     "/api/connectors/github/app-manifest/conversions": {
@@ -5705,7 +5769,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "workspace_administration:workspace"
       }
     },
     "/api/connectors/github/capture": {
@@ -5805,7 +5870,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "workspace_administration:workspace"
       }
     },
     "/api/connectors/github/coverage": {
@@ -5865,7 +5931,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "workspace_administration:workspace | program_management:workspace"
       }
     },
     "/api/connectors/github/repositories": {
@@ -5925,7 +5992,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "workspace_administration:workspace"
       }
     },
     "/api/connectors/github/repositories/decisions": {
@@ -6015,7 +6083,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "workspace_administration:workspace"
       }
     },
     "/api/connectors/github/repositories/verify": {
@@ -6115,7 +6184,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "workspace_administration:workspace"
       }
     },
     "/api/connectors/github/schedule": {
@@ -6196,7 +6266,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "workspace_administration:workspace | program_management:workspace"
       },
       "post": {
         "tags": [
@@ -6304,7 +6375,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "workspace_administration:workspace"
       }
     },
     "/api/connectors/github/tests": {
@@ -6364,7 +6436,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "workspace_administration:workspace"
       }
     },
     "/api/connectors/github/tests/run": {
@@ -6454,7 +6527,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "workspace_administration:workspace"
       }
     },
     "/api/connectors/github/verify": {
@@ -6554,7 +6628,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "workspace_administration:workspace"
       }
     },
     "/api/connectors/github/window": {
@@ -6654,7 +6729,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "workspace_administration:workspace"
       }
     },
     "/api/connectors/google-cloud": {
@@ -6694,7 +6770,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "workspace_administration:workspace"
       }
     },
     "/api/connectors/google-cloud/runs": {
@@ -6754,7 +6831,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "workspace_administration:workspace"
       }
     },
     "/api/connectors/google-cloud/schedule": {
@@ -6824,7 +6902,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "workspace_administration:workspace"
       }
     },
     "/api/connectors/google-cloud/verify": {
@@ -6874,7 +6953,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "workspace_administration:workspace"
       }
     },
     "/api/connectors/google-workspace/callback": {
@@ -6915,7 +6995,8 @@
           "400": {
             "description": "Invalid Google consent response"
           }
-        }
+        },
+        "x-required-capability": "public"
       }
     },
     "/api/connectors/google-workspace/complete": {
@@ -6966,7 +7047,8 @@
           "502": {
             "description": "Exchange failed"
           }
-        }
+        },
+        "x-required-capability": "workspace_administration:workspace"
       }
     },
     "/api/connectors/google-workspace/disconnect": {
@@ -7026,7 +7108,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "workspace_administration:workspace"
       }
     },
     "/api/connectors/google-workspace/latest": {
@@ -7062,7 +7145,8 @@
           "404": {
             "description": "Operator access required"
           }
-        }
+        },
+        "x-required-capability": "workspace_administration:workspace"
       }
     },
     "/api/connectors/google-workspace/roster/{userId}": {
@@ -7153,7 +7237,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "workspace_administration:workspace"
       }
     },
     "/api/connectors/google-workspace/runs/{id}/export": {
@@ -7207,7 +7292,8 @@
           "422": {
             "description": "Stored receipt cannot be exported"
           }
-        }
+        },
+        "x-required-capability": "workspace_administration:workspace"
       }
     },
     "/api/connectors/google-workspace/schedule": {
@@ -7287,7 +7373,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "workspace_administration:workspace"
       }
     },
     "/api/connectors/google-workspace/start": {
@@ -7319,7 +7406,8 @@
           "409": {
             "description": "The connector is disconnected"
           }
-        }
+        },
+        "x-required-capability": "workspace_administration:workspace"
       }
     },
     "/api/connectors/google-workspace/status": {
@@ -7369,7 +7457,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "workspace_administration:workspace"
       }
     },
     "/api/connectors/inventory": {
@@ -7419,7 +7508,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "workspace_administration:workspace"
       }
     },
     "/api/connectors/inventory/{provider}/disconnect": {
@@ -7480,7 +7570,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "workspace_administration:workspace"
       }
     },
     "/api/connectors/inventory/{provider}/reconnect": {
@@ -7541,7 +7632,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "workspace_administration:workspace"
       }
     },
     "/api/connectors/inventory/{provider}/scope": {
@@ -7632,7 +7724,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "workspace_administration:workspace"
       }
     },
     "/api/connectors/inventory/{provider}/secret-reference": {
@@ -7733,7 +7826,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "workspace_administration:workspace"
       }
     },
     "/api/connectors/inventory/{provider}/validate": {
@@ -7814,7 +7908,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "workspace_administration:workspace"
       }
     },
     "/api/connectors/okta": {
@@ -8174,7 +8269,8 @@
           "404": {
             "description": "Unavailable in the public demo"
           }
-        }
+        },
+        "x-required-capability": "workspace_administration:workspace"
       }
     },
     "/api/connectors/slack/callback": {
@@ -8226,7 +8322,8 @@
           "404": {
             "description": "No Slack connector on this server"
           }
-        }
+        },
+        "x-required-capability": "public"
       }
     },
     "/api/connectors/slack/complete": {
@@ -8249,7 +8346,8 @@
           "303": {
             "description": "Back to the Slack connection screen. A refused install names its reason in the slackError search parameter: an expired, used or invalid install, another Slack team (its token is revoked), Slack unavailable, a session that ended, a role that may not connect, or a request that did not come from the application's own page"
           }
-        }
+        },
+        "x-required-capability": "workspace_administration:workspace"
       }
     },
     "/api/connectors/slack/disconnect": {
@@ -8284,7 +8382,8 @@
           "502": {
             "description": "Slack could not revoke the token; nothing was deleted"
           }
-        }
+        },
+        "x-required-capability": "workspace_administration:workspace"
       }
     },
     "/api/connectors/slack/run": {
@@ -8316,7 +8415,8 @@
           "500": {
             "description": "The run could not be recorded"
           }
-        }
+        },
+        "x-required-capability": "workspace_administration:workspace"
       }
     },
     "/api/connectors/slack/schedule": {
@@ -8358,7 +8458,8 @@
           "404": {
             "description": "No Slack connection in this workspace"
           }
-        }
+        },
+        "x-required-capability": "workspace_administration:workspace"
       }
     },
     "/api/connectors/slack/start": {
@@ -8406,7 +8507,8 @@
           "502": {
             "description": "Slack was unavailable"
           }
-        }
+        },
+        "x-required-capability": "workspace_administration:workspace"
       }
     },
     "/api/connectors/slack/verify": {
@@ -8441,7 +8543,8 @@
           "502": {
             "description": "Slack was unavailable"
           }
-        }
+        },
+        "x-required-capability": "workspace_administration:workspace"
       }
     },
     "/api/controls": {
@@ -8565,7 +8668,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "contribution:own_controls"
       },
       "post": {
         "tags": [
@@ -8663,7 +8767,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "program_management:workspace"
       }
     },
     "/api/controls/{id}/document-pins": {
@@ -8753,7 +8858,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "contribution:own_controls"
       },
       "post": {
         "tags": [
@@ -8862,7 +8968,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "contribution:own_controls"
       }
     },
     "/api/controls/{id}/evidence-items": {
@@ -8952,7 +9059,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "contribution:own_controls"
       },
       "post": {
         "tags": [
@@ -9061,7 +9169,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "contribution:own_controls"
       }
     },
     "/api/controls/{id}/evidence-items/library-changes": {
@@ -9142,7 +9251,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "contribution:own_controls"
       },
       "post": {
         "tags": [
@@ -9251,7 +9361,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "contribution:own_controls"
       }
     },
     "/api/controls/{id}/evidence-items/{item}/documents": {
@@ -9371,7 +9482,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "contribution:own_controls"
       }
     },
     "/api/controls/{id}/evidence-items/{item}/revisions": {
@@ -9470,7 +9582,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "contribution:own_controls"
       },
       "post": {
         "tags": [
@@ -9588,7 +9701,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "contribution:own_controls"
       }
     },
     "/api/controls/{id}/evidence-links": {
@@ -9678,7 +9792,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "contribution:own_controls"
       },
       "post": {
         "tags": [
@@ -9787,7 +9902,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "contribution:own_controls"
       }
     },
     "/api/controls/{id}/evidence-periods": {
@@ -9895,7 +10011,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "contribution:own_controls"
       },
       "post": {
         "tags": [
@@ -10004,7 +10121,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "program_management:workspace"
       }
     },
     "/api/controls/{id}/evidence-requests": {
@@ -10094,7 +10212,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "contribution:own_controls"
       },
       "post": {
         "tags": [
@@ -10213,7 +10332,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "program_management:workspace"
       }
     },
     "/api/controls/{id}/evidence-requests/{evidence_request_id}": {
@@ -10303,7 +10423,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "contribution:assigned_work | participant"
       }
     },
     "/api/controls/{id}/evidence-requests/{evidence_request_id}/documents": {
@@ -10522,7 +10643,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "contribution:assigned_work | participant"
       }
     },
     "/api/controls/{id}/evidence-requests/{evidence_request_id}/reassign": {
@@ -10652,7 +10774,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "program_management:workspace"
       }
     },
     "/api/controls/{id}/evidence-requests/{evidence_request_id}/review": {
@@ -10772,7 +10895,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "program_management:workspace"
       }
     },
     "/api/controls/{id}/evidence-requests/{evidence_request_id}/submit": {
@@ -10902,7 +11026,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "contribution:assigned_work | participant"
       }
     },
     "/api/controls/{id}/framework-references": {
@@ -10992,7 +11117,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "contribution:own_controls"
       },
       "post": {
         "tags": [
@@ -11101,7 +11227,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "program_management:workspace"
       }
     },
     "/api/controls/{id}/manual-evidence": {
@@ -11191,7 +11318,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "contribution:own_controls"
       },
       "post": {
         "tags": [
@@ -11300,7 +11428,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "contribution:own_controls"
       }
     },
     "/api/controls/{id}/policies": {
@@ -11390,7 +11519,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "contribution:own_controls"
       }
     },
     "/api/controls/{id}/prowler-evidence": {
@@ -11480,7 +11610,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "contribution:own_controls"
       },
       "post": {
         "tags": [
@@ -11589,7 +11720,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "contribution:own_controls"
       }
     },
     "/api/controls/{id}/review-interval": {
@@ -11680,7 +11812,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "contribution:own_controls"
       }
     },
     "/api/controls/{id}/reviews": {
@@ -11770,7 +11903,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "contribution:own_controls"
       },
       "post": {
         "tags": [
@@ -11879,7 +12013,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "contribution:own_controls"
       }
     },
     "/api/controls/{id}/revisions": {
@@ -11969,7 +12104,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "contribution:own_controls"
       },
       "post": {
         "tags": [
@@ -12078,7 +12214,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "contribution:own_controls"
       }
     },
     "/api/controls/{id}/scope-links": {
@@ -12168,7 +12305,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "contribution:own_controls"
       },
       "post": {
         "tags": [
@@ -12277,7 +12415,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "program_management:workspace"
       }
     },
     "/api/documents": {
@@ -12376,7 +12515,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "contribution:own_controls"
       },
       "post": {
         "tags": [
@@ -12584,7 +12724,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "contribution:own_controls"
       }
     },
     "/api/documents/{id}": {
@@ -12674,7 +12815,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "contribution:own_controls"
       }
     },
     "/api/documents/{id}/versions": {
@@ -12866,7 +13008,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "contribution:own_controls"
       }
     },
     "/api/documents/{id}/versions/{version}": {
@@ -12956,7 +13099,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "program_management:workspace"
       }
     },
     "/api/documents/{id}/versions/{version}/download": {
@@ -13061,7 +13205,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "contribution:own_controls"
       }
     },
     "/api/email-domains": {
@@ -13121,7 +13266,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "workspace_administration:workspace"
       },
       "post": {
         "tags": [
@@ -13209,7 +13355,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "workspace_administration:workspace"
       }
     },
     "/api/email-domains/run": {
@@ -13279,7 +13426,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "workspace_administration:workspace"
       }
     },
     "/api/email-domains/schedule": {
@@ -13359,7 +13507,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "workspace_administration:workspace"
       }
     },
     "/api/email-domains/{name}": {
@@ -13430,7 +13579,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "workspace_administration:workspace"
       }
     },
     "/api/example/roster": {
@@ -13460,7 +13610,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "public"
       }
     },
     "/api/example/session": {
@@ -13523,7 +13674,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "public"
       }
     },
     "/api/external-findings": {
@@ -13594,7 +13746,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "program_management:workspace | tester"
       },
       "post": {
         "tags": [
@@ -13682,7 +13835,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "program_management:workspace"
       }
     },
     "/api/external-findings/{id}": {
@@ -13763,7 +13917,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "program_management:workspace | tester"
       }
     },
     "/api/external-findings/{id}/report-files": {
@@ -13946,7 +14101,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "tester"
       }
     },
     "/api/external-findings/{id}/reports": {
@@ -14047,7 +14203,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "tester"
       }
     },
     "/api/external-findings/{id}/reports/{report_id}/file": {
@@ -14142,7 +14299,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "program_management:workspace | tester"
       }
     },
     "/api/framework-packs": {
@@ -14223,7 +14381,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "program_management:workspace"
       }
     },
     "/api/framework-packs/controls/{id}/requirements": {
@@ -14313,7 +14472,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "contribution:own_controls"
       }
     },
     "/api/framework-packs/imports": {
@@ -14423,7 +14583,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "program_management:workspace"
       }
     },
     "/api/framework-packs/imports/preview": {
@@ -14503,7 +14664,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "program_management:workspace"
       }
     },
     "/api/framework-packs/{origin}/{framework}/{edition}/activation": {
@@ -14622,7 +14784,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "program_management:workspace"
       }
     },
     "/api/framework-packs/{origin}/{framework}/{edition}/mappings": {
@@ -14751,7 +14914,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "program_management:workspace"
       }
     },
     "/api/framework-packs/{origin}/{framework}/{edition}/requirements": {
@@ -14878,7 +15042,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "program_management:workspace"
       }
     },
     "/api/handoff-signing-keys": {
@@ -14959,7 +15124,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "workspace_administration:workspace"
       }
     },
     "/api/handoff-signing-keys/rotate": {
@@ -15049,7 +15215,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "workspace_administration:workspace"
       }
     },
     "/api/health": {
@@ -15077,7 +15244,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "public"
       }
     },
     "/api/members": {
@@ -15158,7 +15326,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "workspace_administration:workspace"
       },
       "post": {
         "tags": [
@@ -15246,7 +15415,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "workspace_administration:workspace"
       }
     },
     "/api/members/{memberId}/access-code": {
@@ -15347,7 +15517,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "workspace_administration:workspace"
       }
     },
     "/api/members/{memberId}/deactivate": {
@@ -15448,7 +15619,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "workspace_administration:workspace"
       }
     },
     "/api/members/{memberId}/role": {
@@ -15549,7 +15721,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "workspace_administration:workspace"
       }
     },
     "/api/my-work": {
@@ -15619,7 +15792,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "any_internal_member | reviewer | tester | participant"
       }
     },
     "/api/my-work/{group}": {
@@ -15709,7 +15883,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "any_internal_member | reviewer | tester | participant"
       }
     },
     "/api/notifications": {
@@ -15799,7 +15974,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "workspace_administration:workspace"
       }
     },
     "/api/notifications/test": {
@@ -15869,7 +16045,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "workspace_administration:workspace"
       }
     },
     "/api/oidc/callback": {
@@ -15902,7 +16079,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "public"
       }
     },
     "/api/oidc/start": {
@@ -15955,7 +16133,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "public"
       }
     },
     "/api/overview": {
@@ -16003,7 +16182,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "contribution:own_controls | reviewer | tester"
       }
     },
     "/api/policy-acknowledgements": {
@@ -16084,7 +16264,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "participant"
       }
     },
     "/api/policy-acknowledgements/{id}": {
@@ -16165,7 +16346,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "participant"
       }
     },
     "/api/policy-acknowledgements/{id}/acknowledge": {
@@ -16276,7 +16458,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "participant"
       }
     },
     "/api/program/applicability-statements": {
@@ -16357,7 +16540,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "program_management:workspace"
       },
       "post": {
         "tags": [
@@ -16465,7 +16649,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "program_management:workspace"
       }
     },
     "/api/program/applicability-statements/{id}": {
@@ -16555,7 +16740,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "program_management:workspace"
       }
     },
     "/api/program/applicability-statements/{id}/export": {
@@ -16664,7 +16850,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "program_management:workspace"
       }
     },
     "/api/program/policies": {
@@ -16745,7 +16932,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "program_management:workspace"
       },
       "post": {
         "tags": [
@@ -16843,7 +17031,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "program_management:workspace"
       }
     },
     "/api/program/policies/required": {
@@ -16924,7 +17113,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "program_management:workspace"
       }
     },
     "/api/program/policies/review-due": {
@@ -17005,7 +17195,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "program_management:workspace"
       }
     },
     "/api/program/policies/templates": {
@@ -17055,7 +17246,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "program_management:workspace"
       }
     },
     "/api/program/policies/{id}": {
@@ -17136,7 +17328,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "program_management:workspace"
       }
     },
     "/api/program/policies/{id}/comparison": {
@@ -17235,7 +17428,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "program_management:workspace"
       }
     },
     "/api/program/policies/{id}/controls": {
@@ -17325,7 +17519,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "program_management:workspace"
       },
       "post": {
         "tags": [
@@ -17434,7 +17629,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "program_management:workspace"
       }
     },
     "/api/program/policies/{id}/controls/{link_id}/unlink": {
@@ -17544,7 +17740,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "program_management:workspace"
       }
     },
     "/api/program/policies/{id}/governance": {
@@ -17645,7 +17842,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "program_management:workspace"
       }
     },
     "/api/program/policies/{id}/periodic-reviews": {
@@ -17756,7 +17954,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "program_management:workspace"
       }
     },
     "/api/program/policies/{id}/retire": {
@@ -17867,7 +18066,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "program_management:workspace"
       }
     },
     "/api/program/policies/{id}/revisions": {
@@ -17957,7 +18157,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "program_management:workspace"
       },
       "post": {
         "tags": [
@@ -18066,7 +18267,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "program_management:workspace"
       }
     },
     "/api/program/policies/{id}/revisions/{revision}/acknowledgements": {
@@ -18165,7 +18367,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "program_management:workspace"
       },
       "post": {
         "tags": [
@@ -18283,7 +18486,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "program_management:workspace"
       }
     },
     "/api/program/policies/{id}/revisions/{revision}/export": {
@@ -18383,7 +18587,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "program_management:workspace"
       }
     },
     "/api/program/policies/{id}/revisions/{revision}/publish": {
@@ -18503,7 +18708,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "approval:workspace"
       }
     },
     "/api/program/policies/{id}/revisions/{revision}/review": {
@@ -18623,7 +18829,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "approval:workspace"
       }
     },
     "/api/program/policies/{id}/revisions/{revision}/submit": {
@@ -18743,7 +18950,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "program_management:workspace"
       }
     },
     "/api/program/risks": {
@@ -18824,7 +19032,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "program_management:workspace"
       },
       "post": {
         "tags": [
@@ -18922,7 +19131,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "program_management:workspace"
       }
     },
     "/api/program/risks/{id}/revisions": {
@@ -19012,7 +19222,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "program_management:workspace"
       },
       "post": {
         "tags": [
@@ -19121,7 +19332,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "program_management:workspace"
       }
     },
     "/api/program/risks/{id}/treatment-controls": {
@@ -19211,7 +19423,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "program_management:workspace"
       },
       "post": {
         "tags": [
@@ -19320,7 +19533,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "program_management:workspace"
       }
     },
     "/api/program/risks/{id}/vendor-findings": {
@@ -19401,7 +19615,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "program_management:workspace"
       }
     },
     "/api/program/scope": {
@@ -19515,7 +19730,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "program_management:workspace"
       },
       "post": {
         "tags": [
@@ -19613,7 +19829,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "program_management:workspace"
       }
     },
     "/api/program/scope/{id}": {
@@ -19694,7 +19911,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "program_management:workspace"
       }
     },
     "/api/program/scope/{id}/coverage": {
@@ -19795,7 +20013,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "program_management:workspace"
       }
     },
     "/api/program/scope/{id}/open-work": {
@@ -19876,7 +20095,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "program_management:workspace"
       }
     },
     "/api/program/scope/{id}/periods": {
@@ -19987,7 +20207,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "program_management:workspace"
       }
     },
     "/api/program/scope/{id}/retirement": {
@@ -20098,7 +20319,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "program_management:workspace"
       }
     },
     "/api/program/scope/{id}/revisions": {
@@ -20188,7 +20410,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "program_management:workspace"
       },
       "post": {
         "tags": [
@@ -20297,7 +20520,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "program_management:workspace"
       }
     },
     "/api/remediations": {
@@ -20395,7 +20619,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "contribution:assigned_work"
       },
       "post": {
         "tags": [
@@ -20483,7 +20708,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "program_management:workspace"
       }
     },
     "/api/remediations/due-dates": {
@@ -20583,7 +20809,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "program_management:workspace"
       }
     },
     "/api/remediations/github": {
@@ -20664,7 +20891,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "program_management:workspace"
       },
       "post": {
         "tags": [
@@ -20752,7 +20980,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "program_management:workspace"
       }
     },
     "/api/remediations/github/{id}/verify": {
@@ -20853,7 +21082,90 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/remediations/{id}": {
+      "get": {
+        "tags": [
+          "remediation_tasks"
+        ],
+        "operationId": "readRemediationTask",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Remediation task ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The task, with the result and observations of the check it names",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemediationTask"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid task ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Task unavailable in this workspace, or assigned to another member",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Task unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "contribution:assigned_work"
       }
     },
     "/api/remediations/{id}/close": {
@@ -20954,7 +21266,219 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/remediations/{id}/documents": {
+      "post": {
+        "tags": [
+          "remediation_tasks"
+        ],
+        "operationId": "uploadRemediationFixDocument",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Remediation task ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "workspaceId",
+            "in": "query",
+            "description": "Active workspace",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "memberId",
+            "in": "query",
+            "description": "Signed-in member",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "requestId",
+            "in": "query",
+            "description": "Idempotency key for this upload",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "title",
+            "in": "query",
+            "description": "Document title",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "classification",
+            "in": "query",
+            "description": "Document classification",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Classification"
+            }
+          },
+          {
+            "name": "fileName",
+            "in": "query",
+            "description": "Original file name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sha256",
+            "in": "query",
+            "description": "SHA-256 of the file computed by the client, prefixed with sha256:",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "The original file bytes. Content-Type must be on the allow-list, and the file name extension and leading bytes must match it.",
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "format": "int32",
+                  "minimum": 0
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Original upload for the exact request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentUpload"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Fix document and its first version stored for the assignee to record as the fix; the member who assigned the task owns it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentUpload"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid metadata, file name or empty file, or the declared hash does not match the bytes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, session binding or role refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Task unavailable in this workspace, or assigned to another member",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The task closes by a passing run or a decision, already has a fix, or the request ID belongs to a different upload",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "File exceeds the configured size limit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "File type is not on the allow-list, or the file name or leading bytes do not match it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Document could not be stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Private document storage is not configured",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "contribution:assigned_work"
       }
     },
     "/api/remediations/{id}/fix": {
@@ -21026,7 +21550,7 @@
             }
           },
           "404": {
-            "description": "Task or document version unavailable in this workspace",
+            "description": "Task or document version unavailable in this workspace, or the task is assigned to another member",
             "content": {
               "application/json": {
                 "schema": {
@@ -21055,7 +21579,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "contribution:assigned_work"
       }
     },
     "/api/session": {
@@ -21105,7 +21630,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "public"
       },
       "post": {
         "tags": [
@@ -21176,7 +21702,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "public"
       },
       "delete": {
         "tags": [
@@ -21217,7 +21744,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "public"
       }
     },
     "/api/starter-controls": {
@@ -21277,7 +21805,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "program_management:workspace"
       }
     },
     "/api/starter-controls/adoptions": {
@@ -21377,7 +21906,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "program_management:workspace"
       }
     },
     "/api/starter-controls/controls/{id}/library-update": {
@@ -21458,7 +21988,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "program_management:workspace"
       },
       "post": {
         "tags": [
@@ -21567,7 +22098,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "program_management:workspace"
       }
     },
     "/api/starter-controls/imports": {
@@ -21687,7 +22219,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "program_management:workspace"
       }
     },
     "/api/test-catalog": {
@@ -21747,7 +22280,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "contribution:own_controls | reviewer"
       }
     },
     "/api/test-catalog/{ruleId}": {
@@ -21837,7 +22371,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "contribution:own_controls | reviewer"
       }
     },
     "/api/vendors": {
@@ -21936,7 +22471,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "program_management:workspace | reviewer"
       },
       "post": {
         "tags": [
@@ -22034,7 +22570,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "program_management:workspace"
       }
     },
     "/api/vendors/{id}": {
@@ -22115,7 +22652,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "program_management:workspace | reviewer"
       }
     },
     "/api/vendors/{id}/approval": {
@@ -22226,7 +22764,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "approval:workspace"
       }
     },
     "/api/vendors/{id}/offboarding": {
@@ -22337,7 +22876,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "program_management:workspace"
       }
     },
     "/api/vendors/{id}/review-questions": {
@@ -22437,7 +22977,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "program_management:workspace"
       }
     },
     "/api/vendors/{id}/reviews": {
@@ -22548,7 +23089,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "program_management:workspace"
       }
     },
     "/api/vendors/{id}/revisions": {
@@ -22638,7 +23180,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "program_management:workspace | reviewer"
       },
       "post": {
         "tags": [
@@ -22747,7 +23290,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "program_management:workspace"
       }
     },
     "/api/vendors/{id}/tier": {
@@ -22858,7 +23402,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "program_management:workspace"
       }
     },
     "/api/vendors/{id}/use": {
@@ -22969,7 +23514,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "program_management:workspace"
       }
     },
     "/api/workspace/activity": {
@@ -23050,7 +23596,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "workspace_administration:workspace"
       }
     },
     "/api/workspace/members": {
@@ -23167,7 +23714,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "contribution:own_controls"
       }
     },
     "/api/workspace/readiness/control-evidence": {
@@ -23257,7 +23805,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "program_management:workspace"
       }
     },
     "/api/workspace/readiness/evidence-requests": {
@@ -23365,7 +23914,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "program_management:workspace"
       }
     },
     "/api/workspace/readiness/exceptions": {
@@ -23473,7 +24023,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "program_management:workspace"
       }
     },
     "/api/workspace/readiness/needs-attention": {
@@ -23533,7 +24084,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "program_management:workspace"
       }
     },
     "/api/workspace/setup-check": {
@@ -23593,7 +24145,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "workspace_administration:workspace"
       }
     }
   },
@@ -24103,6 +24656,13 @@
             "description": "Required when the workspace signs in with OIDC; refused in access-code mode.",
             "maxLength": 255,
             "minLength": 1
+          },
+          "presets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Preset"
+            },
+            "description": "For an internal member (role `operator`), the presets of the permission matrix. Left out,\nthe member gets Administrator and Compliance manager, what every internal member held\nbefore presets existed. Refused for an external role."
           },
           "requestId": {
             "type": "string",
@@ -26577,6 +27137,16 @@
           }
         }
       },
+      "Capability": {
+        "type": "string",
+        "description": "What a route requires of an internal member.",
+        "enum": [
+          "workspace_administration",
+          "program_management",
+          "contribution",
+          "approval"
+        ]
+      },
       "CaptureRequest": {
         "type": "object",
         "required": [
@@ -26666,6 +27236,13 @@
         "properties": {
           "memberId": {
             "type": "string"
+          },
+          "presets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Preset"
+            },
+            "description": "For role `operator`, the presets the member holds after the change. Left out, an internal\nmember keeps theirs, and a member who becomes internal gets Administrator and Compliance\nmanager. Refused for an external role."
           },
           "requestId": {
             "type": "string",
@@ -35460,6 +36037,22 @@
           "in_force"
         ]
       },
+      "Grant": {
+        "type": "object",
+        "description": "One cell of the matrix.",
+        "required": [
+          "capability",
+          "reach"
+        ],
+        "properties": {
+          "capability": {
+            "$ref": "#/components/schemas/Capability"
+          },
+          "reach": {
+            "$ref": "#/components/schemas/Reach"
+          }
+        }
+      },
       "Handoff": {
         "type": "object",
         "required": [
@@ -36764,14 +37357,29 @@
       },
       "Member": {
         "type": "object",
+        "description": "The member as the API answers with it: the presets with the capabilities they grant, read\nfrom the matrix, so the web app hides what the member may not do without a list of its own.",
         "required": [
           "workspaceId",
           "memberId",
           "role"
         ],
         "properties": {
+          "capabilities": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Grant"
+            },
+            "description": "What the presets grant, each capability at its widest reach. Left out for an external\nmember."
+          },
           "memberId": {
             "type": "string"
+          },
+          "presets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Preset"
+            },
+            "description": "Left out for an external member, who holds none."
           },
           "role": {
             "$ref": "#/components/schemas/Role"
@@ -36927,6 +37535,13 @@
           "memberId": {
             "type": "string"
           },
+          "presets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Preset"
+            },
+            "description": "The presets of an internal member; empty for an external or deactivated member."
+          },
           "role": {
             "oneOf": [
               {
@@ -36946,6 +37561,7 @@
           "access",
           "asOf",
           "dueSoonDays",
+          "asked",
           "groups"
         ],
         "properties": {
@@ -36955,6 +37571,13 @@
           "asOf": {
             "type": "string",
             "format": "date-time"
+          },
+          "asked": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkKind"
+            },
+            "description": "The kinds of work this member can be asked to do, by the permission matrix, in source\norder: what the queue holds once there is work."
           },
           "dueSoonDays": {
             "type": [
@@ -40076,6 +40699,16 @@
           "removed"
         ]
       },
+      "Preset": {
+        "type": "string",
+        "description": "A named set of capabilities an internal member holds. A member may hold several.",
+        "enum": [
+          "administrator",
+          "compliance_manager",
+          "control_owner",
+          "contributor"
+        ]
+      },
       "PreviewRequirement": {
         "type": "object",
         "required": [
@@ -40698,6 +41331,15 @@
           }
         },
         "additionalProperties": false
+      },
+      "Reach": {
+        "type": "string",
+        "description": "How far a capability reaches. A wider reach admits every route a narrower one does.",
+        "enum": [
+          "assigned_work",
+          "own_controls",
+          "workspace"
+        ]
       },
       "Reachability": {
         "type": "string",
@@ -41414,10 +42056,22 @@
           "unowned",
           "overdue",
           "status",
+          "checkDetail",
           "vendor",
           "history"
         ],
         "properties": {
+          "checkDetail": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/TaskCheck",
+                "description": "The check the task names, read through the task: its result, what it requires and what it\nobserved, so the assignee reads why the task exists without opening the check views.\nAbsent for findings."
+              }
+            ]
+          },
           "checkId": {
             "type": [
               "string",
@@ -45233,6 +45887,60 @@
                 "$ref": "#/components/schemas/VerifiedProof"
               }
             ]
+          }
+        }
+      },
+      "TaskCheck": {
+        "type": "object",
+        "description": "The check a task names, as its assignee reads it on the task.",
+        "required": [
+          "result",
+          "description",
+          "observations"
+        ],
+        "properties": {
+          "description": {
+            "type": "string",
+            "description": "What the check requires."
+          },
+          "observations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TaskObservation"
+            },
+            "description": "What the check observed, oldest first."
+          },
+          "result": {
+            "$ref": "#/components/schemas/TaskCheckResult"
+          }
+        }
+      },
+      "TaskCheckResult": {
+        "type": "string",
+        "description": "The result of the check a task names.",
+        "enum": [
+          "passed",
+          "failed",
+          "insufficient_evidence"
+        ]
+      },
+      "TaskObservation": {
+        "type": "object",
+        "required": [
+          "label",
+          "detail",
+          "recordedAt"
+        ],
+        "properties": {
+          "detail": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "recordedAt": {
+            "type": "string",
+            "format": "date-time"
           }
         }
       },

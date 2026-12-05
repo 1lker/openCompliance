@@ -25,7 +25,8 @@ import { Mark } from "../ui/marks/Mark";
 import { views } from "../workspace-nav";
 import { cadenceText, EntryState, lastCompleteRun, reasonText, testHref, versionLabel } from "./display";
 import { readRule, type TestCatalogEntry, type TestDetachedControl, type TestRuleDetail, type TestRuleVersion, type TestRun, type TestStarterControl } from "./transport";
-import { workspaceHref } from "../routes/paths";
+import { viewForPath, workspaceHref } from "../routes/paths";
+import { lacksViewCapability } from "../workspace-session/capabilities";
 
 type Section = "runs" | "details" | "mappings" | "versions";
 
@@ -79,26 +80,32 @@ function RunLink({ run }: { run: TestRun }) {
   );
 }
 
-/** One empty state for a test without runs: what happens next, and where to act when this role can. */
-function NoRuns({ entry, operator }: { entry: TestCatalogEntry; operator: boolean }) {
+/** Whether the member may open the screen where the test's provider is connected. */
+function opensSetup(access: WorkspaceAccess, entry: TestCatalogEntry): boolean {
+  const view = viewForPath(providerDisplay[entry.provider].setup.href);
+  return access.role === "operator" && view !== undefined && !lacksViewCapability(access, view);
+}
+
+/** One empty state for a test without runs: what happens next, and where to act when the member can. */
+function NoRuns({ entry, connects }: { entry: TestCatalogEntry; connects: boolean }) {
   if (entry.state === "disabled") {
     const setup = providerDisplay[entry.provider].setup;
     return (
       <EmptyState title={`Connect ${providerDisplay[entry.provider].label} to run this test`} isCompact
-        description={operator
+        description={connects
           ? `Runs appear here once ${providerDisplay[entry.provider].label} is connected and collects its first result.`
           : `Runs appear here once an operator connects ${providerDisplay[entry.provider].label}.`}
-        actions={operator ? <Link href={setup.href} hasUnderline>{setup.label}</Link> : undefined} />
+        actions={connects ? <Link href={setup.href} hasUnderline>{setup.label}</Link> : undefined} />
     );
   }
   return <EmptyState title="No runs yet" description="Runs appear here after the source collects its first result." isCompact />;
 }
 
-function Runs({ entry, runs, narrow, operator, more, loadingMore, onMore }: {
+function Runs({ entry, runs, narrow, connects, more, loadingMore, onMore }: {
   entry: TestCatalogEntry;
   runs: TestRun[];
   narrow: boolean;
-  operator: boolean;
+  connects: boolean;
   more: boolean;
   loadingMore: boolean;
   onMore: () => void;
@@ -115,7 +122,7 @@ function Runs({ entry, runs, narrow, operator, more, loadingMore, onMore }: {
       <Table
         data={runs}
         idKey="checkId"
-        emptyState={<NoRuns entry={entry} operator={operator} />}
+        emptyState={<NoRuns entry={entry} connects={connects} />}
         columns={narrow ? [{ key: "checkedAt", header: "Run", renderCell: checked }] : [
           { key: "checkedAt", header: "Run", renderCell: checked },
           { key: "target", header: "Scope", renderCell: (run: TestRun) => <Text type="body" className="test-catalog-mono">{run.targetName}</Text> },
@@ -137,7 +144,12 @@ const controlHref = (controlId: string, revision: number) =>
  * One empty state for a test no control names. A starter control adopted and since revised
  * away from the test is named, with a link to it, and is never offered for adoption again.
  */
-function NoIntendedControls({ starter, detached }: { starter: TestStarterControl[]; detached: TestDetachedControl[] }) {
+function NoIntendedControls({ starter, detached, adopts }: {
+  starter: TestStarterControl[];
+  detached: TestDetachedControl[];
+  /** The member may open Frameworks, where starter controls are adopted. */
+  adopts: boolean;
+}) {
   const sentences: string[] = [];
   if (detached.length > 0) {
     sentences.push(detached.length === 1
@@ -151,18 +163,18 @@ function NoIntendedControls({ starter, detached }: { starter: TestStarterControl
   if (sentences.length === 0) {
     sentences.push(`Set a control's evidence type to ${evidenceTypeLabel("continuous_automated")} and choose this test.`);
   }
-  const actions = detached.length > 0 || starter.length > 0 ? (
+  const actions = detached.length > 0 || (adopts && starter.length > 0) ? (
     <>
       {detached.map((control) => (
         <Link key={control.controlId} href={controlHref(control.controlId, control.controlRevision)} hasUnderline>{control.title}</Link>
       ))}
-      {starter.length > 0 && <Link href={views.frameworks.href} hasUnderline>Open Frameworks</Link>}
+      {adopts && starter.length > 0 && <Link href={views.frameworks.href} hasUnderline>Open Frameworks</Link>}
     </>
   ) : undefined;
   return <EmptyState title="No control names this test" isCompact description={sentences.join(" ")} actions={actions} />;
 }
 
-function Mappings({ detail, reviewer }: { detail: TestRuleDetail; reviewer: boolean }) {
+function Mappings({ detail, reviewer, adopts }: { detail: TestRuleDetail; reviewer: boolean; adopts: boolean }) {
   const { entry, controls, intendedControls, starterControls, detachedControls } = detail;
   return (
     <VStack gap={5}>
@@ -175,7 +187,7 @@ function Mappings({ detail, reviewer }: { detail: TestRuleDetail; reviewer: bool
           <Table
             data={intendedControls}
             idKey="controlId"
-            emptyState={<NoIntendedControls starter={starterControls} detached={detachedControls} />}
+            emptyState={<NoIntendedControls starter={starterControls} detached={detachedControls} adopts={adopts} />}
             columns={[
               {
                 key: "title", header: "Control",
@@ -336,7 +348,7 @@ export default function TestRecord({ access, ruleId, onAccessChange }: {
         </TabList>
         {section === "runs" && (
           <VStack as="section" aria-label="Runs" gap={3}>
-            <Runs entry={entry} runs={runs} narrow={narrow} operator={access.role === "operator"} more={Boolean(nextAfter)}
+            <Runs entry={entry} runs={runs} narrow={narrow} connects={opensSetup(access, entry)} more={Boolean(nextAfter)}
               loadingMore={loadingMore} onMore={() => void loadOlder()} />
           </VStack>
         )}
@@ -361,7 +373,8 @@ export default function TestRecord({ access, ruleId, onAccessChange }: {
         )}
         {section === "mappings" && (
           <VStack as="section" aria-label="Mappings" gap={4}>
-            <Mappings detail={loaded} reviewer={access.role === "reviewer"} />
+            <Mappings detail={loaded} reviewer={access.role === "reviewer"}
+              adopts={access.role === "operator" && !lacksViewCapability(access, "frameworks")} />
           </VStack>
         )}
         {section === "versions" && (

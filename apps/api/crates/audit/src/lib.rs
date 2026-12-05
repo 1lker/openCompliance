@@ -12,8 +12,8 @@ use open_compliance_controls::{
     framework_packs,
 };
 use open_compliance_core::{
-    ApiError, ApiFailure, AppState, access, api_error, config, evidence_store, limits, page_cursor,
-    people, route_guard, server_secret, valid_id,
+    ApiError, ApiFailure, AppState, access, api_error, capabilities, config, evidence_store,
+    limits, page_cursor, people, route_guard, server_secret, valid_id,
 };
 use open_compliance_github::{github_repositories, github_routes, github_store};
 use open_compliance_github_client::{github_approval, github_source, github_transport};

@@ -17,6 +17,7 @@ import PinnedEvidenceReceiptReader from "./PinnedEvidenceReceiptReader";
 import type { Control } from "./transport";
 import { useControlEvidence } from "./useControlEvidence";
 import { usePinnedEvidenceReceipt } from "./usePinnedEvidenceReceipt";
+import { changesControl } from "../workspace-session/capabilities";
 
 const receiptPanelId = "control-pinned-receipt";
 
@@ -102,7 +103,7 @@ export default function ControlEvidence({
         <Heading id="linked-evidence-heading" level={3} tabIndex={-1} ref={sectionHeading}>
           Linked evidence
         </Heading>
-        {vm.stage === "closed" && (
+        {vm.stage === "closed" && changesControl(access, control) && (
           <Button ref={linkButton} label="Link evidence" style={touchTarget} onClick={() => void vm.choose()} />
         )}
       </HStack>

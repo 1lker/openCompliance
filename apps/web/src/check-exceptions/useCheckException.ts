@@ -124,11 +124,11 @@ export function useCheckException(
   const renewalOf = proposal ?? newest;
   const renewable = !!renewalOf && renewalOf.state !== "pending" && renewalOf.state !== "undecidable";
   const canPropose = !historical && status === "ready" && data?.eligible && (!proposal || renewable)
-    && !pendingElsewhere && !coveredInForce && scope.access.role === "operator" && !conflict;
+    && !pendingElsewhere && !coveredInForce && scope.followsUp === true && !conflict;
   const canDecide = !historical && status === "ready" && data?.eligible && proposal?.state === "pending"
     && scope.access.role === "reviewer" && scope.access.memberId !== proposal.ownerMemberId
     && scope.access.memberId !== proposal.proposedByMemberId && !conflict;
-  const canLinkRetest = status === "ready" && !!proposal && !proposal.verifiedRetest && scope.access.role === "operator" && !conflict;
+  const canLinkRetest = status === "ready" && !!proposal && !proposal.verifiedRetest && scope.followsUp === true && !conflict;
 
   async function save(input: ExceptionDraft) {
     if (!formOpen) return;

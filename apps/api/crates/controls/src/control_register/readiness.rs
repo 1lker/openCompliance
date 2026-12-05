@@ -244,7 +244,7 @@ pub async fn list(
                     'id',page.id::text,'title',page.title,'revision',page.revision,
                     'ownerMemberId',page.owner_member_id,'ownerActive',EXISTS (
                         SELECT 1 FROM workspace_members owner WHERE owner.workspace_id=page.workspace_id
-                        AND owner.member_id=page.owner_member_id AND owner.role='operator'
+                        AND owner.member_id=page.owner_member_id AND {owner_may_own}
                     ),
                     'owner',{owner},
                     'evidenceStatus',page.evidence_status,'hasCurrentManualEvidence',page.has_manual,
@@ -257,6 +257,7 @@ pub async fn list(
                 ) ORDER BY page.id DESC) FROM page), '[]'::jsonb) AS controls
          FROM scope",
         owner = person("page.owner_member_id"),
+        owner_may_own = super::CONTROL_OWNERS.member_sql("owner"),
         current_manual = manual_evidence_on("control.workspace_id", "control.id", "control.revision"),
         freshness = freshness_join(
             "control.workspace_id",

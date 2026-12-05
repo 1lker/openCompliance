@@ -24,6 +24,7 @@ import { listCustodyEvidence, type EvidenceChoice, type EvidenceRequest } from "
 import { EvidenceDates } from "./ManualEvidenceDetails";
 import { validateEvidenceMetadata, type ManualEvidence } from "./manualEvidenceTransport";
 import { isControlDate } from "./transport";
+import { reachesSection } from "../workspace-session/capabilities";
 
 type Method = "file" | "reference" | "existing";
 
@@ -143,7 +144,7 @@ export default function ControlEvidenceSubmission({ access, request, busy, error
       <RadioList label="Evidence" value={method} onChange={(value) => { setMethod(value as Method); setProblems({}); }} isDisabled={busy}>
         <RadioListItem value="file" label="Upload a file" />
         <RadioListItem value="reference" label="Reference a document kept elsewhere" />
-        {access.role === "operator" && <RadioListItem value="existing" label="Use evidence already on this control" />}
+        {reachesSection(access, "controlEvidence") && <RadioListItem value="existing" label="Use evidence already on this control" />}
       </RadioList>
       {method === "existing" ? (
         <VStack gap={1}>

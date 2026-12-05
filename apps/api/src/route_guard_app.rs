@@ -33,12 +33,14 @@ pub(crate) async fn serving<F: std::future::Future>(
         .map(|route| route.requirement)
         .expect("the route is declared");
     let admission = Admission {
-        roles: requirement.roles().expect("the route needs a session"),
+        admits: requirement.admits().expect("the route needs a session"),
         write: writes(&method),
         record_refusal: matches!(requirement, Requirement::MembersRecordingRefusals(_)),
     };
     ADMISSION.scope(admission, future).await
 }
 
+#[cfg(test)]
+mod presets;
 #[cfg(test)]
 mod tests;

@@ -9,15 +9,22 @@ use super::constants::{
 };
 use crate::{
     access::{self, Member},
-    control_register::{LATEST_CONTROL_REVISION, OPERATOR_MEMBER, TODAY_UTC, date_overdue},
+    control_register::{LATEST_CONTROL_REVISION, TODAY_UTC, date_overdue, member_admitted},
     people::{NamesPeople, PersonRef, person_json},
+    route_guard::{ASSIGNED_WORK, Admits},
 };
+
+/// Members who may own a remediation task: those the fix route admits. A task whose owner no
+/// longer may reads as unowned.
+pub const REMEDIATION_OWNERS: Admits = ASSIGNED_WORK;
 
 /// Tasks per page; matches the GitHub remediation history page.
 const PAGE_SIZE: usize = 20;
 
 pub(crate) enum Error {
     NotFound,
+    /// The member's contribution reaches only their own tasks, and another member owns this one.
+    NotAssigned,
     NotEligible,
     InvalidOwner,
     DueDateFixed,
@@ -195,6 +202,12 @@ pub struct RemediationTask {
     proof_checked_at: Option<DateTime<Utc>>,
     #[sqlx(json)]
     fix_document: Option<FixDocument>,
+    /// The check the task names, read through the task: its result, what it requires and what it
+    /// observed, so the assignee reads why the task exists without opening the check views.
+    /// Absent for findings.
+    #[schema(required = true)]
+    #[sqlx(json(nullable))]
+    check_detail: Option<TaskCheck>,
     /// Why the task was closed, for a task closed by decision.
     closure_note: Option<String>,
     /// The vendor, review and finding a vendor finding's task was opened from.
@@ -216,6 +229,34 @@ pub(crate) struct FixDocument {
     id: String,
     version: i32,
     title: String,
+}
+
+/// The result of the check a task names.
+#[derive(Clone, Copy, Deserialize, PartialEq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum TaskCheckResult {
+    Passed,
+    Failed,
+    InsufficientEvidence,
+}
+
+/// The check a task names, as its assignee reads it on the task.
+#[derive(Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct TaskCheck {
+    result: TaskCheckResult,
+    /// What the check requires.
+    description: String,
+    /// What the check observed, oldest first.
+    observations: Vec<TaskObservation>,
+}
+
+#[derive(Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct TaskObservation {
+    label: String,
+    detail: String,
+    recorded_at: DateTime<Utc>,
 }
 
 /// The vendor review finding a task was opened from.
@@ -343,12 +384,13 @@ pub fn finding_remediation_json(finding: &str) -> String {
         "(SELECT jsonb_build_object(
              'id', task.id::text,
              'status', CASE WHEN {TASK_OPEN} THEN 'open' ELSE 'verified' END,
-             'owner', {owner}, 'unowned', NOT {OPERATOR_MEMBER}, 'severity', task.severity,
+             'owner', {owner}, 'unowned', NOT {owned}, 'severity', task.severity,
              'dueOn', task.due_on, 'overdue', COALESCE({TASK_OPEN} AND {overdue}, false),
              'closureNote', task.closure_note)
           FROM remediation_tasks task
           WHERE (task.workspace_id, task.id) = ({finding}.workspace_id, {finding}.remediation_task_id))",
         owner = person_json("task.workspace_id", "task.owner_member_id"),
+        owned = member_admitted(REMEDIATION_OWNERS),
         overdue = date_overdue("task.due_on"),
     )
 }
@@ -364,7 +406,7 @@ fn task_select() -> String {
                 COALESCE(first_failure.checked_at, subject.checked_at, finding.created_at,
                          vendor_review.reviewed_on::timestamp AT TIME ZONE 'UTC', control_review.reviewed_at,
                          task.opened_at) AS failed_at,
-                COALESCE({owner}, 'null'::jsonb) AS owner, NOT {OPERATOR_MEMBER} AS unowned, task.severity, task.default_due_on,
+                COALESCE({owner}, 'null'::jsonb) AS owner, NOT {owned} AS unowned, task.severity, task.default_due_on,
                 task.due_on, task.due_reason,
                 COALESCE(closure.proof_id IS NULL AND task.verified_at IS NULL AND {overdue}, false) AS overdue,
                 CASE WHEN task.verified_at IS NULL AND closure.proof_id IS NULL THEN 'open' ELSE 'verified' END AS status,
@@ -378,6 +420,17 @@ fn task_select() -> String {
                     FROM evidence_documents document
                     WHERE (document.workspace_id, document.id) = (task.workspace_id, task.fix_document_id)
                 ), 'null'::jsonb) AS fix_document,
+                CASE WHEN subject.id IS NOT NULL THEN jsonb_build_object(
+                    'result', subject.status, 'description', subject.description,
+                    'observations', COALESCE((
+                        SELECT jsonb_agg(jsonb_build_object(
+                            'label', observation.label, 'detail', observation.detail,
+                            'recordedAt', observation.recorded_at
+                        ) ORDER BY observation.recorded_at, observation.id)
+                        FROM observations observation
+                        WHERE (observation.workspace_id, observation.check_id) = (subject.workspace_id, subject.id)
+                    ), '[]'::jsonb)
+                ) END AS check_detail,
                 task.closure_note,
                 CASE WHEN vendor_finding.id IS NOT NULL THEN jsonb_build_object(
                     'vendorId', vendor_review.vendor_id::text,
@@ -422,6 +475,7 @@ fn task_select() -> String {
            ON (proof.workspace_id, proof.id) = (task.workspace_id, COALESCE(task.proof_check_id, closure.proof_id))
          WHERE task.workspace_id = $1",
         owner = person_json("$1", "task.owner_member_id"),
+        owned = member_admitted(REMEDIATION_OWNERS),
         verifier = person_json("$1", "task.verified_by"),
         actor = person_json("$1", "entry.actor_member_id"),
         entry_owner = person_json("$1", "entry.owner_member_id"),
@@ -430,9 +484,11 @@ fn task_select() -> String {
     )
 }
 
+/// A page of the workspace's tasks; with `owner`, only the tasks that member owns.
 pub(crate) async fn list(
     tx: &mut Transaction<'_, Postgres>,
     workspace: &str,
+    owner: Option<&str>,
     before: Option<i64>,
     filter: Filter<'_>,
 ) -> Result<(Vec<RemediationTask>, Option<String>), Error> {
@@ -446,6 +502,7 @@ pub(crate) async fn list(
            AND ($4::text IS NULL OR {follows})
            AND ($5::text IS NULL OR (task.source_kind = $5 AND task.source_id =
                 CASE WHEN $5 = 'connector_check' THEN connector_check_subject($1, $6) ELSE $6 END))
+           AND ($7::text IS NULL OR task.owner_member_id = $7)
          ORDER BY task.id DESC LIMIT $3",
         task_select(),
         follows = follows_check("$4"),
@@ -456,6 +513,7 @@ pub(crate) async fn list(
     .bind(check)
     .bind(kind)
     .bind(source)
+    .bind(owner)
     .fetch_all(&mut **tx)
     .await?;
     let next = if tasks.len() > PAGE_SIZE {
@@ -703,14 +761,9 @@ pub(crate) async fn open(
         };
     }
     let found = source(tx, workspace, input.source_kind, &input.source_id).await?;
-    if access::require_workspace_role(
-        tx,
-        workspace,
-        &input.owner_member_id,
-        access::Role::Operator,
-    )
-    .await
-    .is_err()
+    if access::require_admitted_member(tx, workspace, &input.owner_member_id, &REMEDIATION_OWNERS)
+        .await
+        .is_err()
     {
         return Err(Error::InvalidOwner);
     }
@@ -883,8 +936,67 @@ async fn assigned(
     Ok(())
 }
 
+/// The task `id` as `member` may read it: any task of the workspace with contribution across it,
+/// otherwise only a task assigned to them.
+pub(crate) async fn read(
+    tx: &mut Transaction<'_, Postgres>,
+    member: &Member,
+    id: i64,
+) -> Result<RemediationTask, Error> {
+    let workspace = member.workspace_id.as_str();
+    let owner = sqlx::query_scalar::<_, String>(
+        "SELECT owner_member_id FROM remediation_tasks WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(workspace)
+    .bind(id)
+    .fetch_optional(&mut **tx)
+    .await?
+    .ok_or(Error::NotFound)?;
+    if member
+        .contribution_scope()
+        .is_some_and(|own| own != owner.as_str())
+    {
+        return Err(Error::NotAssigned);
+    }
+    task(tx, workspace, id).await
+}
+
+/// Who owns a fix document `member` uploads for task `id`: the member who assigned the task. The
+/// task must be one they may fix, of a source that closes by a fix document, with no fix yet.
+pub(crate) async fn fix_document_owner(
+    tx: &mut Transaction<'_, Postgres>,
+    member: &Member,
+    id: i64,
+) -> Result<String, Error> {
+    let (kind, owner, assigned_by, fixed) =
+        sqlx::query_as::<_, (SourceKind, String, String, bool)>(
+            "SELECT source_kind, owner_member_id, assigned_by,
+                    fix_document_id IS NOT NULL OR verified_at IS NOT NULL OR closure_note IS NOT NULL
+             FROM remediation_tasks WHERE workspace_id = $1 AND id = $2 FOR SHARE",
+        )
+        .bind(&member.workspace_id)
+        .bind(id)
+        .fetch_optional(&mut **tx)
+        .await?
+        .ok_or(Error::NotFound)?;
+    if member
+        .contribution_scope()
+        .is_some_and(|own| own != owner.as_str())
+    {
+        return Err(Error::NotAssigned);
+    }
+    if kind.closed_by() != ClosedBy::Evidence {
+        return Err(Error::NotEligible);
+    }
+    if fixed {
+        return Err(Error::Conflict);
+    }
+    Ok(assigned_by)
+}
+
 /// Closes a task of a source no run can verify, with the evidence document of the fix. An
-/// automated source closes only by a later complete passing run, never by a recorded fix.
+/// automated source closes only by a later complete passing run, never by a recorded fix. A
+/// member whose contribution reaches only their own work names a version they uploaded.
 pub(crate) async fn fix(
     tx: &mut Transaction<'_, Postgres>,
     member: &Member,
@@ -893,9 +1005,9 @@ pub(crate) async fn fix(
     document_version: i32,
 ) -> Result<RemediationTask, Error> {
     let workspace = member.workspace_id.as_str();
-    let (kind, recorded_id, recorded_version) =
-        sqlx::query_as::<_, (SourceKind, Option<i64>, Option<i32>)>(
-            "SELECT source_kind, fix_document_id, fix_document_version
+    let (kind, recorded_id, recorded_version, owner) =
+        sqlx::query_as::<_, (SourceKind, Option<i64>, Option<i32>, String)>(
+            "SELECT source_kind, fix_document_id, fix_document_version, owner_member_id
          FROM remediation_tasks WHERE workspace_id = $1 AND id = $2 FOR UPDATE",
         )
         .bind(workspace)
@@ -903,6 +1015,12 @@ pub(crate) async fn fix(
         .fetch_optional(&mut **tx)
         .await?
         .ok_or(Error::NotFound)?;
+    if member
+        .contribution_scope()
+        .is_some_and(|own| own != owner.as_str())
+    {
+        return Err(Error::NotAssigned);
+    }
     if let Some(recorded) = recorded_id.zip(recorded_version) {
         return if recorded == (document_id, document_version) {
             task(tx, workspace, id).await
@@ -915,11 +1033,14 @@ pub(crate) async fn fix(
     }
     sqlx::query_scalar::<_, i32>(
         "SELECT version FROM evidence_document_versions
-         WHERE workspace_id = $1 AND document_id = $2 AND version = $3 FOR KEY SHARE",
+         WHERE workspace_id = $1 AND document_id = $2 AND version = $3
+           AND ($4::text IS NULL OR uploaded_by_member_id = $4)
+         FOR KEY SHARE",
     )
     .bind(workspace)
     .bind(document_id)
     .bind(document_version)
+    .bind(member.contribution_scope())
     .fetch_optional(&mut **tx)
     .await?
     .ok_or(Error::NotFound)?;

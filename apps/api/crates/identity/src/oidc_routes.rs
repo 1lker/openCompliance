@@ -460,13 +460,7 @@ mod tests {
 
     #[test]
     fn an_identity_sign_in_lands_a_reviewer_on_my_work_and_every_other_role_on_the_home_path() {
-        let landing_of = |role| {
-            landing(&Member {
-                workspace_id: "northwind".to_owned(),
-                member_id: "priya-shah".to_owned(),
-                role,
-            })
-        };
+        let landing_of = |role| landing(&Member::new("northwind", "priya-shah", role, &[]));
         assert_eq!(landing_of(Role::Reviewer), "/my-work");
         for role in [Role::Operator, Role::Tester, Role::Participant] {
             assert_eq!(landing_of(role), "/", "{role:?}");

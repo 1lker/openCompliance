@@ -22,6 +22,7 @@ import ReassignEvidenceRequestDialog from "./ReassignEvidenceRequestDialog";
 import { submissionFailure } from "./RequestSubmissionDrawer";
 import { ControlApiError, ControlScopeError, type Control } from "./transport";
 import { useActionToast } from "../ui/feedback";
+import { MANAGE_CONTROL_REQUIRES, meets } from "../workspace-session/capabilities";
 
 type Action = { kind: "create" } | { kind: "submit" | "reassign"; id: string } | { kind: "review"; id: string; source: EvidenceRequest };
 type LinkTarget = { source: EvidenceRequest; relation: RequestRelation };
@@ -401,7 +402,7 @@ export default function ControlEvidenceRequests({ access, control, requestId, ne
     <VStack as="section" id="control-evidence-requests" aria-labelledby="evidence-requests-heading" gap={3}>
       <HStack gap={2} wrap="wrap" justify="between" vAlign="center">
         <Heading level={requestId ? 2 : 3} id="evidence-requests-heading" ref={heading} tabIndex={-1}>{requestId ? "Evidence request" : "Evidence requests"}</Heading>
-        {!requestId && !linked && !needsReload && action?.kind !== "create" && (
+        {!requestId && !linked && !needsReload && action?.kind !== "create" && meets(access, MANAGE_CONTROL_REQUIRES) && (
           <Button ref={createButton} label="Request evidence" variant="primary" isDisabled={!canAct || Boolean(action)}
             onClick={() => open({ kind: "create" })} />
         )}

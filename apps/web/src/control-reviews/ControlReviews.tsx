@@ -162,8 +162,11 @@ function ReviewsPending() {
 export type ControlSchedule = Pick<Control, "reviewDueOn" | "reviewIntervalMonths">;
 
 /** The review schedule of one control, its recorded reviews, and the review action. */
-export default function ControlReviews({ access, control, onAccessError, onReloadControl, onControlChange }: {
-  access: WorkspaceAccess; control: Control; onAccessError: (failure: unknown) => boolean;
+export default function ControlReviews({ access, control, canChange, onAccessError, onReloadControl, onControlChange }: {
+  access: WorkspaceAccess; control: Control;
+  /** Whether the member may change this control: only then do they record reviews or set the interval. */
+  canChange: boolean;
+  onAccessError: (failure: unknown) => boolean;
   onReloadControl: (signal: AbortSignal) => Promise<unknown>;
   /** Shows a newer state of the control: its moved schedule, or the revision a review saved. */
   onControlChange: (change: ControlSchedule | Control) => void;
@@ -297,7 +300,7 @@ export default function ControlReviews({ access, control, onAccessError, onReloa
     }
   }
 
-  const actions = schedule && (
+  const actions = schedule && canChange && (
     <HStack gap={2} vAlign="center">
       <Button ref={recordButton} label="Record review" variant="secondary" isDisabled={busy}
         onClick={() => open("review")} />

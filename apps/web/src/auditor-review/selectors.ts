@@ -1,6 +1,7 @@
 import type { SelectorOptionData } from "@astryxdesign/core/Selector";
-import type { Observation, WorkspaceAccess } from "../api";
+import type { Observation } from "../api";
 import { createReviewRequestId } from "./transport";
+import { sameAccess } from "../workspace-session/selectors";
 import {
   ReviewApiError,
   type ActionFeedback,
@@ -35,11 +36,8 @@ export const dispositionChoices: ReadonlyArray<{
 
 export const wholeCheckScope = "__whole_check__";
 
-export function sameSession(current: WorkspaceAccess, next: WorkspaceAccess): boolean {
-  return current.workspaceId === next.workspaceId
-    && current.memberId === next.memberId
-    && current.role === next.role;
-}
+/** The same session scope, presets included, as the workspace session compares it. */
+export const sameSession = sameAccess;
 
 export function nextAttempt(ref: { current: RequestTracker | undefined }): RequestTracker {
   if (!ref.current) {

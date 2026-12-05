@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, loadSession, type WorkspaceAccess } from "../api";
+import { sessionScopeKey } from "../data/queryClient";
 import { useWorkspaceSignOut } from "../EvidenceAccess";
 import { isEvidenceDocumentsRoute } from "../evidence-documents/route";
 import { isFocusedExceptionRoute } from "../evidence/exceptionRoute";
@@ -143,9 +144,7 @@ export function useWorkspaceSession() {
   }, []);
 
   const endSession = useCallback(() => discardScope({ kind: "sign_in" }), [discardScope]);
-  const sessionKey = access
-    ? JSON.stringify([access.workspaceId, access.memberId, access.role])
-    : undefined;
+  const sessionKey = access ? JSON.stringify(sessionScopeKey(access)) : undefined;
   const signOutState = useWorkspaceSignOut(endSession, sessionKey);
 
   const onFailure = useCallback((error: unknown) => {
