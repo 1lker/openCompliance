@@ -1,7 +1,7 @@
 use tokio::task::JoinHandle;
 
 use super::*;
-use crate::check_review::exceptions::coverage;
+use crate::connector_contract::exception_coverage;
 
 const COVERED: &str = "SELECT covered_check_id FROM check_exception_coverage
      WHERE workspace_id = $1 ORDER BY covered_check_id";
@@ -133,7 +133,7 @@ async fn a_run_recorded_while_an_approval_commits_is_covered_whichever_commits_f
         .await;
     let exception = pending_exception(&f, &excepted, &operator).await;
     let mut approving = f.pool.begin().await.unwrap();
-    coverage::lock_subject(&mut approving, &w, &excepted)
+    exception_coverage::lock_subject(&mut approving, &w, &excepted)
         .await
         .unwrap();
     sqlx::query(
@@ -148,7 +148,7 @@ async fn a_run_recorded_while_an_approval_commits_is_covered_whichever_commits_f
     .execute(&mut *approving)
     .await
     .unwrap();
-    coverage::record_after_approval(&mut approving, &w, &excepted)
+    exception_coverage::record_after_approval(&mut approving, &w, &excepted)
         .await
         .unwrap();
     let recording = f.record_later("C03northwind", Utc::now(), &[false]);

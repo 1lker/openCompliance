@@ -5,6 +5,7 @@
 //! is derived here from the rule's evaluation and the run's coverage, health is
 //! recorded by [`health`], and dispositions stay with check review.
 
+pub(crate) mod exception_coverage;
 pub(crate) mod github;
 pub(crate) mod google;
 pub(crate) mod health;

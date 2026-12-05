@@ -665,7 +665,7 @@ fn revision_from(
         &evidence,
         capture.as_ref().map(|capture| capture.digest.as_str()),
     )
-    .map_err(store_error)?;
+    .map_err(|error| store_error(error.into()))?;
     Ok(EvidenceRevision {
         digest,
         evidence,
