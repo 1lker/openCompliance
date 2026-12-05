@@ -24,6 +24,45 @@ pub(crate) async fn control(
     .unwrap()
 }
 
+/// A risk owned by `owner`, whose first revision is the one the register shows until it is revised.
+pub(super) async fn risk(pool: &PgPool, workspace: &str, owner: &str, title: &str) -> i64 {
+    sqlx::query_scalar(
+        "INSERT INTO program_risks
+            (workspace_id,title,risk_statement,owner_member_id,created_by_member_id,request_id)
+         VALUES ($1,$2,'Synthetic statement',$3,$3,$2)
+         RETURNING id",
+    )
+    .bind(workspace)
+    .bind(title)
+    .bind(owner)
+    .fetch_one(pool)
+    .await
+    .unwrap()
+}
+
+/// Revises a risk to a new owner at `revision`, as the register does when a risk is reassigned.
+pub(super) async fn revise_risk(
+    pool: &PgPool,
+    workspace: &str,
+    risk_id: i64,
+    revision: i32,
+    owner: &str,
+) {
+    sqlx::query(
+        "INSERT INTO program_risk_revisions
+            (workspace_id,risk_id,revision,title,risk_statement,owner_member_id,revised_by_member_id,request_id)
+         SELECT workspace_id,id,$3,title,risk_statement,$4,$4,'revision'
+         FROM program_risks WHERE workspace_id=$1 AND id=$2",
+    )
+    .bind(workspace)
+    .bind(risk_id)
+    .bind(revision)
+    .bind(owner)
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
 pub(crate) async fn evidence_request(
     pool: &PgPool,
     workspace: &str,

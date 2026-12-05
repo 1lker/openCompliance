@@ -592,3 +592,128 @@ async fn work_whose_owner_left_or_lost_access_is_every_operators() {
     assert_eq!(orphaned["primaryAction"], "assign_owner");
     assert_eq!(orphaned["parentId"], json!(control.to_string()));
 }
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_risk_without_an_operator_owner_is_every_operators_to_assign() {
+    let pool = pool().await;
+    let app = app(&pool, None);
+    let workspace = access::random_token().unwrap();
+    let priya = sign_in(&pool, &app, &workspace, "priya-shah", Role::Operator).await;
+    let marcus = sign_in(&pool, &app, &workspace, "marcus-lee", Role::Operator).await;
+    let sofia = sign_in(&pool, &app, &workspace, "sofia-rossi", Role::Participant).await;
+
+    // The latest revision names the owner: Sofia is no operator, and a revision moves a risk either way.
+    seed::risk(&pool, &workspace, "priya-shah", "Phishing").await;
+    seed::risk(&pool, &workspace, "sofia-rossi", "Unpatched laptops").await;
+    seed::risk(&pool, &workspace, "former-member", "Supplier outage").await;
+    let moved_to_operator = seed::risk(&pool, &workspace, "sofia-rossi", "Data loss").await;
+    seed::revise_risk(&pool, &workspace, moved_to_operator, 2, "marcus-lee").await;
+    let moved_away = seed::risk(&pool, &workspace, "priya-shah", "Insider misuse").await;
+    seed::revise_risk(&pool, &workspace, moved_away, 2, "sofia-rossi").await;
+
+    // The risks asked for, as (title, revision, action) by title: ids sort as text, so the order is not the test's.
+    let asked = |body: &Value| -> Vec<(String, i64, String)> {
+        let mut asked: Vec<_> = body["groups"]["noDate"]["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|item| item["kind"] == "risk_owner")
+            .map(|item| {
+                (
+                    item["title"].as_str().unwrap().to_owned(),
+                    item["revision"].as_i64().unwrap(),
+                    item["primaryAction"].as_str().unwrap().to_owned(),
+                )
+            })
+            .collect();
+        asked.sort();
+        asked
+    };
+    let ask = |title: &str, revision: i64| (title.to_owned(), revision, "assign_owner".to_owned());
+    for operator in [&priya, &marcus] {
+        let (status, body) = call(&app, MY_WORK, Some(operator), None).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(
+            asked(&body),
+            [
+                ask("Insider misuse", 2),
+                ask("Supplier outage", 1),
+                ask("Unpatched laptops", 1),
+            ]
+        );
+    }
+    let (_, body) = call(&app, MY_WORK, Some(&sofia), None).await;
+    assert_eq!(asked(&body), []);
+
+    // A demoted owner's risks join the list for the operators who remain.
+    sqlx::query("UPDATE workspace_members SET role='reviewer' WHERE workspace_id=$1 AND member_id='priya-shah'")
+        .bind(&workspace)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let (_, body) = call(&app, MY_WORK, Some(&marcus), None).await;
+    assert_eq!(
+        asked(&body),
+        [
+            ask("Insider misuse", 2),
+            ask("Phishing", 1),
+            ask("Supplier outage", 1),
+            ask("Unpatched laptops", 1),
+        ]
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_revoked_connection_waits_on_every_operator_until_it_is_verified_again() {
+    let pool = pool().await;
+    let app = app(&pool, None);
+    let workspace = access::random_token().unwrap();
+    let priya = sign_in(&pool, &app, &workspace, "priya-shah", Role::Operator).await;
+    let marcus = sign_in(&pool, &app, &workspace, "marcus-lee", Role::Operator).await;
+    let ines = sign_in(&pool, &app, &workspace, "ines-ortega", Role::Reviewer).await;
+
+    // Each connection's latest event decides: Azure is revoked, Slack was verified and then revoked,
+    // AWS was revoked and then verified again, and Google Workspace was never set up.
+    for (provider, state, recorded_at) in [
+        ("azure", "revoked", "2026-12-01T08:00:00Z"),
+        ("slack", "verified", "2026-11-20T08:00:00Z"),
+        ("slack", "revoked", "2026-12-02T08:00:00Z"),
+        ("aws", "revoked", "2026-11-25T08:00:00Z"),
+        ("aws", "verified", "2026-11-26T08:00:00Z"),
+        ("google_workspace", "not_configured", "2026-11-20T08:00:00Z"),
+    ] {
+        sqlx::query(
+            "INSERT INTO connector_health_events (workspace_id,provider,state,recorded_at)
+             VALUES ($1,$2,$3,$4::timestamptz)",
+        )
+        .bind(&workspace)
+        .bind(provider)
+        .bind(state)
+        .bind(recorded_at)
+        .execute(&pool)
+        .await
+        .unwrap();
+    }
+
+    for operator in [&priya, &marcus] {
+        let (status, body) = call(&app, MY_WORK, Some(operator), None).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(
+            rows(&body, "waiting"),
+            [
+                row("connector_attention", "azure", 1),
+                row("connector_attention", "slack", 1)
+            ]
+        );
+        let waiting = &body["groups"]["waiting"]["items"];
+        assert_eq!(waiting[0]["title"], "Azure");
+        assert_eq!(waiting[0]["primaryAction"], "open_connection");
+        assert_eq!(waiting[0]["waitingSince"], "2026-12-01");
+        assert_eq!(waiting[1]["title"], "Slack");
+        assert_eq!(waiting[1]["waitingSince"], "2026-12-02");
+    }
+    let (_, body) = call(&app, MY_WORK, Some(&ines), None).await;
+    assert_eq!(rows(&body, "waiting"), []);
+}
