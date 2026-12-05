@@ -4,6 +4,7 @@ import type { WorkspaceAccess } from "../src/api";
 import type { Finding, FindingDetails, Report } from "../src/external-findings/transport";
 import { scanAccessibility } from "./support/accessibility";
 import { routeChecks } from "./support/checkRoutes";
+import { chosenPerson } from "./support/personPicker";
 
 const sessionPath = "**/api/session";
 const authPath = "**/api/authentication";
@@ -265,9 +266,9 @@ test("operator lists findings with cursor pagination, creates with stable reques
   await page.getByLabel(/Title/i).fill("Verbose error banner");
   await page.getByRole("textbox", { name: /Scope/i }).fill(createdFinding.scope);
   await page.getByRole("combobox", { name: /^Tester/ }).click();
-  await page.getByRole("option", { name: "tester-missing · Tester", exact: true }).click();
+  await page.getByRole("option", { name: /^tester-missing\b/ }).click();
   await page.getByRole("combobox", { name: /^Remediation owner/ }).click();
-  await page.getByRole("option", { name: "operator-2 · Operator", exact: true }).click();
+  await page.getByRole("option", { name: /^operator-2\b/ }).click();
 
   // First attempt fails 503 -> retry with identical inputs reuses requestId.
   await page.getByRole("button", { name: "Create finding", exact: true }).click();
@@ -281,8 +282,9 @@ test("operator lists findings with cursor pagination, creates with stable reques
 
   // Editing inputs rotates requestId.
   await page.getByLabel(/Title/i).fill(createdFinding.title);
-  await page.getByRole("combobox", { name: /^Tester/ }).click();
-  await page.getByRole("option", { name: "tester-1 · Tester", exact: true }).click();
+  await chosenPerson(page, "Tester").click();
+  await page.keyboard.type("tester-1");
+  await page.getByRole("option", { name: /^tester-1\b/ }).click();
   await page.getByRole("button", { name: "Create finding", exact: true }).click();
 
   // Form must retire immediately on 201 BEFORE GET refresh settles!

@@ -106,7 +106,7 @@ test("operator pins scoped manual evidence explicitly and preserves the exact cr
   await expect(form.getByRole("button", { name: "Create engagement", exact: true })).toBeDisabled();
   expect(writes).toHaveLength(0);
   await confirmation.getByRole("button", { name: "Pin manual evidence" }).click();
-  await expect(form.getByRole("heading", { name: "Pin evidence selections (1 / 50)" })).toBeVisible();
+  await expect(form.getByLabel("Selected items", { exact: true }).getByRole("status")).toHaveText("1 of 50 selected");
   const submit = form.getByRole("button", { name: "Create engagement", exact: true });
   await submit.click();
   await expect(form.getByRole("alert").filter({ hasText: "Could not create the audit engagement" })).toBeVisible();

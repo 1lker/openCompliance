@@ -114,8 +114,8 @@ test("manually samples exact checks, deduplicates existing pins, and releases sa
   });
   const form = await formFor(page);
   expect(catalogueCursors).toEqual([]);
-  await form.getByRole("button", { name: `Select ${check.title}`, exact: true }).click();
-  await expect(form.getByText("Pin evidence selections (1 / 50)", { exact: true })).toBeVisible();
+  await form.getByRole("checkbox", { name: check.title, exact: true }).check();
+  await expect(form.getByLabel("Selected items", { exact: true }).getByRole("status")).toHaveText("1 of 50 selected");
   const picker = form.getByRole("region", { name: "GitHub collection window", exact: true });
   await picker.getByRole("button", { name: "Choose collection window" }).click();
   const stale = await reviewWindow(picker, "19");
@@ -131,11 +131,11 @@ test("manually samples exact checks, deduplicates existing pins, and releases sa
   await expect(preview.getByRole("button", { name: `Remove PR #${maxGitHubId}`, exact: true })).toBeVisible();
   await expect(page.getByText(/sha256:/)).toHaveCount(0);
   await pin.press("Enter");
-  await expect(form.getByText("Pin evidence selections (3 / 50)", { exact: true })).toBeVisible();
+  await expect(form.getByLabel("Selected items", { exact: true }).getByRole("status")).toHaveText("3 of 50 selected");
   const remove = picker.getByRole("button", { name: "Remove window sample" });
   await expect(remove).toBeFocused();
   await remove.press("Enter");
-  await expect(form.getByText("Pin evidence selections (1 / 50)", { exact: true })).toBeVisible();
+  await expect(form.getByLabel("Selected items", { exact: true }).getByRole("status")).toHaveText("1 of 50 selected");
   await expect(form.getByText(secondDigest, { exact: true })).toHaveCount(0);
   await expect(form.getByText(/sha256:/)).toHaveCount(0);
   await picker.getByRole("button", { name: "Choose collection window" }).click();

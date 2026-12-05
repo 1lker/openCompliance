@@ -11,6 +11,7 @@ import type {
 import { scanAccessibility } from "./support/accessibility";
 import { routeChecks } from "./support/checkRoutes";
 import { person } from "./support/people";
+import { chosenPerson } from "./support/personPicker";
 
 function toOverview(checks: readonly Check[], access: WorkspaceAccess): Overview {
   let latestCheckedAt: string | null = null;
@@ -505,7 +506,8 @@ test("reuses stable requestId across retries, rotates on target/success, separat
     .toContainText("Could not save remediation ownership");
   const failedOp1RequestId = assignRequests[3]?.requestId;
 
-  await editForm.getByRole("combobox", { name: /Remediation owner/ }).click();
+  await chosenPerson(editForm, "Remediation owner").click();
+  await page.keyboard.type("operator-2");
   await page.getByRole("option", { name: /operator-2/ }).click();
   await editForm.getByRole("button", { name: "Save owner" }).click();
   await expect(remediation.getByText("Marco Alvarez").first()).toBeVisible();

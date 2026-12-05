@@ -191,13 +191,18 @@ export function PersonPicker(props: PersonPickerProps) {
       startIcon="search"
       emptySearchText={`No ${roleNoun} matches this name`}
       status={loadError ? { type: "error", message: "People could not be loaded. Type again to retry." } : status}
-      renderItem={(item) => (
-        <TypeaheadItem
-          item={item}
-          isDisabled={Boolean(item.auxiliaryData?.disabledReason)}
-          description={[item.auxiliaryData?.detail, item.auxiliaryData?.disabledReason].filter(Boolean).join(" · ") || undefined}
-        />
-      )}
+      renderItem={(item) => {
+        const isUnavailable = Boolean(item.auxiliaryData?.disabledReason);
+        return (
+          <TypeaheadItem
+            item={item}
+            isDisabled={isUnavailable}
+            // The list marks no option as disabled itself; this marks the person who cannot be chosen.
+            aria-disabled={isUnavailable || undefined}
+            description={[item.auxiliaryData?.detail, item.auxiliaryData?.disabledReason].filter(Boolean).join(" · ") || undefined}
+          />
+        );
+      }}
     />
   );
 }

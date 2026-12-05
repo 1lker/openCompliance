@@ -7,6 +7,7 @@ import { truncateMiddle } from "../src/ui/truncate";
 import type { components } from "../src/generated/schema";
 import { scanAccessibility } from "./support/accessibility";
 import { notifications } from "./support/toast";
+import { chosenPerson } from "./support/personPicker";
 
 const requester = { workspaceId: "custody-fixture", memberId: "requesting-operator", role: "operator" } satisfies WorkspaceAccess;
 const assignee = { ...requester, memberId: "assigned-operator" } satisfies WorkspaceAccess;
@@ -78,7 +79,7 @@ async function fillRequest(page: Page, panel: Locator) {
   await expect(option).toBeVisible();
   await assigneeField.press("ArrowDown");
   await page.keyboard.press("Enter");
-  await expect(assigneeField).toHaveValue(assignee.memberId);
+  await expect(chosenPerson(form, "Assignee")).toHaveText(assignee.memberId);
   await form.getByLabel("Evidence requested").fill(`  ${open.prompt}  `);
   await form.getByLabel("Due date (UTC)").fill(open.dueOn);
   return form;

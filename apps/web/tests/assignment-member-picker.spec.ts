@@ -5,6 +5,7 @@ import { scanAccessibility } from "./support/accessibility";
 import { releasedTeam } from "./support/auditTeam";
 import { routeChecks } from "./support/checkRoutes";
 import { chooseAuditType } from "./support/engagementAssurance";
+import { chosenPerson } from "./support/personPicker";
 
 const operatorAccess: WorkspaceAccess = {
   workspaceId: "alpha",
@@ -79,7 +80,7 @@ async function expectNoHorizontalOverflow(page: Page) {
 test("offers people by name with their role from the first server page, asks the server again for each search, and names the chosen person", async ({ page }) => {
   await setupBaseRoutes(page);
   const memberRequests: Array<Record<string, string | null>> = [];
-  let failNext = false;
+  let failing = false;
   await page.route("**/api/workspace/members*", async (route) => {
     const url = new URL(route.request().url());
     const params = {
@@ -92,8 +93,7 @@ test("offers people by name with their role from the first server page, asks the
     if (params.role !== "tester") {
       return route.fulfill({ json: { access: operatorAccess, memberIds: ["alpha-operator"], nextAfter: null } });
     }
-    if (failNext) {
-      failNext = false;
+    if (failing) {
       return route.fulfill({ status: 500, json: { error: "server_error" } });
     }
     const everyone = [
@@ -125,13 +125,17 @@ test("offers people by name with their role from the first server page, asks the
   await expect(page.getByRole("option")).toHaveCount(1);
   expect(memberRequests.filter((request) => request.role === "tester").at(-1)?.prefix).toBe("Ada");
   await page.getByRole("option", { name: /^Ada Lovelace/ }).click();
-  await expect(tester).toHaveValue("Ada Lovelace");
+  await expect(chosenPerson(page, "Tester")).toHaveText("Ada Lovelace");
+  await expect(tester).toHaveValue("");
 
-  failNext = true;
-  await tester.clear();
-  await tester.pressSequentially("Gr");
+  // Clicking the chosen person puts the name back in the search box to choose someone else.
+  await chosenPerson(page, "Tester").click();
+  await expect(tester).toHaveValue("Ada Lovelace");
+  failing = true;
+  await page.keyboard.type("Gr");
   await expect(page.getByText("People could not be loaded. Type again to retry.")).toBeVisible();
-  await tester.pressSequentially("a");
+  failing = false;
+  await page.keyboard.type("a");
   await expect(page.getByText("People could not be loaded. Type again to retry.")).toHaveCount(0);
 });
 
@@ -152,7 +156,7 @@ test("chooses a person with the keyboard alone", async ({ page }) => {
   await expect(page.getByRole("option", { name: /^Grace Hopper/ })).toBeVisible();
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("Enter");
-  await expect(tester).toHaveValue("Grace Hopper");
+  await expect(chosenPerson(page, "Tester")).toHaveText("Grace Hopper");
 });
 
 test("enforces returned-member-only submission, requestId idempotency, immediate form retirement, and reviewer !== operator", async ({ page }) => {
@@ -339,7 +343,7 @@ test("discards cached records and clears selections on 401, 403, and access mism
   await page.getByRole("button", { name: "New finding", exact: true }).first().click();
   await page.getByRole("combobox", { name: /^Tester/ }).click();
   await page.getByRole("option", { name: /^alpha-tester(?!-)/ }).click();
-  await expect(page.getByRole("combobox", { name: /^Tester/ })).toHaveValue("alpha-tester");
+  await expect(chosenPerson(page, "Tester")).toHaveText("alpha-tester");
 
   mode = "403";
   await page.getByRole("combobox", { name: /^Remediation owner/ }).click();

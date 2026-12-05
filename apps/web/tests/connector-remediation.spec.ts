@@ -4,6 +4,7 @@ import type { Check, WorkspaceAccess } from "../src/api";
 import type { ReviewResponse } from "../src/auditor-review/types";
 import type { DueDateDefaults, RemediationTask } from "../src/connector-remediation/transport";
 import { routeChecks } from "./support/checkRoutes";
+import { chosenPerson } from "./support/personPicker";
 
 const operator = { workspaceId: "connector-remediation-fixture", memberId: "operator-primary", role: "operator" } satisfies WorkspaceAccess;
 const reviewer = { ...operator, memberId: "external-auditor", role: "reviewer" } satisfies WorkspaceAccess;
@@ -103,7 +104,7 @@ test("an operator assigns an owner, a severity and a different due date with a r
   await drawer.getByRole("combobox", { name: /^Owner/ }).click();
   await expect(page.getByRole("option", { name: owner.id })).toHaveCount(0);
   await page.getByRole("option", { name: new RegExp(`^${owner.displayName}`) }).click();
-  await expect(drawer.getByRole("combobox", { name: /^Owner/ })).toContainText(owner.displayName);
+  await expect(chosenPerson(drawer, "Owner")).toHaveText(owner.displayName);
   await drawer.getByRole("radio", { name: /^High/ }).check();
   await expect(drawer.locator("time[datetime='2027-01-01']").first()).toBeVisible();
   await expect(drawer.getByRole("textbox", { name: /^Reason for a different date/ })).toHaveCount(0);
@@ -185,7 +186,7 @@ test("a later failing run of the same subject shows the open task, and changing 
   await expect(drawer.getByRole("combobox", { name: /^Due date/ })).toHaveCount(0);
   await expect(drawer.getByRole("radio")).toHaveCount(0);
   await expect(drawer.getByText(/^High · fixed when the task was recorded/)).toBeVisible();
-  await expect(drawer.getByRole("combobox", { name: /^Owner/ })).toContainText(owner.displayName);
+  await expect(chosenPerson(drawer, "Owner")).toHaveText(owner.displayName);
   await expectAccessibleAndContained(page);
   await drawer.getByRole("button", { name: "Change owner", exact: true }).click();
   await expect(drawer).toHaveCount(0);

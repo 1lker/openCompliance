@@ -91,7 +91,7 @@ test("pins a single saved statement explicitly and retries the exact statement-o
   expect(writes).toHaveLength(0);
   await confirm.getByRole("button", { name: "Pin statement", exact: true }).click();
   await expect(picker.getByRole("button", { name: "Remove statement" })).toBeFocused();
-  await expect(form.getByRole("heading", { name: "Pin evidence selections (1 / 50)" })).toBeVisible();
+  await expect(form.getByLabel("Selected items", { exact: true }).getByRole("status")).toHaveText("1 of 50 selected");
   await submit.click();
   await expect(form.getByRole("alert").filter({ hasText: "Could not create the audit engagement" })).toBeVisible();
   await submit.click();

@@ -6,6 +6,7 @@ import { scanAccessibility } from "./support/accessibility";
 import { fieldError } from "./support/fields";
 import { person } from "./support/people";
 import { expectOneToastOnly, notifications } from "./support/toast";
+import { chosenPerson } from "./support/personPicker";
 
 const controlsPath = /\/api\/controls(?:\?|$)/;
 const operator: WorkspaceAccess = { workspaceId: "alpha", memberId: "alpha-operator", role: "operator" };
@@ -128,7 +129,7 @@ test("creates a definition with an active operator owner and retries the exact r
   await expect(page.getByRole("option", { name: /^alpha-operator/ })).toBeVisible();
   await owner.press("ArrowDown");
   await page.keyboard.press("Enter");
-  await expect(owner).toHaveValue("alpha-operator");
+  await expect(chosenPerson(form, "Control owner")).toHaveText("alpha-operator");
   await form.getByRole("radio", { name: "Excluded" }).check();
   await form.getByLabel("Next review date").fill(first.nextReviewOn);
   const save = form.getByRole("button", { name: "Save control" });

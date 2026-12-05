@@ -6,6 +6,7 @@ import type { PersonRecord } from "../src/ui/Person";
 import { exampleStartHrefs } from "../src/example-roles/transport";
 import { roleViewKeys, views, type ViewKey } from "../src/workspace-nav";
 import { person } from "./support/people";
+import { chosenPerson } from "./support/personPicker";
 
 const project = process.env.OPEN_COMPLIANCE_EXAMPLE_TEST_PROJECT;
 const origin = process.env.OPEN_COMPLIANCE_BASE_URL;
@@ -172,8 +173,8 @@ test.describe("a workspace outside the example", () => {
     const detail = page.getByRole("region", { name: control.title, exact: true });
     await detail.getByRole("button", { name: "Edit control", exact: true }).click();
     const form = page.getByRole("dialog", { name: "Edit control definition" });
-    await expect(form.getByRole("combobox", { name: /Evidence assignee/ })).toContainText(lena.displayName);
-    await expect(form.getByRole("combobox", { name: /Control owner/ })).toContainText(priya.displayName);
+    await expect(chosenPerson(form, "Evidence assignee")).toHaveText(lena.displayName);
+    await expect(chosenPerson(form, "Control owner")).toHaveText(priya.displayName);
     expect(await idLines(page)).toEqual([]);
   });
 });

@@ -309,7 +309,7 @@ test("finds one of 1,000 checks by search in the engagement picker and pins it",
   await expect(pickerRows(page)).toHaveCount(1);
   expect(searches).toEqual([null, null, "0777"]);
 
-  await page.getByRole("button", { name: "Clear" }).click();
+  await page.getByRole("button", { name: "Clear Search checks" }).click();
   await expect(pickerRows(page)).toHaveCount(MOCK_PAGE_SIZE);
   expect(searches).toEqual([null, null, "0777", null]);
 

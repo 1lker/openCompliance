@@ -6,6 +6,7 @@ import { scanAccessibility } from "./support/accessibility";
 import { person } from "./support/people";
 import { fieldError } from "./support/fields";
 import { expectOneToastOnly, notifications } from "./support/toast";
+import { chosenPerson } from "./support/personPicker";
 
 type Risk = Omit<DecodedRisk, "exceptions"> & { exceptions?: RiskException[] };
 type CreateRisk = components["schemas"]["CreateProgramRisk"];
@@ -380,7 +381,7 @@ test("prefills existing choices, explicitly reloads a stale risk and pages its p
   const save = form.getByRole("button", { name: "Save reassessment" });
   const field = form.getByRole("textbox", { name: /^Title/ });
   await expect(field).toHaveValue(revisionTwo.title);
-  await expect(form.getByRole("combobox", { name: /^Risk owner/ })).toContainText(revisionTwo.ownerMemberId);
+  await expect(chosenPerson(form, "Risk owner")).toHaveText(revisionTwo.ownerMemberId);
   await expect(form.getByRole("list", { name: "Selected scope entries" })).toContainText(internalEntry.name);
   await expect(form.getByRole("combobox", { name: /^Likelihood/ })).toContainText("High");
   await expect(form.getByRole("combobox", { name: /^Impact/ })).toContainText("Medium");

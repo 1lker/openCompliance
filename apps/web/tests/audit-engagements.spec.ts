@@ -320,9 +320,9 @@ test("operator creates engagement with period checks, stable requestId retry, im
   await drawer.getByLabel("Check ID").fill("check-manual");
   await drawer.getByLabel("Evidence revision digest").fill(digestB);
   await page.getByRole("button", { name: "Add exact selection" }).click();
-  await expect(page.getByText("Pin evidence selections (3 / 50)")).toBeVisible();
+  await expect(page.getByLabel("Selected items", { exact: true }).getByRole("status")).toHaveText("3 of 50 selected");
   await page.getByRole("button", { name: "Remove Check check-manual" }).click();
-  await expect(page.getByText("Pin evidence selections (2 / 50)")).toBeVisible();
+  await expect(page.getByLabel("Selected items", { exact: true }).getByRole("status")).toHaveText("2 of 50 selected");
 
   // First attempt fails -> retry sends identical requestId
   await page.getByRole("dialog", { name: "Create audit engagement" }).getByRole("button", { name: "Create engagement" }).click();
