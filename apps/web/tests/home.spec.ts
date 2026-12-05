@@ -4,6 +4,7 @@ import type { components } from "../src/generated/schema";
 import type { MyWork, WorkGroup, WorkItem } from "../src/my-work/transport";
 import { scanAccessibility } from "./support/accessibility";
 import { routeChecks } from "./support/checkRoutes";
+import { expectMarked, setAppearance } from "./support/marks";
 import { person } from "./support/people";
 
 type OverdueRow = components["schemas"]["OverdueEvidenceRequest"];
@@ -251,6 +252,27 @@ test("lists the same work as the first page of My work, from one read of the sam
   expect(await rowTitles(myWorkRows)).toEqual(onHome);
   expect(onHome).toEqual(["Upload the approved change record", "Review 3 controls", checks[0]!.title]);
 });
+
+for (const mode of ["light", "dark"] as const) {
+  test(`marks each active framework with its monogram before its name in ${mode} mode`, async ({ page }) => {
+    await routeWorkspace(page, operator);
+    const shipped = { ...soc2, framework: "aicpa-soc2-security", name: "SOC 2 Security (Common Criteria)" };
+    await page.route("**/api/framework-packs", (route) => route.fulfill({ json: { access: operator, packs: [shipped] } }));
+    await setAppearance(page, mode);
+    await page.goto("/");
+    const frameworks = page.getByRole("region", { name: "Coverage", exact: true }).getByLabel("Active frameworks");
+    await expectMarked(frameworks.getByText(shipped.name, { exact: true }), "monogram");
+  });
+}
+
+for (const mode of ["light", "dark"] as const) {
+  test(`marks the GitHub remediations heading with GitHub's file in ${mode} mode`, async ({ page }) => {
+    await routeWorkspace(page, operator);
+    await setAppearance(page, mode);
+    await page.goto("/");
+    await expectMarked(page.getByRole("heading", { level: 2, name: "GitHub remediations" }), "file", "lg");
+  });
+}
 
 test("shows every count with its total, linked to its records", async ({ page }) => {
   await routeWorkspace(page, operator);
