@@ -140,7 +140,7 @@ export function NotApplicableDialog({ isOpen, item, busy, error, onSave, onClose
         <VStack gap={4} padding={4}>
           {error && <Banner status="error" role="alert" title={error} />}
           <FormLayout defaultOptionality="required">
-            <TextArea label="Reason" description="Why this evidence does not apply to the control. Auditors read it."
+            <TextArea label="Reason" description="Why it does not apply to the control. Auditors read it."
               value={reason} onChange={setReason} rows={3} isRequired hasAutoFocus isDisabled={busy} />
           </FormLayout>
           <VStack gap={2}>
