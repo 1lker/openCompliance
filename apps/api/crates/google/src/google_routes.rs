@@ -9,9 +9,10 @@ use axum::{
     Extension, Form, Json,
     extract::{Query, State},
     http::{HeaderMap, StatusCode, header},
-    response::{Html, IntoResponse, Response},
+    response::{Html, IntoResponse, Redirect, Response},
 };
 use oauth2::{AuthorizationCode, ClientSecret, CsrfToken, PkceCodeChallenge, PkceCodeVerifier};
+use open_compliance_core::route_guard::{Cause, Refusal};
 use open_compliance_google_workspace::{Directory, Scope, oauth::OAuth, valid_customer};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -28,6 +29,10 @@ use crate::{
 };
 
 const CALLBACK: &str = "/api/connectors/google-workspace/callback";
+/// Where the browser lands when the guard refuses the consent's completion.
+const SCREEN: &str = "/google-workspace";
+/// The search parameter of [`SCREEN`] that names why the consent was not completed.
+const CONSENT_ERROR: &str = "consentError";
 pub(crate) const CONSENTED: &str = "google_workspace_consented";
 
 pub struct Config {
@@ -349,9 +354,21 @@ pub struct GoogleLatestRun {
     health: HealthState,
 }
 
+/// The guard's refusal of the consent's completion, which the browser submits as a page: back to
+/// the Google Workspace screen with what stopped it.
+pub fn consent_not_allowed(refusal: Refusal) -> Response {
+    let reason = match refusal.cause() {
+        Cause::SessionEnded => "google_session_ended",
+        Cause::RoleNotAllowed => "google_role_not_allowed",
+        Cause::OriginNotAllowed => "google_origin_refused",
+        Cause::Unavailable => "google_not_connected",
+    };
+    Redirect::to(&format!("{SCREEN}?{CONSENT_ERROR}={reason}")).into_response()
+}
+
 #[utoipa::path(post,path="/api/connectors/google-workspace/complete",operation_id="completeGoogleWorkspaceConsent",
 request_body(content=Callback,content_type="application/x-www-form-urlencoded"),
-responses((status=200,description="Saved scoped Directory run",body=GoogleRun),(status=400,description="Expired or invalid consent"),(status=401,description="Sign-in required"),(status=403,description="Origin refused"),(status=404,description="Connector unavailable"),(status=409,description="The connector is disconnected; nothing was stored"),(status=502,description="Exchange failed")))]
+responses((status=200,description="Saved scoped Directory run",body=GoogleRun),(status=303,description="Back to the Google Workspace screen when the session ended, the member's role may not connect, or the request did not come from the application's own page. The consentError search parameter names which"),(status=400,description="Expired or invalid consent"),(status=401,description="Sign-in required"),(status=403,description="Origin refused"),(status=404,description="Connector unavailable"),(status=409,description="The connector is disconnected; nothing was stored"),(status=502,description="Exchange failed")))]
 pub async fn complete(
     State(state): State<AppState>,
     config: Option<Extension<Arc<Config>>>,

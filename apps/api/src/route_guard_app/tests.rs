@@ -14,7 +14,7 @@ use sqlx::{PgPool, postgres::PgPoolOptions};
 use tower::ServiceExt;
 use utoipa::OpenApi;
 
-use crate::route_guard::{Declared, Requirement, WRONG_ROLE, with_parameters};
+use crate::route_guard::{Declared, RefusalAnswer, Requirement, WRONG_ROLE, with_parameters};
 use crate::{
     AppState,
     access::{self, AccessPolicy, Role},
@@ -197,6 +197,15 @@ fn refused_for_role(status: StatusCode, body: &Value) -> bool {
         )
 }
 
+/// The guard refused the call: with the role's refusal, or, on a route a browser submits as a
+/// page, by sending the browser back to the screen.
+fn refused(route: &Declared, status: StatusCode, body: &Value) -> bool {
+    match route.refusal_answer {
+        RefusalAnswer::Json => refused_for_role(status, body),
+        RefusalAnswer::Page => status == StatusCode::SEE_OTHER,
+    }
+}
+
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn every_route_answers_every_role_by_its_declared_requirement() {
@@ -224,7 +233,11 @@ async fn every_route_answers_every_role_by_its_declared_requirement() {
             continue;
         };
         let (status, _) = call(&app, route, None).await;
-        if status != StatusCode::UNAUTHORIZED {
+        let without_session = match route.refusal_answer {
+            RefusalAnswer::Json => StatusCode::UNAUTHORIZED,
+            RefusalAnswer::Page => StatusCode::SEE_OTHER,
+        };
+        if status != without_session {
             failures.push(format!(
                 "{} {}: answered {status} without a session",
                 route.method, route.path
@@ -233,13 +246,13 @@ async fn every_route_answers_every_role_by_its_declared_requirement() {
         for (role, cookie) in &sessions {
             let (status, body) = call(&app, route, Some(cookie)).await;
             if roles.contains(role) {
-                if status == StatusCode::UNAUTHORIZED || refused_for_role(status, &body) {
+                if status == StatusCode::UNAUTHORIZED || refused(route, status, &body) {
                     failures.push(format!(
                         "{} {}: refused the admitted role {role:?} with {status}",
                         route.method, route.path
                     ));
                 }
-            } else if !refused_for_role(status, &body) {
+            } else if !refused(route, status, &body) {
                 failures.push(format!(
                     "{} {}: answered {status} {body} to the role {role:?}, which it does not admit",
                     route.method, route.path
@@ -247,7 +260,7 @@ async fn every_route_answers_every_role_by_its_declared_requirement() {
             } else if route.path.contains('{') {
                 // The role is refused before any input is read, so a malformed ID changes nothing.
                 let (status, body) = call_with(&app, route, Some(cookie), MALFORMED_ID).await;
-                if !refused_for_role(status, &body) {
+                if !refused(route, status, &body) {
                     failures.push(format!(
                         "{} {}: answered {status} {body} to the role {role:?} with a malformed ID",
                         route.method, route.path
@@ -328,6 +341,7 @@ async fn the_vendor_register_refuses_a_role_it_does_not_expect() {
         method: Method::GET,
         path: "/vendors".to_owned(),
         requirement: crate::route_guard::ANY_MEMBER,
+        refusal_answer: RefusalAnswer::Json,
     };
     let (status, body) = call(&widened, &route, Some(&cookie)).await;
     assert!(
@@ -770,6 +784,7 @@ async fn a_new_public_route_is_refused_until_it_is_reviewed() {
         method: Method::GET,
         path: "/members/export".to_owned(),
         requirement: Requirement::Public("a reason no one reviewed"),
+        refusal_answer: RefusalAnswer::Json,
     });
     let (unlisted, not_public) = unreviewed_public_routes(&routes);
     assert_eq!(
@@ -777,4 +792,135 @@ async fn a_new_public_route_is_refused_until_it_is_reviewed() {
         BTreeSet::from([("GET".to_owned(), "/members/export".to_owned())])
     );
     assert!(not_public.is_empty());
+}
+
+/// The two routes a browser submits as a page to finish a connector's sign-in at the provider,
+/// each with its screen and the reasons the guard's refusals give it.
+struct Completion {
+    path: &'static str,
+    screen: &'static str,
+    session_ended: &'static str,
+    role_not_allowed: &'static str,
+    origin_refused: &'static str,
+}
+
+const COMPLETIONS: [Completion; 2] = [
+    Completion {
+        path: "/api/connectors/slack/complete",
+        screen: "/slack?slackError=",
+        session_ended: "slack_session_ended",
+        role_not_allowed: "slack_role_not_allowed",
+        origin_refused: "slack_origin_refused",
+    },
+    Completion {
+        path: "/api/connectors/google-workspace/complete",
+        screen: "/google-workspace?consentError=",
+        session_ended: "google_session_ended",
+        role_not_allowed: "google_role_not_allowed",
+        origin_refused: "google_origin_refused",
+    },
+];
+
+/// Submits the page the provider's callback renders: the state and the code, as a form.
+async fn complete(
+    app: &Router,
+    path: &str,
+    cookie: Option<&str>,
+    origin: Option<&str>,
+) -> (StatusCode, Option<String>) {
+    let mut request =
+        Request::post(path).header(header::CONTENT_TYPE, "application/x-www-form-urlencoded");
+    if let Some(cookie) = cookie {
+        request = request.header(header::COOKIE, cookie);
+    }
+    if let Some(origin) = origin {
+        request = request.header(header::ORIGIN, origin);
+    }
+    let response = app
+        .clone()
+        .oneshot(
+            request
+                .body(Body::from("state=fixture&code=fixture"))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let location = response
+        .headers()
+        .get(header::LOCATION)
+        .map(|value| value.to_str().unwrap().to_owned());
+    (response.status(), location)
+}
+
+/// Everything the completion could have recorded for the workspace.
+async fn recorded_by_completion(pool: &PgPool, workspace: &str) -> i64 {
+    sqlx::query_scalar(
+        "SELECT (SELECT count(*) FROM access_events WHERE workspace_id = $1)
+              + (SELECT count(*) FROM slack_connections WHERE workspace_id = $1)
+              + (SELECT count(*) FROM slack_install_states WHERE workspace_id = $1)
+              + (SELECT count(*) FROM slack_runs WHERE workspace_id = $1)
+              + (SELECT count(*) FROM google_directory_runs WHERE workspace_id = $1)
+              + (SELECT count(*) FROM google_workspace_grants WHERE workspace_id = $1)",
+    )
+    .bind(workspace)
+    .fetch_one(pool)
+    .await
+    .unwrap()
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_refused_connector_completion_lands_on_the_connector_screen_and_records_nothing() {
+    let pool = capture_pool().await;
+    let app = crate::app(state(pool.clone()), Path::new("unused"));
+    let workspace = access::random_token().unwrap();
+    let operator = sign_in(&pool, &app, &workspace, Role::Operator).await;
+    let tester = sign_in(&pool, &app, &workspace, Role::Tester).await;
+    let before = recorded_by_completion(&pool, &workspace).await;
+
+    for route in &COMPLETIONS {
+        let reason = |reason: &str| Some(format!("{}{reason}", route.screen));
+        // No session.
+        assert_eq!(
+            complete(&app, route.path, None, Some(ORIGIN)).await,
+            (StatusCode::SEE_OTHER, reason(route.session_ended)),
+            "{} without a session",
+            route.path
+        );
+        // A role that may not connect.
+        assert_eq!(
+            complete(&app, route.path, Some(&tester), Some(ORIGIN)).await,
+            (StatusCode::SEE_OTHER, reason(route.role_not_allowed)),
+            "{} as a tester",
+            route.path
+        );
+        // A request without the application's origin, even from an operator.
+        assert_eq!(
+            complete(&app, route.path, Some(&operator), None).await,
+            (StatusCode::SEE_OTHER, reason(route.origin_refused)),
+            "{} without an origin",
+            route.path
+        );
+        assert_eq!(
+            recorded_by_completion(&pool, &workspace).await,
+            before,
+            "{} recorded something for a refused request",
+            route.path
+        );
+        // The guard's rules did not loosen or tighten: an operator with the origin reaches the
+        // handler, which has no connector configured here and answers for itself.
+        let (_, location) = complete(&app, route.path, Some(&operator), Some(ORIGIN)).await;
+        let guard_reasons = [
+            route.session_ended,
+            route.role_not_allowed,
+            route.origin_refused,
+        ];
+        assert!(
+            location.is_none_or(|location| guard_reasons
+                .iter()
+                .all(|reason| !location.ends_with(reason))),
+            "{} refused an operator with the origin",
+            route.path
+        );
+    }
 }
