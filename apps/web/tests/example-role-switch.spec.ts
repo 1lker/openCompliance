@@ -123,6 +123,21 @@ test("switches role from the account area with keyboard dismissal and focus retu
   expect(switched).toEqual([{ memberId: "example-participant" }]);
 });
 
+test("the initials in the account row sit on the line of the name, not between its supporting lines", async ({ page }) => {
+  await mockWorkspace(page, { access: operator });
+  await page.goto("/");
+  const area = await accountArea(page);
+  const name = area.locator(".workspace-identity-name");
+  await expect(name).toHaveText("Priya Shah");
+  const { centre, top, bottom } = await area.locator(".workspace-monogram").evaluate((monogram) => {
+    const line = monogram.closest(".workspace-identity-row")!.querySelector(".workspace-identity-name")!.getBoundingClientRect();
+    const box = monogram.getBoundingClientRect();
+    return { centre: box.top + box.height / 2, top: line.top, bottom: line.bottom };
+  });
+  expect(centre).toBeGreaterThanOrEqual(top);
+  expect(centre).toBeLessThanOrEqual(bottom);
+});
+
 test("a participant entered through the switch can leave from the account area; a direct participant reads no roster", async ({ page }) => {
   const participant = { workspaceId, memberId: "example-participant", role: "participant" } satisfies WorkspaceAccess;
   let access: WorkspaceAccess | undefined = participant;
