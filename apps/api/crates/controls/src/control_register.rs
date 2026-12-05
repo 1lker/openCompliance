@@ -1,5 +1,5 @@
 use axum::{
-    Json,
+    Extension, Json,
     extract::{
         Query, State,
         rejection::{JsonRejection, QueryRejection},
@@ -15,6 +15,7 @@ use crate::{
     ApiError, ApiFailure, AppState,
     access::{self, Member, Role},
     api_error,
+    config::DueSoonWindow,
     people::{PersonRef, person_sql},
     valid_id,
 };
@@ -73,6 +74,38 @@ pub(crate) const LATEST_UTC_OFFSET_SECONDS: i32 = 14 * 60 * 60;
 /// uses this one definition so the same record is overdue everywhere.
 pub fn date_overdue(date: &str) -> String {
     format!("{date} < {TODAY_UTC}")
+}
+
+/// SQL: the time state of dated work, for a `date` that is not null: `overdue` before today in
+/// UTC, `due_soon` within the due-soon window (`window`, a nullable whole number of days; without
+/// a window nothing is due soon), otherwise `upcoming`. My work groups its dated work and the
+/// controls register filters reviews by this one rule.
+pub fn date_state(date: &str, window: &str) -> String {
+    format!(
+        "CASE WHEN {overdue} THEN 'overdue'
+              WHEN {window} IS NOT NULL AND {date} <= {TODAY_UTC} + {window} THEN 'due_soon'
+              ELSE 'upcoming' END",
+        overdue = date_overdue(date)
+    )
+}
+
+/// The time state of a control's next review, as the controls register filters it.
+#[derive(Clone, Copy, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum ReviewState {
+    Overdue,
+    DueSoon,
+    Upcoming,
+}
+
+impl ReviewState {
+    const fn as_str(self) -> &'static str {
+        match self {
+            Self::Overdue => "overdue",
+            Self::DueSoon => "due_soon",
+            Self::Upcoming => "upcoming",
+        }
+    }
 }
 
 /// SQL: one row per control in the workspace (`$1`) with its current revision number and
@@ -250,6 +283,8 @@ pub struct ControlQuery {
 pub struct ControlListQuery {
     before: Option<String>,
     evidence_cadence: Option<evidence_schedule::CadenceFilter>,
+    owner: Option<String>,
+    review: Option<ReviewState>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -265,11 +300,13 @@ pub struct ControlPage {
     get, path = "/api/controls", operation_id = "listControls",
     params(
         ("before" = Option<String>, Query, description = "Use nextBefore from the preceding page"),
-        ("evidenceCadence" = inline(Option<evidence_schedule::CadenceFilter>), Query, description = "Only controls whose current definition has this evidence type; not_set for controls without one")
+        ("evidenceCadence" = inline(Option<evidence_schedule::CadenceFilter>), Query, description = "Only controls whose current definition has this evidence type; not_set for controls without one"),
+        ("owner" = Option<String>, Query, description = "Only controls whose current definition names this owner"),
+        ("review" = inline(Option<ReviewState>), Query, description = "Only controls whose next review is in this time state, by the rule My work uses")
     ),
     responses(
         (status = 200, description = "Current definitions for up to 30 controls in the active operator workspace, newest first", body = ControlPage),
-        (status = 400, description = "Invalid page cursor or evidence type", body = ApiError),
+        (status = 400, description = "Invalid page cursor, evidence type, owner or review state", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 404, description = "Controls unavailable in this scope", body = ApiError),
         (status = 500, description = "Controls could not be read", body = ApiError)
@@ -278,13 +315,19 @@ pub struct ControlPage {
 pub async fn list(
     State(state): State<AppState>,
     headers: HeaderMap,
+    window: Option<Extension<DueSoonWindow>>,
     query: Result<Query<ControlListQuery>, QueryRejection>,
 ) -> Result<Json<ControlPage>, ApiFailure> {
     let (mut tx, member) = crate::access::guard(&state, &headers).await?;
     let Query(query) = query.map_err(|_| invalid())?;
     let before = query.before.as_deref().map(positive_id).transpose()?;
-    let cadence =
-        evidence_schedule::cadence_of(&format!("COALESCE(head.definition, {ORIGINAL_DEFINITION})"));
+    if query.owner.as_deref().is_some_and(|owner| !valid_id(owner)) {
+        return Err(invalid());
+    }
+    let definition = format!("COALESCE(head.definition, {ORIGINAL_DEFINITION})");
+    let cadence = evidence_schedule::cadence_of(&definition);
+    let next_review = format!("({definition}->>'nextReviewOn')::date");
+    let review_state = date_state(&next_review, "$7::int");
     let mut controls = sqlx::query_as::<_, Control>(&format!(
         "{CONTROL_FIELDS}
          FROM (
@@ -296,6 +339,8 @@ pub async fn list(
              ) head ON TRUE
              WHERE c.workspace_id = $1 AND ($2::bigint IS NULL OR c.id < $2)
                AND ($4::text IS NULL OR {cadence} = $4)
+               AND ($5::text IS NULL OR {definition}->>'ownerMemberId' = $5)
+               AND ($6::text IS NULL OR ({next_review} IS NOT NULL AND {review_state} = $6))
              ORDER BY c.id DESC LIMIT $3
          ) c
          {LATEST_CONTROL_REVISION}
@@ -315,6 +360,9 @@ pub async fn list(
             .evidence_cadence
             .map(evidence_schedule::CadenceFilter::as_str),
     )
+    .bind(query.owner.as_deref())
+    .bind(query.review.map(ReviewState::as_str))
+    .bind(window.map(|Extension(window)| i32::from(window.days())))
     .fetch_all(&mut *tx)
     .await
     .map_err(access::unavailable)?;

@@ -9,6 +9,7 @@ pub(super) const SOURCE: Source = Source {
     kind: WorkKind::ControlReview,
     action: WorkAction::ReviewControl,
     roles: &[Role::Operator],
+    grouped: true,
     items,
 };
 

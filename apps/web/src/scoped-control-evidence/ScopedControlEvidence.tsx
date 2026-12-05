@@ -9,9 +9,7 @@ import { Selector } from "@astryxdesign/core/Selector";
 import { Spinner } from "@astryxdesign/core/Spinner";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
-import { useEffect } from "react";
 import { type ApiError, type WorkspaceAccess } from "../api";
-import type { ScopedControlsSnapshot } from "../overview-workflow/workflowState";
 import { MemberPerson } from "../people/useMemberPeople";
 import { scopeKinds } from "../program-scope/transport";
 import { Panel } from "../ui/Panel";
@@ -58,11 +56,9 @@ function evidenceDetail(control: ScopeEvidenceControl): string {
 export default function ScopedControlEvidence({
   access,
   onAccessChange,
-  onSnapshot,
 }: {
   access: WorkspaceAccess;
   onAccessChange: (error?: ApiError) => void;
-  onSnapshot?: (snapshot: ScopedControlsSnapshot) => void;
 }) {
   const {
     scopeStatus,
@@ -86,44 +82,8 @@ export default function ScopedControlEvidence({
     controlLinks,
   } = useScopedControlEvidence(access, onAccessChange);
 
-  useEffect(() => {
-    if (!onSnapshot) return;
-    if (scopeStatus === "unavailable" || readinessStatus === "unavailable") {
-      onSnapshot({ phase: "unavailable" });
-      return;
-    }
-    if ((scopeStatus === "error" && !scopePage) || readinessStatus === "error") {
-      onSnapshot({ phase: "error" });
-      return;
-    }
-    if (scopePage && scopePage.items.length === 0) {
-      onSnapshot({ phase: "ready_empty_scopes" });
-      return;
-    }
-    if (shown && readinessStatus === "ready") {
-      const firstGap = shown.controls.find((c) => c.evidenceStatus !== "current");
-      const firstLinked = shown.controls.find((c) => c.evidenceStatus === "current") ?? shown.controls[0];
-      const firstCheckGap = shown.controls.find(({ currentCheckOutcomes }) =>
-        currentCheckOutcomes && (currentCheckOutcomes.failed > 0 || currentCheckOutcomes.insufficientEvidence > 0),
-      );
-      onSnapshot({
-        phase: "ready",
-        scopeName: shown.scopeEntry.name,
-        currentEvidence: shown.counts.currentEvidence,
-        staleEvidence: shown.counts.staleEvidence,
-        earlierEvidenceOnly: shown.counts.earlierEvidenceOnly,
-        noEvidence: shown.counts.noEvidence,
-        earlierScopeOnly: shown.counts.earlierScopeOnly,
-        currentCheckOutcomes: shown.counts.currentCheckOutcomes,
-        freshness: shown.counts.freshness,
-        firstCheckGapHref: firstCheckGap ? scopedControlHref(firstCheckGap.id, firstCheckGap.revision) : undefined,
-        firstGapHref: firstGap ? scopedControlHref(firstGap.id, firstGap.revision) : undefined,
-        firstLinkedHref: firstLinked ? scopedControlHref(firstLinked.id, firstLinked.revision) : undefined,
-      });
-      return;
-    }
-    onSnapshot({ phase: "loading" });
-  }, [onSnapshot, readinessStatus, scopePage, scopeStatus, shown]);
+  // With no program scope recorded there is no evidence to show by scope; Program scope says how to record one.
+  if (scopePage && scopePage.items.length === 0) return null;
 
   return (
     <VStack
@@ -175,14 +135,6 @@ export default function ScopedControlEvidence({
           }
         />
       )}
-      {scopePage && scopePage.items.length === 0 && (
-        <Panel>
-          <Text as="p" color="secondary">
-            No program scope entries recorded yet.
-          </Text>
-        </Panel>
-      )}
-
       {scopePage && scopePage.items.length > 0 && (
         <Panel>
           <VStack gap={3}>

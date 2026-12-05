@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { matchesEvidenceTypeFilter, type EvidenceTypeFilter } from "./evidenceType";
+import type { ReviewFilter } from "./reviewFilter";
 import {
   ControlScopeError,
   createControl,
@@ -18,7 +19,14 @@ type State =
 
 type ReceiptRefresh = { kind: "loading" | "error"; receipt: Control };
 
-export function useControlRegister(access: WorkspaceAccess, onAccessChange: (error?: ApiError) => void, evidenceType?: EvidenceTypeFilter) {
+export function useControlRegister(
+  access: WorkspaceAccess,
+  onAccessChange: (error?: ApiError) => void,
+  evidenceType?: EvidenceTypeFilter,
+  reviewFilter?: ReviewFilter,
+) {
+  const reviewOwner = reviewFilter?.owner;
+  const reviewState = reviewFilter?.review;
   const [state, setState] = useState<State>({ kind: "loading" });
   const [attempt, setAttempt] = useState(0);
   const [paging, setPaging] = useState<"idle" | "loading" | "error">("idle");
@@ -58,7 +66,8 @@ export function useControlRegister(access: WorkspaceAccess, onAccessChange: (err
     setState((current) => (sameScope && current.kind === "ready" ? current : { kind: "loading" }));
     setFiltering(sameScope);
     setPaging("idle");
-    void listControls(access, null, AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)]), evidenceType).then(
+    const review = reviewOwner && reviewState ? { owner: reviewOwner, review: reviewState } : undefined;
+    void listControls(access, null, AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)]), evidenceType, review).then(
       (page) => {
         if (controller.signal.aborted) return;
         setState({ kind: "ready", controls: page.controls, nextBefore: page.nextBefore });
@@ -72,7 +81,7 @@ export function useControlRegister(access: WorkspaceAccess, onAccessChange: (err
       },
     );
     return () => controller.abort();
-  }, [access, attempt, evidenceType, handleAccessError]);
+  }, [access, attempt, evidenceType, reviewOwner, reviewState, handleAccessError]);
 
   async function loadOlder() {
     const signal = lifetime.current?.signal;
@@ -80,7 +89,7 @@ export function useControlRegister(access: WorkspaceAccess, onAccessChange: (err
     pendingPage.current = true;
     setPaging("loading");
     try {
-      const page = await listControls(access, state.nextBefore, AbortSignal.any([signal, AbortSignal.timeout(10_000)]), evidenceType);
+      const page = await listControls(access, state.nextBefore, AbortSignal.any([signal, AbortSignal.timeout(10_000)]), evidenceType, reviewFilter);
       if (signal.aborted) return;
       setState((current) => {
         if (current.kind !== "ready") return current;
