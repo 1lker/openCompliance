@@ -132,7 +132,7 @@ test("moves back and forward across routes without reloading the workspace", asy
   page.on("load", () => {
     documentLoads += 1;
   });
-  await page.goto("/overview");
+  await page.goto("/");
   await expect(pageHeading(page, "Overview")).toBeVisible();
 
   await (await openNavigation(page)).getByRole("link", { name: "Evidence", exact: true }).click();
@@ -146,7 +146,7 @@ test("moves back and forward across routes without reloading the workspace", asy
   await expect(page).toHaveURL("/evidence");
   await expect(pageHeading(page, "Evidence")).toBeVisible();
   await page.goBack();
-  await expect(page).toHaveURL("/overview");
+  await expect(page).toHaveURL("/");
   await expect(pageHeading(page, "Overview")).toBeVisible();
   await page.goForward();
   await expect(page).toHaveURL("/evidence");

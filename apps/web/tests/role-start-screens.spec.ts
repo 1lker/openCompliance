@@ -216,7 +216,7 @@ test.describe("navigation per role", () => {
 
   test("a role opening another role's view by URL gets the denied state naming its start screen", async ({ page }) => {
     await routeWorkspace(page, participant);
-    for (const path of ["/controls", "/overview", "/audit-engagements", "/external-findings"]) {
+    for (const path of ["/controls", "/evidence", "/audit-engagements", "/external-findings"]) {
       await page.goto(path);
       const denied = page.getByRole("alert").filter({ has: page.getByRole("heading", { level: 2, name: "View unavailable" }) });
       await expect(denied).toBeVisible();
