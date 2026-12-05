@@ -38,7 +38,9 @@ const SECRET_BYTES: usize = 32;
 const DIGEST_KEY: &[u8] = b"open-compliance/api-token-secret/v1";
 
 /// What a token may do. Each token route requires one; a token holds one or more.
-#[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, Ord, PartialEq, PartialOrd, Serialize, ToSchema)]
+#[derive(
+    Clone, Copy, Debug, Deserialize, Eq, Hash, Ord, PartialEq, PartialOrd, Serialize, ToSchema,
+)]
 #[serde(rename_all = "snake_case")]
 #[schema(as = ApiTokenScope)]
 pub enum Scope {
@@ -528,7 +530,9 @@ pub async fn guard(
     state: &AppState,
     headers: &HeaderMap,
 ) -> Result<(Transaction<'static, Postgres>, ApiToken), ApiFailure> {
-    let admission = ADMISSION.try_with(|admission| *admission).map_err(|_| undeclared())?;
+    let admission = ADMISSION
+        .try_with(|admission| *admission)
+        .map_err(|_| undeclared())?;
     state.access.require_private_mode()?;
     let presented = presented(headers).map_err(TokenRefusal::failure)?;
     let mut tx = state.pool.begin().await.map_err(access::unavailable)?;

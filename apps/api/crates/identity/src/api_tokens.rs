@@ -184,12 +184,14 @@ async fn row(
     workspace: &str,
     id: i64,
 ) -> Result<Option<ApiTokenRow>, sqlx::Error> {
-    Ok(sqlx::query_as::<_, StoredRow>(&row_statement("AND t.id = $2"))
-        .bind(workspace)
-        .bind(id)
-        .fetch_optional(connection)
-        .await?
-        .map(ApiTokenRow::from))
+    Ok(
+        sqlx::query_as::<_, StoredRow>(&row_statement("AND t.id = $2"))
+            .bind(workspace)
+            .bind(id)
+            .fetch_optional(connection)
+            .await?
+            .map(ApiTokenRow::from),
+    )
 }
 
 async fn expiry_choice(
@@ -208,7 +210,9 @@ async fn expiry_choice(
 }
 
 fn settings(extension: Option<Extension<Settings>>) -> Settings {
-    extension.map(|Extension(settings)| settings).unwrap_or_default()
+    extension
+        .map(|Extension(settings)| settings)
+        .unwrap_or_default()
 }
 
 fn not_found() -> ApiFailure {
@@ -342,7 +346,10 @@ pub async fn create(
         return Err(api_error(StatusCode::BAD_REQUEST, "invalid_expiry"));
     }
     if input.expires_on > expiry.latest_expires_on {
-        return Err(api_error(StatusCode::UNPROCESSABLE_ENTITY, "expiry_too_late"));
+        return Err(api_error(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "expiry_too_late",
+        ));
     }
     let scopes = scope_names(&input.scopes);
     let earlier = sqlx::query_as::<_, (i64, bool, bool)>(
