@@ -1209,6 +1209,46 @@ async fn an_aws_test_counts_only_while_its_configured_account_read_every_region(
 
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn no_aws_test_counts_where_the_deployment_does_not_configure_aws_for_the_workspace() {
+    const ACCOUNT: &str = "111122223333";
+    let pool = database().await;
+    let workspace = access::random_token().unwrap();
+    let operator = sign_in(
+        &pool,
+        &app(&pool, None),
+        &workspace,
+        "operator",
+        Role::Operator,
+    )
+    .await;
+    record_health(&pool, &workspace, Provider::Aws, HealthState::Verified).await;
+    let (guardduty, root) = (CATALOG_GUARDDUTY.rule, CATALOG_ROOT_MFA.rule);
+    for rule in [guardduty, root] {
+        record_aws_result(&pool, &workspace, rule, ACCOUNT, Coverage::complete()).await;
+    }
+
+    // Configured for this workspace, its recorded health and complete results count.
+    let view = aws_coverage(&pool, &operator, &workspace, ACCOUNT).await;
+    assert_eq!(connector(&view, "aws")["state"], "healthy");
+    for rule in [guardduty, root] {
+        assert_eq!(test_of(&view, "aws", rule.id)["covers"], true);
+    }
+
+    // The deployment configures no AWS account, or one for another workspace: the health and
+    // results this workspace recorded earlier do not make it connected or count.
+    let (status, unconfigured) = get(&app(&pool, None), ENDPOINT, &operator).await;
+    assert_eq!(status, StatusCode::OK, "{unconfigured}");
+    let elsewhere = aws_coverage(&pool, &operator, "another-workspace", ACCOUNT).await;
+    for view in [unconfigured, elsewhere] {
+        assert_eq!(connector(&view, "aws")["state"], "not_set_up");
+        for rule in [guardduty, root] {
+            assert_eq!(test_of(&view, "aws", rule.id)["covers"], false);
+        }
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn a_connector_whose_first_run_read_part_of_its_scope_has_not_run_and_keeps_the_reason() {
     let pool = database().await;
     let workspace = access::random_token().unwrap();
