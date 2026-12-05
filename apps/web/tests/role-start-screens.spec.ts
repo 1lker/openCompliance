@@ -260,6 +260,20 @@ test.describe("navigation per role", () => {
     }
   });
 
+  test("on a phone the denied state's link stays on the line of its sentence", async ({ page }) => {
+    // Below 40rem a control grows to the touch target; a link inside running text keeps its line (DESIGN.md 4.4).
+    await page.setViewportSize({ width: 360, height: 800 });
+    await routeWorkspace(page, reviewer);
+    await page.goto("/roadmap");
+    const link = deniedState(page).getByRole("link");
+    await expect(link).toBeVisible();
+    const { height, lineHeight } = await link.evaluate((element) => ({
+      height: element.getBoundingClientRect().height,
+      lineHeight: Number.parseFloat(getComputedStyle(element).lineHeight),
+    }));
+    expect(height).toBeLessThanOrEqual(lineHeight);
+  });
+
   test("an operator still reaches Roadmap from the rail", async ({ page }) => {
     await routeWorkspace(page, operator);
     await page.goto("/");
@@ -423,6 +437,22 @@ test.describe("sign-in explains how access is obtained", () => {
       await expect(submit).toBeEnabled();
       await expect(reason).toHaveCount(0);
       expect(await submit.getAttribute("aria-describedby")).toBeNull();
+    });
+
+    test(`in ${oidc ? "identity-provider" : "access-code"} mode, the reason sits with the disabled button, not between it and the field`, async ({ page }) => {
+      await routeWorkspace(page, reviewer, { signedIn: false, oidc });
+      await page.goto("/");
+      const form = page.locator("form");
+      const field = oidc ? form.getByLabel("Workspace ID") : form.getByLabel("Access code");
+      const submit = form.getByRole("button", { name: oidc ? "Continue with SSO" : "Sign in", exact: true });
+      await expect(submit).toBeDisabled();
+      const reason = page.locator(`[id="${(await submit.getAttribute("aria-describedby"))!.split(/\s+/)[0]}"]`);
+      await expect(reason).toBeVisible();
+      const [fieldBox, reasonBox, submitBox] = await Promise.all([field.boundingBox(), reason.boundingBox(), submit.boundingBox()]);
+      const aboveReason = reasonBox!.y - (fieldBox!.y + fieldBox!.height);
+      const belowReason = submitBox!.y - (reasonBox!.y + reasonBox!.height);
+      expect(belowReason).toBeGreaterThanOrEqual(0);
+      expect(belowReason).toBeLessThan(aboveReason);
     });
   }
 });
