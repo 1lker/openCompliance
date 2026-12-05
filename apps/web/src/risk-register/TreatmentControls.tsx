@@ -109,7 +109,7 @@ export default function TreatmentControls({ access, risk, needsReload, onAccessE
             <ListItem key={link.id} label={<Text weight="semibold">{link.controlTitle}</Text>} description={(
               <VStack gap={1}>
                 <Text type="supporting">Control <Code>{link.controlId}</Code> · Control revision {link.controlRevision} · Risk revision {link.riskRevision}</Text>
-                <ScopeRecordTime member={link.linkedByMemberId} timestamp={link.linkedAt} label="Linked by" />
+                <ScopeRecordTime member={link.linkedBy} timestamp={link.linkedAt} label="Linked by" />
               </VStack>
             )} />
           ))}

@@ -6,6 +6,7 @@ import type { Control } from "../src/controls/transport";
 import { scanAccessibility } from "./support/accessibility";
 import { routeChecks } from "./support/checkRoutes";
 import { fieldError } from "./support/fields";
+import { person } from "./support/people";
 import { notifications } from "./support/toast";
 
 const operator = { workspaceId: "exceptions-fixture", memberId: "operator-primary", role: "operator" } satisfies WorkspaceAccess;
@@ -63,6 +64,7 @@ async function mockWorkspace(page: Page, active: () => WorkspaceAccess, revision
     const currentDisposition = legacy ? {
       id: "7", revisionNumber: 1, disposition: "exception_noted" as const, evidenceRevisionDigest: revision(),
       rationale: "Legacy observation recorded independently.", recordedAt: check.checkedAt, reviewerMemberId: reviewer.memberId,
+      reviewer: person(reviewer.memberId, "Marco Alvarez"),
     } : null;
     const response: ReviewResponse = {
       ...access, checkId: check.id, evidenceRevisionDigest: revision(), evidence: check,
