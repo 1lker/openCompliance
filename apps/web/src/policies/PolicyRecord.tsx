@@ -2,6 +2,7 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Heading } from "@astryxdesign/core/Heading";
 import { HStack } from "@astryxdesign/core/HStack";
+import { List, ListItem } from "@astryxdesign/core/List";
 import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Tab, TabList } from "@astryxdesign/core/TabList";
@@ -104,6 +105,16 @@ export default function PolicyRecord({ access, detail, vm, onAccessChange }: {
         </MetadataList>
       </div>
       {error && !action && <Banner status="error" role="alert" title={error} />}
+      {vm.refusal && !action && (
+        <Banner status="error" role="alert" collapsible={false}
+          title={vm.refusal.length === 1 ? "A placeholder is still in this draft." : `${vm.refusal.length} placeholders are still in this draft.`}
+          description="It cannot be submitted for review until each one is replaced. Replace them in a new draft revision, then submit again."
+          endContent={<Button label="New draft revision" variant="secondary" isDisabled={disabled || retired} onClick={(event) => run("revise", event)} />}>
+          <List aria-label="Placeholders still in the draft">
+            {vm.refusal.map((placeholder) => <ListItem key={placeholder} label={<Text dir="auto">{placeholder}</Text>} />)}
+          </List>
+        </Banner>
+      )}
       <PolicyFormDrawers access={access} detail={detail} vm={vm} />
       <VStack gap={3}>
         <TabList value={tab} onChange={(value) => setTab(value as Section)} hasDivider aria-label="Policy sections">

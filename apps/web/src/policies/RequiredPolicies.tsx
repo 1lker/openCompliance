@@ -114,7 +114,7 @@ function NextReview({ row }: { row: RequiredPolicy | undefined }) {
  * with why each framework lists it, the policy linked to it and whether a revision of that policy is in force. A
  * listed policy whose starter control is not adopted is missing, and its action adds that starter control.
  */
-export default function RequiredPolicies({ state, actionLabel, canAct, createdFromRow, onAct, onAddStarter, onRetry }: {
+export default function RequiredPolicies({ state, actionLabel, canAct, createdFromRow, templateOf, onAct, onAddStarter, onUseTemplate, onRetry }: {
   state: RequiredPoliciesState;
   /** `Link policy` when the library has policies, `New policy` when it has none. */
   actionLabel: "Link policy" | "New policy";
@@ -124,9 +124,16 @@ export default function RequiredPolicies({ state, actionLabel, canAct, createdFr
    * stays on the page, the opener stays the same button, and the drawer's focus return lands on its new action.
    */
   createdFromRow?: CreatedFromRow;
+  /**
+   * The starter template a row starts from: the one whose primary starter control is the row's. A row offers it
+   * while no policy is linked to it.
+   */
+  templateOf: (row: { controlId: string } | { starterEntryId: string }) => string | undefined;
   onAct: (row: RequiredPolicy) => void;
   /** Opens the starter controls flow on the entry; `opener` takes focus back when it closes. */
   onAddStarter: (entryId: string, opener: HTMLButtonElement) => void;
+  /** Opens the template drawer on the template; `opener` takes focus back when it closes. */
+  onUseTemplate: (templateId: string, opener: HTMLButtonElement) => void;
   onRetry: () => void;
 }) {
   const narrow = useNarrowViewport(stackedRegisterQuery);
@@ -139,13 +146,22 @@ export default function RequiredPolicies({ state, actionLabel, canAct, createdFr
   const missing = listed.filter((item) => item.kind === "not_adopted" || item.row.status === "missing").length;
   const adopted = (item: ListedRow) => (item.kind === "adopted" ? item.row : undefined);
   const action = (item: ListedRow) => {
-    if (item.kind === "not_adopted") {
-      return <Button label="Add control" variant="secondary" size="sm" isDisabled={!canAct}
-        onClick={(event) => onAddStarter(item.policy.starterEntryId, event.currentTarget)} />;
-    }
-    return item.row.status === "missing"
-      ? <Button label={actionLabel} variant="secondary" size="sm" isDisabled={!canAct} onClick={() => onAct(item.row)} />
-      : null;
+    const templateId = item.kind === "not_adopted" ? templateOf({ starterEntryId: item.policy.starterEntryId })
+      : item.row.status === "missing" && item.row.policies.length === 0 ? templateOf({ controlId: item.row.controlId }) : undefined;
+    const main = item.kind === "not_adopted"
+      ? <Button label="Add control" variant="secondary" size="sm" isDisabled={!canAct}
+        onClick={(event) => onAddStarter(item.policy.starterEntryId, event.currentTarget)} />
+      : item.row.status === "missing"
+        ? <Button label={actionLabel} variant="secondary" size="sm" isDisabled={!canAct} onClick={() => onAct(item.row)} />
+        : null;
+    if (templateId === undefined) return main;
+    return (
+      <VStack gap={1} hAlign="start">
+        {main}
+        <Button label="Use template" variant="secondary" size="sm" isDisabled={!canAct}
+          onClick={(event) => onUseTemplate(templateId, event.currentTarget)} />
+      </VStack>
+    );
   };
   const control = (item: ListedRow) => (item.kind === "adopted"
     ? <RequiredFor title={item.row.title} needs={item.row.needs} control={item.row.controlTitle} requirements={item.row.requirements} />

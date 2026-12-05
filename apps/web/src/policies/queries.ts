@@ -15,6 +15,8 @@ export const policyLinkKeys = {
     [...policyLinkKeys.all(access), "control", controlId] as const,
   /** Every policy of the workspace, for the policy picker. */
   policyChoices: (access: WorkspaceAccess) => [...policyLinkKeys.all(access), "policy-choices"] as const,
+  /** The starter policy templates of this release. */
+  templates: (access: WorkspaceAccess) => [...policyLinkKeys.all(access), "templates"] as const,
   /** Controls by page, newest first, for the control picker. */
   controlChoices: (access: WorkspaceAccess) => [...policyLinkKeys.all(access), "control-choices"] as const,
 };
