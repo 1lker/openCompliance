@@ -5,7 +5,7 @@ use crate::{
     ApiError, ApiFailure, AppState, access,
     control_register::starter_controls::library,
     test_catalog::SHIPPED,
-    test_catalog_routes::{AwsConfig, AzureConfig, GoogleCloudConfig, sources},
+    test_catalog_routes::{AwsConfig, AzureConfig, GoogleCloudConfig, OktaConfig, sources},
 };
 
 #[utoipa::path(
@@ -25,6 +25,7 @@ pub async fn read(
     google_cloud: GoogleCloudConfig,
     azure: AzureConfig,
     aws: AwsConfig,
+    okta: OktaConfig,
     headers: HeaderMap,
 ) -> Result<Json<Coverage>, ApiFailure> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
@@ -37,9 +38,16 @@ pub async fn read(
         &member.workspace_id,
     )
     .await?;
-    let configured = Configured::read(&mut tx, &member.workspace_id, &google_cloud, azure, &aws)
-        .await
-        .map_err(access::unavailable)?;
+    let configured = Configured::read(
+        &mut tx,
+        &member.workspace_id,
+        &google_cloud,
+        azure,
+        &aws,
+        &okta,
+    )
+    .await
+    .map_err(access::unavailable)?;
     let coverage = store::read(&mut tx, member, &sources, &configured, SHIPPED, library)
         .await
         .map_err(access::unavailable)?;
