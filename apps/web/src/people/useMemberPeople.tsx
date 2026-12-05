@@ -36,16 +36,20 @@ export function MemberPerson({ person, operator, secondary }: {
 export type MemberViewer = { workspaceId: string; memberId: string };
 
 /**
- * Shows the people a record names, marking the signed-in member as "You". A person the API
+ * Shows the people a record names, marking the signed-in member as "You". `relationship` names how
+ * the record relates to them ("Owner") and leads the supporting line. A person the API
  * returned by name is shown as is. A record that still carries only a member ID is looked up in
  * the shared example roster (read once for the page) when the viewer is in the example workspace;
  * a member the roster does not know is "Unknown member".
  */
-export function useMemberPeople(viewer: MemberViewer): (member: PersonRecord | string) => ReactNode {
+export function useMemberPeople(
+  viewer: MemberViewer,
+): (member: PersonRecord | string, relationship?: string) => ReactNode {
   const { state } = useExampleRoster(true);
-  return (member) => {
+  return (member, relationship) => {
     const memberId = typeof member === "string" ? member : member.id;
-    const secondary = memberId === viewer.memberId ? SIGNED_IN_PERSON_LABEL : undefined;
+    const secondary = [relationship, memberId === viewer.memberId ? SIGNED_IN_PERSON_LABEL : undefined]
+      .filter(Boolean).join(" · ") || undefined;
     if (typeof member !== "string") return <Person person={member} secondary={secondary} />;
     const listed = state.kind === "ready" && state.roster.workspaceId === viewer.workspaceId
       ? state.roster.members.find((candidate) => candidate.memberId === memberId)

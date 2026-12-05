@@ -1,6 +1,5 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Card } from "@astryxdesign/core/Card";
-import { Code } from "@astryxdesign/core/Code";
 import { Heading } from "@astryxdesign/core/Heading";
 import { HStack } from "@astryxdesign/core/HStack";
 import { Icon } from "@astryxdesign/core/Icon";
@@ -22,11 +21,14 @@ export function RemediationStatusText({ status }: { status: RemediationDisplaySt
 
 /**
  * A person a task names (its owner, or who verified it), drawn as the person display the rest of the
- * product uses. No person is an empty owner slot, which says `No owner`.
+ * product uses, with the relationship the task has to them ("Verified by") after the name. No person
+ * is an empty owner slot, which says `No owner`.
  */
-export function RemediationPerson({ person, viewer }: { person: PersonRecord | null; viewer: MemberViewer }) {
+export function RemediationPerson({ person, viewer, relationship }: {
+  person: PersonRecord | null; viewer: MemberViewer; relationship?: string;
+}) {
   const people = useMemberPeople(viewer);
-  return person ? <>{people(person)}</> : <Person person={null} />;
+  return person ? <>{people(person, relationship)}</> : <Person person={null} />;
 }
 
 export function TabularTimestamp({ value }: { value: string }) {
@@ -108,105 +110,45 @@ export function RemediationTimeline({
                   <HStack gap={2} wrap="wrap" vAlign="center">
                     <Text type="label" weight="semibold">{entry.summary}</Text>
                     {isFailure && <CheckResultBadge result="failed" />}
-                    {!isFailure && !isVerified && <RemediationStatusText status="open" />}
-                    {isVerified && (
-                      <>
-                        <CheckResultBadge result="passed" />
-                        <RemediationStatusText status="verified" />
-                      </>
-                    )}
+                    {isVerified && <RemediationStatusText status="verified" />}
                   </HStack>
 
                   <Text type="supporting" color="secondary" hasTabularNumbers className="remediation-time">
                     <CheckTimestamp value={entry.occurredAt} />
                   </Text>
 
-                  {isFailure && (
-                    <VStack gap={1}>
-                      <HStack gap={2} wrap="wrap" vAlign="center">
-                        <Text type="supporting" color="secondary">Check</Text>
-                        <Code color="secondary" className="remediation-code-wrap">{failureCheckId}</Code>
-                        {(failureRun?.id ?? failureRunId) && (
-                          <>
-                            <Text type="supporting" color="secondary">Run</Text>
-                            <Code color="secondary" className="remediation-code-wrap">
-                              {failureRun?.id ?? failureRunId}
-                            </Code>
-                          </>
-                        )}
-                        {failureRun && (
-                          <Code color="secondary" className="remediation-code-wrap">
-                            {failureRun.ruleVersion}
-                          </Code>
-                        )}
-                      </HStack>
-                      {failureRun && (
-                        <Text type="supporting" color="secondary" hasTabularNumbers className="remediation-time">
-                          Window <CheckTimestamp value={failureRun.windowFrom} /> to{" "}
-                          <CheckTimestamp value={failureRun.windowUntil} />
-                        </Text>
-                      )}
-                    </VStack>
+                  {isFailure && entry.detail && (
+                    <Text as="p" type="supporting" className="remediation-plan-text">
+                      {entry.detail}
+                    </Text>
+                  )}
+
+                  {isFailure && failureRun && (
+                    <Text type="supporting" color="secondary" hasTabularNumbers className="remediation-time">
+                      Window <CheckTimestamp value={failureRun.windowFrom} /> to{" "}
+                      <CheckTimestamp value={failureRun.windowUntil} />
+                    </Text>
                   )}
 
                   {entry.kind === "assigned" && (
-                    <HStack gap={2} wrap="wrap" vAlign="center">
-                      {entry.actor && (
-                        <HStack as="span" gap={1.5} wrap="wrap" vAlign="center">
-                          <Text type="supporting" color="secondary">By</Text>
-                          {people(entry.actor)}
-                        </HStack>
-                      )}
-                      {entry.owner && (
-                        <HStack as="span" gap={1.5} wrap="wrap" vAlign="center">
-                          <Text type="supporting" color="secondary">Owner</Text>
-                          {people(entry.owner)}
-                        </HStack>
-                      )}
-                      {entry.taskId && (
-                        <Text type="supporting" color="secondary">
-                          Task <Code color="secondary" className="remediation-code-wrap">{entry.taskId}</Code>
-                        </Text>
-                      )}
+                    <HStack gap={6} wrap="wrap" vAlign="start">
+                      {entry.actor && people(entry.actor, "Assigned by")}
+                      {entry.owner && people(entry.owner, "Owner")}
                     </HStack>
                   )}
 
-                  {entry.kind === "verified" && (
-                    <VStack gap={1}>
-                      <HStack gap={2} wrap="wrap" vAlign="center">
-                        {entry.actor && (
-                          <>
-                            <Text type="supporting" color="secondary">Verified by</Text>
-                            {people(entry.actor)}
-                          </>
-                        )}
-                        {entry.proofRunId && (
-                          <>
-                            <Text type="supporting" color="secondary">Run</Text>
-                            <Code color="secondary" className="remediation-code-wrap">{entry.proofRunId}</Code>
-                          </>
-                        )}
-                      </HStack>
+                  {isVerified && (
+                    <VStack gap={1.5}>
+                      {entry.actor && people(entry.actor, "Verified by")}
                       {entry.proofCheckId && (
-                        <HStack gap={2} wrap="wrap" vAlign="center">
-                          <Text type="supporting" color="secondary">Proof check</Text>
-                          <Link href={evidenceHref(entry.proofCheckId)} hasUnderline>
-                            <Code className="remediation-code-wrap">{entry.proofCheckId}</Code>
-                          </Link>
+                        <Text type="supporting" color="secondary" hasTabularNumbers>
+                          <Link href={evidenceHref(entry.proofCheckId)} hasUnderline>Later passing check</Link>
                           {entry.proofObservedAt && (
-                            <Text type="supporting" color="secondary" hasTabularNumbers className="remediation-time">
-                              Observed <CheckTimestamp value={entry.proofObservedAt} />
-                            </Text>
+                            <> · observed <CheckTimestamp value={entry.proofObservedAt} /></>
                           )}
-                        </HStack>
+                        </Text>
                       )}
                     </VStack>
-                  )}
-
-                  {entry.detail && (
-                    <Text as="p" type="supporting" color="secondary" className="remediation-plan-text">
-                      {entry.detail}
-                    </Text>
                   )}
                 </VStack>
               </li>
