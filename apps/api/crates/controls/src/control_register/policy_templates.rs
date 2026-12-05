@@ -837,10 +837,7 @@ mod tests {
             let again = mapping.requirements[0].clone();
             mapping.requirements.push(again);
         });
-        assert!(
-            message.contains("is not a mappable requirement"),
-            "{message}"
-        );
+        assert!(message.contains(" is listed twice for "), "{message}");
     }
 
     #[test]
