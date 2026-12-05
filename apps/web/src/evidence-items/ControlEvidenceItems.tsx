@@ -25,7 +25,7 @@ import { ItemHistoryDrawer } from "./ItemHistoryDrawer";
 import { LibraryItemsDrawer } from "./LibraryItemsDrawer";
 import {
   addEvidenceItem, applyLibraryChanges, definitionOf, readLibraryChanges, ITEM_CADENCE_LABELS, ITEM_NEED_LABELS, ITEM_TYPE_LABELS, linkEvidenceItemDocument,
-  listEvidenceItems, reviseEvidenceItem, type EvidenceItem, type EvidenceItemDefinition, type ItemDocumentChoice,
+  listEvidenceItems, reviseEvidenceItem, type EvidenceItem, type EvidenceItemDefinition, type EvidenceItemLibraryChange, type ItemDocumentChoice,
 } from "./transport";
 import { INTERVAL_LABELS } from "../controls/evidenceType";
 
@@ -47,6 +47,14 @@ const failureMessages: Record<string, string> = {
 type Task =
   | { kind: "add" | "library" }
   | { kind: "edit" | "not_applicable" | "link" | "retire" | "history"; item: EvidenceItem };
+
+function offerText(changes: EvidenceItemLibraryChange[]) {
+  const count = changes.length;
+  const noun = count === 1 ? "evidence item" : "evidence items";
+  return changes.every((change) => change.change === "added")
+    ? `The starter library lists ${count} ${noun} for this control that it does not hold yet.`
+    : `The starter library has ${count} new or updated ${noun} for this control.`;
+}
 
 function cadenceText(item: EvidenceItem) {
   if (item.cadence === "periodic" && item.interval) return INTERVAL_LABELS[item.interval];
@@ -179,10 +187,7 @@ export default function ControlEvidenceItems({ access, controlId, onAccessError 
       </HStack>
       {offered.data && offered.data.changes.length > 0 && (
         <HStack gap={2} wrap="wrap" vAlign="center">
-          <Text color="secondary">
-            The starter library lists {offered.data.changes.length} evidence {offered.data.changes.length === 1 ? "item" : "items"} for
-            this control that it does not hold yet.
-          </Text>
+          <Text color="secondary">{offerText(offered.data.changes)}</Text>
           <Button label="Review items" variant="secondary" onClick={() => open({ kind: "library" })} />
         </HStack>
       )}
