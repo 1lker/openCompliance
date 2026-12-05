@@ -21,6 +21,14 @@ export class ViewRestrictedError extends Error {
   }
 }
 
+/** Thrown when a screen's code could not load, for example while the connection was down. */
+export class ScreenLoadError extends Error {
+  constructor(readonly view: WorkspaceView, cause: unknown) {
+    super(`The ${view} view could not be loaded`, { cause });
+    this.name = "ScreenLoadError";
+  }
+}
+
 /**
  * The shared denied state for a view the current role may not open: it names the role's start screen as that screen's
  * title reads and links to it. A member who is not an operator is told who can change their role. The sentence is
@@ -47,18 +55,23 @@ export function ViewUnavailable({ access, refused }: { access: WorkspaceAccess; 
   );
 }
 
-/** Route error state: the denied state for a restricted view, otherwise a retryable failure. */
+/**
+ * Route error state: the denied state for a restricted view, otherwise a retryable failure. A screen whose code
+ * failed to load is loaded again with the page at the same address: the browser keeps a failed module import for
+ * the life of the page, so importing it again in place answers with the same failure and never asks the server.
+ */
 export function WorkspaceRouteError({ error }: ErrorComponentProps) {
   const router = useRouter();
   const { access } = useWorkspaceRoute();
   if (error instanceof ViewRestrictedError && access) return <ViewUnavailable access={access} />;
+  const retry = error instanceof ScreenLoadError ? () => window.location.reload() : () => void router.invalidate();
   return (
     <Banner
       status="error"
       role="alert"
       title={<Heading level={2}>Could not load this view</Heading>}
       description="The page could not be loaded. Try again."
-      endContent={<Button label="Retry" onClick={() => void router.invalidate()} />}
+      endContent={<Button label="Retry" onClick={retry} />}
     />
   );
 }
