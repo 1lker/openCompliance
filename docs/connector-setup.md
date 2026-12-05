@@ -333,7 +333,7 @@ Any check recorded through the connector contract can be downloaded with a same-
 
 ## Okta setup
 
-The Okta connector collects administrator multi-factor evidence for the administrator roster an operator confirms: for each administrator, whether a strong factor is enrolled, and whether the Okta Admin Console authentication policy requires two factors for them. Enrollment and enforcement are reported as separate results and never merged. It reads one Okta org through an API service app that signs in with a private key; it uses no user token and writes nothing to Okta.
+The Okta connector collects administrator multi-factor evidence for the administrator roster an operator confirms: for each administrator, whether a factor that proves possession of a device or key is enrolled, and whether the Okta Admin Console authentication policy requires two factors for them. Enrollment and enforcement are reported as separate results and never merged. It reads one Okta org through an API service app that signs in with a private key; it uses no user token and writes nothing to Okta.
 
 ### Create the API service app
 
@@ -345,7 +345,7 @@ A super administrator does these steps once. Okta allows only a super administra
 
    | Scope | What it lets the check read |
    | --- | --- |
-   | `okta.users.read` | Each administrator's status, enrolled factors, authenticator enrollments and groups (`/api/v1/users/{id}`, `/factors`, `/authenticator-enrollments`, `/groups`). |
+   | `okta.users.read` | Each administrator's status, enrolled factors, authenticator enrollments (Identity Engine only) and groups (`/api/v1/users/{id}`, `/factors`, `/authenticator-enrollments`, `/groups`). |
    | `okta.roles.read` | Who holds an admin role, and the roles each user and group holds (`/api/v1/iam/assignees/users`, `/api/v1/users/{id}/roles`, `/api/v1/groups/{id}/roles`). |
    | `okta.groups.read` | Every group and its members, to find roles held through a group (`/api/v1/groups`, `/api/v1/groups/{id}/users`). |
    | `okta.policies.read` | The Okta Admin Console authentication policy and its rules (`/api/v1/policies?type=ACCESS_POLICY`, `/api/v1/policies/{id}/app`, `/api/v1/policies/{id}/rules`). |
@@ -392,7 +392,11 @@ An administrator outside the roster with no exclusion in force, and a roster acc
 
 For each active roster account:
 
-- **Enrollment** is met when the account has an active strong factor: Okta Verify push (`push`) or FastPass (`signed_nonce`), a software or hardware one-time password (`token:software:totp`, `token:hotp`, `token:hardware`, `token`), or a security key or biometric authenticator (`webauthn`, `u2f`), or a Duo factor (`web`). A security question, email, SMS or voice call, or a password does not count. When no factor counts, the connector also reads the account's authenticator enrollments, because the factor list shows only factors the user's enrollment policy allows: an active enrollment of another kind than password, security question, email or phone leaves enrollment not decided; otherwise the account is not enrolled.
+- **Enrollment** is met when the account has an active factor that proves possession of a device or key: Okta Verify push (`push`) or FastPass (`signed_nonce`), a software or hardware one-time password (`token:software:totp`, `token:hotp`, `token:hardware`, `token`), a security key or biometric authenticator (`webauthn`, `u2f`), a Duo factor (`web`), or SMS or a voice call (`sms`, `call`). A security question, email and a password never count, and neither does a factor type this release does not list. The check does not require a phishing-resistant factor. An account whose only counted factors are SMS or voice calls is enrolled and passes; the Okta screen and the receipt say `SMS or voice only` for it, so the operator can see the weaker accounts without the check calling them unprotected.
+- **Engine.** The factor list shows only the factors the user's enrollment policy allows, so on an Okta Identity Engine org the connector also reads the account's authenticator enrollments when no factor counts. Authenticator enrollments are an Identity Engine API. Before it reads any account, each run asks the org which engine it runs, with one request to `/.well-known/okta-organization` that needs no token: its `pipeline` is `idx` for Identity Engine and `v1` for Classic Engine, and the receipt records the answer.
+  - **Classic Engine:** the connector does not call authenticator enrollments. The factor list is the whole record there, so an account with no counted factor is not enrolled.
+  - **Identity Engine:** an active phone enrollment (SMS or voice call) decides enrolled, marked `SMS or voice only`; an active enrollment of another kind than password, security question, email or phone leaves enrollment not decided, which is insufficient evidence for that account; otherwise the account is not enrolled. A 404 from authenticator enrollments is insufficient evidence for the run, not "no enrollments".
+  - **Engine not known:** when the org does not answer or names a pipeline this release does not know, the connector asks for the enrollments as on Identity Engine, and a 404 stops the account reads the same way. A 404 is never read as "no enrollments" without knowing the engine.
 - **Enforcement** is met when every active rule of the Okta Admin Console authentication policy that allows access and admits the account (its people condition names the account or one of its groups, or names nobody) requires two factors (`ASSURANCE` with `2FA`). A rule that admits the account with one factor means not enforced. A rule that uses another verification method, a policy that could not be read, or no rule that admits the account means enforcement is not decided. The receipt and the account's observation name the rule that decided: the first rule by priority that allows one factor, otherwise the first that uses another method, otherwise the first rule that admits the account.
 
 The run passes when every active roster account is enrolled and enforced, every listing was read in full, every scope was granted and the roster has no open difference. It fails when any active roster account is not enrolled or not enforced, even if another part was incomplete. Otherwise it is insufficient evidence; an empty roster is insufficient evidence too. Deactivated and suspended roster accounts are listed on their own and left out of the pass condition.
@@ -401,13 +405,13 @@ Each run is recorded as an Evidence check through the shared connector contract 
 
 ### Replay a run
 
-Each run keeps a receipt with everything the rule read: the roster and exclusions, the administrators and how each holds a role, each account's status, factors and groups, the Admin Console policy rules, the missing scopes and the errors that stopped a listing. The receipt names its rule version and replays offline to the same outcome. The check itself is exported and verified like any connector check (see [Replay a connector check](#replay-a-connector-check)).
+Each run keeps a receipt with everything the rule read: the roster and exclusions, the engine the org published, the administrators and how each holds a role, each account's status, factors and groups, the Admin Console policy rules, the missing scopes and the errors that stopped a listing. The receipt names its rule version and replays offline to the same outcome. The check itself is exported and verified like any connector check (see [Replay a connector check](#replay-a-connector-check)).
 
 ### Check it works
 
 1. With a consenting Okta test org, set up the app as above, start the server and open **Okta**. The screen lists the four scopes.
 2. Choose **Run now**. Every administrator found appears outside the roster; add each one to the roster or exclude it, then run again.
-3. Expect a pass only when every roster administrator has a strong factor and the Admin Console policy requires two factors. Take one scope away from the app and run again: the screen names the missing scope and the result is insufficient evidence.
+3. Expect a pass only when every roster administrator has an enrolled factor that counts and the Admin Console policy requires two factors. Take one scope away from the app and run again: the screen names the missing scope and the result is insufficient evidence.
 
 ## Google Cloud setup
 
