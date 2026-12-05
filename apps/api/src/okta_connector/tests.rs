@@ -241,7 +241,7 @@ async fn an_operator_confirms_the_roster_and_runs_the_check_without_exposing_a_s
     assert_eq!(
         count(
             &pool,
-            "SELECT count(*) FROM checks WHERE workspace_id = $1 AND rule = 'okta.admin-mfa'",
+            "SELECT count(*) FROM connector_check_records WHERE workspace_id = $1 AND rule_id = 'okta.admin-mfa'",
             &workspace
         )
         .await,

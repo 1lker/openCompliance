@@ -119,7 +119,7 @@ impl Config {
     /// holds provider credentials refuses to start without shared OIDC sign-in or in public
     /// demo mode.
     pub fn load(policy: &access::AccessPolicy, shared_oidc: bool) -> io::Result<Option<Arc<Self>>> {
-        Self::from_settings(policy, shared_oidc, &setting)
+        Self::from_settings(policy, shared_oidc, setting)
     }
 
     pub fn from_settings(

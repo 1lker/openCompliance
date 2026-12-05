@@ -273,7 +273,13 @@ async fn receipts_replay_offline_to_the_recorded_outcome() {
                     Page::ok(json!([{"factorType": "push", "status": "ACTIVE"}])),
                 );
             }
-            3 => fake.revoke_scope(POLICIES_SCOPE),
+            3 => {
+                fake.revoke_scope(POLICIES_SCOPE);
+                fake.set(
+                    &format!("/api/v1/users/{AIKO}/factors"),
+                    Page::ok(json!([{"factorType": "push", "status": "ACTIVE"}])),
+                );
+            }
             _ => {}
         }
         let collected = observe(&config(&fake, key.clone()), &northwind_roster(), deadline()).await;
