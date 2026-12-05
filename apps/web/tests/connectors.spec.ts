@@ -499,16 +499,17 @@ test("a connector that cannot be read says so, the page names it, and Retry read
     return readable ? route.fulfill({ json: slackConnected }) : route.fulfill({ status: 404, json: { error: "not_found" } });
   });
   await page.reload();
-  await expect(connectorRow(page, "Slack").getByText("Not available").first()).toBeVisible();
   const notice = page.getByRole("alert").filter({ hasText: "Slack" });
   await expect(notice).toBeVisible();
+  // The read failed, so the row shows no connection status; its Secret reference reads `Not available` whether or not it did.
+  await expect(statusOf(page, "Slack")).toHaveCount(0);
   // Only the connector that failed is named; the others were read.
   await expect(notice).not.toContainText("Google Cloud");
   const readsBeforeRetry = reads;
   readable = true;
   await page.getByRole("button", { name: "Retry" }).click();
   await expect(statusOf(page, "Slack")).toHaveAttribute("data-status-form", "on");
-  await expect(connectorRow(page, "Slack").getByText("Not available")).toHaveCount(0);
+  await expect(connectorRow(page, "Slack").locator("time[datetime='2026-12-04T09:00:00Z']")).toHaveCount(1);
   await expect(page.getByRole("alert")).toHaveCount(0);
   expect(reads).toBeGreaterThan(readsBeforeRetry);
 });
@@ -522,8 +523,8 @@ test("a connector read the workspace scope refuses reads as not available and is
     return route.fulfill({ json: { ...googleCloudOn, access: { ...operator, workspaceId: "other" } } });
   });
   await page.reload();
-  await expect(connectorRow(page, "Google Cloud").getByText("Not available").first()).toBeVisible();
   await expect(page.getByRole("alert").filter({ hasText: "Google Cloud" })).toBeVisible();
+  await expect(statusOf(page, "Google Cloud")).toHaveCount(0);
   // No second read follows: a refused read is not retried on the backoff the app gives a read that failed.
   const settled = reads;
   await page.waitForTimeout(2500);
