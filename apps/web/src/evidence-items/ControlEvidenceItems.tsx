@@ -216,59 +216,69 @@ export default function ControlEvidenceItems({ access, controlId, onAccessError 
         <Button label="Load more items" variant="secondary" isDisabled={busy}
           onClick={() => list.load(list.page?.nextBefore ?? null)} />
       )}
-      <EvidenceItemFormDrawer
-        isOpen={task?.kind === "add" || task?.kind === "edit"}
-        item={task?.kind === "edit" ? task.item : undefined}
-        busy={busy}
-        error={error}
-        onSave={save}
-        onClose={() => setTask(undefined)}
-      />
-      <LibraryItemsDrawer
-        isOpen={task?.kind === "library"}
-        changes={offered.data?.changes ?? []}
-        busy={busy}
-        error={error}
-        onApply={(libraryItemIds) => {
-          const version = offered.data?.version;
-          if (version === undefined) return;
-          void run(async (id) => {
-            const next = await applyLibraryChanges(access, controlId, version, libraryItemIds, id);
-            queryClient.setQueryData(changesKey, next);
-            return null;
-          }, libraryItemIds.length === 1 ? "Evidence item added" : "Evidence items added");
-        }}
-        onClose={() => setTask(undefined)}
-      />
-      <NotApplicableDrawer
-        isOpen={task?.kind === "not_applicable"}
-        item={task?.kind === "not_applicable" ? task.item : undefined}
-        busy={busy}
-        error={error}
-        onSave={(reason) => {
-          if (task?.kind !== "not_applicable") return;
-          const item = task.item;
-          void run((id) => reviseEvidenceItem(access, controlId, item,
-            { ...definitionOf(item), status: "not_applicable", notApplicableReason: reason }, id), "Marked not applicable");
-        }}
-        onClose={() => setTask(undefined)}
-      />
-      <DocumentPinDrawer
-        isOpen={task?.kind === "link"}
-        busy={busy}
-        error={error}
-        label="Link document"
-        subtitle={task?.kind === "link" ? `The control keeps this exact version as evidence for ${task.item.name}.` : undefined}
-        submitLabel="Link version"
-        onPin={(choice: ItemDocumentChoice) => {
-          if (task?.kind !== "link") return;
-          const item = task.item;
-          void run((id) => linkEvidenceItemDocument(access, controlId, item.id, choice, id), "Document linked");
-        }}
-        onClose={() => setTask(undefined)}
-      />
-      <ItemHistoryDrawer access={access} controlId={controlId} item={task?.kind === "history" ? task.item : undefined}
-        onClose={() => setTask(undefined)} onAccessError={onAccessError} />
+      {(task?.kind === "add" || task?.kind === "edit") && (
+        <EvidenceItemFormDrawer
+          isOpen={task?.kind === "add" || task?.kind === "edit"}
+          item={task?.kind === "edit" ? task.item : undefined}
+          busy={busy}
+          error={error}
+          onSave={save}
+          onClose={() => setTask(undefined)}
+        />
+      )}
+      {task?.kind === "library" && (
+        <LibraryItemsDrawer
+          isOpen={task?.kind === "library"}
+          changes={offered.data?.changes ?? []}
+          busy={busy}
+          error={error}
+          onApply={(libraryItemIds) => {
+            const version = offered.data?.version;
+            if (version === undefined) return;
+            void run(async (id) => {
+              const next = await applyLibraryChanges(access, controlId, version, libraryItemIds, id);
+              queryClient.setQueryData(changesKey, next);
+              return null;
+            }, libraryItemIds.length === 1 ? "Evidence item added" : "Evidence items added");
+          }}
+          onClose={() => setTask(undefined)}
+        />
+      )}
+      {task?.kind === "not_applicable" && (
+        <NotApplicableDrawer
+          isOpen={task?.kind === "not_applicable"}
+          item={task?.kind === "not_applicable" ? task.item : undefined}
+          busy={busy}
+          error={error}
+          onSave={(reason) => {
+            if (task?.kind !== "not_applicable") return;
+            const item = task.item;
+            void run((id) => reviseEvidenceItem(access, controlId, item,
+              { ...definitionOf(item), status: "not_applicable", notApplicableReason: reason }, id), "Marked not applicable");
+          }}
+          onClose={() => setTask(undefined)}
+        />
+      )}
+      {task?.kind === "link" && (
+        <DocumentPinDrawer
+          isOpen={task?.kind === "link"}
+          busy={busy}
+          error={error}
+          label="Link document"
+          subtitle={task?.kind === "link" ? `The control keeps this exact version as evidence for ${task.item.name}.` : undefined}
+          submitLabel="Link version"
+          onPin={(choice: ItemDocumentChoice) => {
+            if (task?.kind !== "link") return;
+            const item = task.item;
+            void run((id) => linkEvidenceItemDocument(access, controlId, item.id, choice, id), "Document linked");
+          }}
+          onClose={() => setTask(undefined)}
+        />
+      )}
+      {task?.kind === "history" && (
+        <ItemHistoryDrawer access={access} controlId={controlId} item={task?.kind === "history" ? task.item : undefined}
+          onClose={() => setTask(undefined)} onAccessError={onAccessError} />
+      )}
       {task?.kind === "retire" && (
         <AlertDialog isOpen
           onOpenChange={(open) => { if (!open && !busy) setTask(undefined); }}
