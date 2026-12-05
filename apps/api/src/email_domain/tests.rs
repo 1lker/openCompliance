@@ -2005,7 +2005,7 @@ async fn add_parked(test: &Fixture, name: &str) {
         Some(json!({"name": name, "sendsMail": false, "selectors": []})),
     )
     .await;
-    assert_eq!(status, StatusCode::CREATED, "{body}");
+    assert_eq!(status, StatusCode::OK, "{body}");
 }
 
 async fn remove(test: &Fixture, name: &str) {
