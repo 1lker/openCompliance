@@ -115,9 +115,12 @@ export const connections = {
       },
       nextRunAt: "2026-12-05T06:00:00Z",
       results: [{
-        ruleId: "azure-defender-plans-enabled", title: "Defender plans are on", subscriptionId: "11111111-2222-3333-4444-555555555555",
-        result: "passed", coverage: "complete", coverageReasons: [], checkedAt: "2026-12-04T06:00:00Z",
-        checkId: "check-azure-defender-plans-enabled",
+        subscriptionId: "11111111-2222-3333-4444-555555555555", subscriptionName: "Northwind production",
+        tests: [{
+          ruleId: "azure-defender-plans-enabled", title: "Defender plans are on",
+          result: "passed", coverage: "complete", coverageReasons: [], checkedAt: "2026-12-04T06:00:00Z",
+          checkId: "check-azure-defender-plans-enabled",
+        }],
       }],
     },
   },
