@@ -292,30 +292,74 @@
 }
 
 /*
- * DESIGN.md "Marks": the owner's file or our own tile before a name, at the icon's md or lg step. A tile is a muted
- * fill with no border, so it never adds a frame inside a Panel. A file is drawn as the owner made it; an owner's
- * black and white versions are both in the page and the appearance shows one.
+ * DESIGN.md "Marks": the owner's file or our own tile before a name, at the icon's md or lg step. A tile is a gray
+ * fill with no border, so it never adds a frame inside a Panel. A connector's mark is a square slot of the step,
+ * so every connector name in a list starts at the same place: a tile fills it, and a file sits centred inside it
+ * one token step smaller. A file is drawn as the owner made it; an owner's black and white versions are both in
+ * the page and the appearance shows one.
+ *
+ * The mark is level with the first line of its name, so a name that wraps continues beside it. The mark and the
+ * name share their first baseline. A mark has no text of its own, so it carries a strut: an empty line of the
+ * name's type, centred in the mark, whose baseline lies where the name's baseline lies in its own line. The
+ * middle of the mark then lies on the middle of the name's first line, whatever wraps the name (a link's touch
+ * target, a heading's line, a cell). A body name is in the type the mark inherits; a title is in a heading's
+ * type, which the mark takes from the heading it holds. The strut takes no width.
  */
 .oc-mark {
   min-inline-size: 0;
 }
 
+.oc-mark[data-size="lg"] {
+  font-size: var(--text-heading-2-size);
+  line-height: var(--text-heading-2-leading);
+}
+
+.oc-mark[data-size="lg"]:has(h1) {
+  font-size: var(--text-heading-1-size);
+  line-height: var(--text-heading-1-leading);
+}
+
 /*
  * The name fills the line beside the mark and wraps between its words; it moves under the mark only when one word
- * would not fit beside it. A table cell lets its text break anywhere, which would let a name shrink to one letter
- * a line beside the mark, so the name takes the normal word breaking back.
+ * would not fit beside it. A flex item's automatic minimum size is its longest word, and the maximum size clamps
+ * that to the line, so a word wider than the whole line breaks inside the line instead of past it. A table cell lets
+ * its text break anywhere, which would let a name shrink to one letter a line beside the mark, so the name takes the
+ * normal word breaking back.
+ *
+ * A title is the exception: the boxes around it take their minimum size from its longest word, and a percentage
+ * maximum does not reach them, so a word wider than the page would still push the page sideways. A title's name
+ * may break anywhere, which only ever happens to a word wider than the room beside the mark.
  */
 .oc-mark-name {
+  align-self: baseline;
   flex: 1 1 0;
-  min-inline-size: min-content;
+  max-inline-size: 100%;
   overflow-wrap: break-word;
   word-break: normal;
 }
 
+.oc-mark[data-size="lg"] .oc-mark-name,
+.oc-mark[data-size="lg"] .oc-mark-name * {
+  overflow-wrap: anywhere;
+}
+
 .oc-mark-tile,
+.oc-mark-slot,
 .oc-mark-image {
   box-sizing: border-box;
   flex: none;
+}
+
+.oc-mark-tile,
+.oc-mark-slot {
+  align-self: baseline;
+}
+
+.oc-mark-tile::before,
+.oc-mark-slot::before {
+  content: "\200b";
+  content: "\200b" / "";
+  inline-size: 0;
 }
 
 .oc-mark-md {
@@ -340,7 +384,7 @@
   justify-content: center;
   padding-inline: var(--spacing-1-5);
   border-radius: var(--radius-inner);
-  background-color: var(--color-background-muted);
+  background-color: var(--color-background-gray);
   white-space: nowrap;
 }
 
@@ -348,9 +392,28 @@
   padding-inline: 0;
 }
 
+.oc-mark-slot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
 .oc-mark-image {
   display: block;
   inline-size: auto;
+}
+
+.oc-mark-slot .oc-mark-image {
+  max-inline-size: 100%;
+  object-fit: contain;
+}
+
+.oc-mark-slot.oc-mark-md .oc-mark-image {
+  block-size: var(--spacing-4);
+}
+
+.oc-mark-slot.oc-mark-lg .oc-mark-image {
+  block-size: var(--spacing-5);
 }
 
 .oc-mark-image[data-appearance="dark"],

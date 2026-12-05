@@ -9,6 +9,7 @@ import { FrameworkCoverage } from "../framework-packs/FrameworkCoverage";
 import { packHref } from "../framework-packs/pack-display";
 import type { PackSummary } from "../framework-packs/transport";
 import { MemberPerson } from "../people/useMemberPeople";
+import { Mark } from "../ui/marks/Mark";
 import type { PersonRecord } from "../ui/Person";
 
 /**
@@ -48,7 +49,7 @@ export function StarterReview({ created, owner, packs, onLeave, isLoading, hasFa
           </VStack>
         ) : packs.map((pack) => (
           <VStack key={pack.framework + pack.edition} gap={1}>
-            <Text weight="semibold">{pack.name}</Text>
+            <Mark kind="framework" id={pack.framework}><Text weight="semibold">{pack.name}</Text></Mark>
             <FrameworkCoverage pack={pack} />
             <Link href={packHref(pack)} hasUnderline onClick={onLeave}>See the requirements</Link>
           </VStack>

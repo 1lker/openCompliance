@@ -19,7 +19,10 @@ import { useCallback, useEffect, useRef, useState, type MouseEvent, type ReactNo
 import AboutButton from "./about/AboutButton";
 import type { WorkspaceAccess } from "./api";
 import ExampleWorkspaceTag from "./example-roles/ExampleWorkspaceTag";
+import { providerOfScreen } from "./connectors/providerDisplay";
 import { useExampleIdentity } from "./example-roles/useExampleRoster";
+import { workspaceHref } from "./routes/paths";
+import type { MarkRef } from "./ui/marks/manifest";
 import { PageHeaderActions, PageWithHeader } from "./ui/PageHeader";
 import {
   publicViewKeys,
@@ -419,6 +422,9 @@ export default function WorkspaceShell({
 
   const title = view === "github" ? "GitHub connection" : viewLabel(view, access);
 
+  const provider = providerOfScreen(workspaceHref(view));
+  const mark: MarkRef | undefined = provider ? { kind: "connector", id: provider } : undefined;
+
   return (
     <AppShell
       className="signed-workspace"
@@ -429,7 +435,7 @@ export default function WorkspaceShell({
       topNav={compactTopNav}
     >
       <VStack gap={5} className="evidence-page">
-        <PageWithHeader header={hasOwnHeader ? undefined : { title, description }}>
+        <PageWithHeader header={hasOwnHeader ? undefined : { title, mark, description }}>
           {actions && <PageHeaderActions>{actions}</PageHeaderActions>}
           {children}
         </PageWithHeader>

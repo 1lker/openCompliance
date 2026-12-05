@@ -18,29 +18,38 @@ type Provenance = {
 /** A framework's mark is always our own text tile: no framework owner grants its mark to a tool like this one. */
 export type FrameworkMark = Provenance & { decision: "monogram"; text: string };
 
+/** What a connector reads, which is the glyph of its tile: source code, a directory of accounts, a cloud, a chat workspace or mail domains. */
+export type ConnectorTile = "code" | "directory" | "cloud" | "chat" | "mail";
+
 /**
- * A connector shows the owner's file (`file`, listed in `markAssets`) or its name alone (`name-only`).
- * `researchDecision` is the research's own word for it; `nameOnlyReason` says why the name stands alone
- * where the research would allow a file.
+ * A connector shows the owner's file (`file`, listed in `markAssets`) or our own tile (`tile`), and always has
+ * the tile's glyph (`tile`) so withdrawing a file is one word. `researchDecision` is the research's own word for
+ * the owner's rules, which stays `name-only` where no file may be shown.
  */
 export type ConnectorMark = Provenance & {
-  decision: "file" | "name-only";
+  decision: "file" | "tile";
+  tile: ConnectorTile;
   researchId: string;
   researchDecision: "use-official-mark" | "use-monochrome-mark" | "name-only";
-  nameOnlyReason?: string;
 };
 
 export type MarkKind = "framework" | "connector";
 
+/** The framework or connector a heading, a title or a panel is about, by the id its manifest decision is under. */
+export type MarkRef = { kind: MarkKind; id: string };
+
 /**
  * One file in `./assets`. `theme` is the appearance it is drawn in: an owner that offers a black and a white
- * version gets one entry for each, and `any` is a file that reads on both.
+ * version gets one entry for each, and `any` is a file that reads on both. `width` and `height` are the file's own
+ * view box, so the image has its place before the file arrives and the name beside it does not move.
  */
 export type MarkAsset = Provenance & {
   file: string;
   kind: MarkKind;
   id: string;
   theme: "light" | "dark" | "any";
+  width: number;
+  height: number;
 };
 
 export const frameworkMarks: Record<string, FrameworkMark> = {
@@ -237,10 +246,10 @@ export const frameworkMarks: Record<string, FrameworkMark> = {
 
 export const connectorMarks: Record<ConnectorProvider, ConnectorMark> = {
   github: {
-    decision: "name-only",
+    decision: "file",
+    tile: "code",
     researchId: "github",
     researchDecision: "use-monochrome-mark",
-    nameOnlyReason: "GitHub's own black and white files are not in the asset set yet, so the name stands alone.",
     owner: "GitHub, Inc. (a Microsoft subsidiary)",
     sourceUrl: "https://brand.github.com/foundations/logo",
     guidelinesUrl: "https://brand.github.com/foundations/logo",
@@ -248,7 +257,8 @@ export const connectorMarks: Record<ConnectorProvider, ConnectorMark> = {
     checkedOn: "2026-12-04",
   },
   google_workspace: {
-    decision: "name-only",
+    decision: "tile",
+    tile: "directory",
     researchId: "google-workspace",
     researchDecision: "name-only",
     owner: "Google LLC",
@@ -258,7 +268,8 @@ export const connectorMarks: Record<ConnectorProvider, ConnectorMark> = {
     checkedOn: "2026-12-04",
   },
   google_cloud: {
-    decision: "name-only",
+    decision: "tile",
+    tile: "cloud",
     researchId: "google-cloud",
     researchDecision: "name-only",
     owner: "Google LLC",
@@ -268,7 +279,8 @@ export const connectorMarks: Record<ConnectorProvider, ConnectorMark> = {
     checkedOn: "2026-12-04",
   },
   slack: {
-    decision: "name-only",
+    decision: "tile",
+    tile: "chat",
     researchId: "slack",
     researchDecision: "name-only",
     owner: "Slack Technologies, LLC (a Salesforce company)",
@@ -278,7 +290,8 @@ export const connectorMarks: Record<ConnectorProvider, ConnectorMark> = {
     checkedOn: "2026-12-04",
   },
   email_domain: {
-    decision: "name-only",
+    decision: "tile",
+    tile: "mail",
     researchId: "email-domain",
     researchDecision: "name-only",
     owner: "none (no external brand)",
@@ -288,7 +301,8 @@ export const connectorMarks: Record<ConnectorProvider, ConnectorMark> = {
     checkedOn: "2026-12-04",
   },
   azure: {
-    decision: "name-only",
+    decision: "tile",
+    tile: "cloud",
     researchId: "azure",
     researchDecision: "name-only",
     owner: "Microsoft Corporation",
@@ -298,7 +312,8 @@ export const connectorMarks: Record<ConnectorProvider, ConnectorMark> = {
     checkedOn: "2026-12-04",
   },
   aws: {
-    decision: "name-only",
+    decision: "tile",
+    tile: "cloud",
     researchId: "aws",
     researchDecision: "name-only",
     owner: "Amazon Technologies, Inc. / Amazon Web Services, Inc. (Amazon.com, Inc. group)",
@@ -308,7 +323,8 @@ export const connectorMarks: Record<ConnectorProvider, ConnectorMark> = {
     checkedOn: "2026-12-04",
   },
   entra: {
-    decision: "name-only",
+    decision: "tile",
+    tile: "directory",
     researchId: "microsoft-entra-id",
     researchDecision: "name-only",
     owner: "Microsoft Corporation",
@@ -329,5 +345,34 @@ export const connectorMarks: Record<ConnectorProvider, ConnectorMark> = {
   },
 };
 
+const github = connectorMarks.github;
+
 /** The files in `./assets`, one entry each. `marks.spec.ts` fails on a file without an entry or an entry without a file. */
-export const markAssets: MarkAsset[] = [];
+export const markAssets: MarkAsset[] = [
+  {
+    file: "github-invertocat-black.svg",
+    kind: "connector",
+    id: "github",
+    theme: "light",
+    width: 98,
+    height: 96,
+    owner: github.owner,
+    sourceUrl: github.sourceUrl,
+    guidelinesUrl: github.guidelinesUrl,
+    rule: github.rule,
+    checkedOn: "2026-12-05",
+  },
+  {
+    file: "github-invertocat-white.svg",
+    kind: "connector",
+    id: "github",
+    theme: "dark",
+    width: 98,
+    height: 96,
+    owner: github.owner,
+    sourceUrl: github.sourceUrl,
+    guidelinesUrl: github.guidelinesUrl,
+    rule: github.rule,
+    checkedOn: "2026-12-05",
+  },
+];

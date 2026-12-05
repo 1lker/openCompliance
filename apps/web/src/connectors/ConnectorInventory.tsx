@@ -15,6 +15,7 @@ import type { ApiError, WorkspaceAccess } from "../api";
 import EmailDomainsCard from "../email-domains/EmailDomainsCard";
 import { views } from "../workspace-nav";
 import { WorkspacePending } from "../WorkspaceFeedback";
+import { Mark } from "../ui/marks/Mark";
 import ConnectorDrawer, { type DrawerTask } from "./ConnectorDrawer";
 import ConnectorTable, { type ConnectorAction } from "./ConnectorTable";
 import { providerDisplay } from "./providerDisplay";
@@ -43,7 +44,9 @@ type Result = { provider: ConnectorProvider; resources: ResourceCheck[] };
 function ValidationResult({ result }: { result: Result }) {
   return (
     <VStack gap={2} as="section" aria-labelledby="connector-validation">
-      <Heading level={2} id="connector-validation">{providerDisplay[result.provider].label} validation</Heading>
+      <Mark kind="connector" id={result.provider} size="lg">
+        <Heading level={2} id="connector-validation">{providerDisplay[result.provider].label} validation</Heading>
+      </Mark>
       <VStack gap={1} as="ul">
         {result.resources.map((check) => (
           <li key={check.resource}>
