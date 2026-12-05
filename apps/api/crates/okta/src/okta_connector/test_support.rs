@@ -9,9 +9,9 @@ use std::{
 };
 
 use axum::{
-    Router,
     body::Bytes,
     extract::State,
+    handler::Handler,
     http::{HeaderMap, Method, StatusCode, Uri, header},
     response::{IntoResponse, Response},
 };
@@ -77,9 +77,11 @@ impl FakeOkta {
         }));
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let origin = Url::parse(&format!("http://{}", listener.local_addr().unwrap())).unwrap();
-        let app = Router::new().fallback(handle).with_state(inner.clone());
+        let app = handle.with_state(inner.clone());
         tokio::spawn(async move {
-            axum::serve(listener, app).await.unwrap();
+            axum::serve(listener, app.into_make_service())
+                .await
+                .unwrap();
         });
         let fake = Self { inner, origin };
         fake.northwind();

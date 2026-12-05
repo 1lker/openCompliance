@@ -431,7 +431,7 @@ export default function OktaConnection({ access, onHeaderAction }: {
             {differences > 0 && (
               <Banner status="warning" role="status"
                 title={`${differences} administrator${differences === 1 ? " differs" : "s differ"} from the roster`}
-                description="The result stays insufficient evidence until each one is added to the roster, excluded or removed. Decisions apply from the next run." />
+                description="A run never passes while a difference is open. Add each one to the roster, exclude it or remove it; decisions apply from the next run." />
             )}
             {assessment && assessment.accounts.length > 0 && (
               <AccountsTable accounts={assessment.accounts} roster={connection.roster} busy={deciding}

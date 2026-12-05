@@ -208,6 +208,7 @@ fn provider(value: &str) -> Result<Provider, ApiFailure> {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn bootstrap_for(
     database: &mut PgConnection,
     state: &AppState,
@@ -436,6 +437,7 @@ fn unreadable(error: ReferenceError) -> ApiFailure {
         (status = 409, description = "The connector is disconnected or its scope is set by the deployment", body = ApiError)
     )
 )]
+#[allow(clippy::too_many_arguments)]
 pub async fn change_scope(
     State(state): State<AppState>,
     google: GoogleConfig,
@@ -529,6 +531,7 @@ pub async fn change_scope(
         (status = 422, description = "The reference cannot be read or its credential does not reach every selected resource", body = ApiError)
     )
 )]
+#[allow(clippy::too_many_arguments)]
 pub async fn rotate_secret_reference(
     State(state): State<AppState>,
     google: GoogleConfig,
@@ -637,6 +640,7 @@ pub async fn rotate_secret_reference(
     }))
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn set_connected(
     state: AppState,
     google: GoogleConfig,
