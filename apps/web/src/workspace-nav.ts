@@ -33,7 +33,6 @@ export const views = {
   "assigned-policies": { label: "Assigned policies", href: workspaceHref("assigned-policies") },
   members: { label: "Members", href: workspaceHref("members") },
   activity: { label: "Activity", href: workspaceHref("activity") },
-  roadmap: { label: "Roadmap", href: workspaceHref("roadmap") },
   frameworks: { label: "Frameworks", href: workspaceHref("frameworks") },
   "setup-check": { label: "Setup check", href: workspaceHref("setup-check") },
   connectors: { label: "Connectors", href: workspaceHref("connectors") },
@@ -77,7 +76,6 @@ export const viewIcons: Record<View, NavIcon> = {
   findings: "search",
   members: MembersIcon,
   activity: "clock",
-  roadmap: "calendar",
   frameworks: FrameworksIcon,
   "setup-check": SetupCheckIcon,
   connectors: ConnectorsIcon,
@@ -86,7 +84,7 @@ export const viewIcons: Record<View, NavIcon> = {
   "connector-coverage": ConnectorCoverageIcon,
 };
 
-export const publicViewKeys: readonly ViewKey[] = ["overview", "evidence", "roadmap"];
+export const publicViewKeys: readonly ViewKey[] = ["overview", "evidence"];
 
 export const roleViewKeys: Record<WorkspaceAccess["role"], readonly ViewKey[]> = {
   operator: [
@@ -109,7 +107,6 @@ export const roleViewKeys: Record<WorkspaceAccess["role"], readonly ViewKey[]> =
     "policies",
     "members",
     "activity",
-    "roadmap",
     "frameworks",
     "notifications",
     "setup-check",
@@ -117,8 +114,8 @@ export const roleViewKeys: Record<WorkspaceAccess["role"], readonly ViewKey[]> =
     "connector-coverage",
     "tests",
   ],
-  reviewer: ["my-work", "overview", "evidence", "engagements", "vendors", "roadmap", "tests"],
-  tester: ["my-work", "findings", "roadmap"],
+  reviewer: ["my-work", "overview", "evidence", "engagements", "vendors", "tests"],
+  tester: ["my-work", "findings"],
   participant: [],
 };
 
@@ -154,7 +151,7 @@ export const workflowNavGroups: readonly {
   {
     id: "audits",
     title: "Audits & review",
-    items: ["engagements", "findings", "members", "activity", "roadmap", "notifications", "setup-check"],
+    items: ["engagements", "findings", "members", "activity", "notifications", "setup-check"],
   },
 ];
 

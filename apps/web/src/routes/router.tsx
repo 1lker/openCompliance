@@ -145,12 +145,6 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     validateSearch: searchParams(),
     ...screenOptions("activity", () => import("./screens/ActivityScreen")),
   });
-  const roadmapRoute = createRoute({
-    getParentRoute: () => rootRoute,
-    path: viewPaths.roadmap,
-    validateSearch: searchParams(),
-    ...screenOptions("roadmap", () => import("./screens/RoadmapScreen")),
-  });
   const githubRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths.github,
@@ -264,7 +258,6 @@ export function createWorkspaceRouter(layout: RouteComponent) {
       assignedPoliciesRoute,
       membersRoute,
       activityRoute,
-      roadmapRoute,
       githubRoute,
       myWorkRoute,
       vendorsRoute,
