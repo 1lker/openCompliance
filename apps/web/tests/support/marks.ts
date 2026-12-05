@@ -111,7 +111,8 @@ export async function expectConnectorSlotsAligned(names: Locator[], step: MarkSt
     const box = slot?.getBoundingClientRect();
     return { start: element.getBoundingClientRect().x, slot: box ? { width: box.width, height: box.height } : null };
   })));
-  for (const row of rows) expect(row.start).toBeCloseTo(rows[0].start, 0);
+  const starts = rows.map((row) => row.start);
+  for (const start of starts) expect(start).toBeCloseTo(starts[0] ?? -1, 0);
   const size = await tokenHeight(names[0].page(), stepTokens[step]);
   for (const row of rows) {
     expect(row.slot).not.toBeNull();

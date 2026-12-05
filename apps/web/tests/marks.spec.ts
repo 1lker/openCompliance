@@ -163,51 +163,61 @@ test("a long name beside a mark in a narrow column wraps between its words, neve
   }
 });
 
-/** The connectors the release supports, as an operator reads them in a list. */
-const connectorLabels = [
-  ["github", "GitHub"], ["google_workspace", "Google Workspace"], ["google_cloud", "Google Cloud"], ["slack", "Slack"],
-  ["email_domain", "Email domains"], ["azure", "Azure"], ["aws", "AWS"],
+/**
+ * The connectors the release supports, as an operator reads them in a list, with the form of mark each draws
+ * and what its tile says it reads. The Connectors table lists only those with an inventory; connector coverage
+ * lists all seven.
+ */
+const connectorRows = [
+  { provider: "github", label: "GitHub", form: "file", reads: "code", inventory: true },
+  { provider: "google_workspace", label: "Google Workspace", form: "tile", reads: "directory", inventory: true },
+  { provider: "google_cloud", label: "Google Cloud", form: "tile", reads: "cloud", inventory: false },
+  { provider: "slack", label: "Slack", form: "tile", reads: "chat", inventory: false },
+  { provider: "email_domain", label: "Email domains", form: "tile", reads: "mail", inventory: false },
+  { provider: "azure", label: "Azure", form: "tile", reads: "cloud", inventory: true },
+  { provider: "aws", label: "AWS", form: "tile", reads: "cloud", inventory: true },
 ] as const;
 
-/** GitHub's own file, and for every other connector our tile with the glyph of what it reads. */
-const connectorForms = ["file", "tile", "tile", "tile", "tile", "tile", "tile"] as const;
+type ConnectorRow = (typeof connectorRows)[number];
 
 /**
- * The glyph each tile draws, by connector (all but GitHub): the three clouds share one, and the directory,
- * the chat and the mail are three more, so the tile says what kind of system it is and the name says which.
+ * Every row's mark is its form, and the glyphs say what each connector reads: connectors that read the same
+ * kind of thing share one, and a connector that reads another kind has another, so the name tells rows apart.
  */
-async function expectGlyphsByKind(names: Locator[]) {
-  const glyphs = await Promise.all(names.slice(1).map((name) => markOf(name).locator(".oc-mark-tile svg").innerHTML()));
-  const [directory, googleCloud, chat, mail, azure, aws] = glyphs;
-  expect(googleCloud).toBe(azure);
-  expect(googleCloud).toBe(aws);
-  expect(new Set([directory, googleCloud, chat, mail]).size).toBe(4);
+async function expectMarksByKind(rows: { row: ConnectorRow; name: Locator }[]) {
+  for (const { row, name } of rows) await expectMarked(name, row.form);
+  const tiles = rows.filter(({ row }) => row.form === "tile");
+  const glyphs = await Promise.all(tiles.map(({ name }) => markOf(name).locator(".oc-mark-tile svg").innerHTML()));
+  for (const [index, { row }] of tiles.entries()) {
+    for (const [other, { row: otherRow }] of tiles.entries()) {
+      expect(glyphs[index] === glyphs[other], `${row.label} and ${otherRow.label}`).toBe(row.reads === otherRow.reads);
+    }
+  }
 }
 
-test("in the Connectors table every name starts at one place and every mark is one square slot, GitHub's file and the other six tiles alike", async ({ page }) => {
+test("in the Connectors table every name starts at one place and every mark is one square slot, GitHub's file and the tiles alike", async ({ page }) => {
+  const listed = connectorRows.filter((row) => row.inventory);
   await mockViewSession(page);
-  await routeInventory(page, operator, () => connectorLabels.map(([provider]) => inventoryConnector(provider)));
+  await routeInventory(page, operator, () => listed.map((row) => inventoryConnector(row.provider)));
   await setAppearance(page, "light");
   await page.goto("/?view=connectors");
   const table = page.getByRole("table", { name: "Connectors" });
-  const names = connectorLabels.map(([, label]) => table.getByText(label, { exact: true }));
-  await expectConnectorSlotsAligned(names);
-  for (const [index, name] of names.entries()) await expectMarked(name, connectorForms[index]);
-  await expectGlyphsByKind(names);
+  const rows = listed.map((row) => ({ row, name: table.getByText(row.label, { exact: true }) }));
+  await expectConnectorSlotsAligned(rows.map(({ name }) => name));
+  await expectMarksByKind(rows);
 });
 
 test("in connector coverage every connector's name starts at one place, in one square slot", async ({ page }) => {
   const view = connectorCoverage();
-  const extra = connectorLabels.slice(2).map(([provider]) => ({
+  const extra = connectorRows.slice(2).map(({ provider }) => ({
     provider, state: "not_set_up" as const, lastCompleteRunAt: null, tests: [], manualWithout: [],
   }));
   await mockConnectorCoverage(page, { ...view, connectors: [...view.connectors, ...extra] });
   await open(page, "light", "/connector-coverage");
   const table = page.getByRole("table", { name: "Connectors" });
-  const names = connectorLabels.map(([, label]) => table.getByRole("link", { name: label, exact: true }));
-  await expectConnectorSlotsAligned(names);
-  for (const [index, name] of names.entries()) await expectMarked(name, connectorForms[index]);
-  await expectGlyphsByKind(names);
+  const rows = connectorRows.map((row) => ({ row, name: table.getByRole("link", { name: row.label, exact: true }) }));
+  await expectConnectorSlotsAligned(rows.map(({ name }) => name));
+  await expectMarksByKind(rows);
 });
 
 test("in the Tests list a GitHub test and another connector's test start their names at one place, in one square slot", async ({ page }) => {
@@ -215,15 +225,13 @@ test("in the Tests list a GitHub test and another connector's test start their n
   await mockTestCatalog(page);
   await setAppearance(page, "light");
   await page.goto("/?view=tests");
-  const names = [
-    page.getByRole("link", { name: "Change approval" }),
-    page.getByRole("link", { name: "Super admin 2-Step Verification" }),
-    page.getByText("github.retired-branch-protection", { exact: true }),
-  ];
-  await expectConnectorSlotsAligned(names);
-  await expectMarked(names[0], "file");
-  await expectMarked(names[1], "tile");
-  await expectMarked(names[2], "file");
+  const approval = page.getByRole("link", { name: "Change approval" });
+  const twoStep = page.getByRole("link", { name: "Super admin 2-Step Verification" });
+  const retired = page.getByText("github.retired-branch-protection", { exact: true });
+  await expectConnectorSlotsAligned([approval, twoStep, retired]);
+  await expectMarked(approval, "file");
+  await expectMarked(twoStep, "tile");
+  await expectMarked(retired, "file");
 });
 
 /** GitHub's two Invertocat files, with the SHA-256 each has in GitHub's own brand zip. */
