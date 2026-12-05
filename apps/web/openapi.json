@@ -42339,7 +42339,8 @@
           "checkId",
           "observedAt",
           "verifiedAt",
-          "verifiedBy"
+          "verifiedBy",
+          "verifiedByPerson"
         ],
         "properties": {
           "checkId": {
@@ -42358,6 +42359,10 @@
           },
           "verifiedBy": {
             "type": "string"
+          },
+          "verifiedByPerson": {
+            "$ref": "#/components/schemas/PersonRef",
+            "description": "The member `verified_by` names, by display name."
           }
         }
       },
