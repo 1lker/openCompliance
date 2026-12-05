@@ -2343,9 +2343,9 @@ test("reassigning names the current owner in the owner picker before the member 
 
   await page.goto(`/?view=evidence&check=${failedCheckId}`);
   const remediation = page.getByRole("region", { name: "Remediation", exact: true });
-  const picker = (await openOwnerChange(page, remediation)).getByRole("combobox", { name: /Remediation owner/ });
-  await expect(picker).toContainText("Priya Shah");
-  await expect(picker).not.toContainText("operator-1");
+  const owner = chosenPerson(await openOwnerChange(page, remediation), "Remediation owner");
+  await expect(owner).toHaveText("Priya Shah");
+  await expect(owner).not.toContainText("operator-1");
 });
 
 /** Where a person's text sits: every piece on the name's line, and the initials beside that line. */
