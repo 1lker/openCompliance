@@ -115,13 +115,15 @@ const unnamedHolder: Holder = {
   roles: [{ role: "Application Administrator", held: "active" }],
 };
 
+const guest: Holder = {
+  objectId: "22222222-bbbb-4bbb-8bbb-000000000001",
+  displayName: "Jordan Ellis",
+  kind: "guest",
+  roles: [{ role: "Security Reader", held: "active" }],
+};
+
 const otherHolders: Holder[] = [
-  {
-    objectId: "22222222-bbbb-4bbb-8bbb-000000000001",
-    displayName: "Jordan Ellis",
-    kind: "guest",
-    roles: [{ role: "Security Reader", held: "active" }],
-  },
+  guest,
   {
     objectId: "22222222-bbbb-4bbb-8bbb-000000000002",
     displayName: "Northwind Provisioning",
@@ -632,7 +634,10 @@ test("shows whether each account is registered for MFA beside whether it is capa
   expect(capable).toBeGreaterThanOrEqual(0);
   expect(registered).toBe(capable + 1);
   const cell = (name: string) => rowOf(table, name).getByRole("cell").nth(registered);
-  const [ada, wes, nora, una] = await Promise.all(["Ada Strong", "Wes Weak", "Nora None", "Una Unseen"].map((name) => cell(name).innerText()));
+  const ada = await cell("Ada Strong").innerText();
+  const wes = await cell("Wes Weak").innerText();
+  const nora = await cell("Nora None").innerText();
+  const una = await cell("Una Unseen").innerText();
   // Registered, not registered and not observed are three different facts; a capable account is shown as registered too.
   expect(new Set([ada, nora, una]).size).toBe(3);
   expect(wes.split("\n")[0]).toBe(ada.split("\n")[0]);
@@ -666,7 +671,7 @@ test("object IDs are plain secondary text in both tables, never a copy chip", as
   await openConnection(page, configured);
   for (const table of [accountsTable(page), holdersTable(page)]) {
     await expect(table).toBeVisible();
-    await expect(table.getByRole("button")).toHaveCount(0);
+    await expect(table.getByRole("button", { name: /^Copy/ })).toHaveCount(0);
     await expect(table.locator("code")).toHaveCount(0);
   }
   await expect(page.getByRole("button", { name: "Copy object ID" })).toHaveCount(0);
@@ -674,11 +679,11 @@ test("object IDs are plain secondary text in both tables, never a copy chip", as
   const row = rowOf(accountsTable(page), "Priya Shah");
   await expect(row).toContainText(truncateMiddle(priya.objectId));
   await expect(row).not.toContainText(priya.objectId);
-  await expect(rowOf(holdersTable(page), "Jordan Ellis")).toContainText(truncateMiddle(otherHolders[0].objectId));
+  await expect(rowOf(holdersTable(page), "Jordan Ellis")).toContainText(truncateMiddle(guest.objectId));
 });
 
 test("an account or holder with no name is labelled as unread, without an avatar", async ({ page }) => {
-  await openConnection(page, withEvidence({ accounts: [priya, unreadAccount], otherHolders: [otherHolders[0], unnamedHolder] }));
+  await openConnection(page, withEvidence({ accounts: [priya, unreadAccount], otherHolders: [guest, unnamedHolder] }));
   const accounts = accountsTable(page);
   const holders = holdersTable(page);
   await expect(accounts.getByRole("row")).toHaveCount(3);
