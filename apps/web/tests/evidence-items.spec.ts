@@ -217,6 +217,16 @@ test("the same item submitted again keeps its request ID, and a changed item get
   expect(ids).toHaveLength(3);
   expect(ids[1]).toBe(ids[0]);
   expect(ids[2]).not.toBe(ids[0]);
+
+  // Once a change went through, adding the very same item again is a new change with a new ID.
+  await section.getByRole("button", { name: "Add item" }).click();
+  await drawer.getByRole("textbox", { name: "Name" }).fill("Signed screening consent form");
+  await drawer.getByRole("textbox", { name: "Description" }).fill("The candidate's signed consent to the check.");
+  await drawer.getByRole("textbox", { name: "Provided by" }).fill("HR");
+  await submit.click();
+  await expect(drawer).toHaveCount(0);
+  expect(writes).toHaveLength(4);
+  expect(writes[3]?.body.requestId).not.toBe(ids[2]);
 });
 
 test("a retirement that fails is reported inside the confirmation, which stays open", async ({ page }) => {
