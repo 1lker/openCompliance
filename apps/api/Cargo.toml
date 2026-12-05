@@ -57,6 +57,7 @@ open-compliance-remediation.workspace = true
 open-compliance-audit.workspace = true
 open-compliance-views.workspace = true
 open-compliance-aws.workspace = true
+open-compliance-entra.workspace = true
 open-compliance-okta.workspace = true
 
 [dev-dependencies]

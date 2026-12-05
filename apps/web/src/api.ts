@@ -29,7 +29,7 @@ export class ApiError extends Error {
 }
 
 const validCheckStatuses = new Set<string>(["passed", "failed", "insufficient_evidence", "not_applicable"]);
-const validProviders = new Set<string>(["github", "google_workspace", "slack", "azure", "aws", "okta"]);
+const validProviders = new Set<string>(["github", "google_workspace", "slack", "azure", "aws", "entra", "okta"]);
 const validCoverage = new Set<string>(["complete", "partial", "unknown"]);
 const validHealth = new Set<ConnectorHealth>(["not_configured", "configured", "verified", "degraded", "revoked"]);
 const validCoverageReasons = new Set<string>([

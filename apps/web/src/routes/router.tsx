@@ -205,6 +205,12 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     validateSearch: searchParams(),
     ...screenOptions("aws", () => import("./screens/AwsScreen")),
   });
+  const entraRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.entra,
+    validateSearch: searchParams(),
+    ...screenOptions("entra", () => import("./screens/EntraScreen")),
+  });
   const oktaRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths.okta,
@@ -274,6 +280,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
       emailDomainsRoute,
       azureRoute,
       awsRoute,
+      entraRoute,
       oktaRoute,
       setupCheckRoute,
       connectorsRoute,

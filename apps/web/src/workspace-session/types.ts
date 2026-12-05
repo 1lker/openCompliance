@@ -35,6 +35,7 @@ export type WorkspaceView =
   | "email-domains"
   | "azure"
   | "aws"
+  | "entra"
   | "okta"
   | "setup-check"
   | "connectors"

@@ -38,6 +38,7 @@ const labels = new Map([
   ["access_revoked", "Access revoked"],
   ["aws_schedule_configured", "AWS schedule updated"],
   ["azure_schedule_configured", "Azure schedule updated"],
+  ["entra_schedule_configured", "Microsoft Entra ID schedule updated"],
   ["member_added", "Member added"],
   ["member_role_changed", "Member role changed"],
   [statementExported, "Statement exported"],

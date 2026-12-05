@@ -587,6 +587,7 @@ const KNOWN_FILES: [&str; 19] = [
     "crates/controls/src/control_register.rs",
     "crates/core/src/access.rs",
     "crates/email-domain/src/email_domain.rs",
+    "crates/entra/src/entra.rs",
     "crates/github-client/src/github_transport.rs",
     "crates/github/src/github_routes.rs",
     "crates/google-cloud/src/google_cloud.rs",

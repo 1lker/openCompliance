@@ -27,6 +27,7 @@ export const viewPaths = {
   "email-domains": "/email-domains",
   azure: "/azure",
   aws: "/aws",
+  entra: "/entra",
   okta: "/okta",
   "setup-check": "/setup-check",
   connectors: "/connectors",

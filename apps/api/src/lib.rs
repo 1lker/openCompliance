@@ -129,6 +129,13 @@ mod aws_connector {
     #[cfg(test)]
     mod tests;
 }
+/// `open_compliance_entra::entra`, with the Microsoft Entra ID tests that call handlers through
+/// the router's helper.
+mod entra {
+    pub(crate) use open_compliance_entra::entra::*;
+    #[cfg(test)]
+    mod tests;
+}
 /// `open_compliance_okta::okta_connector`, with the Okta tests that call handlers through the
 /// router's helper.
 mod okta_connector {
@@ -646,6 +653,9 @@ const DEFAULT_BIND: &str = "127.0.0.1:3000";
         aws_connector::routes::verify,
         aws_connector::routes::run_now,
         aws_connector::routes::configure_schedule,
+        entra::routes::read,
+        entra::routes::run_now,
+        entra::routes::configure_schedule,
         okta_connector::routes::read,
         okta_connector::routes::run_now,
         okta_connector::routes::configure_schedule,
@@ -971,6 +981,10 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
     let aws_schedule = aws
         .clone()
         .map(|config| tokio::spawn(aws_connector::schedule(state.pool.clone(), config)));
+    let entra = entra::Config::load(&state.access, state.oidc.is_some())?;
+    let entra_schedule = entra
+        .clone()
+        .map(|config| tokio::spawn(entra::schedule::run(state.pool.clone(), config)));
     let okta = okta_connector::Config::load(&state.access, state.oidc.is_some())?;
     let okta_schedule = okta
         .clone()
@@ -1023,6 +1037,9 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
     if let Some(config) = aws {
         router = router.layer(Extension(config));
     }
+    if let Some(config) = entra {
+        router = router.layer(Extension(config));
+    }
     if let Some(config) = okta {
         router = router.layer(Extension(config));
     }
@@ -1058,6 +1075,10 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
         let _ = schedule.await;
     }
     if let Some(schedule) = aws_schedule {
+        schedule.abort();
+        let _ = schedule.await;
+    }
+    if let Some(schedule) = entra_schedule {
         schedule.abort();
         let _ = schedule.await;
     }
@@ -1393,6 +1414,19 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         .route(
             "/connectors/aws/schedule",
             route_guard::post(OPERATOR, aws_connector::routes::configure_schedule),
+        )
+        .route(
+            "/connectors/entra",
+            route_guard::get(OPERATOR, entra::routes::read),
+        )
+        .route(
+            "/connectors/entra/runs",
+            route_guard::post(OPERATOR, entra::routes::run_now),
+        )
+        .route(
+            "/connectors/entra/schedule",
+            route_guard::put(OPERATOR, entra::routes::configure_schedule)
+                .layer(DefaultBodyLimit::max(1024)),
         )
         .route(
             "/connectors/okta",

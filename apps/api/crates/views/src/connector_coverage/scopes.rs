@@ -17,7 +17,7 @@ use crate::{
     google_cloud::Scope,
     google_routes, okta_connector,
     test_catalog::reads_email_domain,
-    test_catalog_routes::{AwsConfig, AzureConfig, GoogleCloudConfig, OktaConfig},
+    test_catalog_routes::{AwsConfig, AzureConfig, EntraConfig, GoogleCloudConfig, OktaConfig},
 };
 
 pub(crate) type GoogleWorkspaceConfig = Option<Extension<Arc<google_routes::Config>>>;
@@ -64,6 +64,7 @@ pub(super) struct Configured {
 impl Configured {
     /// `github` is the installation of the deployment's GitHub connection when it serves the
     /// workspace.
+    #[allow(clippy::too_many_arguments)]
     pub(super) async fn read(
         connection: &mut PgConnection,
         workspace: &str,
@@ -73,6 +74,7 @@ impl Configured {
         aws: &AwsConfig,
         okta: &OktaConfig,
         google: &GoogleWorkspaceConfig,
+        entra: &EntraConfig,
     ) -> Result<Self, sqlx::Error> {
         let (sending_domains, parked_domains) = domains(connection, workspace).await?;
         let mut listed = Vec::new();
@@ -90,6 +92,17 @@ impl Configured {
                 Listed::Only(BTreeSet::from([config.account_id().to_owned()])),
             ));
         }
+        // Microsoft Entra ID reads the deployment's tenant; with no tenant set for this
+        // workspace, no earlier tenant's result counts.
+        listed.push((
+            Provider::Entra,
+            Listed::Only(match entra {
+                Some(Extension(config)) if config.workspace == workspace => {
+                    BTreeSet::from([config.tenant_id.clone()])
+                }
+                _ => BTreeSet::new(),
+            }),
+        ));
         if let Some(config) = okta_connector::routes::configured_for(okta, workspace) {
             listed.push((
                 Provider::Okta,

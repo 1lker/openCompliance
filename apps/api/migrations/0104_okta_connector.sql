@@ -1,13 +1,13 @@
 -- Okta joins the providers a connector check, connection health and the inventory can name.
 ALTER TABLE connector_check_records DROP CONSTRAINT connector_check_records_provider_check;
 ALTER TABLE connector_check_records ADD CONSTRAINT connector_check_records_provider_check
-    CHECK (provider IN ('github', 'google_workspace', 'google_cloud', 'email_domain', 'slack', 'azure', 'aws', 'okta'));
+    CHECK (provider IN ('github', 'google_workspace', 'google_cloud', 'email_domain', 'slack', 'azure', 'aws', 'entra', 'okta'));
 ALTER TABLE connector_health_events DROP CONSTRAINT connector_health_events_provider_check;
 ALTER TABLE connector_health_events ADD CONSTRAINT connector_health_events_provider_check
-    CHECK (provider IN ('github', 'google_workspace', 'google_cloud', 'email_domain', 'slack', 'azure', 'aws', 'okta'));
+    CHECK (provider IN ('github', 'google_workspace', 'google_cloud', 'email_domain', 'slack', 'azure', 'aws', 'entra', 'okta'));
 ALTER TABLE connector_inventory DROP CONSTRAINT connector_inventory_provider_check;
 ALTER TABLE connector_inventory ADD CONSTRAINT connector_inventory_provider_check
-    CHECK (provider IN ('github', 'google_workspace', 'google_cloud', 'azure', 'aws', 'okta'));
+    CHECK (provider IN ('github', 'google_workspace', 'google_cloud', 'azure', 'aws', 'entra', 'okta'));
 
 -- The schedule of the Okta check of a workspace, as an operator saved it, and the lease of the run
 -- in progress. No scheduled run starts until an operator enables the schedule. Run now takes the
@@ -93,5 +93,6 @@ ALTER TABLE access_events ADD CHECK (kind IN (
     'google_workspace_disconnected', 'google_schedule_configured', 'google_roster_changed',
     'google_cloud_schedule_configured', 'email_domain_added', 'email_domain_removed',
     'email_domain_schedule_changed', 'audit_engagement_assurance_set', 'azure_schedule_configured',
-    'policy_control_linked', 'policy_control_unlinked', 'aws_schedule_configured', 'okta_collected',
-    'okta_roster_changed', 'okta_schedule_configured'));
+    'policy_control_linked', 'policy_control_unlinked', 'aws_schedule_configured',
+    'entra_schedule_configured', 'okta_collected', 'okta_roster_changed',
+    'okta_schedule_configured'));

@@ -614,6 +614,10 @@ fn a_catalog_that_disagrees_with_the_library_refuses_to_start_naming_the_rule_an
                 codes: vec!["eu-gdpr/2016-679 ART-99".into()],
             },
             CatalogProblem::UnknownRequirement {
+                rule: "microsoft-entra-id-admin-mfa",
+                codes: vec!["eu-gdpr/2016-679 ART-99".into()],
+            },
+            CatalogProblem::UnknownRequirement {
                 rule: "okta.admin-mfa",
                 codes: vec!["eu-gdpr/2016-679 ART-99".into()],
             },
@@ -1259,6 +1263,7 @@ async fn older_result_keeps_its_version_and_conditions_after_a_rule_version_chan
             email_domain_interval_hours: None,
             azure_interval_hours: None,
             aws_interval_hours: None,
+            entra_interval_hours: None,
             okta_interval_hours: None,
         },
         &rules,

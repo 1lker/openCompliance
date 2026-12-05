@@ -713,3 +713,68 @@ Every run also reads the subscription itself (`Microsoft.Resources/subscriptions
 3. Choose **Run now**. The run reads each subscription and records one check per test. A run cut off by a server restart shows when it started and that it stopped, and **Run again** starts a new one.
 4. Choose **Enable schedule**, keep or change the interval (1 to 168 hours; the form starts at 24) and save. Scheduled runs then follow every interval; a run that cannot read records insufficient evidence and the schedule keeps running. Only an operator turns it off (`PUT /api/connectors/azure/schedule` with `intervalHours` and `enabled`).
 5. The results appear per subscription on **Azure connection**, each test in **Test catalog** with its cadence, and the connector on **Connectors** with its health and run times. Disconnecting it there stops every new run until it is reconnected.
+
+## Microsoft Entra ID setup
+
+The Microsoft Entra ID connector reads one tenant through an app registration and records one check: **Administrator MFA**. It lists who holds a privileged directory role (active, eligible through Privileged Identity Management, or through a group), then reads for each account you select whether it is enabled, whether it is MFA capable and whether security defaults or an enabled Conditional Access policy requires MFA for it. It sends only Microsoft Graph `GET` requests and writes nothing to the tenant. Like the GitHub, Google Workspace, AWS and Azure connectors it needs [shared OIDC sign-in with MFA](../README.md#shared-sign-in-with-oidc) and is not available in the public demo: the server refuses to start without sign-in and in the public demo, and the error names a setting it cannot accept.
+
+### Create the app registration
+
+1. In the Microsoft Entra admin center, open **App registrations** and choose **New registration**. Keep **Accounts in this organizational directory only** and give it a name such as `open-compliance-read-only`. Copy the **Application (client) ID** and the **Directory (tenant) ID**.
+2. Open **API permissions**, choose **Add a permission**, **Microsoft Graph**, **Application permissions**, and add every permission in [the table below](#microsoft-entra-id-permissions). They are application permissions: no person signs in, and the app reads only what these permissions allow.
+3. Choose **Grant admin consent for** your tenant. Tenant-wide admin consent for Microsoft Graph application permissions needs a Privileged Role Administrator (a Global Administrator can also grant it). Without consent every read is refused and the result is insufficient evidence.
+4. Open **Certificates & secrets** and create a client secret, or upload a certificate. Write a secret to a file on the server that only the app user can read (mode `0600`), or give the server a PEM file that holds the certificate and its RSA private key. The certificate must be RSA: Microsoft signs a certificate sign-in with `PS256`, an RSA signature ([certificate credentials](https://learn.microsoft.com/en-us/entra/identity-platform/certificate-credentials)). With a key of another type, such as an elliptic curve key, no run can sign in, and the screen says the key is not an RSA key. The secret value is shown once; copy it before leaving the page, and create a new one before it expires.
+5. Find the object ID of each account to check: **Users**, open the account, copy **Object ID**. List every account the check should cover, for example each administrator. An account you do not list is never evaluated; it appears under **Other role holders, not evaluated** when it holds a role.
+
+[Register an application](https://learn.microsoft.com/en-us/entra/identity-platform/quickstart-register-app) · [Grant tenant-wide admin consent](https://learn.microsoft.com/en-us/entra/identity/enterprise-apps/grant-admin-consent) · [Certificate credentials](https://learn.microsoft.com/en-us/entra/identity-platform/certificate-credentials)
+
+### Microsoft Entra ID settings
+
+| Setting | Value |
+| --- | --- |
+| `OPEN_COMPLIANCE_ENTRA_WORKSPACE` | The workspace the check is recorded in |
+| `OPEN_COMPLIANCE_ENTRA_TENANT_ID` | The directory (tenant) ID, a GUID |
+| `OPEN_COMPLIANCE_ENTRA_CLIENT_ID` | The app registration's application (client) ID, a GUID |
+| `OPEN_COMPLIANCE_ENTRA_CLIENT_SECRET_FILE` or `OPEN_COMPLIANCE_ENTRA_CLIENT_CERTIFICATE_FILE` | Exactly one: a server-side file holding the client secret, or a PEM file with the RSA certificate and its private key. The file is read when a token is needed and is never stored or logged |
+| `OPEN_COMPLIANCE_ENTRA_ACCOUNTS` | Comma-separated object IDs of the selected accounts, at least one |
+
+Each run asks the tenant's token endpoint for a short-lived Microsoft Graph token (`https://graph.microsoft.com/.default`) with the client credentials grant; a certificate signs a client assertion. Tokens stay in memory for that run. The secret, the certificate and the token never reach the browser, the logs, the checks or the receipts. Recreate the application service after changing a setting.
+
+### Microsoft Entra ID permissions
+
+Every permission is an application permission on Microsoft Graph. Some of the facts they unlock need a licence on the tenant.
+
+| Permission | Fact it unlocks | Licence it needs |
+| --- | --- | --- |
+| `RoleManagement.Read.Directory` | Active directory role assignments and role names | None |
+| `RoleEligibilitySchedule.Read.Directory` | Eligible role assignments through Privileged Identity Management | Microsoft Entra ID P2 or Microsoft Entra ID Governance |
+| `GroupMember.ReadBasic.All` | Members of groups that hold a role | None |
+| `User.Read.All` | Whether each account is enabled and whether it is a guest | None |
+| `AuditLog.Read.All` | Registration details: MFA capable, MFA registered and the methods registered | Microsoft Entra ID P1 or P2 |
+| `Policy.Read.All` | Security defaults and Conditional Access policies, which say whether MFA is enforced | Microsoft Entra ID P1 for Conditional Access |
+
+Microsoft documents a 403 as a missing permission or a missing licence ([Microsoft Graph error responses](https://learn.microsoft.com/en-us/graph/errors)), and the answer does not say which. A refused read therefore names both: the screen says the fact was not observed, which permission unlocks it and which licence it needs. It is never a failure. The permissions are the screen's **Permissions** list, shown also before the connector is set up.
+
+### What the check decides
+
+An account passes when it is enabled, holds a directory role, **is MFA capable** (`isMfaCapable`) and MFA is enforced for it. Being registered for MFA (`isMfaRegistered`) is weaker: a registered account that is not capable fails, and the screen shows it as `Registered, not capable`. **MFA registered** is the line under **MFA capable** in the same column, with the methods Microsoft lists for the account when it has registered any, and left out where MFA capable already says it (`Not registered`, `Not observed`); on a narrow screen it is its own fact. MFA capable and MFA enforced are separate columns and separate counts, each as `satisfied of total` accounts, never a percentage.
+
+- **Enforced** means security defaults are on, or an enabled Conditional Access policy requires MFA for the account on all cloud apps: the `mfa` control, or an authentication strength that satisfies MFA. Under `OR`, a policy whose other controls (terms of use, a compliant device and the like) are not MFA does not require it; a custom control, an authentication strength that does not say it satisfies MFA, or several controls with neither `AND` nor `OR` leave it open. A policy that targets groups or narrows sign-ins by location, platform, device, authentication flow, application filter, risk, insider risk or client app leaves enforcement `Not determined` for the account, never enforced.
+- **Eligible roles** count as held for the roster and for MFA capability: the account can become an administrator. Conditional Access applies to a role only while it is active, so a policy that targets roles covers an account only through an active assignment, directly or through a group. An account that is only eligible, and that no policy for its user, a group or all users covers, reads `Not determined`.
+- **Scoped roles**, assigned to an administrative unit or to one directory object such as an app registration rather than to the whole tenant (`directoryScopeId` other than `/`), count as held for the roster and for MFA capability: the account administers part of the directory. Its row and the receipt name the scope. Conditional Access does not apply a role condition to a scoped assignment ([Microsoft: users and groups in Conditional Access](https://learn.microsoft.com/en-us/entra/identity/conditional-access/concept-conditional-access-users-groups)), so a policy that targets roles covers an account only through a tenant-wide role, and a scoped administrator is judged by the policies for its user, its groups and all users, like any other.
+- **Disabled accounts** are listed and excluded, as are selected accounts that hold no role. An excluded account is not counted in either total.
+- **Guests, service principals and accounts you did not select** that hold a role, directly or through a group, are listed apart under **Other role holders, not evaluated**, even when a guest or service principal is named in `OPEN_COMPLIANCE_ENTRA_ACCOUNTS`. The result does not depend on them.
+- **Missing enforcement data is insufficient evidence**, as is a role listing, group, account or registration read that could not be completed, and a selection in which no account holds a role. A failure seen in the part that was read stays a failure.
+- **Registration details can lag up to 36 hours** behind a change ([Microsoft: authentication methods activity](https://learn.microsoft.com/en-us/entra/identity/authentication/howto-authentication-methods-activity)). The screen says so and shows the time each fact was read.
+
+### Runs, schedule and results
+
+Open **Microsoft Entra ID** in the evidence workspace as an operator. **Run now** starts a run; the screen shows it in progress and the result when it ends. One run reads the tenant at a time: while a run is in progress, scheduled or started with Run now, Run now says so and starts nothing. **Enable schedule** sets an interval of 1 to 168 hours; the form starts at 24, a daily check, and **Run now** checks again after a change. An operator saves the schedule on this screen, and scheduled runs start at the next poll and repeat at that interval, in UTC, until the operator turns it off. A run that cannot read records insufficient evidence and the schedule carries on. While the connector is disconnected under **Connectors**, neither Run now nor the schedule reads the tenant, and earlier results stay. Each run records a connector check with the tenant, its coverage and the outcome of each account in its observations.
+
+### Check it works
+
+1. Start from an install with [shared OIDC sign-in](../README.md#shared-sign-in-with-oidc) configured, add the settings above, start the app and sign in as an operator of the workspace. Without the settings the screen says the connector is not set up.
+2. Open **Microsoft Entra ID**. It shows the tenant, the app's client ID, whether it signs in with a secret or a certificate, and how many accounts are selected.
+3. Choose **Run now**. When the run ends, the result shows its outcome, its coverage, the time it was checked, how many accounts are MFA capable and how many have MFA enforced, and one row for each selected account with its roles, capability, enforcement and outcome. A fact Microsoft refused is named with its permission and licence.
+4. Choose **Enable schedule**, keep 24 hours or change it, and save, so the check keeps running.
+5. Find the check under **Evidence** and the test in **Tests**, with the controls and framework requirements it supports. The connector appears on **Connectors** with its health and run times; disconnecting it there stops every new run until it is reconnected.
