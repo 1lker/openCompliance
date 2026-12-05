@@ -1,0 +1,255 @@
+/**
+ * An operator's Northwind workspace with every view's data answered with a valid reply, so each view draws its loaded
+ * body (an empty register, a connection that is not set up) and not a skeleton or a failure banner. A request nothing
+ * answers is recorded, so a spec fails on a view that reads data these replies do not cover.
+ */
+import type { Page } from "@playwright/test";
+import type { Overview, WorkspaceAccess } from "../../src/api";
+import type { components } from "../../src/generated/schema";
+import { routeChecks } from "./checkRoutes";
+import { coverage } from "./connectorCoverage";
+import { disconnected, routeInventory } from "./connectorInventory";
+import { googleLatestReply, googleStatusReply } from "./google-contract";
+
+type Probe = components["schemas"]["Probe"];
+
+export const operator = { workspaceId: "northwind", memberId: "priya-shah", role: "operator" } satisfies WorkspaceAccess;
+
+const emptyGroup = { total: 0, items: [], nextCursor: null };
+
+const overview: Overview = {
+  access: operator, total: 0, passed: 0, failed: 0, insufficientEvidence: 0, tenantCount: 0, repositoryCount: 0,
+  latestCheckedAt: null, recentChecks: [],
+};
+
+const probes: Probe[] = [
+  { id: "oidc_discovery", status: "ok", code: "issuer_discovered" },
+  { id: "tls_certificate", status: "ok", code: "certificate_valid", expiresAt: "2027-03-14T09:00:00Z" },
+  { id: "github_app", status: "ok", code: "repository_visible" },
+  { id: "active_operator", status: "ok", code: "operator_present" },
+];
+
+const tiering = {
+  formatVersion: 1,
+  note: "Proposed defaults awaiting product owner approval.",
+  dataShared: { source: "GDPR Art. 28", tiers: { none: "low", internal: "medium", personal: "high", special_category: "high" } },
+  questions: [],
+  tiers: [],
+};
+
+const documentLimits = { maxBytes: 8 * 1024 * 1024, contentTypes: ["application/pdf", "text/plain"] };
+
+const notificationSettings = {
+  email: true, webhook: false, dueSoonDays: 3, digestHourUtc: 7, maxAttempts: 3, retrySeconds: 300,
+};
+
+const awsTests = [
+  { ruleId: "aws-root-mfa", title: "The root user has MFA", statement: "The root user has MFA in every selected Region.", latest: null },
+];
+
+const googleCloudTests = [
+  { ruleId: "google-cloud.bucket-not-public", title: "No Cloud Storage bucket is open to the public" },
+];
+
+const azureTests = [
+  { ruleId: "azure-defender-plans-enabled", title: "Defender plans are on" },
+];
+
+/** A reply for each state of a connection view; a spec picks one with `mockConnection`. */
+export const connections = {
+  aws: {
+    path: "**/api/connectors/aws",
+    notSetUp: {
+      access: operator, configured: false, accountId: null, roleName: null, regions: [], health: "not_configured",
+      running: false, schedule: null, latestRun: null, tests: awsTests,
+    },
+    connected: {
+      access: operator, configured: true, accountId: "111122223333", roleName: "OpenComplianceReadOnly",
+      regions: ["eu-west-1"], health: "verified", running: false, schedule: null,
+      latestRun: {
+        trigger: "manual", startedAt: "2026-12-04T08:59:30Z", finishedAt: "2026-12-04T09:00:00Z", complete: true,
+        regions: ["eu-west-1"], unreadRegions: [], failure: null,
+      },
+      tests: awsTests,
+    },
+  },
+  googleCloud: {
+    path: "**/api/connectors/google-cloud",
+    notSetUp: {
+      access: operator, configured: false, tests: googleCloudTests, scopeKind: null, scope: [], serviceAccount: null,
+      credentialSource: null, schedule: null, health: "not_configured", lastRun: null, projects: [],
+    },
+    connected: {
+      access: operator, configured: true, tests: googleCloudTests, scopeKind: "projects", scope: ["northwind-prod-421"],
+      serviceAccount: "open-compliance-reader@northwind-prod-421.iam.gserviceaccount.com",
+      credentialSource: "application_default", schedule: { enabled: true, intervalHours: 24, nextRunAt: "2026-12-05T08:59:00Z" },
+      health: "verified",
+      lastRun: { startedAt: "2026-12-04T08:59:00Z", finishedAt: "2026-12-04T09:00:00Z", complete: true, projects: 1, requested: false },
+      projects: [{
+        projectId: "northwind-prod-421", projectName: "Northwind production",
+        tests: [{
+          ruleId: "google-cloud.bucket-not-public", title: googleCloudTests[0]!.title, result: "passed", coverage: "complete",
+          coverageReasons: [], checkedAt: "2026-12-04T09:00:00Z", checkId: "gcp-bucket-4f1c2a",
+        }],
+      }],
+    },
+  },
+  azure: {
+    path: "**/api/connectors/azure",
+    connected: {
+      access: operator, configured: true, tests: azureTests, tenantId: "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+      subscriptions: ["11111111-2222-3333-4444-555555555555"], clientId: "12345678-90ab-cdef-1234-567890abcdef",
+      credentialSource: "client_secret", schedule: { enabled: true, intervalHours: 24 }, health: "verified",
+      disconnected: false,
+      lastRun: {
+        startedAt: "2026-12-04T05:59:00Z", finishedAt: "2026-12-04T06:00:00Z", complete: true, subscriptions: 1,
+        requested: false, running: false,
+      },
+      nextRunAt: "2026-12-05T06:00:00Z",
+      results: [{
+        ruleId: "azure-defender-plans-enabled", title: "Defender plans are on", subscriptionId: "11111111-2222-3333-4444-555555555555",
+        result: "passed", coverage: "complete", coverageReasons: [], checkedAt: "2026-12-04T06:00:00Z",
+        checkId: "check-azure-defender-plans-enabled",
+      }],
+    },
+  },
+  slack: {
+    path: "**/api/connectors/slack",
+    notConnected: {
+      configured: true, installMethod: "oauth", requiredScopes: ["users:read"], connection: null, latestRun: null,
+      health: "not_configured", enterpriseInstallOffered: false,
+    },
+    connected: {
+      configured: true, installMethod: "oauth", requiredScopes: ["users:read"], health: "verified",
+      enterpriseInstallOffered: false,
+      connection: {
+        teamId: "T0NORTHWIND", teamName: "Northwind", plan: "not_enterprise", grantedScopes: ["users:read"],
+        missingScopes: [], enterpriseInstall: false, enterpriseScopeMissing: false, ssoEnforcesMfa: false,
+        intervalHours: 24, maxOwnersAndAdmins: 3, nextRunAt: "2026-12-05T09:00:00Z", connectedAt: "2026-12-04T09:00:00Z",
+        connectedBy: { id: "priya-shah", displayName: "Priya Shah", active: true },
+      },
+      latestRun: {
+        trigger: "scheduled", finishedAt: "2026-12-04T09:00:00Z", complete: true,
+        checks: [{
+          ruleId: "slack.admins-2fa-or-sso", checkId: "slack-admins-2fa-1", outcome: "passed",
+          description: "Two-factor authentication for 3 active owners and admins in Slack Northwind.",
+        }],
+      },
+    },
+  },
+  github: {
+    path: "**/api/connectors/github",
+    notSetUp: { workspaceId: operator.workspaceId, memberId: operator.memberId, configured: false },
+  },
+} as const;
+
+const emailDomain = {
+  name: "northwind.example", sendsMail: true, selectors: ["google"], dnssec: "not_signed",
+  lastCheckedAt: "2026-12-04T09:00:00Z", addedAt: "2026-12-03T10:00:00Z", results: [],
+};
+
+export const emailDomains = {
+  empty: { access: operator, resolver: "the system resolver", domains: [], schedule: null, running: false, lastRun: null },
+  listed: {
+    access: operator, resolver: "the system resolver", domains: [emailDomain],
+    schedule: { intervalHours: 24, nextRunAt: "2026-12-05T10:00:00Z" }, running: false,
+    lastRun: { finishedAt: "2026-12-04T09:00:00Z", complete: true },
+  },
+};
+
+/** Google Workspace as the status endpoint and the latest-run endpoint report it, in the two states a connection has. */
+export const googleWorkspace = {
+  notConnected: {
+    status: googleStatusReply({ health: "not_configured" }),
+    latest: googleLatestReply(null, "not_configured"),
+  },
+  connected: {
+    status: googleStatusReply({
+      health: "verified",
+      grant: {
+        consentedAt: "2026-12-03T09:00:00Z",
+        consentedBy: { id: "priya-shah", displayName: "Priya Shah", active: true },
+        grantedScopes: googleStatusReply().requestedScopes,
+      },
+    }),
+    latest: googleLatestReply(null, "verified"),
+  },
+};
+
+/** What a spec asks the mocks to answer differently from a workspace with nothing set up yet. */
+export type WorkspaceOptions = {
+  /** Whether the server has private document storage. */
+  documentStorage?: boolean;
+};
+
+/**
+ * Answers every request the operator's views make. Returns the requests nothing answered: each got a 503, so a view
+ * that shows a skeleton or an error banner is a spec that has not mocked what the view reads.
+ */
+export async function mockOperatorWorkspace(page: Page, { documentStorage = true }: WorkspaceOptions = {}) {
+  const unanswered: string[] = [];
+  await page.route("**/api/**", (route) => {
+    const url = new URL(route.request().url());
+    unanswered.push(`${route.request().method()} ${url.pathname}`);
+    return route.fulfill({ status: 503, json: { error: "unavailable" } });
+  });
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+  await page.route("**/api/session", (route) => route.fulfill({ json: operator }));
+  // A workspace that is not an example has no roster.
+  await page.route("**/api/example/roster", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
+  await page.route(/\/api\/overview(?:\?|$)/, (route) => route.fulfill({ json: overview }));
+  await routeChecks(page, (route) => route.fulfill({ json: { access: operator, checks: [] } }));
+  await page.route(/\/api\/my-work(?:\?|$)/, (route) => route.fulfill({ json: {
+    access: operator, asOf: "2026-12-03T09:00:00Z", dueSoonDays: 7,
+    groups: { overdue: emptyGroup, dueSoon: emptyGroup, upcoming: emptyGroup, waiting: emptyGroup, noDate: emptyGroup },
+  } }));
+  const pages: [RegExp, Record<string, unknown>][] = [
+    [/\/api\/controls(?:\?|$)/, { controls: [], nextBefore: null }],
+    [/\/api\/program\/risks(?:\?|$)/, { risks: [], nextBefore: null }],
+    [/\/api\/program\/scope(?:\?|$)/, { entries: [], nextBefore: null }],
+    [/\/api\/program\/applicability-statements(?:\?|$)/, { statements: [], nextBefore: null }],
+    [/\/api\/program\/policies(?:\?|$)/, { policies: [], nextBefore: null }],
+    [/\/api\/program\/policies\/required(?:\?|$)/, { required: [], notAdopted: [], nextAfter: null }],
+    [/\/api\/external-findings(?:\?|$)/, { findings: [], nextAfter: null }],
+    [/\/api\/audit-engagements(?:\?|$)/, { engagements: [], nextAfter: null }],
+    [/\/api\/members(?:\?|$)/, { signInMethod: "accessCode", members: [], nextAfter: null }],
+    [/\/api\/framework-packs(?:\?|$)/, { packs: [] }],
+    [/\/api\/workspace\/activity(?:\?|$)/, { events: [], nextBefore: null }],
+    [/\/api\/test-catalog(?:\?|$)/, { entries: [], unknown: [] }],
+    [/\/api\/handoff-signing-keys(?:\?|$)/, { configured: true, keys: [], nextAfter: null }],
+    [/\/api\/vendors(?:\?|$)/, { tiering, vendors: [], total: 0, nextBefore: null }],
+    [/\/api\/documents(?:\?|$)/, { limits: documentStorage ? documentLimits : null, documents: [], total: 0, nextBefore: null }],
+    [/\/api\/notifications(?:\?|$)/, { settings: notificationSettings, channels: [], deliveries: [], nextAfter: null }],
+  ];
+  for (const [path, body] of pages) await page.route(path, (route) => route.fulfill({ json: { access: operator, ...body } }));
+  await page.route(/\/api\/workspace\/setup-check(?:\?|$)/, (route) => route.fulfill({ json: {
+    access: operator, checkedAt: "2026-12-03T09:30:00Z", ready: true, probes, nextStep: "open_github_connection",
+  } }));
+  await page.route(/\/api\/connector-coverage(?:\?|$)/, (route) => route.fulfill({ json: coverage() }));
+  // Home reads the operator's queue and the GitHub connection beside the overview.
+  await page.route(/\/api\/workspace\/readiness\/evidence-requests(?:\?|$)/, (route) => route.fulfill({ json: {
+    access: operator, scope: "mine", asOf: "2026-12-03", totalOverdue: 0, requests: [], nextAfter: null,
+  } }));
+  await page.route("**/api/connectors/github/coverage", (route) => route.fulfill({ json: {
+    workspaceId: operator.workspaceId, memberId: operator.memberId, configured: false, repository: null,
+    scopeStatus: "not_configured", lastVerifiedAt: null, asOf: "2026-12-03T09:00:00Z", coverage: null, cadence: null,
+    freshness: "unknown",
+  } }));
+  await page.route(/\/api\/connectors\/github\/schedule(?:\?|$)/, (route) => route.fulfill({ json: {
+    workspaceId: operator.workspaceId, memberId: operator.memberId, configured: false, requiresScopeRefresh: false,
+    schedule: null, runs: [], nextBefore: null,
+  } }));
+  await page.route(/\/api\/remediations\/github(?:\?|$)/, (route) => route.fulfill({ json: {
+    workspaceId: operator.workspaceId, memberId: operator.memberId, tasks: [], nextBefore: null,
+  } }));
+  await routeInventory(page, operator, () => [disconnected("github")]);
+  await page.route(connections.github.path, (route) => route.fulfill({ json: connections.github.notSetUp }));
+  await page.route(connections.aws.path, (route) => route.fulfill({ json: connections.aws.notSetUp }));
+  await page.route(connections.googleCloud.path, (route) => route.fulfill({ json: connections.googleCloud.notSetUp }));
+  await page.route(connections.azure.path, (route) => route.fulfill({ json: { ...connections.azure.connected, configured: false, health: "not_configured", subscriptions: [], tenantId: null, clientId: null, credentialSource: null, schedule: null, lastRun: null, nextRunAt: null, results: [] } }));
+  await page.route(connections.slack.path, (route) => route.fulfill({ json: connections.slack.notConnected }));
+  await page.route(/\/api\/email-domains(?:\?|$)/, (route) => route.fulfill({ json: emailDomains.empty }));
+  await page.route("**/api/connectors/google-workspace/status", (route) => route.fulfill({ json: googleWorkspace.notConnected.status }));
+  await page.route("**/api/connectors/google-workspace/latest", (route) => route.fulfill({ json: googleWorkspace.notConnected.latest }));
+  return { unanswered };
+}
