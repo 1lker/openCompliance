@@ -3,7 +3,7 @@ import type { WorkspaceAccess } from "../src/api";
 import type { SlackConnection } from "../src/slack-connection/transport";
 import { routeChecks } from "./support/checkRoutes";
 import { expectNotSetUp } from "./support/notSetUp";
-import { expectOneToastOnly, notifications } from "./support/toast";
+import { dismissToasts, expectOneToastOnly, notifications } from "./support/toast";
 
 const operatorAccess: WorkspaceAccess = { workspaceId: "northwind", memberId: "priya-shah", role: "operator" };
 const reviewerAccess: WorkspaceAccess = { workspaceId: "northwind", memberId: "marcus-lee", role: "reviewer" };
@@ -187,6 +187,35 @@ test.describe("Slack connection", () => {
     await page.waitForTimeout(500);
     await expect(notifications(page).getByRole("button", { name: "Dismiss notification" })).toHaveCount(1);
     await expect(page.getByRole("button", { name: "Connect Slack" })).toBeVisible();
+  });
+
+  test("a refusal of the install's completion comes back to this screen and says why", async ({ page }) => {
+    await open(page, operatorAccess, () => notConnected);
+    const toastAt = async (path: string) => {
+      await page.goto(path);
+      await expect(page).toHaveURL(/\/slack$/);
+      await expectOneToastOnly(page);
+      const text = (await notifications(page).innerText()).trim();
+      await dismissToasts(page);
+      return text;
+    };
+    const unnamed = await toastAt("/slack?slackError=unnamed_reason");
+    const reasons = ["slack_session_ended", "slack_role_not_allowed", "slack_origin_refused"];
+    const said = new Set<string>();
+    for (const reason of reasons) {
+      const text = await toastAt(`/slack?slackError=${reason}`);
+      // Each refusal names its own reason, in words: never the generic answer, the code or a status.
+      expect(text).not.toBe(unnamed);
+      expect(text).not.toContain(reason);
+      expect(text).not.toMatch(/\b[1-5]\d\d\b/);
+      said.add(text);
+    }
+    expect(said.size).toBe(reasons.length);
+  });
+
+  test("a member refused for their role lands on the view their role has", async ({ page }) => {
+    await open(page, reviewerAccess, () => connected, "/slack?slackError=slack_role_not_allowed");
+    await expect(page.getByRole("heading", { name: "View unavailable" })).toBeVisible();
   });
 
   test("a run that fails in place reports one error toast and no page banner", async ({ page }) => {
