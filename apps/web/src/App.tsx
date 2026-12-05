@@ -98,12 +98,12 @@ function WorkspaceApp({
   const [awsHeaderAction, setAwsHeaderAction] = useState<ReactNode>(null);
 
   const setupCheck = useSetupCheck(
-    view === "setup-check" && access?.role === "operator" ? access : undefined,
+    view === "setup-check" && access?.role === "operator" && !roleRestricted ? access : undefined,
     sessionKey,
     onAccessChange,
   );
   const notifications = useNotifications(
-    view === "notifications" && access?.role === "operator" ? access : undefined,
+    view === "notifications" && access?.role === "operator" && !roleRestricted ? access : undefined,
     sessionKey,
     onAccessChange,
   );
@@ -260,9 +260,10 @@ function WorkspaceApp({
           <NotificationsAction controller={notifications} />
         ) : access?.role === "operator" && view === "setup-check" && !verifyingNavigation && !roleRestricted ? (
           <SetupCheckAction state={setupCheck.state} onRerun={setupCheck.rerun} />
-        ) : evidenceDocuments && access?.role === "operator" && !hideProtectedContent ? (
+        ) : evidenceDocuments && access?.role === "operator" && !roleRestricted && !hideProtectedContent ? (
           <UploadDocumentAction />
-        ) : view === "evidence" && documentsAvailable && !focusedException && !selected && state.kind !== "loading" && !hideProtectedContent ? (
+        ) : view === "evidence" && documentsAvailable && !roleRestricted && !focusedException && !selected && state.kind !== "loading"
+          && !hideProtectedContent ? (
           <UploadDocumentAction onOpenDocuments={() => onNavigateSearch(documentsSearch)} />
         ) : access && view === "evidence" && !focusedException && !evidenceDocuments && selected && !hideProtectedContent && access.role !== "tester" ? (
           <EvidenceExportAction
@@ -272,7 +273,7 @@ function WorkspaceApp({
             bundleAvailable={selected.bundleAvailable === true}
             onEnd={endSession}
           />
-        ) : access?.role === "operator" && view === "frameworks" && !verifyingNavigation && !hideProtectedContent
+        ) : access?.role === "operator" && view === "frameworks" && !roleRestricted && !verifyingNavigation && !hideProtectedContent
           ? frameworkHeaderAction(search, { access, onNavigateSearch, onAccessChange, onAddStarter: () => setStarterRequest((count) => count + 1) })
           : undefined}
       >
