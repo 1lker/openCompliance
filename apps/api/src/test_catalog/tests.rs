@@ -602,6 +602,10 @@ fn a_catalog_that_disagrees_with_the_library_refuses_to_start_naming_the_rule_an
                 rule: "slack.admins-2fa-or-sso",
                 codes: vec!["eu-gdpr/2016-679 ART-99".into()],
             },
+            CatalogProblem::UnknownRequirement {
+                rule: "aws-root-mfa",
+                codes: vec!["eu-gdpr/2016-679 ART-99".into()],
+            },
         ])
     );
 
