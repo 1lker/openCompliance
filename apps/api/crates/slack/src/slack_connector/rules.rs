@@ -18,16 +18,16 @@ use crate::connector_contract::{
 /// The only scope the shipped tests use: `users.list`.
 pub(crate) const USERS_READ: &str = "users:read";
 /// Every scope the connector requests, and so every scope Verify connection expects.
-pub(crate) const REQUIRED_SCOPES: &[&str] = &[USERS_READ];
+pub const REQUIRED_SCOPES: &[&str] = &[USERS_READ];
 /// The Enterprise organization scope that shows each member's two-factor and SSO state
 /// (`admin.users.list`).
-pub(crate) const ADMIN_USERS_READ: &str = "admin.users:read";
+pub const ADMIN_USERS_READ: &str = "admin.users:read";
 /// The scopes of an org-level install into a Slack Enterprise organization.
-pub(crate) const ENTERPRISE_SCOPES: &[&str] = &[USERS_READ, ADMIN_USERS_READ];
+pub const ENTERPRISE_SCOPES: &[&str] = &[USERS_READ, ADMIN_USERS_READ];
 
 /// The scopes an install requests: the admin scope only on the Enterprise path, because Slack
 /// does not say what an admin scope does on a workspace that is not Enterprise.
-pub(crate) fn required_scopes(enterprise_install: bool) -> &'static [&'static str] {
+pub fn required_scopes(enterprise_install: bool) -> &'static [&'static str] {
     if enterprise_install {
         ENTERPRISE_SCOPES
     } else {
@@ -38,7 +38,7 @@ pub(crate) fn required_scopes(enterprise_install: bool) -> &'static [&'static st
 const COLLECTOR_VERSION: &str = "slack-members-collector@1";
 const SOURCE: &str = "Slack Web API users.list";
 
-pub(crate) const ADMINS_TWO_FACTOR: RuleIdentity = RuleIdentity {
+pub const ADMINS_TWO_FACTOR: RuleIdentity = RuleIdentity {
     id: "slack.admins-2fa-or-sso",
     version: "slack.admins-2fa-or-sso@1",
     provider: Provider::Slack,
@@ -49,7 +49,7 @@ pub(crate) const ADMINS_TWO_FACTOR: RuleIdentity = RuleIdentity {
     statement: "Every active Slack owner and admin must sign in with two-factor authentication or through SSO.",
 };
 
-pub(crate) const MEMBERS_TWO_FACTOR: RuleIdentity = RuleIdentity {
+pub const MEMBERS_TWO_FACTOR: RuleIdentity = RuleIdentity {
     id: "slack.all-users-2fa-or-sso",
     version: "slack.all-users-2fa-or-sso@1",
     provider: Provider::Slack,
@@ -60,7 +60,7 @@ pub(crate) const MEMBERS_TWO_FACTOR: RuleIdentity = RuleIdentity {
     statement: "Every active Slack member must sign in with two-factor authentication or through SSO.",
 };
 
-pub(crate) const OWNER_ADMIN_COUNT: RuleIdentity = RuleIdentity {
+pub const OWNER_ADMIN_COUNT: RuleIdentity = RuleIdentity {
     id: "slack.owner-admin-count",
     version: "slack.owner-admin-count@1",
     provider: Provider::Slack,
@@ -76,14 +76,14 @@ pub(crate) const OWNER_ADMIN_COUNT: RuleIdentity = RuleIdentity {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 #[schema(as = SlackPlan)]
-pub(crate) enum Plan {
+pub enum Plan {
     Enterprise,
     /// Free, Pro or Business+.
     NotEnterprise,
 }
 
 impl Plan {
-    pub(crate) fn of(identity: &Identity) -> Self {
+    pub fn of(identity: &Identity) -> Self {
         if identity.enterprise_id.is_some() {
             Self::Enterprise
         } else {
@@ -133,29 +133,29 @@ impl Plan {
 
 /// The operator's settings the tests read.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(crate) struct Parameters {
+pub struct Parameters {
     /// Largest number of active owners plus admins the operator accepts. Slack states none.
-    pub(crate) max_owners_and_admins: Option<i32>,
+    pub max_owners_and_admins: Option<i32>,
 }
 
 /// One reading of the workspace, the input of every test of a run.
 #[derive(Debug)]
-pub(crate) struct Reading<'a> {
+pub struct Reading<'a> {
     /// The Slack workspace the run read, which is the check's target: on an org-level install,
     /// the one workspace `auth.test` names, never the whole organization.
-    pub(crate) team_id: &'a str,
-    pub(crate) team_name: &'a str,
+    pub team_id: &'a str,
+    pub team_name: &'a str,
     /// `None` when the token could not be identified, so the plan is unknown.
-    pub(crate) plan: Option<Plan>,
-    pub(crate) listing: &'a Listing,
+    pub plan: Option<Plan>,
+    pub listing: &'a Listing,
     /// `admin.users.list` on the Enterprise path; `None` on every other install.
-    pub(crate) admin: Option<&'a AdminListing>,
+    pub admin: Option<&'a AdminListing>,
     /// `admin.users.list` of the organization's admins and owners on the Enterprise path.
-    pub(crate) admins_and_owners: Option<&'a AdminListing>,
+    pub admins_and_owners: Option<&'a AdminListing>,
     /// The operator confirmed that the identity provider behind Slack SSO enforces MFA.
-    pub(crate) sso_enforces_mfa: bool,
-    pub(crate) started_at: DateTime<Utc>,
-    pub(crate) finished_at: DateTime<Utc>,
+    pub sso_enforces_mfa: bool,
+    pub started_at: DateTime<Utc>,
+    pub finished_at: DateTime<Utc>,
 }
 
 fn reason(error: SlackError) -> CoverageReason {
@@ -412,7 +412,7 @@ impl Reading<'_> {
     }
 
     /// Every shipped test's result for this reading.
-    pub(crate) fn results(&self, parameters: Parameters) -> Vec<CheckResult> {
+    pub fn results(&self, parameters: Parameters) -> Vec<CheckResult> {
         let organization = self.organization_roles();
         vec![
             self.two_factor(

@@ -24,7 +24,7 @@ use crate::{
 
 /// Why a run recorded nothing.
 #[derive(Debug, PartialEq, Eq)]
-pub(crate) enum RunError {
+pub enum RunError {
     /// No connection, or not the one the run read: a disconnect or reconnect since it started.
     NotConnected,
     Database,
@@ -40,7 +40,7 @@ impl From<sqlx::Error> for RunError {
 }
 
 /// How long one run may read Slack: the schedule's lease.
-pub(crate) fn budget() -> Duration {
+pub fn budget() -> Duration {
     Duration::from_secs(u64::from(LEASE_SECONDS.unsigned_abs()))
 }
 
@@ -206,7 +206,7 @@ pub(crate) async fn run_tests(
 }
 
 /// Runs the due scheduled run, if any. Returns whether a run was recorded.
-pub(crate) async fn run_once(pool: &PgPool, config: &Config) -> Result<bool, RunError> {
+pub async fn run_once(pool: &PgPool, config: &Config) -> Result<bool, RunError> {
     let mut tx = pool.begin().await?;
     let claimed = store::claim_due(&mut tx, config.workspace()).await?;
     tx.commit().await?;
@@ -220,7 +220,7 @@ pub(crate) async fn run_once(pool: &PgPool, config: &Config) -> Result<bool, Run
 }
 
 /// Checks for a due run every poll interval, for as long as the server runs.
-pub(crate) async fn run(pool: PgPool, config: Arc<Config>) {
+pub async fn run(pool: PgPool, config: Arc<Config>) {
     let mut tick = tokio::time::interval(POLL_INTERVAL);
     tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     loop {

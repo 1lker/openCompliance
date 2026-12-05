@@ -21,7 +21,6 @@ mod oidc_routes;
 mod remediation_tasks;
 mod route_guard_app;
 mod setup_check;
-mod slack_connector;
 mod test_catalog;
 mod test_catalog_routes;
 mod test_catalog_view;
@@ -132,6 +131,13 @@ mod email_domain {
     pub(crate) use open_compliance_email_domain::email_domain::*;
     #[cfg(test)]
     mod tests;
+}
+/// `open_compliance_slack::slack_connector`, with the Slack tests that call handlers through the
+/// router's helper, and the fake Slack other modules' tests use.
+mod slack_connector {
+    pub(crate) use open_compliance_slack::slack_connector::*;
+    #[cfg(test)]
+    pub(crate) mod tests;
 }
 use std::{
     any::Any,

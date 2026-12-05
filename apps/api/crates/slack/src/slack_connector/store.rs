@@ -282,7 +282,7 @@ pub(crate) async fn disconnect(
 /// Claims the workspace's run when it is due and no other server holds it, and moves the next
 /// run one interval on, so a run that cannot finish never stops the schedule. Returns the lease
 /// taken.
-pub(crate) async fn claim_due(
+pub async fn claim_due(
     connection: &mut PgConnection,
     workspace: &str,
 ) -> Result<Option<DateTime<Utc>>, sqlx::Error> {
@@ -301,7 +301,7 @@ pub(crate) async fn claim_due(
 }
 
 /// Ends the lease this claim took, and no later one.
-pub(crate) async fn release(
+pub async fn release(
     connection: &mut PgConnection,
     workspace: &str,
     lease: DateTime<Utc>,
@@ -321,11 +321,11 @@ pub(crate) async fn release(
 #[derive(Clone, Debug, serde::Deserialize, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[schema(as = SlackTestResult)]
-pub(crate) struct TestResult {
-    pub(crate) rule_id: String,
+pub struct TestResult {
+    pub rule_id: String,
     pub(crate) check_id: String,
     #[schema(value_type = String)]
-    pub(crate) outcome: Outcome,
+    pub outcome: Outcome,
     pub(crate) description: String,
 }
 
@@ -333,12 +333,12 @@ pub(crate) struct TestResult {
 #[derive(Debug, Serialize, FromRow, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[schema(as = SlackRun)]
-pub(crate) struct Run {
+pub struct Run {
     pub(crate) trigger: String,
     pub(crate) finished_at: DateTime<Utc>,
-    pub(crate) complete: bool,
+    pub complete: bool,
     #[schema(value_type = Vec<TestResult>)]
-    pub(crate) checks: Json<Vec<TestResult>>,
+    pub checks: Json<Vec<TestResult>>,
 }
 
 pub(crate) struct NewRun<'a> {

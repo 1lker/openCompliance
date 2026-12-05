@@ -27,7 +27,7 @@ const ADMINS_AND_OWNERS: [(&str, &str); 2] =
 
 /// Why a Slack call gave no usable answer.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum SlackError {
+pub enum SlackError {
     /// The token is missing, revoked or refused.
     Authentication,
     /// The token lacks a scope the call needs.
@@ -73,7 +73,7 @@ impl std::error::Error for SlackError {}
 
 /// A Slack user token. Its value never prints.
 #[derive(Clone, PartialEq, Eq)]
-pub(crate) struct UserToken(String);
+pub struct UserToken(String);
 
 impl fmt::Debug for UserToken {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -83,7 +83,7 @@ impl fmt::Debug for UserToken {
 
 impl UserToken {
     /// A user token as Slack issues it: `xoxp-` followed by visible characters.
-    pub(crate) fn parse(value: &str) -> Option<Self> {
+    pub fn parse(value: &str) -> Option<Self> {
         let value = value.trim();
         (value.starts_with("xoxp-")
             && value.len() <= MAX_TOKEN_LENGTH
@@ -112,12 +112,12 @@ const MAX_TOKEN_LENGTH: usize = 8192;
 
 /// Who and where a token belongs to, as `auth.test` reports it.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Identity {
-    pub(crate) team_id: String,
+pub struct Identity {
+    pub team_id: String,
     pub(crate) team_name: String,
     /// Present when the workspace belongs to a Slack Enterprise organization.
     pub(crate) enterprise_id: Option<String>,
-    pub(crate) granted_scopes: Vec<String>,
+    pub granted_scopes: Vec<String>,
 }
 
 /// What an approved install returned. An org-level install into an Enterprise organization
@@ -139,7 +139,7 @@ impl Install {
 
 /// One member as `users.list` describes it. `has_2fa` is only present for admin callers.
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
-pub(crate) struct Member {
+pub struct Member {
     pub(crate) id: String,
     #[serde(default)]
     pub(crate) name: String,
@@ -161,7 +161,7 @@ pub(crate) struct Member {
 
 /// One user as `admin.users.list` describes it on an Enterprise organization install.
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
-pub(crate) struct AdminUser {
+pub struct AdminUser {
     pub(crate) id: String,
     #[serde(default)]
     pub(crate) has_2fa: Option<bool>,
@@ -171,9 +171,9 @@ pub(crate) struct AdminUser {
 
 /// Every user `admin.users.list` returned, and the error that stopped it early, if any.
 #[derive(Debug, Default)]
-pub(crate) struct AdminListing {
-    pub(crate) users: Vec<AdminUser>,
-    pub(crate) error: Option<SlackError>,
+pub struct AdminListing {
+    pub users: Vec<AdminUser>,
+    pub error: Option<SlackError>,
 }
 
 impl Member {
@@ -196,9 +196,9 @@ impl Member {
 
 /// Every member read, and the error that stopped the listing early, if any.
 #[derive(Debug, Default)]
-pub(crate) struct Listing {
-    pub(crate) members: Vec<Member>,
-    pub(crate) error: Option<SlackError>,
+pub struct Listing {
+    pub members: Vec<Member>,
+    pub error: Option<SlackError>,
 }
 
 #[derive(Deserialize)]
@@ -304,7 +304,7 @@ fn scopes(list: &str) -> Vec<String> {
 
 /// A Slack Web API client bound to one origin.
 #[derive(Clone)]
-pub(crate) struct Slack {
+pub struct Slack {
     http: Client,
     origin: Url,
 }
@@ -319,7 +319,7 @@ impl fmt::Debug for Slack {
 }
 
 impl Slack {
-    pub(crate) fn new(origin: Url) -> Result<Self, SlackError> {
+    pub fn new(origin: Url) -> Result<Self, SlackError> {
         let http = Client::builder()
             .https_only(origin.scheme() == "https")
             .redirect(Policy::none())
@@ -433,7 +433,7 @@ impl Slack {
     }
 
     /// The team, organization and scopes of a token (`auth.test`, which needs no scope).
-    pub(crate) async fn identify(&self, token: &UserToken) -> Result<Identity, SlackError> {
+    pub async fn identify(&self, token: &UserToken) -> Result<Identity, SlackError> {
         let (test, granted): (AuthTest, _) = self.call("auth.test", Some(token), &[]).await?;
         Ok(Identity {
             team_name: if test.team.trim().is_empty() {
@@ -494,7 +494,7 @@ impl Slack {
 
     /// Every member of the workspace (`users.list`). A complete list with no active person is
     /// not a reading of the workspace.
-    pub(crate) async fn members(
+    pub async fn members(
         &self,
         token: &UserToken,
         team: Option<&str>,
@@ -517,7 +517,7 @@ impl Slack {
     /// Every user of the workspace with their two-factor and SSO state (`admin.users.list`,
     /// Enterprise organization installs with `admin.users:read` only), at Slack's default
     /// page size.
-    pub(crate) async fn admin_users(
+    pub async fn admin_users(
         &self,
         token: &UserToken,
         team: Option<&str>,
@@ -528,7 +528,7 @@ impl Slack {
 
     /// The organization's admins and owners with their two-factor and SSO state
     /// (`admin.users.list` with `include_admins` and `include_owners`).
-    pub(crate) async fn admins_and_owners(
+    pub async fn admins_and_owners(
         &self,
         token: &UserToken,
         team: Option<&str>,
@@ -604,7 +604,7 @@ struct Query<'a> {
 }
 
 /// The URL an operator opens to approve the install with the given user scopes.
-pub(crate) fn authorize_url(
+pub fn authorize_url(
     client_id: &str,
     redirect_uri: &str,
     team_id: &str,

@@ -46,7 +46,7 @@ fn invalid() -> ApiFailure {
 #[derive(Debug, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[schema(as = SlackConnectionDetails)]
-pub(crate) struct ConnectionDetails {
+pub struct ConnectionDetails {
     team_id: String,
     team_name: String,
     plan: Plan,
@@ -81,16 +81,16 @@ pub(crate) enum InstallMethod {
 /// The Slack connection as the operator's screen shows it.
 #[derive(Debug, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct SlackConnection {
+pub struct SlackConnection {
     /// Whether this installation has a Slack connector for this workspace.
-    pub(crate) configured: bool,
+    pub configured: bool,
     #[schema(required = true)]
     install_method: Option<InstallMethod>,
     required_scopes: Vec<String>,
     #[schema(required = true)]
-    pub(crate) connection: Option<ConnectionDetails>,
+    pub connection: Option<ConnectionDetails>,
     #[schema(required = true)]
-    pub(crate) latest_run: Option<Run>,
+    pub latest_run: Option<Run>,
     /// Connection health, recorded separately from every test outcome.
     health: HealthState,
     /// An org-level Enterprise install can succeed here: the team ID the server accepts is the
@@ -211,7 +211,7 @@ async fn stored(state: &AppState, workspace: &str) -> Result<Option<store::Store
         (status = 401, description = "Sign-in required"),
         (status = 403, description = "Operator access required"),
         (status = 404, description = "Unavailable in the public demo")))]
-pub(crate) async fn read(
+pub async fn read(
     State(state): State<AppState>,
     config: Option<Extension<Arc<Config>>>,
     headers: HeaderMap,
@@ -232,7 +232,7 @@ pub(crate) async fn read(
 #[derive(Debug, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 #[schema(as = SlackScheduleRequest)]
-pub(crate) struct ChoiceRequest {
+pub struct ChoiceRequest {
     interval_hours: i32,
     /// Largest number of active owners plus admins accepted; Slack states no number.
     max_owners_and_admins: Option<i32>,
@@ -266,11 +266,11 @@ impl ChoiceRequest {
 
 #[derive(Debug, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct SlackInstallStart {
+pub struct SlackInstallStart {
     /// Where to approve the install in Slack; null when the token came from the token file and
     /// the connection is already stored.
     #[schema(required = true)]
-    pub(crate) authorization_url: Option<String>,
+    pub authorization_url: Option<String>,
 }
 
 fn refused(error: client::SlackError) -> ApiFailure {
@@ -380,7 +380,7 @@ async fn connect(
         (status = 404, description = "No Slack connector for this workspace"),
         (status = 409, description = "The token belongs to another Slack team or was refused, or the Enterprise install was asked for where the server accepts a workspace"),
         (status = 502, description = "Slack was unavailable")))]
-pub(crate) async fn start(
+pub async fn start(
     State(state): State<AppState>,
     config: Option<Extension<Arc<Config>>>,
     headers: HeaderMap,
@@ -436,7 +436,7 @@ pub(crate) async fn start(
 /// What Slack sends back to the callback: the code and state of an approved install, or the
 /// error of one the person cancelled.
 #[derive(Deserialize)]
-pub(crate) struct Return {
+pub struct Return {
     #[serde(default)]
     state: Option<String>,
     #[serde(default)]
@@ -447,7 +447,7 @@ pub(crate) struct Return {
 
 #[derive(Deserialize, ToSchema)]
 #[schema(as = SlackInstallCallback)]
-pub(crate) struct Callback {
+pub struct Callback {
     state: String,
     code: String,
 }
@@ -474,7 +474,7 @@ fn install_refused(code: &str) -> Response {
         (status = 200, description = "Same-origin install confirmation", body = String, content_type = "text/html"),
         (status = 303, description = "The install was cancelled or its answer is invalid; back to the Slack connection screen, which names the reason"),
         (status = 404, description = "No Slack connector on this server")))]
-pub(crate) async fn callback(
+pub async fn callback(
     config: Option<Extension<Arc<Config>>>,
     Query(input): Query<Return>,
 ) -> Response {
@@ -515,7 +515,7 @@ pub(crate) async fn callback(
         (status = 303, description = "Back to the Slack connection screen. A refused install names its reason in the slackError search parameter: an expired, used or invalid install, another Slack team (its token is revoked), or Slack unavailable"),
         (status = 401, description = "Sign-in required"),
         (status = 403, description = "Operator access or the request origin was refused")))]
-pub(crate) async fn complete(
+pub async fn complete(
     State(state): State<AppState>,
     config: Option<Extension<Arc<Config>>>,
     headers: HeaderMap,
@@ -609,7 +609,7 @@ async fn install(
         (status = 401, description = "Sign-in required"),
         (status = 403, description = "Operator access or the request origin was refused"),
         (status = 404, description = "No Slack connection in this workspace")))]
-pub(crate) async fn reschedule(
+pub async fn reschedule(
     State(state): State<AppState>,
     config: Option<Extension<Arc<Config>>>,
     headers: HeaderMap,
@@ -640,7 +640,7 @@ pub(crate) async fn reschedule(
         (status = 404, description = "No Slack connection in this workspace"),
         (status = 409, description = "Slack refused the token, or it belongs to another team"),
         (status = 502, description = "Slack was unavailable")))]
-pub(crate) async fn verify(
+pub async fn verify(
     State(state): State<AppState>,
     config: Option<Extension<Arc<Config>>>,
     headers: HeaderMap,
@@ -676,7 +676,7 @@ pub(crate) async fn verify(
         (status = 403, description = "Operator access or the request origin was refused"),
         (status = 404, description = "No Slack connection in this workspace, or it changed during the run"),
         (status = 500, description = "The run could not be recorded")))]
-pub(crate) async fn run_now(
+pub async fn run_now(
     State(state): State<AppState>,
     config: Option<Extension<Arc<Config>>>,
     headers: HeaderMap,
@@ -711,7 +711,7 @@ pub(crate) async fn run_now(
         (status = 404, description = "No Slack connection in this workspace"),
         (status = 409, description = "The connection was replaced while its token was revoked; nothing was deleted"),
         (status = 502, description = "Slack could not revoke the token; nothing was deleted")))]
-pub(crate) async fn disconnect(
+pub async fn disconnect(
     State(state): State<AppState>,
     config: Option<Extension<Arc<Config>>>,
     headers: HeaderMap,

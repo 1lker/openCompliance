@@ -1,14 +1,11 @@
 //! Slack connector: a read-only Slack app installed by an operator, whose user token is sealed
 //! at rest, and the Slack tests that run on its schedule.
 
-mod client;
-pub(crate) mod routes;
-pub(crate) mod rules;
-pub(crate) mod schedule;
-mod store;
-
-#[cfg(test)]
-pub(crate) mod tests;
+pub mod client;
+pub mod routes;
+pub mod rules;
+pub mod schedule;
+pub mod store;
 
 use std::{fmt, io, sync::Arc};
 
@@ -40,7 +37,7 @@ pub(crate) const SETTINGS: [&str; 5] = [
 ];
 
 /// The key that seals Slack user tokens. Its bytes never leave this value.
-pub(crate) struct TokenSeal(LessSafeKey);
+pub struct TokenSeal(LessSafeKey);
 
 impl fmt::Debug for TokenSeal {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -56,15 +53,15 @@ fn aad(workspace: &str, team: &str) -> Vec<u8> {
 }
 
 impl TokenSeal {
-    pub(crate) fn new(secret: &EncryptionSecret) -> Self {
+    pub fn new(secret: &EncryptionSecret) -> Self {
         Self(secret.key(Purpose::SlackUserToken))
     }
 
-    fn seal(&self, workspace: &str, team: &str, token: &UserToken) -> Option<Vec<u8>> {
+    pub fn seal(&self, workspace: &str, team: &str, token: &UserToken) -> Option<Vec<u8>> {
         server_secret::seal(&self.0, &aad(workspace, team), token.sealable()).ok()
     }
 
-    fn open(&self, workspace: &str, team: &str, sealed: &[u8]) -> Option<UserToken> {
+    pub fn open(&self, workspace: &str, team: &str, sealed: &[u8]) -> Option<UserToken> {
         server_secret::open(
             &self.0,
             &aad(workspace, team),
@@ -75,7 +72,7 @@ impl TokenSeal {
 }
 
 /// The Slack app's client secret. Its value never prints.
-pub(crate) struct ClientSecret(String);
+pub struct ClientSecret(String);
 
 impl fmt::Debug for ClientSecret {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -84,7 +81,7 @@ impl fmt::Debug for ClientSecret {
 }
 
 impl ClientSecret {
-    pub(crate) fn new(value: String) -> Self {
+    pub fn new(value: String) -> Self {
         Self(value)
     }
 
@@ -95,7 +92,7 @@ impl ClientSecret {
 
 /// How the connector gets its token. Neither the client secret nor the token prints.
 #[derive(Debug)]
-pub(crate) enum Install {
+pub enum Install {
     /// OAuth v2 from the app origin, with the app's client ID and secret.
     OAuth {
         client_id: String,
@@ -108,7 +105,7 @@ pub(crate) enum Install {
 }
 
 /// The Slack connection settings of this installation.
-pub(crate) struct Config {
+pub struct Config {
     workspace: String,
     team_id: String,
     install: Install,
@@ -161,14 +158,11 @@ impl Config {
     /// Reads the settings at startup. `None` when no Slack setting is present. A connector that
     /// holds provider credentials refuses to start without shared OIDC sign-in, in public demo
     /// mode, or without the server encryption secret that seals its token.
-    pub(crate) fn load(
-        policy: &access::AccessPolicy,
-        shared_oidc: bool,
-    ) -> io::Result<Option<Arc<Self>>> {
+    pub fn load(policy: &access::AccessPolicy, shared_oidc: bool) -> io::Result<Option<Arc<Self>>> {
         Self::load_with(policy, shared_oidc, &setting, server_secret::configure)
     }
 
-    fn load_with(
+    pub fn load_with(
         policy: &access::AccessPolicy,
         shared_oidc: bool,
         lookup: crate::config::Lookup<'_>,
@@ -244,13 +238,13 @@ impl Config {
         })))
     }
 
-    #[cfg(test)]
-    pub(crate) fn fixture(workspace: String, install: Install, slack: Slack) -> Arc<Self> {
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn fixture(workspace: String, install: Install, slack: Slack) -> Arc<Self> {
         Self::fixture_for_team(workspace, "T0NORTHWIND", install, slack)
     }
 
-    #[cfg(test)]
-    pub(crate) fn fixture_for_team(
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn fixture_for_team(
         workspace: String,
         team_id: &str,
         install: Install,

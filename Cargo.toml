@@ -54,6 +54,7 @@ open-compliance-google = { path = "apps/api/crates/google" }
 open-compliance-azure = { path = "apps/api/crates/azure" }
 open-compliance-google-cloud = { path = "apps/api/crates/google-cloud" }
 open-compliance-email-domain = { path = "apps/api/crates/email-domain" }
+open-compliance-slack = { path = "apps/api/crates/slack" }
 # Router tests of a feature crate reach the router through this dev-dependency.
 open-compliance-api = { path = "apps/api" }
 
