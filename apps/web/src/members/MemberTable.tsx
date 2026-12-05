@@ -160,7 +160,7 @@ export default function MemberTable({ members, method, selfId, isNarrow, onActio
     {
       key: "role",
       header: "Role",
-      width: proportional(1, { minWidth: 160 }),
+      width: proportional(1),
       renderCell: (member) => (
         <VStack gap={0}>
           <Text>{member.role ? memberRoles[member.role] : "None"}</Text>
