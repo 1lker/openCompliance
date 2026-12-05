@@ -195,7 +195,7 @@ async function expectMarksByKind(rows: { row: ConnectorRow; name: Locator }[]) {
   }
 }
 
-test("in the Connectors table every name starts at one place and every mark is one square slot, GitHub's file and the tiles alike", async ({ page }) => {
+test("in the Connectors table every name starts at one place and every mark is one square slot, GitHub's file and the tiles alike", { tag: "@matrix" }, async ({ page }) => {
   const listed = connectorRows.filter((row) => row.inventory);
   await mockViewSession(page);
   await routeInventory(page, operator, () => listed.map((row) => inventoryConnector(row.provider)));
@@ -207,7 +207,7 @@ test("in the Connectors table every name starts at one place and every mark is o
   await expectMarksByKind(rows);
 });
 
-test("in connector coverage every connector's name starts at one place, in one square slot", async ({ page }) => {
+test("in connector coverage every connector's name starts at one place, in one square slot", { tag: "@matrix" }, async ({ page }) => {
   const view = connectorCoverage();
   const extra = connectorRows.slice(2).map(({ provider }) => ({
     provider, state: "not_set_up" as const, lastCompleteRunAt: null, tests: [], manualWithout: [],
@@ -220,7 +220,7 @@ test("in connector coverage every connector's name starts at one place, in one s
   await expectMarksByKind(rows);
 });
 
-test("in the Tests list a GitHub test and another connector's test start their names at one place, in one square slot", async ({ page }) => {
+test("in the Tests list a GitHub test and another connector's test start their names at one place, in one square slot", { tag: "@matrix" }, async ({ page }) => {
   await mockViewSession(page);
   await mockTestCatalog(page);
   await setAppearance(page, "light");
@@ -240,7 +240,7 @@ const longTitles = {
   google: "Every selected super admin account is active, enrolled in 2-Step Verification and has it enforced by the tenant",
 };
 
-test("in the Tests list a name that wraps continues beside its mark, and the mark is level with the name's first line", async ({ page }) => {
+test("in the Tests list a name that wraps continues beside its mark, and the mark is level with the name's first line", { tag: "@matrix" }, async ({ page }) => {
   await mockViewSession(page);
   await mockTestCatalog(page, undefined, longTitles);
   await setAppearance(page, "light");
@@ -254,7 +254,7 @@ test("in the Tests list a name that wraps continues beside its mark, and the mar
   await expectConnectorSlotsAligned([github, google]);
 });
 
-test("a test record's heading that wraps keeps its mark level with the heading's first line", async ({ page }) => {
+test("a test record's heading that wraps keeps its mark level with the heading's first line", { tag: "@matrix" }, async ({ page }) => {
   await mockViewSession(page);
   await mockTestCatalog(page, undefined, longTitles);
   await setAppearance(page, "light");
@@ -282,7 +282,7 @@ const appearances: { mode: Appearance; os: "light" | "dark"; shows: "light" | "d
 ];
 
 for (const { mode, os, shows } of appearances) {
-  test(`GitHub's row draws GitHub's own ${shows === "light" ? "black" : "white"} file, as it was made, before its name (${mode} mode, ${os} system)`, async ({ page }) => {
+  test(`GitHub's row draws GitHub's own ${shows === "light" ? "black" : "white"} file, as it was made, before its name (${mode} mode, ${os} system)`, { tag: "@matrix" }, async ({ page }) => {
     await page.route(/\/api\/connectors\/inventory$/, (route) => route.fulfill({ json: { access: operator, connectors: [github] } }));
     await open(page, mode, "/?view=connectors", os);
     if (mode === "system") await expect(page.locator("html")).not.toHaveAttribute("data-theme", /.*/);
@@ -322,7 +322,7 @@ for (const { mode, os, shows } of appearances) {
   });
 }
 
-test("the name beside GitHub's file stays where it is while the file is still arriving", async ({ page }) => {
+test("the name beside GitHub's file stays where it is while the file is still arriving", { tag: "@matrix" }, async ({ page }) => {
   let release = () => {};
   const arrived = new Promise<void>((resolve) => { release = resolve; });
   await page.route(/github-invertocat-.*\.svg/, async (route) => {
@@ -340,7 +340,7 @@ test("the name beside GitHub's file stays where it is while the file is still ar
   expect(arrivedAt?.x).toBeCloseTo(waiting?.x ?? -1, 0);
 });
 
-test("at 768 px in dark mode the framework tile and GitHub's white file draw before their names", async ({ page }) => {
+test("at 768 px in dark mode the framework tile and GitHub's white file draw before their names", { tag: "@matrix" }, async ({ page }) => {
   await page.setViewportSize({ width: 768, height: 1024 });
   await page.route(/\/api\/framework-packs(?:\?|$)/, (route) => route.fulfill({
     json: { access: operator, packs: [soc2, custom], nextBefore: null },
@@ -358,7 +358,7 @@ test("at 768 px in dark mode the framework tile and GitHub's white file draw bef
 });
 
 for (const mode of ["light", "dark"] as const) {
-  test(`a text tile reads in the primary text colour, never the secondary one (${mode})`, async ({ page }) => {
+  test(`a text tile reads in the primary text colour, never the secondary one (${mode})`, { tag: "@matrix" }, async ({ page }) => {
     await page.route(/\/api\/framework-packs(?:\?|$)/, (route) => route.fulfill({
       json: { access: operator, packs: [soc2], nextBefore: null },
     }));
@@ -370,7 +370,7 @@ for (const mode of ["light", "dark"] as const) {
     expect(colour).not.toBe(await tokenColor(page, "--color-text-secondary"));
   });
 
-  test(`a text tile stays a tile on the muted fill a selected row takes (${mode})`, async ({ page }) => {
+  test(`a text tile stays a tile on the muted fill a selected row takes (${mode})`, { tag: "@matrix" }, async ({ page }) => {
     await page.route(/\/api\/framework-packs(?:\?|$)/, (route) => route.fulfill({
       json: { access: operator, packs: [soc2], nextBefore: null },
     }));
@@ -385,7 +385,7 @@ for (const mode of ["light", "dark"] as const) {
 // A name beside a mark wraps at its words; one unbroken word wider than the room wraps inside the room it has,
 // in a fixed-layout table cell (which clips what overflows it) and on a page (which would scroll sideways).
 for (const width of [360, 768]) {
-  test(`an unbroken name wider than its table cell wraps inside the cell, not past it, at ${width} px`, async ({ page }) => {
+  test(`an unbroken name wider than its table cell wraps inside the cell, not past it, at ${width} px`, { tag: "@matrix" }, async ({ page }) => {
     await page.setViewportSize({ width, height: 1024 });
     const unbroken = { ...custom, name: "Northwind_Security_Baseline_2026" };
     const wide = { ...soc2, name: "Cybersecurity2026Framework" };
@@ -399,7 +399,7 @@ for (const width of [360, 768]) {
   });
 }
 
-test("an unbroken rule ID beside a mark wraps inside its cell at 360 px", async ({ page }) => {
+test("an unbroken rule ID beside a mark wraps inside its cell at 360 px", { tag: "@matrix" }, async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 800 });
   const ruleId = "google_workspace.selected_super_admin_2sv_enforcement";
   await mockViewSession(page);
@@ -409,7 +409,7 @@ test("an unbroken rule ID beside a mark wraps inside its cell at 360 px", async 
   await expectContained(page.getByText(ruleId, { exact: true }));
 });
 
-test("an unbroken framework name beside a heading's mark wraps inside the page at 360 px", async ({ page }) => {
+test("an unbroken framework name beside a heading's mark wraps inside the page at 360 px", { tag: "@matrix" }, async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 800 });
   const name = "ISO27001_Annex_A_Controls_2022_Baseline_Edition";
   await mockViewSession(page);

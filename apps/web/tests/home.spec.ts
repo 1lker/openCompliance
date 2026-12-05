@@ -263,7 +263,7 @@ test("counts every open item when a group holds more than its first page", async
   await expect(queue(page).getByText("Showing 3 of 6 open · most urgent first", { exact: true })).toBeVisible();
 });
 
-test("says No due date for work without a date, never a blank cell", async ({ page }) => {
+test("says No due date for work without a date, never a blank cell", { tag: "@matrix" }, async ({ page }) => {
   test.skip(!isWide(page), "Below 640 px the row has no Why column");
   await routeWorkspace(page, operator);
   const task = item({ kind: "remediation_task", primaryAction: "open_check", id: "55", checkId: "chk-failed-101", title: "Enable branch protection" });
@@ -276,7 +276,7 @@ test("says No due date for work without a date, never a blank cell", async ({ pa
 });
 
 for (const mode of ["light", "dark"] as const) {
-  test(`marks each active framework with its monogram before its name in ${mode} mode`, async ({ page }) => {
+  test(`marks each active framework with its monogram before its name in ${mode} mode`, { tag: "@matrix" }, async ({ page }) => {
     await routeWorkspace(page, operator);
     const shipped = { ...soc2, framework: "aicpa-soc2-security", name: "SOC 2 Security (Common Criteria)" };
     await page.route("**/api/framework-packs", (route) => route.fulfill({ json: { access: operator, packs: [shipped] } }));
@@ -288,7 +288,7 @@ for (const mode of ["light", "dark"] as const) {
 }
 
 for (const mode of ["light", "dark"] as const) {
-  test(`marks the GitHub remediations heading with GitHub's file in ${mode} mode`, async ({ page }) => {
+  test(`marks the GitHub remediations heading with GitHub's file in ${mode} mode`, { tag: "@matrix" }, async ({ page }) => {
     await routeWorkspace(page, operator);
     await setAppearance(page, mode);
     await page.goto("/");
@@ -822,7 +822,7 @@ test("shows the error banner, naming every failed part, when one part has nothin
     .toEqual({ queue: 1, counts: 1, overdue: 0 });
 });
 
-test("reads in the dark appearance with every text readable", async ({ page }) => {
+test("reads in the dark appearance with every text readable", { tag: "@matrix" }, async ({ page }) => {
   await page.emulateMedia({ colorScheme: "dark" });
   await page.addInitScript(() => {
     window.localStorage.setItem("open-compliance.appearance", JSON.stringify({ mode: "dark", accent: "monochrome" }));
