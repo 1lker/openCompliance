@@ -1,3 +1,4 @@
+import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { HStack } from "@astryxdesign/core/HStack";
 import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
@@ -14,6 +15,8 @@ import { DateText } from "../ui/DateText";
 import { Mark } from "../ui/marks/Mark";
 import { Region } from "../ui/Region";
 import { CheckResultBadge, type CheckResult } from "../ui/status/CheckResultBadge";
+import { views } from "../workspace-nav";
+import { isRoleRestricted } from "../workspace-session/selectors";
 import { LoadedAt, metaLine, useHomeRead } from "./homeReads";
 
 const HEADING_ID = "home-counts-heading";
@@ -78,14 +81,39 @@ function CheckCounts({ overview }: { overview: Overview }) {
   );
 }
 
+/** No check is recorded yet: checks come from a connected source, so connecting GitHub is the next step. */
+function NoChecks() {
+  return (
+    <EmptyState
+      isCompact
+      headingLevel={3}
+      title="No checks recorded yet"
+      description="Checks appear here once a connected source records them."
+      actions={<Link href={workspaceHref("github")} hasUnderline>Connect GitHub</Link>}
+    />
+  );
+}
+
 /**
- * One line per active framework: how many of its requirements have a control, linked to its gaps.
- * A failed read is the page's one banner; these counts keep the earlier result, or say they have none.
+ * One line per active framework: how many of its requirements have a control, linked to its gaps. With none active,
+ * activating one is the next step. A failed read is the page's one banner; these counts keep the earlier result, or say they have none.
  */
-function FrameworkCounts({ active, failed }: { active: PackSummary[]; failed: boolean }) {
+function FrameworkCounts({ access, active, failed, loaded }: { access: WorkspaceAccess; active: PackSummary[]; failed: boolean; loaded: boolean }) {
   const narrow = useIsNarrow();
-  if (active.length === 0) {
+  if (!loaded) {
     return failed ? <Text type="body" color="secondary">Framework counts not available</Text> : null;
+  }
+  if (active.length === 0) {
+    if (isRoleRestricted(access, "frameworks")) return null;
+    return (
+      <EmptyState
+        isCompact
+        headingLevel={3}
+        title="No active framework"
+        description="Activate a framework to count how many of its requirements have a control."
+        actions={<Link href={views.frameworks.href} hasUnderline>Activate a framework</Link>}
+      />
+    );
   }
   return (
     <VStack as="ul" gap={1} aria-label="Active frameworks">
@@ -131,8 +159,9 @@ function useFrameworkCounts(access: WorkspaceAccess, onAccessChange: (error?: Ap
   const failed = packs.isError && !withdrawn;
   const { refetch } = packs;
   const retry = useCallback(() => void refetch(), [refetch]);
-  useHomeRead("counts", { failed, hasResult: active.length > 0, retry });
-  return { active, failed, withdrawn, loadedAt: packs.dataUpdatedAt ? new Date(packs.dataUpdatedAt).toISOString() : undefined };
+  const loaded = Boolean(packs.data);
+  useHomeRead("counts", { failed, hasResult: loaded, retry });
+  return { active, failed, withdrawn, loaded, loadedAt: packs.dataUpdatedAt ? new Date(packs.dataUpdatedAt).toISOString() : undefined };
 }
 
 /** Coverage as counts with their totals: check results, then each active framework. No percentages and no stage cards. */
@@ -142,21 +171,19 @@ export default function HomeCounts({ access, overview, onAccessChange }: {
   onAccessChange: (error?: ApiError) => void;
 }) {
   const hasChecks = Boolean(overview && overview.total > 0);
-  const { active, failed, withdrawn, loadedAt } = useFrameworkCounts(access, onAccessChange);
+  const { active, failed, withdrawn, loaded, loadedAt } = useFrameworkCounts(access, onAccessChange);
   return (
     <Region
       title="Coverage"
       headingId={HEADING_ID}
       meta={metaLine([
         overview?.latestCheckedAt && <>Latest check · <DateText value={overview.latestCheckedAt} withTime /></>,
-        failed && active.length > 0 && loadedAt && <LoadedAt label="Framework counts loaded" value={loadedAt} />,
+        failed && loaded && loadedAt && <LoadedAt label="Framework counts loaded" value={loadedAt} />,
       ])}
     >
       <VStack gap={2}>
-        {overview && hasChecks
-          ? <CheckCounts overview={overview} />
-          : <Text type="body" color="secondary">No checks recorded yet.</Text>}
-        {!withdrawn && <FrameworkCounts active={active} failed={failed} />}
+        {overview && hasChecks ? <CheckCounts overview={overview} /> : <NoChecks />}
+        {!withdrawn && <FrameworkCounts access={access} active={active} failed={failed} loaded={loaded} />}
       </VStack>
     </Region>
   );

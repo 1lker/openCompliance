@@ -1,7 +1,9 @@
 import { useRouter } from "@tanstack/react-router";
 import { useCallback, useEffect, useRef, useState, type MouseEvent } from "react";
 import type { CheckSummary } from "../api";
+import { isFocusedExceptionRoute } from "../evidence/exceptionRoute";
 import { openCheckSearch } from "../evidence/route";
+import { isEvidenceDocumentsRoute } from "../evidence-documents/route";
 import { hrefForViewSearch, viewSearchForLocation } from "../routes/paths";
 import {
   isCheckView,
@@ -10,6 +12,17 @@ import {
   parseView,
   resolveInternalNavigationTarget,
 } from "./selectors";
+
+/**
+ * What a role's access decides about a location: its view, and for Evidence whether it is the checks or the
+ * documents and exceptions, which only operators open. Crossing either one needs the session read again.
+ */
+function accessScope(search: string): string {
+  const view = parseView(search);
+  return view === "evidence" && (isFocusedExceptionRoute(search) || isEvidenceDocumentsRoute(search))
+    ? "evidence-session"
+    : view;
+}
 
 export function useWorkspaceNavigation(
   hasProtectedScope: boolean,
@@ -49,7 +62,8 @@ export function useWorkspaceNavigation(
 
   const commitSearch = useCallback((nextSearch: string) => {
     if (nextSearch === searchRef.current) return;
-    const currentView = parseView(searchRef.current);
+    const currentSearch = searchRef.current;
+    const currentView = parseView(currentSearch);
     const nextView = parseView(nextSearch);
     searchRef.current = nextSearch;
     setSearch(nextSearch);
@@ -59,7 +73,7 @@ export function useWorkspaceNavigation(
       }
       return;
     }
-    if (nextView !== currentView) {
+    if (accessScope(nextSearch) !== accessScope(currentSearch)) {
       onCrossBoundaryRef.current();
     }
     bumpNavRevision();

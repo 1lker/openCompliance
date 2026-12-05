@@ -1,6 +1,5 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Heading } from "@astryxdesign/core/Heading";
 import { LayerProvider } from "@astryxdesign/core/Layer";
 import { Link } from "@astryxdesign/core/Link";
@@ -13,7 +12,6 @@ import { AppearanceMenu, useAppearance } from "./appearance";
 import { CREATE_ENGAGEMENT_BUTTON_ID } from "./AuditEngagements";
 import { NEW_CONTROL_BUTTON_ID } from "./controls/ControlRegister";
 import { parseControlsRoute } from "./controls/FocusedControl";
-import { ConnectorRefusedBanner } from "./connector-return/ConnectorRefusedBanner";
 import { useRefusedForRole } from "./connector-return/useRefusedForRole";
 import { createWorkspaceQueryClient, useQuerySessionScope } from "./data/queryClient";
 import { EvidenceSections, UploadDocumentAction } from "./evidence-documents/EvidenceSections";
@@ -26,7 +24,6 @@ import ExampleRoleMenu from "./example-roles/ExampleRoleMenu";
 import ExampleRoleNotice from "./example-roles/ExampleRoleNotice";
 import { MY_WORK_DESCRIPTION } from "./my-work/MyWork";
 import { frameworkHeaderAction } from "./framework-packs/PackImportAction";
-import ParticipantShell from "./policy-acknowledgements/ParticipantShell";
 import { SetupCheckAction } from "./setup-check/SetupCheck";
 import { useSetupCheck } from "./setup-check/useSetupCheck";
 import { NOTIFICATIONS_DESCRIPTION, NotificationsAction } from "./notifications/NotificationsView";
@@ -74,7 +71,8 @@ function WorkspaceApp({
     checkView,
     protectedView,
     roleRestricted,
-    needsTesterHomeRedirect,
+    needsStartRedirect,
+    startView,
     state,
     access,
     sessionResolved,
@@ -103,7 +101,7 @@ function WorkspaceApp({
   }, [view]);
   const [starterRequest, setStarterRequest] = useState(0);
   const [connectorValidateRequest, setConnectorValidateRequest] = useState(0);
-  const roleSwitch = (layout: "rail" | "collapsed" | "topbar") => access && <ExampleRoleMenu access={access} layout={layout} />;
+  const roleSwitch = (layout: "rail" | "collapsed") => access && <ExampleRoleMenu access={access} layout={layout} />;
   const [googleHeaderAction, setGoogleHeaderAction] = useState<ReactNode>(null);
   const [googleCloudHeaderAction, setGoogleCloudHeaderAction] = useState<ReactNode>(null);
   const [slackHeaderAction, setSlackHeaderAction] = useState<ReactNode>(null);
@@ -142,44 +140,13 @@ function WorkspaceApp({
   if (isProtectedView(view) && state.kind === "sign_in") {
     return <WorkspaceSignIn view={view} onSuccess={signedIn} appearanceMenu={appearanceMenu} />;
   }
-  if (access?.role === "participant") {
-    const connectorDenied = view === "google-workspace" || view === "slack";
-    const toAssignedPolicies = (
-      <Link href={views["assigned-policies"].href} hasUnderline onClick={navigate}>Go to assigned policies</Link>
-    );
-    return (
-      <ParticipantShell access={access} appearanceMenu={appearanceMenu} roleSwitchMenu={roleSwitch("topbar")}
-        view={connectorDenied ? view : view === "my-work" ? "my-work" : "assigned-policies"}
-        description={view === "my-work" ? MY_WORK_DESCRIPTION : undefined} onNavigate={navigate}
-        signOutControl={<WorkspaceSignOut busy={signOutState.busy} onSignOut={() => void signOutState.signOut()} />}>
-        {signOutState.error && <Banner status="error" role="alert" title={signOutState.error} />}
-        <ExampleRoleNotice />
-        {connectorDenied ? (
-          refusedConnector ? <ConnectorRefusedBanner returned={refusedConnector} back={toAssignedPolicies} /> : (
-            <EmptyState
-              title="View unavailable"
-              description="This view is not available for your current workspace role."
-              headingLevel={2}
-              actions={toAssignedPolicies}
-            />
-          )
-        ) : roleRestricted ? <EmptyState title={view === "my-work" ? "My work unavailable" : "Assigned policies unavailable"} headingLevel={2} />
-          : search !== `?view=${view}` || verifyingNavigation || hideProtectedContent || state.kind === "loading"
-            ? <WorkspacePending view={view} />
-            : state.kind === "session_ready"
-              ? <WorkspaceRouteOutlet view={view} />
-              : <Banner status="error" role="alert" title="Could not verify workspace session."
-                endContent={<Button label="Retry" onClick={refresh} />} />}
-      </ParticipantShell>
-    );
-  }
-
   const documentsAvailable = access?.role === "operator" && access.workspaceId !== "demo";
   let content: ReactNode;
   let vendorHeader = false;
-  if (needsTesterHomeRedirect) {
-    content = <WorkspacePending view="findings" />;
-  } else if (isProtectedView(view) && (state.kind === "loading" || hideProtectedContent)) {
+  if (needsStartRedirect && startView) {
+    content = <WorkspacePending view={startView} />;
+  } else if (isProtectedView(view) && state.kind === "loading") {
+    // The role may change with this read: a view is denied only once the session has answered.
     content = <WorkspacePending view={view} />;
   } else if (protectedView && state.kind === "denied") {
     content = (
@@ -218,6 +185,8 @@ function WorkspaceApp({
     );
   } else if (roleRestricted && access) {
     content = <ViewUnavailable access={access} refused={refusedConnector} />;
+  } else if (isProtectedView(view) && hideProtectedContent) {
+    content = <WorkspacePending view={view} />;
   } else {
     content = <WorkspaceRouteOutlet view={view} />;
     vendorHeader = view === "vendors" && !verifyingNavigation

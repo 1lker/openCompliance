@@ -17,6 +17,7 @@ import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { DueText } from "../ui/status/DueText";
 import { Region } from "../ui/Region";
 import { WorkspacePending } from "../WorkspaceFeedback";
+import { views } from "../workspace-nav";
 import {
   isGroupedRow,
   workGroupKeys,
@@ -64,6 +65,13 @@ const actionLabels: Record<WorkAction, string> = {
   review_policy: "Review policy",
   assign_owner: "Assign owner",
   open_connection: "Open connection",
+};
+
+/** The next step an empty queue offers: the list that holds this role's work. */
+const emptyNextSteps: Partial<Record<WorkspaceAccess["role"], { view: "engagements" | "findings" | "assigned-policies"; label: string }>> = {
+  reviewer: { view: "engagements", label: "Open audit engagements" },
+  tester: { view: "findings", label: "Open external findings" },
+  participant: { view: "assigned-policies", label: "Open assigned policies" },
 };
 
 /** A row that stands for every item of its kind in its group, by the kinds the server groups. */
@@ -271,11 +279,12 @@ const groupTitles: Record<WorkGroupKey, string> = {
   noDate: "No due date",
 };
 
+/** What arrives in an empty queue, and who sends it. */
 const emptyDescriptions: Record<WorkspaceAccess["role"], string> = {
   operator: "Control reviews, evidence requests, remediation tasks, failed checks, policy approvals, records without an owner, connections that need attention, expired exceptions and reviews of vendors you own appear here.",
-  reviewer: "Audit engagements and exception decisions waiting for you appear here.",
-  tester: "Findings assigned to you appear here.",
-  participant: "Policies assigned to you for acknowledgement appear here.",
+  reviewer: "Audit engagements you are invited to and exception decisions waiting for you appear here. An operator of this workspace invites you to an audit.",
+  tester: "Findings assigned to you appear here. An operator of this workspace assigns them to you.",
+  participant: "Policies to acknowledge and evidence requests assigned to you appear here. Your compliance team assigns them.",
 };
 
 function WorkGroupSection({ groupKey, group, dueSoonDays, asOf, access, more, onMore, onOpen }: {
@@ -357,6 +366,7 @@ export default function MyWork({
   }
 
   const total = workTotal(data.groups);
+  const nextStep = emptyNextSteps[access.role];
   return (
     <VStack gap={5} className="my-work">
       {status === "error" && loadedAt && (
@@ -373,6 +383,7 @@ export default function MyWork({
           title="Nothing is assigned to you"
           description={emptyDescriptions[access.role]}
           headingLevel={2}
+          actions={nextStep && <Link href={views[nextStep.view].href} hasUnderline>{nextStep.label}</Link>}
         />
       ) : (
         <>
