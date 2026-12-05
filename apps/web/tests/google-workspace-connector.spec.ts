@@ -465,7 +465,7 @@ test.describe("Google Workspace Directory operator screen", () => {
     await routeGoogleStatus(page);
 
     await page.goto("/");
-    await expect(page.getByRole("heading", { name: "Overview", exact: true, level: 1 })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Home", exact: true, level: 1 })).toBeVisible();
     const opNav = await openNavigation(page);
     const gwsLink = opNav.getByRole("link", { name: "Google Workspace", exact: true });
     await expect(gwsLink).toBeVisible();

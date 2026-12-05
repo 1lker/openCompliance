@@ -2,13 +2,13 @@ import { ApiError, decodeWorkspaceAccess, type WorkspaceAccess } from "../api";
 import { buildEngagementsSearch, isRecord, isTimestamp } from "../audit-engagements/helpers";
 import { buildFindingsSearch } from "../external-findings/helpers";
 import type { components } from "../generated/schema";
-import { exceptionHref } from "../needs-attention/transport";
 import { evidenceRequestHref } from "../overdue-evidence/transport";
 import { evidenceHref } from "../overview-workflow/workflowState";
-import { hrefForViewSearch } from "../routes/paths";
+import { hrefForViewSearch, workspaceHref } from "../routes/paths";
 import { scopedControlHref } from "../scoped-control-evidence/transport";
 import { vendorHref } from "../vendors/route";
 import { views } from "../workspace-nav";
+import { reviewFilterHref } from "../controls/reviewFilter";
 
 type Schemas = components["schemas"];
 export type MyWork = Schemas["MyWork"];
@@ -30,6 +30,9 @@ const workActions: readonly WorkAction[] = [
   "record_report",
   "review_audit",
   "record_vendor_review",
+  "review_policy",
+  "assign_owner",
+  "open_connection",
 ];
 const datePattern = /^\d{4}-\d{2}-\d{2}$/;
 const datedGroups: readonly WorkGroupKey[] = ["overdue", "dueSoon", "upcoming"];
@@ -54,7 +57,24 @@ const workKinds: readonly WorkKind[] = [
   "engagement",
   "vendor_review",
   "vendor_certificate",
+  "failed_check",
+  "insufficient_evidence",
+  "policy_approval",
+  "control_owner",
+  "risk_owner",
+  "connector_attention",
 ];
+
+/** The page of each connection whose health can ask an operator to act. */
+const connectionViews = {
+  github: "github",
+  google_workspace: "google-workspace",
+  google_cloud: "google-cloud",
+  slack: "slack",
+  email_domain: "email-domains",
+  azure: "azure",
+  aws: "aws",
+} as const satisfies Record<string, keyof typeof views | "github">;
 
 /** The response does not describe the signed-in member's own queue. */
 export class MyWorkScopeError extends Error {
@@ -78,18 +98,18 @@ function isNullable<T>(value: unknown, test: (item: unknown) => item is T): valu
 
 function decodeItem(value: unknown, group: WorkGroupKey): WorkItem {
   if (!isRecord(value)) throw new MyWorkScopeError();
-  const { kind, primaryAction, id, parentId, revision, checkId, evidenceRevisionDigest, title, detail, dueOn, waitingSince } = value;
+  const { kind, primaryAction, id, parentId, revision, checkId, evidenceRevisionDigest, title, detail, dueOn, waitingSince, count } = value;
   const isDate = (item: unknown): item is string => typeof item === "string" && datePattern.test(item);
   const isRevision = (item: unknown): item is number => isCount(item) && item > 0;
   if (!workKinds.includes(kind as WorkKind) || !workActions.includes(primaryAction as WorkAction)
     || !isText(id) || !isNullable(parentId, isText) || !isNullable(revision, isRevision) || !isNullable(checkId, isText)
     || !isNullable(evidenceRevisionDigest, isText) || !isText(title) || !isNullable(detail, isText)
-    || !isNullable(dueOn, isDate) || !isNullable(waitingSince, isDate)
+    || !isNullable(dueOn, isDate) || !isNullable(waitingSince, isDate) || !isCount(count) || count === 0
     || (dueOn !== null) !== datedGroups.includes(group) || (waitingSince !== null) !== (group === "waiting")) {
     throw new MyWorkScopeError();
   }
   return {
-    kind: kind as WorkKind, primaryAction: primaryAction as WorkAction, id, parentId, revision, checkId, evidenceRevisionDigest, title, detail, dueOn, waitingSince,
+    kind: kind as WorkKind, primaryAction: primaryAction as WorkAction, id, parentId, revision, checkId, evidenceRevisionDigest, title, detail, dueOn, waitingSince, count,
   };
 }
 
@@ -177,6 +197,29 @@ export function workTotal(groups: WorkGroups): number {
   return workGroupKeys.reduce((sum, key) => sum + groups[key].total, 0);
 }
 
+/** True when the row stands for every item of its kind in its group: the same task across many records. */
+export function isGroupedRow(item: WorkItem): boolean {
+  return item.count > 1;
+}
+
+/** The register filtered to exactly the records a grouped row counts. */
+function groupedRowHref(group: WorkGroupKey, access: WorkspaceAccess): string {
+  const state = groupPaths[group];
+  return state === "overdue" || state === "due_soon" || state === "upcoming"
+    ? reviewFilterHref(access.memberId, state)
+    : views.controls.href;
+}
+
+/** URL of the place where the work is done: the record, or for a grouped row the filtered register. */
+export function workRowHref(item: WorkItem, group: WorkGroupKey, access: WorkspaceAccess): string {
+  return isGroupedRow(item) ? groupedRowHref(group, access) : workItemHref(item);
+}
+
+/** URL of one exception on the evidence revision of its failing check. */
+function exceptionHref(checkId: string, evidenceRevisionDigest: string, exceptionId: string): string {
+  return workspaceHref("evidence", { check: checkId, revision: evidenceRevisionDigest, exception: exceptionId });
+}
+
 /** URL of the place where the item is done. */
 export function workItemHref(item: WorkItem): string {
   switch (item.kind) {
@@ -201,5 +244,18 @@ export function workItemHref(item: WorkItem): string {
     case "vendor_review":
     case "vendor_certificate":
       return vendorHref(item.id);
+    case "failed_check":
+    case "insufficient_evidence":
+      return item.checkId ? evidenceHref(item.checkId) : views.evidence.href;
+    case "policy_approval":
+      return views.policies.href;
+    case "control_owner":
+      return scopedControlHref(item.id, item.revision ?? 1);
+    case "risk_owner":
+      return views["risk-register"].href;
+    case "connector_attention": {
+      const view = connectionViews[item.id as keyof typeof connectionViews];
+      return view ? workspaceHref(view) : views.connectors.href;
+    }
   }
 }
