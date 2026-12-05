@@ -86,4 +86,4 @@ OPEN_COMPLIANCE_PURGE_POLICY_TEST_DATABASE_URL="$server_url/${prefix}_purge_poli
 OPEN_COMPLIANCE_COLLECTION_POLICY_TEST_DATABASE_URL="$server_url/${prefix}_collection_policy" \
 OPEN_COMPLIANCE_EXAMPLE_TEST_DATABASE_URL="$server_url/${prefix}_example" \
 OPEN_COMPLIANCE_PREFLIGHT_TEST_DATABASE_URL="$server_url/${prefix}_preflight" \
-    cargo test --locked --workspace -- --include-ignored
+    cargo test --locked --workspace --no-fail-fast -- --include-ignored
