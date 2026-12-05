@@ -191,7 +191,8 @@ export function CreateEngagementSelectionPicker({
       const record = prowlerRecord(item);
       return {
         key: `prowler:${prowlerSelectionKey(item.selection)}`,
-        label: `Prowler ${item.evidence.scannerVersion} · ${item.evidence.checkId}`,
+        // Named as the Prowler picker names it, so two results of one check stay apart.
+        label: `Prowler result ${item.selection.prowlerEvidenceId}`,
         warning: tray(record),
         isRefused: preview.periodValid && refusalFor(record) !== undefined,
         onRemove: () => onRemoveProwlerEvidence(item),
