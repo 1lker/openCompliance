@@ -123,7 +123,7 @@ const MALFORMED_ID: &str = "x";
 
 async fn sign_in(pool: &PgPool, app: &Router, workspace: &str, role: Role) -> String {
     let member = format!("{role:?}").to_lowercase();
-    let code = access::issue_code(pool, workspace, &member, role, None)
+    let code = crate::members::codes::issue_code(pool, workspace, &member, role, None)
         .await
         .unwrap();
     let response = app
@@ -271,7 +271,7 @@ async fn capture_pool() -> PgPool {
 async fn the_check_review_scope_gives_a_role_it_does_not_expect_only_what_is_shared() {
     let pool = capture_pool().await;
     let workspace = access::random_token().unwrap();
-    access::issue_code(&pool, &workspace, "tester", Role::Tester, None)
+    crate::members::codes::issue_code(&pool, &workspace, "tester", Role::Tester, None)
         .await
         .unwrap();
     // A check of the workspace that no review grant shares with anyone.
@@ -518,7 +518,7 @@ fn guard_bypasses(source: &str) -> BTreeSet<usize> {
 fn handlers_hold_no_role_comparison_no_session_lookup_and_no_undeclared_route() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
     let files = crate_files(&root);
-    for module in ["access.rs", "vendors.rs", "test_catalog/routes.rs"] {
+    for module in ["access.rs", "vendors.rs", "test_catalog_routes.rs"] {
         assert!(
             files.contains(&root.join(module)),
             "the module walk missed {module}"
@@ -527,7 +527,7 @@ fn handlers_hold_no_role_comparison_no_session_lookup_and_no_undeclared_route() 
     // Only the guard builds the router. The guard, and the example's role switch, whose roster
     // pairs members with roles, also read roles and sessions.
     let router = "route_guard.rs";
-    let access_exempt = ["access.rs", router, "approval_example/roster.rs"];
+    let access_exempt = ["access.rs", router, "members/example_roster.rs"];
     let mut found = Vec::new();
     for file in files {
         let relative = file

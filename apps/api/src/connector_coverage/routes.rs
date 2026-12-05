@@ -4,10 +4,8 @@ use super::{Coverage, store};
 use crate::{
     ApiError, ApiFailure, AppState, access,
     control_register::starter_controls::library,
-    test_catalog::{
-        SHIPPED,
-        routes::{AzureConfig, GoogleCloudConfig, sources},
-    },
+    test_catalog::SHIPPED,
+    test_catalog_routes::{AzureConfig, GoogleCloudConfig, sources},
 };
 
 #[utoipa::path(

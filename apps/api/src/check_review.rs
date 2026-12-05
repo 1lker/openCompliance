@@ -17,6 +17,7 @@ use crate::{
     check_review_store::{self as store, Action, CheckReview, Disposition, Receipt},
     checks,
     github_store::{self, ReviewCapture},
+    limits::FOLLOW_UP_TEXT_LIMIT,
 };
 
 #[derive(Deserialize, ToSchema)]
@@ -152,9 +153,6 @@ impl EvidenceRevision {
 }
 
 pub(crate) mod exceptions;
-
-/// Longest text a follow-up request may carry, in characters.
-pub(crate) const FOLLOW_UP_TEXT_LIMIT: usize = 2000;
 
 type ReviewResult = Result<Json<ReviewResponse>, ReviewFailure>;
 type MutationResult = Result<(StatusCode, Json<ReviewMutationResponse>), ReviewFailure>;
@@ -665,7 +663,7 @@ fn revision_from(
         &evidence,
         capture.as_ref().map(|capture| capture.digest.as_str()),
     )
-    .map_err(store_error)?;
+    .map_err(|error| store_error(error.into()))?;
     Ok(EvidenceRevision {
         digest,
         evidence,

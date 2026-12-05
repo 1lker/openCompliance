@@ -698,7 +698,7 @@ async fn a_request_whose_assignee_left_is_flagged_and_reassigned_with_a_reason()
     .await;
     assert_eq!(status, StatusCode::CREATED, "{asked}");
     let request = asked["request"]["id"].as_str().unwrap().to_owned();
-    access::revoke(&fixture.pool, &fixture.workspace, "engineer")
+    crate::members::codes::revoke(&fixture.pool, &fixture.workspace, "engineer")
         .await
         .unwrap();
 

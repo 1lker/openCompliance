@@ -21,6 +21,7 @@ use super::*;
 use crate::{
     AppState,
     access::{self, AccessPolicy, Role},
+    github_inventory as github,
     github_routes::{ActiveKey, Connection},
     github_transport::{AppCredentials, GitHubTransport},
     google_routes,
@@ -155,7 +156,7 @@ async fn session(
     member: &str,
     role: Role,
 ) -> String {
-    let code = access::issue_code(pool, workspace, member, role, None)
+    let code = crate::members::codes::issue_code(pool, workspace, member, role, None)
         .await
         .unwrap();
     let response = send(

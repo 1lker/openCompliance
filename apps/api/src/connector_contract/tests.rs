@@ -19,12 +19,13 @@ use super::{
 use crate::{
     AppState,
     access::{self, AccessPolicy, Role},
+    test_catalog::replayable_rules,
 };
 
 const ORIGIN: &str = "http://127.0.0.1:3000";
 
 async fn sign_in(pool: &PgPool, app: &Router, workspace: &str, member: &str, role: Role) -> String {
-    let code = access::issue_code(pool, workspace, member, role, None)
+    let code = crate::members::codes::issue_code(pool, workspace, member, role, None)
         .await
         .unwrap();
     let response = app
@@ -433,14 +434,18 @@ async fn google_checks_are_reviewable_evidence_that_health_and_manual_evidence_n
     // Export any contract check and replay it offline.
     let (code, digest, bytes) = export(&app, &failing.check_id, &operator, &workspace).await;
     assert_eq!(code, StatusCode::OK);
-    let verified = portable::verify(bytes.as_slice(), &digest).unwrap();
+    let verified = portable::verify(bytes.as_slice(), &digest, replayable_rules()).unwrap();
     assert_eq!(verified.outcome, Outcome::Failed);
     let (_, partial_digest, partial_bytes) =
         export(&app, &partial.check_id, &operator, &workspace).await;
     assert_eq!(
-        portable::verify(partial_bytes.as_slice(), &partial_digest)
-            .unwrap()
-            .outcome,
+        portable::verify(
+            partial_bytes.as_slice(),
+            &partial_digest,
+            replayable_rules()
+        )
+        .unwrap()
+        .outcome,
         Outcome::InsufficientEvidence
     );
     // A partial record relabelled as passed fails replay even under a recomputed address.
@@ -457,18 +462,20 @@ async fn google_checks_are_reviewable_evidence_that_health_and_manual_evidence_n
     assert!(
         portable::verify(
             relabelled.as_slice(),
-            &open_compliance_api::google_workspace::portable::digest(&relabelled)
+            &open_compliance_api::google_workspace::portable::digest(&relabelled),
+            replayable_rules(),
         )
         .is_err()
     );
-    assert!(portable::verify(bytes.as_slice(), &partial_digest).is_err());
+    assert!(portable::verify(bytes.as_slice(), &partial_digest, replayable_rules()).is_err());
     // A GitHub check exports and replays through the same route.
     let mut tx = pool.begin().await.unwrap();
-    let github = super::kit::github_check(&mut tx, &workspace).await;
+    let github = crate::github_routes::tests::kit::github_check(&mut tx, &workspace).await;
     tx.commit().await.unwrap();
     let (code, github_digest, github_bytes) = export(&app, &github, &operator, &workspace).await;
     assert_eq!(code, StatusCode::OK);
-    let github_verified = portable::verify(github_bytes.as_slice(), &github_digest).unwrap();
+    let github_verified =
+        portable::verify(github_bytes.as_slice(), &github_digest, replayable_rules()).unwrap();
     assert_eq!(github_verified.outcome, Outcome::Passed);
     assert_eq!(github_verified.check_id, github);
     // Reviewers without a grant, testers and other workspaces cannot export it.
@@ -638,7 +645,9 @@ async fn stored_google_receipts_gain_one_check_each_and_stay_unchanged() {
         export(&app, first[0].1.as_deref().unwrap(), &operator, &workspace).await;
     assert_eq!(code, StatusCode::OK);
     assert_eq!(
-        portable::verify(bytes.as_slice(), &digest).unwrap().outcome,
+        portable::verify(bytes.as_slice(), &digest, replayable_rules())
+            .unwrap()
+            .outcome,
         Outcome::Passed
     );
 }

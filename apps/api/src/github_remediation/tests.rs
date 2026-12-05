@@ -166,12 +166,14 @@ async fn remediation_keeps_original_failure_and_accepts_later_passing_evidence()
     .unwrap();
     sqlx::migrate!().run(&pool).await.unwrap();
     let workspace = access::random_token().unwrap();
-    let alice_code = access::issue_code(&pool, &workspace, "alice", Role::Operator, None)
-        .await
-        .unwrap();
-    let bob_code = access::issue_code(&pool, &workspace, "bob", Role::Operator, None)
-        .await
-        .unwrap();
+    let alice_code =
+        crate::members::codes::issue_code(&pool, &workspace, "alice", Role::Operator, None)
+            .await
+            .unwrap();
+    let bob_code =
+        crate::members::codes::issue_code(&pool, &workspace, "bob", Role::Operator, None)
+            .await
+            .unwrap();
     let mut tx = pool.begin().await.unwrap();
     schedules::configure(
         &mut tx,
@@ -453,7 +455,9 @@ async fn remediation_keeps_original_failure_and_accepts_later_passing_evidence()
         ]
     );
 
-    access::revoke(&pool, &workspace, "bob").await.unwrap();
+    crate::members::codes::revoke(&pool, &workspace, "bob")
+        .await
+        .unwrap();
     let (_, page) = call(&app, HISTORY, cookie, None).await;
     assert_eq!(page["tasks"].as_array().unwrap().len(), 1);
     assert!(page["tasks"][0]["ownerMemberId"].is_null());
@@ -517,14 +521,15 @@ async fn history_names_only_the_people_it_references_and_stays_operator_only() {
         ("participant-pia", Role::Participant),
     ] {
         codes.push(
-            access::issue_code(&pool, &workspace, member, role, None)
+            crate::members::codes::issue_code(&pool, &workspace, member, role, None)
                 .await
                 .unwrap(),
         );
     }
-    let foreign_code = access::issue_code(&pool, &other_workspace, "erin", Role::Operator, None)
-        .await
-        .unwrap();
+    let foreign_code =
+        crate::members::codes::issue_code(&pool, &other_workspace, "erin", Role::Operator, None)
+            .await
+            .unwrap();
     let mut tx = pool.begin().await.unwrap();
     schedules::configure(
         &mut tx,

@@ -22,10 +22,9 @@ use crate::{
         WindowCollector, catch_up,
     },
     connector_contract::schedule::{INTERVAL_HOURS, LEASE_SECONDS, POLL_INTERVAL},
-    connector_inventory,
     evidence_store::EvidenceStore,
     github_approval::Outcome,
-    github_repositories,
+    github_inventory, github_repositories,
     github_routes::{self, Connection},
     github_schedule_store::{
         self as schedules, Completion, Job, ScheduleRun, ScheduleSettings, Scope,
@@ -313,9 +312,7 @@ pub(crate) async fn run_once(
         return Ok(false);
     }
     // Checked under the claim: a disconnect or scope change waits for it, then stops later runs.
-    if connector_inventory::github::gate(&mut claim_tx, connection).await?
-        != connector_inventory::github::Gate::Collect
-    {
+    if github_inventory::gate(&mut claim_tx, connection).await? != github_inventory::Gate::Collect {
         return Ok(false);
     }
     let job = schedules::claim(
@@ -342,7 +339,7 @@ pub(crate) async fn run_once(
     // run records that reference, so only a complete run that used it retires the previous one.
     let key = {
         let mut database = state.pool.acquire().await?;
-        connector_inventory::github::active_key(&mut database, connection).await?
+        github_inventory::active_key(&mut database, connection).await?
     };
     let readable = key.credentials.is_ok();
     let used = key.reference.clone();
@@ -406,13 +403,7 @@ pub(crate) async fn run_once(
         return Ok(false);
     }
     if !finished.is_empty() {
-        connector_inventory::github::finish_job(
-            &mut tx,
-            &job.workspace,
-            &finished,
-            used.as_deref(),
-        )
-        .await?;
+        github_inventory::finish_job(&mut tx, &job.workspace, &finished, used.as_deref()).await?;
     }
     schedules::advance(&mut tx, &job, resume).await?;
     tx.commit().await?;

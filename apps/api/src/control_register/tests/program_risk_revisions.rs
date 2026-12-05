@@ -199,7 +199,9 @@ async fn risk_reassessments_preserve_scoped_history_and_replay_original_revision
         (StatusCode::CONFLICT, json!({"error":"request_id_reused"}))
     );
 
-    access::revoke(&pool, &workspace, "editor").await.unwrap();
+    crate::members::codes::revoke(&pool, &workspace, "editor")
+        .await
+        .unwrap();
     let mut inactive = second.clone();
     inactive["ownerActive"] = json!(false);
     crate::people::mark_left(&mut inactive, "editor");

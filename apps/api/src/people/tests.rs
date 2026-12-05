@@ -40,11 +40,13 @@ async fn people_are_named_from_their_own_workspace_only() {
         (&other_workspace, "named", Role::Operator),
         (&other_workspace, "elsewhere", Role::Operator),
     ] {
-        access::issue_code(&pool, space, member, role, None)
+        crate::members::codes::issue_code(&pool, space, member, role, None)
             .await
             .unwrap();
     }
-    access::revoke(&pool, &workspace, "former").await.unwrap();
+    crate::members::codes::revoke(&pool, &workspace, "former")
+        .await
+        .unwrap();
     sqlx::query(
         "INSERT INTO workspace_member_profiles (workspace_id, member_id, display_name)
          VALUES ($1, 'named', 'Priya Shah'), ($1, 'former', 'Marco Alvarez'),
@@ -581,7 +583,9 @@ async fn an_owner_who_stays_as_a_reviewer_is_still_a_member() {
             "nextReviewOn": "2026-01-02"
         }))
         .await;
-        access::revoke(&pool, &w, owner).await.unwrap();
+        crate::members::codes::revoke(&pool, &w, owner)
+            .await
+            .unwrap();
     }
     sign_in(&pool, &app, &w, "keeper", Role::Reviewer).await;
 

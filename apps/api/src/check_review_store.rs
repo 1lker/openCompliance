@@ -6,6 +6,7 @@ use sqlx::{FromRow, Postgres, Transaction, types::Json};
 use utoipa::ToSchema;
 
 use crate::access::{self, Member, Role};
+pub(crate) use crate::connector_contract::exception_coverage::revision_digest;
 
 // Preserve the full history in each response and allow existing follow-ups to
 // be resolved even after the check reaches this limit.
@@ -208,21 +209,6 @@ pub(crate) struct Receipt {
     #[sqlx(json)]
     pub(crate) evidence: Value,
     pub(crate) capture_digest: Option<String>,
-}
-
-pub(crate) fn revision_digest(
-    workspace: &str,
-    evidence: &Value,
-    capture_digest: Option<&str>,
-) -> Result<String, Error> {
-    let mut evidence = evidence.clone();
-    evidence.sort_all_objects();
-    let encoded = serde_json::to_vec(&(workspace, &evidence, capture_digest))
-        .map_err(|_| sqlx::Error::Protocol("could not encode review evidence revision".into()))?;
-    let mut hash = Sha256::new();
-    hash.update(b"oc-check-revision-v1\0");
-    hash.update(encoded);
-    Ok(format!("sha256:{:x}", hash.finalize()))
 }
 
 pub(crate) async fn save_receipt(

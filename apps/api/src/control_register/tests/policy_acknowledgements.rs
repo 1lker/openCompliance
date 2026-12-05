@@ -308,7 +308,7 @@ async fn assigned_policy_participant_has_no_existing_resource_access_or_inherite
     );
     assert_eq!(left.1, right.1);
     assert!(left.1["assignment"]["acknowledgedAt"].as_str().is_some());
-    access::revoke(&pool, &workspace, "recipient")
+    crate::members::codes::revoke(&pool, &workspace, "recipient")
         .await
         .unwrap();
     assert_eq!(

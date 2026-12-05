@@ -37,7 +37,7 @@ const ORIGIN: &str = "http://127.0.0.1:3000";
 const SETUP_CHECK: &str = "/api/workspace/setup-check";
 
 async fn sign_in(pool: &PgPool, app: &Router, workspace: &str, member: &str, role: Role) -> String {
-    let code = access::issue_code(pool, workspace, member, role, None)
+    let code = crate::members::codes::issue_code(pool, workspace, member, role, None)
         .await
         .unwrap();
     let response = app

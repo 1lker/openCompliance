@@ -22,7 +22,8 @@ use utoipa::ToSchema;
 
 use crate::{
     connector_contract::health::HealthState,
-    connector_inventory::{Health, github::run_health},
+    connector_inventory::Health,
+    github_inventory::run_health,
     github_routes::source_status,
     github_transport::{InstalledRepository, SourceError},
     people::{PersonRef, person_sql},

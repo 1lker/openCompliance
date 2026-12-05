@@ -99,7 +99,7 @@ async fn a_capture_made_before_logins_were_stored_keeps_its_bytes_revision_and_d
     );
     let operator = sign_in(
         &app,
-        access::issue_code(&pool, &workspace, "operator", Role::Operator, None)
+        crate::members::codes::issue_code(&pool, &workspace, "operator", Role::Operator, None)
             .await
             .unwrap(),
     )
@@ -118,9 +118,15 @@ async fn a_capture_made_before_logins_were_stored_keeps_its_bytes_revision_and_d
         .unwrap();
     let auditor = sign_in(
         &app,
-        access::issue_code(&pool, &workspace, "auditor", Role::Reviewer, Some(&before))
-            .await
-            .unwrap(),
+        crate::members::codes::issue_code(
+            &pool,
+            &workspace,
+            "auditor",
+            Role::Reviewer,
+            Some(&before),
+        )
+        .await
+        .unwrap(),
     )
     .await;
     let review = format!("/api/checks/{before}/review");

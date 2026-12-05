@@ -90,7 +90,7 @@ async fn sign_in(
     role: Role,
     check: Option<&str>,
 ) -> String {
-    let code = access::issue_code(pool, workspace, member, role, check)
+    let code = crate::members::codes::issue_code(pool, workspace, member, role, check)
         .await
         .unwrap();
     let response = send(app, "/api/session", None, Some(json!({"code":code}))).await;
@@ -792,7 +792,9 @@ async fn engagement_shares_exact_evidence_and_period_with_effective_revocation()
         call(&app, &other_detail, &reviewer, None).await.0,
         StatusCode::OK
     );
-    access::revoke(&pool, &workspace, "auditor").await.unwrap();
+    crate::members::codes::revoke(&pool, &workspace, "auditor")
+        .await
+        .unwrap();
     assert_eq!(
         call(&app, &other_detail, &reviewer, None).await.0,
         StatusCode::UNAUTHORIZED

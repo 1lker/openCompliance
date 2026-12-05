@@ -138,7 +138,7 @@ pub(super) async fn sign_in(
     member: &str,
     role: Role,
 ) -> String {
-    let code = access::issue_code(pool, workspace, member, role, None)
+    let code = crate::members::codes::issue_code(pool, workspace, member, role, None)
         .await
         .unwrap();
     let response = app
@@ -467,8 +467,12 @@ async fn scheduled_collection_runs_without_a_browser_and_never_absorbs_roster_ch
             .to_owned();
         let bytes = to_bytes(response.into_body(), 1 << 20).await.unwrap();
         seen.clone().write_all(&bytes).unwrap();
-        let replayed =
-            crate::connector_contract::portable::verify(bytes.as_ref(), &digest).unwrap();
+        let replayed = crate::connector_contract::portable::verify(
+            bytes.as_ref(),
+            &digest,
+            crate::test_catalog::replayable_rules(),
+        )
+        .unwrap();
         assert_eq!(&replayed.check_id, check);
     }
 

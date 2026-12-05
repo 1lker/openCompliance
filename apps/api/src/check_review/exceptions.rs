@@ -28,6 +28,7 @@ use crate::{
     AppState,
     access::{self, Member, Role},
     api_error,
+    connector_contract::exception_coverage,
     control_register::{PAGE_SIZE, positive_id},
     people::{self, NamesPeople, PersonRef, person_sql},
     valid_id,
@@ -540,7 +541,7 @@ pub(crate) async fn propose(
     }
     // One proposal of a subject waits for a decision at a time; take the subject before the check
     // row, as a decision does.
-    coverage::lock_subject(&mut tx, &member.workspace_id, &id)
+    exception_coverage::lock_subject(&mut tx, &member.workspace_id, &id)
         .await
         .map_err(database_error)?;
     require_check(&mut tx, &member, &id, CheckLock::Write).await?;
@@ -674,7 +675,7 @@ pub(crate) async fn decide(
     let (mut tx, member) = authorize_member(&state, &headers).await?;
     // An approval records the runs that arrived while it was written; take the subject before the
     // check row, as a proposal does.
-    coverage::lock_subject(&mut tx, &member.workspace_id, &id)
+    exception_coverage::lock_subject(&mut tx, &member.workspace_id, &id)
         .await
         .map_err(database_error)?;
     require_check(&mut tx, &member, &id, CheckLock::Write).await?;
@@ -761,7 +762,7 @@ pub(crate) async fn decide(
         return Err(conflict("exception_expired"));
     }
     if input.decision == ExceptionDecisionKind::Approved {
-        coverage::record_after_approval(&mut tx, &member.workspace_id, &id)
+        exception_coverage::record_after_approval(&mut tx, &member.workspace_id, &id)
             .await
             .map_err(database_error)?;
     }

@@ -195,7 +195,9 @@ async fn exception_readiness_shows_scoped_pinned_history_and_stable_pages() {
     .execute(&pool)
     .await
     .unwrap();
-    access::revoke(&pool, &workspace, "owner").await.unwrap();
+    crate::members::codes::revoke(&pool, &workspace, "owner")
+        .await
+        .unwrap();
 
     let mut fixtures: Vec<_> = (1..=31)
         .map(|n| (format!("fixture-{n:02}"), 90_000 + n.min(30), 2, None))

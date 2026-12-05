@@ -12,13 +12,12 @@ use sqlx::PgPool;
 
 use crate::{
     access::WORKSPACE, evidence_store::EvidenceStore, github_approval::ApprovalSnapshot,
-    github_store, oidc_store,
+    github_store, members::example_roster as roster, oidc_store,
 };
 
 pub(crate) mod content;
 mod program;
 mod program_content;
-pub(crate) mod roster;
 pub(crate) mod switch;
 #[cfg(test)]
 mod tests;

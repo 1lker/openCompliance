@@ -434,7 +434,7 @@ mod tests {
         sqlx::migrate!().run(&pool).await.unwrap();
         let workspace = format!("purge-{}", crate::access::random_token().unwrap());
         // Issuing a code replaces the member's unused codes, so the fixtures come after it.
-        let code = crate::access::issue_code(
+        let code = crate::members::codes::issue_code(
             &pool,
             &workspace,
             "holder",

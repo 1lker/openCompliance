@@ -11,10 +11,8 @@ use crate::{
     connector_contract::{CoverageReason, CoverageState},
     control_register::starter_controls::library::Library,
     framework_packs::{Origin, REQUIREMENT_IS_SECTION},
-    test_catalog::{
-        CatalogRule,
-        view::{self, ScopeState, Sources, Viewer},
-    },
+    test_catalog::CatalogRule,
+    test_catalog_view::{self as view, ScopeState, Sources, Viewer},
 };
 
 #[derive(FromRow)]

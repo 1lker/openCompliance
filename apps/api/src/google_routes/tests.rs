@@ -243,7 +243,7 @@ async fn session_bound_consent_is_single_use_and_receipts_are_scoped() {
             );
             rotating.rollback().await.unwrap();
             assert!(callback.await.is_ok());
-            access::revoke(&pool, &member.workspace_id, &member.member_id)
+            crate::members::codes::revoke(&pool, &member.workspace_id, &member.member_id)
                 .await
                 .unwrap();
             assert!(

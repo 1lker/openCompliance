@@ -4,7 +4,7 @@ use serde::Serialize;
 use sqlx::{ConnectOptions, Connection, PgConnection, PgPool, postgres::PgPoolOptions};
 
 use crate::{
-    MIGRATIONS, configured_evidence_store, connector_inventory, database_options, github_routes,
+    MIGRATIONS, configured_evidence_store, database_options, github_inventory, github_routes,
     oidc_routes, oidc_routes::AuthenticationMode, oidc_store, runtime_access_configuration,
 };
 
@@ -64,7 +64,7 @@ impl OptionalConfiguration {
         let pool = check_pool();
         let key = tokio::time::timeout(
             DATABASE_CHECK_TIMEOUT,
-            connector_inventory::github::key_in_force(&connection, pool.as_ref()),
+            github_inventory::key_in_force(&connection, pool.as_ref()),
         )
         .await
         .unwrap_or_else(|_| connection.bootstrap_key());

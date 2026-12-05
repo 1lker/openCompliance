@@ -34,7 +34,7 @@ pub(crate) async fn sign_in_for(
     role: Role,
     check: Option<&str>,
 ) -> String {
-    let code = access::issue_code(pool, workspace, member, role, check)
+    let code = crate::members::codes::issue_code(pool, workspace, member, role, check)
         .await
         .unwrap();
     let response = app
@@ -276,7 +276,7 @@ async fn control_definitions_preserve_scope_current_owner_and_idempotent_request
     assert_eq!(last["controls"].as_array().unwrap().len(), 1);
     assert!(last["nextBefore"].is_null());
 
-    access::revoke(&pool, &workspace, "accountable")
+    crate::members::codes::revoke(&pool, &workspace, "accountable")
         .await
         .unwrap();
     let (_, retired) = call(&app, &path, Some(&operator), None).await;
@@ -455,7 +455,7 @@ async fn control_revisions_are_scoped_serialized_and_replay_the_original_snapsho
     assert_eq!(history["revisions"], json!([third, second, first]));
     assert!(history["nextBefore"].is_null());
 
-    access::revoke(&pool, &workspace, "old-owner")
+    crate::members::codes::revoke(&pool, &workspace, "old-owner")
         .await
         .unwrap();
     let (_, old) = call(&app, &format!("{path}?before=3"), Some(&primary), None).await;

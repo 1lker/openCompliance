@@ -249,7 +249,7 @@ async fn classifies_exact_scope_revisions_and_pages_without_disclosing_evidence(
     .execute(&pool)
     .await
     .unwrap();
-    access::revoke(&pool, &workspace, "accountable")
+    crate::members::codes::revoke(&pool, &workspace, "accountable")
         .await
         .unwrap();
     let baseline = row_counts(&pool, &workspace).await;

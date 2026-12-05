@@ -10,10 +10,6 @@ use axum::{
 };
 use sqlx::{Postgres, Transaction};
 
-use super::{
-    SHIPPED,
-    view::{self, Catalog, DetailError, RuleDetail, Sources, Viewer},
-};
 use crate::{
     ApiError, ApiFailure, AppState,
     access::{self, Member},
@@ -22,11 +18,16 @@ use crate::{
         Provider,
         health::{self, HealthState},
     },
-    connector_inventory::{self, CollectionState, github},
+    connector_inventory::{self, CollectionState},
     control_register::{not_found, starter_controls::library},
-    google_cloud,
+    github_inventory as github, google_cloud,
     page_cursor::{AfterQuery, after_cursor},
+    test_catalog::SHIPPED,
+    test_catalog_view::{self as view, Catalog, DetailError, RuleDetail, Sources, Viewer},
 };
+
+/// The OpenAPI tag the published contract groups these routes under.
+const OPENAPI_TAG: &str = "test_catalog::routes";
 
 fn viewer(member: &Member) -> Viewer<'_> {
     Viewer {
@@ -185,6 +186,7 @@ pub(crate) async fn sources(
     get,
     path = "/api/test-catalog",
     operation_id = "listTestCatalog",
+    tag = OPENAPI_TAG,
     responses(
         (status = 200, description = "Shipped rules with their versions, permissions, cadence, mapped requirements and per-scope state, plus stored results of unknown rules", body = Catalog),
         (status = 401, description = "Sign-in required", body = ApiError),
@@ -214,6 +216,7 @@ pub(crate) async fn list(
     get,
     path = "/api/test-catalog/{ruleId}",
     operation_id = "readTestCatalogRule",
+    tag = OPENAPI_TAG,
     params(
         ("ruleId" = String, Path, description = "Rule identifier, such as github.change-approval"),
         ("after" = Option<String>, Query, description = "The nextAfter value of the previous page of runs")

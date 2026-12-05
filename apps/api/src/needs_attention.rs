@@ -4,18 +4,21 @@ use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, types::Json as DbJson};
 use utoipa::ToSchema;
 
-use super::{
-    PAGE_SIZE, current_control_definitions, date_overdue,
-    evidence_requests::{self, PINNED_REQUEST_JOINS, REQUEST_AWAITING_SUBMISSION},
-    evidence_schedule::freshness_join,
-};
 use crate::{
     ApiError, ApiFailure, AppState,
     access::{self, Member},
     config::DueSoonWindow,
+    control_register::{
+        OPERATOR_MEMBER, PAGE_SIZE, current_control_definitions, date_overdue,
+        evidence_requests::{self, PINNED_REQUEST_JOINS, REQUEST_AWAITING_SUBMISSION},
+        evidence_schedule::freshness_join,
+    },
     people::{PersonRef, person_json},
     vendors,
 };
+
+/// The OpenAPI tag the published contract groups this route under.
+const OPENAPI_TAG: &str = "control_register::needs_attention";
 
 #[derive(Deserialize, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
@@ -130,12 +133,6 @@ pub(crate) struct NeedsAttention {
     groups: AttentionGroups,
 }
 
-/// SQL: whether `owner_member_id` is a current operator of the workspace (`$1`).
-pub(crate) const OPERATOR_MEMBER: &str = "EXISTS (
-    SELECT 1 FROM workspace_members member
-    WHERE member.workspace_id=$1 AND member.member_id=owner_member_id AND member.role='operator'
-)";
-
 /// SQL: remediation tasks of every source in the workspace (`$1`) that are still open: no later
 /// complete passing run of the subject and no recorded closure. The source's title is the task's
 /// human name; the due date is fixed when the task was recorded. A vendor finding's task also
@@ -213,6 +210,7 @@ fn row(kind: &str, fields: &str) -> String {
 
 #[utoipa::path(
     get, path = "/api/workspace/readiness/needs-attention", operation_id = "listNeedsAttention",
+    tag = OPENAPI_TAG,
     responses(
         (status = 200, description = "Program-wide records that need operator attention across every scope entry, with unpaged totals and up to 30 rows per group", body = NeedsAttention),
         (status = 401, description = "Sign-in required", body = ApiError),

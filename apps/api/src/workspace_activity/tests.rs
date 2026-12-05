@@ -23,7 +23,7 @@ async fn sign_in(
     role: Role,
     check: Option<&str>,
 ) -> String {
-    let code = access::issue_code(pool, workspace, member, role, check)
+    let code = crate::members::codes::issue_code(pool, workspace, member, role, check)
         .await
         .unwrap();
     let response = app
@@ -118,10 +118,11 @@ async fn reads_only_recorded_workspace_activity_through_an_operator_session() {
         get(&app, "/api/checks/check-one", Some(&reviewer)).await.0,
         StatusCode::OK
     );
-    let _ = access::issue_code(&pool, &workspace, "revoked-member", Role::Tester, None)
-        .await
-        .unwrap();
-    access::revoke(&pool, &workspace, "revoked-member")
+    let _ =
+        crate::members::codes::issue_code(&pool, &workspace, "revoked-member", Role::Tester, None)
+            .await
+            .unwrap();
+    crate::members::codes::revoke(&pool, &workspace, "revoked-member")
         .await
         .unwrap();
 
@@ -321,7 +322,9 @@ async fn reads_only_recorded_workspace_activity_through_an_operator_session() {
     assert!(unsafe_target["checkId"].is_null());
     assert_eq!(snapshot(&pool, &workspace, &other_workspace).await, initial);
 
-    access::revoke(&pool, &workspace, "owner").await.unwrap();
+    crate::members::codes::revoke(&pool, &workspace, "owner")
+        .await
+        .unwrap();
     assert_eq!(get(&app, ACTIVITY, Some(&owner)).await, unauthenticated);
 }
 
@@ -355,13 +358,15 @@ async fn activity_names_people_from_the_same_workspace_only() {
         None,
     )
     .await;
-    let _ = access::issue_code(&pool, &workspace, "shared", Role::Tester, None)
+    let _ = crate::members::codes::issue_code(&pool, &workspace, "shared", Role::Tester, None)
         .await
         .unwrap();
-    let _ = access::issue_code(&pool, &workspace, "former", Role::Tester, None)
+    let _ = crate::members::codes::issue_code(&pool, &workspace, "former", Role::Tester, None)
         .await
         .unwrap();
-    access::revoke(&pool, &workspace, "former").await.unwrap();
+    crate::members::codes::revoke(&pool, &workspace, "former")
+        .await
+        .unwrap();
     sqlx::query(
         "INSERT INTO workspace_member_profiles (workspace_id, member_id, display_name)
          VALUES ($1, 'owner', 'Priya Shah'), ($1, 'shared', 'Lena Fischer'), ($1, 'former', 'Marco Alvarez'),
@@ -412,7 +417,7 @@ async fn activity_names_people_from_the_same_workspace_only() {
 
     // An invited or removed reviewer is a person too: named from this workspace's profiles only,
     // and a member with no name here has an empty display name, never another workspace's.
-    let _ = access::issue_code(&pool, &workspace, "unnamed", Role::Reviewer, None)
+    let _ = crate::members::codes::issue_code(&pool, &workspace, "unnamed", Role::Reviewer, None)
         .await
         .unwrap();
     sqlx::query("DELETE FROM access_events WHERE workspace_id = $1;")

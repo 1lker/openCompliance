@@ -284,7 +284,9 @@ async fn assigned_evidence_requests_preserve_old_scope_and_accept_one_custody_su
     );
     assert!(!package.to_string().contains("custodian-original"));
 
-    access::revoke(&pool, &workspace, "assignee").await.unwrap();
+    crate::members::codes::revoke(&pool, &workspace, "assignee")
+        .await
+        .unwrap();
     assert_eq!(
         call(&app, &submit_second, Some(&assignee), Some(changed)).await,
         (

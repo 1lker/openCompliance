@@ -206,13 +206,19 @@ async fn verifies_only_configured_read_scope_and_rechecks_access_without_recordi
     assert!(key.status.success());
     let workspace = access::random_token().unwrap();
     let foreign_workspace = access::random_token().unwrap();
-    let code = access::issue_code(&pool, &workspace, "operator", Role::Operator, None)
-        .await
-        .unwrap();
-    let foreign_code =
-        access::issue_code(&pool, &foreign_workspace, "operator", Role::Operator, None)
+    let code =
+        crate::members::codes::issue_code(&pool, &workspace, "operator", Role::Operator, None)
             .await
             .unwrap();
+    let foreign_code = crate::members::codes::issue_code(
+        &pool,
+        &foreign_workspace,
+        "operator",
+        Role::Operator,
+        None,
+    )
+    .await
+    .unwrap();
     sqlx::query(
         "INSERT INTO checks (workspace_id,id,title,description,repository,checked_at,status,rule)
          VALUES ($1,'existing','Fixture','Synthetic','example/app','2026-01-01','passed','Fixture')",
@@ -221,7 +227,7 @@ async fn verifies_only_configured_read_scope_and_rechecks_access_without_recordi
     .execute(&pool)
     .await
     .unwrap();
-    let reviewer_code = access::issue_code(
+    let reviewer_code = crate::members::codes::issue_code(
         &pool,
         &workspace,
         "reviewer",
@@ -620,7 +626,7 @@ async fn verifies_only_configured_read_scope_and_rechecks_access_without_recordi
         .unwrap();
     tokio::time::timeout(
         Duration::from_secs(3),
-        access::revoke(&pool, &workspace, "operator"),
+        crate::members::codes::revoke(&pool, &workspace, "operator"),
     )
     .await
     .expect("no membership lock may span a provider probe")

@@ -85,8 +85,7 @@ pub(crate) async fn record(
         .await?;
         insert(&mut write, workspace, &check_id, collection, &document).await?;
         // A failed run of a rule and target an approved exception covers is recorded as covered now.
-        crate::check_review::exceptions::coverage::record_run(&mut write, workspace, &check_id)
-            .await?;
+        super::exception_coverage::record_run(&mut write, workspace, &check_id).await?;
     } else {
         let stored = sqlx::query_scalar::<_, Json<serde_json::Value>>(
             "SELECT record FROM connector_check_records WHERE workspace_id = $1 AND check_id = $2",

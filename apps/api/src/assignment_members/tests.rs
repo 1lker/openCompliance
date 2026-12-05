@@ -22,7 +22,7 @@ async fn sign_in(
     role: Role,
     check: Option<&str>,
 ) -> String {
-    let code = access::issue_code(pool, workspace, member, role, check)
+    let code = crate::members::codes::issue_code(pool, workspace, member, role, check)
         .await
         .unwrap();
     let response = app
@@ -258,7 +258,7 @@ async fn assignment_member_pages_require_current_operator_workspace_and_exact_ro
     )
     .await;
     assert_eq!(foreign_name["members"], json!([]));
-    access::revoke(&pool, &workspace, "auditor_29")
+    crate::members::codes::revoke(&pool, &workspace, "auditor_29")
         .await
         .unwrap();
     let after = first["nextAfter"].as_str().unwrap();
@@ -302,7 +302,7 @@ async fn assignment_member_pages_require_current_operator_workspace_and_exact_ro
         Path::new("unused"),
     );
     assert_eq!(get(&public, &first_path, Some(&operator)).await, hidden);
-    access::revoke(&pool, &workspace, "owner-primary")
+    crate::members::codes::revoke(&pool, &workspace, "owner-primary")
         .await
         .unwrap();
     assert_eq!(

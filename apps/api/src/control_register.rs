@@ -57,6 +57,12 @@ pub(crate) const LATEST_CONTROL_REVISION: &str = "LEFT JOIN LATERAL (
 /// SQL: today's calendar day in UTC on the database clock.
 pub(crate) const TODAY_UTC: &str = "(statement_timestamp() AT TIME ZONE 'UTC')::date";
 
+/// SQL: whether `owner_member_id` is a current operator of the workspace (`$1`).
+pub(crate) const OPERATOR_MEMBER: &str = "EXISTS (
+    SELECT 1 FROM workspace_members member
+    WHERE member.workspace_id=$1 AND member.member_id=owner_member_id AND member.role='operator'
+)";
+
 /// Seconds east of UTC of the largest offset in use, UTC+14. The calendar date there is the
 /// latest one that has begun anywhere; a later date has not started for anyone yet.
 pub(crate) const LATEST_UTC_OFFSET_SECONDS: i32 = 14 * 60 * 60;
@@ -115,7 +121,6 @@ pub(crate) mod evidence_requests;
 pub(crate) mod evidence_schedule;
 pub(crate) mod framework_references;
 pub(crate) mod manual_evidence;
-pub(crate) mod needs_attention;
 pub(crate) mod policies;
 pub(crate) mod program_risks;
 pub(crate) mod program_scope;

@@ -7,9 +7,7 @@
 //! health is its own state, recorded through [`crate::connector_contract::health`] and never
 //! merged with coverage or a check result.
 
-pub(crate) mod github;
 pub(crate) mod limits;
-pub(crate) mod routes;
 pub(crate) mod secret_reference;
 pub(crate) mod store;
 
@@ -242,7 +240,7 @@ pub(crate) struct Connector {
     #[schema(required = true)]
     rotated_at: Option<DateTime<Utc>>,
     #[schema(required = true)]
-    disconnected: Option<Disconnection>,
+    pub(crate) disconnected: Option<Disconnection>,
     #[schema(required = true)]
     last_attempt_at: Option<DateTime<Utc>>,
     /// Only a run with complete coverage advances this time.
@@ -251,7 +249,7 @@ pub(crate) struct Connector {
     #[schema(required = true)]
     last_run_coverage: Option<RunCoverage>,
     #[schema(required = true)]
-    next_run_at: Option<DateTime<Utc>>,
+    pub(crate) next_run_at: Option<DateTime<Utc>>,
     /// GitHub collects only the deployment's repository; null for a provider that reads
     /// every selected resource.
     #[schema(required = true)]

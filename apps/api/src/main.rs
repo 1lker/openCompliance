@@ -13,6 +13,8 @@ mod config;
 mod connector_contract;
 mod connector_coverage;
 mod connector_inventory;
+mod connector_inventory_routes;
+mod connector_record;
 mod control_register;
 mod deployment_check;
 mod email_domain;
@@ -21,6 +23,7 @@ mod evidence_store;
 mod external_findings;
 mod framework_packs;
 mod github_approval;
+mod github_inventory;
 mod github_remediation;
 mod github_remediation_store;
 mod github_repositories;
@@ -35,8 +38,10 @@ mod google_cloud;
 mod google_routes;
 mod google_schedule;
 mod handoff_package;
+mod limits;
 mod members;
 mod my_work;
+mod needs_attention;
 mod notifications;
 mod oidc_provider;
 mod oidc_routes;
@@ -51,6 +56,8 @@ mod server_secret;
 mod setup_check;
 mod slack_connector;
 mod test_catalog;
+mod test_catalog_routes;
+mod test_catalog_view;
 mod vendors;
 mod workspace_activity;
 
@@ -85,7 +92,10 @@ use utoipa::{OpenApi, ToSchema};
 
 use access::{AccessPolicy, Role};
 use api_core::{ApiError, ApiFailure, AppState, api_error, valid_id};
-use checks::{Check, CheckCursor, CheckDetail, CheckSummaries, Overview};
+use checks::{
+    Check, CheckCursor, CheckDetail, CheckSummaries, Overview,
+    export::{ExportRequest, finish_export, scoped_export},
+};
 use evidence_store::EvidenceStore;
 use route_guard::{
     ANY_MEMBER, ApiRoutes, OPERATOR, OPERATOR_OR_REVIEWER,
@@ -177,7 +187,7 @@ const DEFAULT_BIND: &str = "127.0.0.1:3000";
         control_register::evidence_requests::list,
         control_register::evidence_requests::readiness::list,
         control_register::readiness::list,
-        control_register::needs_attention::list,
+        needs_attention::list,
         control_register::evidence_requests::create,
         control_register::evidence_requests::submit,
         control_register::evidence_requests::detail,
@@ -205,7 +215,7 @@ const DEFAULT_BIND: &str = "127.0.0.1:3000";
         slack_connector::routes::verify,
         slack_connector::routes::run_now,
         slack_connector::routes::disconnect,
-        connector_contract::routes::export,
+        connector_record::export,
         oidc_routes::options,
         oidc_routes::start,
         oidc_routes::callback,
@@ -299,12 +309,12 @@ const DEFAULT_BIND: &str = "127.0.0.1:3000";
         control_register::starter_controls::import::import,
         control_register::starter_controls::updates::read,
         control_register::starter_controls::updates::apply_update,
-        connector_inventory::routes::list,
-        connector_inventory::routes::validate,
-        connector_inventory::routes::change_scope,
-        connector_inventory::routes::rotate_secret_reference,
-        connector_inventory::routes::disconnect,
-        connector_inventory::routes::reconnect,
+        connector_inventory_routes::list,
+        connector_inventory_routes::validate,
+        connector_inventory_routes::change_scope,
+        connector_inventory_routes::rotate_secret_reference,
+        connector_inventory_routes::disconnect,
+        connector_inventory_routes::reconnect,
         notifications::routes::list,
         notifications::routes::send_test,
         email_domain::routes::list,
@@ -312,8 +322,8 @@ const DEFAULT_BIND: &str = "127.0.0.1:3000";
         email_domain::routes::remove_domain,
         email_domain::routes::set_schedule,
         email_domain::routes::run_now,
-        test_catalog::routes::list,
-        test_catalog::routes::read,
+        test_catalog_routes::list,
+        test_catalog_routes::read,
         connector_coverage::routes::read,
         vendors::list,
         vendors::create,
@@ -423,7 +433,11 @@ async fn main() -> Result<(), Box<dyn Error>> {
     if let [command, path, digest] = arguments.as_slice()
         && command == "verify-connector-check"
     {
-        let result = connector_contract::portable::verify(File::open(path)?, digest)?;
+        let result = connector_contract::portable::verify(
+            File::open(path)?,
+            digest,
+            test_catalog::replayable_rules(),
+        )?;
         println!("{}", serde_json::to_string(&result)?);
         return Ok(());
     }
@@ -516,11 +530,11 @@ async fn main() -> Result<(), Box<dyn Error>> {
             } => {
                 println!(
                     "{}",
-                    access::issue_code(&pool, workspace, member, role, check).await?
+                    members::codes::issue_code(&pool, workspace, member, role, check).await?
                 );
             }
             AccessCommand::Revoke { workspace, member } => {
-                access::revoke(&pool, workspace, member).await?
+                members::codes::revoke(&pool, workspace, member).await?
             }
             AccessCommand::Link {
                 workspace,
@@ -592,7 +606,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
         )
     };
     if let Some(connection) = github.as_deref() {
-        connector_inventory::github::load_at_startup(&pool, connection).await?;
+        github_inventory::load_at_startup(&pool, connection).await?;
     }
     if seed_demo {
         checks::seed_demo(&pool).await?;
@@ -1036,30 +1050,30 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         )
         .route(
             "/connectors/inventory",
-            route_guard::get(OPERATOR, connector_inventory::routes::list),
+            route_guard::get(OPERATOR, connector_inventory_routes::list),
         )
         .route(
             "/connectors/inventory/{provider}/validate",
-            route_guard::post(OPERATOR, connector_inventory::routes::validate),
+            route_guard::post(OPERATOR, connector_inventory_routes::validate),
         )
         .route(
             "/connectors/inventory/{provider}/scope",
-            route_guard::put(OPERATOR, connector_inventory::routes::change_scope),
+            route_guard::put(OPERATOR, connector_inventory_routes::change_scope),
         )
         .route(
             "/connectors/inventory/{provider}/secret-reference",
             route_guard::put(
                 OPERATOR,
-                connector_inventory::routes::rotate_secret_reference,
+                connector_inventory_routes::rotate_secret_reference,
             ),
         )
         .route(
             "/connectors/inventory/{provider}/disconnect",
-            route_guard::post(OPERATOR, connector_inventory::routes::disconnect),
+            route_guard::post(OPERATOR, connector_inventory_routes::disconnect),
         )
         .route(
             "/connectors/inventory/{provider}/reconnect",
-            route_guard::post(OPERATOR, connector_inventory::routes::reconnect),
+            route_guard::post(OPERATOR, connector_inventory_routes::reconnect),
         )
         .route(
             "/connectors/github/coverage",
@@ -1643,7 +1657,7 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         )
         .route(
             "/workspace/readiness/needs-attention",
-            route_guard::get(OPERATOR, control_register::needs_attention::list),
+            route_guard::get(OPERATOR, needs_attention::list),
         )
         .route(
             "/workspace/readiness/exceptions",
@@ -1801,7 +1815,7 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
             "/checks/{id}/connector-record",
             route_guard::post(
                 Members(&[Role::Operator, Role::Reviewer, Role::Tester]),
-                connector_contract::routes::export,
+                connector_record::export,
             )
             .layer(DefaultBodyLimit::max(1024)),
         )
@@ -1820,11 +1834,11 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         )
         .route(
             "/test-catalog",
-            route_guard::get(OPERATOR_OR_REVIEWER, test_catalog::routes::list),
+            route_guard::get(OPERATOR_OR_REVIEWER, test_catalog_routes::list),
         )
         .route(
             "/test-catalog/{ruleId}",
-            route_guard::get(OPERATOR_OR_REVIEWER, test_catalog::routes::read),
+            route_guard::get(OPERATOR_OR_REVIEWER, test_catalog_routes::read),
         )
         .route(
             "/connector-coverage",
@@ -2182,12 +2196,6 @@ async fn finish_checks_read(
     tx.commit().await.map_err(access::unavailable)
 }
 
-#[derive(Deserialize, ToSchema)]
-#[serde(rename_all = "camelCase")]
-struct ExportRequest {
-    workspace_id: String,
-}
-
 #[utoipa::path(
     post,
     path = "/api/checks/{id}/export",
@@ -2296,43 +2304,6 @@ async fn export_bundle(
         ],
         archive,
     ))
-}
-
-async fn scoped_export(
-    state: &AppState,
-    id: &str,
-    headers: &HeaderMap,
-    payload: Result<Json<ExportRequest>, JsonRejection>,
-) -> Result<(Transaction<'static, Postgres>, access::Member, Check), ApiFailure> {
-    let (mut tx, member) = access::guard(state, headers).await?;
-    let Json(payload) =
-        payload.map_err(|_| api_error(StatusCode::BAD_REQUEST, "invalid_request"))?;
-    if payload.workspace_id != member.workspace_id {
-        return Err(api_error(StatusCode::NOT_FOUND, "not_found"));
-    }
-    let check = checks::read(&mut tx, Some(&member), id)
-        .await
-        .map_err(access::unavailable)?
-        .pop()
-        .ok_or_else(|| api_error(StatusCode::NOT_FOUND, "not_found"))?;
-    Ok((tx, member, check))
-}
-
-async fn finish_export(
-    mut tx: Transaction<'_, Postgres>,
-    member: &access::Member,
-    id: &str,
-) -> Result<(), ApiFailure> {
-    access::event(
-        &mut tx,
-        &member.workspace_id,
-        &member.member_id,
-        "evidence_exported",
-        Some(id),
-    )
-    .await
-    .map_err(access::unavailable)?;
-    tx.commit().await.map_err(access::unavailable)
 }
 
 async fn shutdown() {

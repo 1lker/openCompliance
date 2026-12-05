@@ -5,16 +5,15 @@
 //! is derived here from the rule's evaluation and the run's coverage, health is
 //! recorded by [`health`], and dispositions stay with check review.
 
+pub(crate) mod catalog;
+pub(crate) mod exception_coverage;
 pub(crate) mod github;
 pub(crate) mod google;
 pub(crate) mod health;
 pub(crate) mod portable;
-pub(crate) mod routes;
 pub(crate) mod schedule;
 pub(crate) mod store;
 
-#[cfg(test)]
-mod kit;
 #[cfg(test)]
 mod tests;
 
