@@ -9,6 +9,7 @@ import { VStack } from "@astryxdesign/core/VStack";
 import { useEffect, useState, type ReactNode } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import ScheduleDrawer, { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
+import { ActionRegion } from "../ui/ActionRegion";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { Panel } from "../ui/Panel";
@@ -188,13 +189,14 @@ export default function EmailDomains({ access, onAccessChange, onHeaderAction }:
         <Banner status="warning" role="status" title="Some lookups of the last run failed or timed out."
           description="A result that rests on a failed lookup reads as insufficient evidence, never as a pass. Run again to retry." />
       )}
-      <Region title="Schedule"
-        actions={schedule ? (
-          <MoreMenu label="Schedule actions" alignment="end" items={[
+      <ActionRegion title="Schedule"
+        menu={schedule ? (
+          <MoreMenu label="Schedule actions" size="lg" alignment="end" items={[
             { label: "Edit schedule", onClick: () => openDrawer("schedule") },
             { label: "Disable schedule", isDisabled: vm.busy, onClick: () => void disableSchedule() },
           ]} />
-        ) : <Button label="Enable schedule" variant="secondary" onClick={() => openDrawer("schedule")} />}
+        ) : undefined}
+        actions={schedule ? undefined : <Button label="Enable schedule" variant="secondary" onClick={() => openDrawer("schedule")} />}
         description={`Records are read through ${state.resolver}, with the DNSSEC status of each domain where it can be determined.`}>
         <Panel>
           <VStack gap={1}>
@@ -205,7 +207,7 @@ export default function EmailDomains({ access, onAccessChange, onHeaderAction }:
             </Text>
           </VStack>
         </Panel>
-      </Region>
+      </ActionRegion>
       {state.domains.map((domain) => (
         <Region key={domain.name} title={domain.name} meta={<DomainMeta domain={domain} />}
           actions={<MoreMenu label={`Actions for ${domain.name}`} alignment="end"
