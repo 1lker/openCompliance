@@ -307,6 +307,16 @@ export const connectorMarks: Record<ConnectorProvider, ConnectorMark> = {
     rule: "AWS licenses its logos only to customers (Powered by AWS) and partners; a third-party tool may name AWS in plain text only.",
     checkedOn: "2026-12-04",
   },
+  okta: {
+    decision: "name-only",
+    researchId: "okta",
+    researchDecision: "name-only",
+    owner: "Okta, Inc.",
+    sourceUrl: "https://www.okta.com/newsroom/",
+    guidelinesUrl: "https://www.okta.com/terms-of-use-for-okta-content/",
+    rule: "Okta's terms restrict use to unaltered assets and give no clear grant for integration logos.",
+    checkedOn: "2026-12-04",
+  },
 };
 
 /** The files in `./assets`, one entry each. `marks.spec.ts` fails on a file without an entry or an entry without a file. */

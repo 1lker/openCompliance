@@ -7230,7 +7230,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace, azure or aws",
+            "description": "github, google_workspace, azure, aws or okta",
             "required": true,
             "schema": {
               "type": "string"
@@ -7291,7 +7291,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace, azure or aws",
+            "description": "github, google_workspace, azure, aws or okta",
             "required": true,
             "schema": {
               "type": "string"
@@ -7352,7 +7352,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace, azure or aws",
+            "description": "github, google_workspace, azure, aws or okta",
             "required": true,
             "schema": {
               "type": "string"
@@ -7443,7 +7443,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace, azure or aws",
+            "description": "github, google_workspace, azure, aws or okta",
             "required": true,
             "schema": {
               "type": "string"
@@ -7544,7 +7544,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace, azure or aws",
+            "description": "github, google_workspace, azure, aws or okta",
             "required": true,
             "schema": {
               "type": "string"
@@ -7604,6 +7604,247 @@
           },
           "422": {
             "description": "The current secret reference cannot be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/connectors/okta": {
+      "get": {
+        "tags": [
+          "okta_connector::routes"
+        ],
+        "operationId": "readOktaConnection",
+        "responses": {
+          "200": {
+            "description": "The workspace's Okta connection, the scopes the check uses, the latest run with its receipt, and the administrator roster",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OktaConnection"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Operator access is required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The connection could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/connectors/okta/roster/{userId}": {
+      "post": {
+        "tags": [
+          "okta_connector::routes"
+        ],
+        "operationId": "decideOktaRoster",
+        "parameters": [
+          {
+            "name": "userId",
+            "in": "path",
+            "description": "The Okta user ID of the account",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OktaRosterRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The decision is recorded; the next run evaluates the roster as it now stands",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OktaConnection"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid user ID, reason or expiry",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role, member or request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No Okta org is connected to this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The account has no roster entry to remove",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The decision could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/connectors/okta/runs": {
+      "post": {
+        "tags": [
+          "okta_connector::routes"
+        ],
+        "operationId": "runOktaCheck",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OktaOperatorRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "The run started; the connection shows it in progress, and its result replaces the latest run when it ends",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OktaConnection"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role, member or request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No Okta org is connected to this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A run is already in progress (okta_run_in_progress), or the connector is disconnected in the inventory (connector_disconnected)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The run could not be started",
             "content": {
               "application/json": {
                 "schema": {
@@ -26173,7 +26414,8 @@
           "slack",
           "email_domain",
           "azure",
-          "aws"
+          "aws",
+          "okta"
         ]
       },
       "ConnectorResourceCheck": {
@@ -34100,6 +34342,889 @@
               }
             }
           }
+        ]
+      },
+      "OktaAccountObservation": {
+        "type": "object",
+        "description": "One account's facts as the run read them.",
+        "required": [
+          "userId",
+          "login",
+          "status",
+          "factors",
+          "authenticatorEnrollments",
+          "groupIds"
+        ],
+        "properties": {
+          "authenticatorEnrollments": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Authenticator enrollments, read only when the factor list is empty: the factor list\nshows only factors the user's enrollment policy allows.",
+            "minimum": 0
+          },
+          "factors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OktaFactor"
+            }
+          },
+          "groupIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Every group the account belongs to, for the policy rules' people conditions."
+          },
+          "login": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "description": "The Okta user status, such as `ACTIVE`, `SUSPENDED` or `DEPROVISIONED`."
+          },
+          "userId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "OktaAccountResult": {
+        "type": "object",
+        "description": "One account's result.",
+        "required": [
+          "userId",
+          "login",
+          "status",
+          "standing",
+          "roles",
+          "factorTypes",
+          "enrollment",
+          "enforcement",
+          "appliedRuleId",
+          "appliedRuleName",
+          "outcome",
+          "exclusion"
+        ],
+        "properties": {
+          "appliedRuleId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The first Admin Console rule by priority that admits the account."
+          },
+          "appliedRuleName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "enforcement": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/OktaEnforcement"
+              }
+            ]
+          },
+          "enrollment": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/OktaEnrollment"
+              }
+            ]
+          },
+          "exclusion": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/OktaExclusion",
+                "description": "The exclusion in force, for an excluded account."
+              }
+            ]
+          },
+          "factorTypes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "login": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "outcome": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/OktaOutcome",
+                "description": "Null for an account that is not evaluated."
+              }
+            ]
+          },
+          "roles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OktaRoleGrant"
+            }
+          },
+          "standing": {
+            "$ref": "#/components/schemas/OktaAccountStanding"
+          },
+          "status": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "userId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "OktaAccountStanding": {
+        "type": "string",
+        "description": "Where an account stands in the evaluation.",
+        "enum": [
+          "evaluated",
+          "deactivated",
+          "suspended",
+          "excluded",
+          "outside_roster",
+          "unread"
+        ]
+      },
+      "OktaAdminConsolePolicy": {
+        "type": "object",
+        "description": "The authentication policy of the Okta Admin Console app.",
+        "required": [
+          "policyId",
+          "policyName",
+          "appId",
+          "rules"
+        ],
+        "properties": {
+          "appId": {
+            "type": "string"
+          },
+          "policyId": {
+            "type": "string"
+          },
+          "policyName": {
+            "type": "string"
+          },
+          "rules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OktaPolicyRule"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "OktaAdminReceipt": {
+        "type": "object",
+        "description": "The stored record of one run: its inputs, what the rule established and the check.",
+        "required": [
+          "ruleVersion",
+          "inputs",
+          "assessment"
+        ],
+        "properties": {
+          "assessment": {
+            "$ref": "#/components/schemas/OktaAssessment"
+          },
+          "inputs": {
+            "$ref": "#/components/schemas/OktaObservedInputs"
+          },
+          "ruleVersion": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "OktaAdministrator": {
+        "type": "object",
+        "description": "One administrator as role assignments name them.",
+        "required": [
+          "userId",
+          "roles"
+        ],
+        "properties": {
+          "roles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OktaRoleGrant"
+            }
+          },
+          "userId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "OktaAssessment": {
+        "type": "object",
+        "description": "What [`assess`] establishes from one run's inputs.",
+        "required": [
+          "outcome",
+          "coverage",
+          "coverageReasons",
+          "enrollment",
+          "enforcement",
+          "accounts",
+          "differences"
+        ],
+        "properties": {
+          "accounts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OktaAccountResult"
+            }
+          },
+          "coverage": {
+            "$ref": "#/components/schemas/ConnectorCoverage"
+          },
+          "coverageReasons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConnectorCoverageReason"
+            }
+          },
+          "differences": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OktaRosterDifference"
+            }
+          },
+          "enforcement": {
+            "$ref": "#/components/schemas/OktaMfaPart"
+          },
+          "enrollment": {
+            "$ref": "#/components/schemas/OktaMfaPart"
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/OktaOutcome"
+          }
+        },
+        "additionalProperties": false
+      },
+      "OktaConnection": {
+        "type": "object",
+        "required": [
+          "access",
+          "configured",
+          "org",
+          "health",
+          "intervalHours",
+          "nextRunAt",
+          "running",
+          "scopes",
+          "latestRun",
+          "roster"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "configured": {
+            "type": "boolean",
+            "description": "Whether this workspace has an Okta org connected in the deployment settings."
+          },
+          "health": {
+            "$ref": "#/components/schemas/ConnectorHealth"
+          },
+          "intervalHours": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Hours between scheduled runs."
+          },
+          "latestRun": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/OktaRun"
+              }
+            ]
+          },
+          "nextRunAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "org": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The org's host, such as `northwind.okta.com`."
+          },
+          "roster": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OktaRosterEntry"
+            }
+          },
+          "running": {
+            "type": "boolean",
+            "description": "Whether a run is in progress; its result replaces the latest run when it ends."
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OktaScope"
+            }
+          }
+        }
+      },
+      "OktaEnforcement": {
+        "type": "string",
+        "enum": [
+          "enforced",
+          "not_enforced",
+          "undetermined"
+        ]
+      },
+      "OktaEnrollment": {
+        "type": "string",
+        "enum": [
+          "enrolled",
+          "not_enrolled",
+          "undetermined"
+        ]
+      },
+      "OktaExclusion": {
+        "type": "object",
+        "description": "An administrator the operator accepted outside the roster, until it expires.",
+        "required": [
+          "userId",
+          "reason",
+          "expiresOn"
+        ],
+        "properties": {
+          "expiresOn": {
+            "type": "string",
+            "format": "date",
+            "description": "The last day, in UTC, the exclusion covers."
+          },
+          "reason": {
+            "type": "string"
+          },
+          "userId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "OktaFactor": {
+        "type": "object",
+        "required": [
+          "factorType",
+          "status"
+        ],
+        "properties": {
+          "factorType": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "OktaMfaPart": {
+        "type": "object",
+        "description": "How many of the evaluated roster accounts satisfy one part of the rule.",
+        "required": [
+          "satisfied",
+          "total"
+        ],
+        "properties": {
+          "satisfied": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false
+      },
+      "OktaObservedInputs": {
+        "type": "object",
+        "description": "Everything one run observed and the roster it evaluated: the receipt's inputs.",
+        "required": [
+          "org",
+          "observedAt",
+          "rosterUserIds",
+          "exclusions",
+          "missingScopes",
+          "administrators",
+          "discoveryError",
+          "accounts",
+          "accountsError",
+          "policy",
+          "policyError"
+        ],
+        "properties": {
+          "accounts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OktaAccountObservation"
+            },
+            "description": "Accounts read: the roster, every administrator found and every excluded account."
+          },
+          "accountsError": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/OktaSourceError"
+              }
+            ]
+          },
+          "administrators": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/OktaAdministrator"
+            },
+            "description": "Administrators role assignments named; null when discovery did not finish."
+          },
+          "discoveryError": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/OktaSourceError"
+              }
+            ]
+          },
+          "exclusions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OktaExclusion"
+            }
+          },
+          "missingScopes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Scopes the token endpoint did not grant."
+          },
+          "observedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the run finished; exclusions are in force on this day."
+          },
+          "org": {
+            "type": "string"
+          },
+          "policy": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/OktaAdminConsolePolicy",
+                "description": "Null when the policy was not read or no Admin Console policy was found."
+              }
+            ]
+          },
+          "policyError": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/OktaSourceError"
+              }
+            ]
+          },
+          "rosterUserIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The confirmed roster: Okta user IDs."
+          }
+        },
+        "additionalProperties": false
+      },
+      "OktaOperatorRequest": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "OktaOutcome": {
+        "type": "string",
+        "enum": [
+          "passed",
+          "failed",
+          "insufficient_evidence"
+        ]
+      },
+      "OktaPolicyRule": {
+        "type": "object",
+        "description": "One rule of the Admin Console authentication policy.",
+        "required": [
+          "id",
+          "name",
+          "status",
+          "priority",
+          "access",
+          "verificationType",
+          "factorMode",
+          "usersInclude",
+          "usersExclude",
+          "groupsInclude",
+          "groupsExclude"
+        ],
+        "properties": {
+          "access": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`ALLOW` or `DENY`; absent means Okta's default, which allows."
+          },
+          "factorMode": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`1FA` or `2FA` for an `ASSURANCE` rule."
+          },
+          "groupsExclude": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "groupsInclude": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "priority": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "status": {
+            "type": "string"
+          },
+          "usersExclude": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "usersInclude": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "verificationType": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`ASSURANCE`, `AUTH_METHOD_CHAIN` or `ID_PROOFING`."
+          }
+        },
+        "additionalProperties": false
+      },
+      "OktaRoleGrant": {
+        "type": "object",
+        "description": "One admin role an administrator holds and how.",
+        "required": [
+          "roleType",
+          "label",
+          "groupId"
+        ],
+        "properties": {
+          "groupId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The group the role is held through; null when it is assigned to the user directly."
+          },
+          "label": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "roleType": {
+            "type": "string",
+            "description": "The Okta role type, such as `SUPER_ADMIN` or `CUSTOM`."
+          }
+        },
+        "additionalProperties": false
+      },
+      "OktaRosterChange": {
+        "type": "string",
+        "description": "A roster decision for one account.",
+        "enum": [
+          "expected",
+          "excluded",
+          "removed"
+        ]
+      },
+      "OktaRosterDecision": {
+        "type": "string",
+        "enum": [
+          "expected",
+          "excluded"
+        ]
+      },
+      "OktaRosterDifference": {
+        "type": "object",
+        "required": [
+          "userId",
+          "kind"
+        ],
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/OktaRosterDifferenceKind"
+          },
+          "userId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "OktaRosterDifferenceKind": {
+        "type": "string",
+        "enum": [
+          "unexpected",
+          "removed"
+        ]
+      },
+      "OktaRosterEntry": {
+        "type": "object",
+        "description": "One roster entry as the connection screen shows it.",
+        "required": [
+          "userId",
+          "decision",
+          "reason",
+          "expiresOn",
+          "decidedBy",
+          "decidedAt"
+        ],
+        "properties": {
+          "decidedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "decidedBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "decision": {
+            "$ref": "#/components/schemas/OktaRosterDecision"
+          },
+          "expiresOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "userId": {
+            "type": "string"
+          }
+        }
+      },
+      "OktaRosterRequest": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "change"
+        ],
+        "properties": {
+          "change": {
+            "$ref": "#/components/schemas/OktaRosterChange"
+          },
+          "expiresOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The last day an exclusion covers, today or later. Required for an exclusion."
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Required for an exclusion."
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "OktaRun": {
+        "type": "object",
+        "required": [
+          "trigger",
+          "startedAt",
+          "finishedAt",
+          "outcome",
+          "failure",
+          "checkId",
+          "receipt"
+        ],
+        "properties": {
+          "checkId": {
+            "type": "string"
+          },
+          "failure": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/OktaRunFailure",
+                "description": "Why no token was issued; null when the run signed in."
+              }
+            ]
+          },
+          "finishedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/OktaOutcome"
+          },
+          "receipt": {
+            "$ref": "#/components/schemas/OktaAdminReceipt"
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "trigger": {
+            "$ref": "#/components/schemas/OktaRunTrigger"
+          }
+        }
+      },
+      "OktaRunFailure": {
+        "type": "string",
+        "description": "Why no token was issued.",
+        "enum": [
+          "key_unreadable",
+          "key_refused",
+          "no_scope",
+          "unavailable"
+        ]
+      },
+      "OktaRunTrigger": {
+        "type": "string",
+        "description": "Who started a run.",
+        "enum": [
+          "scheduled",
+          "manual"
+        ]
+      },
+      "OktaScope": {
+        "type": "object",
+        "required": [
+          "scope",
+          "purpose",
+          "granted"
+        ],
+        "properties": {
+          "granted": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether the latest run's token held the scope; null before the first run."
+          },
+          "purpose": {
+            "type": "string"
+          },
+          "scope": {
+            "type": "string"
+          }
+        }
+      },
+      "OktaSourceError": {
+        "type": "string",
+        "description": "Why a part of the collection did not finish.",
+        "enum": [
+          "authentication",
+          "scope_denied",
+          "rate_limited",
+          "pagination_gap",
+          "unavailable",
+          "invalid_response"
         ]
       },
       "OneTimeCode": {

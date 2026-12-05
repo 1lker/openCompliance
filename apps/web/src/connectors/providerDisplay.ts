@@ -53,4 +53,9 @@ export const providerDisplay: Record<ConnectorProvider, ProviderDisplay> = {
     resources: "Account and Regions",
     setup: { href: workspaceHref("aws"), label: "Open AWS account", guideAnchor: "aws-account-setup" },
   },
+  okta: {
+    label: "Okta",
+    resources: "Org",
+    setup: { href: workspaceHref("okta"), label: "Open Okta", guideAnchor: "okta-setup" },
+  },
 };

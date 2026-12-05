@@ -22,7 +22,7 @@ function isTime(value: unknown): value is string | null {
 function isConnector(value: unknown): value is Connector {
   return isRecord(value)
     && (value.provider === "github" || value.provider === "google_workspace" || value.provider === "azure"
-      || value.provider === "aws")
+      || value.provider === "aws" || value.provider === "okta")
     && (value.collection === "connected" || value.collection === "disconnected")
     && healthStates.includes(value.health as ConnectorHealth)
     && Array.isArray(value.resources) && value.resources.every((item) => typeof item === "string")

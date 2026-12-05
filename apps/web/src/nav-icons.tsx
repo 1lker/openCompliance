@@ -130,6 +130,18 @@ export function AwsIcon(props: SVGProps<SVGSVGElement>) {
   );
 }
 
+/** A key: the identity provider whose administrators sign in with more than a password. */
+export function OktaIcon(props: SVGProps<SVGSVGElement>) {
+  return (
+    <NavIcon {...props}>
+      <path d="M10.5 13.5a4 4 0 1 1 2-2" />
+      <path d="M12.5 11.5 21 20" />
+      <path d="M17.5 16.5 19 15" />
+      <path d="M15 14l1.5-1.5" />
+    </NavIcon>
+  );
+}
+
 /** A pulse line: the live health of this installation's setup. */
 export function SetupCheckIcon(props: SVGProps<SVGSVGElement>) {
   return (
