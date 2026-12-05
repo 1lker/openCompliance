@@ -10,7 +10,7 @@ use crate::{
     control_register::starter_controls::library,
     github_routes,
     test_catalog::SHIPPED,
-    test_catalog_routes::{AwsConfig, AzureConfig, GoogleCloudConfig, sources},
+    test_catalog_routes::{AwsConfig, AzureConfig, EntraConfig, GoogleCloudConfig, sources},
 };
 
 #[utoipa::path(
@@ -31,6 +31,7 @@ pub async fn read(
     azure: AzureConfig,
     aws: AwsConfig,
     google_workspace: GoogleWorkspaceConfig,
+    entra: EntraConfig,
     headers: HeaderMap,
 ) -> Result<Json<Coverage>, ApiFailure> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
@@ -40,6 +41,7 @@ pub async fn read(
         &google_cloud,
         azure.clone(),
         &aws,
+        entra.clone(),
         &mut tx,
         &member.workspace_id,
     )
@@ -55,6 +57,7 @@ pub async fn read(
         azure,
         &aws,
         &google_workspace,
+        &entra,
     )
     .await
     .map_err(access::unavailable)?;
