@@ -354,7 +354,7 @@ export default function GitHubConnection() {
           <VStack gap={4} maxWidth="40rem">
             <NotSetUp
               capability="GitHub connection"
-              consequence="Pull request approvals and repository settings cannot be tested until a GitHub App is connected. Create the App here, then the server administrator adds its settings."
+              consequence="Pull request approvals and repository settings cannot be tested until a GitHub App is connected. Create the App from this page, then the server administrator adds its settings."
               access={{ workspaceId: state.connection.workspaceId, memberId: state.connection.memberId, role: "operator" }}
             />
             <CreateGitHubApp scope={state.connection} onAccessFailure={handleAccessFailure} />

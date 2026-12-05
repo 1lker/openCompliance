@@ -13,6 +13,21 @@
   inline-size: 100%;
 }
 
+.oc-page-header-description-area {
+  display: contents;
+}
+
+.oc-page-header-action-area {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacing-2);
+}
+
+.oc-page-header-action-area:empty {
+  display: none;
+}
+
 .oc-page-header-primary {
   display: flex;
   flex: 1 1 auto;
@@ -22,7 +37,13 @@
   flex: 1 1 auto;
 }
 
-@media (width >= 1024px) {
+/* Stacked, the actions a screen puts in the header fill the row, as the header's own primary action does. */
+.oc-page-header-action-area > *,
+.oc-page-header-action-area > * > :is(button, a[href]) {
+  flex: 1 1 auto;
+}
+
+@media (width >= 64rem) {
   .oc-page-header {
     flex-direction: row;
     align-items: flex-start;
@@ -42,8 +63,17 @@
     flex: none;
   }
 
-  .oc-page-header-primary > * {
+  .oc-page-header-primary > *,
+  .oc-page-header-action-area > *,
+  .oc-page-header-action-area > * > :is(button, a[href]) {
     flex: none;
+  }
+}
+
+/* Header actions keep the full touch height wherever the header stacks, not only below 40rem. */
+@media (width < 64rem), (pointer: coarse) {
+  .oc-page-header-actions :is(button, a[href]) {
+    min-block-size: var(--spacing-11);
   }
 }
 
@@ -61,9 +91,54 @@
   flex: none;
 }
 
-/* A status wraps between its words, never inside the date it carries. */
-.oc-status-text time {
+/* The slot of a status mark is one line of the status text tall, so the mark sits beside the first line of a status that wraps. */
+.oc-status-mark {
+  display: flex;
+  flex: none;
+  align-items: center;
+  font-size: var(--text-body-size);
+  line-height: var(--text-body-leading);
+  block-size: 1lh;
+}
+
+/*
+ * Facts on one line, joined by "·" only where two share a line, so a line never begins or ends with the mark. Each fact
+ * carries the mark in a slot before it and the facts sit one slot apart; a fact that begins a line has its slot outside
+ * the frame, which clips it.
+ */
+.oc-facts-line {
+  --oc-fact-slot: 1em;
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: var(--oc-fact-slot);
+  min-inline-size: 0;
+  overflow: hidden;
+}
+
+.oc-fact {
+  position: relative;
+  min-inline-size: 0;
+  margin-inline-start: calc(-1 * var(--oc-fact-slot));
+  padding-inline-start: var(--oc-fact-slot);
+  overflow-wrap: anywhere;
+}
+
+.oc-fact-mark {
+  position: absolute;
+  inset-inline-start: 0;
+  inline-size: var(--oc-fact-slot);
+  text-align: center;
+}
+
+/* A status wraps between its words, never inside the date it carries. A date with its time may also break between the day and the time, so a narrow cell wraps it instead of cutting it. `oc-whole-times` gives the same rule to every time inside a region, such as a table's cells. */
+.oc-status-text time,
+.oc-whole-times time {
   white-space: nowrap;
+}
+
+.oc-status-text time .oc-date-break,
+.oc-whole-times time .oc-date-break {
+  white-space: normal;
 }
 
 .oc-identifier code {
@@ -202,6 +277,17 @@
   :where(a[href]:not(:is(p, span) a)) {
     display: inline-flex;
     align-items: center;
+  }
+}
+
+/*
+ * DESIGN.md 4.8: below 640 px the actions of a remediation card fill its width, whatever width the card has, so the
+ * rule keys on the screen and not on the card. The actions of a Region heading, a banner or a pagination row are not
+ * in a card and keep their size.
+ */
+@media (width < 40rem) {
+  .remediation-card .remediation-action-button {
+    inline-size: 100%;
   }
 }
 

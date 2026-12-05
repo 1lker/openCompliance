@@ -25,7 +25,6 @@ const OPERATOR_VIEWS = [
   "/?view=notifications",
   "/?view=setup-check",
   "/?view=google-workspace",
-  "/?view=roadmap",
 ];
 const REVIEWER_VIEWS = ["/?view=engagements", "/?view=evidence"];
 

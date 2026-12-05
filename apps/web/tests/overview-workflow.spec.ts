@@ -24,7 +24,7 @@ test.describe("Workflow navigation", () => {
       },
       {
         title: "Audits & review",
-        keys: ["engagements", "findings", "members", "activity", "roadmap", "notifications", "setup-check"],
+        keys: ["engagements", "findings", "members", "activity", "notifications", "setup-check"],
       },
     ]);
 
@@ -34,7 +34,7 @@ test.describe("Workflow navigation", () => {
     );
     expect(demoOpGroups.map((g) => ({ title: g.title, keys: g.items.map((i) => i.key) }))).toEqual([
       { title: "Monitoring & evidence", keys: ["overview", "evidence"] },
-      { title: "Audits & review", keys: ["engagements", "findings", "roadmap"] },
+      { title: "Audits & review", keys: ["engagements", "findings"] },
     ]);
 
     const reviewerGroups = resolveWorkflowNavGroups(
@@ -45,7 +45,7 @@ test.describe("Workflow navigation", () => {
       { title: "Your work", keys: ["my-work"] },
       { title: "Monitoring & evidence", keys: ["overview", "evidence", "tests"] },
       { title: "Controls & governance", keys: ["vendors"] },
-      { title: "Audits & review", keys: ["engagements", "roadmap"] },
+      { title: "Audits & review", keys: ["engagements"] },
     ]);
 
     const testerGroups = resolveWorkflowNavGroups(
@@ -54,7 +54,7 @@ test.describe("Workflow navigation", () => {
     );
     expect(testerGroups.map((g) => ({ title: g.title, keys: g.items.map((i) => i.key) }))).toEqual([
       { title: "Your work", keys: ["my-work"] },
-      { title: "Audits & review", keys: ["findings", "roadmap"] },
+      { title: "Audits & review", keys: ["findings"] },
     ]);
   });
 });

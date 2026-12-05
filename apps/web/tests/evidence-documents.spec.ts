@@ -185,7 +185,7 @@ test("opens no upload form from Evidence when storage is not set up", async ({ p
   const posts = await storageNotSetUp(page);
   await page.goto("/?view=evidence");
   await expect(page.getByRole("heading", { name: "No checks yet" })).toBeVisible();
-  await page.getByRole("button", { name: "Upload document" }).click();
+  await page.getByRole("link", { name: "Documents", exact: true }).click();
   await expect(page).toHaveURL(/[?&]section=documents/);
   await expectNotSetUp(page.getByRole("group", { name: "Document storage" }), { isOperator: true });
   await expect(page.getByRole("dialog")).toHaveCount(0);
@@ -249,7 +249,7 @@ test("keeps reviewers out of the documents section", async ({ page }) => {
   expect(documentRequests).toBe(0);
 });
 
-test("operators reach documents and upload from Evidence when the workspace has no checks", async ({ page }) => {
+test("operators reach documents from Evidence and upload there when the workspace has no checks", async ({ page }) => {
   await sessions(page, operator);
   await routeChecks(page, (route) => route.fulfill({ json: { access: operator, checks: [] } }));
   const api = documentApi(page);
@@ -258,11 +258,14 @@ test("operators reach documents and upload from Evidence when the workspace has 
   await expect(page.getByRole("heading", { name: "No checks yet" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Checks", exact: true })).toHaveAttribute("aria-current", "true");
   await expect(page.getByRole("heading", { name: "No documents yet" })).toHaveCount(0);
+  // DESIGN.md 4.6: uploading belongs to the Documents section; the checks section has no such action.
+  await expect(page.getByRole("button", { name: "Upload document" })).toHaveCount(0);
 
+  await page.getByRole("link", { name: "Documents", exact: true }).click();
+  await expect(page).toHaveURL(/[?&]section=documents/);
   await page.getByRole("button", { name: "Upload document" }).click();
   const drawer = page.getByRole("dialog", { name: "Upload document" });
   await expect(drawer).toBeVisible();
-  await expect(page).toHaveURL(/[?&]section=documents/);
   await drawer.locator("input[type=file]").setInputFiles({
     name: "Information security policy.pdf",
     mimeType: "application/pdf",
@@ -437,4 +440,26 @@ test("accepts a .csv file that the browser reports as an Excel type and declares
   expect(api.uploads).toHaveLength(1);
   expect(api.uploads[0]!.contentType).toBe("text/csv");
   expect(api.uploads[0]!.params.get("fileName")).toBe("Control owners.csv");
+});
+
+test("a list that finds storage not set up while the upload form asks to discard leaves the page usable", async ({ page }) => {
+  await sessions(page, operator);
+  let release = () => {};
+  const listed = new Promise<void>((resolve) => { release = resolve; });
+  await page.route(documentsPath, async (route) => {
+    await listed;
+    await route.fulfill({ json: { access: operator, limits: null, documents: [], total: 0, nextBefore: null } });
+  });
+  await page.goto("/?view=evidence&section=documents");
+  await page.getByRole("button", { name: "Upload document" }).click();
+  const drawer = page.getByRole("dialog", { name: "Upload document" });
+  await drawer.locator("input[type=file]").setInputFiles({ name: "summary.txt", mimeType: "text/plain", buffer: Buffer.from("summary") });
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("alertdialog", { name: "Discard changes?" })).toBeVisible();
+  release();
+  // The page says storage is not set up, closes the form, and the question goes with it.
+  await expectNotSetUp(page.getByRole("group", { name: "Document storage" }), { isOperator: true });
+  await expect(page.getByRole("alertdialog")).toHaveCount(0);
+  await page.getByRole("link", { name: "Open Setup check" }).click();
+  await expect(page).toHaveURL(/\/setup-check(?:\?|$)/);
 });
