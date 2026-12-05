@@ -64,6 +64,7 @@ pub(super) struct Configured {
 impl Configured {
     /// `github` is the installation of the deployment's GitHub connection when it serves the
     /// workspace.
+    #[allow(clippy::too_many_arguments)]
     pub(super) async fn read(
         connection: &mut PgConnection,
         workspace: &str,

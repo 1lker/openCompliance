@@ -314,6 +314,7 @@ pub async fn list(
         (status = 500, description = "The rule could not be read", body = ApiError)
     )
 )]
+#[allow(clippy::too_many_arguments)]
 pub async fn read(
     State(state): State<AppState>,
     google_cloud: GoogleCloudConfig,
