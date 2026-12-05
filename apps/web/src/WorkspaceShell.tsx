@@ -457,7 +457,7 @@ export default function WorkspaceShell({
     >
       <VStack gap={access ? 5 : 6} className={pageWidthClass}>
         {hasOwnHeader ? null : description ? (
-          <PageHeader title={title} mark={mark} description={description} secondaryActions={actions} />
+          <PageHeader title={title} description={description} secondaryActions={actions} />
         ) : (
           <WorkspacePageHeader title={title} mark={mark} actions={actions} />
         )}
