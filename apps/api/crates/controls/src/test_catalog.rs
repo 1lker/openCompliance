@@ -460,6 +460,15 @@ pub fn rule_of(identifier: &str) -> Option<&'static CatalogRule> {
     find_version(SHIPPED, identifier)
 }
 
+/// Whether the shipped email domain rule reads a listed domain that sends mail (`true`) or a
+/// parked one (`false`). A rule of another source reads neither.
+pub fn reads_email_domain(rule_id: &str, sends_mail: bool) -> bool {
+    crate::email_domain::rules::ALL
+        .into_iter()
+        .find(|rule| rule.identity().id == rule_id)
+        .is_some_and(|rule| rule.reads(sends_mail))
+}
+
 /// What the starter library says about a catalog rule.
 pub trait LibraryRule {
     /// Starter library entries whose automated rule is a version of this rule: the controls
