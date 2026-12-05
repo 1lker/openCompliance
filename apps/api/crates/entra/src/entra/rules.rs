@@ -329,7 +329,14 @@ fn narrowed(conditions: &Value) -> bool {
         || !strings(&conditions["applications"]["excludeApplications"]).is_empty()
 }
 
-fn applies(policy: &Value, account: &str, templates: &BTreeSet<String>) -> Applies {
+/// `roles_known` says whether every role holding was read: when one was not, the account may
+/// hold a role the policy includes or excludes that `templates` does not show.
+fn applies(
+    policy: &Value,
+    account: &str,
+    templates: &BTreeSet<String>,
+    roles_known: bool,
+) -> Applies {
     if policy["state"].as_str() != Some("enabled") || !requires_mfa(policy) {
         return Applies::No;
     }
@@ -355,10 +362,16 @@ fn applies(policy: &Value, account: &str, templates: &BTreeSet<String>) -> Appli
     let included =
         all(strings(&users["includeUsers"])) || named("includeUsers") || role("includeRoles");
     let by_group = !strings(&users["includeGroups"]).is_empty();
-    if !included && !by_group {
+    let unread = |key: &str| !roles_known && !strings(&users[key]).is_empty();
+    let maybe_included = unread("includeRoles");
+    if !included && !by_group && !maybe_included {
         return Applies::No;
     }
-    if !included || !strings(&users["excludeGroups"]).is_empty() || narrowed(conditions) {
+    if !included
+        || unread("excludeRoles")
+        || !strings(&users["excludeGroups"]).is_empty()
+        || narrowed(conditions)
+    {
         return Applies::Open;
     }
     Applies::Yes
@@ -370,6 +383,7 @@ fn enforcement(
     snapshot: &Snapshot,
     account: &str,
     templates: &BTreeSet<String>,
+    roles_known: bool,
 ) -> (Enforcement, Option<EnforcementSource>, Vec<String>) {
     if snapshot.security_defaults.value == Ok(true) {
         return (
@@ -384,7 +398,7 @@ fn enforcement(
     let mut covering = Vec::new();
     let mut open = false;
     for policy in policies {
-        match applies(policy, account, templates) {
+        match applies(policy, account, templates, roles_known) {
             Applies::Yes => covering.push(
                 policy["displayName"]
                     .as_str()
@@ -492,7 +506,8 @@ pub fn evaluate(snapshot: &Snapshot, config: &Config) -> (Evidence, Coverage, Ou
             Some(_) => Capability::NotRegistered,
             None => Capability::NotRead,
         };
-        let (enforcement, enforced_by, policies) = enforcement(snapshot, id, &templates);
+        let (enforcement, enforced_by, policies) =
+            enforcement(snapshot, id, &templates, roles_read);
         let enabled = user.as_ref().and_then(|user| user.enabled);
         let excluded = if enabled == Some(false) {
             Some(Exclusion::Disabled)
@@ -501,11 +516,13 @@ pub fn evaluate(snapshot: &Snapshot, config: &Config) -> (Evidence, Coverage, Ou
         } else {
             None
         };
+        // An account fails only once a privileged role it holds was observed.
         let outcome = if excluded.is_some() {
             AccountOutcome::Excluded
-        } else if capable == Capability::RegisteredNotCapable
-            || capable == Capability::NotRegistered
-            || enforcement == Enforcement::NotEnforced
+        } else if !roles.is_empty()
+            && (capable == Capability::RegisteredNotCapable
+                || capable == Capability::NotRegistered
+                || enforcement == Enforcement::NotEnforced)
         {
             AccountOutcome::Failed
         } else if capable == Capability::Capable

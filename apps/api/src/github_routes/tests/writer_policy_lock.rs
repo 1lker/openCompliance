@@ -26,7 +26,7 @@ struct Writer {
     event: Option<&'static str>,
 }
 
-fn writers() -> [Writer; 20] {
+fn writers() -> [Writer; 22] {
     [
         Writer {
             name: "capture one change",
@@ -182,6 +182,20 @@ fn writers() -> [Writer; 20] {
             method: Method::POST,
             path: "/api/connectors/aws/runs",
             body: |workspace, member| json!({"workspaceId": workspace, "memberId": member}),
+            event: None,
+        },
+        Writer {
+            name: "configure the Microsoft Entra ID schedule",
+            method: Method::PUT,
+            path: "/api/connectors/entra/schedule",
+            body: |_, _| json!({"intervalHours": 6, "enabled": false}),
+            event: Some(crate::entra::routes::SCHEDULE_CONFIGURED),
+        },
+        Writer {
+            name: "run the Microsoft Entra ID test",
+            method: Method::POST,
+            path: "/api/connectors/entra/runs",
+            body: |_, _| json!({}),
             event: None,
         },
     ]
