@@ -5,7 +5,9 @@
 //! appears here without a change to this module. Requirement codes come through the starter
 //! control library, the same source the catalog reads. A connector's state comes from the
 //! health the connector inventory records, and a test counts as coverage only when its connector
-//! is set up and not failing and the test's own latest result read its whole scope.
+//! is set up and not failing and the test's own latest result read its whole scope in every scope
+//! the connector reads now (every subscription, project, repository or domain it is configured
+//! for).
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -23,6 +25,7 @@ use crate::{
 };
 
 pub mod routes;
+mod scopes;
 mod store;
 
 /// Where a connector stands for the workspace. A connector that is not set up, has never run or is
@@ -83,14 +86,15 @@ pub struct Test {
     title: &'static str,
     /// What the version this release runs checks, in plain language.
     checks: &'static str,
-    /// The newest run of this test that read its whole scope, in any scope.
+    /// The newest run of this test that read its whole scope, in any scope the connector reads now.
     #[schema(required = true)]
     last_complete_run_at: Option<DateTime<Utc>>,
     /// Whether the test counts as coverage now: its connector is set up and not failing, and the
-    /// test's latest result read its whole scope.
+    /// test's latest result read its whole scope in every scope the connector reads now.
     pub covers: bool,
     /// Why the test's latest result read only part of its scope: the reasons the connector
-    /// recorded. Empty when some scope was read whole, or when no reason was recorded.
+    /// recorded for the scopes it did not read whole. Empty when every scope was read whole, or
+    /// when no reason was recorded.
     partial_reasons: Vec<CoverageReason>,
     /// The GitHub schedule's own reason for a partial run, when it recorded one.
     #[schema(required = true)]
@@ -133,7 +137,7 @@ pub(crate) struct Framework {
     /// Requirements with no intended automated test, so with manual evidence only.
     manual_only: i64,
     /// Requirements covered by a test whose connector is set up and not failing and whose latest
-    /// result read its whole scope.
+    /// result read its whole scope in every scope the connector reads now.
     covered: i64,
 }
 
@@ -155,11 +159,12 @@ pub struct Progress {
     pub provider: Provider,
     pub health: HealthState,
     pub last_complete_run_at: Option<DateTime<Utc>>,
-    /// Whether the latest result of at least one scope of the rule read its whole scope.
+    /// Whether the latest result of every scope the connector reads now read its whole scope,
+    /// and at least one scope has a result.
     pub read_whole_scope: bool,
-    /// When no scope was read whole: the reasons the scopes' latest results record.
+    /// The reasons the latest results of the scopes that were not read whole record.
     pub partial_reasons: Vec<CoverageReason>,
-    /// When no scope was read whole: the first reason the GitHub schedule recorded.
+    /// The first reason the GitHub schedule recorded for a repository that was not read whole.
     pub partial_run_reason: Option<String>,
 }
 
