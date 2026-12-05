@@ -4,6 +4,7 @@ import type { Control } from "../src/controls/transport";
 import type { components } from "../src/generated/schema";
 import { scanAccessibility } from "./support/accessibility";
 import { checkSummaryPage } from "./support/checkRoutes";
+import { memberPage } from "./support/personPicker";
 
 type ScopeEntry = components["schemas"]["ScopeEntry"];
 type ScopeEvidenceControl = import("../src/scoped-control-evidence/transport").ScopeEvidenceControl;
@@ -531,11 +532,7 @@ async function mockSignedInWorkspace(
     }
     if (pathname === "/api/workspace/members") {
       return route.fulfill({
-        json: {
-          access,
-          memberIds: [operatorAccess.memberId],
-          nextAfter: null,
-        },
+        json: memberPage(access, [[operatorAccess.memberId, "Example Operator"]]),
       });
     }
     if (pathname === "/api/findings") {
@@ -1330,7 +1327,7 @@ for (const { mode, colorScheme, label: modeLabel } of themeModes) {
     await page.getByRole("button", { name: "Propose exception", exact: true }).click();
     const ownerCombo = page.getByRole("combobox", { name: "Exception owner" });
     await ownerCombo.click();
-    await page.getByRole("option", { name: operatorAccess.memberId }).click();
+    await page.getByRole("option", { name: "Example Operator" }).click();
     await page.getByLabel("Proposal rationale").fill("Temporary emergency window pending follow-up review.");
     const expiryInput = page.getByLabel("Expires at (UTC)");
     await expiryInput.fill("2027-01-15T12:00");

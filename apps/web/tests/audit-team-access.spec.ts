@@ -39,7 +39,7 @@ test("operator creates an engagement in a drawer with an access window and a lea
   await drawer.getByLabel("Access ends").fill("2027-03-31");
   await drawer.getByRole("combobox", { name: /Lead reviewer/ }).click();
   await page.getByRole("option", { name: /Priya Shah/ }).click();
-  await drawer.getByRole("button", { name: "Select Production change approval" }).click();
+  await drawer.getByRole("checkbox", { name: "Production change approval", exact: true }).click();
   await drawer.getByRole("button", { name: "Create engagement" }).click();
 
   await expect(drawer).toHaveCount(0);
@@ -353,4 +353,45 @@ test("a reviewer whose access ended is told why at sign-in", async ({ page }) =>
   await redirected.route("**/api/session", (route) => route.fulfill({ status: 401, json: { error: "unauthenticated" } }));
   await redirected.goto("/?signIn=access_ended");
   await expect(redirected.getByRole("alert").filter({ hasText: "audit access has ended" })).toBeVisible();
+});
+
+test("a reviewer already on the team is a disabled option that neither a press nor Enter chooses", async ({ page }) => {
+  await mockOperatorWorld(page, northwindWorld());
+  await page.route("**/api/members*", (route) => route.fulfill({
+    json: {
+      access: operator, signInMethod: "accessCode", nextAfter: null,
+      members: [
+        memberRow(priya.memberId, "Priya Shah", "priya.shah@halden.example"),
+        memberRow("paula-shaw", "Paula Shaw", "paula.shaw@halden.example"),
+      ],
+    },
+  }));
+  await page.goto("/?view=engagements&engagement=eng-1");
+  await page.locator("#engagement-detail").getByRole("button", { name: "Invite reviewer" }).click();
+  const invite = page.getByRole("dialog", { name: "Invite reviewer" });
+  const field = invite.getByRole("combobox", { name: /^Reviewer/ });
+  await field.click();
+  await field.pressSequentially("P");
+  const onTeam = page.getByRole("option", { name: /^Priya Shah/ });
+  const free = page.getByRole("option", { name: /^Paula Shaw/ });
+  await expect(onTeam).toHaveAttribute("aria-disabled", "true");
+  await expect(free).not.toHaveAttribute("aria-disabled", "true");
+
+  // A press on the unavailable person keeps the search and the list, and keeps focus in the search box, so typing goes on.
+  await onTeam.click({ force: true });
+  await expect(field).toHaveValue("P");
+  await expect(onTeam).toBeVisible();
+  await expect(field).toBeFocused();
+  await page.keyboard.type("r");
+  await expect(field).toHaveValue("Pr");
+  await expect(onTeam).toBeVisible();
+
+  // So does Enter while the unavailable person is the active option.
+  const id = await onTeam.getAttribute("id");
+  for (let step = 0; step < 3 && await field.getAttribute("aria-activedescendant") !== id; step += 1) await field.press("ArrowDown");
+  await expect(field).toHaveAttribute("aria-activedescendant", id ?? "");
+  await field.press("Enter");
+  await expect(field).toHaveValue("Pr");
+  await expect(onTeam).toBeVisible();
+  await expect(invite.getByRole("button", { name: /^Reviewer\b/ })).toHaveCount(0);
 });

@@ -15,7 +15,7 @@ import { VStack } from "@astryxdesign/core/VStack";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
-import { AssignmentMemberSelector } from "../assignment-members/AssignmentMemberSelector";
+import { PersonPicker } from "../ui/pickers/PersonPicker";
 import { evidenceLabel } from "../controls/evidenceType";
 import { ControlApiError } from "../controls/transport";
 import { ActivateFrameworksDialog } from "../framework-packs/ActivateFrameworksDialog";
@@ -391,7 +391,7 @@ export default function StarterControlsDrawer({ access, search, openOn, entryId,
   const busy = activate.isPending || create.isPending || addMappings.isPending || runImport.isPending;
 
   const ownerPicker = (
-    <AssignmentMemberSelector access={access} role="operator" label="Owner" value={owner}
+    <PersonPicker access={access} role="operator" label="Owner" value={owner}
       description="Owns every created control. You can change owners on each control later."
       knownPeople={ownerRead.data ? [ownerRead.data] : undefined}
       onChange={(value) => { setOwner(value); changed(); }} onAuthFailure={onAccessChange} isRequired isDisabled={busy}
