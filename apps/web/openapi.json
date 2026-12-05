@@ -6746,14 +6746,17 @@
               }
             }
           },
+          "303": {
+            "description": "Back to the Google Workspace screen when the session ended, the member's role may not connect, or the request did not come from the application's own page. The consentError search parameter names which"
+          },
           "400": {
             "description": "Expired or invalid consent"
           },
           "401": {
-            "description": "Sign-in required; or a current session is required"
+            "description": "Sign-in required"
           },
           "403": {
-            "description": "Origin refused; or the route does not admit the member's role"
+            "description": "Origin refused"
           },
           "404": {
             "description": "Connector unavailable"
@@ -7714,13 +7717,7 @@
         },
         "responses": {
           "303": {
-            "description": "Back to the Slack connection screen. A refused install names its reason in the slackError search parameter: an expired, used or invalid install, another Slack team (its token is revoked), or Slack unavailable"
-          },
-          "401": {
-            "description": "Sign-in required; or a current session is required"
-          },
-          "403": {
-            "description": "Operator access or the request origin was refused; or the route does not admit the member's role"
+            "description": "Back to the Slack connection screen. A refused install names its reason in the slackError search parameter: an expired, used or invalid install, another Slack team (its token is revoked), Slack unavailable, a session that ended, a role that may not connect, or a request that did not come from the application's own page"
           }
         }
       }
