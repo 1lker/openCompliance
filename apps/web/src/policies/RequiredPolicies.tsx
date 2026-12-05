@@ -158,7 +158,7 @@ export default function RequiredPolicies({ state, actionLabel, canAct, createdFr
     return (
       <VStack gap={1} hAlign="start">
         {main}
-        <Button label="Use template" variant="secondary" size="sm" isDisabled={!canAct}
+        <Button label="Use template" variant="ghost" size="sm" isDisabled={!canAct}
           onClick={(event) => onUseTemplate(templateId, event.currentTarget)} />
       </VStack>
     );

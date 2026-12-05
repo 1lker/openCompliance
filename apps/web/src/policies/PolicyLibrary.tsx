@@ -218,7 +218,7 @@ function TemplateDraftNotice({ draft }: { draft: TemplateDraft }) {
         ? "Edit the text in a new draft revision and replace each bracketed placeholder. Submitting is refused while one is left." : undefined}>
       {notLinked.length > 0 && (
         <VStack gap={2}>
-          <Text as="p" weight="semibold">Not linked to these controls, because they are not added yet</Text>
+          <Text as="p">Not linked to these controls, because they are not added yet:</Text>
           <List aria-label="Controls the draft is not linked to" density="compact">
             {notLinked.map((control) => <ListItem key={control.entryId} label={<Text dir="auto">{control.title}</Text>} />)}
           </List>
