@@ -579,6 +579,30 @@ test("keeps the framework counts under a refresh warning with their load time wh
   await expect(link).toBeVisible();
 });
 
+test("keeps the answer that no framework is active under a refresh warning when a refresh of the counts fails", async ({ page }) => {
+  await routeWorkspace(page, operator);
+  let fail = false;
+  await page.route("**/api/framework-packs", (route) => (fail
+    ? route.fulfill({ status: 500, json: { error: "unavailable" } })
+    : route.fulfill({ json: { access: operator, packs: [{ ...soc2, active: false }] } })));
+  await page.goto("/");
+  const coverage = page.getByRole("region", { name: "Coverage", exact: true });
+  await expect(coverage.getByText("No active framework", { exact: true })).toBeVisible();
+
+  fail = true;
+  await returnToTab(page);
+  // The answer was a result, so the page says the counts could not be refreshed, not that they could not be loaded.
+  const stale = page.getByRole("status").filter({ hasText: /framework counts/ });
+  await expect(stale).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole("alert").filter({ hasText: /framework counts/ })).toHaveCount(0);
+  await expect(coverage.getByText("No active framework", { exact: true })).toBeVisible();
+
+  fail = false;
+  await page.getByRole("button", { name: "Retry", exact: true }).click();
+  await expect(stale).toHaveCount(0);
+  await expect(coverage.getByText("No active framework", { exact: true })).toBeVisible();
+});
+
 test("says nothing is waiting, and names what is watched, when the operator's queue is empty", async ({ page }) => {
   await routeWorkspace(page, operator);
   const none = { ...myWork, groups: { overdue: emptyGroup, dueSoon: emptyGroup, upcoming: emptyGroup, waiting: emptyGroup, noDate: emptyGroup } };
