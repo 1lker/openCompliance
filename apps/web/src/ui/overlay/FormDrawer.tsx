@@ -8,12 +8,27 @@ import { Layout, LayoutContent, LayoutFooter } from "@astryxdesign/core/Layout";
 import { SizeProvider, type ElementSize } from "@astryxdesign/core/SizeContext";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
-import { useEffect, useState, type ReactNode, type RefObject, type SyntheticEvent } from "react";
+import { createContext, useContext, useEffect, useState, type ReactNode, type RefObject, type SyntheticEvent } from "react";
+import { createPortal } from "react-dom";
 import { clearToasts } from "../feedback";
+import "../ui.css";
 import { WIDE_DRAWER_MIN_WIDTH_REM } from "./widths";
 
 /** Our own checks and messages run on submit, so the browser's native bubbles stay out of the way. VStack types no form attributes. */
 const noValidate: Record<string, unknown> = { noValidate: true };
+
+/** The footer's slot above the reason and the buttons, which a screen inside the drawer fills with `FormDrawerFooterContent`. */
+const FooterSlot = createContext<HTMLElement | null>(null);
+
+/**
+ * Puts content in the drawer's footer, above the reason the primary is disabled and the buttons: the record picker's
+ * selection tray (DESIGN.md pattern 9). It renders where the screen places it and shows in the footer, so the screen
+ * that owns the content keeps its state.
+ */
+export function FormDrawerFooterContent({ children }: { children: ReactNode }) {
+  const slot = useContext(FooterSlot);
+  return slot ? createPortal(children, slot) : null;
+}
 
 /**
  * The drawer every create and edit uses (DESIGN.md 1.6). `default` keeps the Astryx width, `wide` is
@@ -54,6 +69,7 @@ export function FormDrawer({
   children: ReactNode;
 }) {
   const [confirming, setConfirming] = useState(false);
+  const [footerSlot, setFooterSlot] = useState<HTMLElement | null>(null);
   const blocked = Boolean(disabledReason) || isSubmitDisabled;
   useEffect(() => { if (isOpen) clearToasts(); }, [isOpen]);
 
@@ -79,13 +95,14 @@ export function FormDrawer({
               <LayoutContent>
                 <FormLayout defaultOptionality="required">
                   {error && <Banner status="error" role="alert" title={error} />}
-                  {children}
+                  <FooterSlot.Provider value={footerSlot}>{children}</FooterSlot.Provider>
                 </FormLayout>
               </LayoutContent>
             )}
             footer={(
               <LayoutFooter hasDivider>
                 <VStack gap={2}>
+                  <div ref={setFooterSlot} className="oc-drawer-footer-slot" />
                   {disabledReason && <Text type="supporting" role="status">{disabledReason}</Text>}
                   <HStack gap={2} justify="end" vAlign="center" wrap="wrap">
                     <Button label={cancelLabel} variant="ghost" isDisabled={isSubmitting} onClick={requestClose} />

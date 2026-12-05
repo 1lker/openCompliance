@@ -1,8 +1,8 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
-import { Heading } from "@astryxdesign/core/Heading";
 import { HStack } from "@astryxdesign/core/HStack";
+import { Icon } from "@astryxdesign/core/Icon";
 import { MultiSelector } from "@astryxdesign/core/MultiSelector";
 import { Skeleton } from "@astryxdesign/core/Skeleton";
 import { Table, type TableColumn } from "@astryxdesign/core/Table";
@@ -11,8 +11,9 @@ import { TextInput } from "@astryxdesign/core/TextInput";
 import { Token } from "@astryxdesign/core/Token";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useMediaQuery } from "@astryxdesign/core/hooks";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { WIDE_DRAWER_MIN_WIDTH_REM } from "../overlay/widths";
+import "../ui.css";
 
 /** Narrower than the narrowest wide drawer: the drawer fills the screen and a row stacks its columns. */
 const NARROW_QUERY = `(width < ${WIDE_DRAWER_MIN_WIDTH_REM}rem)`;
@@ -264,8 +265,10 @@ export function RecordPicker({
 }
 
 /**
- * The tray of chosen records: removable tokens with the server's warning beside each, and the count against
- * the limit, announced to screen readers. Removing an item moves focus to the next one.
+ * The tray of chosen records, for the drawer's footer above its button (pattern 9): the count against the limit,
+ * announced to screen readers, and the chosen records as removable tokens with the server's warning beside each.
+ * The tokens are one line. When they do not fit it, at any width, the tray shows its count alone, and the count
+ * opens the list. Removing an item moves focus to the next one.
  */
 export function SelectionTray({
   items,
@@ -278,8 +281,38 @@ export function SelectionTray({
   limit: number;
   isDisabled?: boolean;
 }) {
+  const section = useRef<HTMLElement>(null);
   const list = useRef<HTMLDivElement>(null);
+  const listId = useId();
   const [focusAfterRemove, setFocusAfterRemove] = useState<string | null>(null);
+  // The tokens do not fit one line. The line stays laid out, unseen, so a wider drawer or fewer items can show it again.
+  const [overflowing, setOverflowing] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+  const layout = !overflowing ? "line" : expanded ? "list" : "folded";
+  const layoutRef = useRef(layout);
+  layoutRef.current = layout;
+  const hasRefused = items.some((item) => item.isRefused);
+
+  const measure = () => {
+    const line = list.current;
+    if (!line) setOverflowing(false);
+    else if (layoutRef.current !== "list") setOverflowing(line.scrollWidth > line.clientWidth);
+  };
+  useLayoutEffect(measure);
+  useEffect(() => {
+    const frame = section.current;
+    if (!frame) return undefined;
+    const observer = new ResizeObserver(measure);
+    observer.observe(frame);
+    return () => observer.disconnect();
+  }, []);
+  useEffect(() => {
+    if (!overflowing) setExpanded(false);
+  }, [overflowing]);
+  // The form's banner sends focus to the first refused item, which has to be on the screen.
+  useEffect(() => {
+    if (hasRefused && overflowing) setExpanded(true);
+  }, [hasRefused, overflowing]);
 
   useEffect(() => {
     if (focusAfterRemove === null) return;
@@ -288,23 +321,33 @@ export function SelectionTray({
     setFocusAfterRemove(null);
   }, [focusAfterRemove, items]);
 
+  const countText = selectionCountText(count, limit);
   return (
-    <VStack as="section" gap={2} aria-label="Selected items">
-      <HStack gap={2} vAlign="center" wrap="wrap">
-        <Heading level={4}>Selected items</Heading>
-        <Text type="supporting" color="secondary" role="status" aria-live="polite">
-          {selectionCountText(count, limit)}
-        </Text>
-      </HStack>
+    <VStack as="section" ref={section} gap={1} className="oc-tray" aria-label="Selected items">
+      <div role="status" aria-live="polite">
+        {overflowing ? (
+          <Button
+            label={countText}
+            variant="ghost"
+            size="sm"
+            icon={<Icon icon={expanded ? "chevronDown" : "chevronRight"} size="sm" />}
+            aria-expanded={expanded}
+            aria-controls={listId}
+            onClick={() => setExpanded((open) => !open)}
+          />
+        ) : (
+          <Text type="supporting" color="secondary">{countText}</Text>
+        )}
+      </div>
       {items.length > 0 && (
-        <VStack gap={2} ref={list} role="list">
+        <div id={listId} ref={list} role="list" className={`oc-tray-items oc-tray-${layout}`}>
           {items.map((item, index) => (
             <HStack
               role="listitem"
               key={item.key}
               gap={2}
               vAlign="center"
-              wrap="wrap"
+              wrap={layout === "list" ? "wrap" : "nowrap"}
               data-tray-key={item.key}
               data-refused-row={item.isRefused ? "" : undefined}
               tabIndex={item.isRefused ? -1 : undefined}
@@ -321,7 +364,7 @@ export function SelectionTray({
               {item.warning}
             </HStack>
           ))}
-        </VStack>
+        </div>
       )}
     </VStack>
   );

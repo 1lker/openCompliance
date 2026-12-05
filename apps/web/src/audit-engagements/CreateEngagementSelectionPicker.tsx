@@ -14,6 +14,7 @@ import type { ApiError, CheckSummary } from "../api";
 import { formatDate } from "../ui/format";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { DateText } from "../ui/DateText";
+import { FormDrawerFooterContent } from "../ui/overlay/FormDrawer";
 import { RecordPicker, SelectionTray, type PickerRecord, type TrayItem } from "../ui/pickers/RecordPicker";
 import { truncateMiddle } from "../ui/truncate";
 import { LifecycleText, lifecycleEntry } from "../ui/status/LifecycleText";
@@ -468,7 +469,9 @@ export function CreateEngagementSelectionPicker({
 
       {pickerSource === "manual-evidence" && manualEvidencePicker}
 
-      <SelectionTray items={trayItems} count={selectionCount} limit={MAX_ENGAGEMENT_SELECTIONS} isDisabled={submitting} />
+      <FormDrawerFooterContent>
+        <SelectionTray items={trayItems} count={selectionCount} limit={MAX_ENGAGEMENT_SELECTIONS} isDisabled={submitting} />
+      </FormDrawerFooterContent>
     </VStack>
   );
 }
