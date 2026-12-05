@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { REQUEST_TIMEOUT_MS } from "../src/requestTimeout";
+import { releasedTeam } from "./support/auditTeam";
 import { MOCK_PAGE_SIZE, routeChecks } from "./support/checkRoutes";
 import { openCheckPicker, operator } from "./support/engagementPicker";
 
@@ -119,6 +120,45 @@ test("selects twenty records with the keyboard alone and lists them in the tray"
   await expect(tokens(drawer)).toHaveCount(19);
   await expect(tray(drawer).getByRole("button", { name: /Change approval 0006/ })).toBeFocused();
   await expect(drawer.getByRole("checkbox", { name: "Change approval 0005", exact: true })).not.toBeChecked();
+});
+
+test("creates an engagement with twenty checks chosen by search and filter", async ({ page }) => {
+  const { drawer } = await openPicker(page);
+  const created: Array<Record<string, unknown> & { selections: Array<{ kind: string; checkId?: string }> }> = [];
+  await page.route("**/api/audit-engagements", async (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    const body = route.request().postDataJSON() as (typeof created)[number];
+    created.push(body);
+    return route.fulfill({ status: 201, json: {
+      ...releasedTeam, id: "eng-new", workspaceId: operator.workspaceId, title: body.title,
+      accessStartsOn: body.accessStartsOn, accessEndsOn: body.accessEndsOn,
+      periodFrom: body.periodFrom, periodUntil: body.periodUntil, createdByMemberId: operator.memberId,
+      createdAt: "2026-12-03T09:00:00Z", periodState: "in_progress", revokedAt: null, revokedByMemberId: null,
+    } });
+  });
+  await expect(rows(drawer)).toHaveCount(MOCK_PAGE_SIZE);
+
+  await drawer.getByRole("combobox", { name: "Result" }).click();
+  await page.getByRole("option", { name: "Failed" }).click();
+  await page.keyboard.press("Escape");
+  await expect(rows(drawer).first()).toHaveAccessibleName("Change approval 0002");
+  for (let n = 0; n < 10; n += 1) await rows(drawer).nth(n).check();
+
+  const search = drawer.getByRole("searchbox", { name: "Search checks" });
+  await search.fill("change approval 01");
+  await search.press("Enter");
+  await expect(rows(drawer).first()).toHaveAccessibleName("Change approval 0102");
+  for (let n = 0; n < 10; n += 1) await rows(drawer).nth(n).check();
+  await expect(tray(drawer).getByRole("status")).toHaveText(`20 of ${LIMIT} selected`);
+  await expect(tokens(drawer)).toHaveCount(20);
+
+  await drawer.getByRole("button", { name: "Create engagement", exact: true }).click();
+  await expect(drawer).toBeHidden();
+  expect(created).toHaveLength(1);
+  const chosen = created[0]!.selections.map((selection) => selection.checkId);
+  expect(chosen).toHaveLength(20);
+  expect(created[0]!.selections.every((selection) => selection.kind === "check")).toBe(true);
+  for (const id of chosen) expect(seeded.find((check) => check.id === id)?.status).toBe("failed");
 });
 
 test("warns in the row and in the tray about a record outside the period before anything is submitted", async ({ page }) => {
