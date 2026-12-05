@@ -13,9 +13,9 @@ import { DisconnectedBy } from "./CollectionNotice";
 import { Mark } from "../ui/marks/Mark";
 import { NOT_ENABLED, providerDisplay } from "./providerDisplay";
 import {
-  type Connector, type ConnectorHealth, type InventoryProvider, type SecretProblem,
+  type Connector, type ConnectorHealth, type ConnectorProvider, type InventoryProvider, type SecretProblem,
 } from "./transport";
-import type { ConnectorRow } from "./useConnectorRows";
+import type { ConnectorRow, OwnRead } from "./useConnectorRows";
 
 export type ConnectorAction = "validate" | "scope" | "rotate" | "disconnect" | "reconnect";
 
@@ -97,6 +97,7 @@ function Pending() {
 }
 
 const NOT_AVAILABLE = "Not available";
+const NO_SECRET_REFERENCE = "No secret reference";
 
 /** Connected, needs attention or not connected, drawn as connection health, with `reason` after it where given. */
 function StatusMark({ row, reason }: { row: ConnectorRow; reason?: string }) {
@@ -188,12 +189,23 @@ function shortenReference(reference: string) {
 }
 
 /**
- * The secret reference only the inventory reports. A connector this server does not enable has none; one read through its
- * own page has one this page does not read. DESIGN.md 2.4: a missing value says so, and an unknown one reads `Not available`.
+ * The secret reference of a connector read through its own page, from what that read says of its credential. DESIGN.md 2.4:
+ * an unknown value reads `Not available`, so only a read that failed says it, and a missing one says so.
  */
+function OwnSecretCell({ provider, read }: { provider: ConnectorProvider; read: OwnRead }) {
+  if (read.status === "loading") return <Pending />;
+  if (read.status === "failed") return <Text color="secondary">{NOT_AVAILABLE}</Text>;
+  const { credential } = read.connection;
+  if (credential.kind === "named") return <Text>{credential.text}</Text>;
+  if (credential.kind === "none") return <Text color="secondary">{NO_SECRET_REFERENCE}</Text>;
+  const { label, setup } = providerDisplay[provider];
+  return <Link href={setup.href} color="secondary" hasUnderline>{`On the ${label} page`}</Link>;
+}
+
+/** The secret reference: the inventory reports it, and a connector that is not enabled has none. */
 function SecretCell({ row }: { row: ConnectorRow }) {
-  if (row.kind === "not_enabled") return <Text color="secondary">No secret reference</Text>;
-  if (row.kind === "own") return <Text color="secondary">{NOT_AVAILABLE}</Text>;
+  if (row.kind === "not_enabled") return <Text color="secondary">{NO_SECRET_REFERENCE}</Text>;
+  if (row.kind === "own") return <OwnSecretCell provider={row.provider} read={row.read} />;
   const { secretReference, previousSecretReference } = row.connector;
   return (
     <VStack gap={0.5}>

@@ -5,10 +5,20 @@ import { shouldRetry } from "../data/queryClient";
 import { emailDomainsQuery, isAccessFailure } from "../email-domains/queries";
 import { emailDomainsHealth, emailDomainsSummary } from "../email-domains/text";
 import { googleCloudConnectionQuery } from "../google-cloud/queries";
+import type { GoogleCloudConnection } from "../google-cloud/transport";
 import { slackConnectionQuery } from "../slack-connection/queries";
 import type { ConnectionHealthState } from "../ui/status/ConnectorHealthText";
 import { providerDisplay } from "./providerDisplay";
 import { isInventoryProvider, type Connector, type ConnectorProvider, type InventoryProvider } from "./transport";
+
+/** What a connector's own read says of its credential, for the Secret reference column. */
+export type OwnCredential =
+  /** The read says where the credential comes from. */
+  | { kind: "named"; text: string }
+  /** The connector has no credential, or none is stored yet. */
+  | { kind: "none" }
+  /** The connector has one, and only its own page shows it. */
+  | { kind: "on_its_page" };
 
 /** A connector the inventory does not report on, as its own screen's data describes it. */
 export type OwnConnection = {
@@ -18,6 +28,7 @@ export type OwnConnection = {
   /** What it reads, where its screen data says so in a line. */
   summary?: string;
   lastRunAt: string | null;
+  credential: OwnCredential;
 };
 
 /** Where a connector's own read stands: still reading, not readable, or read. */
@@ -39,10 +50,20 @@ type OwnProvider = Exclude<ConnectorProvider, InventoryProvider>;
 const retryUnlessRefused = (failureCount: number, failure: unknown) =>
   !isAccessFailure(failure) && shouldRetry(failureCount, failure);
 
+const googleCloudCredentialText: Record<NonNullable<GoogleCloudConnection["credentialSource"]>, string> = {
+  key_file: "Service account key file",
+  application_default: "Application default credentials",
+};
+
 function readOf<T>(query: { data: T | undefined; isError: boolean }, describe: (data: T) => OwnConnection): OwnRead {
   if (query.data) return { status: "ready", connection: describe(query.data) };
   return { status: query.isError ? "failed" : "loading" };
 }
+
+const notEnabledRead: OwnRead = {
+  status: "ready",
+  connection: { enabled: false, health: "not_configured", lastRunAt: null, credential: { kind: "none" } },
+};
 
 /**
  * The connectors the inventory does not report on, each read through the query its own screen uses, so
@@ -71,21 +92,32 @@ function useOwnConnections(access: WorkspaceAccess, onAccessChange: (error?: Api
 
   const reads: Record<OwnProvider, OwnRead> = enabled ? {
     google_cloud: readOf(googleCloud, (data) => ({
-      enabled: data.configured, health: data.health, lastRunAt: data.lastRun?.finishedAt ?? null,
+      enabled: data.configured,
+      health: data.health,
+      lastRunAt: data.lastRun?.finishedAt ?? null,
+      credential: data.credentialSource
+        ? { kind: "named", text: googleCloudCredentialText[data.credentialSource] }
+        : { kind: "on_its_page" },
     })),
     slack: readOf(slack, (data) => ({
-      enabled: data.configured, health: data.health, lastRunAt: data.latestRun?.finishedAt ?? null,
+      enabled: data.configured,
+      health: data.health,
+      lastRunAt: data.latestRun?.finishedAt ?? null,
+      // The token is stored once someone connects Slack; this read does not say where it comes from.
+      credential: data.connection ? { kind: "on_its_page" } : { kind: "none" },
     })),
     email_domain: readOf(emailDomains, (data) => ({
       enabled: true,
       health: emailDomainsHealth(data),
       summary: emailDomainsSummary(data),
       lastRunAt: data.lastRun?.finishedAt ?? null,
+      // Public DNS records need no credential.
+      credential: { kind: "none" },
     })),
   } : {
-    google_cloud: { status: "ready", connection: { enabled: false, health: "not_configured", lastRunAt: null } },
-    slack: { status: "ready", connection: { enabled: false, health: "not_configured", lastRunAt: null } },
-    email_domain: { status: "ready", connection: { enabled: false, health: "not_configured", lastRunAt: null } },
+    google_cloud: notEnabledRead,
+    slack: notEnabledRead,
+    email_domain: notEnabledRead,
   };
   const names: [OwnProvider, { isError: boolean; refetch: () => Promise<unknown> }][] = [
     ["google_cloud", googleCloud], ["slack", slack], ["email_domain", emailDomains],

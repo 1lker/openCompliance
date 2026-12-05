@@ -576,7 +576,7 @@ test("a connector that cannot be read says so, the page names it, and Retry read
   await page.reload();
   const notice = page.getByRole("alert").filter({ hasText: "Slack" });
   await expect(notice).toBeVisible();
-  // The read failed, so the row shows no connection status; its Secret reference reads `Not available` whether or not it did.
+  // The read failed, so the row shows no connection status.
   await expect(statusOf(page, "Slack")).toHaveCount(0);
   // Only the connector that failed is named; the others were read.
   await expect(notice).not.toContainText("Google Cloud");
