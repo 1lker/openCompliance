@@ -115,7 +115,8 @@ test("enters every example role from the browser and records each switch", async
   };
   const switchFromAccountArea = async (role: string) => {
     await (await navigation()).getByRole("button", { name: "Switch role", exact: true }).click();
-    await page.getByRole("menuitemradio", { name: new RegExp(`^${role}`) }).click();
+    // A roster item is named by the person, with the role after it ("Lena Fischer Tester").
+    await page.getByRole("menuitemradio", { name: new RegExp(`${role}$`) }).click();
   };
   // A switch lands on the role's start screen, My work; the role's own list holds its example record.
   const openRoleList = async (label: string, path: RegExp) => {
