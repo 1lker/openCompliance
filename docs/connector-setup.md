@@ -27,7 +27,9 @@ In GitHub, open **Settings**, **Developer settings**, **GitHub Apps**, **New Git
 | Repository: Pull requests | Read-only | Change approval |
 | Repository: Administration | Read-only | Default branch protected, Approving review required, New commits need new approval, Force push and deletion blocked, Status checks required, Code owner review required, Dependabot alerts on, Secret scanning and push protection on |
 | Repository: Contents | Read-only | Code owner review required (reads whether a CODEOWNERS file exists) |
+| Repository: Code scanning alerts | Read-only | Code scanning on (reads the default setup and whether the default branch has analyses) |
 | Organization: Administration | Read-only | Organization requires two-factor authentication |
+| Organization: Members | Read-only | Members use two-factor authentication, Outside collaborators use two-factor authentication (list the members and outside collaborators, filtered by two-factor authentication) |
 
 No permission is write, and no other permission is requested. A test whose permission the installation has not accepted records insufficient evidence that names the permission, never a failure. One exception: Code owner review required fails when no CODEOWNERS file exists, even if review settings could not be read, because without the file code owner review cannot apply.
 
@@ -72,14 +74,21 @@ Every scheduled job, after collecting pull requests, also runs the settings test
 | Dependabot alerts on | GitHub reports Dependabot alerts as enabled | Vulnerability management |
 | Secret scanning and push protection on | Both are enabled, read from the repository or the code security configuration GitHub has applied to it | Data leakage prevention |
 | Organization requires two-factor authentication | The organization reports two-factor authentication as required (REST, confirmed by GraphQL when REST leaves it empty), read only with Organization administration accepted | Authentication standard |
+| Code scanning on | Code scanning default setup is configured or, when it is not, at least one code scanning analysis of the default branch exists, as advanced setup uploads them | Vulnerability management, Security testing |
+| Members use two-factor authentication | GitHub's member listings filtered by `2fa_disabled` and by `2fa_insecure` are both empty, with every listing read through all its pages | Authentication standard |
+| Outside collaborators use two-factor authentication | The same for the organization's outside collaborators | Authentication standard |
 
 Each test fails only when every source it needs was read and none shows the setting on. A source the App cannot read (a permission not accepted, a rate limit, a page that did not arrive, a value GitHub hides from Apps) is insufficient evidence with its coverage reason, never a pass or a failure. Rulesets in evaluate or disabled mode do not count, because GitHub's rules for a branch list only active ones. Each repository token names only that repository by ID with the read permissions above that the installation has accepted.
+
+The two-factor tests of members and outside collaborators list each kind three times: unfiltered, then with each filter. GitHub documents the filters for organization owners and names no App permission for them, so a filter GitHub refuses, or a filtered listing that returns every account of the unfiltered one (a filter it ignored cannot be told from a real answer), is insufficient evidence, never a pass. A failure names each account the filters returned, by login and ID. Code scanning on private and internal repositories needs GitHub Code Security; where GitHub does not show code scanning, the test is insufficient evidence, never a failure. [Organization members](https://docs.github.com/en/rest/orgs/members#list-organization-members) · [Outside collaborators](https://docs.github.com/en/rest/orgs/outside-collaborators#list-outside-collaborators-for-an-organization) · [Code scanning](https://docs.github.com/en/rest/code-scanning/code-scanning)
+
+Every organization result records the installation it was read through. Connector coverage and the GitHub connection screen use only the results read through the installation the connection uses now: after `OPEN_COMPLIANCE_GITHUB_INSTALLATION_ID` changes to an installation on another account, the earlier account's results stay recorded but do not count and are not shown, until the organization tests run through the new installation. An installation on a personal account never runs them, so the organization tests show as not run. Organization results recorded before this release carry no installation and count again after the next run.
 
 #### Check it works
 
 1. On **Connectors**, choose **Validate** for GitHub: every selected repository is reachable.
 2. On **GitHub connection**, choose **Verify repositories**, select the repositories in scope, then choose **Run tests** under **Repository settings tests**.
-3. Each repository row shows its results; **View tests** lists every test with its result, and **Open check** opens the recorded check with its observations. The organization's two-factor test appears under **Organization tests**. If a permission is missing, the screen names it with **Open GitHub**; accept it there and run the tests again. The results also appear in **Tests** and in the starter controls they support.
+3. Each repository row shows its results; **View tests** lists every test with its result, and **Open check** opens the recorded check with its observations. The organization's tests appear under **Organization tests**. If a permission is missing, the screen names it with **Open GitHub**; accept it there and run the tests again. The results also appear in **Tests** and in the starter controls they support.
 
 ### Upgrade from one configured repository
 

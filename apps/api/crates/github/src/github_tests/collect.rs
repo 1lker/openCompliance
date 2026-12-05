@@ -7,9 +7,13 @@ use std::num::NonZeroU64;
 use serde_json::Value;
 
 use super::{
-    evaluate::{Gap, OrganizationFacts, RepositoryFacts, Source},
+    evaluate::{
+        Account, AccountKind, CodeScanning, Gap, OrganizationFacts, RepositoryFacts, Source,
+        TwoFactorAccounts,
+    },
     rules::{
-        ADMINISTRATION, CONTENTS, METADATA, ORGANIZATION_ADMINISTRATION, REPOSITORY_PERMISSIONS,
+        ADMINISTRATION, CONTENTS, MEMBERS, METADATA, ORGANIZATION_ADMINISTRATION,
+        REPOSITORY_PERMISSIONS, SECURITY_EVENTS,
     },
 };
 use crate::{
@@ -30,6 +34,21 @@ const CODEOWNERS_PATHS: [&[&str]; 3] = [
 /// `removed_by_enterprise`) leaves the repository's own statuses as the only evidence:
 /// https://docs.github.com/en/rest/code-security/configurations#get-the-code-security-configuration-associated-with-a-repository
 const APPLIED_CONFIGURATION: [&str; 3] = ["attached", "enforced", "enterprise_enforced"];
+
+/// The page size of the analyses read: one analysis of the default branch is enough to show that
+/// code scanning runs there.
+const ONE_ANALYSIS: &str = "1";
+
+/// The organization listings of each kind of account, and the two-factor filters GitHub applies to
+/// them: https://docs.github.com/en/rest/orgs/members#list-organization-members and
+/// https://docs.github.com/en/rest/orgs/outside-collaborators#list-outside-collaborators-for-an-organization
+const ACCOUNT_LISTINGS: [(AccountKind, &str); 2] = [
+    (AccountKind::Members, "members"),
+    (AccountKind::OutsideCollaborators, "outside_collaborators"),
+];
+const EVERY_ACCOUNT: &str = "all";
+const WITHOUT_TWO_FACTOR: &str = "2fa_disabled";
+const INSECURE_TWO_FACTOR: &str = "2fa_insecure";
 
 pub fn gap(error: SourceError) -> Gap {
     Gap::because(reason(Some(error)))
@@ -198,6 +217,11 @@ pub async fn repository(
         }
     };
 
+    let code_scanning = match require(installation, SECURITY_EVENTS) {
+        Err(gap) => Err(gap),
+        Ok(()) => code_scanning(transport, &token, &base, &branch).await,
+    };
+
     Ok(RepositoryFacts {
         default_branch: branch,
         protection,
@@ -205,7 +229,127 @@ pub async fn repository(
         code_owners_file,
         dependabot_alerts,
         secret_scanning,
+        code_scanning,
     })
+}
+
+/// Whether code scanning runs on the default branch: default setup, or else any analysis of the
+/// branch, as advanced setup uploads them. A setup GitHub does not show is never "off".
+/// https://docs.github.com/en/rest/code-scanning/code-scanning#get-a-code-scanning-default-setup-configuration
+/// https://docs.github.com/en/rest/code-scanning/code-scanning#list-code-scanning-analyses-for-a-repository
+async fn code_scanning(
+    transport: &GitHubTransport,
+    token: &str,
+    base: &[&str],
+    branch: &str,
+) -> Source<CodeScanning> {
+    let path = [base, &["code-scanning", "default-setup"]].concat();
+    let state = match transport.read_setting(token, &path, &[]).await {
+        Ok(Answer::Body(body)) => status(&body, "/state"),
+        Ok(_) => None,
+        Err(error) => return Err(gap(error)),
+    };
+    match state.as_deref() {
+        Some("configured") => return Ok(CodeScanning::DefaultSetup),
+        Some("not-configured") => {}
+        _ => return Err(Gap::because(CoverageReason::SourceUnavailable)),
+    }
+    let path = [base, &["code-scanning", "analyses"]].concat();
+    let reference = format!("refs/heads/{branch}");
+    match transport
+        .read_setting(
+            token,
+            &path,
+            &[("ref", reference.as_str()), ("per_page", ONE_ANALYSIS)],
+        )
+        .await
+    {
+        Ok(Answer::Body(Value::Array(analyses))) if analyses.is_empty() => Ok(CodeScanning::Off),
+        Ok(Answer::Body(Value::Array(_))) => Ok(CodeScanning::Analyses),
+        // GitHub answers 404 when the repository has no analysis.
+        Ok(Answer::NotFound) => Ok(CodeScanning::Off),
+        Ok(_) => Err(Gap::because(CoverageReason::SourceUnavailable)),
+        Err(error) => Err(gap(error)),
+    }
+}
+
+/// The accounts of one listing page by page; an account without its ID or login makes the
+/// listing unreadable.
+fn accounts_of(records: &[Value]) -> Source<Vec<Account>> {
+    records
+        .iter()
+        .map(|record| {
+            match (
+                record.get("id").and_then(Value::as_u64),
+                record.get("login").and_then(Value::as_str),
+            ) {
+                (Some(id), Some(login)) if !login.is_empty() => Ok(Account {
+                    id,
+                    login: login.to_owned(),
+                }),
+                _ => Err(Gap::because(CoverageReason::SourceUnavailable)),
+            }
+        })
+        .collect()
+}
+
+/// Reads the organization's members and outside collaborators: every account of each, then the
+/// accounts each two-factor filter returns, every listing through all its pages. Without Members
+/// (read) nothing is read and the gap names the permission.
+pub async fn two_factor_accounts(
+    transport: &GitHubTransport,
+    credentials: &AppCredentials,
+    installation: &Installation,
+) -> Vec<TwoFactorAccounts> {
+    let unread = |gap: Gap| -> Vec<TwoFactorAccounts> {
+        ACCOUNT_LISTINGS
+            .into_iter()
+            .map(|(kind, _)| TwoFactorAccounts {
+                kind,
+                all: Err(gap),
+                disabled: Err(gap),
+                insecure: Err(gap),
+            })
+            .collect()
+    };
+    if let Err(gap) = require(installation, MEMBERS) {
+        return unread(gap);
+    }
+    let token = match transport
+        .settings_token(credentials, None, &[MEMBERS])
+        .await
+    {
+        Ok(token) => token,
+        Err(error) => return unread(gap(error)),
+    };
+    let login = installation.account_login.as_str();
+    let mut read = Vec::with_capacity(ACCOUNT_LISTINGS.len());
+    for (kind, listing) in ACCOUNT_LISTINGS {
+        read.push(TwoFactorAccounts {
+            kind,
+            all: accounts(transport, &token, login, listing, EVERY_ACCOUNT).await,
+            disabled: accounts(transport, &token, login, listing, WITHOUT_TWO_FACTOR).await,
+            insecure: accounts(transport, &token, login, listing, INSECURE_TWO_FACTOR).await,
+        });
+    }
+    read
+}
+
+/// Every account one filtered listing returns, through all its pages.
+async fn accounts(
+    transport: &GitHubTransport,
+    token: &str,
+    login: &str,
+    listing: &str,
+    filter: &str,
+) -> Source<Vec<Account>> {
+    let (records, failure) = transport
+        .read_setting_pages_where(token, &["orgs", login, listing], &[("filter", filter)])
+        .await;
+    match failure {
+        Some(error) => Err(gap(error)),
+        None => accounts_of(&records),
+    }
 }
 
 /// Reads the installation's organization. GitHub documents the full organization only for

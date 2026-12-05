@@ -9,8 +9,11 @@ use sqlx::{Connection as _, PgConnection};
 
 use super::{
     collect,
-    evaluate::{self, Evaluation, Gap},
-    rules::{ORGANIZATION_RULES, ORGANIZATION_TWO_FACTOR, REPOSITORY_RULES},
+    evaluate::{self, AccountKind, Evaluation, Gap},
+    rules::{
+        COLLABORATORS_TWO_FACTOR, MEMBERS_TWO_FACTOR, ORGANIZATION_RULES, ORGANIZATION_TWO_FACTOR,
+        REPOSITORY_RULES,
+    },
 };
 use crate::{
     connector_contract::{
@@ -132,38 +135,71 @@ pub async fn collect(
     if let Ok((credentials, installation)) = &described
         && installation.organization
     {
-        results.push(organization(transport, credentials, installation, started_at).await);
+        results.extend(organization(transport, credentials, installation, started_at).await);
     }
     results
 }
 
+/// Every organization rule's result on the installation's organization, in
+/// [`ORGANIZATION_RULES`] order.
 async fn organization(
     transport: &crate::github_transport::GitHubTransport,
     credentials: &crate::github_transport::AppCredentials,
     installation: &Installation,
     started_at: DateTime<Utc>,
-) -> CheckResult {
-    let facts = tokio::time::timeout(
+) -> Vec<CheckResult> {
+    let timed_out = || {
+        evaluate::unreadable(Gap::because(
+            crate::connector_contract::CoverageReason::SourceUnavailable,
+        ))
+    };
+    let two_factor = tokio::time::timeout(
         PREPARE_TIMEOUT,
         collect::organization(transport, credentials, installation),
     )
-    .await;
-    let evaluation = match facts {
-        Ok(facts) => evaluate::organization_two_factor(&facts),
-        Err(_) => evaluate::unreadable(Gap::because(
-            crate::connector_contract::CoverageReason::SourceUnavailable,
-        )),
-    };
-    result(
-        ORGANIZATION_TWO_FACTOR,
-        Target {
-            id: installation.account_id.to_string(),
-            name: installation.account_login.clone(),
-        },
-        evaluation,
-        started_at,
-        Utc::now(),
+    .await
+    .map_or_else(
+        |_| timed_out(),
+        |facts| evaluate::organization_two_factor(&facts),
+    );
+    let accounts: Vec<(RuleIdentity, Evaluation)> = match tokio::time::timeout(
+        PREPARE_TIMEOUT,
+        collect::two_factor_accounts(transport, credentials, installation),
     )
+    .await
+    {
+        Ok(read) => read
+            .iter()
+            .map(|accounts| {
+                (
+                    account_rule(accounts.kind),
+                    evaluate::two_factor_accounts(accounts),
+                )
+            })
+            .collect(),
+        Err(_) => [MEMBERS_TWO_FACTOR, COLLABORATORS_TWO_FACTOR]
+            .into_iter()
+            .map(|rule| (rule, timed_out()))
+            .collect(),
+    };
+    let target = Target {
+        id: installation.account_id.to_string(),
+        name: installation.account_login.clone(),
+    };
+    let finished_at = Utc::now();
+    [(ORGANIZATION_TWO_FACTOR, two_factor)]
+        .into_iter()
+        .chain(accounts)
+        .map(|(rule, evaluation)| result(rule, target.clone(), evaluation, started_at, finished_at))
+        .collect()
+}
+
+/// The rule that tests one kind of the organization's accounts.
+fn account_rule(kind: AccountKind) -> RuleIdentity {
+    match kind {
+        AccountKind::Members => MEMBERS_TWO_FACTOR,
+        AccountKind::OutsideCollaborators => COLLABORATORS_TWO_FACTOR,
+    }
 }
 
 /// Records every result of a run through `installation` in the caller's transaction, which holds
