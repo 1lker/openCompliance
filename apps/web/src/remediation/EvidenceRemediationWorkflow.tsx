@@ -4,8 +4,9 @@ import { Card } from "@astryxdesign/core/Card";
 import { Divider } from "@astryxdesign/core/Divider";
 import { Heading } from "@astryxdesign/core/Heading";
 import { HStack } from "@astryxdesign/core/HStack";
-import { Spinner } from "@astryxdesign/core/Spinner";
+import { Skeleton } from "@astryxdesign/core/Skeleton";
 import { Text } from "@astryxdesign/core/Text";
+import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { VStack } from "@astryxdesign/core/VStack";
 import type { ApiError, Check, WorkspaceAccess } from "../api";
 import type { RemediationCheckRef } from "./types";
@@ -110,11 +111,15 @@ export function EvidenceRemediationWorkflow({
       ) : (
         <>
           {state.kind === "loading" && (
-            <Card variant="muted" padding={4}>
-              <HStack justify="center" paddingBlock={2}>
-                <Spinner label="Loading remediation workflow" />
-              </HStack>
-            </Card>
+            <>
+              <VisuallyHidden role="status">Loading remediation workflow</VisuallyHidden>
+              <Card padding={4} className="remediation-card" aria-busy="true">
+                <VStack gap={3} aria-hidden="true">
+                  <Skeleton width="30%" height="var(--spacing-5)" />
+                  <Skeleton width="80%" height="var(--spacing-8)" />
+                </VStack>
+              </Card>
+            </>
           )}
 
           {state.kind === "unavailable" && (
