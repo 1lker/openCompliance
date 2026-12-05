@@ -5,7 +5,6 @@ import { List, ListItem } from "@astryxdesign/core/List";
 import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
 import { Skeleton } from "@astryxdesign/core/Skeleton";
 import { Text } from "@astryxdesign/core/Text";
-import { VStack } from "@astryxdesign/core/VStack";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
@@ -136,10 +135,21 @@ export default function OverdueEvidenceRequests({
       isFocusTarget
       meta={shown && <>{shown.totalOverdue} overdue · As of <CalendarDate value={shown.asOf} /> (UTC)</>}
       actions={
-        <SegmentedControl label="Overdue requests to show" value={scope} onChange={(value) => setScope(value as OverdueScope)}>
-          <SegmentedControlItem value="mine" label="Assigned to me" />
-          <SegmentedControlItem value="all" label="All overdue" />
-        </SegmentedControl>
+        <>
+          <SegmentedControl label="Overdue requests to show" value={scope} onChange={(value) => setScope(value as OverdueScope)}>
+            <SegmentedControlItem value="mine" label="Assigned to me" />
+            <SegmentedControlItem value="all" label="All overdue" />
+          </SegmentedControl>
+          {shown?.nextAfter && status !== "error" && (
+            <Button
+              label="Load more overdue requests"
+              variant="secondary"
+              ref={loadMore}
+              isLoading={status === "loading"}
+              onClick={() => load(shown, loadMore.current)}
+            />
+          )}
+        </>
       }
     >
       {status === "loading" && !shown && (
@@ -199,18 +209,6 @@ export default function OverdueEvidenceRequests({
             </Text>
           </Panel>
         ))}
-      {shown?.nextAfter && status !== "error" && (
-        <VStack hAlign="start">
-          <Button
-            label="Load more overdue requests"
-            variant="secondary"
-            size="sm"
-            ref={loadMore}
-            isLoading={status === "loading"}
-            onClick={() => load(shown, loadMore.current)}
-          />
-        </VStack>
-      )}
     </Region>
   );
 }
