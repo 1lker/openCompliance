@@ -21,11 +21,9 @@ use crate::{
     access::{self, AccessPolicy, Member},
     api_error,
     config::setting,
-    connector_inventory::{
-        SecretProblem,
-        github::{Gate, reload_unreadable_key},
-    },
+    connector_inventory::SecretProblem,
     github_approval::Outcome,
+    github_inventory::{Gate, reload_unreadable_key},
     github_repositories::{self, SelectedRepository},
     github_store,
     github_transport::{
@@ -679,7 +677,7 @@ async fn require_collecting(
             Err(not_selected())
         };
     }
-    match crate::connector_inventory::github::gate(database, connection)
+    match crate::github_inventory::gate(database, connection)
         .await
         .map_err(access::unavailable)?
     {

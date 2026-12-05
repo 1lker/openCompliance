@@ -6,15 +6,15 @@ use utoipa::ToSchema;
 
 use std::sync::Arc;
 
-use super::{
-    Bootstrap, SecretProblem, SecretReference,
-    secret_reference::{self, ReferenceError},
-    selects, store,
-};
 use crate::{
     connector_contract::{
         CoverageReason, Provider,
         health::{self, HealthChange, HealthState},
+    },
+    connector_inventory::{
+        Bootstrap, SecretProblem, SecretReference,
+        secret_reference::{self, ReferenceError},
+        selects, store,
     },
     github_routes::{ActiveKey, Connection, KeySource},
     github_schedule::PREPARE_TIMEOUT,

@@ -13,6 +13,7 @@ mod config;
 mod connector_contract;
 mod connector_coverage;
 mod connector_inventory;
+mod connector_inventory_routes;
 mod control_register;
 mod deployment_check;
 mod email_domain;
@@ -21,6 +22,7 @@ mod evidence_store;
 mod external_findings;
 mod framework_packs;
 mod github_approval;
+mod github_inventory;
 mod github_remediation;
 mod github_remediation_store;
 mod github_repositories;
@@ -299,12 +301,12 @@ const DEFAULT_BIND: &str = "127.0.0.1:3000";
         control_register::starter_controls::import::import,
         control_register::starter_controls::updates::read,
         control_register::starter_controls::updates::apply_update,
-        connector_inventory::routes::list,
-        connector_inventory::routes::validate,
-        connector_inventory::routes::change_scope,
-        connector_inventory::routes::rotate_secret_reference,
-        connector_inventory::routes::disconnect,
-        connector_inventory::routes::reconnect,
+        connector_inventory_routes::list,
+        connector_inventory_routes::validate,
+        connector_inventory_routes::change_scope,
+        connector_inventory_routes::rotate_secret_reference,
+        connector_inventory_routes::disconnect,
+        connector_inventory_routes::reconnect,
         notifications::routes::list,
         notifications::routes::send_test,
         email_domain::routes::list,
@@ -592,7 +594,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
         )
     };
     if let Some(connection) = github.as_deref() {
-        connector_inventory::github::load_at_startup(&pool, connection).await?;
+        github_inventory::load_at_startup(&pool, connection).await?;
     }
     if seed_demo {
         checks::seed_demo(&pool).await?;
@@ -1036,30 +1038,30 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         )
         .route(
             "/connectors/inventory",
-            route_guard::get(OPERATOR, connector_inventory::routes::list),
+            route_guard::get(OPERATOR, connector_inventory_routes::list),
         )
         .route(
             "/connectors/inventory/{provider}/validate",
-            route_guard::post(OPERATOR, connector_inventory::routes::validate),
+            route_guard::post(OPERATOR, connector_inventory_routes::validate),
         )
         .route(
             "/connectors/inventory/{provider}/scope",
-            route_guard::put(OPERATOR, connector_inventory::routes::change_scope),
+            route_guard::put(OPERATOR, connector_inventory_routes::change_scope),
         )
         .route(
             "/connectors/inventory/{provider}/secret-reference",
             route_guard::put(
                 OPERATOR,
-                connector_inventory::routes::rotate_secret_reference,
+                connector_inventory_routes::rotate_secret_reference,
             ),
         )
         .route(
             "/connectors/inventory/{provider}/disconnect",
-            route_guard::post(OPERATOR, connector_inventory::routes::disconnect),
+            route_guard::post(OPERATOR, connector_inventory_routes::disconnect),
         )
         .route(
             "/connectors/inventory/{provider}/reconnect",
-            route_guard::post(OPERATOR, connector_inventory::routes::reconnect),
+            route_guard::post(OPERATOR, connector_inventory_routes::reconnect),
         )
         .route(
             "/connectors/github/coverage",

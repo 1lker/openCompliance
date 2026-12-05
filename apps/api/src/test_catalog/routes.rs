@@ -22,9 +22,9 @@ use crate::{
         Provider,
         health::{self, HealthState},
     },
-    connector_inventory::{self, CollectionState, github},
+    connector_inventory::{self, CollectionState},
     control_register::{not_found, starter_controls::library},
-    google_cloud,
+    github_inventory as github, google_cloud,
     page_cursor::{AfterQuery, after_cursor},
 };
 

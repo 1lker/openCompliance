@@ -12,20 +12,23 @@ use serde::{Deserialize, Serialize};
 use sqlx::PgConnection;
 use utoipa::ToSchema;
 
-use super::{
-    Bootstrap, Connector, SecretProblem, SecretReference, describe,
-    github::{self, ResourceCheck},
-    secret_reference::{self, ReferenceError},
-    store,
-};
 use crate::{
     ApiError, ApiFailure, AppState,
     access::{self, Member},
     api_error, azure,
     connector_contract::{Provider, health},
+    connector_inventory::{
+        Bootstrap, Connector, SecretProblem, SecretReference, describe,
+        secret_reference::{self, ReferenceError},
+        store,
+    },
+    github_inventory::{self as github, ResourceCheck},
     github_routes::{self, ActiveKey, Connection},
     google_routes,
 };
+
+/// The OpenAPI tag the published contract groups these routes under.
+const OPENAPI_TAG: &str = "connector_inventory::routes";
 
 /// How the inventory names the Azure CLI login, which has no secret file.
 const AZURE_CLI_LOGIN: &str = "Azure CLI login";
@@ -231,6 +234,7 @@ async fn event(
     get,
     path = "/api/connectors/inventory",
     operation_id = "listConnectorInventory",
+    tag = OPENAPI_TAG,
     responses(
         (status = 200, description = "Enabled connectors with their selected resources, secret references, health and run times", body = Inventory),
         (status = 401, description = "A session is required", body = ApiError),
@@ -274,6 +278,7 @@ pub(crate) async fn list(
     post,
     path = "/api/connectors/inventory/{provider}/validate",
     operation_id = "validateConnector",
+    tag = OPENAPI_TAG,
     params(("provider" = String, Path, description = "github, google_workspace or azure")),
     responses(
         (status = 200, description = "Which selected resources the current credential reaches and which permissions are missing", body = Validation),
@@ -369,6 +374,7 @@ fn unreadable(error: ReferenceError) -> ApiFailure {
     put,
     path = "/api/connectors/inventory/{provider}/scope",
     operation_id = "changeConnectorScope",
+    tag = OPENAPI_TAG,
     params(("provider" = String, Path, description = "github, google_workspace or azure")),
     request_body = ScopeRequest,
     responses(
@@ -456,6 +462,7 @@ pub(crate) async fn change_scope(
     put,
     path = "/api/connectors/inventory/{provider}/secret-reference",
     operation_id = "rotateConnectorSecretReference",
+    tag = OPENAPI_TAG,
     params(("provider" = String, Path, description = "github, google_workspace or azure")),
     request_body = SecretReferenceRequest,
     responses(
@@ -668,6 +675,7 @@ async fn set_connected(
     post,
     path = "/api/connectors/inventory/{provider}/disconnect",
     operation_id = "disconnectConnector",
+    tag = OPENAPI_TAG,
     params(("provider" = String, Path, description = "github, google_workspace or azure")),
     responses(
         (status = 200, description = "Collection stopped; for Google Workspace the stored token is also revoked at Google where Google answers and deleted. Every earlier run, check and receipt stays readable and exportable", body = Change),
@@ -690,6 +698,7 @@ pub(crate) async fn disconnect(
     post,
     path = "/api/connectors/inventory/{provider}/reconnect",
     operation_id = "reconnectConnector",
+    tag = OPENAPI_TAG,
     params(("provider" = String, Path, description = "github, google_workspace or azure")),
     responses(
         (status = 200, description = "Collection may start again with the recorded selection and secret reference", body = Change),

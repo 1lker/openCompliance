@@ -21,6 +21,7 @@ use super::*;
 use crate::{
     AppState,
     access::{self, AccessPolicy, Role},
+    github_inventory as github,
     github_routes::{ActiveKey, Connection},
     github_transport::{AppCredentials, GitHubTransport},
     google_routes,
