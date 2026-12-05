@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use axum::http::StatusCode;
 use chrono::{DateTime, TimeZone, Utc};
-use open_compliance_google_workspace::SourceError;
+use open_compliance_google_workspace::{AccountObservation, Scope, SourceError};
 use serde_json::{Value, json};
 
 use super::{ActivePack, Assembled, ConnectorState, Progress, assemble};
@@ -23,6 +23,8 @@ use crate::{
     },
     framework_packs::Origin,
     github_approval,
+    github_tests::rules::{BRANCH_PROTECTED, ORGANIZATION_TWO_FACTOR},
+    google_routes,
     slack_connector::{rules as slack_rules, tests::contract::results_of_a_run},
     test_catalog::{
         CatalogRule, RuleVersion, SHIPPED,
@@ -976,16 +978,27 @@ async fn a_slack_test_counts_only_while_its_latest_run_read_the_whole_scope() {
 /// The repositories the GitHub App installation of the test schedule covers, selected by an
 /// operator.
 async fn select_repositories(pool: &sqlx::PgPool, workspace: &str, repositories: &[i64]) {
+    select_repositories_in(pool, workspace, 2, repositories).await;
+}
+
+/// Repositories an operator selected in the GitHub App installation `installation`.
+async fn select_repositories_in(
+    pool: &sqlx::PgPool,
+    workspace: &str,
+    installation: i64,
+    repositories: &[i64],
+) {
     for repository in repositories {
         sqlx::query(
             "INSERT INTO github_repositories
                  (workspace_id, installation_id, repository_id, full_name, accessible, decision,
                   decided_name, decided_at)
-             VALUES ($1, 2, $2::bigint, 'northwind/' || $2::bigint::text, true, 'selected',
+             VALUES ($1, $3::bigint, $2::bigint, 'northwind/' || $2::bigint::text, true, 'selected',
                      'northwind/' || $2::bigint::text, '2026-11-01T00:00:00Z')",
         )
         .bind(workspace)
         .bind(repository)
+        .bind(installation)
         .execute(pool)
         .await
         .unwrap();
@@ -1331,4 +1344,386 @@ async fn only_an_operator_of_the_workspace_reads_its_coverage() {
     let demo = sign_in(&pool, &app, "demo", "operator", Role::Operator).await;
     let (status, _) = get(&app, ENDPOINT, &demo).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+/// One result of `rule` for `target`, as a run records it.
+async fn record_target_result(
+    pool: &sqlx::PgPool,
+    workspace: &str,
+    rule: RuleIdentity,
+    target: &str,
+    coverage: Coverage,
+) {
+    let now = Utc::now();
+    let result = CheckResult::new(
+        Collection {
+            rule,
+            target: Target {
+                id: target.to_owned(),
+                name: format!("Northwind {target}"),
+            },
+            run: CollectionRun {
+                requested_scope: vec![target.to_owned()],
+                window_from: None,
+                as_of: now,
+                collector_version: "coverage-test@1",
+                started_at: now,
+                finished_at: now,
+            },
+            coverage,
+        },
+        Outcome::Passed,
+        Vec::new(),
+        format!("{} for {target}.", rule.title),
+    );
+    let mut tx = pool.begin().await.unwrap();
+    checks::record(&mut tx, workspace, &result).await.unwrap();
+    tx.commit().await.unwrap();
+}
+
+/// A GitHub schedule set for `repository` in the installation `installation`.
+async fn schedule_github_in(
+    pool: &sqlx::PgPool,
+    workspace: &str,
+    installation: i64,
+    repository: i64,
+) {
+    sqlx::query(
+        "INSERT INTO github_check_schedules
+             (workspace_id, installation_id, repository_id, start_at, interval_hours, enabled, next_due_at)
+         VALUES ($1, $2::bigint, $3::bigint, '2026-11-01T00:00:00Z', 24, true, '2026-11-02T00:00:00Z')",
+    )
+    .bind(workspace)
+    .bind(installation)
+    .bind(repository)
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
+/// The GitHub account the test organization belongs to, as GitHub's installation names it.
+const ORGANIZATION_ACCOUNT: &str = "9001";
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn the_github_organization_test_counts_by_the_organizations_account_and_not_by_repository() {
+    let pool = database().await;
+    let workspace = access::random_token().unwrap();
+    let app = app(&pool, Some(&workspace));
+    let operator = sign_in(&pool, &app, &workspace, "operator", Role::Operator).await;
+    schedule_github(&pool, &workspace).await;
+    select_repositories(&pool, &workspace, &[77]).await;
+    record_health(&pool, &workspace, Provider::Github, HealthState::Verified).await;
+
+    // The repository test read repository 77 whole, and the organization test read the
+    // organization whole: its target is the account's ID, which is no repository's.
+    record_target_result(
+        &pool,
+        &workspace,
+        BRANCH_PROTECTED,
+        "77",
+        Coverage::complete(),
+    )
+    .await;
+    record_target_result(
+        &pool,
+        &workspace,
+        ORGANIZATION_TWO_FACTOR,
+        ORGANIZATION_ACCOUNT,
+        Coverage::complete(),
+    )
+    .await;
+    let (_, view) = get(&app, ENDPOINT, &operator).await;
+    assert_eq!(
+        test_of(&view, "github", BRANCH_PROTECTED.id)["covers"],
+        true
+    );
+    let organization = test_of(&view, "github", ORGANIZATION_TWO_FACTOR.id);
+    assert_eq!(organization["covers"], true, "{organization}");
+    assert_eq!(organization["partialReasons"], json!([]));
+
+    // The organization's next read lacked a permission: it stops counting and says why, and the
+    // repository test is unaffected.
+    record_target_result(
+        &pool,
+        &workspace,
+        ORGANIZATION_TWO_FACTOR,
+        ORGANIZATION_ACCOUNT,
+        Coverage::interrupted(false, CoverageReason::MissingPermission),
+    )
+    .await;
+    let (_, view) = get(&app, ENDPOINT, &operator).await;
+    let organization = test_of(&view, "github", ORGANIZATION_TWO_FACTOR.id);
+    assert_eq!(organization["covers"], false, "{organization}");
+    assert_eq!(
+        organization["partialReasons"],
+        json!(["missing_permission"])
+    );
+    assert!(organization["lastCompleteRunAt"].is_string());
+    assert_eq!(
+        test_of(&view, "github", BRANCH_PROTECTED.id)["covers"],
+        true
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn github_settings_tests_count_the_selected_repositories_whether_or_not_a_schedule_is_set() {
+    let pool = database().await;
+    let workspace = access::random_token().unwrap();
+    let app = app(&pool, Some(&workspace));
+    let operator = sign_in(&pool, &app, &workspace, "operator", Role::Operator).await;
+    // Repositories selected and the settings tests run on them; no schedule was ever saved.
+    select_repositories(&pool, &workspace, &[77, 78]).await;
+    record_health(&pool, &workspace, Provider::Github, HealthState::Verified).await;
+    for repository in ["77", "78"] {
+        record_target_result(
+            &pool,
+            &workspace,
+            BRANCH_PROTECTED,
+            repository,
+            Coverage::complete(),
+        )
+        .await;
+    }
+    let (_, view) = get(&app, ENDPOINT, &operator).await;
+    let test = test_of(&view, "github", BRANCH_PROTECTED.id);
+    assert_eq!(connector(&view, "github")["state"], "healthy");
+    assert_eq!(test["covers"], true, "{test}");
+    assert!(test["lastCompleteRunAt"].is_string());
+
+    // One repository's next read was rate limited: the test says why and stops counting.
+    record_target_result(
+        &pool,
+        &workspace,
+        BRANCH_PROTECTED,
+        "78",
+        Coverage::interrupted(true, CoverageReason::RateLimit),
+    )
+    .await;
+    let (_, view) = get(&app, ENDPOINT, &operator).await;
+    let test = test_of(&view, "github", BRANCH_PROTECTED.id);
+    assert_eq!(test["covers"], false, "{test}");
+    assert_eq!(test["partialReasons"], json!(["rate_limit"]));
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn github_coverage_follows_the_installation_the_deployment_is_connected_to_now() {
+    let pool = database().await;
+    let workspace = access::random_token().unwrap();
+    let app = app(&pool, Some(&workspace));
+    let operator = sign_in(&pool, &app, &workspace, "operator", Role::Operator).await;
+    // The schedule and a rate limited result still belong to installation 5; the deployment now
+    // connects installation 2 (the test connection's), where repository 77 was read whole.
+    schedule_github_in(&pool, &workspace, 5, 70).await;
+    select_repositories_in(&pool, &workspace, 5, &[70]).await;
+    select_repositories_in(&pool, &workspace, 2, &[77]).await;
+    record_health(&pool, &workspace, Provider::Github, HealthState::Verified).await;
+    record_target_result(
+        &pool,
+        &workspace,
+        BRANCH_PROTECTED,
+        "70",
+        Coverage::interrupted(true, CoverageReason::RateLimit),
+    )
+    .await;
+    record_target_result(
+        &pool,
+        &workspace,
+        BRANCH_PROTECTED,
+        "77",
+        Coverage::complete(),
+    )
+    .await;
+    let (_, view) = get(&app, ENDPOINT, &operator).await;
+    let test = test_of(&view, "github", BRANCH_PROTECTED.id);
+    assert_eq!(test["covers"], true, "{test}");
+    assert_eq!(test["partialReasons"], json!([]));
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_github_test_does_not_count_while_a_selected_repository_has_no_result() {
+    let pool = database().await;
+    let workspace = access::random_token().unwrap();
+    let app = app(&pool, Some(&workspace));
+    let operator = sign_in(&pool, &app, &workspace, "operator", Role::Operator).await;
+    schedule_github(&pool, &workspace).await;
+    select_repositories(&pool, &workspace, &[77]).await;
+    record_health(&pool, &workspace, Provider::Github, HealthState::Verified).await;
+    record_target_result(
+        &pool,
+        &workspace,
+        BRANCH_PROTECTED,
+        "77",
+        Coverage::complete(),
+    )
+    .await;
+    repository_run(&pool, &workspace, 1, 77, "2026-11-20T09:05:00Z", None).await;
+    let (_, view) = get(&app, ENDPOINT, &operator).await;
+    assert_eq!(
+        test_of(&view, "github", BRANCH_PROTECTED.id)["covers"],
+        true
+    );
+    assert_eq!(test_of(&view, "github", GITHUB)["covers"], true);
+
+    // An operator selects a second repository; no test has run on it yet, so neither the
+    // settings test nor the pull request test counts, and neither names a reason.
+    select_repositories(&pool, &workspace, &[78]).await;
+    let (_, view) = get(&app, ENDPOINT, &operator).await;
+    for rule in [BRANCH_PROTECTED.id, GITHUB] {
+        let test = test_of(&view, "github", rule);
+        assert_eq!(test["covers"], false, "{rule}: {test}");
+        assert_eq!(test["partialReasons"], json!([]), "{rule}");
+        assert!(test["lastCompleteRunAt"].is_string(), "{rule}");
+    }
+
+    // Once the tests have read it too, they count again.
+    record_target_result(
+        &pool,
+        &workspace,
+        BRANCH_PROTECTED,
+        "78",
+        Coverage::complete(),
+    )
+    .await;
+    repository_run(&pool, &workspace, 2, 78, "2026-11-21T09:05:00Z", None).await;
+    let (_, view) = get(&app, ENDPOINT, &operator).await;
+    for rule in [BRANCH_PROTECTED.id, GITHUB] {
+        assert_eq!(test_of(&view, "github", rule)["covers"], true, "{rule}");
+    }
+}
+
+/// One Slack test result of the Slack workspace `team`.
+async fn record_slack_team(pool: &sqlx::PgPool, workspace: &str, team: &str, coverage: Coverage) {
+    record_target_result(
+        pool,
+        workspace,
+        slack_rules::ADMINS_TWO_FACTOR,
+        team,
+        coverage,
+    )
+    .await;
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_slack_test_counts_only_the_workspace_the_connection_reads_now() {
+    const OLD_TEAM: &str = "T0OLDTEAM";
+    const NEW_TEAM: &str = "T0NEWTEAM";
+    let pool = database().await;
+    let workspace = access::random_token().unwrap();
+    let app = app(&pool, None);
+    let operator = sign_in(&pool, &app, &workspace, "operator", Role::Operator).await;
+    record_health(&pool, &workspace, Provider::Slack, HealthState::Verified).await;
+    let admins = slack_rules::ADMINS_TWO_FACTOR.id;
+
+    // The old workspace's last run was rate limited.
+    record_slack_team(
+        &pool,
+        &workspace,
+        OLD_TEAM,
+        Coverage::interrupted(true, CoverageReason::RateLimit),
+    )
+    .await;
+    let (_, view) = get(&app, ENDPOINT, &operator).await;
+    assert_eq!(test_of(&view, "slack", admins)["covers"], false);
+
+    // The operator reconnected Slack to another workspace, which a run read whole: the old
+    // workspace's partial result no longer holds the test back.
+    sqlx::query(
+        "INSERT INTO slack_connections
+             (workspace_id, team_id, read_team_id, team_name, plan, sealed_token, granted_scopes,
+              interval_hours, enterprise_install, sso_enforces_mfa, next_due_at,
+              connected_by_member_id)
+         VALUES ($1, $2, $2, 'Northwind', 'not_enterprise', convert_to('sealed', 'UTF8'), '{}', 24, false, false,
+                 statement_timestamp(), 'operator')",
+    )
+    .bind(&workspace)
+    .bind(NEW_TEAM)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let (_, view) = get(&app, ENDPOINT, &operator).await;
+    let test = test_of(&view, "slack", admins);
+    assert_eq!(test["covers"], false, "{test}");
+    assert_eq!(test["partialReasons"], json!([]));
+    record_slack_team(&pool, &workspace, NEW_TEAM, Coverage::complete()).await;
+    let (_, view) = get(&app, ENDPOINT, &operator).await;
+    let test = test_of(&view, "slack", admins);
+    assert_eq!(test["covers"], true, "{test}");
+    assert_eq!(test["partialReasons"], json!([]));
+}
+
+/// One Google Workspace result of the customer `customer`; with `error`, the run read one of
+/// the two selected accounts.
+async fn record_google_customer(
+    pool: &sqlx::PgPool,
+    workspace: &str,
+    customer: &str,
+    error: Option<SourceError>,
+) {
+    let observations = ["201", "202"].map(|id| AccountObservation {
+        user_id: id.into(),
+        customer_id: customer.into(),
+        super_admin: true,
+        suspended: false,
+        archived: false,
+        enrolled: true,
+        enforced: true,
+        primary_email: None,
+        name: None,
+    });
+    let scope = Scope::new(customer.into(), vec!["201".into(), "202".into()]).unwrap();
+    let read = if error.is_some() { 1 } else { 2 };
+    let now = Utc::now();
+    let result =
+        crate::connector_contract::google::result(&scope, now, now, &observations[..read], error);
+    let mut tx = pool.begin().await.unwrap();
+    checks::record(&mut tx, workspace, &result).await.unwrap();
+    tx.commit().await.unwrap();
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_google_workspace_test_counts_only_the_customer_the_deployment_reads_now() {
+    const OLD_CUSTOMER: &str = "C00oldcust";
+    let pool = database().await;
+    let workspace = access::random_token().unwrap();
+    let setup = app(&pool, None);
+    let operator = sign_in(&pool, &setup, &workspace, "operator", Role::Operator).await;
+    // The deployment's customer is the one the fixture configures.
+    let config =
+        google_routes::Config::fixture(workspace.clone(), "/run/secrets/google_client_secret");
+    let customer = config.customer().to_owned();
+    let app = setup.layer(axum::Extension(config));
+    record_health(
+        &pool,
+        &workspace,
+        Provider::GoogleWorkspace,
+        HealthState::Verified,
+    )
+    .await;
+
+    // The old customer's last read was denied part-way.
+    record_google_customer(
+        &pool,
+        &workspace,
+        OLD_CUSTOMER,
+        Some(SourceError::ScopeDenied),
+    )
+    .await;
+    record_google_customer(&pool, &workspace, &customer, None).await;
+    let (_, view) = get(&app, ENDPOINT, &operator).await;
+    let test = test_of(&view, "google_workspace", GOOGLE);
+    assert_eq!(test["covers"], true, "{test}");
+    assert_eq!(test["partialReasons"], json!([]));
+
+    // The configured customer's own next read was denied: that does count against the test.
+    record_google_customer(&pool, &workspace, &customer, Some(SourceError::ScopeDenied)).await;
+    let (_, view) = get(&app, ENDPOINT, &operator).await;
+    let test = test_of(&view, "google_workspace", GOOGLE);
+    assert_eq!(test["covers"], false, "{test}");
+    assert_eq!(test["partialReasons"], json!(["missing_permission"]));
 }

@@ -2160,4 +2160,108 @@ mod routes {
             assert_eq!(test["partialReasons"], serde_json::json!([]), "{test}");
         }
     }
+
+    #[tokio::test]
+    #[ignore = "requires OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL for disposable PostgreSQL"]
+    async fn connector_coverage_does_not_count_a_google_cloud_test_for_a_project_no_run_has_read() {
+        let pool = PgPool::connect(&std::env::var(DATABASE).unwrap())
+            .await
+            .unwrap();
+        open_compliance_migrations::MIGRATOR
+            .run(&pool)
+            .await
+            .unwrap();
+        let state = app_state(&pool);
+        let workspace = access::random_token().unwrap();
+        let operator = session(&pool, &workspace, "priya", Role::Operator).await;
+        let reading = |projects: &[&str]| {
+            Arc::new(Config {
+                workspace: workspace.clone(),
+                scope: Scope::Projects(projects.iter().map(|id| (*id).into()).collect()),
+                credentials: Credentials::KeyFile("/nonexistent/open-compliance-gcp.json".into()),
+                parameters: Parameters::default(),
+            })
+        };
+        let first = reading(&[PROJECT]);
+        run::collect_and_record(&pool, &first, &compliant(), None)
+            .await
+            .unwrap();
+        let seen = google_cloud_coverage(&state, &first, &operator).await;
+        for test in seen["tests"].as_array().unwrap() {
+            assert_eq!(test["covers"], true, "{test}");
+        }
+
+        // A second project joins the configuration before any run reads it: the first project's
+        // results do not stand for it.
+        let both = reading(&[PROJECT, "northwind-new-10"]);
+        let seen = google_cloud_coverage(&state, &both, &operator).await;
+        for test in seen["tests"].as_array().unwrap() {
+            assert_eq!(test["covers"], false, "{test}");
+            assert_eq!(test["partialReasons"], serde_json::json!([]), "{test}");
+            assert!(test["lastCompleteRunAt"].is_string(), "{test}");
+        }
+    }
+
+    #[tokio::test]
+    #[ignore = "requires OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL for disposable PostgreSQL"]
+    async fn connector_coverage_counts_no_google_cloud_test_while_the_latest_organization_walk_was_incomplete()
+     {
+        let pool = PgPool::connect(&std::env::var(DATABASE).unwrap())
+            .await
+            .unwrap();
+        open_compliance_migrations::MIGRATOR
+            .run(&pool)
+            .await
+            .unwrap();
+        let state = app_state(&pool);
+        let workspace = access::random_token().unwrap();
+        let operator = session(&pool, &workspace, "priya", Role::Operator).await;
+        let config = organization_config(&workspace);
+        let counts = |view: &serde_json::Value| -> Vec<bool> {
+            view["tests"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|test| test["covers"].as_bool().unwrap())
+                .collect()
+        };
+
+        // A walk that listed every project, and a run that read the project whole.
+        let mut readable = compliant();
+        organization(&mut readable);
+        let summary = run::collect_and_record(&pool, &config, &readable, None)
+            .await
+            .unwrap();
+        assert!(summary.complete());
+        finished_run(&pool, &config, &summary).await;
+        let seen = google_cloud_coverage(&state, &config, &operator).await;
+        assert_eq!(counts(&seen).len(), crate::google_cloud::rules::RULES.len());
+        assert!(counts(&seen).iter().all(|covers| *covers));
+
+        // The next walk could not list a folder, so the organization's projects are not all
+        // known, though the project it did find read whole: nothing counts until a walk lists
+        // every project.
+        let mut folder_refused = compliant();
+        organization(&mut folder_refused);
+        folder_refused.set(
+            format!("{RM}/folders?parent=folders/77"),
+            Err(SourceError::PermissionDenied),
+        );
+        let summary = run::collect_and_record(&pool, &config, &folder_refused, None)
+            .await
+            .unwrap();
+        assert!(!summary.complete());
+        assert_eq!(summary.listed, None);
+        finished_run(&pool, &config, &summary).await;
+        let seen = google_cloud_coverage(&state, &config, &operator).await;
+        assert!(counts(&seen).iter().all(|covers| !*covers), "{seen}");
+
+        // A walk that lists every project counts again.
+        let summary = run::collect_and_record(&pool, &config, &readable, None)
+            .await
+            .unwrap();
+        finished_run(&pool, &config, &summary).await;
+        let seen = google_cloud_coverage(&state, &config, &operator).await;
+        assert!(counts(&seen).iter().all(|covers| *covers), "{seen}");
+    }
 }

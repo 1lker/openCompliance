@@ -1875,6 +1875,11 @@ async fn dmarc_test_coverage(test: &Fixture) -> (bool, usize) {
 
 /// The email domain DMARC record test as Connector coverage lists it.
 async fn dmarc_test(test: &Fixture) -> Value {
+    email_test(test, Rule::DmarcPublished).await
+}
+
+/// An email domain test as Connector coverage lists it.
+async fn email_test(test: &Fixture, rule: Rule) -> Value {
     let (status, view) = call(
         &test.router,
         &test.operator,
@@ -1890,13 +1895,13 @@ async fn dmarc_test(test: &Fixture) -> Value {
         .iter()
         .find(|connector| connector["provider"] == "email_domain")
         .unwrap();
-    let dmarc = connector["tests"]
+    let listed = connector["tests"]
         .as_array()
         .unwrap()
         .iter()
-        .find(|item| item["ruleId"] == Rule::DmarcPublished.identity().id)
+        .find(|item| item["ruleId"] == rule.identity().id)
         .unwrap();
-    dmarc.clone()
+    listed.clone()
 }
 
 #[tokio::test]
@@ -1988,4 +1993,110 @@ async fn connector_coverage_counts_an_email_domain_test_once_its_latest_run_read
     assert_eq!(status, StatusCode::ACCEPTED);
     finished(&partial).await;
     assert!(!dmarc_test_coverage(&partial).await.0);
+}
+
+/// Lists a parked domain: it never sends mail, so no selector signs for it.
+async fn add_parked(test: &Fixture, name: &str) {
+    let (status, body) = call(
+        &test.router,
+        &test.operator,
+        Method::POST,
+        "/api/email-domains",
+        Some(json!({"name": name, "sendsMail": false, "selectors": []})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+}
+
+async fn remove(test: &Fixture, name: &str) {
+    let (status, body) = call(
+        &test.router,
+        &test.operator,
+        Method::DELETE,
+        &format!("/api/email-domains/{name}"),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+}
+
+/// Runs every listed domain and waits until the run has ended.
+async fn run_now(test: &Fixture) {
+    let (status, body) = call(
+        &test.router,
+        &test.operator,
+        Method::POST,
+        "/api/email-domains/run",
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED, "{body}");
+    finished(test).await;
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL"]
+async fn connector_coverage_does_not_count_an_email_domain_test_until_a_run_reads_a_domain_added_after_it()
+ {
+    let test = fixture(recorded_with(&[])).await;
+    activate_soc2(&test).await;
+    add(&test, "example.com", &["google"]).await;
+    run_now(&test).await;
+    assert_eq!(dmarc_test(&test).await["covers"], true);
+
+    // A second domain is listed and no run has read it: the first domain's result does not
+    // stand for it.
+    add(&test, "example.org", &["google"]).await;
+    let dmarc = dmarc_test(&test).await;
+    assert_eq!(dmarc["covers"], false, "{dmarc}");
+    assert_eq!(dmarc["partialReasons"], json!([]));
+    assert!(dmarc["lastCompleteRunAt"].is_string());
+
+    run_now(&test).await;
+    assert_eq!(dmarc_test(&test).await["covers"], true);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL"]
+async fn a_domain_that_stopped_sending_mail_no_longer_holds_back_the_tests_of_the_domains_that_send()
+ {
+    // While example.org sends mail, its DMARC lookup times out.
+    let test = fixture(recorded_with(&[]).failing("_dmarc.example.org", Reason::Timeout)).await;
+    activate_soc2(&test).await;
+    add(&test, "example.com", &["google"]).await;
+    add(&test, "example.org", &["google"]).await;
+    run_now(&test).await;
+    let dmarc = dmarc_test(&test).await;
+    assert_eq!(dmarc["covers"], false, "{dmarc}");
+    assert!(!dmarc["partialReasons"].as_array().unwrap().is_empty());
+
+    // It is listed again as a parked domain. The DMARC test never reads a parked domain, so
+    // its old partial result is not of a scope the test applies to.
+    remove(&test, "example.org").await;
+    add_parked(&test, "example.org").await;
+    run_now(&test).await;
+    let dmarc = dmarc_test(&test).await;
+    assert_eq!(dmarc["covers"], true, "{dmarc}");
+    assert_eq!(dmarc["partialReasons"], json!([]));
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL"]
+async fn a_domain_that_stopped_sending_mail_is_read_by_the_parked_domain_test_and_by_no_other() {
+    let test = fixture(recorded_with(&[])).await;
+    activate_soc2(&test).await;
+    add(&test, "example.com", &["google"]).await;
+    run_now(&test).await;
+    assert_eq!(dmarc_test(&test).await["covers"], true);
+    assert_eq!(email_test(&test, Rule::ParkedDomain).await["covers"], false);
+
+    // The domain is listed again as a parked one, and no domain sends mail any more: the
+    // sending tests keep a result of the domain as it was, which is no longer one of theirs.
+    remove(&test, "example.com").await;
+    add_parked(&test, "example.com").await;
+    run_now(&test).await;
+    let dmarc = dmarc_test(&test).await;
+    assert_eq!(dmarc["covers"], false, "{dmarc}");
+    let parked = email_test(&test, Rule::ParkedDomain).await;
+    assert_eq!(parked["covers"], true, "{parked}");
 }
