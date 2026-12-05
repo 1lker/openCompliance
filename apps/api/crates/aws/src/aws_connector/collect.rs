@@ -20,6 +20,10 @@ use crate::connector_contract::{
     CheckResult, Collection, CollectionRun, Coverage, Observation, Outcome, RuleIdentity, Target,
 };
 
+mod iam;
+
+use iam::Authorizations;
+
 const COLLECTOR_VERSION: &str = "aws-collector@1";
 /// The AWS Config service-linked role every recorder must use while the role check is on.
 const CONFIG_SERVICE_LINKED_ROLE: &str =
@@ -348,10 +352,12 @@ pub(crate) async fn cloudtrail<S: Source>(source: &S, regions: &[String]) -> Eva
     evaluation
 }
 
-/// The credential report and account summary, read once for the three tests that use them.
+/// The credential report, account summary and authorization details, read once for the IAM
+/// tests that use them.
 pub(crate) struct IamFacts {
     report: Result<CredentialReport, CallError>,
     summary: Result<AccountSummary, CallError>,
+    authorization: Result<Authorizations, CallError>,
 }
 
 /// The wait before the next check of the credential report, by the AWS SDKs' documented
@@ -800,9 +806,16 @@ pub(crate) async fn run_all<S: Source>(
     let hub = test_by(deadline, security_hub(source, regions)).await;
     let summary = by(deadline, source.account_summary()).await;
     let policy = by(deadline, source.password_policy()).await;
+    let authorization = by(
+        deadline,
+        all_pages(|token| source.authorization_details(token)),
+    )
+    .await
+    .map(Authorizations::new);
     let iam = IamFacts {
         report: report_when_ready(source, requested, deadline).await,
         summary,
+        authorization,
     };
     vec![
         (rules::S3_PUBLIC_ACCESS, s3),
@@ -818,6 +831,12 @@ pub(crate) async fn run_all<S: Source>(
         (rules::ACCESS_ANALYZER, analyzer),
         (rules::CONFIG_RECORDER, recorder),
         (rules::SECURITY_HUB, hub),
+        (rules::CONSOLE_USERS_MFA, iam::console_users_mfa(&iam)),
+        (rules::ADMIN_USERS_MFA, iam::admin_users_mfa(&iam)),
+        (
+            rules::FULL_ADMIN_POLICIES,
+            iam::full_admin_policies(&iam.authorization),
+        ),
     ]
 }
 

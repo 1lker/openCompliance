@@ -11,10 +11,11 @@ use aws_smithy_http_client::{
 use super::{
     Config,
     source::{
-        AccountSummary, Analyzer, AnalyzerKind, AnalyzerStatus, CallError, ConfigRecorder,
-        ConfigState, ConsolePasswords, CredentialReport, CredentialRow, ManagementEvents, Page,
-        PasswordPolicy, PublicAccessBlock, RecorderLastStatus, Source, StandardStatus, Trail,
-        TrailStatus,
+        AccountSummary, Analyzer, AnalyzerKind, AnalyzerStatus, Authorization, CallError,
+        ConfigRecorder, ConfigState, ConsolePasswords, CredentialReport, CredentialRow,
+        InlinePolicy, ManagedPolicy, ManagementEvents, Page, PasswordPolicy, Principal,
+        PublicAccessBlock, RecorderLastStatus, Source, StandardStatus, Trail, TrailStatus,
+        UserCredentials,
     },
 };
 use crate::oidc_provider::REQUEST_TIMEOUT;
@@ -171,83 +172,143 @@ impl Session {
     /// Probes one permission with a harmless read. `None` means granted.
     pub(crate) async fn probe(&self, action: &str, region: &str) -> Option<CallError> {
         const PROBE_NAME: &str = "open-compliance-permission-probe";
+        let Some(probe) = Probe::of(action) else {
+            return Some(CallError::Unavailable);
+        };
         let config = self.regional(region);
-        let result: Result<(), CallError> = match action {
-            "s3:GetAccountPublicAccessBlock" => self.public_access_block().await.map(drop),
-            "ec2:DescribeRegions" => self.enabled_regions().await.map(drop),
-            "ec2:GetEbsEncryptionByDefault" => {
-                self.ebs_encryption_by_default(region).await.map(drop)
-            }
-            "cloudtrail:DescribeTrails" => self.trails(region).await.map(drop),
-            "cloudtrail:GetTrailStatus" => aws_sdk_cloudtrail::Client::new(&config)
+        let result: Result<(), CallError> = match probe {
+            Probe::AccountPublicAccessBlock => self.public_access_block().await.map(drop),
+            Probe::Regions => self.enabled_regions().await.map(drop),
+            Probe::EbsEncryptionByDefault => self.ebs_encryption_by_default(region).await.map(drop),
+            Probe::Trails => self.trails(region).await.map(drop),
+            Probe::TrailStatus => aws_sdk_cloudtrail::Client::new(&config)
                 .get_trail_status()
                 .name(PROBE_NAME)
                 .send()
                 .await
                 .map(drop)
                 .or_else(|error| allowed_unless_denied(&error)),
-            "cloudtrail:GetEventSelectors" => aws_sdk_cloudtrail::Client::new(&config)
+            Probe::EventSelectors => aws_sdk_cloudtrail::Client::new(&config)
                 .get_event_selectors()
                 .trail_name(PROBE_NAME)
                 .send()
                 .await
                 .map(drop)
                 .or_else(|error| allowed_unless_denied(&error)),
-            "iam:GenerateCredentialReport" => aws_sdk_iam::Client::new(&self.config)
+            Probe::GenerateCredentialReport => aws_sdk_iam::Client::new(&self.config)
                 .generate_credential_report()
                 .send()
                 .await
                 .map(drop)
                 .map_err(|error| classify(&error)),
-            "iam:GetCredentialReport" => aws_sdk_iam::Client::new(&self.config)
+            Probe::CredentialReport => aws_sdk_iam::Client::new(&self.config)
                 .get_credential_report()
                 .send()
                 .await
                 .map(drop)
                 .or_else(|error| allowed_unless_denied(&error)),
-            "iam:GetAccountSummary" => self.account_summary().await.map(drop),
-            "iam:GetAccountPasswordPolicy" => self.password_policy().await.map(drop),
-            "guardduty:ListDetectors" => self.guardduty_detectors(region, None).await.map(drop),
-            "guardduty:GetDetector" => aws_sdk_guardduty::Client::new(&config)
+            Probe::AccountSummary => self.account_summary().await.map(drop),
+            Probe::PasswordPolicy => self.password_policy().await.map(drop),
+            Probe::AuthorizationDetails => aws_sdk_iam::Client::new(&self.config)
+                .get_account_authorization_details()
+                .max_items(1)
+                .send()
+                .await
+                .map(drop)
+                .map_err(|error| classify(&error)),
+            Probe::Detectors => self.guardduty_detectors(region, None).await.map(drop),
+            Probe::Detector => aws_sdk_guardduty::Client::new(&config)
                 .get_detector()
                 .detector_id("00000000000000000000000000000000")
                 .send()
                 .await
                 .map(drop)
                 .or_else(|error| allowed_unless_denied(&error)),
-            "access-analyzer:ListAnalyzers" => self.analyzers(region, None).await.map(drop),
-            "config:DescribeConfigurationRecorders" => aws_sdk_config::Client::new(&config)
+            Probe::Analyzers => self.analyzers(region, None).await.map(drop),
+            Probe::ConfigRecorders => aws_sdk_config::Client::new(&config)
                 .describe_configuration_recorders()
                 .send()
                 .await
                 .map(drop)
                 .map_err(|error| classify(&error)),
-            "config:DescribeConfigurationRecorderStatus" => aws_sdk_config::Client::new(&config)
+            Probe::ConfigRecorderStatus => aws_sdk_config::Client::new(&config)
                 .describe_configuration_recorder_status()
                 .send()
                 .await
                 .map(drop)
                 .map_err(|error| classify(&error)),
-            "config:DescribeDeliveryChannels" => aws_sdk_config::Client::new(&config)
+            Probe::DeliveryChannels => aws_sdk_config::Client::new(&config)
                 .describe_delivery_channels()
                 .send()
                 .await
                 .map(drop)
                 .map_err(|error| classify(&error)),
-            "securityhub:DescribeHub" => self.security_hub(region).await.map(drop),
-            "securityhub:GetEnabledStandards" => aws_sdk_securityhub::Client::new(&config)
+            Probe::Hub => self.security_hub(region).await.map(drop),
+            Probe::EnabledStandards => aws_sdk_securityhub::Client::new(&config)
                 .get_enabled_standards()
                 .send()
                 .await
                 .map(drop)
                 .or_else(|error| allowed_unless_denied(&error)),
-            _ => Err(CallError::Unavailable),
         };
         result.err()
     }
 
     pub(crate) fn account(&self) -> &str {
         &self.account
+    }
+}
+
+/// The harmless read that probes one action a rule names.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Probe {
+    AccountPublicAccessBlock,
+    Regions,
+    EbsEncryptionByDefault,
+    Trails,
+    TrailStatus,
+    EventSelectors,
+    GenerateCredentialReport,
+    CredentialReport,
+    AccountSummary,
+    PasswordPolicy,
+    AuthorizationDetails,
+    Detectors,
+    Detector,
+    Analyzers,
+    ConfigRecorders,
+    ConfigRecorderStatus,
+    DeliveryChannels,
+    Hub,
+    EnabledStandards,
+}
+
+impl Probe {
+    /// The probe of an action; None for an action no probe reads, which Verify connection
+    /// reports as not granted.
+    fn of(action: &str) -> Option<Self> {
+        Some(match action {
+            "s3:GetAccountPublicAccessBlock" => Self::AccountPublicAccessBlock,
+            "ec2:DescribeRegions" => Self::Regions,
+            "ec2:GetEbsEncryptionByDefault" => Self::EbsEncryptionByDefault,
+            "cloudtrail:DescribeTrails" => Self::Trails,
+            "cloudtrail:GetTrailStatus" => Self::TrailStatus,
+            "cloudtrail:GetEventSelectors" => Self::EventSelectors,
+            "iam:GenerateCredentialReport" => Self::GenerateCredentialReport,
+            "iam:GetCredentialReport" => Self::CredentialReport,
+            "iam:GetAccountSummary" => Self::AccountSummary,
+            "iam:GetAccountPasswordPolicy" => Self::PasswordPolicy,
+            "iam:GetAccountAuthorizationDetails" => Self::AuthorizationDetails,
+            "guardduty:ListDetectors" => Self::Detectors,
+            "guardduty:GetDetector" => Self::Detector,
+            "access-analyzer:ListAnalyzers" => Self::Analyzers,
+            "config:DescribeConfigurationRecorders" => Self::ConfigRecorders,
+            "config:DescribeConfigurationRecorderStatus" => Self::ConfigRecorderStatus,
+            "config:DescribeDeliveryChannels" => Self::DeliveryChannels,
+            "securityhub:DescribeHub" => Self::Hub,
+            "securityhub:GetEnabledStandards" => Self::EnabledStandards,
+            _ => return None,
+        })
     }
 }
 
@@ -321,9 +382,11 @@ fn parse_report(content: &[u8]) -> Option<CredentialReport> {
         column("access_key_1_active")?,
         column("access_key_2_active")?,
     );
+    let last_used = column("password_last_used");
     let mut root = None;
     let mut present = false;
     let mut unreadable = false;
+    let mut users = Vec::new();
     for record in reader.byte_records() {
         let record = match record {
             Ok(record) if record.len() == header.len() => record,
@@ -348,8 +411,25 @@ fn parse_report(content: &[u8]) -> Option<CredentialReport> {
                 access_key_1_active: flag(key_1),
                 access_key_2_active: flag(key_2),
             });
-        } else if flag(password) {
-            present = true;
+        } else {
+            let Some(name) = record
+                .get(user)
+                .and_then(|name| std::str::from_utf8(name).ok())
+            else {
+                unreadable = true;
+                continue;
+            };
+            present |= flag(password);
+            users.push(UserCredentials {
+                name: name.to_owned(),
+                password_enabled: flag(password),
+                mfa_active: flag(mfa),
+                password_last_used: last_used
+                    .and_then(|index| record.get(index))
+                    .and_then(|value| std::str::from_utf8(value).ok())
+                    .unwrap_or("not reported")
+                    .to_owned(),
+            });
         }
     }
     Some(CredentialReport {
@@ -361,7 +441,108 @@ fn parse_report(content: &[u8]) -> Option<CredentialReport> {
         } else {
             ConsolePasswords::Absent
         },
+        users,
+        unread_rows: unreadable,
     })
+}
+
+/// Decodes a policy document IAM returned URL-encoded (RFC 3986). None when an escape is
+/// broken or the text is not UTF-8.
+fn url_decoded(text: &str) -> Option<String> {
+    let bytes = text.as_bytes();
+    let mut decoded = Vec::with_capacity(bytes.len());
+    let mut index = 0;
+    while let Some(&byte) = bytes.get(index) {
+        if byte == b'%' {
+            let escape = bytes.get(index + 1..index + 3)?;
+            if !escape.iter().all(u8::is_ascii_hexdigit) {
+                return None;
+            }
+            decoded.push(u8::from_str_radix(std::str::from_utf8(escape).ok()?, 16).ok()?);
+            index += 3;
+        } else {
+            decoded.push(byte);
+            index += 1;
+        }
+    }
+    String::from_utf8(decoded).ok()
+}
+
+/// An inline policy; a document that is missing or cannot be decoded is kept empty, so the
+/// test that reads it reports it as unread.
+fn inline_policies(list: &[aws_sdk_iam::types::PolicyDetail]) -> Vec<InlinePolicy> {
+    list.iter()
+        .map(|policy| InlinePolicy {
+            name: policy.policy_name().unwrap_or_default().to_owned(),
+            document: policy
+                .policy_document()
+                .and_then(url_decoded)
+                .unwrap_or_default(),
+        })
+        .collect()
+}
+
+fn attached(list: &[aws_sdk_iam::types::AttachedPolicy]) -> Vec<String> {
+    list.iter()
+        .filter_map(|policy| policy.policy_arn().map(str::to_owned))
+        .collect()
+}
+
+/// One page of GetAccountAuthorizationDetails. A principal or policy without its name or
+/// ARN, or a truncated page without its marker, is unreadable.
+fn authorization_page(
+    output: &aws_sdk_iam::operation::get_account_authorization_details::GetAccountAuthorizationDetailsOutput,
+) -> Result<Page<Authorization>, CallError> {
+    let mut items = Vec::new();
+    for user in output.user_detail_list() {
+        items.push(Authorization::User(Principal {
+            name: user.user_name().ok_or(CallError::Unavailable)?.to_owned(),
+            attached: attached(user.attached_managed_policies()),
+            inline: inline_policies(user.user_policy_list()),
+            groups: user.group_list().to_vec(),
+        }));
+    }
+    for group in output.group_detail_list() {
+        items.push(Authorization::Group(Principal {
+            name: group.group_name().ok_or(CallError::Unavailable)?.to_owned(),
+            attached: attached(group.attached_managed_policies()),
+            inline: inline_policies(group.group_policy_list()),
+            groups: Vec::new(),
+        }));
+    }
+    for role in output.role_detail_list() {
+        items.push(Authorization::Role(Principal {
+            name: role.role_name().ok_or(CallError::Unavailable)?.to_owned(),
+            attached: attached(role.attached_managed_policies()),
+            inline: inline_policies(role.role_policy_list()),
+            groups: Vec::new(),
+        }));
+    }
+    for policy in output.policies() {
+        items.push(Authorization::Policy(ManagedPolicy {
+            arn: policy.arn().ok_or(CallError::Unavailable)?.to_owned(),
+            name: policy.policy_name().unwrap_or_default().to_owned(),
+            attachment_count: policy.attachment_count().unwrap_or_default(),
+            document: policy
+                .policy_version_list()
+                .iter()
+                .find(|version| version.is_default_version())
+                .and_then(|version| version.document())
+                .and_then(url_decoded),
+        }));
+    }
+    let next = if output.is_truncated() {
+        Some(
+            output
+                .marker()
+                .filter(|marker| !marker.is_empty())
+                .ok_or(CallError::Unavailable)?
+                .to_owned(),
+        )
+    } else {
+        None
+    };
+    Ok(Page { items, next })
 }
 
 impl Source for Session {
@@ -678,6 +859,19 @@ impl Source for Session {
                 .map(str::to_owned),
         })
     }
+
+    async fn authorization_details(
+        &self,
+        token: Option<String>,
+    ) -> Result<Page<Authorization>, CallError> {
+        let output = aws_sdk_iam::Client::new(&self.config)
+            .get_account_authorization_details()
+            .set_marker(token)
+            .send()
+            .await
+            .map_err(|error| classify(&error))?;
+        authorization_page(&output)
+    }
 }
 
 #[cfg(test)]
@@ -689,9 +883,100 @@ mod tests {
     };
 
     use super::{
-        CallError, ConsolePasswords, RecorderLastStatus, last_status, listed_trail, parse_report,
-        trail_status,
+        CallError, ConsolePasswords, Probe, RecorderLastStatus, authorization_page, last_status,
+        listed_trail, parse_report, trail_status, url_decoded,
     };
+    use crate::aws_connector::{rules, source::Authorization};
+
+    /// Verify connection probes every action a test calls; an action with no probe would
+    /// show as refused on every account.
+    #[test]
+    fn every_action_a_test_calls_has_a_probe() {
+        for rule in rules::ALL {
+            for action in rule.permissions {
+                assert!(Probe::of(action).is_some(), "{}: {action}", rule.id);
+            }
+        }
+        assert_eq!(Probe::of("iam:CreateUser"), None);
+    }
+
+    /// IAM returns policy documents URL-encoded; a broken escape is unreadable, never a
+    /// policy with no statements.
+    #[test]
+    fn a_policy_document_is_url_decoded_and_a_broken_escape_is_unreadable() {
+        assert_eq!(
+            url_decoded("%7B%22Statement%22%3A%5B%5D%7D").as_deref(),
+            Some(r#"{"Statement":[]}"#)
+        );
+        assert_eq!(url_decoded("plain").as_deref(), Some("plain"));
+        assert_eq!(url_decoded("%7"), None);
+        assert_eq!(url_decoded("%+1"), None);
+        assert_eq!(url_decoded("%FF"), None);
+    }
+
+    #[test]
+    fn an_authorization_page_reads_principals_and_default_policy_versions() {
+        use aws_sdk_iam::{
+            operation::get_account_authorization_details::GetAccountAuthorizationDetailsOutput,
+            types::{AttachedPolicy, ManagedPolicyDetail, PolicyDetail, PolicyVersion, UserDetail},
+        };
+        let output = GetAccountAuthorizationDetailsOutput::builder()
+            .user_detail_list(
+                UserDetail::builder()
+                    .user_name("priya")
+                    .group_list("admins")
+                    .attached_managed_policies(
+                        AttachedPolicy::builder()
+                            .policy_arn("arn:aws:iam::aws:policy/AdministratorAccess")
+                            .build(),
+                    )
+                    .user_policy_list(
+                        PolicyDetail::builder()
+                            .policy_name("reports")
+                            .policy_document("%7B%7D")
+                            .build(),
+                    )
+                    .build(),
+            )
+            .policies(
+                ManagedPolicyDetail::builder()
+                    .arn("arn:aws:iam::111122223333:policy/ops")
+                    .policy_name("ops")
+                    .attachment_count(2)
+                    .policy_version_list(
+                        PolicyVersion::builder()
+                            .document("old")
+                            .is_default_version(false)
+                            .build(),
+                    )
+                    .policy_version_list(
+                        PolicyVersion::builder()
+                            .document("%7B%22Statement%22%3A%5B%5D%7D")
+                            .is_default_version(true)
+                            .build(),
+                    )
+                    .build(),
+            )
+            .is_truncated(true)
+            .marker("next-page")
+            .build();
+        let page = authorization_page(&output).unwrap();
+        assert_eq!(page.next.as_deref(), Some("next-page"));
+        let Authorization::User(user) = &page.items[0] else {
+            panic!("{:?}", page.items[0]);
+        };
+        assert_eq!(user.groups, vec!["admins".to_owned()]);
+        assert_eq!(user.inline[0].document, "{}");
+        let Authorization::Policy(policy) = &page.items[1] else {
+            panic!("{:?}", page.items[1]);
+        };
+        assert_eq!(policy.document.as_deref(), Some(r#"{"Statement":[]}"#));
+        // A truncated page without its marker is a gap, never the last page.
+        let output = GetAccountAuthorizationDetailsOutput::builder()
+            .is_truncated(true)
+            .build();
+        assert_eq!(authorization_page(&output), Err(CallError::Unavailable));
+    }
 
     /// CloudTrail fields AWS may leave out are unreadable, never read as off.
     #[test]
@@ -749,6 +1034,11 @@ priya,arn:aws:iam::111122223333:user/priya,true,true,false,false\n",
         assert!(report.root.mfa_active);
         assert!(!report.root.password_enabled);
         assert_eq!(report.console_passwords, ConsolePasswords::Present);
+        assert_eq!(report.users.len(), 1);
+        assert_eq!(report.users[0].name, "priya");
+        assert!(report.users[0].password_enabled && report.users[0].mfa_active);
+        assert_eq!(report.users[0].password_last_used, "not reported");
+        assert!(!report.unread_rows);
         assert!(parse_report(b"user,arn\npriya,arn:aws:iam::111122223333:user/priya\n").is_none());
     }
 

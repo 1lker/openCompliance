@@ -153,7 +153,7 @@ Exit 0 confirms the exact report digest and the scanner-derived account, resourc
 
 ## AWS account setup
 
-The AWS connector reads one AWS account through a read-only IAM role and records each AWS test as a check: account-level S3 Block Public Access, CloudTrail logging in every selected Region, root user MFA, no root access keys, the IAM password policy, GuardDuty, EBS encryption by default, IAM Access Analyzer, the AWS Config recorder and Security Hub. It complements the [Prowler import](#import-a-prowler-report), which stays available. Open Compliance never calls an AWS write API.
+The AWS connector reads one AWS account through a read-only IAM role and records each AWS test as a check: account-level S3 Block Public Access, CloudTrail logging in every selected Region, root user MFA, no root access keys, the IAM password policy, GuardDuty, EBS encryption by default, IAM Access Analyzer, the AWS Config recorder, Security Hub, MFA for IAM users with a console password, MFA for IAM administrators, and no custom policy that grants full administrator access. It complements the [Prowler import](#import-a-prowler-report), which stays available. Open Compliance never calls an AWS write API.
 
 ### How it connects
 
@@ -175,7 +175,7 @@ The SDK also needs a Region for its first calls: `AWS_REGION` or the profile's `
 
 ### Permissions
 
-The role holds the AWS managed `SecurityAudit` policy and nothing else. Every action the shipped tests call is in it: `s3:GetAccountPublicAccessBlock`, `ec2:DescribeRegions`, `ec2:GetEbsEncryptionByDefault`, `cloudtrail:DescribeTrails`, `cloudtrail:GetTrailStatus`, `cloudtrail:GetEventSelectors`, `iam:GenerateCredentialReport`, `iam:GetCredentialReport`, `iam:GetAccountSummary`, `iam:GetAccountPasswordPolicy`, `guardduty:ListDetectors`, `guardduty:GetDetector`, `access-analyzer:ListAnalyzers`, `config:DescribeConfigurationRecorders`, `config:DescribeConfigurationRecorderStatus`, `config:DescribeDeliveryChannels`, `securityhub:DescribeHub` and `securityhub:GetEnabledStandards`. No inline policy is needed for these tests. A service control policy or permissions boundary can still deny one; **Verify connection** names every action that is refused. [SecurityAudit policy](https://docs.aws.amazon.com/aws-managed-policy/latest/reference/SecurityAudit.html)
+The role holds the AWS managed `SecurityAudit` policy and nothing else. Every action the shipped tests call is in it: `s3:GetAccountPublicAccessBlock`, `ec2:DescribeRegions`, `ec2:GetEbsEncryptionByDefault`, `cloudtrail:DescribeTrails`, `cloudtrail:GetTrailStatus`, `cloudtrail:GetEventSelectors`, `iam:GenerateCredentialReport`, `iam:GetCredentialReport`, `iam:GetAccountSummary`, `iam:GetAccountPasswordPolicy`, `iam:GetAccountAuthorizationDetails`, `guardduty:ListDetectors`, `guardduty:GetDetector`, `access-analyzer:ListAnalyzers`, `config:DescribeConfigurationRecorders`, `config:DescribeConfigurationRecorderStatus`, `config:DescribeDeliveryChannels`, `securityhub:DescribeHub` and `securityhub:GetEnabledStandards`. No inline policy is needed for these tests. A service control policy or permissions boundary can still deny one; **Verify connection** names every action that is refused. [SecurityAudit policy](https://docs.aws.amazon.com/aws-managed-policy/latest/reference/SecurityAudit.html)
 
 ### Create the role
 
@@ -230,7 +230,9 @@ Create the role with `TrustedPrincipalArn=arn:aws:iam::111122223333:root` as abo
 
 Open **AWS account** in the evidence workspace as an operator. **Run now** starts a run of every test; the screen shows the run in progress and its results when it ends. One run reads the account at a time: while a run is in progress, scheduled or started with Run now, Run now says so and starts nothing. **Enable schedule** sets an interval of 1–168 hours; scheduled runs start at the next poll and repeat at that interval, in UTC, until the operator turns the schedule off. A run that cannot assume the role or cannot list Regions records every test as insufficient evidence; a run that reaches the end of its 180-second run lease records the tests not finished by then as insufficient evidence. The schedule carries on either way. While the connector is disconnected under **Connectors**, neither Run now nor the schedule reads the account. Each test records a connector check with the account, the Regions it read, its coverage and its observations. A Region that could not be read is named in the check and makes the result insufficient evidence, never a pass. GuardDuty and Security Hub are paid services: a Region where they are off is insufficient evidence, never a failure.
 
-The root user and password policy tests read the IAM credential report. IAM builds it on request and reuses one younger than four hours, so a run asks for it first, reads everything else, and then checks it, waiting between checks by the AWS SDKs' documented backoff, until IAM says it is complete or the run's 180-second lease ends. If the lease ends first, only those three tests record insufficient evidence; every other test keeps its result.
+The root user, password policy and IAM user MFA tests read the IAM credential report. IAM builds it on request and reuses one younger than four hours, so a run asks for it first, reads everything else, and then checks it, waiting between checks by the AWS SDKs' documented backoff, until IAM says it is complete or the run's 180-second lease ends. If the lease ends first, only those five tests record insufficient evidence; every other test keeps its result.
+
+The administrator MFA test and the custom policy test read `GetAccountAuthorizationDetails` to its last page: every user, group and role with its attached and inline policies, and the default version of every managed policy. A user is an administrator when AWS managed `AdministratorAccess`, or any policy with a statement that allows every action (`*`) on every resource (`*`), is attached to the user or to one of its groups, or embedded in either. A policy document that cannot be parsed, or an administrator the credential report does not list yet, leaves the result insufficient evidence unless another user or policy already fails; IAM regenerates the report at most once every four hours. The custom policy test reads customer managed policies that are attached to someone and every inline policy; AWS managed `AdministratorAccess` is counted by the administrator MFA test, not failed here.
 
 ### The tests and their starter controls
 
@@ -246,6 +248,9 @@ The root user and password policy tests read the IAM credential report. IAM buil
 | IAM Access Analyzer in every selected Region | Data masking and leakage prevention |
 | AWS Config recorder in every selected Region | Configuration and operating procedures, Asset inventory, Logging and monitoring |
 | Security Hub in every selected Region | Configuration and operating procedures, Logging and monitoring |
+| MFA for IAM users with a console password | Authentication standard, Two-step verification for administrators |
+| MFA for IAM administrators | Two-step verification for administrators, Privileged access restricted |
+| No custom policy grants full administrator access | Privileged access restricted, Access control rules |
 
 ### Check it works
 

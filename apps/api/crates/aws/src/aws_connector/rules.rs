@@ -146,8 +146,39 @@ pub(crate) const SECURITY_HUB: RuleIdentity = identity(
     "Security Hub CSPM is on with a ready security standard in every selected Region.",
 );
 
+pub(crate) const CONSOLE_USERS_MFA: RuleIdentity = identity(
+    "aws-iam-console-users-mfa",
+    "aws-iam-console-users-mfa@1",
+    "aws-iam-console-users-mfa",
+    &["iam:GenerateCredentialReport", "iam:GetCredentialReport"],
+    "MFA for IAM users with a console password",
+    "Every IAM user with a console password has MFA.",
+);
+
+pub(crate) const ADMIN_USERS_MFA: RuleIdentity = identity(
+    "aws-iam-admin-users-mfa",
+    "aws-iam-admin-users-mfa@1",
+    "aws-iam-admin-users-mfa",
+    &[
+        "iam:GetAccountAuthorizationDetails",
+        "iam:GenerateCredentialReport",
+        "iam:GetCredentialReport",
+    ],
+    "MFA for IAM administrators",
+    "Every IAM user with administrator rights, directly or through a group, has MFA.",
+);
+
+pub(crate) const FULL_ADMIN_POLICIES: RuleIdentity = identity(
+    "aws-iam-no-full-admin-custom-policies",
+    "aws-iam-no-full-admin-custom-policies@1",
+    "aws-iam-no-full-admin-custom-policies",
+    &["iam:GetAccountAuthorizationDetails"],
+    "No custom policy grants full administrator access",
+    "No customer managed policy in use and no inline policy allows every action on every resource.",
+);
+
 /// Every AWS rule, in the order a run records them.
-pub(crate) const ALL: [RuleIdentity; 10] = [
+pub(crate) const ALL: [RuleIdentity; 13] = [
     S3_PUBLIC_ACCESS,
     CLOUDTRAIL,
     ROOT_MFA,
@@ -158,6 +189,9 @@ pub(crate) const ALL: [RuleIdentity; 10] = [
     ACCESS_ANALYZER,
     CONFIG_RECORDER,
     SECURITY_HUB,
+    CONSOLE_USERS_MFA,
+    ADMIN_USERS_MFA,
+    FULL_ADMIN_POLICIES,
 ];
 
 const REGION_SCOPE: &str = "The Regions selected for the connected AWS account, or every Region enabled for it when none are selected.";
@@ -305,5 +339,49 @@ pub const CATALOG_SECURITY_HUB: CatalogRule = catalog(
         passes_when: "Every selected Region has Security Hub CSPM enabled with at least one ready standard.",
         fails_when: "Never: Security Hub is a paid service the team may not use.",
         insufficient_when: "Security Hub is not enabled or has no ready standard in a selected Region, or a Region could not be read.",
+    }],
+);
+
+/// When the credential report cannot settle a test.
+const REPORT_FAILURE: &str = "The credential report could not be read or parsed, for example because the role lacks a permission or a service control policy denies it, or IAM was still generating the report when the run's time ran out. A user's row that could not be read leaves the result unproven unless another user already fails.";
+/// When the account's authorization details cannot settle a test.
+const AUTHORIZATION_FAILURE: &str = "The account's authorization details could not be read to the last page, for example because the role lacks a permission or a service control policy denies it, or a policy document could not be parsed. A policy that could not be read leaves the result unproven unless another one already fails.";
+
+pub const CATALOG_CONSOLE_USERS_MFA: CatalogRule = catalog(
+    CONSOLE_USERS_MFA,
+    "Every IAM user of the connected AWS account, root left out.",
+    "Assign an MFA device to each IAM user who signs in to the console, or move people to IAM Identity Center and remove IAM user passwords.",
+    &[RuleVersion {
+        version: "aws-iam-console-users-mfa@1",
+        checks: "The password and MFA columns of every IAM user's row in the credential report, root left out.",
+        passes_when: "Every IAM user with a console password has MFA active, or no IAM user has a console password.",
+        fails_when: "An IAM user has a console password and no active MFA device; the result names each one.",
+        insufficient_when: REPORT_FAILURE,
+    }],
+);
+
+pub const CATALOG_ADMIN_USERS_MFA: CatalogRule = catalog(
+    ADMIN_USERS_MFA,
+    "Every IAM user of the connected AWS account with administrator rights, directly or through a group.",
+    "Require MFA for every administrator, or replace administrator IAM users with IAM Identity Center permission sets.",
+    &[RuleVersion {
+        version: "aws-iam-admin-users-mfa@1",
+        checks: "Which IAM users hold AdministratorAccess or a policy allowing every action on every resource, attached or inline, directly or through a group, and whether the credential report shows MFA active for each.",
+        passes_when: "Every administrator user has MFA active, or no IAM user holds administrator rights.",
+        fails_when: "An administrator user has no active MFA device; the result names the user and the policy that makes them an administrator.",
+        insufficient_when: "The authorization details or the credential report could not be read or parsed, a policy that may make a user an administrator could not be read, or an administrator user is not in the credential report yet. IAM regenerates the report at most once every four hours.",
+    }],
+);
+
+pub const CATALOG_FULL_ADMIN_POLICIES: CatalogRule = catalog(
+    FULL_ADMIN_POLICIES,
+    "The customer managed policies attached to an IAM user, group or role of the connected AWS account, and every inline policy.",
+    "Replace full-administrator custom policies with policies scoped to what each principal needs, and keep administrator access in a few named roles.",
+    &[RuleVersion {
+        version: "aws-iam-no-full-admin-custom-policies@1",
+        checks: "The default version of every attached customer managed policy and every inline policy of an IAM user, group or role, for a statement that allows every action on every resource. AWS managed AdministratorAccess is not counted here.",
+        passes_when: "No such policy has a statement with Effect Allow, Action * and Resource *.",
+        fails_when: "A policy has such a statement; the result names the policy, the statement and who uses it.",
+        insufficient_when: AUTHORIZATION_FAILURE,
     }],
 );

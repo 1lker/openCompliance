@@ -14,10 +14,11 @@ use super::{
     PasswordStandard, collect,
     rules::{self},
     source::{
-        AccountSummary, Analyzer, AnalyzerKind, AnalyzerStatus, CallError, ConfigRecorder,
-        ConfigState, ConsolePasswords, CredentialReport, CredentialRow, ManagementEvents, Page,
-        PasswordPolicy, PublicAccessBlock, RecorderLastStatus, Source, StandardStatus, Trail,
-        TrailStatus,
+        AccountSummary, Analyzer, AnalyzerKind, AnalyzerStatus, Authorization, CallError,
+        ConfigRecorder, ConfigState, ConsolePasswords, CredentialReport, CredentialRow,
+        InlinePolicy, ManagedPolicy, ManagementEvents, Page, PasswordPolicy, Principal,
+        PublicAccessBlock, RecorderLastStatus, Source, StandardStatus, Trail, TrailStatus,
+        UserCredentials,
     },
 };
 use crate::connector_contract::{
@@ -56,6 +57,7 @@ struct Fake {
     config: HashMap<String, Answer<ConfigState>>,
     hub: HashMap<String, Answer<bool>>,
     standards: HashMap<(String, Option<String>), Answer<Page<StandardStatus>>>,
+    authorization: HashMap<Option<String>, Answer<Page<Authorization>>>,
 }
 
 fn regions() -> Vec<String> {
@@ -81,6 +83,62 @@ fn logging() -> Answer<TrailStatus> {
         logging: true,
         delivery_error: None,
     })
+}
+
+/// AWS managed AdministratorAccess, attached to an administrator in the healthy account.
+const ADMINISTRATOR_ACCESS: &str = "arn:aws:iam::aws:policy/AdministratorAccess";
+const READ_REPORTS: &str = "arn:aws:iam::111122223333:policy/read-reports";
+const READ_ONLY: &str = r#"{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":["s3:GetObject","s3:ListBucket"],"Resource":"arn:aws:s3:::northwind-reports/*"}]}"#;
+const EVERYTHING: &str = r#"{"Version":"2012-10-17","Statement":[{"Sid":"Everything","Effect":"Allow","Action":"*","Resource":"*"}]}"#;
+
+fn console_user(name: &str, mfa_active: bool) -> UserCredentials {
+    UserCredentials {
+        name: name.to_owned(),
+        password_enabled: true,
+        mfa_active,
+        password_last_used: "2026-12-01T09:00:00+00:00".to_owned(),
+    }
+}
+
+fn principal(name: &str, attached: &[&str], inline: Vec<InlinePolicy>) -> Principal {
+    Principal {
+        name: name.to_owned(),
+        attached: attached.iter().map(|arn| (*arn).to_owned()).collect(),
+        inline,
+        groups: Vec::new(),
+    }
+}
+
+fn inline(name: &str, document: &str) -> InlinePolicy {
+    InlinePolicy {
+        name: name.to_owned(),
+        document: document.to_owned(),
+    }
+}
+
+fn managed(arn: &str, name: &str, attachment_count: i32, document: &str) -> Authorization {
+    Authorization::Policy(ManagedPolicy {
+        arn: arn.to_owned(),
+        name: name.to_owned(),
+        attachment_count,
+        document: Some(document.to_owned()),
+    })
+}
+
+/// Priya administers the account through AdministratorAccess and has MFA; Arjun reads
+/// reports through a customer managed policy; a deploy role has a scoped inline policy.
+fn authorization() -> Vec<Authorization> {
+    vec![
+        Authorization::User(principal("priya", &[ADMINISTRATOR_ACCESS], Vec::new())),
+        Authorization::User(principal("arjun", &[READ_REPORTS], Vec::new())),
+        Authorization::Role(principal(
+            "deploy",
+            &[],
+            vec![inline("deploy-artifacts", READ_ONLY)],
+        )),
+        managed(ADMINISTRATOR_ACCESS, "AdministratorAccess", 1, EVERYTHING),
+        managed(READ_REPORTS, "read-reports", 1, READ_ONLY),
+    ]
 }
 
 fn recorder() -> ConfigState {
@@ -126,6 +184,8 @@ fn healthy() -> Fake {
                 access_key_2_active: false,
             },
             console_passwords: ConsolePasswords::Present,
+            users: vec![console_user("priya", true), console_user("arjun", true)],
+            unread_rows: false,
         }),
         summary: Ok(AccountSummary {
             mfa_enabled: Some(true),
@@ -147,6 +207,7 @@ fn healthy() -> Fake {
         config: HashMap::new(),
         hub: HashMap::new(),
         standards: HashMap::new(),
+        authorization: HashMap::from([(None, page(authorization()))]),
     };
     for region in regions() {
         fake.trails
@@ -234,6 +295,9 @@ impl Source for Fake {
         token: Option<String>,
     ) -> Answer<Page<StandardStatus>> {
         get(&self.standards, &(region.to_owned(), token))
+    }
+    async fn authorization_details(&self, token: Option<String>) -> Answer<Page<Authorization>> {
+        get(&self.authorization, &token)
     }
     async fn pause(&self, delay: Duration) {
         *self.waited.lock().unwrap() += delay;
@@ -387,6 +451,8 @@ async fn root_mfa_passes_without_root_credentials_and_fails_without_mfa() {
             access_key_2_active: false,
         },
         console_passwords: ConsolePasswords::Present,
+        users: Vec::new(),
+        unread_rows: false,
     });
     fake.summary = Ok(AccountSummary {
         mfa_enabled: Some(false),
@@ -402,6 +468,8 @@ async fn root_mfa_passes_without_root_credentials_and_fails_without_mfa() {
             access_key_2_active: false,
         },
         console_passwords: ConsolePasswords::Present,
+        users: Vec::new(),
+        unread_rows: false,
     });
     fake.summary = Ok(AccountSummary {
         mfa_enabled: Some(false),
@@ -434,6 +502,8 @@ async fn an_active_root_access_key_fails() {
             access_key_2_active: true,
         },
         console_passwords: ConsolePasswords::Present,
+        users: Vec::new(),
+        unread_rows: false,
     });
     fake.summary = Ok(AccountSummary {
         mfa_enabled: Some(true),
@@ -497,6 +567,8 @@ async fn the_password_policy_is_compared_with_the_standard() {
             access_key_2_active: false,
         },
         console_passwords: ConsolePasswords::Absent,
+        users: Vec::new(),
+        unread_rows: false,
     });
     fake.policy = Ok(None);
     assert_eq!(
@@ -712,6 +784,8 @@ async fn the_credential_report_requested_first_is_read_once_iam_completes_it() {
         rules::ROOT_MFA,
         rules::ROOT_ACCESS_KEYS,
         rules::PASSWORD_POLICY,
+        rules::CONSOLE_USERS_MFA,
+        rules::ADMIN_USERS_MFA,
     ] {
         *fake.report_checks.lock().unwrap() = 0;
         assert_eq!(settled(&fake, rule).await.0, Outcome::Passed, "{}", rule.id);
@@ -736,6 +810,8 @@ async fn a_report_still_generating_when_the_lease_ends_leaves_only_its_tests_unp
             rules::ROOT_MFA,
             rules::ROOT_ACCESS_KEYS,
             rules::PASSWORD_POLICY,
+            rules::CONSOLE_USERS_MFA,
+            rules::ADMIN_USERS_MFA,
         ]
         .iter()
         .any(|report| report.id == rule.id)
@@ -767,6 +843,325 @@ async fn an_unreadable_user_row_leaves_only_the_password_test_unproven() {
     assert_eq!(
         outcome(&fake, rules::ROOT_ACCESS_KEYS).await,
         Outcome::Passed
+    );
+}
+
+/// The evaluation of one rule before the coverage rule settles it, with its facts.
+async fn evaluated(fake: &Fake, rule: RuleIdentity) -> collect::Evaluation {
+    collect::run_all(fake, &regions(), &PasswordStandard::default(), lease())
+        .await
+        .into_iter()
+        .find(|(identity, _)| identity.id == rule.id)
+        .unwrap()
+        .1
+}
+
+fn details(evaluation: &collect::Evaluation) -> String {
+    evaluation
+        .facts
+        .iter()
+        .map(|fact| fact.detail.as_str())
+        .collect::<Vec<_>>()
+        .join(" | ")
+}
+
+fn with_report_users(fake: &mut Fake, users: Vec<UserCredentials>) {
+    if let Ok(report) = fake.report.as_mut() {
+        report.users = users;
+    }
+}
+
+#[tokio::test]
+async fn a_console_user_without_mfa_fails_and_names_the_user() {
+    let mut fake = healthy();
+    with_report_users(
+        &mut fake,
+        vec![console_user("priya", true), console_user("ops-bot", false)],
+    );
+    let evaluation = evaluated(&fake, rules::CONSOLE_USERS_MFA).await;
+    assert_eq!(evaluation.outcome, Outcome::Failed);
+    assert!(
+        evaluation
+            .facts
+            .iter()
+            .any(|fact| fact.key == "user-ops-bot" && fact.detail.contains("MFA active: no")),
+        "{}",
+        details(&evaluation)
+    );
+    assert!(evaluation.facts.iter().all(|fact| fact.key != "user-priya"));
+
+    // A user without a console password is not in scope, MFA or not.
+    let mut no_password = console_user("ci", false);
+    no_password.password_enabled = false;
+    with_report_users(&mut fake, vec![console_user("priya", true), no_password]);
+    assert_eq!(
+        settled(&fake, rules::CONSOLE_USERS_MFA).await,
+        (Outcome::Passed, CoverageState::Complete, Vec::new())
+    );
+    with_report_users(&mut fake, Vec::new());
+    assert_eq!(
+        outcome(&fake, rules::CONSOLE_USERS_MFA).await,
+        Outcome::Passed
+    );
+}
+
+/// A row the report could not parse leaves the test unproven, but a user already found
+/// without MFA still fails.
+#[tokio::test]
+async fn an_unread_row_leaves_console_mfa_unproven_unless_a_user_already_fails() {
+    let mut fake = healthy();
+    if let Ok(report) = fake.report.as_mut() {
+        report.unread_rows = true;
+    }
+    assert_eq!(
+        settled(&fake, rules::CONSOLE_USERS_MFA).await,
+        (
+            Outcome::InsufficientEvidence,
+            CoverageState::Partial,
+            vec![CoverageReason::SourceUnavailable]
+        )
+    );
+    if let Ok(report) = fake.report.as_mut() {
+        report.users.push(console_user("ops-bot", false));
+    }
+    assert_eq!(
+        settled(&fake, rules::CONSOLE_USERS_MFA).await.0,
+        Outcome::Failed
+    );
+
+    // A denied report is insufficient evidence that names the call.
+    fake.report = Err(CallError::Denied);
+    assert_eq!(
+        settled(&fake, rules::CONSOLE_USERS_MFA).await,
+        (
+            Outcome::InsufficientEvidence,
+            CoverageState::Unknown,
+            vec![CoverageReason::MissingPermission]
+        )
+    );
+    assert!(
+        details(&evaluated(&fake, rules::CONSOLE_USERS_MFA).await)
+            .contains("IAM GetCredentialReport was denied")
+    );
+}
+
+#[tokio::test]
+async fn an_administrator_through_a_group_without_mfa_fails() {
+    let mut fake = healthy();
+    let mut dana = principal("dana", &[], Vec::new());
+    dana.groups = vec!["platform-admins".to_owned()];
+    let mut items = authorization();
+    items.push(Authorization::User(dana));
+    items.push(Authorization::Group(principal(
+        "platform-admins",
+        &[],
+        vec![inline("break-glass", EVERYTHING)],
+    )));
+    fake.authorization = HashMap::from([(None, page(items))]);
+    with_report_users(
+        &mut fake,
+        vec![
+            console_user("priya", true),
+            console_user("arjun", false),
+            console_user("dana", false),
+        ],
+    );
+    let evaluation = evaluated(&fake, rules::ADMIN_USERS_MFA).await;
+    assert_eq!(evaluation.outcome, Outcome::Failed);
+    let dana = evaluation
+        .facts
+        .iter()
+        .find(|fact| fact.key == "user-dana")
+        .unwrap();
+    assert!(
+        dana.detail
+            .contains("inline policy break-glass (group platform-admins)")
+    );
+    assert!(dana.detail.contains("MFA active: no"));
+    // Arjun has no MFA but is no administrator, so he is not in this test.
+    assert!(evaluation.facts.iter().all(|fact| fact.key != "user-arjun"));
+
+    with_report_users(
+        &mut fake,
+        vec![console_user("priya", true), console_user("dana", true)],
+    );
+    assert_eq!(
+        outcome(&fake, rules::ADMIN_USERS_MFA).await,
+        Outcome::Passed
+    );
+
+    // An administrator the report does not list yet is unproven, never a pass.
+    with_report_users(&mut fake, vec![console_user("priya", true)]);
+    assert_eq!(
+        settled(&fake, rules::ADMIN_USERS_MFA).await,
+        (
+            Outcome::InsufficientEvidence,
+            CoverageState::Partial,
+            vec![CoverageReason::SourceUnavailable]
+        )
+    );
+}
+
+/// A user whose policy cannot be read might be an administrator: the test is unproven, and
+/// a denied listing names the call.
+#[tokio::test]
+async fn an_unreadable_policy_leaves_administrator_mfa_unproven() {
+    let mut fake = healthy();
+    let mut items = authorization();
+    items.retain(
+        |item| !matches!(item, Authorization::Policy(policy) if policy.arn == READ_REPORTS),
+    );
+    items.push(Authorization::Policy(ManagedPolicy {
+        arn: READ_REPORTS.to_owned(),
+        name: "read-reports".to_owned(),
+        attachment_count: 1,
+        document: Some("{\"Statement\": [".to_owned()),
+    }));
+    fake.authorization = HashMap::from([(None, page(items))]);
+    let evaluation = evaluated(&fake, rules::ADMIN_USERS_MFA).await;
+    assert_eq!(evaluation.outcome, Outcome::InsufficientEvidence);
+    assert!(details(&evaluation).contains("read-reports could not be read"));
+
+    fake.authorization = HashMap::from([(None, Err(CallError::Throttled))]);
+    for rule in [rules::ADMIN_USERS_MFA, rules::FULL_ADMIN_POLICIES] {
+        assert_eq!(
+            settled(&fake, rule).await,
+            (
+                Outcome::InsufficientEvidence,
+                CoverageState::Unknown,
+                vec![CoverageReason::RateLimit]
+            ),
+            "{}",
+            rule.id
+        );
+        assert!(
+            details(&evaluated(&fake, rule).await)
+                .contains("IAM GetAccountAuthorizationDetails was rate limited")
+        );
+    }
+}
+
+/// The second page of the authorization details is read: an administrator listed only there
+/// still fails.
+#[tokio::test]
+async fn the_authorization_details_are_read_to_the_last_page() {
+    let mut fake = healthy();
+    fake.authorization = HashMap::from([
+        (
+            None,
+            Ok(Page {
+                items: authorization(),
+                next: Some("page-2".to_owned()),
+            }),
+        ),
+        (
+            Some("page-2".to_owned()),
+            page(vec![Authorization::User(principal(
+                "sam",
+                &[ADMINISTRATOR_ACCESS],
+                Vec::new(),
+            ))]),
+        ),
+    ]);
+    with_report_users(
+        &mut fake,
+        vec![console_user("priya", true), console_user("sam", false)],
+    );
+    assert_eq!(
+        outcome(&fake, rules::ADMIN_USERS_MFA).await,
+        Outcome::Failed
+    );
+
+    // A page that fails after the first is a gap, never the end of the listing.
+    fake.authorization
+        .insert(Some("page-2".to_owned()), Err(CallError::Unavailable));
+    assert_eq!(
+        settled(&fake, rules::FULL_ADMIN_POLICIES).await.0,
+        Outcome::InsufficientEvidence
+    );
+}
+
+#[tokio::test]
+async fn a_custom_policy_that_allows_everything_fails_and_names_who_uses_it() {
+    // AWS managed AdministratorAccess is not a custom policy.
+    let fake = healthy();
+    assert_eq!(
+        settled(&fake, rules::FULL_ADMIN_POLICIES).await,
+        (Outcome::Passed, CoverageState::Complete, Vec::new())
+    );
+
+    let mut fake = healthy();
+    let mut items = authorization();
+    items.push(managed(
+        "arn:aws:iam::111122223333:policy/ops-everything",
+        "ops-everything",
+        1,
+        EVERYTHING,
+    ));
+    items.push(Authorization::Role(principal(
+        "ops",
+        &["arn:aws:iam::111122223333:policy/ops-everything"],
+        Vec::new(),
+    )));
+    fake.authorization = HashMap::from([(None, page(items.clone()))]);
+    let evaluation = evaluated(&fake, rules::FULL_ADMIN_POLICIES).await;
+    assert_eq!(evaluation.outcome, Outcome::Failed);
+    let policy = evaluation
+        .facts
+        .iter()
+        .find(|fact| fact.key == "policy-ops-everything")
+        .unwrap();
+    assert!(policy.detail.contains("Statement 1 (Everything)"));
+    assert!(policy.detail.contains("role ops"));
+
+    // The same policy attached to nobody is not in use.
+    items.retain(|item| !matches!(item, Authorization::Role(role) if role.name == "ops"));
+    items.retain(
+        |item| !matches!(item, Authorization::Policy(policy) if policy.name == "ops-everything"),
+    );
+    items.push(managed(
+        "arn:aws:iam::111122223333:policy/ops-everything",
+        "ops-everything",
+        0,
+        EVERYTHING,
+    ));
+    fake.authorization = HashMap::from([(None, page(items.clone()))]);
+    assert_eq!(
+        outcome(&fake, rules::FULL_ADMIN_POLICIES).await,
+        Outcome::Passed
+    );
+
+    // An inline policy of a role that allows everything fails.
+    items.push(Authorization::Role(principal(
+        "legacy",
+        &[],
+        vec![inline("legacy-admin", EVERYTHING)],
+    )));
+    fake.authorization = HashMap::from([(None, page(items.clone()))]);
+    let evaluation = evaluated(&fake, rules::FULL_ADMIN_POLICIES).await;
+    assert_eq!(evaluation.outcome, Outcome::Failed);
+    assert!(
+        evaluation
+            .facts
+            .iter()
+            .any(|fact| fact.key == "inline-role-legacy-legacy-admin")
+    );
+
+    // An inline policy that cannot be parsed leaves the test unproven, never a pass.
+    items.pop();
+    items.push(Authorization::Role(principal(
+        "legacy",
+        &[],
+        vec![inline("legacy-admin", "")],
+    )));
+    fake.authorization = HashMap::from([(None, page(items))]);
+    assert_eq!(
+        settled(&fake, rules::FULL_ADMIN_POLICIES).await,
+        (
+            Outcome::InsufficientEvidence,
+            CoverageState::Partial,
+            vec![CoverageReason::SourceUnavailable]
+        )
     );
 }
 
@@ -863,6 +1258,9 @@ impl Source for Hanging {
     ) -> Answer<Page<StandardStatus>> {
         self.0.enabled_standards(region, token).await
     }
+    async fn authorization_details(&self, token: Option<String>) -> Answer<Page<Authorization>> {
+        self.0.authorization_details(token).await
+    }
 }
 
 /// A credential report that never answers ends with the run's budget: its three tests are
@@ -887,6 +1285,8 @@ async fn a_credential_report_that_never_answers_ends_by_the_run_deadline() {
             rules::ROOT_MFA.id,
             rules::ROOT_ACCESS_KEYS.id,
             rules::PASSWORD_POLICY.id,
+            rules::CONSOLE_USERS_MFA.id,
+            rules::ADMIN_USERS_MFA.id,
         ]
         .contains(&rule.id);
         let expected = if report {
@@ -1287,7 +1687,7 @@ mod lease {
         assert_eq!(count(&pool, "aws_runs", &workspace).await, 1);
         assert_eq!(
             count(&pool, "connector_check_records", &workspace).await,
-            10
+            i64::try_from(crate::aws_connector::rules::ALL.len()).unwrap()
         );
     }
 }
