@@ -376,7 +376,8 @@ test("operator selects retained Prowler evidence by exact control revision, enfo
   const selectedItems = form.locator('[aria-label="Selected items"]');
   await form.getByLabel("Audit period start").fill("2026-01-02");
   await expect(selectedItems.getByText("Observed 1 Jan 2026 · outside period", { exact: true })).toBeVisible();
-  await expect(selectedItems.getByText("Observed 25 Jan 2026 · in period", { exact: true })).toBeVisible();
+  // The tray warns only about a record that needs attention; one inside the period carries no line.
+  await expect(selectedItems.getByText("Observed 25 Jan 2026 · in period", { exact: true })).toHaveCount(0);
   await submit.click();
   await expect(form.getByRole("alert").filter({ hasText: "1 selected record cannot be included." })).toBeVisible();
   const refusedRow = form.locator("[data-refused-row]");
@@ -388,7 +389,8 @@ test("operator selects retained Prowler evidence by exact control revision, enfo
   expect(refusedWrites).toHaveLength(1);
   expect(refusedWrites[0]?.prowlerEvidenceSelections).toHaveLength(2);
   await form.getByLabel("Audit period start").fill(engagement.periodFrom);
-  await expect(selectedItems.getByText("Observed 1 Jan 2026 · in period", { exact: true })).toBeVisible();
+  await expect(selectedItems.getByText("Observed 1 Jan 2026 · outside period", { exact: true })).toHaveCount(0);
+  await expect(refusedRow).toHaveCount(0);
   await expect(submit).toBeEnabled();
 
   // First attempt fails transiently; unrelated panel/source toggles preserve selections & requestId.

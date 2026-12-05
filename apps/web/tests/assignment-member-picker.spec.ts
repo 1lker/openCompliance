@@ -133,7 +133,7 @@ test("offers people by name with their role from the first server page, asks the
   await expect(tester).toHaveValue("Ada Lovelace");
   failing = true;
   await page.keyboard.type("Gr");
-  await expect(page.getByText("People could not be loaded. Type again to retry.")).toBeVisible();
+  await expect(page.getByText("People could not be loaded. Type again to retry.").filter({ visible: true }).first()).toBeVisible();
   failing = false;
   await page.keyboard.type("a");
   await expect(page.getByText("People could not be loaded. Type again to retry.")).toHaveCount(0);
