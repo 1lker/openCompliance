@@ -11,6 +11,7 @@ import { useMemo } from "react";
 import { CheckTimestamp, evidenceHref } from "../WorkspaceOverview";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { type MemberViewer, useMemberPeople } from "../people/useMemberPeople";
+import type { PersonRecord } from "../ui/Person";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { buildTimelineFromHistory } from "./selectors";
 import type { RemediationDisplayStatus, RemediationTask, ScheduleRun } from "./types";
@@ -19,12 +20,10 @@ export function RemediationStatusText({ status }: { status: RemediationDisplaySt
   return <LifecycleText kind="remediation" state={status} />;
 }
 
-/** The member a task names as its owner, drawn as the person display the rest of the product uses. */
-export function RemediationOwner({ memberId, viewer, left = false }: {
-  memberId: string; viewer: MemberViewer; left?: boolean;
-}) {
+/** A person a task names (its owner, or who verified it), drawn as the person display the rest of the product uses. */
+export function RemediationPerson({ person, viewer }: { person: PersonRecord; viewer: MemberViewer }) {
   const people = useMemberPeople(viewer);
-  return <>{people(left ? { id: memberId, displayName: "", active: false } : memberId)}</>;
+  return <>{people(person)}</>;
 }
 
 export function TabularTimestamp({ value }: { value: string }) {
@@ -36,6 +35,7 @@ export function TabularTimestamp({ value }: { value: string }) {
 }
 
 export interface RemediationTimelineProps {
+  viewer: MemberViewer;
   failureCheckId: string;
   failureRunId: string | null;
   observedAt: string;
@@ -46,6 +46,7 @@ export interface RemediationTimelineProps {
 }
 
 export function RemediationTimeline({
+  viewer,
   failureCheckId,
   failureRunId,
   observedAt,
@@ -54,6 +55,7 @@ export function RemediationTimeline({
   failureDetail,
   headingId = "remediation-timeline-heading",
 }: RemediationTimelineProps) {
+  const people = useMemberPeople(viewer);
   const entries = useMemo(
     () => buildTimelineFromHistory(failureCheckId, failureRunId, observedAt, task, failureDetail),
     [failureCheckId, failureDetail, failureRunId, observedAt, task],
@@ -146,15 +148,17 @@ export function RemediationTimeline({
 
                   {entry.kind === "assigned" && (
                     <HStack gap={2} wrap="wrap" vAlign="center">
-                      {entry.actorId && (
-                        <Text type="supporting" color="secondary">
-                          By <Code className="remediation-code-wrap">{entry.actorId}</Code>
-                        </Text>
+                      {entry.actor && (
+                        <HStack as="span" gap={1.5} wrap="wrap" vAlign="center">
+                          <Text type="supporting" color="secondary">By</Text>
+                          {people(entry.actor)}
+                        </HStack>
                       )}
-                      {entry.ownerId && (
-                        <Text type="supporting" color="secondary">
-                          Owner <Code className="remediation-code-wrap">{entry.ownerId}</Code>
-                        </Text>
+                      {entry.owner && (
+                        <HStack as="span" gap={1.5} wrap="wrap" vAlign="center">
+                          <Text type="supporting" color="secondary">Owner</Text>
+                          {people(entry.owner)}
+                        </HStack>
                       )}
                       {entry.taskId && (
                         <Text type="supporting" color="secondary">
@@ -167,10 +171,10 @@ export function RemediationTimeline({
                   {entry.kind === "verified" && (
                     <VStack gap={1}>
                       <HStack gap={2} wrap="wrap" vAlign="center">
-                        {entry.actorId && (
+                        {entry.actor && (
                           <>
                             <Text type="supporting" color="secondary">Verified by</Text>
-                            <Code className="remediation-code-wrap">{entry.actorId}</Code>
+                            {people(entry.actor)}
                           </>
                         )}
                         {entry.proofRunId && (

@@ -8,6 +8,15 @@ export function isPersonOf(value: unknown, memberId: string | null): value is Pe
   return id === memberId && typeof displayName === "string" && (active === undefined || typeof active === "boolean");
 }
 
+/**
+ * The person a response sends next to a member ID that may be absent: null when there is no member
+ * and no person, undefined when the person is not that member.
+ */
+export function optionalPersonOf(person: unknown, memberId: string | null | undefined): PersonRecord | null | undefined {
+  if (memberId == null) return person == null ? null : undefined;
+  return isPersonOf(person, memberId) ? person : undefined;
+}
+
 /** The person a response names next to `memberId`; null when it sent none, undefined when it is not that member. */
 export function personOf(value: unknown, memberId: string | null): PersonRecord | null | undefined {
   if (value === undefined || value === null) return null;
