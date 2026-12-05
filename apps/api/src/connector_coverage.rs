@@ -19,7 +19,7 @@ use crate::{
     control_register::starter_controls::library::Library,
     framework_packs::Origin,
     test_catalog::{
-        CatalogRule, requirement_names,
+        CatalogRule, LibraryRule, requirement_names,
         view::{IntendedControl, StarterControl},
     },
 };

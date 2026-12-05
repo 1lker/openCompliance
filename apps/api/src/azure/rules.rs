@@ -10,12 +10,10 @@ use super::{
     collect::{Snapshot, resource_name},
     source::{Listing, SourceError},
 };
-use crate::{
-    connector_contract::{
-        CheckResult, Collection, CollectionRun, Coverage, CoverageReason, Observation, Outcome,
-        Provider, RuleIdentity, Target,
-    },
-    test_catalog::{CatalogRule, RuleVersion},
+use crate::connector_contract::{
+    CheckResult, Collection, CollectionRun, Coverage, CoverageReason, Observation, Outcome,
+    Provider, RuleIdentity, Target,
+    catalog::{CatalogRule, RuleVersion},
 };
 
 const COLLECTOR_VERSION: &str = "azure-resource-manager-collector@1";

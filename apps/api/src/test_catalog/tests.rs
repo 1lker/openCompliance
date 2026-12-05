@@ -13,7 +13,8 @@ use tower::ServiceExt;
 use url::Url;
 
 use super::{
-    CatalogProblem, RuleVersion, SHIPPED, ensure_shipped_valid, ensure_valid, validate,
+    CatalogProblem, LibraryRule, RuleVersion, SHIPPED, ensure_shipped_valid, ensure_valid,
+    validate,
     view::{self, Sources, Viewer},
 };
 use crate::{

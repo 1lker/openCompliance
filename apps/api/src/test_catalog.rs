@@ -8,12 +8,10 @@
 
 use std::{collections::HashSet, fmt, io};
 
-use serde::Serialize;
-use utoipa::ToSchema;
-
+pub(crate) use crate::connector_contract::catalog::{CatalogRule, RuleVersion};
 use crate::{
     azure::rules as azure,
-    connector_contract::{Provider, RuleIdentity, github, google},
+    connector_contract::{github, google},
     control_register::starter_controls::library::{self, Library, LibraryEntry},
     framework_packs::catalogue,
     google_cloud::rules as gcp,
@@ -26,18 +24,6 @@ pub(crate) mod view;
 #[cfg(test)]
 pub(crate) mod tests;
 
-/// What one version of a rule checks and how its outcomes are decided.
-#[derive(Clone, Copy, Debug, Serialize, ToSchema)]
-#[serde(rename_all = "camelCase")]
-#[schema(as = TestRuleVersion)]
-pub(crate) struct RuleVersion {
-    pub(crate) version: &'static str,
-    pub(crate) checks: &'static str,
-    pub(crate) passes_when: &'static str,
-    pub(crate) fails_when: &'static str,
-    pub(crate) insufficient_when: &'static str,
-}
-
 /// A framework requirement the rule can provide evidence for, as a starter library entry
 /// that names the rule maps it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -45,16 +31,6 @@ pub(crate) struct RequirementRef<'a> {
     pub(crate) framework: &'a str,
     pub(crate) edition: &'a str,
     pub(crate) identifier: &'a str,
-}
-
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct CatalogRule {
-    pub(crate) rule: RuleIdentity,
-    pub(crate) resource_scope: &'static str,
-    pub(crate) how_to_fix: &'static str,
-    /// Newest first. The first entry is the version this release runs; earlier
-    /// entries stay so results recorded under them keep their conditions.
-    pub(crate) versions: &'static [RuleVersion],
 }
 
 pub(crate) const SHIPPED: &[CatalogRule] = &[
@@ -466,30 +442,26 @@ pub(crate) fn rule_of(identifier: &str) -> Option<&'static CatalogRule> {
     find_version(SHIPPED, identifier)
 }
 
-impl CatalogRule {
-    fn provider(&self) -> Provider {
-        self.rule.provider
-    }
-
-    fn knows_version(&self, version: &str) -> bool {
-        self.versions.iter().any(|known| known.version == version)
-    }
-
+/// What the starter library says about a catalog rule.
+pub(crate) trait LibraryRule {
     /// Starter library entries whose automated rule is a version of this rule: the controls
     /// the rule is meant to evidence once they are adopted.
-    pub(crate) fn starter_entries<'a>(
-        &self,
-        library: &'a Library,
-    ) -> impl Iterator<Item = &'a LibraryEntry> {
+    fn starter_entries<'a>(&self, library: &'a Library) -> impl Iterator<Item = &'a LibraryEntry>;
+
+    /// The requirements the rule can support: the union of the codes of the starter library
+    /// entries that name it, in the library's order.
+    fn requirements<'a>(&self, library: &'a Library) -> Vec<RequirementRef<'a>>;
+}
+
+impl LibraryRule for CatalogRule {
+    fn starter_entries<'a>(&self, library: &'a Library) -> impl Iterator<Item = &'a LibraryEntry> {
         library
             .entries
             .iter()
             .filter(|entry| entry.named_rules().any(|named| self.knows_version(named)))
     }
 
-    /// The requirements the rule can support: the union of the codes of the starter library
-    /// entries that name it, in the library's order.
-    pub(crate) fn requirements<'a>(&self, library: &'a Library) -> Vec<RequirementRef<'a>> {
+    fn requirements<'a>(&self, library: &'a Library) -> Vec<RequirementRef<'a>> {
         let mut union = Vec::new();
         for requirement in self.starter_entries(library).flat_map(entry_requirements) {
             if !union.contains(&requirement) {
@@ -497,11 +469,5 @@ impl CatalogRule {
             }
         }
         union
-    }
-
-    /// Whether the rule's state comes from the per-run record of its schedule rather
-    /// than from single captures: each GitHub capture is one pull request.
-    fn scheduled(&self) -> bool {
-        self.rule.id == github::RULE.id
     }
 }

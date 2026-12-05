@@ -3,9 +3,9 @@
 //! every threshold is a constant of [`super`] with its source.
 
 use super::rules::Rule;
-use crate::{
-    connector_contract::{Provider, RuleIdentity},
-    test_catalog::{CatalogRule, RuleVersion},
+use crate::connector_contract::{
+    Provider, RuleIdentity,
+    catalog::{CatalogRule, RuleVersion},
 };
 
 macro_rules! rule {

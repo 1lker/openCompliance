@@ -7,7 +7,7 @@ use serde::Serialize;
 use sqlx::{FromRow, PgConnection};
 use utoipa::ToSchema;
 
-use super::{CatalogRule, RuleVersion, find, requirement_names};
+use super::{CatalogRule, LibraryRule, RuleVersion, find, requirement_names};
 use crate::{
     access::Member,
     audit_engagement::team_open,
