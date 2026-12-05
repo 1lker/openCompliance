@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { scanAccessibility } from "./support/accessibility";
-import { control, evidenceItems, mockEvidenceItems, offeredChange, openControl, type Write } from "./support/evidenceItems";
+import { control, evidenceItems, itemHistory, mockEvidenceItems, offeredChange, openControl, type Write } from "./support/evidenceItems";
+import { person } from "./support/people";
 
 test("an adopted control lists each evidence item with its type, cadence, providing role and state", async ({ page }) => {
   await mockEvidenceItems(page);
@@ -389,23 +390,24 @@ test("the revisions in an item's history start at the left edge of the drawer's 
 
 test("a person and a date that wrap at 360 px stay closer to each other than to the line next to them", async ({ page }) => {
   test.skip((page.viewportSize()?.width ?? 0) > 400, "The two parts share a line above 360 px");
-  await mockEvidenceItems(page);
+  const reviser = person("alexandra-montgomery", "Alexandra Montgomery-Okafor");
+  await mockEvidenceItems(page, [], { revisions: itemHistory.map((revision) => ({ ...revision, revisedBy: reviser })) });
   const section = await openControl(page);
   const name = evidenceItems[4].name;
   const row = section.getByRole("listitem").filter({ hasText: name });
   const gap = async (above: Locator, below: Locator) => (await below.boundingBox())!.y - (await above.boundingBox())!.y - (await above.boundingBox())!.height;
 
   const reason = row.getByText(/^Reason:/);
-  const person = row.getByText("Daniel Okafor", { exact: true });
+  const listedPerson = row.getByText("Daniel Okafor", { exact: true });
   const marked = row.getByText(/^Marked not applicable/);
   await marked.scrollIntoViewIfNeeded();
-  expect((await marked.boundingBox())!.y).toBeGreaterThan((await person.boundingBox())!.y);
-  expect(await gap(person, marked)).toBeLessThan(await gap(reason, person));
+  expect((await marked.boundingBox())!.y).toBeGreaterThan((await listedPerson.boundingBox())!.y);
+  expect(await gap(listedPerson, marked)).toBeLessThan(await gap(reason, listedPerson));
 
   await row.getByRole("button", { name: `More actions for ${name}` }).click();
   await page.getByRole("menuitem", { name: "View history" }).click();
   const entry = page.getByRole("dialog", { name: "Item history" }).getByRole("listitem").first();
-  const revisionPerson = entry.getByText("Daniel Okafor", { exact: true });
+  const revisionPerson = entry.getByText(reviser.displayName, { exact: true });
   const revisionDate = entry.getByText(/Revision 2$/);
   await expect(revisionDate).toBeVisible();
   expect((await revisionDate.boundingBox())!.y).toBeGreaterThan((await revisionPerson.boundingBox())!.y);
