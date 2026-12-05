@@ -32,6 +32,7 @@ export function LibraryItemsDrawer({ isOpen, changes, busy, error, onApply, onCl
       onSubmit={() => onApply(chosen)}
       submitLabel={changes.every((change) => change.change === "added") ? "Add chosen items" : "Apply chosen items"}
       isSubmitting={busy}
+      isDirty={skipped.length > 0}
       error={error}
       disabledReason={chosen.length ? undefined : "Choose at least one item."}
     >

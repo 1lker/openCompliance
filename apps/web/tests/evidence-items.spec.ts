@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { scanAccessibility } from "./support/accessibility";
+import { expectChangedAsksFirst, expectUntouchedClosesAtOnce } from "./support/discard";
 import { control, evidenceItems, itemHistory, mockEvidenceItems, offeredChange, openControl, type Write } from "./support/evidenceItems";
 import { person } from "./support/people";
 
@@ -197,6 +198,27 @@ test("the items chosen in the starter library drawer survive a refetch while it 
   await drawer.getByRole("button", { name: "Add chosen items" }).click();
   await expect(drawer).toHaveCount(0);
   expect(writes[0]?.body.libraryItemIds).toEqual([schedule.libraryItemId, exceptions.libraryItemId]);
+});
+
+test("the starter library drawer asks before it drops an unticked item, and closes at once when nothing changed", async ({ page }) => {
+  const offer = (id: string, name: string) => ({ ...offeredChange, libraryItemId: `access-review/${id}`, shipped: { ...offeredChange.shipped, name } });
+  const schedule = offer("review-schedule", "Review schedule naming each in-scope system");
+  const owners = offer("review-owners", "Named owner for each in-scope system");
+  await mockEvidenceItems(page, [], { offered: [[schedule, owners]] });
+  const section = await openControl(page);
+  const open = async () => {
+    await section.getByRole("button", { name: "Review items" }).click();
+    const drawer = page.getByRole("dialog", { name: "Starter library items" });
+    await expect(drawer.getByRole("checkbox", { name: owners.shipped.name })).toBeChecked();
+    return drawer;
+  };
+  await expectUntouchedClosesAtOnce(page, open);
+  await expectChangedAsksFirst(
+    page,
+    open,
+    (drawer) => drawer.getByRole("checkbox", { name: owners.shipped.name }).uncheck(),
+    (drawer) => expect(drawer.getByRole("checkbox", { name: owners.shipped.name })).not.toBeChecked(),
+  );
 });
 
 test("the same item submitted again keeps its request ID, and a changed item gets a new one", async ({ page }) => {
