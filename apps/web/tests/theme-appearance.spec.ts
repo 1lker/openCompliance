@@ -759,9 +759,22 @@ test("restores legacy appearance key, ignores malformed fields, syncs storage ev
 test("keeps Appearance popover strictly within short viewports and keeps Amber keyboard-visible across all triggers", async ({ page, browserName }) => {
   test.setTimeout(90_000);
   let activeAccess: WorkspaceAccess | null = null;
+  // The public view: no session, and the recorded checks readable without one.
+  let publicView = false;
   await page.route("**/api/**", async (route) => {
     const pathname = new URL(route.request().url()).pathname;
     if (pathname === "/api/authentication") return route.fulfill({ json: { oidc: false } });
+    if (!activeAccess && publicView) {
+      if (pathname === "/api/check-summaries") {
+        return route.fulfill({
+          json: {
+            checks: sampleChecks.map(({ id, title, repository, checkedAt: ts, status }) => ({ id, title, repository, checkedAt: ts, status })),
+            nextCursor: null,
+          },
+        });
+      }
+      return route.fulfill({ status: 404, json: { error: "not_found" } });
+    }
     if (!activeAccess) {
       return route.fulfill({ status: 401, json: { error: "sign_in_required" } });
     }
@@ -892,11 +905,14 @@ test("keeps Appearance popover strictly within short viewports and keeps Amber k
       "360x560 sign-in",
     );
 
-    await page.goto("/?view=evidence");
+    publicView = true;
+    await page.goto("/evidence");
+    await expect(page.getByRole("heading", { name: "Evidence", exact: true, level: 1 })).toBeVisible();
     await verifyTriggerOnShortViewport(
       page.getByRole("button", { name: "Appearance", exact: true }),
       "360x560 public topnav",
     );
+    publicView = false;
 
     activeAccess = operatorAccess;
     await page.goto("/");
@@ -939,7 +955,7 @@ test("keeps Appearance popover strictly within short viewports and keeps Amber k
     );
     await page.keyboard.press("Escape");
 
-    // 3. 320x568 with 200% text size on sign-in, public Evidence, & mobile drawer
+    // 3. 320x568 with 200% text size on sign-in, public TopNav, & mobile drawer
     await page.setViewportSize({ width: 320, height: 568 });
     activeAccess = null;
     await page.goto("/");
@@ -949,13 +965,16 @@ test("keeps Appearance popover strictly within short viewports and keeps Amber k
       "320x568 200% sign-in",
     );
 
-    await page.goto("/?view=evidence");
+    publicView = true;
+    await page.goto("/evidence");
+    await expect(page.getByRole("heading", { name: "Evidence", exact: true, level: 1 })).toBeVisible();
     await page.addStyleTag({ content: "html { font-size: 200% !important; }" });
     await expectNoHorizontalOverflow(page);
     await verifyTriggerOnShortViewport(
       page.getByRole("button", { name: "Appearance", exact: true }),
-      "320x568 200% evidence",
+      "320x568 200% public topnav",
     );
+    publicView = false;
 
     activeAccess = operatorAccess;
     await page.goto("/");

@@ -115,13 +115,19 @@ test.describe("Mocked shell & role-scoped navigation", () => {
   test.skip(Boolean(project), "Run without Compose project for mocked shell verification.");
 
   test("public TopNav shows only Overview and Evidence while protected sign-in supports engagements and findings", async ({ page }) => {
+    // The public view has no session and reads the recorded checks without one; every protected view asks for a sign-in.
+    let publicView = true;
     await page.route("**/api/overview", (route) => route.fulfill({ status: 401, json: { error: "sign_in_required" } }));
-    await routeChecks(page, (route) => route.fulfill({ status: 401, json: { error: "sign_in_required" } }));
-    await page.route("**/api/session", (route) => route.fulfill({ status: 401, json: { error: "sign_in_required" } }));
+    await routeChecks(page, (route) => publicView
+      ? route.fulfill({ json: { checks: [sampleCheck] } })
+      : route.fulfill({ status: 401, json: { error: "sign_in_required" } }));
+    await page.route("**/api/session", (route) => publicView
+      ? route.fulfill({ status: 404, json: { error: "not_found" } })
+      : route.fulfill({ status: 401, json: { error: "sign_in_required" } }));
     await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
 
-    await page.goto("/");
-    await expect(page.getByRole("heading", { name: "Sign in to Open Compliance", exact: true })).toBeVisible();
+    await page.goto("/evidence");
+    await expect(page.getByRole("heading", { name: "Evidence", exact: true, level: 1 })).toBeVisible();
     const topNav = page.getByRole("navigation").first();
     for (const label of ["Overview", "Evidence"]) {
       await expect(topNav.getByRole("link", { name: label, exact: true })).toBeVisible();
@@ -132,6 +138,7 @@ test.describe("Mocked shell & role-scoped navigation", () => {
     await expectZeroAxeViolations(page);
     await expectNoHorizontalOverflow(page);
 
+    publicView = false;
     await page.goto("/?view=engagements");
     await expect(page.getByRole("heading", { name: "Sign in to view audit engagements", exact: true })).toBeVisible();
     await expectZeroAxeViolations(page);
