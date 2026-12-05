@@ -56,6 +56,7 @@ const operatorViews: ViewCase[] = [
   { name: "External findings", path: viewPaths.findings, primary: "New finding", described: true },
   { name: "External findings, as a tester", path: viewPaths.findings, title: "External findings", described: true, mock: signedInAsTester },
   { name: "Members", path: viewPaths.members, primary: "Add member", described: true },
+  { name: "API tokens", path: viewPaths["api-tokens"], primary: "Create API token", described: true },
   {
     name: "Frameworks", path: viewPaths.frameworks, primary: "Add starter controls",
     actions: ["Import custom pack", "Add starter controls"], described: true,

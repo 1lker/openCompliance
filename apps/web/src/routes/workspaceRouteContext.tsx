@@ -25,6 +25,7 @@ export function useWorkspaceRoute(): WorkspaceRouteSession {
  */
 export type ShellActions = {
   memberAddRequest: number;
+  apiTokenCreateRequest: number;
   controlCreateRequest: number;
   /**
    * An engagement create press the screen has not handled yet. It waits for the screen, so a press

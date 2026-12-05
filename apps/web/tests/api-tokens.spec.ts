@@ -1,0 +1,134 @@
+import { expect, test, type Page } from "@playwright/test";
+import type { WorkspaceAccess } from "../src/api";
+import type { components } from "../src/generated/schema";
+import { scanAccessibility } from "./support/accessibility";
+import { notifications } from "./support/toast";
+
+type Row = components["schemas"]["ApiTokenRow"];
+type Create = components["schemas"]["CreateApiToken"];
+const tokensPath = /\/api\/api-tokens(?:\?|$)/;
+const operator = { workspaceId: "tokens-fixture", memberId: "owner", role: "operator" } satisfies WorkspaceAccess;
+const olivia = { id: "owner", displayName: "Olivia Operator", active: true };
+const expiry = { defaultExpiresOn: "2027-01-05", earliestExpiresOn: "2026-12-07", latestExpiresOn: "2027-12-07" };
+const nightly: Row = {
+  id: "7", name: "Nightly export", scopes: ["read_status"], hint: "oct_1a2b3c4d5e6f7081", state: "active",
+  createdBy: olivia, createdAt: "2026-12-01T09:00:00Z", expiresAt: "2027-01-01T00:00:00Z",
+  lastUsedAt: "2026-12-05T08:30:00Z", revokedAt: null, revokedBy: null,
+};
+const value = `oct_9f8e7d6c5b4a3921_${"c".repeat(64)}`;
+const requestId = expect.stringMatching(/^[a-z0-9_-]{1,64}$/);
+
+async function mockSession(page: Page) {
+  await page.route("**/api/session", (route) => route.fulfill({ json: operator }));
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+}
+
+async function mockRegister(page: Page, rows: Row[], writes: Array<{ path: string; body: unknown }>,
+  refuse?: { status: number; error: string }) {
+  let tokens = [...rows];
+  await page.route(tokensPath, (route) => {
+    if (route.request().method() === "POST") {
+      const body: Create = route.request().postDataJSON();
+      writes.push({ path: "/api/api-tokens", body });
+      if (refuse) return route.fulfill({ status: refuse.status, json: { error: refuse.error } });
+      const token: Row = {
+        ...nightly, id: "8", name: body.name, scopes: body.scopes, hint: value.slice(0, 20),
+        createdAt: "2026-12-06T10:00:00Z", expiresAt: `${body.expiresOn}T00:00:00Z`, lastUsedAt: null,
+      };
+      tokens = [token, ...tokens];
+      return route.fulfill({ json: { access: operator, token, value } });
+    }
+    return route.fulfill({ json: { access: operator, tokens, nextAfter: null, expiry, requestsPerMinute: 60 } });
+  });
+  await page.route(/\/api\/api-tokens\/\d+\/revoke$/, (route) => {
+    const id = new URL(route.request().url()).pathname.split("/")[3];
+    writes.push({ path: `/api/api-tokens/${id}/revoke`, body: null });
+    const token: Row = { ...tokens.find((row) => row.id === id)!, state: "revoked", revokedAt: "2026-12-06T11:00:00Z", revokedBy: olivia };
+    tokens = tokens.map((row) => row.id === id ? token : row);
+    return route.fulfill({ json: { access: operator, token } });
+  });
+}
+
+test("administrators create an API token and see its value once", { tag: "@matrix" }, async ({ page }) => {
+  await mockSession(page);
+  const writes: Array<{ path: string; body: unknown }> = [];
+  await mockRegister(page, [], writes);
+  await page.goto("/?view=api-tokens");
+  await expect(page.getByRole("heading", { name: "API tokens", exact: true, level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "No API tokens yet" })).toBeVisible();
+  const scan = await scanAccessibility(page, (axe) =>
+    axe.include("#astryx-app-shell-main").withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]));
+  expect(scan.violations).toEqual([]);
+
+  const createButton = page.getByRole("button", { name: "Create API token", exact: true });
+  await createButton.click();
+  const drawer = page.getByRole("dialog", { name: "Create API token", exact: true });
+  await expect(drawer.getByRole("checkbox", { name: /Read status/ })).toBeChecked();
+  await drawer.getByRole("button", { name: "Create API token" }).click();
+  await expect(drawer.getByRole("textbox", { name: /Name/ })).toHaveAttribute("aria-invalid", "true");
+  await expect(drawer.getByRole("textbox", { name: /Name/ })).toBeFocused();
+  expect(writes).toHaveLength(0);
+
+  await drawer.getByRole("textbox", { name: /Name/ }).fill("Status dashboard");
+  await drawer.getByRole("button", { name: "Create API token" }).click();
+  const valueDialog = page.getByRole("alertdialog", { name: "API token Status dashboard" });
+  await expect(valueDialog.getByText(value)).toBeVisible();
+  await expect(valueDialog.getByRole("button", { name: "Copy API token" })).toBeFocused();
+  await expect(valueDialog.getByRole("button", { name: "Done" })).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await expect(valueDialog).toBeVisible();
+  expect(writes[0]).toEqual({ path: "/api/api-tokens", body: {
+    name: "Status dashboard", scopes: ["read_status"], expiresOn: expiry.defaultExpiresOn, requestId,
+  } });
+  await expect(notifications(page)).not.toContainText(value.slice(20));
+
+  await valueDialog.getByRole("checkbox", { name: "I stored this API token" }).check();
+  await valueDialog.getByRole("button", { name: "Done" }).click();
+  await expect(valueDialog).toBeHidden();
+  await expect(createButton).toBeFocused();
+  const table = page.getByRole("table", { name: "API tokens" });
+  await expect(table.getByText("Status dashboard")).toBeVisible();
+  await expect(table.getByText(`${value.slice(0, 20)}…`)).toBeVisible();
+  // The value is gone with the dialog: no later view shows it.
+  await expect(page.locator("body")).not.toContainText(value.slice(21));
+});
+
+test("administrators revoke an API token from its menu", async ({ page }) => {
+  await mockSession(page);
+  const writes: Array<{ path: string; body: unknown }> = [];
+  await mockRegister(page, [nightly], writes);
+  await page.goto("/?view=api-tokens");
+  const table = page.getByRole("table", { name: "API tokens" });
+  await expect(table.getByText("Nightly export")).toBeVisible();
+
+  await page.getByRole("button", { name: "Actions for Nightly export" }).click();
+  await page.getByRole("menuitem", { name: "Revoke" }).click();
+  const confirm = page.getByRole("alertdialog", { name: "Revoke API token Nightly export?" });
+  await expect(confirm).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(confirm).toBeHidden();
+  expect(writes).toHaveLength(0);
+
+  await page.getByRole("button", { name: "Actions for Nightly export" }).click();
+  await page.getByRole("menuitem", { name: "Revoke" }).click();
+  await confirm.getByRole("button", { name: "Revoke API token" }).click();
+  await expect(confirm).toBeHidden();
+  expect(writes).toEqual([{ path: "/api/api-tokens/7/revoke", body: null }]);
+  await expect(notifications(page)).toContainText("API token revoked");
+  await expect(table.getByRole("row").filter({ hasText: "Nightly export" }).getByText("Revoked", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Actions for Nightly export" })).toHaveCount(0);
+});
+
+test("an expiry later than the server allows is refused under the field and keeps the input", async ({ page }) => {
+  await mockSession(page);
+  const writes: Array<{ path: string; body: unknown }> = [];
+  await mockRegister(page, [nightly], writes, { status: 422, error: "expiry_too_late" });
+  await page.goto("/?view=api-tokens");
+  await page.getByRole("button", { name: "Create API token", exact: true }).click();
+  const drawer = page.getByRole("dialog", { name: "Create API token", exact: true });
+  await drawer.getByRole("textbox", { name: /Name/ }).fill("Quarterly report");
+  await drawer.getByRole("button", { name: "Create API token" }).click();
+  await expect(drawer.getByText("Choose a date no later than this server allows.")).toBeVisible();
+  await expect(drawer.getByRole("textbox", { name: /Name/ })).toHaveValue("Quarterly report");
+  expect(writes).toHaveLength(1);
+});

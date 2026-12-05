@@ -22,6 +22,7 @@ import {
   reviewerEventKinds,
   statementExported,
   type ActivityEvent,
+  type ApiTokenRefusal,
   type GoogleRosterDecisionRecord,
 } from "./transport";
 import { useMemberPeople } from "../people/useMemberPeople";
@@ -36,6 +37,10 @@ const labels = new Map([
   ...vendorReadEventLabels,
   ["access_issued", "Access granted"],
   ["access_revoked", "Access revoked"],
+  ["api_token_created", "API token created"],
+  ["api_token_revoked", "API token revoked"],
+  ["api_token_refused", "API token refused"],
+  ["api_token_status_read", "Status read with an API token"],
   ["aws_schedule_configured", "AWS schedule updated"],
   ["azure_schedule_configured", "Azure schedule updated"],
   ["entra_schedule_configured", "Microsoft Entra ID schedule updated"],
@@ -135,6 +140,12 @@ const rosterDecisionLabels: Record<GoogleRosterDecisionRecord, string> = {
   returned: "Returned to the roster",
 };
 
+const apiTokenRefusalLabels: Record<ApiTokenRefusal, string> = {
+  expired: "The token had expired",
+  revoked: "The token had been revoked",
+  out_of_scope: "The route is outside the token's scopes",
+};
+
 /** A line of recorded text, on its own line so a long name or reason wraps. */
 function ActivityText({ label, value }: { label: string; value: string }) {
   return <Text type="supporting">{label}: <bdi>{value}</bdi></Text>;
@@ -170,6 +181,8 @@ function namedTargets(event: ActivityEvent) {
     named.push({ label: "Document", value: withNumber(event.documentTitle, "version", event.documentVersion) });
   }
   if (event.statementTitle !== null) named.push({ label: "Statement", value: event.statementTitle });
+  if (event.apiTokenName !== null) named.push({ label: "API token", value: event.apiTokenName });
+  if (event.apiTokenRefusal !== null) named.push({ label: "Reason", value: apiTokenRefusalLabels[event.apiTokenRefusal] });
   return named;
 }
 
