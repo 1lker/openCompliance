@@ -140,7 +140,7 @@ for (const { form, role, field, open } of forms) {
       await routeWorkspace(page);
       let failing = false;
       const people: Partial<Record<Role, Person[]>> = { [role]: [] };
-      await routeMembers(page, people, (_role, prefix) => (failing && prefix !== operator.memberId ? { status: 500 } : undefined));
+      await routeMembers(page, people, (asked, prefix) => (failing && asked === role && prefix !== operator.memberId ? { status: 500 } : undefined));
       await open(page);
       const input = page.getByRole("combobox", { name: new RegExp(`^${field}`) });
       await input.click();

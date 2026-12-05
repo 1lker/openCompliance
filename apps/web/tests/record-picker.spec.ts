@@ -254,8 +254,8 @@ test("the picker and the tray pass the accessibility scan as named regions", asy
   await expect(drawer.getByRole("region", { name: "Choose checks", exact: true })).toBeVisible();
   await expect(drawer.getByRole("region", { name: "Selected items", exact: true })).toBeVisible();
   const results = await scanAccessibility(page, (axe) => axe
-    .include('[role="dialog"] section[aria-label="Choose checks"]')
-    .include('[role="dialog"] section[aria-label="Selected items"]')
+    .include('dialog section[aria-label="Choose checks"]')
+    .include('dialog section[aria-label="Selected items"]')
     .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22a", "wcag22aa", "best-practice"]));
   expect(results.violations.map(({ id, nodes }) => ({ id, targets: nodes.map(({ target }) => target) }))).toEqual([]);
 });
@@ -302,7 +302,7 @@ test("Retry after a failed Load more reads that page again and keeps the rows al
   await more.click();
   const failure = drawer.getByRole("alert").filter({ hasText: "Could not load additional checks." });
   await expect(failure).toBeVisible();
-  await failure.getByRole("button", { name: "Retry" }).click();
+  await drawer.getByRole("button", { name: "Retry", exact: true }).click();
   await expect(rows(drawer)).toHaveCount(MOCK_PAGE_SIZE * 4);
   expect(reads.at(-1)?.searchParams.get("afterId")).toBe(cursor);
   expect(reads.filter((read) => !read.searchParams.has("afterId"))).toHaveLength(1);

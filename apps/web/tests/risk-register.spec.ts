@@ -381,12 +381,14 @@ test("prefills existing choices, explicitly reloads a stale risk and pages its p
   const save = form.getByRole("button", { name: "Save reassessment" });
   const field = form.getByRole("textbox", { name: /^Title/ });
   await expect(field).toHaveValue(revisionTwo.title);
-  await expect(chosenPerson(form, "Risk owner")).toHaveText(revisionTwo.ownerMemberId);
+  // The risk names no owner and the member read does not return them: "Unknown member", never the member ID.
+  await expect(chosenPerson(form, "Risk owner")).toHaveText("Unknown member");
   await expect(form.getByRole("list", { name: "Selected scope entries" })).toContainText(internalEntry.name);
   await expect(form.getByRole("combobox", { name: /^Likelihood/ })).toContainText("High");
   await expect(form.getByRole("combobox", { name: /^Impact/ })).toContainText("Medium");
   await expect(form.getByRole("textbox", { name: /^Treatment rationale/ })).toHaveValue("Exercise the backup path.");
-  expect(memberReads).toBe(0);
+  // One read looks the prefilled owner up by name; no page of members is read until the field opens.
+  expect(memberReads).toBe(1);
   expect(catalogReads).toBe(0);
   await field.fill("Discard this stale draft");
   await save.click();
