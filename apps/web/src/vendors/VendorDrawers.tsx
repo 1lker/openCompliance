@@ -7,7 +7,7 @@ import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
-import { AssignmentMemberSelector } from "../assignment-members/AssignmentMemberSelector";
+import { PersonPicker } from "../ui/pickers/PersonPicker";
 import { createRequestId } from "../audit-engagements/helpers";
 import { DocumentPinDrawer, type DocumentVersionChoice } from "../controls/DocumentPinDrawer";
 import { listRisks, type Risk } from "../risk-register/transport";
@@ -180,7 +180,7 @@ export function VendorFormDrawer({ access, vendor, onClose, onSaved, onAccessCha
       busy={write.busy} error={write.error} missing={missing} onClose={onClose} onSubmit={submit}>
       <TextInput label="Name" value={fields.name} onChange={set("name")} isDisabled={write.busy} />
       <TextArea label="Service provided" value={fields.service} onChange={set("service")} rows={3} maxLength={2000} isDisabled={write.busy} />
-      <AssignmentMemberSelector access={access} role="operator" label="Owner" value={fields.ownerMemberId}
+      <PersonPicker access={access} role="operator" label="Owner" value={fields.ownerMemberId}
         onChange={set("ownerMemberId")} onAuthFailure={onAccessChange} isDisabled={write.busy} width="100%" />
       <Selector label="Data shared" value={fields.dataShared} options={options(dataSharedLabels)}
         onChange={(value) => { if (value) set("dataShared")(value as DataShared); }} isDisabled={write.busy} />

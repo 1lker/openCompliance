@@ -1,7 +1,6 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
-import { Selector } from "@astryxdesign/core/Selector";
 import { Spinner } from "@astryxdesign/core/Spinner";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
@@ -10,6 +9,7 @@ import type { WorkspaceAccess } from "../api";
 import { validateDraft } from "../members/validation";
 import { memberInSentence, memberLabel, memberOptionDescription } from "../people/personRecord";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
+import { PersonPicker, type PickerPerson } from "../ui/pickers/PersonPicker";
 import { createRequestId } from "./helpers";
 import type { EngagementReviewer, InvitedPerson } from "./types";
 import { useReviewerDirectory } from "./useReviewerDirectory";
@@ -61,11 +61,11 @@ export default function InviteReviewerDrawer({ access, isOpen, team, busy, error
   const onTeam = useMemo(() => new Set(team.filter((reviewer) => reviewer.removedAt === null).map((reviewer) => reviewer.memberId)), [team]);
   const method = directory.status === "ready" ? directory.signInMethod : undefined;
   const options = directory.status === "ready"
-    ? directory.reviewers.filter((member) => member.deactivatedAt === null).map((member) => ({
-      value: member.memberId,
-      label: memberLabel(member),
-      description: memberOptionDescription(member, onTeam.has(member.memberId) ? "Already on the audit team" : member.contactEmail),
-      isDisabled: onTeam.has(member.memberId),
+    ? directory.reviewers.filter((member) => member.deactivatedAt === null).map((member): PickerPerson => ({
+      memberId: member.memberId,
+      displayName: memberLabel(member),
+      detail: memberOptionDescription(member, onTeam.has(member.memberId) ? undefined : member.contactEmail),
+      disabledReason: onTeam.has(member.memberId) ? "Already on the audit team" : undefined,
     }))
     : [];
 
@@ -125,9 +125,9 @@ export default function InviteReviewerDrawer({ access, isOpen, team, busy, error
           </RadioList>
           {mode === "member" ? (
             options.length > 0 ? (
-              <Selector label="Reviewer" options={options} value={memberId} width="100%" isDisabled={busy}
-                placeholder="Choose by name"
-                onChange={(value) => { setMemberId(value ?? undefined); setErrors({}); }}
+              <PersonPicker label="Reviewer" people={options} value={memberId ?? ""} isDisabled={busy}
+                placeholder="Search by name"
+                onChange={(value) => { setMemberId(value || undefined); setErrors({}); }}
                 status={fieldStatus(errors.member)} />
             ) : (
               <Text as="p" type="supporting" color="secondary">

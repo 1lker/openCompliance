@@ -3,7 +3,7 @@ import { Selector } from "@astryxdesign/core/Selector";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useEffect, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
-import { AssignmentMemberSelector } from "../assignment-members/AssignmentMemberSelector";
+import { PersonPicker } from "../ui/pickers/PersonPicker";
 import { useStableRequestId } from "../audit-engagements/useStableRequestId";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import {
@@ -170,7 +170,7 @@ export function DocumentUploadDrawer({ access, limits, target, onClose, onUpload
             }))}
             isDisabled={busy}
           />
-          <AssignmentMemberSelector
+          <PersonPicker
             access={access}
             role="operator"
             label="Owner"

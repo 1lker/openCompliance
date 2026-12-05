@@ -8,7 +8,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useEffect, useState, type FormEvent } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
-import { AssignmentMemberSelector } from "../assignment-members/AssignmentMemberSelector";
+import { PersonPicker } from "../ui/pickers/PersonPicker";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { RemediationPerson, RemediationStatusText, TabularTimestamp } from "./RemediationPrimitives";
 import { taskOwner } from "./selectors";
@@ -119,7 +119,7 @@ export function RemediationOwnerPanel({
                 </Text>
               )}
 
-              <AssignmentMemberSelector
+              <PersonPicker
                 access={access}
                 role="operator"
                 label="Remediation owner"

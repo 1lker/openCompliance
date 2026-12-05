@@ -2,7 +2,6 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import type { ISODateString } from "@astryxdesign/core/Calendar";
 import { Divider } from "@astryxdesign/core/Divider";
-import { Selector } from "@astryxdesign/core/Selector";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useCallback, useMemo, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
@@ -11,6 +10,7 @@ import { ControlScopeError } from "../controls/transport";
 import { memberLabel, memberOptionDescription } from "../people/personRecord";
 import { DateField } from "../ui/DateField";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
+import { PersonPicker, type PickerPerson } from "../ui/pickers/PersonPicker";
 import CreateEngagementWindow from "./CreateEngagementWindow";
 import { CreateEngagementSelectionPicker } from "./CreateEngagementSelectionPicker";
 import EngagementStatementPicker from "./EngagementStatementPicker";
@@ -237,10 +237,10 @@ function CreateEngagementForm({
   const accessValid = isValidIsoDate(accessStartsOn) && isValidIsoDate(accessEndsOn) && accessStartsOn <= accessEndsOn;
   const reviewerOptions = reviewerDirectory.status === "ready"
     ? reviewerDirectory.reviewers.filter((member) => member.deactivatedAt === null && member.memberId !== access.memberId)
-      .map((member) => ({
-        value: member.memberId,
-        label: memberLabel(member),
-        description: memberOptionDescription(member, member.contactEmail),
+      .map((member): PickerPerson => ({
+        memberId: member.memberId,
+        displayName: memberLabel(member),
+        detail: memberOptionDescription(member, member.contactEmail),
       }))
     : [];
   const titleValid = isValidTitle(normalizedTitle);
@@ -520,18 +520,17 @@ function CreateEngagementForm({
         />
       </div>
 
-      <Selector
+      <PersonPicker
         label="Lead reviewer"
         description={reviewerDirectory.status === "error"
           ? "Reviewers could not be loaded. You can invite the audit team after creating the engagement."
           : "The lead reviewer can complete the engagement. Invite more reviewers from the engagement."}
-        placeholder={reviewerOptions.length > 0 ? "Choose by name" : "No reviewers in this workspace yet"}
-        options={reviewerOptions}
-        value={leadMemberId}
-        onChange={(value) => setLeadMemberId(value ?? undefined)}
+        placeholder={reviewerOptions.length > 0 ? "Search by name" : "No reviewers in this workspace yet"}
+        people={reviewerOptions}
+        value={leadMemberId ?? ""}
+        onChange={(value) => setLeadMemberId(value || undefined)}
         isOptional
         isDisabled={submitting || reviewerOptions.length === 0}
-        width="100%"
       />
 
       <Divider />

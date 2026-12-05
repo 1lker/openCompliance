@@ -5,7 +5,7 @@ import { TextArea } from "@astryxdesign/core/TextArea";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
-import { AssignmentMemberSelector } from "../assignment-members/AssignmentMemberSelector";
+import { PersonPicker } from "../ui/pickers/PersonPicker";
 import { trimProgramText } from "../program-scope/transport";
 import { DateField } from "../ui/DateField";
 import { useServerError } from "../ui/feedback";
@@ -84,7 +84,7 @@ export default function EvidenceRequestReviewForm({ access, request, busy, error
       <TextArea label="Review reason" value={reason} onChange={setReason} status={status("reason")} isDisabled={busy} />
       {decision === "follow_up_requested" && (
         <>
-          <AssignmentMemberSelector access={access} role="operator" label="Assignee" value={assigneeMemberId}
+          <PersonPicker access={access} role="operator" label="Assignee" value={assigneeMemberId}
             onChange={setAssignee} onReturnedIdsChange={setReturned} onAuthFailure={onAuthFailure} status={status("assignee")}
             isDisabled={busy} width="100%" />
           <TextArea label="Evidence requested" value={prompt} onChange={setPrompt} status={status("prompt")} isDisabled={busy} />
