@@ -84,6 +84,8 @@ const labels = new Map([
   ["google_workspace_consented", "Google Workspace access approved"],
   ["google_workspace_disconnected", "Google Workspace disconnected"],
   ["oidc_identity_linked", "Identity linked"],
+  ["okta_collected", "Okta check run"],
+  ["okta_roster_changed", "Okta roster decision recorded"],
   ["review_disposition_recorded", "Review disposition recorded"],
   ["review_follow_up_opened", "Review follow-up opened"],
   ["review_follow_up_responded", "Review follow-up response recorded"],

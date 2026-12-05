@@ -32,6 +32,7 @@ import { createWorkspaceRouter, useRouteSessionAccess } from "./routes/router";
 import { ViewUnavailable, WorkspaceRouteOutlet } from "./routes/WorkspaceRouteOutlet";
 import { ShellActionsContext, useWorkspaceRoute, WorkspaceSessionProvider } from "./routes/workspaceRouteContext";
 import { isProtectedView, isReadyWorkspaceState } from "./workspace-session/selectors";
+import { participantRestrictedViews } from "./workspace-session/useWorkspaceSession";
 import { WorkspaceEntryPending, WorkspacePending } from "./WorkspaceFeedback";
 import { CheckTimestamp } from "./WorkspaceOverview";
 import WorkspaceShell, { views } from "./WorkspaceShell";
@@ -138,7 +139,7 @@ function WorkspaceApp({
         signOutControl={<WorkspaceSignOut busy={signOutState.busy} onSignOut={() => void signOutState.signOut()} />}>
         {signOutState.error && <Banner status="error" role="alert" title={signOutState.error} />}
         <ExampleRoleNotice />
-        {view === "google-workspace" ? (
+        {participantRestrictedViews.has(view) ? (
           <EmptyState
             title="View unavailable"
             description="This view is not available for your current workspace role."
