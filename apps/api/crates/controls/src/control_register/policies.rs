@@ -26,6 +26,11 @@ pub mod governance;
 pub mod links;
 pub mod transitions;
 
+/// Longest policy title, in Unicode characters.
+pub const TITLE_MAX: usize = super::TITLE_MAX;
+/// Longest policy body, in Unicode characters.
+pub const CONTENT_MAX: usize = 16_000;
+
 const REVISION_SELECT: &str = concat!("SELECT draft.policy_id::text AS policy_id,draft.revision,draft.title,draft.content,
     draft.created_at,draft.created_by_member_id,lifecycle.state,",
     person_sql!("draft.workspace_id", "draft.created_by_member_id"), " AS created_by,
@@ -570,15 +575,17 @@ pub async fn revise(
     ))
 }
 
+pub(crate) fn allowed_content_char(ch: char) -> bool {
+    !ch.is_control() || matches!(ch, '\n' | '\t')
+}
+
 fn normalize(title: &str, content: &str) -> Result<(String, String), ApiFailure> {
-    let title = text(title, 160)?;
+    let title = text(title, TITLE_MAX)?;
     let content = content.replace("\r\n", "\n");
     if title.chars().any(char::is_control)
         || content.trim().is_empty()
-        || content.chars().count() > 16000
-        || content
-            .chars()
-            .any(|ch| ch.is_control() && !matches!(ch, '\n' | '\t'))
+        || content.chars().count() > CONTENT_MAX
+        || content.chars().any(|ch| !allowed_content_char(ch))
     {
         return Err(invalid());
     }

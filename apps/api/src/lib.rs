@@ -431,6 +431,7 @@ const DEFAULT_BIND: &str = "127.0.0.1:3000";
         control_register::policies::comparison::compare,
         control_register::policies::comparison::export,
         control_register::policies::links::required,
+        control_register::policy_templates::list,
         control_register::policies::links::for_policy,
         control_register::policies::links::link,
         control_register::policies::links::unlink,
@@ -794,6 +795,7 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
     };
     if command.is_none() {
         vendors::tiering::require_valid()?;
+        control_register::policy_templates::require_valid()?;
     }
     let runtime_access = if command.is_none() {
         Some(runtime_access_configuration()?)
@@ -1993,6 +1995,10 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         .route(
             "/program/policies/required",
             route_guard::get(OPERATOR, control_register::policies::links::required),
+        )
+        .route(
+            "/program/policies/templates",
+            route_guard::get(OPERATOR, control_register::policy_templates::list),
         )
         .route(
             "/program/policies/{id}/controls",
