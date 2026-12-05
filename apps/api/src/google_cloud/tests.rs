@@ -2106,6 +2106,7 @@ mod routes {
             None,
             None,
             None,
+            None,
             operator.clone(),
         );
         let Json(coverage) = crate::route_guard_app::serving(
