@@ -29,7 +29,7 @@ function isTest(value: unknown): value is AwsTest {
 
 function decodeConnection(payload: Record<string, unknown>): AwsConnection {
   const { schedule, latestRun } = payload;
-  if (typeof payload.configured !== "boolean" || !isStrings(payload.regions)
+  if (typeof payload.configured !== "boolean" || typeof payload.running !== "boolean" || !isStrings(payload.regions)
     || typeof payload.health !== "string" || !healthStates.has(payload.health)
     || (payload.accountId !== null && typeof payload.accountId !== "string")
     || (payload.roleName !== null && typeof payload.roleName !== "string")
@@ -69,6 +69,7 @@ export async function verifyAwsConnection(access: WorkspaceAccess): Promise<AwsV
   return decodeVerification(await post(access, `${AWS_PATH}/verify`, {}) as Record<string, unknown>);
 }
 
+/** Starts a run; the connection it answers shows the run in progress. */
 export async function runAwsTests(access: WorkspaceAccess): Promise<AwsConnection> {
   return decodeConnection(await post(access, `${AWS_PATH}/runs`, {}) as Record<string, unknown>);
 }

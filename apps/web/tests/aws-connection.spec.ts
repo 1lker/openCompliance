@@ -34,6 +34,7 @@ function connection(overrides: Partial<AwsConnection> = {}): AwsConnection {
     roleName: "OpenComplianceReadOnly",
     regions: ["eu-west-1", "us-east-1"],
     health: "verified",
+    running: false,
     schedule: null,
     latestRun: {
       trigger: "manual",
@@ -103,20 +104,60 @@ test("shows the account, each test's latest result and the Regions a run could n
   await expectAccessible(page);
 });
 
-test("runs the tests now and shows the run the API returns", async ({ page }) => {
+test("Run now starts a run, shows it in progress and shows its results when it ends", async ({ page }) => {
+  // The interval every connector screen revalidates at (REVALIDATE_INTERVAL_MS).
+  const interval = 15_000;
+  await page.clock.install();
   await mockSession(page, operator);
   const posts: unknown[] = [];
-  await page.route(path, (route) => route.fulfill({ json: connection({ latestRun: null, tests: [awsTest("aws-root-mfa", "The root user has MFA", null)] }) }));
+  let current = connection({ latestRun: null, tests: [awsTest("aws-root-mfa", "The root user has MFA", null)] });
+  let reads = 0;
+  await page.route(path, (route) => {
+    reads += 1;
+    return route.fulfill({ json: current });
+  });
   await page.route(`${path}/runs`, (route) => {
     posts.push(route.request().postDataJSON());
-    return route.fulfill({ json: connection({ tests: [awsTest("aws-root-mfa", "The root user has MFA", "passed")] }) });
+    current = { ...current, running: true };
+    return route.fulfill({ status: 202, json: current });
   });
   await page.goto("/aws");
   const row = page.getByRole("list", { name: "AWS tests" }).getByRole("listitem");
   await expect(row).toContainText("Not run");
   await page.getByRole("button", { name: "Run now" }).click();
-  await expect(row).toContainText("Passed");
+  const tests = page.getByRole("region", { name: "Tests" });
+  await expect(tests).toContainText("Run in progress");
+  await expect(tests).toContainText("A run is in progress. Results update here when it ends.");
+  await expect(page.getByRole("button", { name: "Run now" })).toBeDisabled();
   expect(posts).toEqual([{ workspaceId: operator.workspaceId, memberId: operator.memberId }]);
+
+  current = connection({ tests: [awsTest("aws-root-mfa", "The root user has MFA", "passed")] });
+  const before = reads;
+  await page.clock.runFor(interval - 1_000);
+  expect(reads).toBe(before);
+  await page.clock.runFor(1_000);
+  await expect.poll(() => reads).toBe(before + 1);
+  await expect(row).toContainText("Passed");
+  await expect(tests).not.toContainText("Run in progress");
+  await expect(page.getByRole("button", { name: "Run now" })).toBeEnabled();
+  await expectNoHorizontalOverflow(page);
+});
+
+test("Run now while another run holds the account says so and reads the connection again", async ({ page }) => {
+  await mockSession(page, operator);
+  let reads = 0;
+  await page.route(path, (route) => {
+    reads += 1;
+    return route.fulfill({ json: connection() });
+  });
+  await page.route(`${path}/runs`, (route) =>
+    route.fulfill({ status: 409, json: { error: "aws_run_in_progress" } }));
+  await page.goto("/aws");
+  await expect(page.getByRole("list", { name: "AWS tests" })).toBeVisible();
+  await page.getByRole("button", { name: "Run now" }).click();
+  await expect(page.getByText("A run is already in progress")).toBeVisible();
+  await expect.poll(() => reads).toBe(2);
+  await expect(page.getByText("aws_run_in_progress")).toHaveCount(0);
 });
 
 test("verify names the permissions the role is missing", async ({ page }) => {
@@ -150,6 +191,22 @@ test("a role that cannot be assumed is named, without the API's error code", asy
   const alert = page.getByRole("alert").filter({ hasText: "The role could not be assumed" });
   await expect(alert).toBeVisible();
   await expect(page.getByText("aws_assume_role_failed")).toHaveCount(0);
+});
+
+test("verify names a role in another account, without the API's error code", async ({ page }) => {
+  await mockSession(page, operator);
+  await page.route(path, (route) => route.fulfill({ json: connection() }));
+  await page.route(`${path}/verify`, (route) =>
+    route.fulfill({ status: 409, json: { error: "aws_account_mismatch" } }));
+  await page.goto("/aws");
+  await page.getByRole("button", { name: "Verify connection" }).click();
+  const alert = page.getByRole("alert").filter({ hasText: "The role belongs to another AWS account" });
+  await expect(alert).toBeVisible();
+  await expect(alert).toContainText("OPEN_COMPLIANCE_AWS_ACCOUNT_ID");
+  await expect(page.getByRole("alert").filter({ hasText: "The role could not be assumed" })).toHaveCount(0);
+  await expect(page.getByText("aws_account_mismatch")).toHaveCount(0);
+  await expectNoHorizontalOverflow(page);
+  await expectAccessible(page);
 });
 
 test("enables and turns off the schedule", async ({ page }) => {

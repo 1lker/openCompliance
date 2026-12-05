@@ -3972,6 +3972,8 @@ export interface components {
             /** @description The selected Regions; empty means every Region enabled for the account. */
             regions: string[];
             roleName: string | null;
+            /** @description Whether a run is in progress; its results replace the latest run when it ends. */
+            running: boolean;
             schedule: null | components["schemas"]["AwsSchedule"];
             tests: components["schemas"]["AwsTest"][];
         };
@@ -13146,8 +13148,8 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Every AWS test ran and recorded a check; the connection with the new run */
-            200: {
+            /** @description The run started; the connection shows it in progress, and its checks replace the latest run when it ends */
+            202: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -13191,7 +13193,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The connector is disconnected in the inventory */
+            /** @description A run is already in progress (aws_run_in_progress), or the connector is disconnected in the inventory (connector_disconnected) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -13200,7 +13202,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The run could not be recorded */
+            /** @description The run could not be started */
             500: {
                 headers: {
                     [name: string]: unknown;

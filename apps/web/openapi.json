@@ -4826,8 +4826,8 @@
           "required": true
         },
         "responses": {
-          "200": {
-            "description": "Every AWS test ran and recorded a check; the connection with the new run",
+          "202": {
+            "description": "The run started; the connection shows it in progress, and its checks replace the latest run when it ends",
             "content": {
               "application/json": {
                 "schema": {
@@ -4877,7 +4877,7 @@
             }
           },
           "409": {
-            "description": "The connector is disconnected in the inventory",
+            "description": "A run is already in progress (aws_run_in_progress), or the connector is disconnected in the inventory (connector_disconnected)",
             "content": {
               "application/json": {
                 "schema": {
@@ -4887,7 +4887,7 @@
             }
           },
           "500": {
-            "description": "The run could not be recorded",
+            "description": "The run could not be started",
             "content": {
               "application/json": {
                 "schema": {
@@ -24078,6 +24078,7 @@
           "regions",
           "health",
           "schedule",
+          "running",
           "latestRun",
           "tests"
         ],
@@ -24120,6 +24121,10 @@
               "string",
               "null"
             ]
+          },
+          "running": {
+            "type": "boolean",
+            "description": "Whether a run is in progress; its results replace the latest run when it ends."
           },
           "schedule": {
             "oneOf": [

@@ -9,6 +9,7 @@ import { VStack } from "@astryxdesign/core/VStack";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import type { WorkspaceAccess } from "../api";
+import { ControlApiError } from "../controls/transport";
 import ScheduleDrawer, { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
 import { evidenceHref } from "../overview-workflow/workflowState";
 import { testHref } from "../test-catalog/display";
@@ -20,8 +21,9 @@ import { Region } from "../ui/Region";
 import { useActionToast } from "../ui/feedback";
 import { CheckResultBadge, type CheckResult } from "../ui/status/CheckResultBadge";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
+import { LifecycleText } from "../ui/status/LifecycleText";
 import { WorkspacePending } from "../WorkspaceFeedback";
-import { awsConnectionKeys } from "./queries";
+import { awsConnectionKeys, awsRunRefetchInterval } from "./queries";
 import {
   loadAwsConnection,
   runAwsTests,
@@ -35,6 +37,37 @@ const SCHEDULE_SUBTITLE = "Scheduled runs read the account at this interval, in 
 
 type Load = { kind: "loading" } | { kind: "error" } | { kind: "ready"; connection: Connection };
 
+type VerifyFailure = { title: string; description: string };
+
+/** What a refused Verify connection means, in the words Setup check uses for the same reason. */
+function verifyFailure(error: unknown): VerifyFailure {
+  const code = error instanceof ControlApiError ? error.code : undefined;
+  switch (code) {
+    case "aws_account_mismatch":
+      return {
+        title: "The role belongs to another AWS account",
+        description: "The role belongs to another AWS account than OPEN_COMPLIANCE_AWS_ACCOUNT_ID. Nothing was read.",
+      };
+    case "aws_regions_unreadable":
+      return {
+        title: "The account's Regions could not be listed",
+        description: "Nothing was read. Grant the role ec2:DescribeRegions, or set OPEN_COMPLIANCE_AWS_REGIONS, then verify again.",
+      };
+    case "aws_region_missing":
+      return {
+        title: "No AWS Region is set",
+        description: "Set AWS_REGION, a region in the AWS profile, or OPEN_COMPLIANCE_AWS_REGIONS.",
+      };
+    case "aws_assume_role_failed":
+      return {
+        title: "The role could not be assumed",
+        description: "Check the trusted principal, the external ID and that the source credentials have not expired, then verify again. Setup check names the reason.",
+      };
+    default:
+      return { title: "The connection could not be verified", description: "Try again. Setup check names the reason." };
+  }
+}
+
 function regionList(regions: readonly string[]): string {
   return regions.length === 0 ? "Every Region enabled for the account" : regions.join(", ");
 }
@@ -45,21 +78,25 @@ export default function AwsConnection({ access, onHeaderAction }: {
   onHeaderAction: (action: ReactNode) => void;
 }) {
   const toast = useActionToast();
-  const [running, setRunning] = useState(false);
+  const [starting, setStarting] = useState(false);
   const [verifying, setVerifying] = useState(false);
   const [verification, setVerification] = useState<AwsVerification | null>(null);
-  const [verifyFailed, setVerifyFailed] = useState(false);
+  const [verifyFailed, setVerifyFailed] = useState<VerifyFailure | null>(null);
   const [scheduleOpen, setScheduleOpen] = useState(false);
   const [scheduleBusy, setScheduleBusy] = useState(false);
   const [scheduleError, setScheduleError] = useState("");
 
   const queryClient = useQueryClient();
   const queryKey = awsConnectionKeys.connection(access);
-  const query = useQuery({ queryKey, queryFn: ({ signal }) => loadAwsConnection(access, signal) });
+  const query = useQuery({
+    queryKey,
+    queryFn: ({ signal }) => loadAwsConnection(access, signal),
+    refetchInterval: (current) => awsRunRefetchInterval(current.state.data),
+  });
   const load: Load = query.data
     ? { kind: "ready", connection: query.data }
     : query.isError && !query.isFetching ? { kind: "error" } : { kind: "loading" };
-  /** A run and a schedule change return the connection; it replaces the cached one. */
+  /** A started run and a schedule change return the connection; it replaces the cached one. */
   const setConnection = useCallback(
     (connection: Connection) => queryClient.setQueryData(awsConnectionKeys.connection(access), connection),
     [access, queryClient],
@@ -71,35 +108,43 @@ export default function AwsConnection({ access, onHeaderAction }: {
   );
 
   const runNow = useCallback(() => {
-    setRunning(true);
+    setStarting(true);
     runAwsTests(access)
       .then((connection) => {
         setConnection(connection);
-        toast.done("AWS tests run");
+        toast.done("Run started");
       })
-      .catch(() => toast.failed("The AWS tests could not run.", { retry: runNow }))
-      .finally(() => setRunning(false));
-  }, [access, setConnection, toast]);
+      .catch((error) => {
+        if (error instanceof ControlApiError && error.code === "aws_run_in_progress") {
+          toast.failed("A run is already in progress");
+          refresh();
+        } else {
+          toast.failed("The AWS tests could not run.", { retry: runNow });
+        }
+      })
+      .finally(() => setStarting(false));
+  }, [access, setConnection, refresh, toast]);
 
   const configured = load.kind === "ready" && load.connection.configured;
+  const running = load.kind === "ready" && load.connection.running;
   useEffect(() => {
     onHeaderAction(configured ? (
-      <Button label="Run now" variant="primary" isLoading={running} isDisabled={running} onClick={runNow} />
+      <Button label="Run now" variant="primary" isLoading={starting || running} isDisabled={starting || running} onClick={runNow} />
     ) : null);
-  }, [configured, running, runNow, onHeaderAction]);
+  }, [configured, starting, running, runNow, onHeaderAction]);
   useEffect(() => () => onHeaderAction(null), [onHeaderAction]);
 
   function verify() {
     setVerifying(true);
-    setVerifyFailed(false);
+    setVerifyFailed(null);
     verifyAwsConnection(access)
       .then((result) => {
         setVerification(result);
         refresh();
       })
-      .catch(() => {
+      .catch((error) => {
         setVerification(null);
-        setVerifyFailed(true);
+        setVerifyFailed(verifyFailure(error));
         refresh();
       })
       .finally(() => setVerifying(false));
@@ -153,8 +198,7 @@ export default function AwsConnection({ access, onHeaderAction }: {
           </MetadataList>
         </Panel>
         {verifyFailed && (
-          <Banner status="error" role="alert" title="The role could not be assumed"
-            description="Check the trusted principal, the external ID and that the source credentials have not expired, then verify again. Setup check names the reason." />
+          <Banner status="error" role="alert" title={verifyFailed.title} description={verifyFailed.description} />
         )}
         {verification && verification.missing.length > 0 && (
           <Banner status="warning" role="status" title={`${verification.missing.length} permission${verification.missing.length === 1 ? " is" : "s are"} missing`}
@@ -187,10 +231,14 @@ export default function AwsConnection({ access, onHeaderAction }: {
       </Region>
 
       <Region title="Tests"
-        meta={latestRun ? <>Last run <DateText value={latestRun.finishedAt} withTime /></> : undefined}
-        description={latestRun && latestRun.unreadRegions.length > 0
-          ? `Not read in the last run: ${latestRun.unreadRegions.join(", ")}. Results that need these Regions are insufficient evidence.`
-          : undefined}>
+        meta={running
+          ? <LifecycleText kind="connector_run" state="running" />
+          : latestRun ? <>Last run <DateText value={latestRun.finishedAt} withTime /></> : undefined}
+        description={running
+          ? "A run is in progress. Results update here when it ends."
+          : latestRun && latestRun.unreadRegions.length > 0
+            ? `Not read in the last run: ${latestRun.unreadRegions.join(", ")}. Results that need these Regions are insufficient evidence.`
+            : undefined}>
         <Panel as="ul" layout="rows" aria-label="AWS tests">
           {connection.tests.map((test) => (
             <li key={test.ruleId}>
