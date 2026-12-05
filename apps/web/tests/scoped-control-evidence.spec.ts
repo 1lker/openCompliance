@@ -768,9 +768,9 @@ test("restores selected scope, requested page depth, and exact opening row focus
   const compact = (page.viewportSize()?.width ?? 1440) < 1024;
   if (compact) {
     await page.getByRole("button", { name: "Open navigation", exact: true }).click();
-    await page.getByRole("dialog", { name: "Navigation", exact: true }).getByRole("link", { name: "Overview", exact: true }).click();
+    await page.getByRole("dialog", { name: "Navigation", exact: true }).getByRole("link", { name: "Home", exact: true }).click();
   } else {
-    await page.getByRole("navigation", { name: "Workspace navigation", exact: true }).getByRole("link", { name: "Overview", exact: true }).click();
+    await page.getByRole("navigation", { name: "Workspace navigation", exact: true }).getByRole("link", { name: "Home", exact: true }).click();
   }
   await expect(section.getByRole("link", { name: controlCurrent.title, exact: true })).toBeVisible();
   await expect(sectionHeading).not.toBeFocused();

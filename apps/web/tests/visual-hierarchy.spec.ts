@@ -5,7 +5,7 @@ test("Home reads in one type scale, one frame level and full-size touch targets"
   await mockWorkspace(page);
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "Home", level: 1 })).toBeVisible();
-  await expect(page.getByRole("link", { name: /Change approval for release 4\.2/ })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Recent checks" }).getByRole("link", { name: /Change approval for release 4\.2/ })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Needs attention", level: 2 })).toBeVisible();
   await expectHierarchy(page);
   await expectNavigationHierarchy(page);
