@@ -277,8 +277,8 @@ pub const CATALOG_ACCESS_ANALYZER: CatalogRule = catalog(
         version: "aws-access-analyzer-enabled@1",
         checks: "The external access analyzers (account or organization) of IAM Access Analyzer in each selected Region.",
         passes_when: "Every selected Region has an active external access analyzer.",
-        fails_when: "A selected Region has no external access analyzer, or only disabled or failed ones.",
-        insufficient_when: "An analyzer is still being created, or a Region could not be read. In a member account an organization analyzer elsewhere cannot be seen, so name that account to the reviewer.",
+        fails_when: "A selected Region has no external access analyzer, or only disabled or failed ones. In a member account an organization analyzer elsewhere cannot be seen, so name that account to the reviewer.",
+        insufficient_when: "An analyzer is still being created, or a Region could not be read.",
     }],
 );
 
@@ -291,7 +291,7 @@ pub const CATALOG_CONFIG_RECORDER: CatalogRule = catalog(
         checks: "The AWS Config recorder of each selected Region: whether it is recording, its last status, whether it records all supported resource types, its role and its delivery channel.",
         passes_when: "Every selected Region has a recorder that is recording all supported resource types with a successful last status, a delivery channel, and the AWS Config service-linked role.",
         fails_when: "A selected Region has no recorder, it is not recording, its last status is a failure, it has no delivery channel, or it uses another role.",
-        insufficient_when: "A recorder records only some resource types, or a Region could not be read.",
+        insufficient_when: "A recorder has not reported a recording result yet, records only some resource types, or a Region could not be read.",
     }],
 );
 

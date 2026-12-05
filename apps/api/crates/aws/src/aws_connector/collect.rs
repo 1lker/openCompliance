@@ -648,7 +648,10 @@ pub(crate) async fn access_analyzer<S: Source>(source: &S, regions: &[String]) -
                         "An external access analyzer is still being created.".to_owned(),
                     )
                 } else if external.is_empty() {
-                    RegionVerdict::Fail("No external access analyzer exists.".to_owned())
+                    RegionVerdict::Fail(
+                        "No external access analyzer exists in this account; an organization analyzer elsewhere is not visible to this role."
+                            .to_owned(),
+                    )
                 } else {
                     RegionVerdict::Fail(
                         "Every external access analyzer is disabled or failed.".to_owned(),
